@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "./ArenaClient";
 import {
   EMPTY_CHARACTERS,
@@ -10,11 +10,11 @@ import {
   subscribeCharacters,
 } from "@/lib/client/characters";
 import { stepMonsterAction } from "@/lib/ai/tactics";
-import { applyPlayerAction, settleVictory, startArenaCombat } from "@/lib/game/arena-session";
+import { applyPlayerAction, startArenaCombat } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
 import { MAX_STAGE } from "@/lib/game/progression";
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 function monstersActing(combat: CombatState | null): boolean {
   if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
@@ -33,9 +33,11 @@ export function LocalArena() {
   const [stage, setStage] = useState(1);
   const [title, setTitle] = useState("");
   const [combat, setCombat] = useState<CombatState | null>(null);
+  const [reward, setReward] = useState<StageReward | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
   const busy = monstersActing(combat);
+  const claimed = useRef<string | null>(null);
 
   useEffect(() => {
     void ensureCharacters();
@@ -60,6 +62,7 @@ export function LocalArena() {
     setStage(nextStage);
     setTitle(started.title);
     setError(null);
+    setReward(null);
     setCombat(started.combat);
   }
 
@@ -93,24 +96,44 @@ export function LocalArena() {
     return () => window.clearTimeout(timer);
   }, [combat, presenting]);
 
-  async function nextStage() {
-    if (!combat) return;
-    const preview = settleVictory(builds, combat);
-    const res = await fetch("/api/arena/local/settle", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ builds, combat, stage }),
-    });
-    const body = (await res.json()) as { builds?: CharacterBuild[]; error?: string };
-    if (!res.ok || !body.builds) {
-      setError(body.error ?? "Não foi possível salvar a progressão.");
-      return;
-    }
-    const updated = body.builds.length ? body.builds : preview;
-    setBuilds(updated);
-    await refreshCharacters();
-    if (stage >= MAX_STAGE) return;
-    start(stage + 1, updated);
+  useEffect(() => {
+    if (!combat || combat.status !== "party_won") return;
+    const key = `${stage}:${combat.seed}`;
+    if (claimed.current === key) return;
+    claimed.current = key;
+    let cancelled = false;
+    let applied = false;
+    void (async () => {
+      const res = await fetch("/api/arena/local/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ builds, combat, stage }),
+      });
+      const body = (await res.json()) as {
+        builds?: CharacterBuild[];
+        reward?: StageReward;
+        error?: string;
+      };
+      if (cancelled) return;
+      if (!res.ok || !body.builds || !body.reward) {
+        claimed.current = null;
+        setError(body.error ?? "Não foi possível salvar a progressão.");
+        return;
+      }
+      applied = true;
+      setBuilds(body.builds);
+      setReward(body.reward);
+      await refreshCharacters();
+    })();
+    return () => {
+      cancelled = true;
+      if (!applied) claimed.current = null;
+    };
+  }, [builds, combat, stage]);
+
+  function nextStage() {
+    if (!reward || stage >= MAX_STAGE) return;
+    start(stage + 1, builds);
   }
 
   if (!combat) {
@@ -159,7 +182,12 @@ export function LocalArena() {
         canControl={() => true}
         busy={busy}
         onAction={handleAction}
-        onNextStage={() => void nextStage()}
+        reward={reward}
+        canEditBuild={() => true}
+        onBuildChange={(next) =>
+          setBuilds((current) => current.map((build) => (build.id === next.id ? next : build)))
+        }
+        onNextStage={stage < MAX_STAGE ? nextStage : undefined}
         onPresentingChange={setPresenting}
       />
     </>

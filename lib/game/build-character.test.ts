@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { combatantFromBuild, summarizeBuild, validateBuild } from "./build-character";
+import { combatantFromBuild, spellSlotsFor, summarizeBuild, validateBuild } from "./build-character";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 const fighter: CharacterBuild = {
@@ -36,14 +36,85 @@ describe("validateBuild", () => {
   test("accepts a known token", () => {
     expect(validateBuild({ ...fighter, tokenId: "ranger" })).toEqual([]);
   });
+
+  test("keeps paladins lawful good and barbarians away from lawful", () => {
+    expect(validateBuild({ ...fighter, classId: "paladin", alignment: "N" })).toContain(
+      "Paladino precisa ser Leal e Bom.",
+    );
+    expect(validateBuild({ ...fighter, classId: "barbarian", alignment: "LB" })).toContain(
+      "Bárbaro não pode ser Leal.",
+    );
+    expect(validateBuild({ ...fighter, classId: "ranger" })).toContain("Escolha o Inimigo Predileto.");
+  });
+
+  test("requires prepared spells to fill the daily slots", () => {
+    const wizard: CharacterBuild = {
+      ...fighter,
+      name: "Morden",
+      raceId: "human",
+      classId: "wizard",
+      baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: ["magic-missile"],
+    };
+    expect(validateBuild(wizard).some((error) => error.includes("magia"))).toBe(true);
+    wizard.spells = ["ray-of-frost", "ray-of-frost", "ray-of-frost", "magic-missile", "sleep"];
+    expect(validateBuild(wizard)).toEqual([]);
+  });
 });
 
 describe("summarizeBuild", () => {
   test("dwarf fighter gets Con +2 and chainmail AC", () => {
     const summary = summarizeBuild(fighter);
     expect(summary.scores.con).toBe(16);
-    expect(summary.hp).toBeGreaterThanOrEqual(13);
-    expect(summary.ac).toBeGreaterThanOrEqual(17);
+    expect(summary.hp).toBe(16);
+    expect(summary.ac).toBe(18);
+    expect(summary.touchAc).toBe(11);
+    expect(summary.flatFootedAc).toBe(17);
+    expect(summary.attack).toBe(4);
+    expect(summary.saves).toEqual({ fort: 5, ref: 1, will: 1 });
+    const climb = summary.skills.find((skill) => skill.id === "climb");
+    expect(climb?.total).toBe(-1);
+  });
+
+  test("keeps a legacy hero readable without bag or gear", () => {
+    const summary = summarizeBuild(fighter);
+    expect(summary.weaponLabel).toBe("Machado de batalha");
+    expect(summary.skills.some((skill) => skill.name === "Escalar")).toBe(true);
+  });
+
+  test("does not stack armor bonuses of the same type", () => {
+    const withBracers = summarizeBuild({
+      ...fighter,
+      gear: { arms: "bracers-armor-1" },
+    });
+    expect(withBracers.ac).toBe(summarizeBuild(fighter).ac);
+    const naked = summarizeBuild({
+      ...fighter,
+      armorId: null,
+      shieldId: null,
+      gear: { arms: "bracers-armor-1", ring1: "ring-protection-1", ring2: "ring-protection-1" },
+    });
+    expect(naked.armorBonus).toBe(1);
+    expect(naked.deflection).toBe(1);
+  });
+
+  test("uses the higher shield bonus and weapon enhancement", () => {
+    const shielded = summarizeBuild({
+      ...fighter,
+      gear: { ring1: "ring-force-shield" },
+    });
+    expect(shielded.shieldBonus).toBe(2);
+    const enhanced = summarizeBuild({
+      ...fighter,
+      weaponId: "plus1-battleaxe",
+      gear: { hands: "gauntlets-ogre-power" },
+    });
+    expect(enhanced.attack).toBe(summarizeBuild(fighter).attack + 2);
+    expect(enhanced.weaponDamage).toBe(1);
+    expect(enhanced.scores.str).toBe(17);
   });
 });
 
@@ -87,6 +158,33 @@ describe("combatantFromBuild", () => {
       { x: 1, y: 1 },
     );
     expect(token.speed).toBe(20);
+  });
+
+  test("a level 1 wizard with Int 15 has 3 cantrips, 2 first-level slots and finite preparations", () => {
+    const wizard: CharacterBuild = {
+      ...fighter,
+      name: "Morden",
+      raceId: "human",
+      classId: "wizard",
+      baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: ["ray-of-frost", "ray-of-frost", "ray-of-frost", "magic-missile", "sleep"],
+    };
+    expect(spellSlotsFor("wizard", 1, 15)).toEqual([3, 2]);
+    const token = combatantFromBuild(wizard, { x: 0, y: 0 });
+    expect(token.spellSlots).toEqual([
+      { level: 0, remaining: 3, max: 3 },
+      { level: 1, remaining: 2, max: 2 },
+    ]);
+    expect(token.spells).toEqual([
+      { id: "ray-of-frost", remaining: 3 },
+      { id: "magic-missile", remaining: 1 },
+      { id: "sleep", remaining: 1 },
+    ]);
+    expect(token.spellcasting).toBe("prepared");
+    expect(token.spellAbility).toBe("int");
   });
 
   test("a halfling in medium armor moves 15 ft", () => {

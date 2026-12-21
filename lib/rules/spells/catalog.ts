@@ -1,5 +1,7 @@
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
+export type SpellList = "wizard" | "sorcerer" | "cleric";
+
 export interface SpellDef {
   id: string;
   name: string;
@@ -8,6 +10,11 @@ export interface SpellDef {
   target: SpellTarget;
   rangeFeet: number;
   description: string;
+  classes: SpellList[];
+  /** Cone na direção do alvo, ou explosão ao redor dele. */
+  shape?: "cone" | "burst";
+  radiusFeet?: number;
+  save?: "ref" | "will" | "fort";
 }
 
 export const SPELLS: SpellDef[] = [
@@ -19,6 +26,7 @@ export const SPELLS: SpellDef[] = [
     target: "enemy",
     rangeFeet: 100,
     description: "1d4+1 de dano de energia, acerto automático.",
+    classes: ["wizard", "sorcerer"],
   },
   {
     id: "sleep",
@@ -27,7 +35,11 @@ export const SPELLS: SpellDef[] = [
     school: "enchantment",
     target: "area",
     rangeFeet: 100,
-    description: "Adormece 4 DV de criaturas vivas.",
+    description: "Adormece 4 DV de criaturas vivas a até 3 m do alvo. Vontade anula.",
+    classes: ["wizard", "sorcerer"],
+    shape: "burst",
+    radiusFeet: 10,
+    save: "will",
   },
   {
     id: "color-spray",
@@ -36,7 +48,10 @@ export const SPELLS: SpellDef[] = [
     school: "illusion",
     target: "area",
     rangeFeet: 15,
-    description: "Atordoa criaturas fracas num cone.",
+    description: "Cone de 4,5 m. Vontade anula: até 2 DV cai inconsciente, até 4 DV fica atordoado.",
+    classes: ["wizard", "sorcerer"],
+    shape: "cone",
+    save: "will",
   },
   {
     id: "burning-hands",
@@ -45,7 +60,10 @@ export const SPELLS: SpellDef[] = [
     school: "evocation",
     target: "area",
     rangeFeet: 15,
-    description: "1d4 de fogo por nível de conjurador, Reflexos reduz à metade.",
+    description: "Cone de 4,5 m. 1d4 de fogo por nível de conjurador, Reflexos reduz à metade.",
+    classes: ["wizard", "sorcerer"],
+    shape: "cone",
+    save: "ref",
   },
   {
     id: "mage-armor",
@@ -55,6 +73,7 @@ export const SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     description: "+4 de bônus de armadura.",
+    classes: ["wizard", "sorcerer"],
   },
   {
     id: "shield",
@@ -64,6 +83,7 @@ export const SPELLS: SpellDef[] = [
     target: "self",
     rangeFeet: 0,
     description: "+4 de bônus de escudo.",
+    classes: ["wizard", "sorcerer"],
   },
   {
     id: "ray-of-frost",
@@ -73,6 +93,7 @@ export const SPELLS: SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     description: "1d3 de dano de frio, ataque de toque à distância.",
+    classes: ["wizard", "sorcerer"],
   },
   {
     id: "cure-light-wounds",
@@ -82,6 +103,7 @@ export const SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 5,
     description: "Cura 1d8 + nível de conjurador (máx. +5).",
+    classes: ["cleric"],
   },
   {
     id: "bless",
@@ -91,6 +113,7 @@ export const SPELLS: SpellDef[] = [
     target: "ally",
     rangeFeet: 50,
     description: "+1 de moral em jogadas de ataque.",
+    classes: ["cleric"],
   },
   {
     id: "disrupt-undead",
@@ -100,6 +123,119 @@ export const SPELLS: SpellDef[] = [
     target: "enemy",
     rangeFeet: 25,
     description: "1d6 de dano positivo em mortos-vivos.",
+    classes: ["wizard", "sorcerer"],
+  },
+  {
+    id: "acid-splash",
+    name: "Raio de Ácido",
+    level: 0,
+    school: "conjuration",
+    target: "enemy",
+    rangeFeet: 25,
+    description: "1d3 de dano de ácido, ataque de toque à distância.",
+    classes: ["wizard", "sorcerer"],
+  },
+  {
+    id: "daze",
+    name: "Pasmar",
+    level: 0,
+    school: "enchantment",
+    target: "enemy",
+    rangeFeet: 25,
+    description: "Humanoide de até 4 DV perde o próximo turno. Vontade anula.",
+    classes: ["wizard", "sorcerer"],
+    save: "will",
+  },
+  {
+    id: "resistance",
+    name: "Resistência",
+    level: 0,
+    school: "abjuration",
+    target: "ally",
+    rangeFeet: 5,
+    description: "+1 em todos os testes de resistência.",
+    classes: ["wizard", "sorcerer", "cleric"],
+  },
+  {
+    id: "touch-of-fatigue",
+    name: "Toque da Fadiga",
+    level: 0,
+    school: "necromancy",
+    target: "enemy",
+    rangeFeet: 5,
+    description: "Ataque de toque. O alvo fica fatigado (−2 Força e Destreza).",
+    classes: ["wizard", "sorcerer"],
+  },
+  {
+    id: "shocking-grasp",
+    name: "Toque Chocante",
+    level: 1,
+    school: "evocation",
+    target: "enemy",
+    rangeFeet: 5,
+    description: "1d6 de eletricidade por nível (máx. 5d6), ataque de toque.",
+    classes: ["wizard", "sorcerer"],
+  },
+  {
+    id: "scorching-ray",
+    name: "Raio Ardente",
+    level: 2,
+    school: "evocation",
+    target: "enemy",
+    rangeFeet: 25,
+    description: "4d6 de fogo, ataque de toque à distância.",
+    classes: ["wizard", "sorcerer"],
+  },
+  {
+    id: "bulls-strength",
+    name: "Força do Touro",
+    level: 2,
+    school: "transmutation",
+    target: "ally",
+    rangeFeet: 5,
+    description: "+4 de Força.",
+    classes: ["wizard", "sorcerer", "cleric"],
+  },
+  {
+    id: "cure-minor-wounds",
+    name: "Curar Ferimentos Mínimos",
+    level: 0,
+    school: "conjuration",
+    target: "ally",
+    rangeFeet: 5,
+    description: "Cura 1 ponto de vida.",
+    classes: ["cleric"],
+  },
+  {
+    id: "shield-of-faith",
+    name: "Escudo da Fé",
+    level: 1,
+    school: "abjuration",
+    target: "ally",
+    rangeFeet: 5,
+    description: "+2 de bônus de deflexão na CA.",
+    classes: ["cleric"],
+  },
+  {
+    id: "inflict-light-wounds",
+    name: "Infligir Ferimentos Leves",
+    level: 1,
+    school: "necromancy",
+    target: "enemy",
+    rangeFeet: 5,
+    description: "Toque, 1d8 + nível. Vontade reduz à metade.",
+    classes: ["cleric"],
+    save: "will",
+  },
+  {
+    id: "cure-moderate-wounds",
+    name: "Curar Ferimentos Moderados",
+    level: 2,
+    school: "conjuration",
+    target: "ally",
+    rangeFeet: 5,
+    description: "Cura 2d8 + nível de conjurador (máx. +10).",
+    classes: ["cleric"],
   },
 ];
 

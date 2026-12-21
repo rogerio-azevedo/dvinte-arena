@@ -6,9 +6,12 @@ import type { CombatState, Combatant } from "@/lib/rules/types";
 
 const CONDITION_SHORT: Record<string, string> = {
   dying: "Mor",
+  disabled: "Deb",
   prone: "Caí",
   sleeping: "Son",
   dazed: "Atu",
+  fatigued: "Fad",
+  raging: "Fúr",
   entangled: "Enr",
   "total-defense": "Def",
 };

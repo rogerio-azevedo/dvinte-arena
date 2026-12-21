@@ -8,6 +8,7 @@ export interface RaceDef {
   abilityMods: Partial<AbilityScores>;
   bonusFeat: boolean;
   extraSkillPoints: number;
+  skillMods: Partial<Record<string, number>>;
   traits: string[];
 }
 
@@ -20,6 +21,7 @@ export const RACES: RaceDef[] = [
     abilityMods: {},
     bonusFeat: true,
     extraSkillPoints: 4,
+    skillMods: {},
     traits: ["Talento extra", "+4 perícias no 1º nível"],
   },
   {
@@ -30,6 +32,7 @@ export const RACES: RaceDef[] = [
     abilityMods: { con: 2, cha: -2 },
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: {},
     traits: ["Visão no escuro", "+2 vs veneno e magia", "Deslocamento 6 m"],
   },
   {
@@ -40,6 +43,7 @@ export const RACES: RaceDef[] = [
     abilityMods: { dex: 2, con: -2 },
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: { listen: 2, search: 2, spot: 2 },
     traits: ["Imune a sono", "Visão na penumbra", "+2 Ouvir/Procurar/Observar"],
   },
   {
@@ -50,6 +54,7 @@ export const RACES: RaceDef[] = [
     abilityMods: { con: 2, str: -2 },
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: {},
     traits: ["Tamanho Pequeno", "Visão na penumbra", "+1 ataque contra goblinoides"],
   },
   {
@@ -60,6 +65,7 @@ export const RACES: RaceDef[] = [
     abilityMods: {},
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: {},
     traits: ["Imune a sono", "Sangue élfico"],
   },
   {
@@ -70,6 +76,7 @@ export const RACES: RaceDef[] = [
     abilityMods: { str: 2, int: -2, cha: -2 },
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: {},
     traits: ["Visão no escuro", "Sangue orc"],
   },
   {
@@ -80,6 +87,7 @@ export const RACES: RaceDef[] = [
     abilityMods: { dex: 2, str: -2 },
     bonusFeat: false,
     extraSkillPoints: 0,
+    skillMods: { climb: 2, jump: 2 },
     traits: ["Tamanho Pequeno", "+1 em todos os testes de resistência", "+2 Escalar/Saltar"],
   },
 ];

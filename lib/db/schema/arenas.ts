@@ -1,5 +1,5 @@
 import { integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 import { user } from "./auth";
 import { character } from "./characters";
 import { lobby } from "./lobbies";
@@ -15,6 +15,8 @@ export const arena = pgTable("arena", {
   actionLog: jsonb("action_log").$type<CombatAction[]>().notNull(),
   status: text("status").$type<CombatState["status"]>().notNull(),
   version: integer("version").notNull().default(1),
+  settledStage: integer("settled_stage"),
+  reward: jsonb("reward").$type<StageReward | null>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

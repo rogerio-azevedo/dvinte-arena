@@ -89,6 +89,7 @@ describe("generateCharacter", () => {
         if (build.shieldId && build.shieldId !== "none") {
           expect(SHIELDS.some((item) => item.id === build.shieldId)).toBe(true);
         }
+        if (weapon?.twoHanded) expect(build.shieldId ?? null).toBeNull();
 
         expect(build.feats).toHaveLength(featSlots(race.id, cls.id, level));
         expect(new Set(build.feats).size).toBe(build.feats.length);

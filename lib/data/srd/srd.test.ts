@@ -8,11 +8,15 @@ describe("SRD subset", () => {
     expect(RACES).toHaveLength(7);
   });
 
-  test("has the 4 MVP classes", () => {
+  test("has the eight basic classes", () => {
     expect(CLASSES.map((c) => c.id).sort()).toEqual([
+      "barbarian",
       "cleric",
       "fighter",
+      "paladin",
+      "ranger",
       "rogue",
+      "sorcerer",
       "wizard",
     ]);
   });

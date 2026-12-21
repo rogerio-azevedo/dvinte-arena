@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { applyAction, currentActor, getLegalActions, startCombat } from "./engine";
+import {
+  applyAction,
+  currentActor,
+  getAttackOverlay,
+  getLegalActions,
+  getSpellOverlay,
+  startCombat,
+} from "./engine";
 import { makeCombatant } from "./factory";
-import { linePath, pathCostFeet } from "../grid";
+import { distanceFeet, linePath, pathCostFeet } from "../grid";
 import type { ArenaMap } from "../types";
 
 const openMap: ArenaMap = { width: 12, height: 12, walls: [] };
@@ -567,6 +574,229 @@ describe("charge", () => {
     const charges = getLegalActions(state, "pc-1").filter((a) => a.type === "charge");
     expect(charges).toHaveLength(0);
   });
+
+  test("a charge that cannot stay on a straight line is not offered", () => {
+    const charges = getLegalActions(chargeDuel({ x: 7, y: 7 }), "pc-1").filter(
+      (a) => a.type === "charge",
+    );
+    expect(charges).toHaveLength(0);
+  });
+
+  test("a diagonal charge stays on the diagonal", () => {
+    const charges = getLegalActions(chargeDuel({ x: 8, y: 8 }), "pc-1").filter(
+      (a) => a.type === "charge",
+    );
+    expect(charges.length).toBeGreaterThan(0);
+    expect(charges.every((a) => a.path && pathFollowsLine(a.path))).toBe(true);
+    expect(
+      charges.some(
+        (a) => a.destination && a.destination.x !== a.path![0]!.x && a.destination.y !== a.path![0]!.y,
+      ),
+    ).toBe(true);
+  });
+
+  test("a bent charge path is replaced by the straight legal path", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const charge = getLegalActions(state, "pc-1").find((a) => a.type === "charge");
+    expect(charge?.path).toBeTruthy();
+    const bent = {
+      ...charge!,
+      path: [
+        charge!.path![0]!,
+        { x: charge!.path![0]!.x, y: charge!.path![0]!.y + 1 },
+        ...charge!.path!.slice(1),
+      ],
+    };
+    const next = applyAction(state, bent);
+    const walked = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(walked?.path).toEqual(charge!.path);
+    expect(next.combatants.find((c) => c.id === "pc-1")!.position).toEqual(charge!.destination);
+  });
+
+  test("a five-foot step can be followed by a charge, and a normal move cannot", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const step = getLegalActions(state, "pc-1").find(
+      (a) => a.type === "five-foot-step" && a.destination?.x === 5 && a.destination?.y === 4,
+    );
+    expect(step).toBeTruthy();
+    const afterStep = applyAction(state, step!);
+    expect(getLegalActions(afterStep, "pc-1").some((a) => a.type === "charge")).toBe(true);
+    const move = getLegalActions(state, "pc-1").find(
+      (a) => a.type === "move" && a.destination?.x === 5 && a.destination?.y === 4,
+    );
+    expect(move).toBeTruthy();
+    const afterMove = applyAction(state, move!);
+    expect(getLegalActions(afterMove, "pc-1").some((a) => a.type === "charge")).toBe(false);
+  });
+
+  test("a charge spends the turn, so no five-foot step remains", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const charge = getLegalActions(state, "pc-1").find((a) => a.type === "charge");
+    const next = applyAction(state, charge!);
+    expect(getLegalActions(next, "pc-1").some((a) => a.type === "five-foot-step")).toBe(false);
+  });
+});
+
+describe("reach overlay", () => {
+  test("shows melee squares, the charge landing and the target", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const overlay = getAttackOverlay(state, "pc-1");
+    expect(overlay.melee).toHaveLength(8);
+    expect(overlay.ranged).toHaveLength(0);
+    expect(overlay.charge).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ x: 7, y: 5 }),
+        expect.objectContaining({ x: 8, y: 5 }),
+      ]),
+    );
+    state.combatants.find((c) => c.id === "pc-1")!.usedStandard = true;
+    expect(getAttackOverlay(state, "pc-1")).toEqual({ melee: [], ranged: [], charge: [] });
+  });
+
+  test("a wall hides ranged squares and a touch spell behind it", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.attacks = [
+      {
+        ...fighter.attacks[0]!,
+        id: "shortbow",
+        kind: "ranged",
+        rangeIncrement: 60,
+        reachFeet: 0,
+      },
+    ];
+    fighter.spells = [{ id: "ray-of-frost", remaining: 1 }];
+    state.map.walls = ["6,5"];
+    const overlay = getAttackOverlay(state, "pc-1");
+    expect(overlay.ranged.some((pos) => pos.x === 8 && pos.y === 5)).toBe(false);
+    expect(overlay.ranged.some((pos) => pos.x === 5 && pos.y === 4)).toBe(true);
+    expect(getSpellOverlay(state, "pc-1", "ray-of-frost").some((pos) => pos.x === 8 && pos.y === 5)).toBe(
+      false,
+    );
+    expect(getSpellOverlay(state, "pc-1", "shield")).toHaveLength(0);
+  });
+});
+
+describe("spell reach", () => {
+  test("a touch heal cannot reach an ally across the map", () => {
+    const state = adjacentDuel(2, "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.spells = [{ id: "cure-light-wounds", remaining: 1 }];
+    fighter.casterLevel = 1;
+    const ally = makeCombatant({
+      id: "pc-2",
+      name: "Mira",
+      team: "party",
+      position: { x: 1, y: 1 },
+      abilities: fighter.abilities,
+      hp: 5,
+      bab: 1,
+      attacks: fighter.attacks,
+    });
+    state.combatants.push(ally);
+    state.initiative.push({ id: "pc-2", total: 0, dex: 10 });
+    const casts = getLegalActions(state, "pc-1").filter((a) => a.spellId === "cure-light-wounds");
+    expect(casts.some((a) => a.targetId === "pc-2")).toBe(false);
+    expect(casts.some((a) => a.targetId === "pc-1")).toBe(true);
+    expect(distanceFeet(fighter.position, ally.position)).toBeGreaterThan(5);
+  });
+
+  test("an enemy spell cannot be aimed through a wall", () => {
+    const state = adjacentDuel(2, "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 2, y: 5 };
+    goblin.position = { x: 5, y: 5 };
+    fighter.spells = [{ id: "ray-of-frost", remaining: 1 }];
+    state.map.walls = ["3,5"];
+    expect(getLegalActions(state, "pc-1").some((a) => a.spellId === "ray-of-frost")).toBe(false);
+    state.map.walls = [];
+    expect(
+      getLegalActions(state, "pc-1").some((a) => a.spellId === "ray-of-frost" && a.targetId === "m-1"),
+    ).toBe(true);
+  });
+});
+
+describe("disabled actions", () => {
+  test("a five-foot step does not drop a disabled character", () => {
+    const state = adjacentDuel(4, "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.hp = 0;
+    fighter.conditions = ["disabled"];
+    const step = getLegalActions(state, "pc-1").find((a) => a.type === "five-foot-step");
+    expect(step).toBeTruthy();
+    const next = applyAction(state, step!);
+    const after = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.hp).toBe(0);
+    expect(after.conditions).not.toContain("dying");
+  });
+
+  test("a standard attack drops a disabled character to dying", () => {
+    const state = adjacentDuel(4, "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.hp = 0;
+    fighter.conditions = ["disabled"];
+    const next = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const after = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.hp).toBe(-1);
+    expect(after.conditions).toContain("dying");
+  });
+});
+
+describe("attack breakdown", () => {
+  test("soft cover is stored on the attack and omitted for a touch attack", () => {
+    const state = adjacentDuel(3, "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 5, y: 5 };
+    goblin.position = { x: 8, y: 5 };
+    const ally = makeCombatant({
+      id: "pc-2",
+      name: "Mira",
+      team: "party",
+      position: { x: 6, y: 5 },
+      abilities: fighter.abilities,
+      hp: 8,
+      bab: 1,
+      attacks: fighter.attacks,
+    });
+    state.combatants.push(ally);
+    state.initiative.push({ id: "pc-2", total: 0, dex: 10 });
+    fighter.attacks = [
+      {
+        ...fighter.attacks[0]!,
+        kind: "ranged",
+        rangeIncrement: 60,
+        reachFeet: 0,
+      },
+    ];
+    const ranged = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const rangedEvent = ranged.log.find((entry) => entry.type === "hit" || entry.type === "miss");
+    expect(rangedEvent?.cover).toBe(4);
+    expect(rangedEvent?.message).toContain("cobertura +4");
+    expect(rangedEvent?.modifiers?.some((mod) => mod.label === "Destreza" && mod.value > 0)).toBe(true);
+
+    fighter.attacks = [{ ...fighter.attacks[0]!, kind: "touch", reachFeet: 15, rangeIncrement: 0 }];
+    const touch = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const touchEvent = touch.log.find((entry) => entry.type === "hit" || entry.type === "miss");
+    expect(touchEvent?.cover).toBe(0);
+    expect(touchEvent?.message).not.toContain("cobertura");
+  });
 });
 
 describe("withdraw", () => {
@@ -929,6 +1159,197 @@ describe("sneak attack", () => {
       expect(down.message).toContain(`PV ${after.hp}`);
     }
     expect(found).toBe(true);
+  });
+});
+
+describe("spellcasting", () => {
+  function casterFight(seed = 3) {
+    const wizard = makeCombatant({
+      id: "wiz",
+      name: "Mago",
+      team: "party",
+      position: { x: 2, y: 5 },
+      abilities: { str: 10, dex: 12, con: 12, int: 15, wis: 10, cha: 10 },
+      hp: 8,
+      bab: 0,
+      spells: [
+        { id: "ray-of-frost", remaining: 1 },
+        { id: "sleep", remaining: 1 },
+        { id: "magic-missile", remaining: 1 },
+        { id: "burning-hands", remaining: 1 },
+      ],
+      spellSlots: [
+        { level: 0, remaining: 1, max: 1 },
+        { level: 1, remaining: 1, max: 1 },
+      ],
+      casterLevel: 1,
+      attacks: [],
+    });
+    wizard.spellcasting = "prepared";
+    wizard.spellAbility = "int";
+    const near = makeCombatant({
+      id: "near",
+      name: "Perto",
+      team: "monsters",
+      position: { x: 4, y: 5 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 6,
+      maxHp: 6,
+      bab: 0,
+      attacks: [],
+    } as Parameters<typeof makeCombatant>[0]);
+    const far = makeCombatant({
+      id: "far",
+      name: "Longe",
+      team: "monsters",
+      position: { x: 8, y: 5 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 8,
+      bab: 0,
+      attacks: [],
+    });
+    const behind = makeCombatant({
+      id: "behind",
+      name: "Atrás",
+      team: "monsters",
+      position: { x: 1, y: 5 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 6,
+      bab: 0,
+      attacks: [],
+    });
+    for (const monster of [near, far, behind]) {
+      monster.saves.will = -20;
+      monster.saves.ref = -20;
+    }
+    const state = startCombat({
+      seed,
+      party: [wizard],
+      monsters: [near, far, behind],
+      map: openMap,
+    });
+    state.initiative = [
+      { id: "wiz", total: 20, dex: 12 },
+      { id: "near", total: 3, dex: 10 },
+      { id: "far", total: 2, dex: 10 },
+      { id: "behind", total: 1, dex: 10 },
+    ];
+    state.turnIndex = 0;
+    return state;
+  }
+
+  test("sleep aims at an enemy and only catches creatures within 3 m, unless they pass Will", () => {
+    const state = casterFight();
+    const legal = getLegalActions(state, "wiz");
+    expect(legal.some((action) => action.type === "cast" && action.spellId === "sleep" && !action.targetId)).toBe(
+      false,
+    );
+    expect(legal.some((action) => action.spellId === "sleep" && action.targetId === "far")).toBe(true);
+
+    const saved = structuredClone(state);
+    saved.combatants.find((c) => c.id === "far")!.saves.will = 100;
+    const resisted = applyAction(saved, { type: "cast", actorId: "wiz", spellId: "sleep", targetId: "far" });
+    expect(resisted.combatants.find((c) => c.id === "far")!.conditions).not.toContain("sleeping");
+    expect(resisted.log.some((entry) => entry.type === "save" && entry.targetId === "far")).toBe(true);
+
+    const slept = applyAction(state, { type: "cast", actorId: "wiz", spellId: "sleep", targetId: "near" });
+    expect(slept.combatants.find((c) => c.id === "near")!.conditions).toContain("sleeping");
+    expect(slept.combatants.find((c) => c.id === "far")!.conditions).not.toContain("sleeping");
+    expect(slept.combatants.find((c) => c.id === "behind")!.conditions).not.toContain("sleeping");
+    expect(slept.log.some((entry) => entry.type === "save" && entry.dc === 13)).toBe(true);
+  });
+
+  test("a cone follows the chosen enemy and does not hit someone behind the caster", () => {
+    const state = casterFight();
+    const burned = applyAction(state, {
+      type: "cast",
+      actorId: "wiz",
+      spellId: "burning-hands",
+      targetId: "near",
+    });
+    const near = burned.combatants.find((c) => c.id === "near")!;
+    const behind = burned.combatants.find((c) => c.id === "behind")!;
+    expect(near.hp).toBeLessThan(6);
+    expect(behind.hp).toBe(6);
+  });
+
+  test("dazed lasts one lost turn and then ends", () => {
+    const state = duel(4);
+    const first = currentActor(state);
+    const other = state.combatants.find((c) => c.id !== first.id)!;
+    other.conditions = ["dazed"];
+    const next = applyAction(state, { type: "end-turn", actorId: first.id });
+    const after = next.combatants.find((c) => c.id === other.id)!;
+    expect(after.conditions).not.toContain("dazed");
+    expect(next.log.some((entry) => entry.type === "daze" && entry.actorId === other.id)).toBe(true);
+    expect(currentActor(next).id).toBe(first.id);
+  });
+
+  test("a prepared spell is spent once, and a cantrip is not infinite", () => {
+    const state = casterFight();
+    const once = applyAction(state, {
+      type: "cast",
+      actorId: "wiz",
+      spellId: "ray-of-frost",
+      targetId: "near",
+    });
+    const spent = once.combatants.find((c) => c.id === "wiz")!;
+    expect(spent.spells.find((s) => s.id === "ray-of-frost")!.remaining).toBe(0);
+    spent.usedStandard = false;
+    expect(getLegalActions(once, "wiz").some((action) => action.spellId === "ray-of-frost")).toBe(false);
+    expect(() =>
+      applyAction(once, { type: "cast", actorId: "wiz", spellId: "ray-of-frost", targetId: "near" }),
+    ).toThrow(/ilegal|espaços|preparadas/i);
+  });
+
+  test("a spontaneous caster spends the spell level slot, not the known spell", () => {
+    const state = casterFight();
+    const wiz = state.combatants.find((c) => c.id === "wiz")!;
+    wiz.spellcasting = "spontaneous";
+    wiz.spells = [{ id: "magic-missile", remaining: 1 }];
+    wiz.spellSlots = [{ level: 1, remaining: 2, max: 2 }];
+    const first = applyAction(state, { type: "cast", actorId: "wiz", spellId: "magic-missile", targetId: "near" });
+    const mid = first.combatants.find((c) => c.id === "wiz")!;
+    expect(mid.spells[0]!.remaining).toBe(1);
+    expect(mid.spellSlots[0]!.remaining).toBe(1);
+    const midState = first;
+    const caster = midState.combatants.find((c) => c.id === "wiz")!;
+    caster.usedStandard = false;
+    midState.turnIndex = midState.initiative.findIndex((entry) => entry.id === "wiz");
+    const again = applyAction(midState, { type: "cast", actorId: "wiz", spellId: "magic-missile", targetId: "near" });
+    const done = again.combatants.find((c) => c.id === "wiz")!;
+    expect(done.spellSlots[0]!.remaining).toBe(0);
+    done.usedStandard = false;
+    expect(getLegalActions(again, "wiz").some((action) => action.spellId === "magic-missile")).toBe(false);
+  });
+
+  test("protection, healing and daze take effect", () => {
+    const state = casterFight();
+    const wiz = state.combatants.find((c) => c.id === "wiz")!;
+    wiz.spells = [
+      { id: "bulls-strength", remaining: 1 },
+      { id: "cure-minor-wounds", remaining: 1 },
+      { id: "shield-of-faith", remaining: 1 },
+      { id: "resistance", remaining: 1 },
+      { id: "daze", remaining: 1 },
+    ];
+    wiz.hp = 4;
+    const strong = applyAction(state, { type: "cast", actorId: "wiz", spellId: "bulls-strength", targetId: "wiz" });
+    expect(strong.combatants.find((c) => c.id === "wiz")!.abilityBonus?.str).toBe(4);
+    const healed = applyAction(
+      { ...strong, combatants: strong.combatants.map((c) => (c.id === "wiz" ? { ...c, usedStandard: false } : c)) },
+      { type: "cast", actorId: "wiz", spellId: "cure-minor-wounds", targetId: "wiz" },
+    );
+    expect(healed.combatants.find((c) => c.id === "wiz")!.hp).toBe(5);
+    const shielded = applyAction(
+      { ...healed, combatants: healed.combatants.map((c) => (c.id === "wiz" ? { ...c, usedStandard: false } : c)) },
+      { type: "cast", actorId: "wiz", spellId: "shield-of-faith", targetId: "wiz" },
+    );
+    expect(shielded.combatants.find((c) => c.id === "wiz")!.deflection).toBe(2);
+    const near = state.combatants.find((c) => c.id === "near")!;
+    near.position = { x: 3, y: 5 };
+    const dazed = applyAction(state, { type: "cast", actorId: "wiz", spellId: "daze", targetId: "near" });
+    expect(dazed.combatants.find((c) => c.id === "near")!.conditions).toContain("dazed");
   });
 });
 

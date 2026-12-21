@@ -22,6 +22,8 @@ function toRecord(
     title: row.title,
     log: row.actionLog,
     version: row.version,
+    settledStage: row.settledStage,
+    reward: row.reward ?? null,
     updatedAt: row.updatedAt,
   };
 }
@@ -77,6 +79,8 @@ export async function createArena(input: {
     title: input.title,
     log: [],
     version: 1,
+    settledStage: null,
+    reward: null,
     updatedAt: new Date(),
   };
 }

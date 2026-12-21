@@ -20,6 +20,7 @@ export interface ArmorDef {
   kind: "light" | "medium" | "heavy" | "shield";
   armorBonus: number;
   maxDex: number | null;
+  checkPenalty: number;
   spellFailure: number;
 }
 
@@ -129,6 +130,19 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: false,
   },
   {
+    id: "longbow",
+    name: "Arco longo",
+    proficiency: "martial",
+    kind: "ranged",
+    damageMedium: "1d8",
+    damageSmall: "1d6",
+    damageType: "piercing",
+    critRange: 20,
+    critMultiplier: 3,
+    rangeIncrement: 100,
+    twoHanded: true,
+  },
+  {
     id: "shortbow",
     name: "Arco curto",
     proficiency: "martial",
@@ -157,23 +171,23 @@ export const WEAPONS: WeaponDef[] = [
 ];
 
 export const ARMORS: ArmorDef[] = [
-  { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, spellFailure: 0 },
-  { id: "padded", name: "Acolchoada", kind: "light", armorBonus: 1, maxDex: 8, spellFailure: 5 },
-  { id: "leather", name: "Couro", kind: "light", armorBonus: 2, maxDex: 6, spellFailure: 10 },
-  { id: "studded-leather", name: "Couro batido", kind: "light", armorBonus: 3, maxDex: 5, spellFailure: 15 },
-  { id: "chain-shirt", name: "Camisão de malha", kind: "light", armorBonus: 4, maxDex: 4, spellFailure: 20 },
-  { id: "chainmail", name: "Cota de malha", kind: "medium", armorBonus: 5, maxDex: 2, spellFailure: 30 },
-  { id: "breastplate", name: "Peitoral de aço", kind: "medium", armorBonus: 5, maxDex: 3, spellFailure: 25 },
-  { id: "banded-mail", name: "Cota de talas", kind: "heavy", armorBonus: 6, maxDex: 1, spellFailure: 35 },
-  { id: "half-plate", name: "Meia-armadura", kind: "heavy", armorBonus: 7, maxDex: 0, spellFailure: 40 },
-  { id: "full-plate", name: "Armadura completa", kind: "heavy", armorBonus: 8, maxDex: 1, spellFailure: 35 },
+  { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0 },
+  { id: "padded", name: "Acolchoada", kind: "light", armorBonus: 1, maxDex: 8, checkPenalty: 0, spellFailure: 5 },
+  { id: "leather", name: "Couro", kind: "light", armorBonus: 2, maxDex: 6, checkPenalty: 0, spellFailure: 10 },
+  { id: "studded-leather", name: "Couro batido", kind: "light", armorBonus: 3, maxDex: 5, checkPenalty: -1, spellFailure: 15 },
+  { id: "chain-shirt", name: "Camisão de malha", kind: "light", armorBonus: 4, maxDex: 4, checkPenalty: -2, spellFailure: 20 },
+  { id: "chainmail", name: "Cota de malha", kind: "medium", armorBonus: 5, maxDex: 2, checkPenalty: -5, spellFailure: 30 },
+  { id: "breastplate", name: "Peitoral de aço", kind: "medium", armorBonus: 5, maxDex: 3, checkPenalty: -4, spellFailure: 25 },
+  { id: "banded-mail", name: "Cota de talas", kind: "heavy", armorBonus: 6, maxDex: 1, checkPenalty: -6, spellFailure: 35 },
+  { id: "half-plate", name: "Meia-armadura", kind: "heavy", armorBonus: 7, maxDex: 0, checkPenalty: -7, spellFailure: 40 },
+  { id: "full-plate", name: "Armadura completa", kind: "heavy", armorBonus: 8, maxDex: 1, checkPenalty: -6, spellFailure: 35 },
 ];
 
 export const SHIELDS: ArmorDef[] = [
-  { id: "none", name: "Sem escudo", kind: "shield", armorBonus: 0, maxDex: null, spellFailure: 0 },
-  { id: "buckler", name: "Broquel", kind: "shield", armorBonus: 1, maxDex: null, spellFailure: 5 },
-  { id: "light-wooden", name: "Escudo leve de madeira", kind: "shield", armorBonus: 1, maxDex: null, spellFailure: 5 },
-  { id: "heavy-steel", name: "Escudo pesado de aço", kind: "shield", armorBonus: 2, maxDex: null, spellFailure: 15 },
+  { id: "none", name: "Sem escudo", kind: "shield", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0 },
+  { id: "buckler", name: "Broquel", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5 },
+  { id: "light-wooden", name: "Escudo leve de madeira", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5 },
+  { id: "heavy-steel", name: "Escudo pesado de aço", kind: "shield", armorBonus: 2, maxDex: null, checkPenalty: -2, spellFailure: 15 },
 ];
 
 export function getWeapon(id: string): WeaponDef {

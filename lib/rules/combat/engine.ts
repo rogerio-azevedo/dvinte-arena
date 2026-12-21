@@ -21,8 +21,9 @@ import { getSpell } from "../spells/catalog";
 import {
   aooDeniedText,
   aooText,
-  attackRollText,
+  attackModifiers,
   bleedText,
+  formatAttackRoll,
   chargeText,
   damageText,
   downText,
@@ -34,10 +35,12 @@ import {
   withdrawText,
 } from "./log-text";
 import type {
+  Ability,
   AooMode,
   ArenaMap,
   CombatAction,
   Combatant,
+  AttackProfile,
   CombatEvent,
   CombatState,
   DieRoll,
@@ -99,21 +102,27 @@ export function currentActor(state: CombatState): Combatant {
   return actor;
 }
 
+function abilityScore(combatant: Combatant, ability: Ability): number {
+  let score = combatant.abilities[ability] + (combatant.abilityBonus?.[ability] ?? 0);
+  if (hasCondition(combatant, "fatigued") && (ability === "str" || ability === "dex")) score -= 2;
+  if (hasCondition(combatant, "raging") && (ability === "str" || ability === "con")) score += 4;
+  return score;
+}
+
 function combatantAc(
   target: Combatant,
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover: number,
 ): number {
-  const dexMod = abilityModifier(target.abilities.dex);
-  const denyDex =
-    kind === "flat" ||
-    target.flatFooted ||
-    hasCondition(target, "flat-footed") ||
-    hasCondition(target, "sleeping");
+  const dexMod = abilityModifier(abilityScore(target, "dex"));
+  const helpless = hasCondition(target, "sleeping") || hasCondition(target, "unconscious");
+  const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
+  const denyDex = helpless || (flat && !target.uncannyDodge);
   const dodge =
     target.dodge + (hasCondition(target, "total-defense") ? 4 : 0);
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
+  const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   if (kind === "touch") {
     return (
       10 +
@@ -121,7 +130,8 @@ function combatantAc(
       SIZE_ATTACK_MOD[target.size] +
       target.deflection +
       dodge +
-      chargingPenalty
+      chargingPenalty +
+      ragePenalty
     );
   }
   const ac = armorClass({
@@ -135,7 +145,7 @@ function combatantAc(
     maxDex: denyDex ? 0 : target.maxDex,
   });
   const prone = hasCondition(target, "prone") ? -4 : 0;
-  return ac + chargingPenalty + prone + (cover >= 99 ? 0 : cover);
+  return ac + chargingPenalty + prone + ragePenalty + (cover >= 99 ? 0 : cover);
 }
 
 function resetTurnFlags(c: Combatant): void {
@@ -227,6 +237,54 @@ export function startCombat(input: {
   return state;
 }
 
+const SMITE_TYPES = ["undead", "humanoid", "giant", "aberration", "dragon", "outsider"];
+
+function creatureTypesMatch(favored: string, creatureType: string | undefined): boolean {
+  if (!creatureType) return false;
+  return creatureType.toLowerCase() === favored.toLowerCase();
+}
+
+function smiteTarget(target: Combatant): boolean {
+  const type = (target.creatureType ?? "").toLowerCase();
+  return SMITE_TYPES.some((name) => type.includes(name));
+}
+
+function beginRage(state: CombatState, actor: Combatant): void {
+  if (actor.rageRemaining <= 0 || hasCondition(actor, "raging") || hasCondition(actor, "fatigued")) return;
+  actor.rageRemaining -= 1;
+  addCondition(actor, "raging");
+  const bonus = 2 * Math.max(1, actor.level);
+  actor.rageHpBonus = bonus;
+  actor.hp += bonus;
+  actor.maxHp += bonus;
+  actor.rageRounds = 3 + abilityModifier(abilityScore(actor, "con"));
+  log(state, {
+    type: "buff",
+    actorId: actor.id,
+    message: `${actor.name} entra em fúria (${actor.rageRounds} rodadas).`,
+  });
+}
+
+function endRage(state: CombatState, actor: Combatant): void {
+  if (!hasCondition(actor, "raging")) return;
+  removeCondition(actor, "raging");
+  actor.rageRounds = 0;
+  const bonus = actor.rageHpBonus;
+  actor.rageHpBonus = 0;
+  actor.maxHp = Math.max(1, actor.maxHp - bonus);
+  actor.hp -= bonus;
+  addCondition(actor, "fatigued");
+  if (actor.hp <= -10) {
+    actor.conditions = ["dead"];
+    log(state, { type: "dead", actorId: actor.id, message: `${actor.name} morreu ao fim da fúria.` });
+  } else if (actor.hp < 0) {
+    addCondition(actor, "dying");
+    addCondition(actor, "unconscious");
+    log(state, { type: "down", actorId: actor.id, message: `${actor.name} desaba ao fim da fúria.` });
+  }
+  log(state, { type: "buff", actorId: actor.id, message: `${actor.name} fica fatigado.` });
+}
+
 function skipInactive(state: CombatState, rng: Rng): void {
   let guard = 0;
   while (state.status === "active" && guard < 50) {
@@ -273,6 +331,26 @@ function skipInactive(state: CombatState, rng: Rng): void {
       advanceTurn(state, rng, false);
       guard += 1;
       continue;
+    }
+    if (hasCondition(actor, "dazed")) {
+      removeCondition(actor, "dazed");
+      log(state, {
+        type: "daze",
+        actorId: actor.id,
+        message: `${actor.name} está atordoado e perde o turno.`,
+      });
+      advanceTurn(state, rng, false);
+      guard += 1;
+      continue;
+    }
+    if (hasCondition(actor, "raging")) {
+      actor.rageRounds -= 1;
+      if (actor.rageRounds <= 0) endRage(state, actor);
+      if (!canAct(actor)) {
+        advanceTurn(state, rng, false);
+        guard += 1;
+        continue;
+      }
     }
     resetTurnFlags(actor);
     actor.flatFooted = false;
@@ -479,15 +557,23 @@ function provokeAoo(
   return "ok";
 }
 
-function flankingBonus(state: CombatState, attacker: Combatant, target: Combatant): number {
-  const ally = state.combatants.find(
-    (c) =>
-      c.team === attacker.team &&
-      c.id !== attacker.id &&
-      canAct(c) &&
-      isFlanking(attacker.position, c.position, target.position),
+export function wouldFlank(
+  state: CombatState,
+  actor: Combatant,
+  from: Position,
+  target: Combatant,
+): boolean {
+  return state.combatants.some(
+    (ally) =>
+      ally.team === actor.team &&
+      ally.id !== actor.id &&
+      canAct(ally) &&
+      isFlanking(from, ally.position, target.position),
   );
-  return ally ? 2 : 0;
+}
+
+function flankingBonus(state: CombatState, attacker: Combatant, target: Combatant): number {
+  return wouldFlank(state, attacker, attacker.position, target) ? 2 : 0;
 }
 
 function resolveAttack(
@@ -538,18 +624,37 @@ function resolveAttack(
     }
   }
 
-  const strMod = abilityModifier(attacker.abilities.str);
-  const dexMod = abilityModifier(attacker.abilities.dex);
+  const strMod = abilityModifier(abilityScore(attacker, "str"));
+  const dexMod = abilityModifier(abilityScore(attacker, "dex"));
   const sizeMod = SIZE_ATTACK_MOD[attacker.size];
   const ability = ranged || attack.kind === "ranged-touch" ? dexMod : strMod;
   const flank = !ranged ? flankingBonus(state, attacker, target) : 0;
   const charge = opts.charge ? 2 : 0;
   const bless = attacker.feats.includes("blessed") ? 1 : 0;
+  const pointBlank = attack.kind === "ranged" && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
+  const favored =
+    attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
+  const smite =
+    attacker.smiteArmed && !ranged && smiteTarget(target) ? Math.max(0, abilityModifier(attacker.abilities.cha)) : 0;
   const attackBonus =
-    attacker.bab + ability + sizeMod + attack.attackBonus + flank + charge + bless;
+    attacker.bab + ability + sizeMod + attack.attackBonus + flank + charge + bless + pointBlank + favored + smite;
+  const modifiers = attackModifiers({
+    bab: attacker.bab,
+    abilityName: ranged || attack.kind === "ranged-touch" ? "Destreza" : "Força",
+    ability,
+    size: sizeMod,
+    weapon: attack.attackBonus,
+    flank,
+    charge,
+    bless,
+  });
+  if (pointBlank) modifiers.push({ label: "Tiro certeiro", value: 1 });
+  if (favored) modifiers.push({ label: "Inimigo predileto", value: 2 });
+  if (smite) modifiers.push({ label: "Destruir o Mal", value: smite });
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
+  const appliedCover = touch || cover >= 99 ? 0 : cover;
   const ac = combatantAc(target, attacker, touch ? "touch" : "normal", cover);
   const threat = d20 >= attack.critRange;
   const autoHit = d20 === 20;
@@ -565,22 +670,18 @@ function resolveAttack(
     bonus: attackBonus,
     dc: ac,
     total,
-    message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${attackRollText({
+    modifiers: modifiers.filter((mod) => mod.value !== 0),
+    cover: appliedCover,
+    message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${formatAttackRoll({
       d20,
-      bab: attacker.bab,
-      abilityName: ranged || attack.kind === "ranged-touch" ? "Destreza" : "Força",
-      ability,
-      size: sizeMod,
-      weapon: attack.attackBonus,
-      flank,
-      charge,
-      bless,
       total,
       ac,
-      cover: cover >= 99 ? 0 : cover,
+      cover: appliedCover,
+      modifiers,
     })} → ${hits ? "acerto" : "erro"}.`,
   });
 
+  if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
   if (!hits) return;
 
   let multiplier = 1;
@@ -608,8 +709,10 @@ function resolveAttack(
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, attack.damage);
     const strDamage = ranged ? 0 : strMod;
+    const favoredDamage = favored ? 2 : 0;
+    const smiteDamage = smite ? attacker.level : 0;
     damageDice.push(...diceFromRolls(damageSides, rolled.rolls));
-    damage += Math.max(1, rolled.total + attack.damageBonus + strDamage);
+    damage += Math.max(1, rolled.total + attack.damageBonus + strDamage + pointBlank + favoredDamage + smiteDamage);
   }
 
   const exposed = target.flatFooted || flank > 0 || hasCondition(target, "sleeping");
@@ -672,17 +775,91 @@ function resolveAttack(
   checkEnd(state);
 }
 
+function spellAvailable(actor: Combatant, spellId: string): boolean {
+  let spell;
+  try {
+    spell = getSpell(spellId);
+  } catch {
+    return false;
+  }
+  if (actor.spellcasting === "spontaneous") {
+    return (
+      actor.spells.some((entry) => entry.id === spellId) &&
+      actor.spellSlots.some((slot) => slot.level === spell.level && slot.remaining > 0)
+    );
+  }
+  return actor.spells.some((entry) => entry.id === spellId && entry.remaining > 0);
+}
+
 function spendSpell(actor: Combatant, spellId: string): boolean {
-  const prepared = actor.spells.find((s) => s.id === spellId && s.remaining > 0);
-  if (prepared) {
-    prepared.remaining -= 1;
+  const spell = getSpell(spellId);
+  if (actor.spellcasting === "spontaneous") {
+    if (!actor.spells.some((entry) => entry.id === spellId)) return false;
+    const slot = actor.spellSlots.find((entry) => entry.level === spell.level && entry.remaining > 0);
+    if (!slot) return false;
+    slot.remaining -= 1;
     return true;
   }
-  const spell = getSpell(spellId);
-  const slot = actor.spellSlots.find((s) => s.level === spell.level && s.remaining > 0);
-  if (!slot) return false;
-  slot.remaining -= 1;
+  const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
+  if (!prepared) return false;
+  prepared.remaining -= 1;
   return true;
+}
+
+function spellDc(actor: Combatant, level: number): number {
+  const ability = actor.spellAbility ?? "int";
+  return 10 + level + abilityModifier(actor.abilities[ability]);
+}
+
+function spellSave(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  level: number,
+  save: "will" | "ref" | "fort",
+  rng: Rng,
+): boolean {
+  const roll = rollD20(rng);
+  const total = roll + target.saves[save];
+  const dc = spellDc(actor, level);
+  const ok = total >= dc;
+  const label = save === "will" ? "Vontade" : save === "ref" ? "Reflexos" : "Fortitude";
+  log(state, {
+    type: "save",
+    actorId: actor.id,
+    targetId: target.id,
+    dice: [{ sides: 20, value: roll }],
+    bonus: target.saves[save],
+    dc,
+    total,
+    message: ok
+      ? `${target.name} resiste (${label} ${total} contra CD ${dc}).`
+      : `${target.name} falha em ${label} (${total} contra CD ${dc}).`,
+  });
+  return ok;
+}
+
+function inCone(origin: Position, toward: Position, point: Position, feet: number): boolean {
+  if (distanceFeet(origin, point) > feet) return false;
+  if (point.x === toward.x && point.y === toward.y) return true;
+  const dx1 = toward.x - origin.x;
+  const dy1 = toward.y - origin.y;
+  const dx2 = point.x - origin.x;
+  const dy2 = point.y - origin.y;
+  const mag1 = Math.hypot(dx1, dy1);
+  const mag2 = Math.hypot(dx2, dy2);
+  if (mag1 === 0 || mag2 === 0) return false;
+  return (dx1 * dx2 + dy1 * dy2) / (mag1 * mag2) >= Math.cos(Math.PI / 4);
+}
+
+function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spell: ReturnType<typeof getSpell>): Combatant[] {
+  return state.combatants.filter((enemy) => {
+    if (enemy.team === actor.team || enemy.hp <= 0 || hasCondition(enemy, "dead")) return false;
+    if (spell.shape === "burst") {
+      return distanceFeet(focus.position, enemy.position) <= (spell.radiusFeet ?? 10);
+    }
+    return inCone(actor.position, focus.position, enemy.position, spell.rangeFeet);
+  });
 }
 
 function resolveSpell(
@@ -709,10 +886,9 @@ function resolveSpell(
     });
     if (!canAct(actor)) return;
   }
-  if (!spendSpell(actor, spell.id) && spell.level > 0) {
+  if (!spendSpell(actor, spell.id)) {
     throw new Error("Sem espaços ou magias preparadas");
   }
-  if (spell.level === 0) spendSpell(actor, spell.id);
 
   log(state, {
     type: "cast",
@@ -736,6 +912,7 @@ function resolveSpell(
       type: "damage",
       actorId: actor.id,
       targetId: target.id,
+      attackKind: "ranged-touch",
       dice: missileDice,
       bonus: damage - sumDice(missileDice),
       total: damage,
@@ -746,11 +923,24 @@ function resolveSpell(
         hp: listedHp(target),
       }),
     });
-  } else if (spell.id === "cure-light-wounds") {
+  } else if (
+    spell.id === "cure-light-wounds" ||
+    spell.id === "cure-minor-wounds" ||
+    spell.id === "cure-moderate-wounds"
+  ) {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
-    const rolled = rollDice(rng, "1d8");
-    const healDice = diceFromRolls(8, rolled.rolls);
-    const amount = rolled.total + Math.min(5, Math.max(1, actor.casterLevel));
+    const cl = Math.max(1, actor.casterLevel);
+    let amount = 1;
+    let healDice: DieRoll[] = [{ sides: 1, value: 1 }];
+    if (spell.id === "cure-light-wounds") {
+      const rolled = rollDice(rng, "1d8");
+      healDice = diceFromRolls(8, rolled.rolls);
+      amount = rolled.total + Math.min(5, cl);
+    } else if (spell.id === "cure-moderate-wounds") {
+      const rolled = rollDice(rng, "2d8");
+      healDice = diceFromRolls(8, rolled.rolls);
+      amount = rolled.total + Math.min(10, cl);
+    }
     heal(target, amount);
     log(state, {
       type: "heal",
@@ -764,48 +954,125 @@ function resolveSpell(
   } else if (spell.id === "mage-armor") {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
     target.armorBonus = Math.max(target.armorBonus, 4);
-    log(state, { type: "buff", targetId: target.id, message: `${target.name} recebe Armadura Arcana.` });
+    log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Armadura Arcana.` });
   } else if (spell.id === "shield") {
     actor.shieldBonus = Math.max(actor.shieldBonus, 4);
-    log(state, { type: "buff", actorId: actor.id, message: `${actor.name} ergue Escudo Arcano.` });
+    log(state, { type: "buff", actorId: actor.id, targetId: actor.id, message: `${actor.name} ergue Escudo Arcano.` });
   } else if (spell.id === "bless") {
     for (const ally of state.combatants.filter((c) => c.team === actor.team)) {
       if (!ally.feats.includes("blessed")) ally.feats.push("blessed");
     }
-    log(state, { type: "buff", message: "O grupo recebe Bênção (+1 ataque)." });
-  } else if (spell.id === "ray-of-frost" || spell.id === "disrupt-undead") {
+    log(state, { type: "buff", actorId: actor.id, message: "O grupo recebe Bênção (+1 ataque)." });
+  } else if (spell.id === "resistance") {
+    const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+    if (!target.feats.includes("resistance")) {
+      target.feats.push("resistance");
+      target.saves.fort += 1;
+      target.saves.ref += 1;
+      target.saves.will += 1;
+    }
+    log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Resistência (+1).` });
+  } else if (spell.id === "shield-of-faith") {
+    const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+    target.deflection = Math.max(target.deflection, 2);
+    log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Escudo da Fé (+2).` });
+  } else if (spell.id === "bulls-strength") {
+    const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+    target.abilityBonus = { ...target.abilityBonus, str: Math.max(target.abilityBonus?.str ?? 0, 4) };
+    log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Força do Touro (+4).` });
+  } else if (spell.id === "daze") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
+    const type = (target.creatureType ?? "humanoid").toLowerCase();
+    const hd = Math.max(1, Math.round(target.maxHp / 4));
+    if (!type.includes("humanoid") || hd > 4) {
+      log(state, { type: "miss", actorId: actor.id, targetId: target.id, message: "Pasmar não afeta esse alvo." });
+    } else if (!spellSave(state, actor, target, spell.level, "will", rng)) {
+      addCondition(target, "dazed");
+      log(state, { type: "daze", actorId: actor.id, targetId: target.id, message: `${target.name} fica pasmo.` });
+    }
+  } else if (
+    spell.id === "ray-of-frost" ||
+    spell.id === "disrupt-undead" ||
+    spell.id === "acid-splash" ||
+    spell.id === "shocking-grasp" ||
+    spell.id === "scorching-ray" ||
+    spell.id === "touch-of-fatigue" ||
+    spell.id === "inflict-light-wounds"
+  ) {
+    const target = state.combatants.find((c) => c.id === action.targetId);
+    if (!target) throw new Error("Alvo inválido");
+    const touch = spell.rangeFeet <= 5;
+    const cl = Math.max(1, actor.casterLevel);
+    const rayDamage =
+      spell.id === "ray-of-frost" || spell.id === "acid-splash"
+        ? "1d3"
+        : spell.id === "disrupt-undead"
+          ? "1d6"
+          : spell.id === "shocking-grasp"
+            ? `${Math.min(5, cl)}d6`
+            : spell.id === "scorching-ray"
+              ? "4d6"
+              : spell.id === "inflict-light-wounds"
+                ? "1d8"
+                : "1d1-1";
+    const damageType =
+      spell.id === "ray-of-frost"
+        ? ("cold" as const)
+        : spell.id === "acid-splash"
+          ? ("acid" as const)
+          : spell.id === "shocking-grasp"
+            ? ("electricity" as const)
+            : spell.id === "scorching-ray"
+              ? ("fire" as const)
+              : ("force" as const);
     const fake = {
       id: spell.id,
       name: spell.name,
-      kind: "ranged-touch" as const,
-      damage: spell.id === "ray-of-frost" ? "1d3" : "1d6",
-      damageType: spell.id === "ray-of-frost" ? ("cold" as const) : ("force" as const),
+      kind: touch ? ("touch" as const) : ("ranged-touch" as const),
+      damage: rayDamage,
+      damageType,
       critRange: 20,
       critMultiplier: 2,
       rangeIncrement: spell.rangeFeet,
-      reachFeet: spell.rangeFeet,
+      reachFeet: touch ? 5 : spell.rangeFeet,
       attackBonus: 0,
-      damageBonus: 0,
+      damageBonus: spell.id === "inflict-light-wounds" ? Math.min(5, cl) : 0,
     };
     if (spell.id === "disrupt-undead" && !target.undead) {
-      log(state, { type: "miss", message: "Romper Mortos-Vivos só afeta mortos-vivos." });
+      log(state, { type: "miss", actorId: actor.id, targetId: target.id, message: "Romper Mortos-Vivos só afeta mortos-vivos." });
     } else {
+      const before = target.hp;
+      const mark = state.log.length;
       resolveAttack(state, actor, target, fake, rng, { skipProvoke: true });
+      const struck = state.log.slice(mark).some((entry) => entry.type === "hit" && entry.targetId === target.id);
+      if (struck && spell.id === "touch-of-fatigue") addCondition(target, "fatigued");
+      if (struck && spell.id === "inflict-light-wounds" && spellSave(state, actor, target, spell.level, "will", rng)) {
+        const dealt = before - target.hp;
+        const giveBack = Math.ceil(dealt / 2);
+        if (giveBack > 0) heal(target, giveBack);
+      }
     }
   } else if (spell.id === "sleep") {
+    const focus = state.combatants.find((c) => c.id === action.targetId);
+    if (!focus) throw new Error("Alvo inválido");
     let hd = 4;
-    const victims = state.combatants
-      .filter((c) => c.team !== actor.team && !c.undead && !c.construct && c.hp > 0)
+    const victims = areaVictims(state, actor, focus, spell)
+      .filter((victim) => !victim.undead && !victim.construct)
       .sort((a, b) => a.maxHp - b.maxHp);
     for (const victim of victims) {
       const victimHd = Math.max(1, Math.round(victim.maxHp / 4));
       if (victimHd > 4 || victimHd > hd) continue;
+      if (spellSave(state, actor, victim, spell.level, "will", rng)) continue;
       hd -= victimHd;
       addCondition(victim, "sleeping");
       addCondition(victim, "unconscious");
-      log(state, { type: "sleep", targetId: victim.id, message: `${victim.name} adormece.` });
+      log(state, {
+        type: "sleep",
+        actorId: actor.id,
+        targetId: victim.id,
+        message: `${victim.name} adormece.`,
+      });
       log(state, {
         type: "down",
         targetId: victim.id,
@@ -814,9 +1081,10 @@ function resolveSpell(
       if (hd <= 0) break;
     }
   } else if (spell.id === "burning-hands" || spell.id === "color-spray") {
+    const focus = state.combatants.find((c) => c.id === action.targetId);
+    if (!focus) throw new Error("Alvo inválido");
     const cl = Math.max(1, actor.casterLevel);
-    for (const enemy of state.combatants.filter((c) => c.team !== actor.team && c.hp > 0)) {
-      if (distanceFeet(actor.position, enemy.position) > spell.rangeFeet) continue;
+    for (const enemy of areaVictims(state, actor, focus, spell)) {
       if (spell.id === "burning-hands") {
         const fireDice: DieRoll[] = [];
         let dmg = 0;
@@ -825,24 +1093,24 @@ function resolveSpell(
           fireDice.push(...diceFromRolls(4, rolled.rolls));
           dmg += rolled.total;
         }
-        const ref = rollD20(rng) + enemy.saves.ref;
-        const dc = 10 + spell.level + abilityModifier(actor.abilities.int);
-        if (ref >= dc) dmg = Math.floor(dmg / 2);
+        if (spellSave(state, actor, enemy, spell.level, "ref", rng)) dmg = Math.floor(dmg / 2);
         hurt(state, enemy, dmg);
         log(state, {
           type: "damage",
           actorId: actor.id,
           targetId: enemy.id,
+          attackKind: "ranged-touch",
           dice: fireDice,
           bonus: dmg - sumDice(fireDice),
           total: dmg,
           message: damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) }),
         });
       } else {
+        if (spellSave(state, actor, enemy, spell.level, "will", rng)) continue;
         const hd = Math.max(1, Math.round(enemy.maxHp / 5));
         if (hd <= 2) {
           addCondition(enemy, "unconscious");
-          log(state, { type: "daze", targetId: enemy.id, message: `${enemy.name} cai inconsciente.` });
+          log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} cai inconsciente.` });
           log(state, {
             type: "down",
             targetId: enemy.id,
@@ -850,12 +1118,48 @@ function resolveSpell(
           });
         } else if (hd <= 4) {
           addCondition(enemy, "dazed");
-          log(state, { type: "daze", targetId: enemy.id, message: `${enemy.name} fica atordoado.` });
+          log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} fica atordoado.` });
         }
       }
     }
   }
   checkEnd(state);
+}
+
+function isRangedAttack(attack: AttackProfile): boolean {
+  return attack.kind === "ranged" || attack.kind === "ranged-touch";
+}
+
+function rangedReachFeet(attack: AttackProfile): number {
+  const maxRange = attack.rangeIncrement * 5 || 50;
+  return Math.max(maxRange, attack.rangeIncrement * 10);
+}
+
+function sees(state: CombatState, from: Position, to: Position): boolean {
+  return hasLineOfSight(from, to, wallsOf(state.map), state.map);
+}
+
+function squaresWithin(state: CombatState, origin: Position, feet: number, needSight: boolean): Position[] {
+  const squares: Position[] = [];
+  for (let y = 0; y < state.map.height; y++) {
+    for (let x = 0; x < state.map.width; x++) {
+      const pos = { x, y };
+      if (pos.x === origin.x && pos.y === origin.y) continue;
+      if (wallsOf(state.map).has(keyOf(pos))) continue;
+      if (distanceFeet(origin, pos) > feet) continue;
+      if (needSight && !sees(state, origin, pos)) continue;
+      squares.push(pos);
+    }
+  }
+  return squares;
+}
+
+function overlayActor(state: CombatState, actorId: string): Combatant | null {
+  if (state.status !== "active" || state.pendingAoo) return null;
+  const actor = state.combatants.find((c) => c.id === actorId);
+  if (!actor || actor.id !== currentActor(state).id) return null;
+  if (!canAct(actor) && !hasCondition(actor, "disabled")) return null;
+  return actor;
 }
 
 function reachableMoves(state: CombatState, actor: Combatant, maxFeet: number): CombatAction[] {
@@ -921,38 +1225,44 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
+  if (actor.rageRemaining > 0 && !hasCondition(actor, "raging") && !hasCondition(actor, "fatigued")) {
+    actions.push({ type: "rage", actorId: actor.id });
+  }
+  if (actor.smiteRemaining > 0 && !actor.smiteArmed) {
+    actions.push({ type: "smite", actorId: actor.id });
+  }
+
   const canStandard = !actor.usedStandard && !actor.usedFullRound;
+  if (canStandard && actor.layOnHands > 0) {
+    for (const ally of allies) {
+      if (ally.hp >= ally.maxHp) continue;
+      if (distanceFeet(actor.position, ally.position) > 5) continue;
+      actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
+    }
+  }
   if (canStandard) {
     if (!disabledOnly) {
       actions.push({ type: "total-defense", actorId: actor.id });
     }
     for (const attack of actor.attacks) {
       for (const enemy of enemies) {
-        const dist = distanceFeet(actor.position, enemy.position);
-        const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
-        const maxRange = ranged ? attack.rangeIncrement * 5 || 50 : attack.reachFeet;
-        if (dist <= (ranged ? Math.max(maxRange, attack.rangeIncrement * 10) : attack.reachFeet)) {
-          if (
-            ranged &&
-            !hasLineOfSight(
-              actor.position,
-              enemy.position,
-              wallsOf(state.map),
-              state.map,
-            )
-          ) {
-            continue;
-          }
-          actions.push({
-            type: "attack",
-            actorId: actor.id,
-            targetId: enemy.id,
-            attackId: attack.id,
-          });
-        }
+        const ranged = isRangedAttack(attack);
+        const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
+        if (distanceFeet(actor.position, enemy.position) > reach) continue;
+        if (ranged && !sees(state, actor.position, enemy.position)) continue;
+        actions.push({
+          type: "attack",
+          actorId: actor.id,
+          targetId: enemy.id,
+          attackId: attack.id,
+        });
       }
     }
-    if (!actor.movedThisTurn && !actor.usedMove && !actor.fiveFootStepUsed && !disabledOnly) {
+    if (
+      !actor.movedThisTurn &&
+      (!actor.usedMove || actor.fiveFootStepUsed) &&
+      !disabledOnly
+    ) {
       for (const attack of actor.attacks.filter((a) => a.kind === "melee" || a.kind === "natural")) {
         for (const enemy of enemies) {
           const charge = chargeAction(state, actor, enemy, attack);
@@ -960,22 +1270,31 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
-    for (const spell of actor.spells.filter((s) => s.remaining > 0 || getSpell(s.id).level === 0)) {
+    const seenSpells = new Set<string>();
+    for (const spell of actor.spells) {
+      if (seenSpells.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
+      seenSpells.add(spell.id);
       const def = getSpell(spell.id);
       if (def.target === "self") {
         actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: actor.id });
       } else if (def.target === "ally") {
         for (const ally of allies) {
-          actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
-        }
-      } else if (def.target === "enemy") {
-        for (const enemy of enemies) {
-          if (distanceFeet(actor.position, enemy.position) <= def.rangeFeet) {
-            actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
+          if (
+            distanceFeet(actor.position, ally.position) <= def.rangeFeet &&
+            sees(state, actor.position, ally.position)
+          ) {
+            actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
           }
         }
       } else {
-        actions.push({ type: "cast", actorId: actor.id, spellId: spell.id });
+        for (const enemy of enemies) {
+          if (
+            distanceFeet(actor.position, enemy.position) <= def.rangeFeet &&
+            sees(state, actor.position, enemy.position)
+          ) {
+            actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
+          }
+        }
       }
     }
   }
@@ -1044,6 +1363,85 @@ function chargeAction(
     path: pick.path,
     destination: pick.dest,
   };
+}
+
+export function canChargeFrom(
+  state: CombatState,
+  actor: Combatant,
+  from: Position,
+  target: Combatant,
+): boolean {
+  const probe = { ...actor, position: from };
+  return actor.attacks.some(
+    (attack) =>
+      (attack.kind === "melee" || attack.kind === "natural") &&
+      chargeAction(state, probe, target, attack) !== null,
+  );
+}
+
+export function getAttackOverlay(
+  state: CombatState,
+  actorId: string,
+): { melee: Position[]; ranged: Position[]; charge: Position[] } {
+  const empty = { melee: [] as Position[], ranged: [] as Position[], charge: [] as Position[] };
+  const actor = overlayActor(state, actorId);
+  if (!actor || actor.usedStandard || actor.usedFullRound) return empty;
+  const meleeKeys = new Set<string>();
+  const rangedKeys = new Set<string>();
+  const melee: Position[] = [];
+  const ranged: Position[] = [];
+  for (const attack of actor.attacks) {
+    const rangedAttack = isRangedAttack(attack);
+    const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
+    for (const pos of squaresWithin(state, actor.position, reach, rangedAttack)) {
+      const key = keyOf(pos);
+      if (rangedAttack) {
+        if (rangedKeys.has(key)) continue;
+        rangedKeys.add(key);
+        ranged.push(pos);
+      } else if (!meleeKeys.has(key)) {
+        meleeKeys.add(key);
+        melee.push(pos);
+      }
+    }
+  }
+  const charge: Position[] = [];
+  const canCharge =
+    !actor.movedThisTurn && (!actor.usedMove || actor.fiveFootStepUsed) && !hasCondition(actor, "disabled");
+  if (canCharge) {
+    const seen = new Set<string>();
+    const enemies = state.combatants.filter(
+      (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10,
+    );
+    for (const attack of actor.attacks) {
+      if (attack.kind !== "melee" && attack.kind !== "natural") continue;
+      for (const enemy of enemies) {
+        const action = chargeAction(state, actor, enemy, attack);
+        if (!action?.destination) continue;
+        for (const pos of [action.destination, enemy.position]) {
+          const key = keyOf(pos);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          charge.push({ ...pos });
+        }
+      }
+    }
+  }
+  return { melee, ranged, charge };
+}
+
+export function getSpellOverlay(state: CombatState, actorId: string, spellId: string): Position[] {
+  const actor = overlayActor(state, actorId);
+  if (!actor || actor.usedStandard || actor.usedFullRound) return [];
+  if (!spellAvailable(actor, spellId)) return [];
+  let spell;
+  try {
+    spell = getSpell(spellId);
+  } catch {
+    return [];
+  }
+  if (spell.target === "self" || spell.rangeFeet <= 0) return [];
+  return squaresWithin(state, actor.position, spell.rangeFeet, true);
 }
 
 function walkedMessage(actor: Combatant, traversed: Position[], opts: MoveOpts): string {
@@ -1326,32 +1724,33 @@ export function applyAction(
   }
 
   next.actionLog.push(action);
+  const chosen = match ?? action;
   let paused = false;
 
   if (action.type === "end-turn") {
     advanceTurn(next, rng, true);
-  } else if (action.type === "move" && action.path) {
-    const result = executeMove(next, actor, action.path, rng, {}, {
+  } else if (action.type === "move" && chosen.path) {
+    const result = executeMove(next, actor, chosen.path, rng, {}, {
       aooMode,
-      interrupted: action,
+      interrupted: chosen,
     });
     if (result === "ok") actor.usedMove = true;
     paused = result === "paused";
-  } else if (action.type === "five-foot-step" && action.path) {
-    const result = executeMove(next, actor, action.path, rng, { step: true }, {
+  } else if (action.type === "five-foot-step" && chosen.path) {
+    const result = executeMove(next, actor, chosen.path, rng, { step: true }, {
       aooMode,
-      interrupted: action,
+      interrupted: chosen,
     });
     if (result === "ok") {
       actor.fiveFootStepUsed = true;
       actor.usedMove = true;
     }
     paused = result === "paused";
-  } else if (action.type === "withdraw" && action.path) {
+  } else if (action.type === "withdraw" && chosen.path) {
     addCondition(actor, "withdrawing");
-    const result = executeMove(next, actor, action.path, rng, { withdraw: true }, {
+    const result = executeMove(next, actor, chosen.path, rng, { withdraw: true }, {
       aooMode,
-      interrupted: action,
+      interrupted: chosen,
     });
     if (result === "ok") {
       actor.usedMove = true;
@@ -1393,17 +1792,17 @@ export function applyAction(
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
-  } else if (action.type === "charge" && action.path) {
+  } else if (action.type === "charge" && chosen.path) {
     const chargeTarget = next.combatants.find((c) => c.id === action.targetId);
     const result = executeMove(
       next,
       actor,
-      action.path,
+      chosen.path,
       rng,
       { charge: true, chargeTargetName: chargeTarget?.name },
       {
         aooMode,
-        interrupted: action,
+        interrupted: chosen,
       },
     );
     if (result === "ok") {
@@ -1414,6 +1813,33 @@ export function applyAction(
     addCondition(actor, "total-defense");
     actor.usedStandard = true;
     log(next, { type: "defend", actorId: actor.id, message: `${actor.name} assume defesa total.` });
+  } else if (action.type === "rage") {
+    beginRage(next, actor);
+  } else if (action.type === "smite") {
+    if (actor.smiteRemaining > 0 && !actor.smiteArmed) {
+      actor.smiteRemaining -= 1;
+      actor.smiteArmed = true;
+      log(next, { type: "buff", actorId: actor.id, message: `${actor.name} prepara Destruir o Mal.` });
+    }
+  } else if (action.type === "lay-on-hands") {
+    const target = next.combatants.find((c) => c.id === action.targetId);
+    if (target && actor.layOnHands > 0) {
+      const amount = Math.min(actor.layOnHands, Math.max(0, target.maxHp - target.hp));
+      if (amount > 0) {
+        actor.layOnHands -= amount;
+        heal(target, amount);
+        log(next, {
+          type: "heal",
+          actorId: actor.id,
+          targetId: target.id,
+          dice: [{ sides: 1, value: 1 }],
+          bonus: amount - 1,
+          total: amount,
+          message: healText({ name: target.name, amount, hp: listedHp(target) }),
+        });
+      }
+    }
+    actor.usedStandard = true;
   } else if (action.type === "cast") {
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
@@ -1441,7 +1867,15 @@ export function applyAction(
     actor.usedStandard = true;
   }
 
-  if (!paused && hasCondition(actor, "disabled") && action.type !== "end-turn") {
+  const strenuous =
+    action.type === "attack" ||
+    action.type === "full-attack" ||
+    action.type === "charge" ||
+    action.type === "total-defense" ||
+    action.type === "withdraw" ||
+    action.type === "cast" ||
+    action.type === "stabilize";
+  if (!paused && hasCondition(actor, "disabled") && strenuous) {
     const hpBefore = actor.hp;
     actor.hp -= 1;
     if (actor.hp < 0) {

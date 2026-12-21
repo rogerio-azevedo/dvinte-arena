@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+import { getCatalogItem } from "@/lib/data/srd";
+import type { CharacterBuild, CombatState, StageReward } from "@/lib/rules/types";
 
 export function shouldShowEncounterEnd(
   status: CombatState["status"],
@@ -14,13 +15,17 @@ export function EncounterEndOverlay({
   combat,
   builds,
   xpEach,
+  reward = null,
   onNextStage,
+  onAdjust,
   presenting = false,
 }: {
   combat: CombatState;
   builds: CharacterBuild[];
   xpEach: number;
+  reward?: StageReward | null;
   onNextStage?: () => void;
+  onAdjust?: () => void;
   presenting?: boolean;
 }) {
   if (!shouldShowEncounterEnd(combat.status, presenting)) return null;
@@ -42,16 +47,36 @@ export function EncounterEndOverlay({
           </ul>
         )}
         {combat.status === "party_won" && (
-          <ul className="mt-3 space-y-1 text-sm text-[#f3e6d0]">
-            {builds.map((build) => (
-              <li key={build.id}>
-                {build.name} · +{xpEach} XP
-              </li>
-            ))}
+          <ul className="mt-3 space-y-2 text-sm text-[#f3e6d0]">
+            {builds.map((build) => {
+              const found = (reward?.items[build.id] ?? [])
+                .map((id) => getCatalogItem(id)?.name ?? id)
+                .filter(Boolean);
+              return (
+                <li key={build.id}>
+                  <p>
+                    {build.name} · +{reward?.xpEach ?? xpEach} XP
+                  </p>
+                  {found.length > 0 && <p className="text-xs text-[#d4a054]">Encontrou {found.join(", ")}</p>}
+                </li>
+              );
+            })}
           </ul>
         )}
+        {combat.status === "party_won" && !reward && (
+          <p className="mt-3 text-xs text-[#b9a48a]">Calculando o saque...</p>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
-          {combat.status === "party_won" && onNextStage && (
+          {combat.status === "party_won" && onAdjust && (
+            <button
+              type="button"
+              className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]"
+              onClick={onAdjust}
+            >
+              Ajustar equipamento
+            </button>
+          )}
+          {combat.status === "party_won" && onNextStage && reward && (
             <button
               type="button"
               className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"

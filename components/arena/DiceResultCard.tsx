@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DiceBatch, DiceStage } from "@/lib/game/dice-feed";
 import { stageSummary } from "@/lib/game/dice-feed";
+import { attackBreakdownText } from "@/lib/rules/combat/log-text";
 import type { DiceZoneRect } from "@/lib/dice3d/zone";
 
 const STORAGE_KEY = "dvinte:panel:dice-result";
@@ -121,11 +122,18 @@ export function DiceResultCard({
     >
       <div className="dice-result-pop rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/45 px-3 py-2 text-center shadow-2xl backdrop-blur-sm">
         <p className="text-sm text-[#f3e6d0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{stages[0]?.label ?? batch.actorName}</p>
-        {stages.map((stage) => (
-          <p key={`${stage.kind}-${stage.total}`} className="mt-1 text-xs text-[#f3e6d0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-            {stage.kind === "attack" || stage.kind === "confirm" ? stageSummary(stage) : `${stage.label}: ${stageSummary(stage)}`}
-          </p>
-        ))}
+        {stages.map((stage) => {
+          const breakdown =
+            stage.kind === "attack"
+              ? attackBreakdownText({ modifiers: stage.modifiers, cover: stage.cover, ac: stage.dc })
+              : "";
+          return (
+            <p key={`${stage.kind}-${stage.total}`} className="mt-1 text-xs text-[#f3e6d0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              {stage.kind === "attack" || stage.kind === "confirm" ? stageSummary(stage) : `${stage.label}: ${stageSummary(stage)}`}
+              {breakdown ? <span className="mt-1 block">{breakdown}</span> : null}
+            </p>
+          );
+        })}
         {badge && (
           <p
             className={`mt-2 text-sm font-semibold tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${

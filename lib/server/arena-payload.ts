@@ -12,6 +12,7 @@ export function arenaPayload(
     builds: record.builds,
     combat: record.combat,
     version: record.version,
+    reward: record.reward,
     you,
   };
 }

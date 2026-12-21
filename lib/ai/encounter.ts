@@ -181,6 +181,7 @@ export function buildEncounter(input: {
       damageReduction: def.damageReduction,
       undead: def.undead,
       construct: def.construct,
+      creatureType: def.type,
     });
     combatant.saves = def.saves;
     if (def.archetype === "caster") {

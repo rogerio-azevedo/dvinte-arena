@@ -1,0 +1,62 @@
+import type { BuildSummary } from "@/lib/game/build-character";
+import { ABILITIES, formatSigned, formatSpeed } from "@/lib/game/labels";
+import type { RollModifier } from "@/lib/rules/types";
+
+function detail(parts: RollModifier[]): string {
+  return parts
+    .filter((part) => part.value !== 0 || part.label === "base" || part.label === "BBA")
+    .map((part) => `${part.label} ${formatSigned(part.value)}`)
+    .join(" · ");
+}
+
+export function StatBlock({ summary }: { summary: BuildSummary }) {
+  return (
+    <div className="grid gap-3 text-sm">
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {ABILITIES.map((ability) => (
+          <div key={ability.id} className="rounded-lg bg-[#140f0c] px-1 py-2">
+            <div className="text-[10px] uppercase tracking-wider text-[#b9a48a]">{ability.label}</div>
+            <div className="text-[#f3e6d0]">{summary.scores[ability.id]}</div>
+            <div className="text-xs text-[#d4a054]">{formatSigned(Math.floor((summary.scores[ability.id] - 10) / 2))}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="CA" value={summary.ac} hint={detail(summary.acParts)} />
+        <Stat label="Toque" value={summary.touchAc} hint="Sem armadura, escudo ou natural" />
+        <Stat label="Surpreso" value={summary.flatFootedAc} hint="Sem o bônus de Destreza" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Fortitude" value={formatSigned(summary.saves.fort)} hint={detail(summary.saveParts.fort)} />
+        <Stat label="Reflexos" value={formatSigned(summary.saves.ref)} hint={detail(summary.saveParts.ref)} />
+        <Stat label="Vontade" value={formatSigned(summary.saves.will)} hint={detail(summary.saveParts.will)} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Stat label="Iniciativa" value={formatSigned(summary.initiative)} hint={detail(summary.initiativeParts)} />
+        <Stat label="Deslocamento" value={formatSpeed(summary.speed)} hint={`${summary.speed} pés`} />
+        <Stat label="Ataque" value={formatSigned(summary.attack)} hint={detail(summary.attackParts)} />
+        <Stat
+          label="Dano"
+          value={damageLabel(summary)}
+          hint={detail(summary.damageParts)}
+        />
+      </div>
+    </div>
+  );
+}
+
+function damageLabel(summary: BuildSummary): string {
+  const dice = summary.race.size === "small" ? summary.weapon.damageSmall : summary.weapon.damageMedium;
+  if (summary.damage === 0) return dice;
+  return `${dice} ${formatSigned(summary.damage)}`;
+}
+
+function Stat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+  return (
+    <div className="rounded-lg bg-[#140f0c] px-2 py-2" title={hint}>
+      <div className="text-[10px] uppercase tracking-wider text-[#b9a48a]">{label}</div>
+      <div className="text-[#f3e6d0]">{value}</div>
+      <div className="text-[10px] leading-3 text-[#b9a48a]">{hint}</div>
+    </div>
+  );
+}

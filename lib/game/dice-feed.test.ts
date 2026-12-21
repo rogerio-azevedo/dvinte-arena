@@ -38,6 +38,8 @@ describe("segmentByTurn", () => {
         bonus: 4,
         dc: 13,
         total: 19,
+        modifiers: [{ label: "Força", value: 3 }],
+        cover: 0,
         message: "",
       },
       {
@@ -66,8 +68,12 @@ describe("segmentByTurn", () => {
     expect(segments[0]?.actorId).toBe("pc");
     expect(segments[0]?.batches).toHaveLength(1);
     expect(segments[0]?.batches[0]?.stages.map((stage) => stage.kind)).toEqual(["attack", "damage"]);
+    expect(segments[0]?.batches[0]?.stages[0]?.modifiers).toEqual([{ label: "Força", value: 3 }]);
+    expect(segments[0]?.batches[0]?.stages[0]?.cover).toBe(0);
     expect(segments[1]?.actorId).toBe("orc");
     expect(segments[1]?.batches[0]?.stages.map((stage) => stage.kind)).toEqual(["attack"]);
+    expect(segments[1]?.batches[0]?.stages[0]?.modifiers).toBeUndefined();
+    expect(segments[1]?.batches[0]?.stages[0]?.cover).toBeUndefined();
     expect(batchNeedsDamagePause(segments[0]!.batches[0]!)).toBe(true);
     expect(batchNeedsDamagePause(segments[1]!.batches[0]!)).toBe(false);
   });
@@ -153,6 +159,131 @@ describe("segmentByTurn", () => {
     expect(batch.stages.map((stage) => stage.kind)).toEqual(["attack", "confirm", "damage"]);
     expect(batch.stages[0]?.outcome).toBe("crit");
     expect(stageSummary(batch.stages[0]!)).toContain("d20");
+  });
+});
+
+describe("attack effects", () => {
+  test("a ranged hit keeps the attack kind so the bow animation can play", () => {
+    const events: CombatEvent[] = [
+      { type: "turn", actorId: "pc", message: "" },
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "ranged",
+        dice: [{ sides: 20, value: 16 }],
+        bonus: 4,
+        total: 20,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 8, value: 5 }],
+        bonus: 0,
+        total: 5,
+        message: "",
+      },
+    ];
+    const [batch] = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batch.fx).toMatchObject({ attackKind: "ranged", outcome: "hit", damage: 5 });
+  });
+
+  test("a ranged miss still produces an effect with the attack kind", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "miss",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "ranged",
+        dice: [{ sides: 20, value: 2 }],
+        bonus: 4,
+        total: 6,
+        message: "",
+      },
+    ];
+    const [batch] = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batch.fx).toMatchObject({ attackKind: "ranged", outcome: "miss" });
+  });
+
+  test("spell damage without an attack roll keeps the spell kind", () => {
+    const events: CombatEvent[] = [
+      { type: "cast", actorId: "pc", message: "" },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "ranged-touch",
+        dice: [{ sides: 4, value: 3 }],
+        bonus: 1,
+        total: 4,
+        message: "",
+      },
+    ];
+    const [batch] = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batch.fx).toMatchObject({
+      attackKind: "ranged-touch",
+      actorId: "pc",
+      targetId: "orc",
+      damage: 4,
+    });
+    expect(batch.fx?.gesture).not.toBe(false);
+  });
+
+  test("a second blast of the same spell does not replay the gesture", () => {
+    const gob = unit("gob", "Goblin", "monsters");
+    const events: CombatEvent[] = [
+      { type: "cast", actorId: "pc", message: "" },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "ranged-touch",
+        dice: [{ sides: 4, value: 2 }],
+        total: 2,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "gob",
+        attackKind: "ranged-touch",
+        dice: [{ sides: 4, value: 3 }],
+        total: 3,
+        message: "",
+      },
+    ];
+    const batches = segmentByTurn(events, [...combatants, gob])[0]!.batches;
+    expect(batches[0]?.fx?.gesture).not.toBe(false);
+    expect(batches[1]?.fx).toMatchObject({ gesture: false, damage: 3, targetId: "gob" });
+  });
+
+  test("healing, protection and sleep gesture once without a projectile", () => {
+    const events: CombatEvent[] = [
+      { type: "cast", actorId: "pc", message: "" },
+      {
+        type: "heal",
+        actorId: "pc",
+        targetId: "pc",
+        dice: [{ sides: 8, value: 5 }],
+        bonus: 1,
+        total: 6,
+        message: "",
+      },
+      { type: "cast", actorId: "pc", message: "" },
+      { type: "buff", actorId: "pc", targetId: "pc", message: "Armadura Arcana" },
+      { type: "cast", actorId: "pc", message: "" },
+      { type: "sleep", actorId: "pc", targetId: "orc", message: "" },
+      { type: "down", targetId: "orc", message: "" },
+      { type: "sleep", actorId: "pc", targetId: "gob", message: "" },
+    ];
+    const batches = segmentByTurn(events, combatants).flatMap((segment) => segment.batches);
+    expect(batches[0]?.fx).toMatchObject({ support: true, healed: 6, actorId: "pc", targetId: "pc" });
+    expect(batches[1]?.fx).toMatchObject({ support: true, actorId: "pc" });
+    expect(batches[1]?.fx?.healed).toBeUndefined();
+    expect(batches.filter((batch) => batch.fx?.support)).toHaveLength(3);
+    expect(batches[2]?.fx?.gesture).not.toBe(false);
   });
 });
 

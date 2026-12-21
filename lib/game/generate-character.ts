@@ -30,6 +30,10 @@ const CLASS_PRIORITY: Record<string, Ability[]> = {
   cleric: ["wis", "con", "str", "cha", "dex", "int"],
   rogue: ["dex", "int", "con", "wis", "cha", "str"],
   wizard: ["int", "dex", "con", "wis", "cha", "str"],
+  ranger: ["dex", "str", "con", "wis", "int", "cha"],
+  barbarian: ["str", "con", "dex", "wis", "cha", "int"],
+  paladin: ["str", "cha", "con", "wis", "dex", "int"],
+  sorcerer: ["cha", "dex", "con", "wis", "int", "str"],
 };
 
 const CLASS_FEATS: Record<string, string[]> = {
@@ -73,6 +77,10 @@ const CLASS_FEATS: Record<string, string[]> = {
     "combat-reflexes",
     "power-attack",
   ],
+  ranger: ["point-blank-shot", "weapon-focus", "dodge", "improved-initiative", "toughness", "combat-reflexes", "power-attack", "combat-casting"],
+  barbarian: ["power-attack", "toughness", "weapon-focus", "improved-initiative", "dodge", "combat-reflexes", "point-blank-shot", "combat-casting"],
+  paladin: ["power-attack", "weapon-focus", "toughness", "improved-initiative", "dodge", "combat-reflexes", "point-blank-shot", "combat-casting"],
+  sorcerer: ["combat-casting", "improved-initiative", "toughness", "dodge", "point-blank-shot", "weapon-focus", "combat-reflexes", "power-attack"],
 };
 
 const NAMES: Record<string, string[]> = {
@@ -194,7 +202,7 @@ function assignGear(rng: Rng, classId: string) {
   const weapon = pick(rng, weapons);
   const armor = pick(rng, armors);
   const shields = SHIELDS.filter((shield) => shield.id !== "none");
-  const shieldId = cls.shield ? pick(rng, shields).id : null;
+  const shieldId = cls.shield && !weapon.twoHanded ? pick(rng, shields).id : null;
   return {
     weaponId: weapon.id,
     armorId: armor.id === "none" ? null : armor.id,
@@ -209,10 +217,20 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
   const seed = input.seed ?? Date.now();
   const rng = createRng(seed);
   const classId = input.classId ?? pick(rng, CLASSES).id;
-  getClass(classId);
+  const cls = getClass(classId);
   const race = pick(rng, RACES);
   const baseScores = assignScores(classId);
   const gear = assignGear(rng, classId);
+  const alignments = ALIGNMENTS.filter((alignment) => {
+    if (classId === "paladin") return alignment === "LB";
+    if (classId === "barbarian") return !alignment.startsWith("L");
+    return true;
+  });
+  const spellScore = cls.spellAbility
+    ? baseScores[cls.spellAbility] + (race.abilityMods[cls.spellAbility] ?? 0)
+    : 10;
+  const weaponId = classId === "ranger" ? "longbow" : gear.weaponId;
+  const shieldId = classId === "ranger" ? null : gear.shieldId;
 
   return {
     id: `pc_${seed.toString(36)}_${Math.floor(rng.next() * 1e6).toString(36)}`,
@@ -220,14 +238,15 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     raceId: race.id,
     classId,
     level: input.level,
-    alignment: pick(rng, ALIGNMENTS),
+    alignment: pick(rng, alignments),
     baseScores,
     skillRanks: assignSkills(rng, race.id, classId, input.level, baseScores.int),
     feats: assignFeats(rng, race.id, classId, input.level),
-    weaponId: gear.weaponId,
+    weaponId,
     armorId: gear.armorId,
-    shieldId: gear.shieldId,
-    spells: defaultSpellsForClass(classId, input.level),
+    shieldId,
+    spells: defaultSpellsForClass(classId, input.level, spellScore),
+    favoredEnemy: classId === "ranger" ? "humanoid" : undefined,
     xp: xpForLevel(input.level),
     tokenId: defaultTokenForClass(classId),
   };

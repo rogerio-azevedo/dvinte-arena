@@ -38,6 +38,15 @@ export function makeCombatant(input: {
   spells?: Combatant["spells"];
   spellSlots?: Combatant["spellSlots"];
   casterLevel?: number;
+  spellcasting?: Combatant["spellcasting"];
+  spellAbility?: Combatant["spellAbility"];
+  level?: number;
+  favoredEnemy?: string;
+  creatureType?: string;
+  rageRemaining?: number;
+  smiteRemaining?: number;
+  layOnHands?: number;
+  uncannyDodge?: boolean;
   conditions?: Condition[];
 }): Combatant {
   const size = input.size ?? "medium";
@@ -76,6 +85,18 @@ export function makeCombatant(input: {
     spells: input.spells ?? [],
     spellSlots: input.spellSlots ?? [],
     casterLevel: input.casterLevel ?? 0,
+    spellcasting: input.spellcasting ?? "none",
+    spellAbility: input.spellAbility ?? "int",
+    level: input.level ?? 1,
+    favoredEnemy: input.favoredEnemy,
+    creatureType: input.creatureType,
+    rageRemaining: input.rageRemaining ?? 0,
+    rageRounds: 0,
+    rageHpBonus: 0,
+    smiteRemaining: input.smiteRemaining ?? 0,
+    smiteArmed: false,
+    layOnHands: input.layOnHands ?? 0,
+    uncannyDodge: input.uncannyDodge ?? false,
     intelligence: input.intelligence ?? input.abilities.int,
     cr: input.cr ?? 1,
     damageReduction: input.damageReduction ?? 0,

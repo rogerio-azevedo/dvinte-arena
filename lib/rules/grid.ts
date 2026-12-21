@@ -138,11 +138,16 @@ export function isFlanking(
 }
 
 export function linePath(from: Position, to: Position): Position[] | null {
-  const points = bresenham(from, to);
-  for (let i = 1; i < points.length; i++) {
-    const dx = Math.abs(points[i].x - points[i - 1].x);
-    const dy = Math.abs(points[i].y - points[i - 1].y);
-    if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) return null;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (dx === 0 && dy === 0) return [{ ...from }];
+  const steps = Math.max(Math.abs(dx), Math.abs(dy));
+  if (dx % steps !== 0 || dy % steps !== 0) return null;
+  const stepX = dx / steps;
+  const stepY = dy / steps;
+  const points: Position[] = [];
+  for (let i = 0; i <= steps; i++) {
+    points.push({ x: from.x + stepX * i, y: from.y + stepY * i });
   }
   return points;
 }

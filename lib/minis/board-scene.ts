@@ -4,7 +4,7 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
-import type { CombatState, Combatant, Condition, Position } from "@/lib/rules/types";
+import type { CombatState, Combatant, Condition, HighlightSquare, Position } from "@/lib/rules/types";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -38,7 +38,7 @@ export interface BoardSceneProps {
   combat: CombatState;
   selectedId?: string;
   currentId?: string;
-  highlights: Position[];
+  highlights: HighlightSquare[];
   canDragCurrent: boolean;
   fx: AttackFx[];
   holdFalls?: boolean;
@@ -89,6 +89,8 @@ const CONDITION_LABELS: Partial<Record<Condition, string>> = {
   unconscious: "INCONSCIENTE",
   sleeping: "DORMINDO",
   dazed: "ATURDIDO",
+  fatigued: "FATIGADO",
+  raging: "EM FÚRIA",
   prone: "CAÍDO",
   entangled: "ENREDADO",
   stable: "ESTÁVEL",
@@ -102,6 +104,8 @@ const CONDITION_PRIORITY: Condition[] = [
   "unconscious",
   "sleeping",
   "dazed",
+  "raging",
+  "fatigued",
   "prone",
   "entangled",
   "stable",
@@ -244,7 +248,7 @@ export class BoardScene {
       this.buildBoard();
       this.resize();
     }
-    const highlightKey = this.props.highlights.map((p) => `${p.x},${p.y}`).join("|");
+    const highlightKey = this.props.highlights.map((p) => `${p.tone}:${p.x},${p.y}`).join("|");
     if (highlightKey !== this.highlightKey) {
       this.highlightKey = highlightKey;
       this.syncHighlights();
@@ -412,33 +416,34 @@ export class BoardScene {
   private syncHighlights(): void {
     disposeObject(this.highlightGroup);
     this.highlightGroup.clear();
-    const geometry = new THREE.PlaneGeometry(0.92, 0.92);
-    for (const pos of this.props.highlights) {
+    const colors = {
+      move: { fill: 0x4f8a3c, edge: 0x9fd67f },
+      melee: { fill: 0x8a3030, edge: 0xe07a72 },
+      charge: { fill: 0xa8842a, edge: 0xf0d080 },
+      ranged: { fill: 0x2a4f86, edge: 0x7eb0e0 },
+    };
+    for (const spot of this.props.highlights) {
+      const tone = colors[spot.tone];
       const plane = new THREE.Mesh(
-        geometry,
+        new THREE.PlaneGeometry(0.92, 0.92),
         new THREE.MeshBasicMaterial({
-          color: 0x4f8a3c,
+          color: tone.fill,
           transparent: true,
           opacity: 0.5,
           depthWrite: false,
         }),
       );
       plane.rotation.x = -Math.PI / 2;
-      plane.position.copy(this.cellToWorld(pos)).setY(0.015);
+      plane.position.copy(this.cellToWorld(spot)).setY(0.015);
       this.highlightGroup.add(plane);
-    }
-    const edges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(geometry),
-      new THREE.LineBasicMaterial({ color: 0x9fd67f }),
-    );
-    for (const pos of this.props.highlights) {
-      const line = edges.clone();
+      const line = new THREE.LineSegments(
+        new THREE.EdgesGeometry(plane.geometry),
+        new THREE.LineBasicMaterial({ color: tone.edge }),
+      );
       line.rotation.x = -Math.PI / 2;
-      line.position.copy(this.cellToWorld(pos)).setY(0.017);
+      line.position.copy(this.cellToWorld(spot)).setY(0.017);
       this.highlightGroup.add(line);
     }
-    edges.geometry.dispose();
-    (edges.material as THREE.Material).dispose();
   }
 
   private syncMinis(skipId?: string): void {
@@ -896,7 +901,18 @@ export class BoardScene {
       : undefined;
     const targetPos = target.root.position.clone();
 
-    if (actor && actor !== target) {
+    if (fx.support) {
+      if (fx.gesture !== false && actor) {
+        if (target && actor !== target) this.faceTowards(actor, targetPos);
+        await this.playCastGesture(actor, actorCombatant?.miniId);
+      }
+      if (fx.healed !== undefined && target) {
+        this.floatText(targetPos, `+${fx.healed}`, "#4ade80", 1);
+      }
+      return;
+    }
+
+    if (fx.gesture !== false && actor && actor !== target) {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
@@ -1047,6 +1063,23 @@ export class BoardScene {
   private missTarget(targetPos: THREE.Vector3, from: THREE.Vector3): THREE.Vector3 {
     const side = targetPos.clone().sub(from).setY(0).normalize().cross(new THREE.Vector3(0, 1, 0));
     return targetPos.clone().addScaledVector(side, 0.55).setY(0.55);
+  }
+
+  private async playCastGesture(actor: Mini, miniId: string | undefined): Promise<void> {
+    const clip = kaykitAttackClip(miniId, "ranged-touch", undefined);
+    const played = Boolean(clip && actor.motion?.play(clip));
+    const releaseMs = resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
+    const clipMs = played && clip ? actor.motion!.duration(clip) * 1000 : 0;
+    const charge = arcaneCharge();
+    this.fxGroup.add(charge.group);
+    const started = performance.now();
+    await this.tween(Math.max(releaseMs, clipMs), () => {
+      const p = Math.min(1, (performance.now() - started) / Math.max(releaseMs, 1));
+      charge.update(this.spellOrigin(actor), this.reducedMotion ? 1 : p);
+    });
+    this.fxGroup.remove(charge.group);
+    disposeFx(charge.group);
+    if (played) actor.motion?.play("Idle_A");
   }
 
   private async playSpell(

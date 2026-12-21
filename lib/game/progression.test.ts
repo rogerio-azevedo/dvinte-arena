@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { awardXp } from "./progression";
+import { awardXp, mergeProgress } from "./progression";
 import type { CharacterBuild, Combatant } from "@/lib/rules/types";
 
 const build: CharacterBuild = {
@@ -28,5 +28,14 @@ describe("awardXp", () => {
     }
     expect(party[0].xp).toBeGreaterThan(0);
     expect(party[0].level).toBeGreaterThanOrEqual(2);
+  });
+
+  test("keeps a gear change made between stages", () => {
+    const stored = { ...build, weaponId: "dagger", gear: { ring1: "ring-protection-1" }, bag: ["quarterstaff"] };
+    const next = mergeProgress(stored, 300, ["cloak-resistance-1"]);
+    expect(next.weaponId).toBe("dagger");
+    expect(next.gear).toEqual({ ring1: "ring-protection-1" });
+    expect(next.bag).toEqual(["quarterstaff", "cloak-resistance-1"]);
+    expect(next.xp).toBe(300);
   });
 });

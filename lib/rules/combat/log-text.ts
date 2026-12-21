@@ -1,3 +1,5 @@
+import type { RollModifier } from "../types";
+
 export function formatMeters(feet: number): string {
   const meters = feet * 0.3;
   const text = Number.isInteger(meters) ? String(meters) : meters.toFixed(1).replace(".", ",");
@@ -58,9 +60,44 @@ export function aooDeniedText(input: {
   return `${input.reactor} não pode reagir: já reagiu a este movimento.`;
 }
 
-function signedPart(label: string, value: number): string | null {
-  if (value === 0) return null;
-  return value > 0 ? `${label} ${value}` : `${label} −${Math.abs(value)}`;
+export function attackModifiers(input: {
+  bab: number;
+  abilityName: string;
+  ability: number;
+  size: number;
+  weapon: number;
+  flank: number;
+  charge: number;
+  bless: number;
+}): RollModifier[] {
+  return [
+    { label: "BBA", value: input.bab },
+    { label: input.abilityName, value: input.ability },
+    { label: "tamanho", value: input.size },
+    { label: "arma", value: input.weapon },
+    { label: "flanco", value: input.flank },
+    { label: "investida", value: input.charge },
+    { label: "bênção", value: input.bless },
+  ];
+}
+
+function formatModifier(mod: RollModifier): string | null {
+  if (mod.value === 0) return mod.label === "BBA" ? "BBA 0" : null;
+  return mod.value > 0 ? `${mod.label} ${mod.value}` : `${mod.label} −${Math.abs(mod.value)}`;
+}
+
+export function formatAttackRoll(input: {
+  d20: number;
+  total: number;
+  ac: number;
+  cover: number;
+  modifiers: RollModifier[];
+}): string {
+  const parts = [`d20 ${input.d20}`, ...input.modifiers.map(formatModifier)].filter(
+    (part): part is string => Boolean(part),
+  );
+  const cover = input.cover > 0 ? ` (cobertura +${input.cover})` : "";
+  return `${parts.join(" + ")} = ${input.total} vs CA ${input.ac}${cover}`;
 }
 
 export function attackRollText(input: {
@@ -77,18 +114,27 @@ export function attackRollText(input: {
   ac: number;
   cover: number;
 }): string {
-  const parts = [
-    `d20 ${input.d20}`,
-    signedPart("BBA", input.bab) ?? "BBA 0",
-    signedPart(input.abilityName, input.ability),
-    signedPart("tamanho", input.size),
-    signedPart("arma", input.weapon),
-    signedPart("flanco", input.flank),
-    signedPart("investida", input.charge),
-    signedPart("bênção", input.bless),
-  ].filter((part): part is string => Boolean(part));
-  const cover = input.cover > 0 ? ` (cobertura +${input.cover})` : "";
-  return `${parts.join(" + ")} = ${input.total} vs CA ${input.ac}${cover}`;
+  return formatAttackRoll({
+    d20: input.d20,
+    total: input.total,
+    ac: input.ac,
+    cover: input.cover,
+    modifiers: attackModifiers(input),
+  });
+}
+
+export function attackBreakdownText(input: {
+  modifiers?: RollModifier[];
+  cover?: number;
+  ac?: number;
+}): string {
+  const parts = (input.modifiers ?? [])
+    .filter((mod) => mod.value !== 0)
+    .map((mod) => (mod.value > 0 ? `${mod.label} +${mod.value}` : `${mod.label} −${Math.abs(mod.value)}`));
+  if (input.cover && input.cover > 0 && input.ac !== undefined) {
+    parts.push(`CA ${input.ac - input.cover} + ${input.cover} cobertura`);
+  }
+  return parts.join(" · ");
 }
 
 function withHp(text: string, hp: number | undefined): string {

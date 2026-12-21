@@ -2,13 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { currentActor, getAttackOverlay, getLegalActions, getSpellOverlay } from "@/lib/rules/combat/engine";
+import { hasCondition } from "@/lib/rules/conditions";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
 import { shouldHoldFalls } from "@/lib/game/board-anim";
 import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
-import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward } from "@/lib/rules/types";
+import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import { ActionBar } from "./arena/ActionBar";
@@ -63,6 +65,9 @@ export function ArenaClient({
   onAction,
   onNextStage,
   onPresentingChange,
+  reward = null,
+  canEditBuild,
+  onBuildChange,
 }: {
   title: string;
   combat: CombatState;
@@ -73,6 +78,9 @@ export function ArenaClient({
   onAction: (action: CombatAction) => void | Promise<void>;
   onNextStage?: () => void;
   onPresentingChange?: (presenting: boolean) => void;
+  reward?: StageReward | null;
+  canEditBuild?: (build: CharacterBuild) => boolean;
+  onBuildChange?: (build: CharacterBuild) => void;
 }) {
   const actor = combat.status === "active" ? currentActor(combat) : null;
   const pending = combat.pendingAoo;
@@ -90,6 +98,15 @@ export function ArenaClient({
   const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const sheetAooKey = pending
+    ? `${combat.round}:${combat.log.length}:${pending.moverId}:${pending.reactorId}`
+    : null;
+  const [closedForAoo, setClosedForAoo] = useState<string | null>(null);
+  if (sheetAooKey && sheetId && closedForAoo !== sheetAooKey) {
+    setClosedForAoo(sheetAooKey);
+    setSheetId(null);
+  }
   const muted = useSyncExternalStore(subscribeMuted, loadMuted, () => false);
   const [zone, setZone] = useState<DiceZoneRect | null>(null);
   const boardRef = useRef<ArenaBoardHandle | null>(null);
@@ -111,6 +128,31 @@ export function ArenaClient({
       ? `Sua vez — ${actor.name}`
       : `Turno de ${actor.name}`
     : "";
+
+  const toggleSheet = useCallback(() => {
+    setSheetId((current) => {
+      if (current) return null;
+      const preferred = actor?.team === "party" ? actor.id : builds[0]?.id;
+      return preferred ?? null;
+    });
+  }, [actor, builds]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (event.key === "Escape") {
+        setSheetId(null);
+        return;
+      }
+      if (event.key.toLowerCase() === "c" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        toggleSheet();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleSheet]);
 
   const presenting = animating || view.playing;
   useEffect(() => {
@@ -196,13 +238,39 @@ export function ArenaClient({
     };
   }, [aooKey, animating, view.playing, canReact, reactorId, sendAoo]);
 
-  const highlights =
-    mode === "move"
-      ? legal
+  const highlights = useMemo(() => {
+    if (!playerTurn || !actor) return [];
+    const paint = (squares: Position[], tone: SquareTone, into: Map<string, HighlightSquare>, rank: number, ranks: Map<string, number>) => {
+      for (const pos of squares) {
+        const key = `${pos.x},${pos.y}`;
+        if ((ranks.get(key) ?? -1) >= rank) continue;
+        ranks.set(key, rank);
+        into.set(key, { ...pos, tone });
+      }
+    };
+    const into = new Map<string, HighlightSquare>();
+    const ranks = new Map<string, number>();
+    if (mode === "move") {
+      paint(
+        legal
           .filter((a) => a.type === "move" || a.type === "five-foot-step")
           .map((a) => a.destination)
-          .filter((p): p is Position => Boolean(p))
-      : [];
+          .filter((p): p is Position => Boolean(p)),
+        "move",
+        into,
+        1,
+        ranks,
+      );
+    } else if (mode === "attack") {
+      const overlay = getAttackOverlay(combat, actor.id);
+      paint(overlay.ranged, "ranged", into, 1, ranks);
+      paint(overlay.charge, "charge", into, 2, ranks);
+      paint(overlay.melee, "melee", into, 3, ranks);
+    } else if (mode === "cast" && spellId) {
+      paint(getSpellOverlay(combat, actor.id, spellId), "ranged", into, 1, ranks);
+    }
+    return [...into.values()];
+  }, [playerTurn, actor, mode, spellId, legal, combat]);
 
   function tryMove(pos: Position): boolean {
     if (!playerTurn) return false;
@@ -255,13 +323,21 @@ export function ArenaClient({
       : "Aguardando reação de ataque de oportunidade"
     : animating || view.playing
       ? "Resolvendo a ação"
-      : !playerTurn
-        ? "Os monstros estão agindo"
-        : canMove
-          ? "Arraste a miniatura até um quadrado verde"
-          : canAttack
-            ? "Clique em Atacar e depois no inimigo"
-            : "Encerre o turno quando terminar";
+        : !playerTurn
+        ? actor?.team === "monsters"
+          ? "Os monstros estão agindo"
+          : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
+        : actor && hasCondition(actor, "disabled")
+          ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
+          : mode === "attack"
+            ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Clique no inimigo."
+            : mode === "cast"
+              ? "Azul mostra o alcance da magia. Clique no alvo."
+              : canMove
+                ? "Arraste a miniatura até um quadrado verde"
+                : canAttack
+                  ? "Clique em Atacar e depois no inimigo"
+                  : "Encerre o turno quando terminar";
 
   const xpEach = useMemo(() => {
     if (combat.status !== "party_won" || builds.length === 0) return 0;
@@ -279,6 +355,10 @@ export function ArenaClient({
   const monsterThrow = Boolean(
     view.ownerId && combat.combatants.find((c) => c.id === view.ownerId)?.team === "monsters",
   );
+  const sheetBuild = builds.find((build) => build.id === sheetId) ?? null;
+  const sheetToken = sheetBuild
+    ? displayCombat.combatants.find((combatant) => combatant.id === sheetBuild.id)
+    : null;
 
   return (
     <GameShell
@@ -288,6 +368,7 @@ export function ArenaClient({
       muted={muted}
       onMutedChange={writeMuted}
       onResetCamera={() => boardRef.current?.resetCamera()}
+      onOpenSheet={toggleSheet}
     >
       <div
         ref={stageRef}
@@ -346,6 +427,7 @@ export function ArenaClient({
           legal={legal}
           hint={turnHint}
           disabled={!playerTurn || animating || view.playing}
+          hotkeysEnabled={!sheetId}
           onMode={setMode}
           onSpell={(id) => {
             setSpellId(id);
@@ -372,9 +454,49 @@ export function ArenaClient({
           combat={combat}
           builds={builds}
           xpEach={xpEach}
+          reward={reward}
           onNextStage={onNextStage}
+          onAdjust={
+            combat.status === "party_won"
+              ? () => {
+                  const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
+                  if (own) setSheetId(own.id);
+                }
+              : undefined
+          }
           presenting={presenting}
         />
+        {sheetId && (
+          <div className="absolute inset-0 z-[70] overflow-auto bg-black/75 p-4">
+            <div className="mx-auto max-w-6xl rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4">
+              <div className="mb-3 flex justify-end">
+                <button
+                  type="button"
+                  className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+                  onClick={() => setSheetId(null)}
+                >
+                  Fechar
+                </button>
+              </div>
+              {sheetBuild ? (
+                <CharacterSheet
+                  build={sheetBuild}
+                  editable={combat.status !== "active" && Boolean(canEditBuild?.(sheetBuild))}
+                  combat={
+                    sheetToken
+                      ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
+                      : null
+                  }
+                  party={builds.map((build) => ({ id: build.id, name: build.name }))}
+                  onSelectHero={setSheetId}
+                  onChanged={onBuildChange}
+                />
+              ) : (
+                <p className="text-sm text-[#b9a48a]">Herói não encontrado.</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </GameShell>
   );

@@ -47,6 +47,27 @@ describe("DiceResultCard", () => {
     renderCard();
     expect(screen.getByText("RadBuguer ataca Kobold Zombie 2")).toBeTruthy();
     expect(screen.getByText("CRÍTICO")).toBeTruthy();
+    expect(screen.queryByText(/cobertura/)).toBeNull();
+  });
+
+  test("explica os bônus e a cobertura quando o ataque traz esses dados", () => {
+    const detailed: DiceStage = {
+      ...attack,
+      dice: [{ sides: 20, value: 14 }],
+      bonus: 2,
+      total: 16,
+      dc: 18,
+      outcome: "miss",
+      modifiers: [{ label: "Destreza", value: 2 }],
+      cover: 4,
+    };
+    render(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages: [detailed] }} stages={[detailed]} zone={zone} />
+      </div>,
+    );
+    expect(screen.getByText("Destreza +2 · CA 14 + 4 cobertura")).toBeTruthy();
+    expect(screen.getByText("ERRO")).toBeTruthy();
   });
 
   test("fica translúcido para o tabuleiro aparecer por baixo", () => {

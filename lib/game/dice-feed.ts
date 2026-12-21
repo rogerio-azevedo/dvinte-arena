@@ -1,4 +1,4 @@
-import type { CombatEvent, CombatState, Combatant, DieRoll, Position } from "@/lib/rules/types";
+import type { CombatEvent, CombatState, Combatant, DieRoll, Position, RollModifier } from "@/lib/rules/types";
 import { buildAttackFx, type AttackFx } from "./attack-fx";
 
 export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal";
@@ -12,6 +12,9 @@ export interface DiceStage {
   dc?: number;
   outcome?: DiceOutcome;
   label: string;
+  modifiers?: RollModifier[];
+  cover?: number;
+  attackKind?: CombatEvent["attackKind"];
 }
 
 export interface DiceBatch {
@@ -63,15 +66,52 @@ function attackLabel(actor: string, target: string): string {
   return `${actor} ataca ${target}`;
 }
 
+function isSpellFx(fx: AttackFx): boolean {
+  return Boolean(fx.support || fx.attackKind === "touch" || fx.attackKind === "ranged-touch");
+}
+
 export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): TurnSegment[] {
   const segments: TurnSegment[] = [];
   let current: TurnSegment = { batches: [] };
   let open: DiceBatch | null = null;
   let batchIndex = 0;
+  let lastCaster: string | undefined;
+  let gesturedThisCast = false;
+  let sleepNoted = false;
+
+  const present = (fx: AttackFx): AttackFx => {
+    if (!isSpellFx(fx)) {
+      gesturedThisCast = false;
+      return fx;
+    }
+    if (gesturedThisCast) return { ...fx, gesture: false };
+    gesturedThisCast = true;
+    return fx;
+  };
 
   const flushBatch = () => {
     if (!open) return;
-    if (open.stages.length > 0) current.batches.push(open);
+    if (!open.fx) {
+      const attack = open.stages.find((stage) => stage.kind === "attack");
+      if (attack?.outcome === "miss" && open.actorId && open.targetId) {
+        open.fx =
+          buildAttackFx(
+            [
+              {
+                type: "miss",
+                actorId: open.actorId,
+                targetId: open.targetId,
+                attackKind: attack.attackKind,
+                dice: attack.dice,
+                message: "",
+              },
+            ],
+            combatants,
+          )[0] ?? null;
+      }
+    }
+    if (open.fx) open.fx = present(open.fx);
+    if (open.stages.length > 0 || open.fx) current.batches.push(open);
     open = null;
   };
 
@@ -102,6 +142,32 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
     if (event.type === "turn") {
       flushSegment();
       current = { actorId: event.actorId, batches: [] };
+      gesturedThisCast = false;
+      sleepNoted = false;
+      continue;
+    }
+
+    if (event.type === "cast") {
+      lastCaster = event.actorId ?? lastCaster;
+      gesturedThisCast = false;
+      sleepNoted = false;
+      continue;
+    }
+
+    if (event.type === "buff" || event.type === "sleep") {
+      if (event.type === "sleep" && sleepNoted) continue;
+      if (event.type === "sleep") sleepNoted = true;
+      const actorId = event.actorId ?? lastCaster;
+      const batch = startBatch({ ...event, actorId });
+      batch.fx = {
+        actorId,
+        targetId: event.targetId ?? actorId ?? "",
+        outcome: "hit",
+        killed: false,
+        support: true,
+        attackKind: "touch",
+      };
+      flushBatch();
       continue;
     }
 
@@ -115,6 +181,9 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         dc: event.dc,
         outcome: event.type,
         label: attackLabel(batch.actorName, batch.targetName),
+        modifiers: event.modifiers,
+        cover: event.cover,
+        attackKind: event.attackKind,
       });
       if (event.type === "miss") flushBatch();
       continue;
@@ -166,6 +235,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
           type: attack.outcome === "miss" ? "miss" : "hit",
           actorId: open!.actorId,
           targetId: open!.targetId,
+          attackKind: attack.attackKind,
           dice: attack.dice,
           message: "",
         });
@@ -177,6 +247,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         type: "damage",
         actorId: open!.actorId,
         targetId: open!.targetId,
+        attackKind: event.attackKind ?? attack?.attackKind,
         total: event.total,
         message: "",
       });
@@ -198,6 +269,16 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
         label: `${batch.actorName} cura ${batch.targetName}`,
       });
+      const actorId = event.actorId ?? lastCaster;
+      batch.fx = {
+        actorId,
+        targetId: event.targetId ?? actorId ?? "",
+        outcome: "hit",
+        killed: false,
+        support: true,
+        healed: event.total,
+        attackKind: "touch",
+      };
       flushBatch();
     }
   }

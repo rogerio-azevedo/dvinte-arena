@@ -23,8 +23,11 @@ describe("mini manifest", () => {
       "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Ranger.glb",
     );
     expect(miniSpec("mago-de-safira")?.url).toBe("/minis/tokens/heroes/mago-de-safira.glb");
+    expect(miniSpec("paladin")?.url).toContain("Knight.glb");
+    expect(miniSpec("sorcerer")?.url).toContain("Mage.glb");
+    expect(miniSpec("barbarian")?.url).toContain("Barbarian.glb");
     for (const cls of CLASSES) {
-      expect(miniSpec(cls.id)?.url).toContain("/minis/tokens/heroes/");
+      expect(miniSpec(cls.id)?.url).toBeTruthy();
     }
   });
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, canChargeFrom, currentActor, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { chooseMonsterAction, stepMonsterAction } from "./tactics";
 import type { ArenaMap, AttackProfile } from "@/lib/rules/types";
@@ -149,11 +149,71 @@ test("after attacking, a monster ends the turn instead of walking away", () => {
 
 test("a monster prefers a five-foot step when that step reaches the target", () => {
   const state = monsterTurn({ x: 5, y: 5 }, { x: 7, y: 5 });
+  state.combatants.find((c) => c.id === "m-1")!.intelligence = 2;
   const action = chooseMonsterAction(state);
   expect(action.type).toBe("five-foot-step");
   expect(action.destination).toBeTruthy();
   const dest = action.destination!;
   expect(Math.max(Math.abs(dest.x - 7), Math.abs(dest.y - 5))).toBe(1);
+});
+
+test("a mindless monster takes the short path and a cunning one seeks the flank", () => {
+  function battle(intelligence: number) {
+    const state = monsterTurn({ x: 8, y: 5 }, { x: 5, y: 5 });
+    const actor = state.combatants.find((c) => c.id === "m-1")!;
+    actor.intelligence = intelligence;
+    actor.abilities.int = intelligence;
+    state.map.walls = ["7,5"];
+    const ally = makeCombatant({
+      id: "m-2",
+      name: "Aliado",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 5 },
+      abilities: actor.abilities,
+      hp: 5,
+      bab: 1,
+      intelligence,
+      attacks: actor.attacks,
+    });
+    ally.flatFooted = false;
+    state.combatants.push(ally);
+    state.initiative.push({ id: "m-2", total: 0, dex: 10 });
+    return state;
+  }
+
+  const brute = chooseMonsterAction(battle(0));
+  expect(brute.type).toBe("move");
+  expect(brute.destination).not.toEqual({ x: 4, y: 5 });
+  expect(
+    Math.max(Math.abs(brute.destination!.x - 5), Math.abs(brute.destination!.y - 5)),
+  ).toBe(1);
+
+  const ghoul = chooseMonsterAction(battle(13));
+  expect(ghoul.destination).toEqual({ x: 4, y: 5 });
+});
+
+test("only a creature smart enough to plan uses a step to line up a charge", () => {
+  function battle(intelligence: number) {
+    const state = monsterTurn({ x: 5, y: 5 }, { x: 9, y: 5 });
+    const actor = state.combatants.find((c) => c.id === "m-1")!;
+    actor.intelligence = intelligence;
+    actor.abilities.int = intelligence;
+    state.map.walls = ["7,5"];
+    return { state, actor, enemy: state.combatants.find((c) => c.id === "pc-1")! };
+  }
+
+  const zombie = battle(0);
+  const direct = chooseMonsterAction(zombie.state);
+  expect(direct.type).toBe("move");
+  expect(
+    Math.max(Math.abs(direct.destination!.x - 9), Math.abs(direct.destination!.y - 5)),
+  ).toBe(1);
+
+  const trog = battle(6);
+  const setup = chooseMonsterAction(trog.state);
+  expect(setup.type).toBe("five-foot-step");
+  expect(canChargeFrom(trog.state, trog.actor, setup.destination!, trog.enemy)).toBe(true);
 });
 
 test("when closing in, a monster moves into a square that can attack", () => {

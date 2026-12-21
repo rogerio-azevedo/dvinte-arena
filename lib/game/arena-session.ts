@@ -1,6 +1,7 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import { hasCondition } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
 import { awardXp } from "./progression";
@@ -63,6 +64,18 @@ export function expiredAooDecline(
   const pending = combat.pendingAoo;
   if (!pending || nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
   return { type: "decline-aoo", actorId: pending.reactorId };
+}
+
+export function expiredDisabledTurn(
+  combat: CombatState,
+  pendingSinceMs: number,
+  nowMs: number,
+): CombatAction | null {
+  if (combat.status !== "active" || combat.pendingAoo) return null;
+  if (nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
+  const actor = currentActor(combat);
+  if (actor.team !== "party" || !hasCondition(actor, "disabled")) return null;
+  return { type: "end-turn", actorId: actor.id };
 }
 
 export function settleVictory(

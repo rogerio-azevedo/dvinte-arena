@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isNewerArenaVersion } from "@/lib/game/arena-sync";
+import { MAX_STAGE } from "@/lib/game/progression";
 import { ArenaClient } from "./ArenaClient";
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 interface ArenaPayload {
   id: string;
@@ -13,6 +14,7 @@ interface ArenaPayload {
   combat: CombatState;
   version: number;
   you: string | null;
+  reward?: StageReward | null;
 }
 
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
@@ -37,6 +39,19 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
     }
     apply(await res.json());
   }, [arenaId, apply]);
+
+  useEffect(() => {
+    if (!data || data.combat.status !== "party_won" || data.reward?.stage === data.stage) return;
+    let cancelled = false;
+    void (async () => {
+      const res = await fetch(`/api/arena/${arenaId}/reward`, { method: "POST" });
+      if (cancelled || !res.ok) return;
+      apply(await res.json());
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [arenaId, apply, data]);
 
   useEffect(() => {
     let cancelled = false;
@@ -118,8 +133,17 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
             data.combat.combatants.find((c) => c.id === data.combat.pendingAoo?.reactorId)
               ?.ownerId !== data.you,
         )}
+        reward={data.reward?.stage === data.stage ? data.reward : null}
+        canEditBuild={(build) => build.ownerId === data.you}
+        onBuildChange={(next) =>
+          setData((current) =>
+            current
+              ? { ...current, builds: current.builds.map((build) => (build.id === next.id ? next : build)) }
+              : current,
+          )
+        }
         onAction={onAction}
-        onNextStage={onNextStage}
+        onNextStage={data.stage < MAX_STAGE ? onNextStage : undefined}
       />
     </>
   );

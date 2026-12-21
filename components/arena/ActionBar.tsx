@@ -4,6 +4,27 @@ import { useEffect, useState } from "react";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
 
+function readySpells(actor: Combatant | null): { id: string; remaining: number }[] {
+  if (!actor) return [];
+  const grouped = new Map<string, number>();
+  for (const spell of actor.spells) {
+    grouped.set(spell.id, (grouped.get(spell.id) ?? 0) + spell.remaining);
+  }
+  return [...grouped]
+    .filter(([id, remaining]) => {
+      if (actor.spellcasting === "spontaneous") {
+        try {
+          const level = getSpell(id).level;
+          return actor.spellSlots.some((slot) => slot.level === level && slot.remaining > 0);
+        } catch {
+          return false;
+        }
+      }
+      return remaining > 0;
+    })
+    .map(([id, remaining]) => ({ id, remaining }));
+}
+
 export function ActionBar({
   actor,
   mode,
@@ -11,6 +32,7 @@ export function ActionBar({
   legal,
   hint,
   disabled,
+  hotkeysEnabled = true,
   onMode,
   onSpell,
   onAction,
@@ -21,16 +43,17 @@ export function ActionBar({
   legal: CombatAction[];
   hint: string;
   disabled: boolean;
+  hotkeysEnabled?: boolean;
   onMode: (mode: "move" | "attack" | "cast") => void;
   onSpell: (id: string) => void;
   onAction: (action: CombatAction) => void;
 }) {
   const [spellsOpen, setSpellsOpen] = useState(false);
-  const spells = actor?.spells.filter((spell) => spell.remaining > 0) ?? [];
+  const spells = readySpells(actor);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (disabled || !actor) return;
+      if (!hotkeysEnabled || disabled || !actor) return;
       const key = event.key.toLowerCase();
       if (key === "m") onMode("move");
       if (key === "a") onMode("attack");
@@ -45,7 +68,7 @@ export function ActionBar({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actor, disabled, legal, onAction, onMode]);
+  }, [actor, disabled, hotkeysEnabled, legal, onAction, onMode]);
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2">
@@ -74,6 +97,39 @@ export function ActionBar({
             {label} <span className="text-[10px] opacity-70">{hotkey}</span>
           </button>
         ))}
+        {actor && legal.some((action) => action.type === "rage") && (
+          <button
+            type="button"
+            disabled={disabled}
+            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
+            onClick={() => onAction({ type: "rage", actorId: actor.id })}
+          >
+            Fúria
+          </button>
+        )}
+        {actor && legal.some((action) => action.type === "smite") && (
+          <button
+            type="button"
+            disabled={disabled}
+            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
+            onClick={() => onAction({ type: "smite", actorId: actor.id })}
+          >
+            Destruir o Mal
+          </button>
+        )}
+        {actor && legal.some((action) => action.type === "lay-on-hands") && (
+          <button
+            type="button"
+            disabled={disabled}
+            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
+            onClick={() => {
+              const choice = legal.find((action) => action.type === "lay-on-hands");
+              if (choice) onAction(choice);
+            }}
+          >
+            Cura pelas Mãos
+          </button>
+        )}
         {actor && legal.some((action) => action.type === "total-defense") && (
           <button
             type="button"

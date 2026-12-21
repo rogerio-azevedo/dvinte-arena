@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { character } from "@/lib/db/schema";
 import { validateBuild } from "@/lib/game/build-character";
+import { equipmentForSave } from "@/lib/game/equipment-guard";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "./character-owner";
 
@@ -44,13 +45,15 @@ export async function upsertCharacter(
   userId: string,
   build: CharacterBuild,
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
-  const errors = validateBuild(build);
-  if (errors.length) return { ok: false, error: errors[0], status: 400 };
   const [existing] = await db.select().from(character).where(eq(character.id, build.id));
   if (existing && !ownsCharacter(existing.ownerId, userId)) {
     return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
   }
-  const next: CharacterBuild = { ...build, ownerId: userId };
+  const guarded = equipmentForSave(existing ? toBuild(existing) : null, build);
+  if (!guarded.ok) return { ok: false, error: guarded.error, status: 400 };
+  const errors = validateBuild(guarded.build);
+  if (errors.length) return { ok: false, error: errors[0], status: 400 };
+  const next: CharacterBuild = { ...guarded.build, ownerId: userId };
   const values = {
     id: next.id,
     ownerId: userId,

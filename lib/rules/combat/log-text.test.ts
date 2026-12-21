@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+  attackBreakdownText,
   attackRollText,
   aooDeniedText,
   aooText,
@@ -89,6 +90,23 @@ describe("log text", () => {
         cover: 0,
       }),
     ).toBe("d20 14 + BBA 1 + Força 3 + flanco 2 + investida 2 = 22 vs CA 15");
+  });
+
+  test("the card breakdown names bonuses and only the cover that changed armor class", () => {
+    expect(
+      attackBreakdownText({
+        modifiers: [
+          { label: "BBA", value: 0 },
+          { label: "Destreza", value: 2 },
+        ],
+        cover: 4,
+        ac: 18,
+      }),
+    ).toBe("Destreza +2 · CA 14 + 4 cobertura");
+    expect(attackBreakdownText({})).toBe("");
+    expect(attackBreakdownText({ modifiers: [{ label: "Força", value: 1 }], cover: 0, ac: 14 })).toBe(
+      "Força +1",
+    );
   });
 
   test("cover is named beside the armor class", () => {

@@ -5,33 +5,33 @@ import { defaultSpellsForClass } from "./build-character";
 
 export const MAX_STAGE = 8;
 
+export function partyXpGain(levels: number[], monsterCrs: number[]): number {
+  const party = Math.max(1, levels.length);
+  const avgLevel = Math.max(1, Math.round(levels.reduce((sum, level) => sum + level, 0) / party));
+  return encounterXp(monsterCrs, avgLevel, party);
+}
+
 export function awardXp(
   builds: CharacterBuild[],
   monsters: Combatant[],
 ): CharacterBuild[] {
-  const livingParty = builds.length;
-  const avgLevel = Math.max(
-    1,
-    Math.round(builds.reduce((sum, b) => sum + b.level, 0) / Math.max(1, livingParty)),
+  const each = partyXpGain(
+    builds.map((build) => build.level),
+    monsters.map((monster) => monster.cr),
   );
-  const each = encounterXp(
-    monsters.map((m) => m.cr),
-    avgLevel,
-    livingParty,
-  );
-  return builds.map((build) => {
-    const xp = build.xp + each;
-    const level = Math.min(3, Math.max(build.level, levelFromXp(xp)));
-    return {
-      ...build,
-      xp,
-      level,
-      spells:
-        level > build.level
-          ? defaultSpellsForClass(build.classId, level)
-          : build.spells,
-    };
-  });
+  return builds.map((build) => mergeProgress(build, each, []));
+}
+
+export function mergeProgress(stored: CharacterBuild, xpGain: number, loot: string[]): CharacterBuild {
+  const xp = stored.xp + xpGain;
+  const level = Math.min(3, Math.max(stored.level, levelFromXp(xp)));
+  return {
+    ...stored,
+    xp,
+    level,
+    spells: level > stored.level ? defaultSpellsForClass(stored.classId, level) : stored.spells,
+    bag: [...(stored.bag ?? []), ...loot],
+  };
 }
 
 export function restParty(builds: CharacterBuild[]): CharacterBuild[] {

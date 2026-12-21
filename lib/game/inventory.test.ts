@@ -1,0 +1,72 @@
+import { describe, expect, test } from "vitest";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { compareItem, equipItem, unequipItem } from "./inventory";
+
+const fighter: CharacterBuild = {
+  id: "c1",
+  name: "Bruenor",
+  raceId: "dwarf",
+  classId: "fighter",
+  level: 1,
+  alignment: "LB",
+  baseScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
+  skillRanks: { climb: 4 },
+  feats: ["toughness", "weapon-focus"],
+  weaponId: "battleaxe",
+  armorId: "chainmail",
+  shieldId: "heavy-steel",
+  spells: [],
+  xp: 0,
+  bag: ["longsword", "greatsword", "ring-protection-1", "leather"],
+};
+
+describe("equipItem", () => {
+  test("rejects an item that is not in the bag", () => {
+    expect(equipItem(fighter, "mace").ok).toBe(false);
+  });
+
+  test("swaps the weapon and locks weapon focus on the previous one", () => {
+    const result = equipItem(fighter, "longsword");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.build.weaponId).toBe("longsword");
+    expect(result.build.weaponFocusId).toBe("battleaxe");
+    expect(result.build.bag).toContain("battleaxe");
+    expect(result.build.bag).not.toContain("longsword");
+  });
+
+  test("returns the shield to the bag when a two-handed weapon is equipped", () => {
+    const result = equipItem(fighter, "greatsword");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.build.shieldId).toBeNull();
+    expect(result.build.bag).toContain("heavy-steel");
+  });
+
+  test("refuses a shield while a two-handed weapon is in hand", () => {
+    const armed = { ...fighter, weaponId: "greatsword", shieldId: null, bag: ["heavy-steel"] };
+    const result = equipItem(armed, "heavy-steel");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/duas mãos/);
+  });
+
+  test("refuses to leave the weapon hand empty", () => {
+    const result = unequipItem(fighter, "weapon");
+    expect(result.ok).toBe(false);
+  });
+
+  test("refuses gear the class cannot use", () => {
+    const wizard = { ...fighter, classId: "wizard", bag: ["longsword"] };
+    const result = equipItem(wizard, "longsword");
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("compareItem", () => {
+  test("shows the armor class change before equipping", () => {
+    const compared = compareItem({ ...fighter, bag: ["ring-protection-1"] }, "ring-protection-1");
+    expect(compared.ok).toBe(true);
+    expect(compared.ac.to).toBe(compared.ac.from + 1);
+  });
+});

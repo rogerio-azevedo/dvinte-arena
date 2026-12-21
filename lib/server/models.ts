@@ -1,4 +1,4 @@
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 export interface LobbyRecord {
   id: string;
@@ -24,5 +24,7 @@ export interface ArenaRecord {
   title: string;
   log: CombatAction[];
   version: number;
+  settledStage: number | null;
+  reward: StageReward | null;
   updatedAt: Date;
 }

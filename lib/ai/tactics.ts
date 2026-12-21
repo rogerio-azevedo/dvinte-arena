@@ -1,6 +1,12 @@
 import { canAct, hasCondition } from "@/lib/rules/conditions";
-import { applyAction, currentActor, getLegalActions } from "@/lib/rules/combat/engine";
-import { distanceFeet } from "@/lib/rules/grid";
+import {
+  applyAction,
+  canChargeFrom,
+  currentActor,
+  getLegalActions,
+  wouldFlank,
+} from "@/lib/rules/combat/engine";
+import { distanceFeet, pathCostFeet } from "@/lib/rules/grid";
 import type { CombatAction, CombatState, Combatant } from "@/lib/rules/types";
 
 function expectedDamage(actor: Combatant): number {
@@ -11,17 +17,35 @@ function expectedDamage(actor: Combatant): number {
   return (Number(match[1]) * (Number(match[2]) + 1)) / 2;
 }
 
-function scoreAction(state: CombatState, actor: Combatant, action: CombatAction): number {
-  const enemies = state.combatants.filter(
+type Cunning = "mindless" | "animal" | "simple" | "smart";
+
+function cunning(actor: Combatant): Cunning {
+  if (actor.intelligence <= 0) return "mindless";
+  if (actor.intelligence <= 2) return "animal";
+  if (actor.intelligence < 8) return "simple";
+  return "smart";
+}
+
+function livingEnemies(state: CombatState, actor: Combatant): Combatant[] {
+  return state.combatants.filter(
     (c) => c.team !== actor.team && c.hp > 0 && !hasCondition(c, "dead"),
   );
+}
+
+function scoreAction(state: CombatState, actor: Combatant, action: CombatAction): number {
+  const level = cunning(actor);
+  const enemies = livingEnemies(state, actor);
   const weakest = [...enemies].sort((a, b) => a.hp - b.hp)[0];
-  const smart = actor.intelligence >= 8;
-  const animal = actor.intelligence <= 3;
+  const closest = [...enemies].sort(
+    (a, b) =>
+      distanceFeet(actor.position, a.position) - distanceFeet(actor.position, b.position) ||
+      a.hp - b.hp,
+  )[0];
+  const focus = level === "smart" ? weakest : closest;
 
   if (action.type === "cast" && action.spellId === "magic-missile") {
     const target = enemies.find((e) => e.id === action.targetId);
-    return 40 + (target && weakest && target.id === weakest.id ? 8 : 0);
+    return 40 + (target && focus && target.id === focus.id ? 8 : 0);
   }
   if (action.type === "cast" && action.spellId === "sleep") return 36;
   if (action.type === "cast") return 20;
@@ -30,41 +54,57 @@ function scoreAction(state: CombatState, actor: Combatant, action: CombatAction)
     const target = enemies.find((e) => e.id === action.targetId);
     if (!target) return 0;
     let score = 30 + expectedDamage(actor);
-    if (weakest && target.id === weakest.id) score += smart ? 10 : 4;
+    if (level === "smart" && weakest && target.id === weakest.id) score += 10;
+    if (level !== "smart" && closest && target.id === closest.id) score += 8;
     if (action.type === "charge") score += 4;
-    if (animal && weakest) {
-      const dist = distanceFeet(actor.position, target.position);
-      score += dist <= actor.reachFeet ? 6 : 0;
+    if (
+      (level === "animal" || level === "mindless") &&
+      distanceFeet(actor.position, target.position) <= actor.reachFeet
+    ) {
+      score += 6;
     }
+    if (level === "smart" && wouldFlank(state, actor, actor.position, target)) score += 4;
     return score;
   }
 
-  if (action.type === "five-foot-step" && action.destination && weakest) {
+  if (action.type === "five-foot-step" && action.destination && focus) {
     if (actor.usedStandard) return 0;
-    const before = distanceFeet(actor.position, weakest.position);
-    const after = distanceFeet(action.destination, weakest.position);
-    if (after >= before) return 3;
-    return after <= actor.reachFeet ? 26 : 4;
+    const before = distanceFeet(actor.position, focus.position);
+    const after = distanceFeet(action.destination, focus.position);
+    const setup =
+      (level === "simple" || level === "smart") &&
+      !canChargeFrom(state, actor, actor.position, focus) &&
+      canChargeFrom(state, actor, action.destination, focus);
+    const flank = level === "smart" && wouldFlank(state, actor, action.destination, focus);
+    if (after >= before && !setup && !flank) return 3;
+    let score = after <= actor.reachFeet ? 26 : 4;
+    if (setup) score += 30;
+    if (flank) score += 15;
+    return score;
   }
 
-  if (action.type === "withdraw" && action.destination && weakest) {
-    const fleeing = smart && actor.hp < actor.maxHp / 3;
-    const before = distanceFeet(actor.position, weakest.position);
-    const after = distanceFeet(action.destination, weakest.position);
+  if (action.type === "withdraw" && action.destination && focus) {
+    if (level === "mindless") return 0;
+    const fleeing = actor.hp < actor.maxHp / 3;
+    const before = distanceFeet(actor.position, focus.position);
+    const after = distanceFeet(action.destination, focus.position);
     if (!fleeing || after <= before) return 0;
-    return 22 + (animal ? 4 : 0);
+    return 22 + (level === "animal" ? 4 : 0);
   }
 
-  if (action.type === "move" && action.destination && weakest) {
+  if (action.type === "move" && action.destination && focus) {
     if (actor.usedStandard) return 0;
-    const after = distanceFeet(action.destination, weakest.position);
+    const after = distanceFeet(action.destination, focus.position);
     const inReach = after <= actor.reachFeet;
-    let score = inReach ? 22 : 12 - after / 5;
-    if (animal) score += 4;
+    const cost = action.path ? pathCostFeet(action.path) : 0;
+    let score = (inReach ? 22 : 12 - after / 5) - cost / 100;
+    if (level === "animal" || level === "mindless") score += 4;
+    if (level === "smart" && wouldFlank(state, actor, action.destination, focus)) score += 15;
     return score;
   }
 
   if (action.type === "total-defense") {
+    if (level === "mindless") return 0;
     return actor.hp < actor.maxHp / 3 ? 14 : 2;
   }
 

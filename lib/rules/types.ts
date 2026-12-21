@@ -43,6 +43,8 @@ export type Condition =
   | "unconscious"
   | "sleeping"
   | "dazed"
+  | "fatigued"
+  | "raging"
   | "entangled"
   | "charging"
   | "total-defense"
@@ -102,6 +104,9 @@ export type CombatActionType =
   | "total-defense"
   | "withdraw"
   | "cast"
+  | "rage"
+  | "smite"
+  | "lay-on-hands"
   | "stabilize"
   | "end-turn"
   | "aoo"
@@ -122,6 +127,17 @@ export interface DieRoll {
   value: number;
 }
 
+export interface RollModifier {
+  label: string;
+  value: number;
+}
+
+export type SquareTone = "move" | "melee" | "charge" | "ranged";
+
+export interface HighlightSquare extends Position {
+  tone: SquareTone;
+}
+
 export interface CombatEvent {
   type: string;
   message: string;
@@ -134,6 +150,8 @@ export interface CombatEvent {
   attackKind?: AttackKind;
   path?: Position[];
   tag?: string;
+  modifiers?: RollModifier[];
+  cover?: number;
 }
 
 export interface Combatant {
@@ -166,6 +184,21 @@ export interface Combatant {
   spells: PreparedSpell[];
   spellSlots: SpellSlotState[];
   casterLevel: number;
+  /** Preparadas gastam a carga da magia; espontâneas gastam o espaço do nível. */
+  spellcasting: "prepared" | "spontaneous" | "none";
+  spellAbility: Ability;
+  abilityBonus?: Partial<AbilityScores>;
+  /** Tipo de criatura, como no livro: Humanoid, Undead, Animal. */
+  creatureType?: string;
+  level: number;
+  favoredEnemy?: string;
+  rageRemaining: number;
+  rageRounds: number;
+  rageHpBonus: number;
+  smiteRemaining: number;
+  smiteArmed: boolean;
+  layOnHands: number;
+  uncannyDodge: boolean;
   intelligence: number;
   cr: number;
   damageReduction: number;
@@ -223,6 +256,24 @@ export interface CombatState {
   lastMove?: LastMove;
 }
 
+export type GearKey =
+  | "head"
+  | "neck"
+  | "shoulders"
+  | "arms"
+  | "hands"
+  | "ring1"
+  | "ring2"
+  | "feet";
+
+export type EquipSlot = "weapon" | "armor" | "shield" | GearKey;
+
+export interface StageReward {
+  stage: number;
+  xpEach: number;
+  items: Record<string, string[]>;
+}
+
 export interface CharacterBuild {
   id: string;
   name: string;
@@ -240,4 +291,8 @@ export interface CharacterBuild {
   xp: number;
   ownerId?: string;
   tokenId?: string;
+  bag?: string[];
+  gear?: Partial<Record<GearKey, string>>;
+  weaponFocusId?: string;
+  favoredEnemy?: string;
 }

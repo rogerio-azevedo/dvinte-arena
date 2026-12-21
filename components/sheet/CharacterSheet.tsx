@@ -1,0 +1,191 @@
+"use client";
+
+import { useState } from "react";
+import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
+import { summarizeBuild } from "@/lib/game/build-character";
+import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
+import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
+import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import { BagPanel } from "./BagPanel";
+import { FeatsPanel } from "./FeatsPanel";
+import { ItemCompare } from "./ItemCompare";
+import { PaperDoll } from "./PaperDoll";
+import { SkillsPanel } from "./SkillsPanel";
+import { SpellsPanel } from "./SpellsPanel";
+import { StatBlock } from "./StatBlock";
+
+type Tab = "bag" | "feats" | "skills" | "spells";
+
+export interface SheetCombat {
+  hp: number;
+  maxHp: number;
+  spells: { id: string; remaining: number }[];
+}
+
+export function CharacterSheet({
+  build,
+  editable,
+  combat,
+  party,
+  onSelectHero,
+  onChanged,
+  perform = changeEquipment,
+}: {
+  build: CharacterBuild;
+  editable: boolean;
+  combat?: SheetCombat | null;
+  party?: { id: string; name: string }[];
+  onSelectHero?: (id: string) => void;
+  onChanged?: (build: CharacterBuild) => void;
+  perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+}) {
+  const [tab, setTab] = useState<Tab>("bag");
+  const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
+  const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const summary = summarizeBuild(build);
+  const comparison = selectedView(build, selectedSlot, selectedBagId);
+
+  async function run(command: EquipmentCommand) {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await perform(build.id, command);
+      onChanged?.(next);
+      setSelectedBagId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível mudar o equipamento.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="grid gap-4 text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
+      <div className="grid gap-4">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-2xl text-[#d4a054]">{build.name}</h2>
+            <p className="text-sm text-[#b9a48a]">
+              {summary.race.name} {summary.cls.name} {build.level} · {ALIGNMENT_LABEL[build.alignment]}
+            </p>
+          </div>
+          <p className="text-sm text-[#f3e6d0]">
+            PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
+            {build.xp.toLocaleString("pt-BR")}
+          </p>
+        </header>
+        {party && party.length > 1 && (
+          <div className="flex flex-wrap gap-2">
+            {party.map((hero) => (
+              <button
+                key={hero.id}
+                type="button"
+                className={`rounded-full px-3 py-1 text-xs ${
+                  hero.id === build.id ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c] text-[#b9a48a]"
+                }`}
+                onClick={() => onSelectHero?.(hero.id)}
+              >
+                {hero.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <PaperDoll
+          build={build}
+          selectedSlot={selectedSlot}
+          editable={editable}
+          onSelect={(slot) => {
+            setSelectedSlot(slot);
+            setSelectedBagId(null);
+            setTab("bag");
+          }}
+          onDropItem={(itemId, slot) => {
+            if (!editable) return;
+            void run({ action: "equip", itemId, slot });
+          }}
+        />
+        <StatBlock summary={summary} />
+      </div>
+      <div className="grid content-start gap-3">
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["bag", "Mochila"],
+              ["feats", "Talentos"],
+              ["skills", "Perícias"],
+              ["spells", "Magias"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`rounded-full px-3 py-1 text-xs ${tab === id ? "bg-[#c45c26] text-white" : "border border-[#3a2a1c] text-[#b9a48a]"}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "bag" && (
+          <BagPanel
+            ids={build.bag ?? []}
+            selectedId={selectedBagId}
+            editable={editable}
+            onSelect={(id) => {
+              setSelectedBagId(id);
+              setSelectedSlot(null);
+            }}
+            onUse={(id) => void run({ action: "equip", itemId: id })}
+          />
+        )}
+        {tab === "feats" && <FeatsPanel feats={build.feats} />}
+        {tab === "skills" && <SkillsPanel skills={summary.skills} />}
+        {tab === "spells" && <SpellsPanel spells={build.spells} remaining={combat?.spells} />}
+        {tab === "bag" && (
+          <ItemCompare
+            comparison={comparison}
+            editable={editable}
+            busy={busy}
+            equippedSlot={Boolean(selectedSlot && equippedItem(build, selectedSlot))}
+            onEquip={() => {
+              if (!selectedBagId) return;
+              void run({ action: "equip", itemId: selectedBagId, slot: comparison?.slot ?? undefined });
+            }}
+            onUnequip={() => {
+              if (!selectedSlot || selectedSlot === "weapon") return;
+              void run({ action: "unequip", slot: selectedSlot });
+            }}
+          />
+        )}
+        <p className="text-xs text-[#b9a48a]">
+          {summary.weaponLabel} · {formatSigned(summary.attack)} · {summary.armorLabel}
+          {summary.shield.id !== "none" ? ` · ${summary.shieldLabel}` : ""}
+        </p>
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        {!editable && <p className="text-xs text-[#b9a48a]">Durante a luta a ficha fica só para consulta.</p>}
+      </div>
+    </section>
+  );
+}
+
+function selectedView(
+  build: CharacterBuild,
+  slot: EquipSlot | null,
+  bagId: string | null,
+): ItemComparison | null {
+  if (bagId) return compareItem(build, bagId);
+  if (!slot) return null;
+  const item = equippedItem(build, slot);
+  if (!item) return null;
+  const summary = summarizeBuild(build);
+  return {
+    ok: true,
+    item,
+    slot,
+    equipped: item,
+    ac: { from: summary.ac, to: summary.ac },
+    attack: { from: summary.attack, to: summary.attack },
+  };
+}

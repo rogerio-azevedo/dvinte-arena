@@ -8,7 +8,12 @@ export interface AttackFx {
   attackKind?: AttackKind;
   outcome: AttackOutcome;
   damage?: number;
+  healed?: number;
   killed: boolean;
+  /** Gesto de conjuração, sem projétil e sem dano no alvo. */
+  support?: boolean;
+  /** Falso no segundo alvo da mesma magia, para o gesto tocar uma vez. */
+  gesture?: boolean;
 }
 
 function isDead(combatants: Combatant[], id: string): boolean {
@@ -59,6 +64,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
       open = {
         actorId: event.actorId,
         targetId: event.targetId,
+        attackKind: event.attackKind,
         outcome: "hit",
         damage: event.total,
         killed: false,

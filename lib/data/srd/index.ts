@@ -1,6 +1,9 @@
 export { RACES, getRace } from "./races";
 export { CLASSES, FEATS, SKILLS, getClass } from "./classes";
 export { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon } from "./equipment";
+export { MAGIC_ITEMS, isMagicItemId } from "./magic-items";
+export { getCatalogItem, listCatalogItems, resolveLoadout } from "./items";
+export type { CatalogItem, ItemBonus, ItemSlot, Loadout } from "./items";
 export { MONSTERS, getMonster, isArenaMonsterId } from "./monsters";
 export { listMonsterCatalog, tokenStatus } from "./catalog";
 export { combinedEl, crPower, encounterXp, xpForCr } from "./xp";

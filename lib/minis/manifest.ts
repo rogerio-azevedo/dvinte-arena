@@ -22,7 +22,9 @@ function tokenSpec(tokenId: string): MiniSpec {
 export const MINI_MANIFEST: Record<string, MiniSpec> = {
   ...Object.fromEntries(HERO_TOKENS.map((token) => [token.id, tokenSpec(token.id)])),
   ...Object.fromEntries(
-    Object.entries(CLASS_DEFAULT_TOKEN).map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
+    Object.entries(CLASS_DEFAULT_TOKEN)
+      .filter(([classId]) => !HERO_TOKENS.some((token) => token.id === classId))
+      .map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
   ),
   ...Object.fromEntries(
     MONSTERS.map((monster) => [monster.id, { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: 0.9 }]),

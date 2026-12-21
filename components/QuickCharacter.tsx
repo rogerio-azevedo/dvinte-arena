@@ -7,18 +7,7 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { upsertCharacter } from "@/lib/client/characters";
 import type { CharacterBuild } from "@/lib/rules/types";
-
-const ALIGNMENT_LABEL: Record<string, string> = {
-  LB: "Leal e Bom",
-  NB: "Neutro e Bom",
-  CB: "Caótico e Bom",
-  LN: "Leal e Neutro",
-  N: "Neutro",
-  CN: "Caótico e Neutro",
-  LM: "Leal e Mau",
-  NM: "Neutro e Mau",
-  CM: "Caótico e Mau",
-};
+import { ALIGNMENT_LABEL } from "@/lib/game/labels";
 
 export function QuickCharacter() {
   const router = useRouter();

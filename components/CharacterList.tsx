@@ -63,13 +63,18 @@ export function CharacterList() {
                   {summary.race.name} {summary.cls.name} {character.level} · PV{" "}
                   {summary.hp} · CA {summary.ac} · XP {character.xp}
                 </p>
-                <button
-                  type="button"
-                  className="mt-3 text-sm text-[#c45c26]"
-                  onClick={() => void remove(character.id)}
-                >
-                  Remover
-                </button>
+                <div className="mt-3 flex gap-3">
+                  <Link href={`/characters/${character.id}`} className="text-sm text-[#d4a054]">
+                    Ver ficha
+                  </Link>
+                  <button
+                    type="button"
+                    className="text-sm text-[#c45c26]"
+                    onClick={() => void remove(character.id)}
+                  >
+                    Remover
+                  </button>
+                </div>
               </li>
             );
           })}

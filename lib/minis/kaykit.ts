@@ -150,6 +150,10 @@ export const CLASS_DEFAULT_TOKEN: Record<string, string> = {
   cleric: "dvinte-clerigo",
   rogue: "dvinte-ladino",
   wizard: "dvinte-mago",
+  ranger: "dvinte-arqueiro",
+  barbarian: "barbarian",
+  paladin: "knight",
+  sorcerer: "mage",
 };
 
 export const KAYKIT_GENERIC_ENEMY = `${SKELETONS}/characters/gltf/Skeleton_Minion.glb`;
@@ -179,6 +183,7 @@ const WEAPON_PROP: Record<string, { hand: "left" | "right"; prop: string; twoHan
   battleaxe: { hand: "right", prop: "axe_1handed" },
   rapier: { hand: "right", prop: "sword_1handed" },
   shortbow: { hand: "left", prop: "bow", twoHanded: true },
+  longbow: { hand: "left", prop: "bow", twoHanded: true },
   "light-crossbow": { hand: "right", prop: "crossbow_2handed", twoHanded: true },
 };
 
@@ -222,7 +227,7 @@ export function isHeroTokenId(tokenId: string | undefined): boolean {
 }
 
 export function suggestedTokenForWeapon(weaponId: string | undefined, classId: string): string {
-  if (weaponId === "shortbow") return "dvinte-arqueiro";
+  if (weaponId === "shortbow" || weaponId === "longbow") return "dvinte-arqueiro";
   return defaultTokenForClass(classId);
 }
 
@@ -279,7 +284,7 @@ export function kaykitAttackClip(
     return token?.spellClip ?? "Ranged_Magic_Shoot";
   }
   if (attackKind === "ranged") {
-    if (weaponId === "shortbow") return "Ranged_Bow_Release";
+    if (weaponId === "shortbow" || weaponId === "longbow") return "Ranged_Bow_Release";
     if (weaponId === "light-crossbow") return "Ranged_2H_Shoot";
     if (token?.attack === "spell") return token.spellClip ?? "Ranged_Magic_Shoot";
     if (token?.attack === "bow") return "Ranged_Bow_Release";
@@ -298,7 +303,7 @@ export function attackVisual(
   attackKind: AttackKind | undefined,
   weaponId: string | undefined,
 ): HeroAttackVisual {
-  if (weaponId === "shortbow" || weaponId === "light-crossbow") return "bow";
+  if (weaponId === "shortbow" || weaponId === "longbow" || weaponId === "light-crossbow") return "bow";
   if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
   if (attackKind === "ranged") {
     const token = resolveHeroToken(miniId);

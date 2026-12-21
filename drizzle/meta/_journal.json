@@ -8,6 +8,13 @@
       "when": 1797861441141,
       "tag": "0000_yummy_radioactive_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797892492392,
+      "tag": "0001_arena_reward",
+      "breakpoints": true
     }
   ]
 }
