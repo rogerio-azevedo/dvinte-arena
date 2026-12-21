@@ -130,6 +130,7 @@ export function CharacterWizard() {
   const [armorId, setArmorId] = useState<string | null>("chainmail");
   const [shieldId, setShieldId] = useState<string | null>("heavy-steel");
   const [spells, setSpells] = useState<string[]>([]);
+  const [spellsTouched, setSpellsTouched] = useState(false);
   const [favoredEnemy, setFavoredEnemy] = useState("humanoid");
   const [tokenId, setTokenId] = useState(defaultTokenForClass("fighter"));
   const [tokenTouched, setTokenTouched] = useState(false);
@@ -188,12 +189,22 @@ export function CharacterWizard() {
     }
   }, [name, raceId, classId, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy]);
 
+  function fillSpells(nextClassId: string, nextScores: AbilityScores, nextRaceId = raceId) {
+    const nextClass = CLASSES.find((item) => item.id === nextClassId);
+    const nextRace = RACES.find((item) => item.id === nextRaceId);
+    if (!nextClass?.casting || !nextRace) {
+      setSpells([]);
+      return;
+    }
+    const score = applyRacialScores(nextScores, nextRace.abilityMods)[nextClass.spellAbility ?? "int"];
+    setSpells(defaultSpellsForClass(nextClassId, 1, score));
+  }
+
   function applyRace(next: string) {
     setRaceId(next);
     setFeats((current) => current.slice(0, featSlotsFor(next, classId)));
-    const nextRace = RACES.find((item) => item.id === next)!;
-    const score = applyRacialScores(scores, nextRace.abilityMods)[cls.spellAbility ?? "int"];
-    if (cls.casting) setSpells(defaultSpellsForClass(classId, 1, score));
+    setSpellsTouched(false);
+    fillSpells(classId, scores, next);
   }
 
   function applyClass(next: string) {
@@ -208,9 +219,14 @@ export function CharacterWizard() {
     const nextClass = CLASSES.find((item) => item.id === next)!;
     const allowed = alignmentsFor(next);
     setAlignment((current) => (allowed.some((item) => item.id === current) ? current : allowed[0]!.id));
-    const score = applyRacialScores(scores, race.abilityMods)[nextClass.spellAbility ?? "int"];
-    setSpells(defaultSpellsForClass(next, 1, score));
+    setSpellsTouched(false);
+    fillSpells(next, scores);
     setStep((current) => Math.min(current, nextClass.casting ? 5 : 4));
+  }
+
+  function assignScores(next: AbilityScores) {
+    setScores(next);
+    if (!spellsTouched) fillSpells(classId, next);
   }
 
   function bump(ability: Ability, delta: number) {
@@ -218,7 +234,7 @@ export function CharacterWizard() {
     if (next < 8 || next > 18) return;
     const candidate = { ...scores, [ability]: next };
     if (pointBuyTotal(candidate) > POINT_BUY_BUDGET) return;
-    setScores(candidate);
+    assignScores(candidate);
   }
 
   function toggleFeat(id: string) {
@@ -466,7 +482,7 @@ export function CharacterWizard() {
               <button
                 type="button"
                 className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054]"
-                onClick={() => setScores(STANDARD_ARRAY)}
+                onClick={() => assignScores(STANDARD_ARRAY)}
               >
                 Usar matriz 15–8
               </button>
@@ -834,7 +850,9 @@ export function CharacterWizard() {
                               className="rounded-lg bg-[#3a2a1c] px-2 py-1 text-sm"
                               onClick={() => {
                                 const index = spells.lastIndexOf(spell.id);
-                                if (index >= 0) setSpells(spells.filter((_, item) => item !== index));
+                                if (index < 0) return;
+                                setSpellsTouched(true);
+                                setSpells(spells.filter((_, item) => item !== index));
                               }}
                             >
                               −
@@ -845,6 +863,7 @@ export function CharacterWizard() {
                               onClick={() => {
                                 if (chosen.length >= count) return;
                                 if (cls.casting === "spontaneous" && copies > 0) return;
+                                setSpellsTouched(true);
                                 setSpells([...spells, spell.id]);
                               }}
                             >
