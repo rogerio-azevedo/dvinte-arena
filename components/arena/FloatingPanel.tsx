@@ -108,17 +108,28 @@ export function FloatingPanel({
           className="flex cursor-move items-center justify-between gap-2 px-3 py-2"
           onPointerDown={(event) => {
             if ((event.target as HTMLElement).closest("button")) return;
-            const node = panelRef.current;
-            if (!node) return;
             drag.current = { dx: event.clientX - x, dy: event.clientY - y };
-            node.setPointerCapture(event.pointerId);
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Synthetic events and already-released pointers cannot be captured.
+            }
           }}
           onPointerMove={(event) => {
             if (!drag.current) return;
             const next = clamp(event.clientX - drag.current.dx, event.clientY - drag.current.dy);
             setPanel((current) => ({ ...current, ...next }));
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
+            drag.current = null;
+            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
             drag.current = null;
           }}
         >

@@ -571,7 +571,7 @@ export class BoardScene {
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
     const statusKey = `${combatant.hp}|${combatant.maxHp}|${showAc ? publicAc(combatant) : ""}`;
-    if ((!pendingAttack || !mini.statusKey) && statusKey !== mini.statusKey) {
+    if (statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();

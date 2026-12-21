@@ -3,6 +3,7 @@ import { buildEncounter, partyStartPositions } from "./encounter";
 import { chooseMonsterAction, playMonsterTurns } from "./tactics";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
 import { pathCostFeet } from "@/lib/rules/grid";
 import type { CharacterBuild } from "@/lib/rules/types";
 
@@ -110,5 +111,70 @@ describe("monster tactics", () => {
     const charges = getLegalActions(state, monster.id).filter((a) => a.type === "charge");
     expect(charges.every((a) => a.path && pathCostFeet(a.path) >= 10)).toBe(true);
     expect(() => playMonsterTurns(state)).not.toThrow();
+  });
+
+  test("a healthy monster advances with a normal move, not a withdraw", () => {
+    const melee = {
+      id: "club",
+      name: "Clava",
+      kind: "melee" as const,
+      damage: "1d6",
+      damageType: "bludgeoning" as const,
+      critRange: 20,
+      critMultiplier: 2,
+      rangeIncrement: 0,
+      reachFeet: 5,
+      attackBonus: 0,
+      damageBonus: 0,
+    };
+    const bow = {
+      ...melee,
+      id: "shortbow",
+      name: "Arco curto",
+      kind: "ranged" as const,
+      damageType: "piercing" as const,
+      rangeIncrement: 1,
+    };
+    const pc = makeCombatant({
+      id: "pc-a",
+      name: "Aela",
+      team: "party",
+      position: { x: 1, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+      hp: 12,
+      bab: 1,
+      attacks: [melee],
+    });
+    const monster = makeCombatant({
+      id: "m-1",
+      name: "Orc",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 13, y: 5 },
+      abilities: { str: 15, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+      hp: 12,
+      bab: 1,
+      intelligence: 10,
+      speed: 30,
+      attacks: [bow],
+    });
+    const state = startCombat({
+      seed: 2,
+      party: [pc],
+      monsters: [monster],
+      map: { width: 16, height: 12, walls: [] },
+    });
+    state.initiative = [
+      { id: monster.id, total: 20, dex: 12 },
+      { id: pc.id, total: 1, dex: 12 },
+    ];
+    state.turnIndex = 0;
+    const legal = getLegalActions(state, monster.id);
+    expect(legal.some((a) => a.type === "charge")).toBe(false);
+    expect(legal.some((a) => a.type === "withdraw")).toBe(true);
+    const action = chooseMonsterAction(state);
+    expect(action.type).toBe("move");
+    expect(action.path).toBeDefined();
+    expect(pathCostFeet(action.path!)).toBeLessThanOrEqual(monster.speed);
   });
 });

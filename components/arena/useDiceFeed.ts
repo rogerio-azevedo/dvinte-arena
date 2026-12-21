@@ -25,6 +25,7 @@ export interface DiceFeedView {
   fading: boolean;
   playing: boolean;
   fx: AttackFx[];
+  hpShown: Record<string, number>;
 }
 
 const EMPTY: DiceFeedView = {
@@ -34,6 +35,7 @@ const EMPTY: DiceFeedView = {
   fading: false,
   playing: false,
   fx: [],
+  hpShown: {},
 };
 
 function playDiceSound(muted: boolean) {
@@ -61,6 +63,8 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
   const waiters = useRef<Array<() => void>>([]);
   const mutedRef = useRef(muted);
   const abortRef = useRef<() => void>(() => {});
+  const lastHp = useRef<Record<string, number>>({});
+  const hpShownRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -106,6 +110,8 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     queue.current = [];
     seenLog.current = 0;
     ownerId.current = undefined;
+    lastHp.current = {};
+    hpShownRef.current = {};
     setView(EMPTY);
   };
 
@@ -211,7 +217,11 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     }
 
     playing.current = false;
-    setView((current) => ({ ...current, playing: false, fading: false }));
+    setView((current) => {
+      const hpShown = current.fx.length === 0 ? {} : hpShownRef.current;
+      hpShownRef.current = hpShown;
+      return { ...current, playing: false, fading: false, hpShown };
+    });
   };
 
   useEffect(() => {
@@ -224,8 +234,28 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     }
     const fresh = combat.log.slice(seenLog.current);
     seenLog.current = combat.log.length;
+    const held = { ...hpShownRef.current };
+    let heldChanged = false;
+    for (const combatant of combat.combatants) {
+      const previous = lastHp.current[combatant.id];
+      if (previous !== undefined && combatant.hp !== previous) {
+        held[combatant.id] = held[combatant.id] ?? previous;
+        heldChanged = true;
+      }
+      lastHp.current[combatant.id] = combatant.hp;
+    }
+    if (heldChanged) {
+      hpShownRef.current = held;
+      setView((current) => ({ ...current, hpShown: held }));
+    }
     const segments = segmentByTurn(fresh, combat.combatants);
-    if (segments.length === 0) return;
+    if (segments.length === 0) {
+      if (heldChanged && !playing.current && queue.current.length === 0) {
+        hpShownRef.current = {};
+        setView((current) => ({ ...current, hpShown: {} }));
+      }
+      return;
+    }
     queue.current.push(...segments);
     void pump();
     // pump reads the latest queue through refs; listing it would restart playback every render.
@@ -234,7 +264,18 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
 
   useEffect(() => () => abortRef.current(), []);
 
-  const consumeFx = () => setView((current) => ({ ...current, fx: current.fx.slice(1) }));
+  const consumeFx = () =>
+    setView((current) => {
+      const fx = current.fx[0];
+      const nextFx = current.fx.slice(1);
+      let hpShown = { ...hpShownRef.current };
+      if (fx?.damage !== undefined && hpShown[fx.targetId] !== undefined) {
+        hpShown[fx.targetId] = hpShown[fx.targetId]! - fx.damage;
+      }
+      if (!playing.current && nextFx.length === 0) hpShown = {};
+      hpShownRef.current = hpShown;
+      return { ...current, fx: nextFx, hpShown };
+    });
 
   return { view, notifySettled, consumeFx };
 }

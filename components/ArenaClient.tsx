@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
+import { withDisplayedHp } from "@/lib/game/hp-display";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
@@ -90,6 +91,13 @@ export function ArenaClient({
   const stageRef = useRef<HTMLDivElement>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
   const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted);
+  const displayCombat = useMemo(
+    () => withDisplayedHp(combat, view.hpShown),
+    [combat, view.hpShown],
+  );
+  const displayActor = actor
+    ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
+    : null;
   const banner = actor
     ? actor.team === "party" && canControl(actor.id)
       ? `Sua vez — ${actor.name}`
@@ -281,7 +289,7 @@ export function ArenaClient({
       >
         <ArenaBoard3D
           onReady={bindBoard}
-          combat={combat}
+          combat={displayCombat}
           selectedId={actor?.id}
           currentId={actor?.id}
           highlights={highlights}
@@ -304,14 +312,22 @@ export function ArenaClient({
         <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
         <div className="pointer-events-none absolute inset-0 z-30">
           <InitiativeTracker
-            combat={combat}
+            combat={displayCombat}
             currentId={actor?.id}
             onHover={setHoverId}
             onRect={rememberRect}
           />
           <CombatLog combat={combat} builds={builds} onRect={rememberRect} />
         </div>
-        <HeroCard actor={playerTurn ? actor : actor?.team === "party" ? actor : null} />
+        <HeroCard
+          actor={
+            playerTurn
+              ? displayActor
+              : displayActor?.team === "party"
+                ? displayActor
+                : null
+          }
+        />
         <ActionBar
           actor={playerTurn ? actor : null}
           mode={mode}

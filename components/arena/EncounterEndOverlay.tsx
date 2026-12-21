@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 
 export function EncounterEndOverlay({
@@ -40,15 +41,23 @@ export function EncounterEndOverlay({
             ))}
           </ul>
         )}
-        {combat.status === "party_won" && onNextStage && (
-          <button
-            type="button"
-            className="mt-4 rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
-            onClick={onNextStage}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {combat.status === "party_won" && onNextStage && (
+            <button
+              type="button"
+              className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
+              onClick={onNextStage}
+            >
+              Próxima etapa
+            </button>
+          )}
+          <Link
+            href="/lobby"
+            className="rounded-full bg-[#3a2a1c] px-4 py-2 text-sm text-[#f3e6d0]"
           >
-            Próxima etapa
-          </button>
-        )}
+            Voltar ao lobby
+          </Link>
+        </div>
       </div>
     </div>
   );
