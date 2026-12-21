@@ -1,7 +1,7 @@
 import { encounterXp } from "@/lib/data/srd";
 import { levelFromXp } from "@/lib/rules/character";
 import type { CharacterBuild, Combatant } from "@/lib/rules/types";
-import { defaultSpellsForClass } from "./build-character";
+import { normalizeSpells } from "./build-character";
 
 export const MAX_STAGE = 8;
 
@@ -29,7 +29,7 @@ export function mergeProgress(stored: CharacterBuild, xpGain: number, loot: stri
     ...stored,
     xp,
     level,
-    spells: level > stored.level ? defaultSpellsForClass(stored.classId, level) : stored.spells,
+    spells: level > stored.level ? normalizeSpells({ ...stored, level }) : stored.spells,
     bag: [...(stored.bag ?? []), ...loot],
   };
 }

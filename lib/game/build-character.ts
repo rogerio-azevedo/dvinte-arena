@@ -356,7 +356,7 @@ export function combatantFromBuild(
   const spontaneous = cls.casting === "spontaneous";
   const abilityScore = scores[cls.spellAbility ?? "int"];
   const spellsPerDay = spellSlotsFor(cls.id, build.level, abilityScore);
-  const spells = spellCharges(build.spells, spontaneous);
+  const spells = spellCharges(normalizeSpells(build), spontaneous);
   const spellSlots = spellsPerDay.map((max, level) => ({
     level,
     remaining: max,
@@ -458,4 +458,27 @@ export function defaultSpellsForClass(classId: string, level: number, abilitySco
     }
   }
   return chosen;
+}
+
+export function normalizeSpells(build: CharacterBuild): string[] {
+  const cls = getClass(build.classId);
+  if (!cls.casting || !cls.spellAbility) return [];
+  const race = getRace(build.raceId);
+  const score = applyRacialScores(build.baseScores, race.abilityMods)[cls.spellAbility];
+  const expected =
+    cls.casting === "spontaneous"
+      ? spellsKnownFor(cls.id, build.level)
+      : spellSlotsFor(cls.id, build.level, score);
+  const chosen: string[][] = expected.map(() => []);
+  const take = (id: string) => {
+    const spell = SPELLS.find((item) => item.id === id);
+    if (!spell || !spell.classes.includes(cls.id as SpellList) || spell.level >= chosen.length) return;
+    const bucket = chosen[spell.level]!;
+    if (bucket.length >= (expected[spell.level] ?? 0)) return;
+    if (cls.casting === "spontaneous" && bucket.includes(id)) return;
+    bucket.push(id);
+  };
+  for (const id of build.spells) take(id);
+  for (const id of defaultSpellsForClass(cls.id, build.level, score)) take(id);
+  return chosen.flat();
 }

@@ -30,6 +30,13 @@ describe("awardXp", () => {
     expect(party[0].level).toBeGreaterThanOrEqual(2);
   });
 
+  test("leveling keeps the chosen spells and only fills the new slots", () => {
+    const next = mergeProgress(build, 1000, []);
+    expect(next.level).toBe(2);
+    expect(next.spells).toContain("magic-missile");
+    expect(next.spells).toHaveLength(7);
+  });
+
   test("keeps a gear change made between stages", () => {
     const stored = { ...build, weaponId: "dagger", gear: { ring1: "ring-protection-1" }, bag: ["quarterstaff"] };
     const next = mergeProgress(stored, 300, ["cloak-resistance-1"]);

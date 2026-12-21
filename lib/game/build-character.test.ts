@@ -187,6 +187,26 @@ describe("combatantFromBuild", () => {
     expect(token.spellAbility).toBe("int");
   });
 
+  test("an old wizard spell list is fitted to the daily slots without becoming infinite", () => {
+    const wizard: CharacterBuild = {
+      ...fighter,
+      name: "Nara",
+      raceId: "elf",
+      classId: "wizard",
+      baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      spells: ["ray-of-frost", "magic-missile", "mage-armor", "sleep"],
+    };
+    const token = combatantFromBuild(wizard, { x: 0, y: 0 });
+    const total = token.spells.reduce((sum, spell) => sum + spell.remaining, 0);
+    expect(total).toBe(5);
+    expect(token.spells.find((spell) => spell.id === "ray-of-frost")?.remaining).toBe(2);
+    expect(token.spells.find((spell) => spell.id === "magic-missile")?.remaining).toBe(1);
+    expect(token.spells.every((spell) => spell.remaining < 99)).toBe(true);
+  });
+
   test("a halfling in medium armor moves 15 ft", () => {
     const token = combatantFromBuild(
       { ...fighter, raceId: "halfling", armorId: "chainmail" },
