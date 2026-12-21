@@ -1,0 +1,67 @@
+import type { AttackKind, CombatEvent, Combatant } from "@/lib/rules/types";
+
+export type AttackOutcome = "hit" | "miss" | "crit";
+
+export interface AttackFx {
+  actorId?: string;
+  targetId: string;
+  attackKind?: AttackKind;
+  outcome: AttackOutcome;
+  damage?: number;
+  killed: boolean;
+}
+
+function isDead(combatants: Combatant[], id: string): boolean {
+  const target = combatants.find((c) => c.id === id);
+  if (!target) return false;
+  return target.hp <= -10 || target.conditions.includes("dead");
+}
+
+export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): AttackFx[] {
+  const effects: AttackFx[] = [];
+  let open: AttackFx | null = null;
+
+  const close = () => {
+    if (!open) return;
+    open.killed = open.outcome !== "miss" && isDead(combatants, open.targetId);
+    effects.push(open);
+    open = null;
+  };
+
+  for (const event of events) {
+    if ((event.type === "hit" || event.type === "miss") && event.actorId && event.targetId) {
+      close();
+      open = {
+        actorId: event.actorId,
+        targetId: event.targetId,
+        attackKind: event.attackKind,
+        outcome: event.type,
+        killed: false,
+      };
+      if (event.type === "miss") close();
+      continue;
+    }
+    if (event.type === "crit" && open && event.targetId === open.targetId) {
+      open.outcome = "crit";
+      continue;
+    }
+    if (event.type === "damage" && event.targetId) {
+      if (open && open.targetId === event.targetId) {
+        open.damage = event.total;
+        close();
+        continue;
+      }
+      close();
+      open = {
+        actorId: event.actorId,
+        targetId: event.targetId,
+        outcome: "hit",
+        damage: event.total,
+        killed: false,
+      };
+      close();
+    }
+  }
+  close();
+  return effects;
+}

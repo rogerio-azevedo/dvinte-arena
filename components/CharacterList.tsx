@@ -1,0 +1,65 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import Link from "next/link";
+import {
+  EMPTY_CHARACTERS,
+  loadLocalCharacters,
+  saveLocalCharacters,
+  subscribeLocalCharacters,
+} from "@/lib/client/storage";
+import { summarizeBuild } from "@/lib/game/build-character";
+
+export function CharacterList() {
+  const characters = useSyncExternalStore(
+    subscribeLocalCharacters,
+    loadLocalCharacters,
+    () => EMPTY_CHARACTERS,
+  );
+
+  function remove(id: string) {
+    saveLocalCharacters(characters.filter((item) => item.id !== id));
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-10">
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-3xl text-[#d4a054]">Personagens</h1>
+        <Link
+          href="/characters/new"
+          className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
+        >
+          Criar herói
+        </Link>
+      </div>
+      {characters.length === 0 ? (
+        <p className="text-[#b9a48a]">Nenhum personagem ainda. Abra o wizard.</p>
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-2">
+          {characters.map((character) => {
+            const summary = summarizeBuild(character);
+            return (
+              <li
+                key={character.id}
+                className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5"
+              >
+                <h2 className="text-xl">{character.name}</h2>
+                <p className="text-sm text-[#b9a48a]">
+                  {summary.race.name} {summary.cls.name} {character.level} · PV{" "}
+                  {summary.hp} · CA {summary.ac} · XP {character.xp}
+                </p>
+                <button
+                  type="button"
+                  className="mt-3 text-sm text-[#c45c26]"
+                  onClick={() => remove(character.id)}
+                >
+                  Remover
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </main>
+  );
+}

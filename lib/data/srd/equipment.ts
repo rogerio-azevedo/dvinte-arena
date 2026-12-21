@@ -1,0 +1,197 @@
+import type { AttackKind, DamageType } from "@/lib/rules/types";
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  proficiency: "simple" | "martial";
+  kind: AttackKind;
+  damageMedium: string;
+  damageSmall: string;
+  damageType: DamageType;
+  critRange: number;
+  critMultiplier: number;
+  rangeIncrement: number;
+  twoHanded: boolean;
+}
+
+export interface ArmorDef {
+  id: string;
+  name: string;
+  kind: "light" | "medium" | "heavy" | "shield";
+  armorBonus: number;
+  maxDex: number | null;
+  spellFailure: number;
+}
+
+export const WEAPONS: WeaponDef[] = [
+  {
+    id: "dagger",
+    name: "Adaga",
+    proficiency: "simple",
+    kind: "melee",
+    damageMedium: "1d4",
+    damageSmall: "1d3",
+    damageType: "piercing",
+    critRange: 19,
+    critMultiplier: 2,
+    rangeIncrement: 10,
+    twoHanded: false,
+  },
+  {
+    id: "mace",
+    name: "Maça",
+    proficiency: "simple",
+    kind: "melee",
+    damageMedium: "1d8",
+    damageSmall: "1d6",
+    damageType: "bludgeoning",
+    critRange: 20,
+    critMultiplier: 2,
+    rangeIncrement: 0,
+    twoHanded: false,
+  },
+  {
+    id: "quarterstaff",
+    name: "Bordão",
+    proficiency: "simple",
+    kind: "melee",
+    damageMedium: "1d6",
+    damageSmall: "1d4",
+    damageType: "bludgeoning",
+    critRange: 20,
+    critMultiplier: 2,
+    rangeIncrement: 0,
+    twoHanded: true,
+  },
+  {
+    id: "shortspear",
+    name: "Lança curta",
+    proficiency: "simple",
+    kind: "melee",
+    damageMedium: "1d6",
+    damageSmall: "1d4",
+    damageType: "piercing",
+    critRange: 20,
+    critMultiplier: 2,
+    rangeIncrement: 20,
+    twoHanded: false,
+  },
+  {
+    id: "longsword",
+    name: "Espada longa",
+    proficiency: "martial",
+    kind: "melee",
+    damageMedium: "1d8",
+    damageSmall: "1d6",
+    damageType: "slashing",
+    critRange: 19,
+    critMultiplier: 2,
+    rangeIncrement: 0,
+    twoHanded: false,
+  },
+  {
+    id: "greatsword",
+    name: "Espada larga",
+    proficiency: "martial",
+    kind: "melee",
+    damageMedium: "2d6",
+    damageSmall: "1d10",
+    damageType: "slashing",
+    critRange: 19,
+    critMultiplier: 2,
+    rangeIncrement: 0,
+    twoHanded: true,
+  },
+  {
+    id: "battleaxe",
+    name: "Machado de batalha",
+    proficiency: "martial",
+    kind: "melee",
+    damageMedium: "1d8",
+    damageSmall: "1d6",
+    damageType: "slashing",
+    critRange: 20,
+    critMultiplier: 3,
+    rangeIncrement: 0,
+    twoHanded: false,
+  },
+  {
+    id: "rapier",
+    name: "Rapieira",
+    proficiency: "martial",
+    kind: "melee",
+    damageMedium: "1d6",
+    damageSmall: "1d4",
+    damageType: "piercing",
+    critRange: 18,
+    critMultiplier: 2,
+    rangeIncrement: 0,
+    twoHanded: false,
+  },
+  {
+    id: "shortbow",
+    name: "Arco curto",
+    proficiency: "martial",
+    kind: "ranged",
+    damageMedium: "1d6",
+    damageSmall: "1d4",
+    damageType: "piercing",
+    critRange: 20,
+    critMultiplier: 3,
+    rangeIncrement: 60,
+    twoHanded: true,
+  },
+  {
+    id: "light-crossbow",
+    name: "Besta leve",
+    proficiency: "simple",
+    kind: "ranged",
+    damageMedium: "1d8",
+    damageSmall: "1d6",
+    damageType: "piercing",
+    critRange: 19,
+    critMultiplier: 2,
+    rangeIncrement: 80,
+    twoHanded: true,
+  },
+];
+
+export const ARMORS: ArmorDef[] = [
+  { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, spellFailure: 0 },
+  { id: "padded", name: "Acolchoada", kind: "light", armorBonus: 1, maxDex: 8, spellFailure: 5 },
+  { id: "leather", name: "Couro", kind: "light", armorBonus: 2, maxDex: 6, spellFailure: 10 },
+  { id: "studded-leather", name: "Couro batido", kind: "light", armorBonus: 3, maxDex: 5, spellFailure: 15 },
+  { id: "chain-shirt", name: "Camisão de malha", kind: "light", armorBonus: 4, maxDex: 4, spellFailure: 20 },
+  { id: "chainmail", name: "Cota de malha", kind: "medium", armorBonus: 5, maxDex: 2, spellFailure: 30 },
+  { id: "breastplate", name: "Peitoral de aço", kind: "medium", armorBonus: 5, maxDex: 3, spellFailure: 25 },
+  { id: "banded-mail", name: "Cota de talas", kind: "heavy", armorBonus: 6, maxDex: 1, spellFailure: 35 },
+  { id: "half-plate", name: "Meia-armadura", kind: "heavy", armorBonus: 7, maxDex: 0, spellFailure: 40 },
+  { id: "full-plate", name: "Armadura completa", kind: "heavy", armorBonus: 8, maxDex: 1, spellFailure: 35 },
+];
+
+export const SHIELDS: ArmorDef[] = [
+  { id: "none", name: "Sem escudo", kind: "shield", armorBonus: 0, maxDex: null, spellFailure: 0 },
+  { id: "buckler", name: "Broquel", kind: "shield", armorBonus: 1, maxDex: null, spellFailure: 5 },
+  { id: "light-wooden", name: "Escudo leve de madeira", kind: "shield", armorBonus: 1, maxDex: null, spellFailure: 5 },
+  { id: "heavy-steel", name: "Escudo pesado de aço", kind: "shield", armorBonus: 2, maxDex: null, spellFailure: 15 },
+];
+
+export function getWeapon(id: string): WeaponDef {
+  const weapon = WEAPONS.find((item) => item.id === id);
+  if (!weapon) throw new Error(`Arma desconhecida: ${id}`);
+  return weapon;
+}
+
+export function getArmor(id: string | null): ArmorDef {
+  if (!id || id === "none") return ARMORS[0];
+  const armor = ARMORS.find((item) => item.id === id);
+  if (!armor) throw new Error(`Armadura desconhecida: ${id}`);
+  return armor;
+}
+
+export function getShield(id: string | null): ArmorDef {
+  if (!id || id === "none") return SHIELDS[0];
+  const shield = SHIELDS.find((item) => item.id === id);
+  if (!shield) throw new Error(`Escudo desconhecido: ${id}`);
+  return shield;
+}

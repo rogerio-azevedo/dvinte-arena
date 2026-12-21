@@ -1,0 +1,114 @@
+import { describe, expect, test } from "vitest";
+import { buildEncounter, partyStartPositions } from "./encounter";
+import { chooseMonsterAction, playMonsterTurns } from "./tactics";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { pathCostFeet } from "@/lib/rules/grid";
+import type { CharacterBuild } from "@/lib/rules/types";
+
+const fighter: CharacterBuild = {
+  id: "pc-a",
+  name: "Aela",
+  raceId: "human",
+  classId: "fighter",
+  level: 1,
+  alignment: "NB",
+  baseScores: { str: 15, dex: 14, con: 13, int: 10, wis: 12, cha: 8 },
+  skillRanks: {},
+  feats: ["toughness"],
+  weaponId: "longsword",
+  armorId: "chainmail",
+  shieldId: "heavy-steel",
+  spells: [],
+  xp: 0,
+};
+
+describe("buildEncounter", () => {
+  test("stage 1 for a level 1 party stays near EL 1", () => {
+    const encounter = buildEncounter({ partyLevels: [1, 1, 1], stage: 1, seed: 1 });
+    expect(encounter.el).toBe(1);
+    expect(encounter.monsters.length).toBeGreaterThan(0);
+  });
+
+  test("later stages raise the EL", () => {
+    const first = buildEncounter({ partyLevels: [1], stage: 1, seed: 1 });
+    const later = buildEncounter({ partyLevels: [1], stage: 5, seed: 1 });
+    expect(later.el).toBeGreaterThan(first.el);
+  });
+
+  test("monsters carry the monster id as miniature id", () => {
+    const encounter = buildEncounter({ partyLevels: [1, 1, 1], stage: 1, seed: 1 });
+    encounter.monsters.forEach((monster, index) => {
+      expect(monster.miniId).toBe(encounter.monsterIds[index]);
+    });
+  });
+
+  test("picks a stable background scenario from the seed", () => {
+    const first = buildEncounter({ partyLevels: [1], stage: 1, seed: 1 });
+    const again = buildEncounter({ partyLevels: [1], stage: 1, seed: 1 });
+    const other = buildEncounter({ partyLevels: [1], stage: 1, seed: 2 });
+    expect(first.map.background).toMatch(/^\/maps\/.+\.jpg$/);
+    expect(again.map.background).toBe(first.map.background);
+    expect(other.map.background).not.toBe(first.map.background);
+  });
+});
+
+describe("monster tactics", () => {
+  test("chooses a legal action on the monster turn", () => {
+    const encounter = buildEncounter({ partyLevels: [1], stage: 1, seed: 9 });
+    const pc = combatantFromBuild(fighter, partyStartPositions(1)[0]);
+    let state = startCombat({
+      seed: 9,
+      party: [pc],
+      monsters: encounter.monsters,
+      map: encounter.map,
+    });
+    if (currentActor(state).team === "party") {
+      state = applyAction(state, { type: "end-turn", actorId: currentActor(state).id });
+    }
+    if (currentActor(state).team === "monsters") {
+      const action = chooseMonsterAction(state);
+      expect(action.actorId).toBe(currentActor(state).id);
+    }
+  });
+
+  test("playMonsterTurns yields back to the party or ends combat", () => {
+    const encounter = buildEncounter({ partyLevels: [1], stage: 1, seed: 4 });
+    const pc = combatantFromBuild(fighter, partyStartPositions(1)[0]);
+    let state = startCombat({
+      seed: 4,
+      party: [pc],
+      monsters: encounter.monsters,
+      map: encounter.map,
+    });
+    if (currentActor(state).team === "party") {
+      state = applyAction(state, { type: "end-turn", actorId: currentActor(state).id });
+    }
+    state = playMonsterTurns(state);
+    expect(
+      state.status !== "active" || currentActor(state).team === "party",
+    ).toBe(true);
+  });
+
+  test("charge is never offered below 10 feet and ending a turn does not throw", () => {
+    const encounter = buildEncounter({ partyLevels: [1], stage: 1, seed: 11 });
+    const pc = combatantFromBuild(fighter, { x: 5, y: 5 });
+    const state = startCombat({
+      seed: 11,
+      party: [pc],
+      monsters: encounter.monsters,
+      map: encounter.map,
+    });
+    const monster = state.combatants.find((c) => c.team === "monsters")!;
+    monster.position = { x: 7, y: 5 };
+    state.combatants.find((c) => c.id === "pc-a")!.position = { x: 5, y: 5 };
+    state.initiative = [
+      { id: monster.id, total: 20, dex: 12 },
+      ...state.initiative.filter((entry) => entry.id !== monster.id),
+    ];
+    state.turnIndex = 0;
+    const charges = getLegalActions(state, monster.id).filter((a) => a.type === "charge");
+    expect(charges.every((a) => a.path && pathCostFeet(a.path) >= 10)).toBe(true);
+    expect(() => playMonsterTurns(state)).not.toThrow();
+  });
+});

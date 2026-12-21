@@ -1,0 +1,122 @@
+import { canAct, hasCondition } from "@/lib/rules/conditions";
+import { applyAction, currentActor, getLegalActions } from "@/lib/rules/combat/engine";
+import { distanceFeet } from "@/lib/rules/grid";
+import type { CombatAction, CombatState, Combatant } from "@/lib/rules/types";
+
+function expectedDamage(actor: Combatant): number {
+  const attack = actor.attacks[0];
+  if (!attack) return 3;
+  const match = attack.damage.match(/(\d+)d(\d+)/);
+  if (!match) return 4;
+  return (Number(match[1]) * (Number(match[2]) + 1)) / 2;
+}
+
+function scoreAction(state: CombatState, actor: Combatant, action: CombatAction): number {
+  const enemies = state.combatants.filter(
+    (c) => c.team !== actor.team && c.hp > 0 && !hasCondition(c, "dead"),
+  );
+  const weakest = [...enemies].sort((a, b) => a.hp - b.hp)[0];
+  const smart = actor.intelligence >= 8;
+  const animal = actor.intelligence <= 3;
+
+  if (action.type === "cast" && action.spellId === "magic-missile") {
+    const target = enemies.find((e) => e.id === action.targetId);
+    return 40 + (target && weakest && target.id === weakest.id ? 8 : 0);
+  }
+  if (action.type === "cast" && action.spellId === "sleep") return 36;
+  if (action.type === "cast") return 20;
+
+  if (action.type === "attack" || action.type === "charge" || action.type === "full-attack") {
+    const target = enemies.find((e) => e.id === action.targetId);
+    if (!target) return 0;
+    let score = 30 + expectedDamage(actor);
+    if (weakest && target.id === weakest.id) score += smart ? 10 : 4;
+    if (action.type === "charge") score += 4;
+    if (animal && weakest) {
+      const dist = distanceFeet(actor.position, target.position);
+      score += dist <= actor.reachFeet ? 6 : 0;
+    }
+    return score;
+  }
+
+  if (action.type === "five-foot-step" && action.destination && weakest) {
+    const before = distanceFeet(actor.position, weakest.position);
+    const after = distanceFeet(action.destination, weakest.position);
+    return after < before ? 18 : 6;
+  }
+
+  if ((action.type === "move" || action.type === "withdraw") && action.destination && weakest) {
+    const after = distanceFeet(action.destination, weakest.position);
+    const inReach = after <= actor.reachFeet + 5;
+    let score = inReach ? 22 : 12 - after / 5;
+    if (action.type === "withdraw" && actor.hp < actor.maxHp / 3 && smart) score += 8;
+    if (animal) score += 4;
+    return score;
+  }
+
+  if (action.type === "total-defense") {
+    return actor.hp < actor.maxHp / 3 ? 14 : 2;
+  }
+
+  if (action.type === "end-turn") return 1;
+  return 0;
+}
+
+export function chooseMonsterAction(state: CombatState): CombatAction {
+  const actor = currentActor(state);
+  const legal = getLegalActions(state, actor.id);
+  if (legal.length === 0) return { type: "end-turn", actorId: actor.id };
+  const ranked = [...legal].sort(
+    (a, b) => scoreAction(state, actor, b) - scoreAction(state, actor, a),
+  );
+  if (actor.intelligence <= 3) {
+    const attack = ranked.find((a) => a.type === "attack" || a.type === "charge");
+    if (attack) return attack;
+  }
+  return ranked[0];
+}
+
+export function stepMonsterAction(
+  state: CombatState,
+  options: { aooMode?: "auto" | "prompt" } = {},
+): CombatState {
+  if (state.status !== "active") return state;
+  if (state.pendingAoo) return state;
+  const actor = currentActor(state);
+  if (actor.team !== "monsters" || !canAct(actor)) return state;
+  const aooMode = options.aooMode ?? "auto";
+  try {
+    const action = chooseMonsterAction(state);
+    let next = applyAction(state, action, { aooMode });
+    if (next.pendingAoo) return next;
+    if (action.type === "end-turn") return next;
+    const still = currentActor(next);
+    if (still.id !== actor.id) return next;
+    const leftover = getLegalActions(next, actor.id).filter((a) => a.type !== "end-turn");
+    if (leftover.length === 0) {
+      next = applyAction(next, { type: "end-turn", actorId: actor.id }, { aooMode });
+    }
+    return next;
+  } catch {
+    return applyAction(state, { type: "end-turn", actorId: actor.id }, { aooMode });
+  }
+}
+
+export function playMonsterTurns(
+  state: CombatState,
+  limit = 40,
+  options: { aooMode?: "auto" | "prompt" } = {},
+): CombatState {
+  let next = state;
+  let steps = 0;
+  while (next.status === "active" && steps < limit) {
+    if (next.pendingAoo) break;
+    const actor = currentActor(next);
+    if (actor.team !== "monsters" || !canAct(actor)) break;
+    const before = next;
+    next = stepMonsterAction(next, options);
+    if (next === before) break;
+    steps += 1;
+  }
+  return next;
+}

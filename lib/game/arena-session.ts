@@ -1,0 +1,63 @@
+import { playMonsterTurns } from "@/lib/ai/tactics";
+import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
+import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import { combatantFromBuild } from "./build-character";
+import { awardXp } from "./progression";
+
+export function startArenaCombat(input: {
+  builds: CharacterBuild[];
+  stage: number;
+  seed: number;
+  autoMonsters?: boolean;
+}): { combat: CombatState; title: string } {
+  const encounter = buildEncounter({
+    partyLevels: input.builds.map((b) => b.level),
+    stage: input.stage,
+    seed: input.seed,
+  });
+  const spots = partyStartPositions(input.builds.length);
+  const party = input.builds.map((build, index) =>
+    combatantFromBuild(build, spots[index]),
+  );
+  let combat = startCombat({
+    seed: input.seed,
+    party,
+    monsters: encounter.monsters,
+    map: encounter.map,
+  });
+  if (
+    input.autoMonsters !== false &&
+    combat.status === "active" &&
+    currentActor(combat).team === "monsters"
+  ) {
+    combat = playMonsterTurns(combat, 40, { aooMode: "prompt" });
+  }
+  return { combat, title: encounter.title };
+}
+
+export function applyPlayerAction(
+  combat: CombatState,
+  action: CombatAction,
+  options?: { autoMonsters?: boolean },
+): CombatState {
+  let next = applyAction(combat, action, { aooMode: "prompt" });
+  if (
+    options?.autoMonsters !== false &&
+    next.status === "active" &&
+    !next.pendingAoo &&
+    currentActor(next).team === "monsters"
+  ) {
+    next = playMonsterTurns(next, 40, { aooMode: "prompt" });
+  }
+  return next;
+}
+
+export function settleVictory(
+  builds: CharacterBuild[],
+  combat: CombatState,
+): CharacterBuild[] {
+  if (combat.status !== "party_won") return builds;
+  const monsters = combat.combatants.filter((c) => c.team === "monsters");
+  return awardXp(builds, monsters);
+}

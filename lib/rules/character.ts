@@ -1,0 +1,128 @@
+import type {
+  AbilityScores,
+  BabProgression,
+  SaveProgression,
+  Size,
+} from "./types";
+
+export const POINT_BUY_COST: Record<number, number> = {
+  8: 0,
+  9: 1,
+  10: 2,
+  11: 3,
+  12: 4,
+  13: 5,
+  14: 6,
+  15: 8,
+  16: 10,
+  17: 13,
+  18: 16,
+};
+
+export const SIZE_AC_MOD: Record<Size, number> = {
+  fine: 8,
+  diminutive: 4,
+  tiny: 2,
+  small: 1,
+  medium: 0,
+  large: -1,
+  huge: -2,
+  gargantuan: -4,
+  colossal: -8,
+};
+
+export const SIZE_ATTACK_MOD = SIZE_AC_MOD;
+
+export function abilityModifier(score: number): number {
+  return Math.floor((score - 10) / 2);
+}
+
+export function pointBuyTotal(scores: AbilityScores): number {
+  let total = 0;
+  for (const score of Object.values(scores)) {
+    const cost = POINT_BUY_COST[score];
+    if (cost === undefined) {
+      throw new Error(`Atributo fora da compra de pontos (8-18): ${score}`);
+    }
+    total += cost;
+  }
+  return total;
+}
+
+export function baseAttackBonus(
+  progression: BabProgression,
+  level: number,
+): number {
+  if (progression === "full") return level;
+  if (progression === "three-quarter") return Math.floor((level * 3) / 4);
+  return Math.floor(level / 2);
+}
+
+export function baseSave(progression: SaveProgression, level: number): number {
+  if (progression === "good") return 2 + Math.floor(level / 2);
+  return Math.floor(level / 3);
+}
+
+export function armorClass(input: {
+  dexMod: number;
+  size: Size;
+  armorBonus: number;
+  shieldBonus: number;
+  naturalArmor: number;
+  deflection: number;
+  dodge: number;
+  maxDex: number | null;
+}): number {
+  const dex =
+    input.maxDex === null ? input.dexMod : Math.min(input.dexMod, input.maxDex);
+  return (
+    10 +
+    input.armorBonus +
+    input.shieldBonus +
+    dex +
+    SIZE_AC_MOD[input.size] +
+    input.naturalArmor +
+    input.deflection +
+    input.dodge
+  );
+}
+
+export function hitPoints(input: {
+  hitDie: number;
+  level: number;
+  conMod: number;
+  toughness?: boolean;
+}): number {
+  const first = input.hitDie + input.conMod;
+  const later =
+    input.level > 1
+      ? (input.level - 1) * (Math.floor(input.hitDie / 2) + 1 + input.conMod)
+      : 0;
+  const toughness = input.toughness ? 3 : 0;
+  return Math.max(1, first + later + toughness);
+}
+
+export function applyRacialScores(
+  base: AbilityScores,
+  mods: Partial<AbilityScores>,
+): AbilityScores {
+  return {
+    str: base.str + (mods.str ?? 0),
+    dex: base.dex + (mods.dex ?? 0),
+    con: base.con + (mods.con ?? 0),
+    int: base.int + (mods.int ?? 0),
+    wis: base.wis + (mods.wis ?? 0),
+    cha: base.cha + (mods.cha ?? 0),
+  };
+}
+
+export function xpForLevel(level: number): number {
+  if (level <= 1) return 0;
+  return (level * (level - 1) * 1000) / 2;
+}
+
+export function levelFromXp(xp: number): number {
+  if (xp >= 3000) return 3;
+  if (xp >= 1000) return 2;
+  return 1;
+}
