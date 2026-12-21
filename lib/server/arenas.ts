@@ -22,6 +22,7 @@ function toRecord(
     title: row.title,
     log: row.actionLog,
     version: row.version,
+    updatedAt: row.updatedAt,
   };
 }
 
@@ -76,6 +77,7 @@ export async function createArena(input: {
     title: input.title,
     log: [],
     version: 1,
+    updatedAt: new Date(),
   };
 }
 
@@ -83,6 +85,7 @@ export async function saveArena(
   record: ArenaRecord,
 ): Promise<{ ok: true; arena: ArenaRecord } | { ok: false }> {
   const nextVersion = record.version + 1;
+  const updatedAt = new Date();
   const updated = await db
     .update(arena)
     .set({
@@ -93,7 +96,7 @@ export async function saveArena(
       actionLog: record.log,
       status: record.combat.status,
       version: nextVersion,
-      updatedAt: new Date(),
+      updatedAt,
     })
     .where(and(eq(arena.id, record.id), eq(arena.version, record.version)))
     .returning({ id: arena.id });
@@ -110,7 +113,7 @@ export async function saveArena(
         ),
       );
   }
-  return { ok: true, arena: { ...record, version: nextVersion } };
+  return { ok: true, arena: { ...record, version: nextVersion, updatedAt } };
 }
 
 export async function arenaVersion(id: string): Promise<number | null> {

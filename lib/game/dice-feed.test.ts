@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CombatEvent, Combatant } from "@/lib/rules/types";
-import { batchNeedsDamagePause, segmentByTurn, stageSummary } from "./dice-feed";
+import { batchNeedsDamagePause, initialSeenLog, segmentByTurn, stageSummary } from "./dice-feed";
 
 function unit(id: string, name: string, team: Combatant["team"]): Combatant {
   return makeCombatant({
@@ -146,5 +146,20 @@ describe("segmentByTurn", () => {
     expect(batch.stages.map((stage) => stage.kind)).toEqual(["attack", "confirm", "damage"]);
     expect(batch.stages[0]?.outcome).toBe("crit");
     expect(stageSummary(batch.stages[0]!)).toContain("d20");
+  });
+});
+
+describe("initialSeenLog", () => {
+  const events: CombatEvent[] = [
+    { type: "turn", actorId: "orc", message: "" },
+    { type: "miss", actorId: "orc", targetId: "pc", dice: [{ sides: 20, value: 3 }], message: "" },
+  ];
+
+  test("plays the opening of a fresh battle", () => {
+    expect(initialSeenLog({ round: 1, log: events })).toBe(0);
+  });
+
+  test("skips past history when reopening a battle already under way", () => {
+    expect(initialSeenLog({ round: 5, log: events })).toBe(events.length);
   });
 });

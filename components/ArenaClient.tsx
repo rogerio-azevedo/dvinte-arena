@@ -172,20 +172,21 @@ export function ArenaClient({
     });
   }, []);
 
+  const reactorId = reactor?.id;
   useEffect(() => {
-    if (!pending || animating || view.playing || !canReact || !reactor) return;
+    if (!aooKey || animating || view.playing || !canReact || !reactorId) return;
     const started = Date.now();
     const tick = window.setInterval(() => {
       setAooLeftMs(Math.max(0, 2500 - (Date.now() - started)));
     }, 100);
     const timer = window.setTimeout(() => {
-      sendAoo({ type: "decline-aoo", actorId: reactor.id });
+      sendAoo({ type: "decline-aoo", actorId: reactorId });
     }, 2500);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(timer);
     };
-  }, [pending, animating, view.playing, canReact, reactor, sendAoo]);
+  }, [aooKey, animating, view.playing, canReact, reactorId, sendAoo]);
 
   const highlights =
     mode === "move"

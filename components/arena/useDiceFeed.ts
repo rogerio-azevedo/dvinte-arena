@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import {
   batchNeedsDamagePause,
+  initialSeenLog,
   segmentByTurn,
   type DiceBatch,
   type DiceStage,
@@ -53,7 +54,7 @@ function throwsFrom(stages: DiceStage[]): TrayThrow[] {
 
 export function useDiceFeed(combat: CombatState, muted: boolean) {
   const [view, setView] = useState<DiceFeedView>(EMPTY);
-  const seenLog = useRef(0);
+  const seenLog = useRef(initialSeenLog(combat));
   const queue = useRef<TurnSegment[]>([]);
   const playing = useRef(false);
   const generation = useRef(0);
@@ -230,6 +231,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     }
     if (combat.log.length <= seenLog.current) {
       seenLog.current = combat.log.length;
+      for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
       return;
     }
     const fresh = combat.log.slice(seenLog.current);

@@ -53,6 +53,18 @@ export function applyPlayerAction(
   return next;
 }
 
+export const AOO_TIMEOUT_MS = 20_000;
+
+export function expiredAooDecline(
+  combat: CombatState,
+  pendingSinceMs: number,
+  nowMs: number,
+): CombatAction | null {
+  const pending = combat.pendingAoo;
+  if (!pending || nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
+  return { type: "decline-aoo", actorId: pending.reactorId };
+}
+
 export function settleVictory(
   builds: CharacterBuild[],
   combat: CombatState,

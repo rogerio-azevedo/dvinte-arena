@@ -24,4 +24,5 @@ export interface ArenaRecord {
   title: string;
   log: CombatAction[];
   version: number;
+  updatedAt: Date;
 }

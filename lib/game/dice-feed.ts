@@ -1,4 +1,4 @@
-import type { CombatEvent, Combatant, DieRoll } from "@/lib/rules/types";
+import type { CombatEvent, CombatState, Combatant, DieRoll } from "@/lib/rules/types";
 import { buildAttackFx, type AttackFx } from "./attack-fx";
 
 export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal";
@@ -195,6 +195,10 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
 
   flushSegment();
   return segments.filter((segment) => segment.batches.length > 0 || Boolean(segment.actorId));
+}
+
+export function initialSeenLog(combat: Pick<CombatState, "round" | "log">): number {
+  return combat.round <= 1 ? 0 : combat.log.length;
 }
 
 export function batchNeedsDamagePause(batch: DiceBatch): boolean {
