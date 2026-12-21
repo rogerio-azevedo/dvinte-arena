@@ -433,7 +433,7 @@ export function createDieModel(sides: number, size: number): DieModel {
       const normal = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).normalize();
       const raw = ii[fl];
       faces.push({
-        materialIndex: raw < 0 ? 0 : raw + 1,
+        materialIndex: raw < 0 ? 0 : raw,
         normal,
       });
     }
@@ -507,7 +507,7 @@ export function getUpsideValue(die: DieModel, quaternion: Quaternion): number {
     return die.vertexValues[topVertexIndex(die, quaternion)] ?? 1;
   }
   const face = closestFace(die, quaternion, new Vector3(0, 1, 0));
-  return die.faceValues[face.materialIndex - 2] ?? die.faceValues[0] ?? 1;
+  return die.faceValues[face.materialIndex - 1] ?? die.faceValues[0] ?? 1;
 }
 
 export function shiftUpperValue(die: DieModel, quaternion: Quaternion, toValue: number) {

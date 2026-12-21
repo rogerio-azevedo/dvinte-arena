@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { Quaternion, Vector3 } from "three";
 import {
   createDieModel,
+  dieFaceLabels,
   getUpsideValue,
   numberedFaceValues,
   shiftUpperValue,
@@ -22,6 +23,24 @@ describe("polyhedra", () => {
     const die = createDieModel(sides, 1.4);
     expect(numberedFaceValues(die)).toEqual(Array.from({ length: sides }, (_, i) => i + 1));
   });
+
+  test.each([4, 6, 8, 10, 12, 20] as const)(
+    "d%s every face material index has a matching label",
+    (sides) => {
+      const die = createDieModel(sides, 1.4);
+      const labels = dieFaceLabels(die);
+      for (const face of die.faces) {
+        expect(face.materialIndex).toBeGreaterThanOrEqual(0);
+        expect(face.materialIndex).toBeLessThan(labels.length);
+        if (face.materialIndex === 0) continue;
+        const value =
+          die.read === "vertex"
+            ? die.vertexValues[face.materialIndex - 1]
+            : die.faceValues[face.materialIndex - 1];
+        expect(labels[face.materialIndex]).toBe(String(value));
+      }
+    },
+  );
 
   test.each([3, 4, 6, 8, 10, 12, 20])(
     "shiftUpperValue puts the predetermined result on top for d%s",

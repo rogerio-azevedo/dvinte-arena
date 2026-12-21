@@ -74,8 +74,11 @@ export function CombatLog({
                         : undefined
               }
             >
-              {diceChips(entry).map((chip) => (
-                <span key={chip} className="mr-1 rounded bg-[#3a2a1c] px-1 text-[10px] text-[#f0c36a]">
+              {diceChips(entry).map((chip, chipIndex) => (
+                <span
+                  key={`${chip}-${chipIndex}`}
+                  className="mr-1 rounded bg-[#3a2a1c] px-1 text-[10px] text-[#f0c36a]"
+                >
                   [{chip}]
                 </span>
               ))}

@@ -4,7 +4,6 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, shouldAnimateMove } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
 import type { CombatState, Combatant, Condition, Position } from "@/lib/rules/types";
-import { attackCameraPose } from "./attack-camera";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -812,7 +811,6 @@ export class BoardScene {
     const targetPos = target.root.position.clone();
 
     if (actor && actor !== target) {
-      await this.zoomToAttack(actor.root.position, target.root.position);
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
@@ -843,7 +841,6 @@ export class BoardScene {
         });
         target.root.position.copy(start);
       }
-      await this.zoomToPlay();
       return;
     }
 
@@ -870,39 +867,6 @@ export class BoardScene {
     if (fx.killed && targetCombatant) {
       await this.fall(target);
     }
-    await this.zoomToPlay();
-  }
-
-  private async zoomToAttack(actor: THREE.Vector3, target: THREE.Vector3): Promise<void> {
-    if (this.reducedMotion) return;
-    const pose = attackCameraPose(actor, target);
-    this.cameraFocus = "attack";
-    await this.tweenCamera(
-      new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z),
-      new THREE.Vector3(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z),
-      420,
-    );
-  }
-
-  private async zoomToPlay(): Promise<void> {
-    if (this.cameraFocus === "play") return;
-    this.cameraFocus = "play";
-    if (this.reducedMotion) {
-      this.cameraBase.copy(this.playCameraBase);
-      this.cameraTarget.copy(this.playCameraTarget);
-      return;
-    }
-    await this.tweenCamera(this.playCameraBase.clone(), this.playCameraTarget.clone(), 420);
-  }
-
-  private tweenCamera(position: THREE.Vector3, target: THREE.Vector3, duration: number): Promise<void> {
-    const fromPos = this.cameraBase.clone();
-    const fromTarget = this.cameraTarget.clone();
-    return this.tween(duration, (t) => {
-      const k = easeInOut(t);
-      this.cameraBase.lerpVectors(fromPos, position, k);
-      this.cameraTarget.lerpVectors(fromTarget, target, k);
-    });
   }
 
   private async playMelee(

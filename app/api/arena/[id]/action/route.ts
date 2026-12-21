@@ -15,9 +15,10 @@ export async function POST(
   const found = await loadArena(id);
   if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
   const pending = found.combat.pendingAoo;
+  const reacting = action.type === "aoo" || action.type === "decline-aoo";
   if (pending) {
     const reactor = found.combat.combatants.find((c) => c.id === pending.reactorId);
-    if (action.type !== "aoo" && action.type !== "decline-aoo") {
+    if (!reacting) {
       return Response.json({ error: "Há um ataque de oportunidade pendente" }, { status: 400 });
     }
     if (!reactor || reactor.ownerId !== user.id) {
@@ -26,6 +27,19 @@ export async function POST(
     if (action.actorId !== reactor.id) {
       return Response.json({ error: "Ação de outro token" }, { status: 400 });
     }
+  } else if (reacting) {
+    const reactor = found.combat.combatants.find((c) => c.id === action.actorId);
+    if (!reactor || reactor.ownerId !== user.id) {
+      return Response.json({ error: "Não é a sua reação" }, { status: 403 });
+    }
+    return Response.json({
+      id: found.id,
+      title: found.title,
+      stage: found.stage,
+      builds: found.builds,
+      combat: found.combat,
+      you: user.id,
+    });
   } else {
     const actor = currentActor(found.combat);
     if (actor.ownerId !== user.id) {

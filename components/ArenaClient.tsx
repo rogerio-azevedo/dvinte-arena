@@ -67,7 +67,7 @@ export function ArenaClient({
   stage: number;
   canControl: (actorId: string) => boolean;
   busy?: boolean;
-  onAction: (action: CombatAction) => void;
+  onAction: (action: CombatAction) => void | Promise<void>;
   onNextStage?: () => void;
   onPresentingChange?: (presenting: boolean) => void;
 }) {
@@ -141,10 +141,28 @@ export function ArenaClient({
 
   const aooKey = pending ? `${pending.reactorId}:${pending.moverId}` : "";
   const [aooSession, setAooSession] = useState(aooKey);
+  const aooLock = useRef(false);
+  const onActionRef = useRef(onAction);
   if (aooKey !== aooSession) {
     setAooSession(aooKey);
     setAooLeftMs(2500);
   }
+
+  useEffect(() => {
+    onActionRef.current = onAction;
+  }, [onAction]);
+
+  useEffect(() => {
+    aooLock.current = false;
+  }, [aooKey]);
+
+  const sendAoo = useCallback((action: CombatAction) => {
+    if (aooLock.current) return;
+    aooLock.current = true;
+    void Promise.resolve(onActionRef.current(action)).finally(() => {
+      aooLock.current = false;
+    });
+  }, []);
 
   useEffect(() => {
     if (!pending || animating || view.playing || !canReact || !reactor) return;
@@ -153,13 +171,13 @@ export function ArenaClient({
       setAooLeftMs(Math.max(0, 2500 - (Date.now() - started)));
     }, 100);
     const timer = window.setTimeout(() => {
-      onAction({ type: "decline-aoo", actorId: reactor.id });
+      sendAoo({ type: "decline-aoo", actorId: reactor.id });
     }, 2500);
     return () => {
       window.clearInterval(tick);
       window.clearTimeout(timer);
     };
-  }, [pending, animating, view.playing, canReact, reactor, onAction]);
+  }, [pending, animating, view.playing, canReact, reactor, sendAoo]);
 
   const highlights =
     mode === "move"
@@ -317,8 +335,10 @@ export function ArenaClient({
             reactorName={reactor.name}
             moverName={combat.combatants.find((c) => c.id === pending.moverId)?.name ?? "inimigo"}
             leftMs={aooLeftMs}
-            onAttack={() => onAction({ type: "aoo", actorId: reactor.id, targetId: pending.moverId })}
-            onDecline={() => onAction({ type: "decline-aoo", actorId: reactor.id })}
+            onAttack={() =>
+              sendAoo({ type: "aoo", actorId: reactor.id, targetId: pending.moverId })
+            }
+            onDecline={() => sendAoo({ type: "decline-aoo", actorId: reactor.id })}
           />
         )}
         <EncounterEndOverlay
