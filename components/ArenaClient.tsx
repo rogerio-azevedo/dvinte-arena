@@ -279,6 +279,7 @@ export function ArenaClient({
       round={combat.round}
       muted={muted}
       onMutedChange={writeMuted}
+      onResetCamera={() => boardRef.current?.resetCamera()}
     >
       <div
         ref={stageRef}

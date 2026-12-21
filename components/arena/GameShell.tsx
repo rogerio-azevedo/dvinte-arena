@@ -9,6 +9,7 @@ export function GameShell({
   round,
   muted,
   onMutedChange,
+  onResetCamera,
   children,
 }: {
   title: string;
@@ -16,6 +17,7 @@ export function GameShell({
   round: number;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
+  onResetCamera?: () => void;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -39,6 +41,15 @@ export function GameShell({
           Etapa {stage} · Rodada {round}
         </p>
         <div className="flex items-center gap-2">
+          {onResetCamera && (
+            <button
+              type="button"
+              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+              onClick={onResetCamera}
+            >
+              Centralizar
+            </button>
+          )}
           <button
             type="button"
             className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"

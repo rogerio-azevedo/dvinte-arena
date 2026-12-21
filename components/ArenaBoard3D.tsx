@@ -9,6 +9,7 @@ export type ArenaBoard3DProps = BoardSceneProps & {
 
 export interface ArenaBoardHandle {
   getTokenScreenRects: () => TokenScreenRect[];
+  resetCamera: () => void;
 }
 
 export function ArenaBoard3D({
@@ -22,6 +23,7 @@ export function ArenaBoard3D({
 
   useImperativeHandle(ref, () => ({
     getTokenScreenRects: () => sceneRef.current?.getTokenScreenRects() ?? [],
+    resetCamera: () => sceneRef.current?.resetCamera(),
   }));
 
   useEffect(() => {
@@ -31,6 +33,7 @@ export function ArenaBoard3D({
     sceneRef.current = scene;
     const handle: ArenaBoardHandle = {
       getTokenScreenRects: () => scene.getTokenScreenRects(),
+      resetCamera: () => scene.resetCamera(),
     };
     onReady?.(handle);
     return () => {

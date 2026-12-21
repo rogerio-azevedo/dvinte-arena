@@ -22,6 +22,13 @@ import {
   arcaneImpact,
   disposeFx,
 } from "./fx/arcane";
+import {
+  DEFAULT_VIEW,
+  cameraDir,
+  orbitBy,
+  zoomBy,
+  type CameraView,
+} from "./camera-orbit";
 import { KAYKIT_ARROW_URL, attackVisual, kaykitAttackClip, resolveHeroToken } from "./kaykit";
 import { baseRadius, sizeScale } from "./manifest";
 
@@ -100,7 +107,6 @@ const CONDITION_PRIORITY: Condition[] = [
 ];
 
 const BASE_HEIGHT = 0.08;
-const CAMERA_DIR = new THREE.Vector3(0, 1, 0.14).normalize();
 const FRAME_MARGIN = 0.97;
 
 function easeInOut(t: number): number {
@@ -147,12 +153,23 @@ export class BoardScene {
   private playCameraBase = new THREE.Vector3();
   private playCameraTarget = new THREE.Vector3();
   private cameraFocus: "play" | "attack" = "play";
+  private view: CameraView = { ...DEFAULT_VIEW };
+  private fitCache: {
+    yaw: number;
+    pitch: number;
+    mapW: number;
+    mapH: number;
+    viewW: number;
+    viewH: number;
+    distance: number;
+  } | null = null;
   private shake = 0;
   private moving: { id: string; path: Position[]; index: number; started: number } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
   private animatingFlag = false;
   private drag: { id: string; startX: number; startY: number; active: boolean } | null = null;
+  private orbit: { x: number; y: number } | null = null;
   private pointerDownAt: { x: number; y: number } | null = null;
   private resizeObserver: ResizeObserver;
   private textureLoader = new THREE.TextureLoader();
@@ -200,6 +217,8 @@ export class BoardScene {
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerCancel);
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    canvas.addEventListener("contextmenu", this.onContextMenu);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(mount);
@@ -277,6 +296,8 @@ export class BoardScene {
     canvas.removeEventListener("pointermove", this.onPointerMove);
     canvas.removeEventListener("pointerup", this.onPointerUp);
     canvas.removeEventListener("pointercancel", this.onPointerCancel);
+    canvas.removeEventListener("wheel", this.onWheel);
+    canvas.removeEventListener("contextmenu", this.onContextMenu);
     for (const tween of this.tweens) tween.resolve();
     this.tweens = [];
     for (const mini of this.minis.values()) disposeObject(mini.root);
@@ -611,10 +632,19 @@ export class BoardScene {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.applyView();
+  }
 
+  resetCamera(): void {
+    this.view = { ...DEFAULT_VIEW };
+    this.applyView();
+  }
+
+  private applyView(): void {
+    const { width, height } = this.props.combat.map;
     this.playCameraTarget.set(0, 0, 0);
-    const distance = this.fitDistance(width, height);
-    this.playCameraBase.copy(this.playCameraTarget).addScaledVector(CAMERA_DIR, distance);
+    const distance = this.cachedFitDistance(width, height) * this.view.zoom;
+    this.playCameraBase.copy(this.playCameraTarget).addScaledVector(cameraDir(this.view), distance);
     if (this.cameraFocus === "play") {
       this.cameraTarget.copy(this.playCameraTarget);
       this.cameraBase.copy(this.playCameraBase);
@@ -623,9 +653,38 @@ export class BoardScene {
     }
   }
 
+  private cachedFitDistance(width: number, height: number): number {
+    const viewW = this.renderer.domElement.clientWidth;
+    const viewH = this.renderer.domElement.clientHeight;
+    const cache = this.fitCache;
+    if (
+      cache &&
+      cache.yaw === this.view.yaw &&
+      cache.pitch === this.view.pitch &&
+      cache.mapW === width &&
+      cache.mapH === height &&
+      cache.viewW === viewW &&
+      cache.viewH === viewH
+    ) {
+      return cache.distance;
+    }
+    const distance = this.fitDistance(width, height);
+    this.fitCache = {
+      yaw: this.view.yaw,
+      pitch: this.view.pitch,
+      mapW: width,
+      mapH: height,
+      viewW,
+      viewH,
+      distance,
+    };
+    return distance;
+  }
+
   private fitDistance(width: number, height: number): number {
     const pad = 0.42;
     const head = 1.05;
+    const dir = cameraDir(this.view);
     const corners = [
       new THREE.Vector3(-width / 2 - pad, 0, -height / 2 - pad),
       new THREE.Vector3(width / 2 + pad, 0, -height / 2 - pad),
@@ -640,8 +699,8 @@ export class BoardScene {
     let far = 80;
     for (let i = 0; i < 22; i++) {
       const mid = (near + far) / 2;
-      this.camera.position.copy(this.cameraTarget).addScaledVector(CAMERA_DIR, mid);
-      this.camera.lookAt(this.cameraTarget);
+      this.camera.position.copy(this.playCameraTarget).addScaledVector(dir, mid);
+      this.camera.lookAt(this.playCameraTarget);
       this.camera.updateMatrixWorld();
       const fits = corners.every((corner) => {
         const projected = corner.clone().project(this.camera);
@@ -1176,6 +1235,13 @@ export class BoardScene {
   }
 
   private onPointerDown = (event: PointerEvent): void => {
+    if (event.button === 1 || event.button === 2) {
+      event.preventDefault();
+      this.orbit = { x: event.clientX, y: event.clientY };
+      this.renderer.domElement.setPointerCapture(event.pointerId);
+      this.renderer.domElement.style.cursor = "grabbing";
+      return;
+    }
     if (event.button !== 0) return;
     this.setPointer(event);
     this.pointerDownAt = { x: event.clientX, y: event.clientY };
@@ -1193,6 +1259,15 @@ export class BoardScene {
   };
 
   private onPointerMove = (event: PointerEvent): void => {
+    if (this.orbit) {
+      const dx = event.clientX - this.orbit.x;
+      const dy = event.clientY - this.orbit.y;
+      this.orbit.x = event.clientX;
+      this.orbit.y = event.clientY;
+      this.view = orbitBy(this.view, dx, dy);
+      this.applyView();
+      return;
+    }
     if (!this.drag) return;
     const mini = this.minis.get(this.drag.id);
     if (!mini) return;
@@ -1211,6 +1286,11 @@ export class BoardScene {
     this.setPointer(event);
     const canvas = this.renderer.domElement;
     canvas.style.cursor = "";
+    if (this.orbit) {
+      this.orbit = null;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      return;
+    }
     if (this.drag) {
       const drag = this.drag;
       this.drag = null;
@@ -1260,6 +1340,18 @@ export class BoardScene {
       }
     }
     this.drag = null;
+    this.orbit = null;
     this.pointerDownAt = null;
+    this.renderer.domElement.style.cursor = "";
+  };
+
+  private onWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    this.view = zoomBy(this.view, event.deltaY);
+    this.applyView();
+  };
+
+  private onContextMenu = (event: Event): void => {
+    event.preventDefault();
   };
 }
