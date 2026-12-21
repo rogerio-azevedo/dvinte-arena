@@ -2,11 +2,28 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FloatingPanel } from "./FloatingPanel";
+import { logTag } from "@/lib/rules/combat/log-text";
 import type { CharacterBuild, CombatEvent, CombatState } from "@/lib/rules/types";
+
+const TAG_CLASS: Record<string, string> = {
+  Investida: "bg-[#c45c26] text-white",
+  Ajuste: "bg-[#3a5a40] text-[#d8f3dc]",
+  Retirada: "bg-[#3d4f6f] text-[#d6e4ff]",
+  Oportunidade: "bg-[#7a4b12] text-[#f0c36a]",
+  Queda: "bg-[#7f1d1d] text-[#fecaca]",
+};
+
+export function visibleLog(log: CombatEvent[]): CombatEvent[] {
+  return log.slice(-200);
+}
 
 function diceChips(event: CombatEvent): string[] {
   if (!event.dice?.length) return [];
   return event.dice.map((die) => `d${die.sides} ${die.value}`);
+}
+
+function entryTag(event: CombatEvent): string | null {
+  return logTag(event.tag ?? event.type);
 }
 
 export function CombatLog({
@@ -59,32 +76,40 @@ export function CombatLog({
         </ul>
       ) : (
         <ol className="max-h-[min(420px,50vh)] space-y-1 overflow-auto text-xs text-[#b9a48a]">
-          {combat.log.slice(-40).map((entry, index) => (
-            <li
-              key={`${entry.type}-${index}`}
-              className={
-                entry.type === "turn" || entry.type === "round"
-                  ? "border-t border-[#d4a054]/20 pt-1 font-semibold text-[#d4a054]"
-                  : entry.type === "hit" || entry.type === "crit"
-                    ? "text-[#f0c36a]"
-                    : entry.type === "damage"
-                      ? "text-[#e08a7a]"
-                      : entry.type === "heal"
-                        ? "text-emerald-300"
-                        : undefined
-              }
-            >
-              {diceChips(entry).map((chip, chipIndex) => (
-                <span
-                  key={`${chip}-${chipIndex}`}
-                  className="mr-1 rounded bg-[#3a2a1c] px-1 text-[10px] text-[#f0c36a]"
-                >
-                  [{chip}]
-                </span>
-              ))}
-              {entry.message}
-            </li>
-          ))}
+          {visibleLog(combat.log).map((entry, index) => {
+            const tag = entryTag(entry);
+            return (
+              <li
+                key={`${entry.type}-${index}`}
+                className={
+                  entry.type === "turn" || entry.type === "round"
+                    ? "border-t border-[#d4a054]/20 pt-1 font-semibold text-[#d4a054]"
+                    : entry.type === "hit" || entry.type === "crit"
+                      ? "text-[#f0c36a]"
+                      : entry.type === "damage" || entry.type === "down"
+                        ? "text-[#e08a7a]"
+                        : entry.type === "heal"
+                          ? "text-emerald-300"
+                          : undefined
+                }
+              >
+                {tag && (
+                  <span className={`mr-1 rounded px-1 text-[10px] ${TAG_CLASS[tag] ?? "bg-[#3a2a1c]"}`}>
+                    {tag}
+                  </span>
+                )}
+                {diceChips(entry).map((chip, chipIndex) => (
+                  <span
+                    key={`${chip}-${chipIndex}`}
+                    className="mr-1 rounded bg-[#3a2a1c] px-1 text-[10px] text-[#f0c36a]"
+                  >
+                    [{chip}]
+                  </span>
+                ))}
+                {entry.message}
+              </li>
+            );
+          })}
           <div ref={endRef} />
         </ol>
       )}

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CombatEvent, Combatant } from "@/lib/rules/types";
-import { batchNeedsDamagePause, initialSeenLog, segmentByTurn, stageSummary } from "./dice-feed";
+import {
+  batchNeedsDamagePause,
+  initialSeenLog,
+  playbackSteps,
+  positionsBeforePlayback,
+  segmentByTurn,
+  stageSummary,
+} from "./dice-feed";
 
 function unit(id: string, name: string, team: Combatant["team"]): Combatant {
   return makeCombatant({
@@ -146,6 +153,153 @@ describe("segmentByTurn", () => {
     expect(batch.stages.map((stage) => stage.kind)).toEqual(["attack", "confirm", "damage"]);
     expect(batch.stages[0]?.outcome).toBe("crit");
     expect(stageSummary(batch.stages[0]!)).toContain("d20");
+  });
+});
+
+describe("playbackSteps", () => {
+  test("two monsters moving in the same round produce two moves in log order", () => {
+    const events: CombatEvent[] = [
+      { type: "turn", actorId: "orc", message: "" },
+      {
+        type: "move",
+        actorId: "orc",
+        path: [
+          { x: 4, y: 1 },
+          { x: 3, y: 1 },
+        ],
+        message: "",
+      },
+      { type: "turn", actorId: "gob", message: "" },
+      {
+        type: "move",
+        actorId: "gob",
+        path: [
+          { x: 5, y: 2 },
+          { x: 4, y: 2 },
+        ],
+        message: "",
+      },
+    ];
+    const steps = playbackSteps(events, [
+      ...combatants,
+      unit("gob", "Goblin", "monsters"),
+    ]);
+    expect(steps.map((step) => (step.kind === "move" ? step.actorId : step.kind))).toEqual([
+      "orc",
+      "gob",
+    ]);
+    expect(steps[0]).toMatchObject({ kind: "move", path: events[1]!.path });
+    expect(steps[1]).toMatchObject({ kind: "move", path: events[3]!.path });
+  });
+
+  test("a move stays before the attack that follows it", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "move",
+        actorId: "orc",
+        path: [
+          { x: 2, y: 0 },
+          { x: 1, y: 0 },
+        ],
+        message: "",
+      },
+      {
+        type: "hit",
+        actorId: "orc",
+        targetId: "pc",
+        dice: [{ sides: 20, value: 15 }],
+        bonus: 3,
+        dc: 16,
+        total: 18,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "orc",
+        targetId: "pc",
+        dice: [{ sides: 6, value: 4 }],
+        bonus: 1,
+        total: 5,
+        message: "",
+      },
+    ];
+    const steps = playbackSteps(events, combatants);
+    expect(steps.map((step) => step.kind)).toEqual(["move", "batch"]);
+  });
+
+  test("a down event after damage marks that blow as the fall", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 16 }],
+        bonus: 4,
+        dc: 13,
+        total: 20,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 8, value: 7 }],
+        bonus: 3,
+        total: 10,
+        message: "",
+      },
+      { type: "down", targetId: "orc", message: "Orc 1 caiu, morrendo (PV -2)." },
+    ];
+    const dying = combatants.map((combatant) =>
+      combatant.id === "orc" ? { ...combatant, hp: -2, conditions: ["dying" as const] } : combatant,
+    );
+    const steps = playbackSteps(events, dying);
+    const batch = steps.find((step) => step.kind === "batch");
+    expect(batch?.kind === "batch" && batch.batch.fx?.killed).toBe(true);
+  });
+
+  test("a move without a walked path is ignored", () => {
+    const steps = playbackSteps(
+      [{ type: "move", actorId: "orc", path: [{ x: 1, y: 1 }], message: "" }],
+      combatants,
+    );
+    expect(steps).toEqual([]);
+  });
+});
+
+describe("positionsBeforePlayback", () => {
+  test("rewinds every mover to the start of its first unseen path", () => {
+    const orc = unit("orc", "Orc 1", "monsters");
+    orc.position = { x: 1, y: 1 };
+    const gob = unit("gob", "Goblin", "monsters");
+    gob.position = { x: 2, y: 2 };
+    const held = positionsBeforePlayback(
+      [orc, gob],
+      [
+        {
+          type: "move",
+          actorId: "orc",
+          path: [
+            { x: 4, y: 1 },
+            { x: 1, y: 1 },
+          ],
+          message: "",
+        },
+        {
+          type: "move",
+          actorId: "gob",
+          path: [
+            { x: 5, y: 2 },
+            { x: 2, y: 2 },
+          ],
+          message: "",
+        },
+      ],
+    );
+    expect(held).toEqual({
+      orc: { x: 4, y: 1 },
+      gob: { x: 5, y: 2 },
+    });
   });
 });
 

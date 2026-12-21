@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   abilityModifier,
+  armoredSpeed,
   armorClass,
   baseAttackBonus,
   baseSave,
@@ -69,6 +70,28 @@ describe("baseSave", () => {
     expect(baseSave("poor", 1)).toBe(0);
     expect(baseSave("poor", 2)).toBe(0);
     expect(baseSave("poor", 3)).toBe(1);
+  });
+});
+
+describe("armoredSpeed", () => {
+  test("medium or heavy armor drops 30 ft to 20 ft", () => {
+    expect(armoredSpeed(30, "medium")).toBe(20);
+    expect(armoredSpeed(30, "heavy")).toBe(20);
+  });
+
+  test("medium or heavy armor drops 20 ft to 15 ft", () => {
+    expect(armoredSpeed(20, "medium")).toBe(15);
+    expect(armoredSpeed(20, "heavy")).toBe(15);
+  });
+
+  test("light armor and no armor keep the base speed", () => {
+    expect(armoredSpeed(30, "light")).toBe(30);
+    expect(armoredSpeed(20, "light")).toBe(20);
+  });
+
+  test("a dwarf keeps base speed in medium or heavy armor", () => {
+    expect(armoredSpeed(20, "heavy", "dwarf")).toBe(20);
+    expect(armoredSpeed(20, "medium", "dwarf")).toBe(20);
   });
 });
 

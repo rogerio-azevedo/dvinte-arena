@@ -120,7 +120,7 @@ select {
 }
 
 .turn-banner {
-  animation: turn-banner 1.6s ease-out;
+  animation: turn-banner 1.6s ease-out forwards;
 }
 
 .dice-result-pop {

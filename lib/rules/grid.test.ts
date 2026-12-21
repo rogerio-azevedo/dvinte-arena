@@ -6,6 +6,7 @@ import {
   hasLineOfSight,
   isFlanking,
   findPath,
+  reachablePaths,
   threatenedSquares,
 } from "./grid";
 
@@ -77,6 +78,39 @@ describe("findPath", () => {
       30,
     );
     expect(path).toBeNull();
+  });
+});
+
+describe("reachablePaths", () => {
+  test("returns the same path findPath would choose for every open square", () => {
+    const grid = { width: 8, height: 6 };
+    const blocked = new Set(["3,2", "3,3", "4,1", "1,4"]);
+    const start = { x: 1, y: 1 };
+    const maxFeet = 20;
+    const found = reachablePaths(start, grid, blocked, maxFeet);
+
+    for (let y = 0; y < grid.height; y++) {
+      for (let x = 0; x < grid.width; x++) {
+        if (x === start.x && y === start.y) continue;
+        const dest = { x, y };
+        const expected = blocked.has(`${x},${y}`)
+          ? null
+          : findPath(start, dest, grid, blocked, maxFeet);
+        expect(found.get(`${x},${y}`) ?? null).toEqual(expected);
+      }
+    }
+  });
+
+  test("does not include the starting square or squares beyond the movement budget", () => {
+    const grid = { width: 6, height: 6 };
+    const start = { x: 2, y: 2 };
+    const found = reachablePaths(start, grid, new Set(), 5);
+    expect(found.has("2,2")).toBe(false);
+    expect(found.get("3,2")).toEqual([
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+    ]);
+    expect(found.has("4,2")).toBe(false);
   });
 });
 

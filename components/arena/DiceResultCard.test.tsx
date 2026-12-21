@@ -1,0 +1,74 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import type { DiceBatch, DiceStage } from "@/lib/game/dice-feed";
+import { DiceResultCard } from "./DiceResultCard";
+
+const zone = { x: 16, y: 16, w: 768, h: 568 };
+
+const attack: DiceStage = {
+  kind: "attack",
+  dice: [{ sides: 20, value: 20 }],
+  bonus: 10,
+  total: 30,
+  dc: 11,
+  outcome: "crit",
+  label: "RadBuguer ataca Kobold Zombie 2",
+};
+
+const batch: DiceBatch = {
+  id: "b1",
+  actorName: "RadBuguer",
+  targetName: "Kobold Zombie 2",
+  stages: [attack],
+  fx: null,
+};
+
+function renderCard() {
+  return render(
+    <div style={{ position: "relative", width: 800, height: 600 }}>
+      <DiceResultCard batch={batch} stages={[attack]} zone={zone} />
+    </div>,
+  );
+}
+
+describe("DiceResultCard", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  test("mostra o resultado do ataque", () => {
+    renderCard();
+    expect(screen.getByText("RadBuguer ataca Kobold Zombie 2")).toBeTruthy();
+    expect(screen.getByText("CRÍTICO")).toBeTruthy();
+  });
+
+  test("fica translúcido para o tabuleiro aparecer por baixo", () => {
+    renderCard();
+    const card = screen.getByTestId("dice-result-card");
+    const surface = card.firstElementChild as HTMLElement;
+    expect(surface.className).toMatch(/bg-\[#1a120e\]\/4[0-9]/);
+  });
+
+  test("pode ser arrastado para fora do caminho", () => {
+    renderCard();
+    const card = screen.getByTestId("dice-result-card");
+    const startLeft = card.style.left;
+    const startTop = card.style.top;
+
+    fireEvent.pointerDown(card, { clientX: 400, clientY: 80, pointerId: 1 });
+    fireEvent.pointerMove(card, { clientX: 180, clientY: 220, pointerId: 1 });
+    fireEvent.pointerUp(card, { clientX: 180, clientY: 220, pointerId: 1 });
+
+    expect(card.style.left).not.toBe(startLeft);
+    expect(card.style.top).not.toBe(startTop);
+    expect(Number.parseInt(card.style.left, 10)).toBeLessThan(300);
+    expect(Number.parseInt(card.style.top, 10)).toBeGreaterThan(150);
+  });
+});

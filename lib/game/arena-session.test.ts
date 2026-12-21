@@ -7,6 +7,10 @@ const pendingCombat = {
 } as unknown as CombatState;
 
 describe("expiredAooDecline", () => {
+  test("keeps the reaction window open while the board is still animating", () => {
+    expect(AOO_TIMEOUT_MS).toBe(60_000);
+  });
+
   test("declines for the reactor once the reaction window has run out", () => {
     expect(expiredAooDecline(pendingCombat, 0, AOO_TIMEOUT_MS)).toEqual({
       type: "decline-aoo",

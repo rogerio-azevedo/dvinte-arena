@@ -1,0 +1,124 @@
+import { describe, expect, test } from "vitest";
+import {
+  attackRollText,
+  aooDeniedText,
+  aooText,
+  chargeText,
+  downText,
+  logTag,
+  moveText,
+  stepText,
+  withdrawText,
+} from "./log-text";
+
+describe("log text", () => {
+  test("charge names the straight line, the doubled speed and the attack trade", () => {
+    expect(
+      chargeText({
+        actor: "Lobo",
+        target: "Thorin",
+        feet: 80,
+        maxFeet: 80,
+      }),
+    ).toBe(
+      "Lobo investe contra Thorin: 24 m em linha reta (máximo 24 m, dobro do deslocamento). +2 no ataque, -2 na CA até o próximo turno.",
+    );
+  });
+
+  test("a walk names meters, squares and the speed limit", () => {
+    expect(moveText({ actor: "Goblin", feet: 20, squares: 4, maxFeet: 30 })).toBe(
+      "Goblin anda 6 m (4 quadrados, máximo 9 m).",
+    );
+  });
+
+  test("a five-foot step says it does not provoke", () => {
+    expect(stepText("Goblin")).toBe(
+      "Goblin dá um passo de ajuste de 1,5 m (não provoca ataque de oportunidade).",
+    );
+  });
+
+  test("withdraw says the first square does not provoke", () => {
+    expect(withdrawText({ actor: "Goblin", feet: 40 })).toBe(
+      "Goblin recua 12 m (o primeiro quadrado não provoca).",
+    );
+  });
+
+  test("an opportunity attack counts uses and names Combat Reflexes", () => {
+    expect(
+      aooText({
+        reactor: "Thorin",
+        mover: "Goblin",
+        reason: "saiu de quadrado ameaçado",
+        used: 2,
+        max: 3,
+        combatReflexes: true,
+      }),
+    ).toBe(
+      "Thorin faz ataque de oportunidade contra Goblin (saiu de quadrado ameaçado). 2º de 3 na rodada, por Reflexos de Combate.",
+    );
+  });
+
+  test("a denied opportunity explains the limit, surprise or a repeated reaction", () => {
+    expect(aooDeniedText({ reactor: "Thorin", reason: "spent", used: 1, max: 1 })).toBe(
+      "Thorin não pode reagir: já usou 1 de 1 na rodada.",
+    );
+    expect(aooDeniedText({ reactor: "Thorin", reason: "flat-footed", used: 0, max: 1 })).toBe(
+      "Thorin não pode reagir: está surpreendido.",
+    );
+    expect(aooDeniedText({ reactor: "Thorin", reason: "same-move", used: 1, max: 3 })).toBe(
+      "Thorin não pode reagir: já reagiu a este movimento.",
+    );
+  });
+
+  test("an attack roll lists every modifier that applied", () => {
+    expect(
+      attackRollText({
+        d20: 14,
+        bab: 1,
+        abilityName: "Força",
+        ability: 3,
+        size: 0,
+        weapon: 0,
+        flank: 2,
+        charge: 2,
+        bless: 0,
+        total: 22,
+        ac: 15,
+        cover: 0,
+      }),
+    ).toBe("d20 14 + BBA 1 + Força 3 + flanco 2 + investida 2 = 22 vs CA 15");
+  });
+
+  test("cover is named beside the armor class", () => {
+    expect(
+      attackRollText({
+        d20: 10,
+        bab: 1,
+        abilityName: "Destreza",
+        ability: 2,
+        size: 1,
+        weapon: 0,
+        flank: 0,
+        charge: 0,
+        bless: 1,
+        total: 15,
+        ac: 18,
+        cover: 4,
+      }),
+    ).toBe("d20 10 + BBA 1 + Destreza 2 + tamanho 1 + bênção 1 = 15 vs CA 18 (cobertura +4)");
+  });
+
+  test("falling between -1 and -9 is dying, and -10 is death", () => {
+    expect(downText({ name: "Goblin", hp: -3, dead: false })).toBe("Goblin caiu, morrendo (PV -3).");
+    expect(downText({ name: "Goblin", hp: -12, dead: true })).toBe("Goblin morreu (PV -12).");
+  });
+
+  test("log tags follow the action type", () => {
+    expect(logTag("charge")).toBe("Investida");
+    expect(logTag("five-foot-step")).toBe("Ajuste");
+    expect(logTag("withdraw")).toBe("Retirada");
+    expect(logTag("aoo")).toBe("Oportunidade");
+    expect(logTag("down")).toBe("Queda");
+    expect(logTag("hit")).toBeNull();
+  });
+});

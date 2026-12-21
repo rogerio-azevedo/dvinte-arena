@@ -3,6 +3,7 @@ import { MOVE_STEP_MS } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, shouldAnimateMove } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
+import { isOutOfFight } from "@/lib/rules/conditions";
 import type { CombatState, Combatant, Condition, Position } from "@/lib/rules/types";
 import {
   TEAM_COLORS,
@@ -10,6 +11,7 @@ import {
   loadFigure,
   loadKaykitProp,
   ringTexture,
+  showsHpNumbers,
   statusTexture,
   textTexture,
   type FigureMotion,
@@ -39,6 +41,7 @@ export interface BoardSceneProps {
   highlights: Position[];
   canDragCurrent: boolean;
   fx: AttackFx[];
+  holdFalls?: boolean;
   hoverId?: string;
   onSquare: (pos: Position) => void;
   onToken: (id: string) => void;
@@ -125,7 +128,7 @@ function conditionLabel(c: Combatant): string {
 }
 
 function isGone(c: Combatant): boolean {
-  return c.hp <= -10 || c.conditions.includes("dead");
+  return isOutOfFight(c);
 }
 
 export class BoardScene {
@@ -167,6 +170,7 @@ export class BoardScene {
   private moving: { id: string; path: Position[]; index: number; started: number } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
+  private primed = false;
   private animatingFlag = false;
   private drag: { id: string; startX: number; startY: number; active: boolean } | null = null;
   private orbit: { x: number; y: number } | null = null;
@@ -467,6 +471,7 @@ export class BoardScene {
       }
       this.refreshMini(mini, combatant, currentId === combatant.id, selectedId === combatant.id);
     }
+    this.primed = true;
   }
 
   private createMini(combatant: Combatant): Mini {
@@ -509,7 +514,7 @@ export class BoardScene {
     const status = new THREE.Sprite(
       new THREE.SpriteMaterial({ transparent: true, depthTest: false }),
     );
-    status.scale.set(1.3, 0.49, 1);
+    status.scale.set(1.3, showsHpNumbers(combatant.team) ? 0.57 : 0.28, 1);
     status.position.y = BASE_HEIGHT + height + 0.3;
     status.renderOrder = 5;
 
@@ -609,7 +614,20 @@ export class BoardScene {
       material.needsUpdate = true;
     }
 
-    if (isGone(combatant) && !pendingAttack) mini.fallen = true;
+    const holdFalls = Boolean(this.props.holdFalls) || pendingAttack;
+    if (isGone(combatant) && !holdFalls && !mini.fallen) {
+      if (!this.primed) {
+        mini.fallen = true;
+        mini.posedDeath = true;
+        mini.figure.rotation.x = -Math.PI / 2;
+        mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
+        mini.figure.position.z = mini.radius * 0.3;
+      } else if (!this.fxRunning) {
+        void this.fall(mini);
+      }
+    } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
+      this.standUp(mini);
+    }
     const prone = combatant.conditions.includes("prone") && !mini.fallen;
     if (!this.fxRunning) {
       if (mini.fallen && !mini.posedDeath) {
@@ -949,6 +967,15 @@ export class BoardScene {
     if (fx.killed && targetCombatant) {
       await this.fall(target);
     }
+  }
+
+  private standUp(mini: Mini): void {
+    mini.fallen = false;
+    mini.posedDeath = false;
+    mini.figure.rotation.x = 0;
+    mini.figure.position.y = BASE_HEIGHT;
+    mini.figure.position.z = 0;
+    mini.motion?.play("Idle_A");
   }
 
   private async playMelee(

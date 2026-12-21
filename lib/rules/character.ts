@@ -102,6 +102,17 @@ export function hitPoints(input: {
   return Math.max(1, first + later + toughness);
 }
 
+export function armoredSpeed(
+  baseSpeed: number,
+  armorKind: "light" | "medium" | "heavy" | "shield",
+  raceId?: string,
+): number {
+  if (raceId === "dwarf") return baseSpeed;
+  if (armorKind !== "medium" && armorKind !== "heavy") return baseSpeed;
+  if (baseSpeed <= 20) return Math.max(5, baseSpeed - 5);
+  return baseSpeed - 10;
+}
+
 export function applyRacialScores(
   base: AbilityScores,
   mods: Partial<AbilityScores>,

@@ -21,9 +21,13 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
   const effects: AttackFx[] = [];
   let open: AttackFx | null = null;
 
+  const sawDown = events.some((event) => event.type === "down");
+
   const close = () => {
     if (!open) return;
-    open.killed = open.outcome !== "miss" && isDead(combatants, open.targetId);
+    if (!sawDown) {
+      open.killed = open.outcome !== "miss" && isDead(combatants, open.targetId);
+    }
     effects.push(open);
     open = null;
   };
@@ -48,7 +52,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
     if (event.type === "damage" && event.targetId) {
       if (open && open.targetId === event.targetId) {
         open.damage = event.total;
-        close();
+        if (!sawDown) close();
         continue;
       }
       close();
@@ -59,6 +63,11 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
         damage: event.total,
         killed: false,
       };
+      if (!sawDown) close();
+      continue;
+    }
+    if (event.type === "down" && open && event.targetId === open.targetId) {
+      open.killed = open.outcome !== "miss";
       close();
     }
   }

@@ -1,8 +1,16 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { DiceBatch, DiceStage } from "@/lib/game/dice-feed";
 import { stageSummary } from "@/lib/game/dice-feed";
 import type { DiceZoneRect } from "@/lib/dice3d/zone";
+
+const STORAGE_KEY = "dvinte:panel:dice-result";
+
+interface CardPos {
+  x: number;
+  y: number;
+}
 
 function outcomeLabel(stage: DiceStage): string | null {
   if (stage.kind !== "attack") return null;
@@ -10,6 +18,23 @@ function outcomeLabel(stage: DiceStage): string | null {
   if (stage.outcome === "hit") return "ACERTO";
   if (stage.outcome === "miss") return "ERRO";
   return null;
+}
+
+function loadPos(): CardPos | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CardPos>;
+    if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return null;
+    return { x: parsed.x, y: parsed.y };
+  } catch {
+    return null;
+  }
+}
+
+function savePos(pos: CardPos) {
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pos));
 }
 
 export function DiceResultCard({
@@ -23,30 +48,87 @@ export function DiceResultCard({
   zone: DiceZoneRect | null;
   fading?: boolean;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const [pos, setPos] = useState<CardPos | null>(() => loadPos());
+
+  useEffect(() => {
+    if (pos) savePos(pos);
+  }, [pos]);
+
   if (!batch || !zone || stages.length === 0) return null;
   const attack = stages.find((stage) => stage.kind === "attack");
   const badge = attack ? outcomeLabel(attack) : stages[0]?.kind === "heal" ? "CURA" : null;
 
+  const clamp = (nextX: number, nextY: number) => {
+    const node = cardRef.current;
+    const parent = node?.offsetParent as HTMLElement | null;
+    if (!node || !parent) return { x: nextX, y: nextY };
+    return {
+      x: Math.max(8, Math.min(nextX, Math.max(8, parent.clientWidth - node.offsetWidth - 8))),
+      y: Math.max(8, Math.min(nextY, Math.max(8, parent.clientHeight - node.offsetHeight - 8))),
+    };
+  };
+
+  const currentPos = (): CardPos => {
+    if (pos) return pos;
+    const node = cardRef.current;
+    const parent = node?.offsetParent as HTMLElement | null;
+    if (!node || !parent) return { x: 0, y: 56 };
+    const box = node.getBoundingClientRect();
+    const origin = parent.getBoundingClientRect();
+    return { x: box.left - origin.left, y: box.top - origin.top };
+  };
+
   return (
     <div
-      className={`pointer-events-none absolute z-30 w-[min(280px,calc(100%-24px))] -translate-x-1/2 transition-opacity duration-300 ${
-        fading ? "opacity-0" : "opacity-100"
-      }`}
-      style={{
-        left: "50%",
-        top: 56,
+      ref={cardRef}
+      data-testid="dice-result-card"
+      className={`absolute z-30 w-[min(280px,calc(100%-24px))] cursor-move select-none transition-opacity duration-300 ${
+        pos ? "" : "-translate-x-1/2"
+      } ${fading ? "pointer-events-none opacity-0" : "pointer-events-auto opacity-100"}`}
+      style={pos ? { left: pos.x, top: pos.y } : { left: "50%", top: 56 }}
+      onPointerDown={(event) => {
+        const origin = currentPos();
+        drag.current = { dx: event.clientX - origin.x, dy: event.clientY - origin.y };
+        if (!pos) setPos(origin);
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // Synthetic events and already-released pointers cannot be captured.
+        }
+      }}
+      onPointerMove={(event) => {
+        if (!drag.current) return;
+        setPos(clamp(event.clientX - drag.current.dx, event.clientY - drag.current.dy));
+      }}
+      onPointerUp={(event) => {
+        drag.current = null;
+        try {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          }
+        } catch {
+          // jsdom and already-released pointers cannot release capture.
+        }
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null;
       }}
     >
-      <div className="dice-result-pop rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/82 px-3 py-2 text-center shadow-2xl backdrop-blur-md">
-        <p className="text-sm text-[#f3e6d0]">{stages[0]?.label ?? batch.actorName}</p>
+      <div className="dice-result-pop rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/45 px-3 py-2 text-center shadow-2xl backdrop-blur-sm">
+        <p className="text-sm text-[#f3e6d0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{stages[0]?.label ?? batch.actorName}</p>
         {stages.map((stage) => (
-          <p key={`${stage.kind}-${stage.total}`} className="mt-1 text-xs text-[#b9a48a]">
+          <p key={`${stage.kind}-${stage.total}`} className="mt-1 text-xs text-[#f3e6d0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
             {stage.kind === "attack" || stage.kind === "confirm" ? stageSummary(stage) : `${stage.label}: ${stageSummary(stage)}`}
           </p>
         ))}
         {badge && (
           <p
-            className={`mt-2 text-sm font-semibold tracking-wide ${
+            className={`mt-2 text-sm font-semibold tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
               badge === "CRÍTICO"
                 ? "crit-glow text-[#f0c36a]"
                 : badge === "ERRO"

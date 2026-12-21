@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
-import { withDisplayedHp } from "@/lib/game/hp-display";
+import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
@@ -79,7 +79,10 @@ export function ArenaClient({
     : null;
   const canReact = Boolean(pending && reactor && canControl(reactor.id) && !busy);
   const playerTurn = Boolean(actor && canControl(actor.id) && !busy && !pending);
-  const legal = playerTurn && actor ? getLegalActions(combat, actor.id) : [];
+  const legal = useMemo(
+    () => (playerTurn && actor ? getLegalActions(combat, actor.id) : []),
+    [playerTurn, actor, combat],
+  );
   const [mode, setMode] = useState<"move" | "attack" | "cast">("move");
   const [spellId, setSpellId] = useState<string | null>(null);
   const [animating, setAnimating] = useState(false);
@@ -92,8 +95,13 @@ export function ArenaClient({
   const avoidRef = useRef<AvoidRect[]>([]);
   const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted);
   const displayCombat = useMemo(
-    () => withDisplayedHp(combat, view.hpShown),
-    [combat, view.hpShown],
+    () =>
+      withDisplayedPositions(
+        withDisplayedHp(combat, view.hpShown),
+        view.positionsShown,
+        view.lastMoveShown,
+      ),
+    [combat, view.hpShown, view.positionsShown, view.lastMoveShown],
   );
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
@@ -297,6 +305,7 @@ export function ArenaClient({
           highlights={highlights}
           canDragCurrent={playerTurn && mode === "move" && !animating}
           fx={view.fx}
+          holdFalls={presenting}
           hoverId={hoverId}
           onSquare={handleSquare}
           onToken={handleToken}
@@ -364,6 +373,7 @@ export function ArenaClient({
           builds={builds}
           xpEach={xpEach}
           onNextStage={onNextStage}
+          presenting={presenting}
         />
       </div>
     </GameShell>

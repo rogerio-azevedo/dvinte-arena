@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isNewerArenaVersion } from "@/lib/game/arena-sync";
 import { ArenaClient } from "./ArenaClient";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 
@@ -10,6 +11,7 @@ interface ArenaPayload {
   stage: number;
   builds: CharacterBuild[];
   combat: CombatState;
+  version: number;
   you: string | null;
 }
 
@@ -18,6 +20,14 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const acting = useRef(false);
+  const version = useRef<number | null>(null);
+
+  const apply = useCallback((body: ArenaPayload) => {
+    if (!isNewerArenaVersion(version.current, body.version)) return;
+    version.current = body.version;
+    setData(body);
+    setError(null);
+  }, []);
 
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
@@ -25,9 +35,8 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
       setError("Arena não encontrada.");
       return;
     }
-    setData(await res.json());
-    setError(null);
-  }, [arenaId]);
+    apply(await res.json());
+  }, [arenaId, apply]);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +47,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         setError("Arena não encontrada.");
         return;
       }
-      setData(await res.json());
+      apply(await res.json());
     }
     void load();
     const source = new EventSource(`/api/arena/${arenaId}/stream`);
@@ -53,7 +62,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
       source.close();
       window.clearInterval(timer);
     };
-  }, [arenaId, refresh]);
+  }, [arenaId, refresh, apply]);
 
   const onAction = useCallback(
     async (action: CombatAction) => {
@@ -72,17 +81,17 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           return;
         }
         setNotice(null);
-        setData(await res.json());
+        apply(await res.json());
       } finally {
         acting.current = false;
       }
     },
-    [arenaId, refresh],
+    [arenaId, refresh, apply],
   );
 
   async function onNextStage() {
     const res = await fetch(`/api/arena/${arenaId}/next`, { method: "POST" });
-    if (res.ok) setData(await res.json());
+    if (res.ok) apply(await res.json());
   }
 
   if (error && !data) return <p className="p-8 text-red-400">{error}</p>;

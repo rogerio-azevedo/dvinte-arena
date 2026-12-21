@@ -1,6 +1,7 @@
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type { CombatAction } from "@/lib/rules/types";
+import { arenaPayload } from "@/lib/server/arena-payload";
 import { loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
 
@@ -32,14 +33,7 @@ export async function POST(
     if (!reactor || reactor.ownerId !== user.id) {
       return Response.json({ error: "Não é a sua reação" }, { status: 403 });
     }
-    return Response.json({
-      id: found.id,
-      title: found.title,
-      stage: found.stage,
-      builds: found.builds,
-      combat: found.combat,
-      you: user.id,
-    });
+    return Response.json(arenaPayload(found, user.id));
   } else {
     const actor = currentActor(found.combat);
     if (actor.ownerId !== user.id) {
@@ -62,12 +56,5 @@ export async function POST(
   if (!saved.ok) {
     return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });
   }
-  return Response.json({
-    id: saved.arena.id,
-    title: saved.arena.title,
-    stage: saved.arena.stage,
-    builds: saved.arena.builds,
-    combat: saved.arena.combat,
-    you: user.id,
-  });
+  return Response.json(arenaPayload(saved.arena, user.id));
 }

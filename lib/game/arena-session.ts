@@ -53,7 +53,7 @@ export function applyPlayerAction(
   return next;
 }
 
-export const AOO_TIMEOUT_MS = 20_000;
+export const AOO_TIMEOUT_MS = 60_000;
 
 export function expiredAooDecline(
   combat: CombatState,

@@ -132,6 +132,8 @@ export interface CombatEvent {
   dc?: number;
   total?: number;
   attackKind?: AttackKind;
+  path?: Position[];
+  tag?: string;
 }
 
 export interface Combatant {
@@ -170,6 +172,7 @@ export interface Combatant {
   undead: boolean;
   construct: boolean;
   aooRemaining: number;
+  aooMovementFrom?: string[];
   usedStandard: boolean;
   usedMove: boolean;
   usedFullRound: boolean;

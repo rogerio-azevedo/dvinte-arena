@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { applyAction, currentActor, getLegalActions, startCombat } from "./engine";
 import { makeCombatant } from "./factory";
-import { pathCostFeet } from "../grid";
+import { linePath, pathCostFeet } from "../grid";
 import type { ArenaMap } from "../types";
 
 const openMap: ArenaMap = { width: 12, height: 12, walls: [] };
@@ -384,7 +384,59 @@ describe("attacks of opportunity", () => {
     expect(next.log.some((e) => e.type === "aoo")).toBe(false);
     expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 7, y: 5 });
   });
+
+  test("Combat Reflexes still grants only one opportunity against the same mover's movement", () => {
+    const state = threatenedPassDuel();
+    const move = getLegalActions(state, "m-1").find(
+      (action) =>
+        action.type === "move" &&
+        action.destination?.x === 3 &&
+        action.destination?.y === 5,
+    );
+    expect(move).toBeTruthy();
+    const paused = applyAction(state, move!, { aooMode: "prompt" });
+    expect(paused.pendingAoo?.reactorId).toBe("pc-1");
+    const next = applyAction(
+      paused,
+      { type: "aoo", actorId: "pc-1", targetId: "m-1" },
+      { aooMode: "prompt" },
+    );
+    expect(next.pendingAoo).toBeUndefined();
+    expect(next.log.filter((e) => e.type === "aoo")).toHaveLength(1);
+    expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 3, y: 5 });
+  });
+
+  test("declining an opportunity still spends that mover's movement opportunity", () => {
+    const state = threatenedPassDuel();
+    const move = getLegalActions(state, "m-1").find(
+      (action) =>
+        action.type === "move" &&
+        action.destination?.x === 3 &&
+        action.destination?.y === 5,
+    );
+    expect(move).toBeTruthy();
+    const paused = applyAction(state, move!, { aooMode: "prompt" });
+    const next = applyAction(
+      paused,
+      { type: "decline-aoo", actorId: "pc-1" },
+      { aooMode: "prompt" },
+    );
+    expect(next.pendingAoo).toBeUndefined();
+    expect(next.log.some((e) => e.type === "aoo")).toBe(false);
+    expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 3, y: 5 });
+  });
 });
+
+function threatenedPassDuel() {
+  const state = adjacentDuel(8, "m-1");
+  const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+  const goblin = state.combatants.find((c) => c.id === "m-1")!;
+  fighter.feats = ["combat-reflexes"];
+  fighter.aooRemaining = 2;
+  goblin.speed = 30;
+  state.map.walls = ["5,4", "5,6"];
+  return state;
+}
 
 describe("dying", () => {
   test("dropping to -1 sets dying, -10 sets dead", () => {
@@ -436,51 +488,110 @@ describe("dying", () => {
   });
 });
 
+function chargeDuel(goblinAt: { x: number; y: number }) {
+  const state = duel(5);
+  const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+  const goblin = state.combatants.find((c) => c.id === "m-1")!;
+  fighter.position = { x: 5, y: 5 };
+  goblin.position = goblinAt;
+  fighter.flatFooted = false;
+  goblin.flatFooted = false;
+  state.initiative = [
+    { id: "pc-1", total: 20, dex: 12 },
+    { id: "m-1", total: 1, dex: 13 },
+  ];
+  state.turnIndex = 0;
+  return state;
+}
+
+function pathFollowsLine(path: { x: number; y: number }[]): boolean {
+  if (path.length < 2) return false;
+  const line = linePath(path[0], path[path.length - 1]);
+  return Boolean(
+    line &&
+      line.length === path.length &&
+      line.every((step, index) => step.x === path[index].x && step.y === path[index].y),
+  );
+}
+
 describe("charge", () => {
-  test("does not list a charge shorter than 10 feet", () => {
-    const state = duel(5);
-    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
-    const goblin = state.combatants.find((c) => c.id === "m-1")!;
-    fighter.position = { x: 5, y: 5 };
-    goblin.position = { x: 7, y: 5 };
-    fighter.flatFooted = false;
-    goblin.flatFooted = false;
-    state.initiative = [
-      { id: "pc-1", total: 20, dex: 12 },
-      { id: "m-1", total: 1, dex: 13 },
-    ];
-    state.turnIndex = 0;
-    const charges = getLegalActions(state, "pc-1").filter((a) => a.type === "charge");
-    expect(charges.length).toBeGreaterThan(0);
-    expect(charges.every((a) => a.path && pathCostFeet(a.path) >= 10)).toBe(true);
+  test("does not list a charge when the closest attack square is under 10 feet", () => {
+    const charges = getLegalActions(chargeDuel({ x: 7, y: 5 }), "pc-1").filter(
+      (a) => a.type === "charge",
+    );
+    expect(charges).toHaveLength(0);
   });
 
-  test("adjacent charges still require at least 10 feet of movement", () => {
-    const state = duel(5);
-    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
-    const goblin = state.combatants.find((c) => c.id === "m-1")!;
-    fighter.position = { x: 5, y: 5 };
-    goblin.position = { x: 6, y: 5 };
-    fighter.flatFooted = false;
-    goblin.flatFooted = false;
-    state.initiative = [
-      { id: "pc-1", total: 20, dex: 12 },
-      { id: "m-1", total: 1, dex: 13 },
-    ];
-    state.turnIndex = 0;
-    const charges = getLegalActions(state, "pc-1").filter((a) => a.type === "charge");
-    expect(charges.every((a) => a.path && pathCostFeet(a.path) >= 10)).toBe(true);
-    for (const charge of charges) {
-      expect(() => applyAction(state, charge)).not.toThrow();
-    }
+  test("does not list a charge against an adjacent target", () => {
+    const charges = getLegalActions(chargeDuel({ x: 6, y: 5 }), "pc-1").filter(
+      (a) => a.type === "charge",
+    );
+    expect(charges).toHaveLength(0);
   });
 
   test("a legal 10-foot charge can be applied", () => {
-    const state = duel(5);
+    const state = chargeDuel({ x: 8, y: 5 });
+    const charge = getLegalActions(state, "pc-1").find((a) => a.type === "charge");
+    expect(charge).toBeTruthy();
+    expect(charge?.destination).toBeTruthy();
+    expect(
+      Math.max(
+        Math.abs(charge!.destination!.x - 8),
+        Math.abs(charge!.destination!.y - 5),
+      ),
+    ).toBe(1);
+    expect(charge?.path && pathCostFeet(charge.path)).toBe(10);
+    expect(() => applyAction(state, charge!)).not.toThrow();
+  });
+
+  test("charge paths are straight lines to the closest attack square", () => {
+    const charges = getLegalActions(chargeDuel({ x: 8, y: 5 }), "pc-1").filter(
+      (a) => a.type === "charge",
+    );
+    expect(charges.length).toBeGreaterThan(0);
+    expect(charges.every((a) => a.path && pathFollowsLine(a.path))).toBe(true);
+    expect(
+      charges.every(
+        (a) =>
+          a.destination &&
+          Math.max(Math.abs(a.destination.x - 8), Math.abs(a.destination.y - 5)) === 1 &&
+          a.path &&
+          pathCostFeet(a.path) === 10,
+      ),
+    ).toBe(true);
+  });
+
+  test("blocked closest attack squares prevent the charge", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    state.map.walls = ["7,4", "7,5", "7,6"];
+    const charges = getLegalActions(state, "pc-1").filter((a) => a.type === "charge");
+    expect(charges).toHaveLength(0);
+  });
+});
+
+describe("withdraw", () => {
+  test("withdraw is unavailable after a standard action", () => {
+    const state = adjacentDuel(5, "pc-1");
+    const afterAttack = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const withdraws = getLegalActions(afterAttack, "pc-1").filter(
+      (a) => a.type === "withdraw",
+    );
+    expect(withdraws).toHaveLength(0);
+  });
+});
+
+describe("move log", () => {
+  test("a completed move records the walked path on the log event", () => {
+    const state = duel(8);
     const fighter = state.combatants.find((c) => c.id === "pc-1")!;
     const goblin = state.combatants.find((c) => c.id === "m-1")!;
-    fighter.position = { x: 5, y: 5 };
-    goblin.position = { x: 7, y: 5 };
+    fighter.position = { x: 2, y: 5 };
+    goblin.position = { x: 8, y: 5 };
     fighter.flatFooted = false;
     goblin.flatFooted = false;
     state.initiative = [
@@ -488,9 +599,210 @@ describe("charge", () => {
       { id: "m-1", total: 1, dex: 13 },
     ];
     state.turnIndex = 0;
-    const charge = getLegalActions(state, "pc-1").find((a) => a.type === "charge");
+    const move = getLegalActions(state, "pc-1").find(
+      (action) =>
+        action.type === "move" &&
+        action.destination?.x === 4 &&
+        action.destination?.y === 5,
+    );
+    expect(move?.path?.length).toBeGreaterThan(1);
+    const next = applyAction(state, move!);
+    const event = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(event?.path).toEqual(move!.path);
+  });
+
+  function leavingThreatMove() {
+    const state = adjacentDuel(8, "m-1");
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 5, y: 6 };
+    const move = getLegalActions(state, "m-1").find(
+      (action) =>
+        action.type === "move" &&
+        action.destination?.x === 7 &&
+        action.destination?.y === 6,
+    );
+    expect(move).toBeTruthy();
+    return { state, move: move! };
+  }
+
+  test("an interrupted move records the squares already walked", () => {
+    const { state, move } = leavingThreatMove();
+    const paused = applyAction(state, move, { aooMode: "prompt" });
+    expect(paused.pendingAoo?.moverId).toBe("m-1");
+    const event = paused.log.find((entry) => entry.type === "move" && entry.actorId === "m-1");
+    expect(event?.path).toEqual(move.path!.slice(0, 2));
+    expect(event?.path?.at(-1)).toEqual(paused.combatants.find((c) => c.id === "m-1")!.position);
+  });
+
+  test("finishing a paused move records the remaining path", () => {
+    const { state, move } = leavingThreatMove();
+    const paused = applyAction(state, move, { aooMode: "prompt" });
+    const next = applyAction(
+      paused,
+      { type: "decline-aoo", actorId: "pc-1" },
+      { aooMode: "prompt" },
+    );
+    const moves = next.log.filter((event) => event.type === "move" && event.actorId === "m-1");
+    expect(moves).toHaveLength(2);
+    expect(moves[0]?.path).toEqual(move.path!.slice(0, 2));
+    expect(moves[1]?.path).toEqual(move.path!.slice(1));
+    expect(moves[1]?.path?.at(-1)).toEqual({ x: 7, y: 6 });
+  });
+});
+
+describe("combat log", () => {
+  test("a charge is announced before the walk, with distance and the attack trade", () => {
+    const state = chargeDuel({ x: 8, y: 5 });
+    const charge = getLegalActions(state, "pc-1").find((action) => action.type === "charge");
     expect(charge).toBeTruthy();
-    expect(() => applyAction(state, charge!)).not.toThrow();
+    const next = applyAction(state, charge!);
+    const announce = next.log.find((entry) => entry.type === "charge");
+    const walk = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(announce?.message).toContain("Thorin investe contra Goblin");
+    expect(announce?.message).toContain("3 m em linha reta");
+    expect(announce?.message).toContain("máximo 18 m, dobro do deslocamento");
+    expect(announce?.message).toContain("+2 no ataque, -2 na CA");
+    expect(next.log.indexOf(announce!)).toBeLessThan(next.log.indexOf(walk!));
+  });
+
+  test("a normal move names meters, squares and the speed limit", () => {
+    const state = duel(8);
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 2, y: 5 };
+    goblin.position = { x: 8, y: 5 };
+    fighter.flatFooted = false;
+    goblin.flatFooted = false;
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    state.turnIndex = 0;
+    const move = getLegalActions(state, "pc-1").find(
+      (action) =>
+        action.type === "move" && action.destination?.x === 4 && action.destination?.y === 5,
+    );
+    const next = applyAction(state, move!);
+    const event = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(event?.message).toBe("Thorin anda 4,5 m (2 quadrados, máximo 9 m).");
+  });
+
+  test("a five-foot step says it does not provoke", () => {
+    const state = adjacentDuel(4, "pc-1");
+    const step = getLegalActions(state, "pc-1").find((action) => action.type === "five-foot-step");
+    expect(step).toBeTruthy();
+    const next = applyAction(state, step!);
+    const event = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(event?.message).toBe(
+      "Thorin dá um passo de ajuste de 1,5 m (não provoca ataque de oportunidade).",
+    );
+  });
+
+  test("withdraw is announced before the walk", () => {
+    const state = adjacentDuel(5, "pc-1");
+    const withdraw = getLegalActions(state, "pc-1").find((action) => action.type === "withdraw");
+    expect(withdraw?.path?.length).toBeGreaterThan(1);
+    const next = applyAction(state, withdraw!);
+    const announce = next.log.find((entry) => entry.type === "withdraw");
+    const walk = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
+    expect(announce?.message).toMatch(/^Thorin recua \d+(,\d)? m \(o primeiro quadrado não provoca\)\.$/);
+    expect(next.log.indexOf(announce!)).toBeLessThan(next.log.indexOf(walk!));
+  });
+
+  test("an attack line lists the d20 and the modifiers", () => {
+    const state = adjacentDuel(3, "pc-1");
+    const next = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const event = next.log.find((entry) => entry.type === "hit" || entry.type === "miss");
+    expect(event?.message).toMatch(/d20 \d+ \+ BBA 1 \+ Força 3/);
+    expect(event?.message).toMatch(/vs CA \d+/);
+  });
+
+  test("an opportunity attack says how many were used this round", () => {
+    const state = adjacentDuel(8, "pc-1");
+    const next = applyAction(state, {
+      type: "move",
+      actorId: "pc-1",
+      path: [
+        { x: 5, y: 5 },
+        { x: 4, y: 5 },
+      ],
+    });
+    const event = next.log.find((entry) => entry.type === "aoo");
+    expect(event?.message).toContain("1º de 1 na rodada");
+    expect(event?.message).not.toContain("Reflexos de Combate");
+  });
+
+  test("Combat Reflexes is named on the opportunity count", () => {
+    const state = adjacentDuel(8, "m-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.feats = ["combat-reflexes"];
+    fighter.abilities.dex = 14;
+    fighter.aooRemaining = 3;
+    const next = applyAction(
+      state,
+      {
+        type: "move",
+        actorId: "m-1",
+        path: [
+          { x: 6, y: 5 },
+          { x: 7, y: 5 },
+        ],
+      },
+      { aooMode: "auto" },
+    );
+    const event = next.log.find((entry) => entry.type === "aoo");
+    expect(event?.message).toContain("1º de 3 na rodada, por Reflexos de Combate");
+  });
+
+  test("a spent opportunity is logged instead of staying silent", () => {
+    const state = adjacentDuel(8, "pc-1");
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.aooRemaining = 0;
+    const next = applyAction(state, {
+      type: "move",
+      actorId: "pc-1",
+      path: [
+        { x: 5, y: 5 },
+        { x: 4, y: 5 },
+      ],
+    });
+    expect(next.log.some((entry) => entry.type === "aoo")).toBe(false);
+    expect(next.log.some((entry) => entry.message === "Goblin não pode reagir: já usou 1 de 1 na rodada.")).toBe(
+      true,
+    );
+  });
+
+  test("dropping to dying or death writes a down event", () => {
+    let sawDying = false;
+    let sawDead = false;
+    for (let seed = 1; seed < 80 && !(sawDying && sawDead); seed++) {
+      const attempt = adjacentDuel(seed, "pc-1");
+      const goblin = attempt.combatants.find((c) => c.id === "m-1")!;
+      goblin.hp = 1;
+      const next = applyAction(attempt, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const after = next.combatants.find((c) => c.id === "m-1")!;
+      const down = next.log.find((entry) => entry.type === "down" && entry.targetId === "m-1");
+      if (after.hp < 0 && after.hp > -10) {
+        expect(down?.message).toBe(`Goblin caiu, morrendo (PV ${after.hp}).`);
+        sawDying = true;
+      }
+      if (after.hp <= -10 || after.conditions.includes("dead")) {
+        expect(down?.message).toBe(`Goblin morreu (PV ${after.hp}).`);
+        sawDead = true;
+      }
+    }
+    expect(sawDying).toBe(true);
+    expect(sawDead).toBe(true);
   });
 });
 

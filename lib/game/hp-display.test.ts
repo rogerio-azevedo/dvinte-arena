@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CombatState, Combatant } from "@/lib/rules/types";
-import { withDisplayedHp } from "./hp-display";
+import { withDisplayedHp, withDisplayedPositions } from "./hp-display";
 
 function unit(id: string, hp: number): Combatant {
   const combatant = makeCombatant({
@@ -49,5 +49,33 @@ describe("withDisplayedHp", () => {
     expect(shown.log).toBe(state.log);
     expect(shown.lastMove).toBe(state.lastMove);
     expect(state.combatants.find((c) => c.id === "gob")?.hp).toBe(4);
+  });
+});
+
+describe("withDisplayedPositions", () => {
+  test("holds a token on its previous square and shows the move being played", () => {
+    const gob = unit("gob", 4);
+    gob.position = { x: 1, y: 1 };
+    const state = combat([unit("pc", 10), gob]);
+    const shown = withDisplayedPositions(
+      state,
+      { gob: { x: 4, y: 1 } },
+      { actorId: "gob", path: [{ x: 4, y: 1 }, { x: 3, y: 1 }] },
+    );
+    expect(shown.combatants.find((c) => c.id === "gob")?.position).toEqual({ x: 4, y: 1 });
+    expect(shown.combatants.find((c) => c.id === "pc")?.position).toEqual({ x: 0, y: 0 });
+    expect(shown.lastMove).toEqual({
+      actorId: "gob",
+      path: [
+        { x: 4, y: 1 },
+        { x: 3, y: 1 },
+      ],
+    });
+    expect(state.combatants.find((c) => c.id === "gob")?.position).toEqual({ x: 1, y: 1 });
+  });
+
+  test("returns the same combat when no position is held", () => {
+    const state = combat([unit("pc", 10)]);
+    expect(withDisplayedPositions(state, {}, undefined)).toBe(state);
   });
 });

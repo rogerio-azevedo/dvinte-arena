@@ -3,6 +3,7 @@ import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   abilityModifier,
   applyRacialScores,
+  armoredSpeed,
   armorClass,
   baseAttackBonus,
   baseSave,
@@ -114,7 +115,7 @@ export function combatantFromBuild(
     armorBonus: armor.armorBonus,
     shieldBonus: shield.armorBonus,
     maxDex: armor.maxDex,
-    speed: race.speed,
+    speed: armoredSpeed(race.speed, armor.kind, race.id),
     feats: build.feats,
     sneakAttackDice: sneak,
     intelligence: scores.int,
@@ -137,9 +138,6 @@ export function combatantFromBuild(
       (race.id === "halfling" ? 1 : 0),
   };
   combatant.dodge = build.feats.includes("dodge") ? 1 : 0;
-  if (race.id === "dwarf") {
-    combatant.speed = 20;
-  }
   return combatant;
 }
 

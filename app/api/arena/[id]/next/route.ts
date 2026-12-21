@@ -1,5 +1,6 @@
 import { settleVictory, startArenaCombat } from "@/lib/game/arena-session";
 import { MAX_STAGE } from "@/lib/game/progression";
+import { arenaPayload } from "@/lib/server/arena-payload";
 import { loadArena, saveArena } from "@/lib/server/arenas";
 import { persistProgress } from "@/lib/server/progress";
 import { getSessionUser } from "@/lib/server/session";
@@ -29,14 +30,7 @@ export async function POST(
     if (!saved.ok) {
       return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });
     }
-    return Response.json({
-      id: saved.arena.id,
-      title: "A arena terminou",
-      stage: saved.arena.stage,
-      builds: saved.arena.builds,
-      combat: saved.arena.combat,
-      you: user.id,
-    });
+    return Response.json(arenaPayload(saved.arena, user.id, "A arena terminou"));
   }
   found.stage += 1;
   found.seed = (found.seed + 17) % 100000;
@@ -52,12 +46,5 @@ export async function POST(
   if (!saved.ok) {
     return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });
   }
-  return Response.json({
-    id: saved.arena.id,
-    title: saved.arena.title,
-    stage: saved.arena.stage,
-    builds: saved.arena.builds,
-    combat: saved.arena.combat,
-    you: user.id,
-  });
+  return Response.json(arenaPayload(saved.arena, user.id));
 }

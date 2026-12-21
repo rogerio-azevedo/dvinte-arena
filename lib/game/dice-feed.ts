@@ -1,4 +1,4 @@
-import type { CombatEvent, CombatState, Combatant, DieRoll } from "@/lib/rules/types";
+import type { CombatEvent, CombatState, Combatant, DieRoll, Position } from "@/lib/rules/types";
 import { buildAttackFx, type AttackFx } from "./attack-fx";
 
 export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal";
@@ -28,6 +28,10 @@ export interface TurnSegment {
   actorId?: string;
   batches: DiceBatch[];
 }
+
+export type PlaybackStep =
+  | { kind: "move"; actorId: string; path: Position[] }
+  | { kind: "batch"; batch: DiceBatch };
 
 function nameOf(combatants: Combatant[], id: string | undefined, fallback: string): string {
   if (!id) return fallback;
@@ -91,7 +95,8 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
     return open;
   };
 
-  for (const event of events) {
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index]!;
     if (event.type === "initiative") continue;
 
     if (event.type === "turn") {
@@ -175,6 +180,10 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         total: event.total,
         message: "",
       });
+      const next = events[index + 1];
+      if (next?.type === "down" && next.targetId === open!.targetId) {
+        fxEvents.push(next);
+      }
       open!.fx = buildAttackFx(fxEvents, combatants)[0] ?? null;
       flushBatch();
       continue;
@@ -195,6 +204,43 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
 
   flushSegment();
   return segments.filter((segment) => segment.batches.length > 0 || Boolean(segment.actorId));
+}
+
+export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): PlaybackStep[] {
+  const steps: PlaybackStep[] = [];
+  let chunk: CombatEvent[] = [];
+  const flush = () => {
+    if (chunk.length === 0) return;
+    for (const segment of segmentByTurn(chunk, combatants)) {
+      for (const batch of segment.batches) steps.push({ kind: "batch", batch });
+    }
+    chunk = [];
+  };
+  for (const event of events) {
+    if (event.type === "move" && event.actorId && event.path && event.path.length > 1) {
+      flush();
+      steps.push({ kind: "move", actorId: event.actorId, path: event.path });
+      continue;
+    }
+    chunk.push(event);
+  }
+  flush();
+  return steps;
+}
+
+export function positionsBeforePlayback(
+  _combatants: Combatant[],
+  events: CombatEvent[],
+): Record<string, Position> {
+  const held: Record<string, Position> = {};
+  const seen = new Set<string>();
+  for (const event of events) {
+    if (event.type !== "move" || !event.actorId || !event.path || event.path.length < 2) continue;
+    if (seen.has(event.actorId)) continue;
+    seen.add(event.actorId);
+    held[event.actorId] = { ...event.path[0]! };
+  }
+  return held;
 }
 
 export function initialSeenLog(combat: Pick<CombatState, "round" | "log">): number {

@@ -40,10 +40,11 @@ function scoreAction(state: CombatState, actor: Combatant, action: CombatAction)
   }
 
   if (action.type === "five-foot-step" && action.destination && weakest) {
+    if (actor.usedStandard) return 0;
     const before = distanceFeet(actor.position, weakest.position);
     const after = distanceFeet(action.destination, weakest.position);
     if (after >= before) return 3;
-    return after <= actor.reachFeet ? 18 : 4;
+    return after <= actor.reachFeet ? 26 : 4;
   }
 
   if (action.type === "withdraw" && action.destination && weakest) {
@@ -55,8 +56,9 @@ function scoreAction(state: CombatState, actor: Combatant, action: CombatAction)
   }
 
   if (action.type === "move" && action.destination && weakest) {
+    if (actor.usedStandard) return 0;
     const after = distanceFeet(action.destination, weakest.position);
-    const inReach = after <= actor.reachFeet + 5;
+    const inReach = after <= actor.reachFeet;
     let score = inReach ? 22 : 12 - after / 5;
     if (animal) score += 4;
     return score;

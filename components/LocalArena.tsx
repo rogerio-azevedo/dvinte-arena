@@ -14,7 +14,6 @@ import { applyPlayerAction, settleVictory, startArenaCombat } from "@/lib/game/a
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
 import { MAX_STAGE } from "@/lib/game/progression";
-import { moveAnimationMs } from "@/lib/game/move-animation";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 
 function monstersActing(combat: CombatState | null): boolean {
@@ -85,7 +84,7 @@ export function LocalArena() {
 
   useEffect(() => {
     if (!combat || !monstersActing(combat) || presenting) return;
-    const delay = Math.max(700, moveAnimationMs(combat.lastMove?.path) + 500);
+    const delay = 700;
     const timer = window.setTimeout(() => {
       setCombat((current) =>
         current ? stepMonsterAction(current, { aooMode: "prompt" }) : current,

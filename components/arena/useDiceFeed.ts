@@ -5,12 +5,14 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import {
   batchNeedsDamagePause,
   initialSeenLog,
-  segmentByTurn,
+  playbackSteps,
+  positionsBeforePlayback,
   type DiceBatch,
   type DiceStage,
-  type TurnSegment,
+  type PlaybackStep,
 } from "@/lib/game/dice-feed";
-import type { CombatState, DieRoll } from "@/lib/rules/types";
+import { moveAnimationMs } from "@/lib/game/move-animation";
+import type { CombatState, DieRoll, LastMove, Position } from "@/lib/rules/types";
 
 export interface TrayThrow {
   sides: number;
@@ -27,6 +29,8 @@ export interface DiceFeedView {
   playing: boolean;
   fx: AttackFx[];
   hpShown: Record<string, number>;
+  positionsShown: Record<string, Position>;
+  lastMoveShown: LastMove | null | undefined;
 }
 
 const EMPTY: DiceFeedView = {
@@ -37,7 +41,21 @@ const EMPTY: DiceFeedView = {
   playing: false,
   fx: [],
   hpShown: {},
+  positionsShown: {},
+  lastMoveShown: undefined,
 };
+
+function openingView(combat: CombatState): DiceFeedView {
+  const fresh = combat.log.slice(initialSeenLog(combat));
+  const steps = playbackSteps(fresh, combat.combatants);
+  if (steps.length === 0) return EMPTY;
+  return {
+    ...EMPTY,
+    playing: true,
+    positionsShown: positionsBeforePlayback(combat.combatants, fresh),
+    lastMoveShown: null,
+  };
+}
 
 function playDiceSound(muted: boolean) {
   if (muted) return;
@@ -53,9 +71,12 @@ function throwsFrom(stages: DiceStage[]): TrayThrow[] {
 }
 
 export function useDiceFeed(combat: CombatState, muted: boolean) {
-  const [view, setView] = useState<DiceFeedView>(EMPTY);
+  const [view, setView] = useState<DiceFeedView>(() => openingView(combat));
   const seenLog = useRef(initialSeenLog(combat));
-  const queue = useRef<TurnSegment[]>([]);
+  const queue = useRef<PlaybackStep[]>([]);
+  const positionsShownRef = useRef<Record<string, Position>>(
+    openingView(combat).positionsShown,
+  );
   const playing = useRef(false);
   const generation = useRef(0);
   const ownerId = useRef<string | undefined>(undefined);
@@ -113,6 +134,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     ownerId.current = undefined;
     lastHp.current = {};
     hpShownRef.current = {};
+    positionsShownRef.current = {};
     setView(EMPTY);
   };
 
@@ -190,38 +212,60 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
 
     while (queue.current.length > 0) {
       if (token !== generation.current) return;
-      const segment = queue.current[0]!;
-      if (segment.actorId && segment.actorId !== ownerId.current) {
+      const step = queue.current[0]!;
+      const actorId = step.kind === "move" ? step.actorId : step.batch.actorId;
+      if (actorId && actorId !== ownerId.current) {
         setView((current) => ({ ...current, fading: true, throws: current.throws, playing: true }));
         await wait(300);
         if (token !== generation.current) return;
-        ownerId.current = segment.actorId;
+        ownerId.current = actorId;
         setView((current) => ({
           ...current,
-          ownerId: segment.actorId,
+          ownerId: actorId,
           batch: null,
           visibleStages: [],
           throws: [],
           fading: false,
         }));
-      } else if (segment.actorId) {
-        ownerId.current = segment.actorId;
+      } else if (actorId) {
+        ownerId.current = actorId;
       }
 
       queue.current.shift();
-      for (let i = 0; i < segment.batches.length; i++) {
-        const batch = segment.batches[i]!;
-        const hasMore = i < segment.batches.length - 1 || queue.current.length > 0;
-        await playBatch(batch, hasMore);
+      if (step.kind === "move") {
+        const destination = step.path[step.path.length - 1]!;
+        positionsShownRef.current = {
+          ...positionsShownRef.current,
+          [step.actorId]: destination,
+        };
+        setView((current) => ({
+          ...current,
+          playing: true,
+          positionsShown: positionsShownRef.current,
+          lastMoveShown: { actorId: step.actorId, path: step.path },
+        }));
+        await wait(moveAnimationMs(step.path));
         if (token !== generation.current) return;
+        continue;
       }
+      const hasMore = queue.current.length > 0;
+      await playBatch(step.batch, hasMore);
+      if (token !== generation.current) return;
     }
 
     playing.current = false;
+    positionsShownRef.current = {};
     setView((current) => {
       const hpShown = current.fx.length === 0 ? {} : hpShownRef.current;
       hpShownRef.current = hpShown;
-      return { ...current, playing: false, fading: false, hpShown };
+      return {
+        ...current,
+        playing: false,
+        fading: false,
+        hpShown,
+        positionsShown: {},
+        lastMoveShown: undefined,
+      };
     });
   };
 
@@ -250,15 +294,28 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
       hpShownRef.current = held;
       setView((current) => ({ ...current, hpShown: held }));
     }
-    const segments = segmentByTurn(fresh, combat.combatants);
-    if (segments.length === 0) {
+    const steps = playbackSteps(fresh, combat.combatants);
+    if (steps.length === 0) {
       if (heldChanged && !playing.current && queue.current.length === 0) {
         hpShownRef.current = {};
         setView((current) => ({ ...current, hpShown: {} }));
       }
       return;
     }
-    queue.current.push(...segments);
+    const heldPositions = { ...positionsShownRef.current };
+    for (const [id, position] of Object.entries(
+      positionsBeforePlayback(combat.combatants, fresh),
+    )) {
+      if (heldPositions[id] === undefined) heldPositions[id] = position;
+    }
+    positionsShownRef.current = heldPositions;
+    setView((current) => ({
+      ...current,
+      playing: true,
+      positionsShown: heldPositions,
+      lastMoveShown: current.lastMoveShown ?? null,
+    }));
+    queue.current.push(...steps);
     void pump();
     // pump reads the latest queue through refs; listing it would restart playback every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps

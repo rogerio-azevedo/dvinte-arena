@@ -8,14 +8,27 @@ import { createRng, parseDice, restoreRng, rollD20, rollDice, type Rng } from ".
 import {
   coverBonus,
   distanceFeet,
-  findPath,
   hasLineOfSight,
+  inBounds,
   isFlanking,
   isThreatenedBy,
   keyOf,
+  linePath,
   pathCostFeet,
+  reachablePaths,
 } from "../grid";
 import { getSpell } from "../spells/catalog";
+import {
+  aooDeniedText,
+  aooText,
+  attackRollText,
+  chargeText,
+  downText,
+  formatMeters,
+  moveText,
+  stepText,
+  withdrawText,
+} from "./log-text";
 import type {
   AooMode,
   ArenaMap,
@@ -31,7 +44,12 @@ export interface ApplyActionOptions {
   aooMode?: AooMode;
 }
 
-type MoveOpts = { withdraw?: boolean; step?: boolean; charge?: boolean };
+type MoveOpts = {
+  withdraw?: boolean;
+  step?: boolean;
+  charge?: boolean;
+  chargeTargetName?: string;
+};
 type ProvokeResult = "ok" | "paused" | "stopped";
 
 function cloneState(state: CombatState): CombatState {
@@ -127,6 +145,7 @@ function resetTurnFlags(c: Combatant): void {
     (c.feats.includes("combat-reflexes")
       ? Math.max(0, abilityModifier(c.abilities.dex))
       : 0);
+  c.aooMovementFrom = [];
   removeCondition(c, "total-defense");
   removeCondition(c, "charging");
   removeCondition(c, "withdrawing");
@@ -275,6 +294,19 @@ function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
   skipInactive(state, rng);
 }
 
+function aooMax(c: Combatant): number {
+  return (
+    1 +
+    (c.feats.includes("combat-reflexes")
+      ? Math.max(0, abilityModifier(c.abilities.dex))
+      : 0)
+  );
+}
+
+function canThreaten(c: Combatant): boolean {
+  return Boolean(c.attacks[0]) && !isOutOfFight(c);
+}
+
 function canMakeAoo(c: Combatant): boolean {
   if (!canAct(c) || c.aooRemaining <= 0 || !c.attacks[0]) return false;
   const flat = c.flatFooted || hasCondition(c, "flat-footed");
@@ -282,11 +314,51 @@ function canMakeAoo(c: Combatant): boolean {
   return true;
 }
 
-function listAooReactors(state: CombatState, mover: Combatant, from: Position): Combatant[] {
+function noteDown(state: CombatState, target: Combatant, hpBefore: number): void {
+  const dead = hasCondition(target, "dead") || target.hp <= -10;
+  if (dead && hpBefore > -10) {
+    log(state, {
+      type: "down",
+      targetId: target.id,
+      message: downText({ name: target.name, hp: target.hp, dead: true }),
+    });
+    return;
+  }
+  if (target.hp < 0 && hpBefore >= 0) {
+    log(state, {
+      type: "down",
+      targetId: target.id,
+      message: downText({ name: target.name, hp: target.hp, dead: false }),
+    });
+  }
+}
+
+function hurt(state: CombatState, target: Combatant, amount: number): void {
+  const hpBefore = target.hp;
+  applyDamage(target, amount);
+  noteDown(state, target, hpBefore);
+}
+
+function alreadyTookMovementAoo(reactor: Combatant, moverId: string): boolean {
+  return reactor.aooMovementFrom?.includes(moverId) ?? false;
+}
+
+function markMovementAoo(reactor: Combatant, moverId: string): void {
+  if (!reactor.aooMovementFrom) reactor.aooMovementFrom = [];
+  if (!reactor.aooMovementFrom.includes(moverId)) reactor.aooMovementFrom.push(moverId);
+}
+
+function listAooReactors(
+  state: CombatState,
+  mover: Combatant,
+  from: Position,
+  movement: boolean,
+): Combatant[] {
   return state.combatants.filter(
     (enemy) =>
       enemy.team !== mover.team &&
       canMakeAoo(enemy) &&
+      (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
       isThreatenedBy(from, enemy.position, enemy.reachFeet),
   );
 }
@@ -298,14 +370,50 @@ function resolveOneAoo(
   rng: Rng,
   reason: string,
 ): void {
+  const max = aooMax(reactor);
+  const used = max - reactor.aooRemaining + 1;
   reactor.aooRemaining -= 1;
   log(state, {
     type: "aoo",
     actorId: reactor.id,
     targetId: mover.id,
-    message: `${reactor.name} faz ataque de oportunidade contra ${mover.name} (${reason}).`,
+    message: aooText({
+      reactor: reactor.name,
+      mover: mover.name,
+      reason,
+      used,
+      max,
+      combatReflexes: reactor.feats.includes("combat-reflexes"),
+    }),
   });
   resolveAttack(state, reactor, mover, reactor.attacks[0], rng, { aoo: true });
+}
+
+function logDeniedAoo(
+  state: CombatState,
+  mover: Combatant,
+  from: Position,
+  movement: boolean,
+): void {
+  for (const enemy of state.combatants) {
+    if (enemy.team === mover.team || !enemy.attacks[0]) continue;
+    if (!isThreatenedBy(from, enemy.position, enemy.reachFeet)) continue;
+    const max = aooMax(enemy);
+    const used = Math.max(0, max - enemy.aooRemaining);
+    const flat = enemy.flatFooted || hasCondition(enemy, "flat-footed");
+    let reason: "spent" | "flat-footed" | "same-move" | null = null;
+    if (enemy.aooRemaining <= 0) reason = "spent";
+    else if (flat && !enemy.feats.includes("combat-reflexes")) reason = "flat-footed";
+    else if (movement && alreadyTookMovementAoo(enemy, mover.id)) reason = "same-move";
+    if (!reason) continue;
+    if (!canAct(enemy) && reason !== "spent") continue;
+    log(state, {
+      type: "aoo-denied",
+      actorId: enemy.id,
+      targetId: mover.id,
+      message: aooDeniedText({ reactor: enemy.name, reason, used: used || max, max }),
+    });
+  }
 }
 
 function provokeAoo(
@@ -320,18 +428,23 @@ function provokeAoo(
     remainingPath: Position[];
     remainingReactorIds?: string[];
     moveOpts: MoveOpts;
+    movement?: boolean;
   },
 ): ProvokeResult {
+  const movement = Boolean(opts.movement);
+  if (!opts.remainingReactorIds) logDeniedAoo(state, mover, from, movement);
   const reactors =
     opts.remainingReactorIds?.map((id) => state.combatants.find((c) => c.id === id)).filter(
       (c): c is Combatant => Boolean(c),
-    ) ?? listAooReactors(state, mover, from);
+    ) ?? listAooReactors(state, mover, from, movement);
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
     if (!canMakeAoo(reactor)) continue;
+    if (movement && alreadyTookMovementAoo(reactor, mover.id)) continue;
     const promptParty = opts.aooMode === "prompt" && reactor.team === "party";
     if (promptParty) {
+      if (movement) markMovementAoo(reactor, mover.id);
       state.pendingAoo = {
         reactorId: reactor.id,
         moverId: mover.id,
@@ -350,6 +463,7 @@ function provokeAoo(
       });
       return "paused";
     }
+    if (movement) markMovementAoo(reactor, mover.id);
     resolveOneAoo(state, reactor, mover, rng, reason);
     if (!canAct(mover) && mover.hp <= 0) return "stopped";
     if (state.status !== "active") return "stopped";
@@ -443,7 +557,20 @@ function resolveAttack(
     bonus: attackBonus,
     dc: ac,
     total,
-    message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${total} vs CA ${ac} → ${hits ? "acerto" : "erro"}${flank ? " (flanqueando)" : ""}.`,
+    message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${attackRollText({
+      d20,
+      bab: attacker.bab,
+      abilityName: ranged || attack.kind === "ranged-touch" ? "Destreza" : "Força",
+      ability,
+      size: sizeMod,
+      weapon: attack.attackBonus,
+      flank,
+      charge,
+      bless,
+      total,
+      ac,
+      cover: cover >= 99 ? 0 : cover,
+    })} → ${hits ? "acerto" : "erro"}.`,
   });
 
   if (!hits) return;
@@ -496,7 +623,7 @@ function resolveAttack(
     });
   }
 
-  applyDamage(target, damage);
+  hurt(state, target, damage);
   log(state, {
     type: "damage",
     actorId: attacker.id,
@@ -558,7 +685,7 @@ function resolveSpell(
   const threatened = state.combatants.some(
     (e) =>
       e.team !== actor.team &&
-      canMakeAoo(e) &&
+      canThreaten(e) &&
       isThreatenedBy(actor.position, e.position, e.reachFeet),
   );
   if (threatened && !opts.skipProvoke) {
@@ -592,7 +719,7 @@ function resolveSpell(
       missileDice.push(...diceFromRolls(4, rolled.rolls));
       damage += rolled.total;
     }
-    applyDamage(target, damage);
+    hurt(state, target, damage);
     log(state, {
       type: "damage",
       actorId: actor.id,
@@ -662,6 +789,11 @@ function resolveSpell(
       addCondition(victim, "sleeping");
       addCondition(victim, "unconscious");
       log(state, { type: "sleep", targetId: victim.id, message: `${victim.name} adormece.` });
+      log(state, {
+        type: "down",
+        targetId: victim.id,
+        message: `${victim.name} caiu, dormindo.`,
+      });
       if (hd <= 0) break;
     }
   } else if (spell.id === "burning-hands" || spell.id === "color-spray") {
@@ -679,7 +811,7 @@ function resolveSpell(
         const ref = rollD20(rng) + enemy.saves.ref;
         const dc = 10 + spell.level + abilityModifier(actor.abilities.int);
         if (ref >= dc) dmg = Math.floor(dmg / 2);
-        applyDamage(enemy, dmg);
+        hurt(state, enemy, dmg);
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -694,6 +826,11 @@ function resolveSpell(
         if (hd <= 2) {
           addCondition(enemy, "unconscious");
           log(state, { type: "daze", targetId: enemy.id, message: `${enemy.name} cai inconsciente.` });
+          log(state, {
+            type: "down",
+            targetId: enemy.id,
+            message: `${enemy.name} caiu, inconsciente.`,
+          });
         } else if (hd <= 4) {
           addCondition(enemy, "dazed");
           log(state, { type: "daze", targetId: enemy.id, message: `${enemy.name} fica atordoado.` });
@@ -708,12 +845,13 @@ function reachableMoves(state: CombatState, actor: Combatant, maxFeet: number): 
   const actions: CombatAction[] = [];
   const blocked = occupiedKeys(state, actor.id);
   const grid = { width: state.map.width, height: state.map.height };
+  const paths = reachablePaths(actor.position, grid, blocked, maxFeet);
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       if (x === actor.position.x && y === actor.position.y) continue;
       const dest = { x, y };
       if (blocked.has(keyOf(dest))) continue;
-      const path = findPath(actor.position, dest, grid, blocked, maxFeet);
+      const path = paths.get(keyOf(dest));
       if (path) {
         actions.push({ type: "move", actorId: actor.id, path, destination: dest });
       }
@@ -758,9 +896,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   if (!actor.usedMove && !actor.usedFullRound && !disabledOnly) {
     actions.push(...reachableMoves(state, actor, actor.speed));
-    const withdrawPath = reachableMoves(state, actor, actor.speed * 2);
-    for (const move of withdrawPath) {
-      actions.push({ ...move, type: "withdraw" });
+    if (!actor.usedStandard) {
+      const withdrawPath = reachableMoves(state, actor, actor.speed * 2);
+      for (const move of withdrawPath) {
+        actions.push({ ...move, type: "withdraw" });
+      }
     }
   }
 
@@ -798,22 +938,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (!actor.movedThisTurn && !actor.usedMove && !actor.fiveFootStepUsed && !disabledOnly) {
       for (const attack of actor.attacks.filter((a) => a.kind === "melee" || a.kind === "natural")) {
         for (const enemy of enemies) {
-          const dests = reachableMoves(state, actor, actor.speed * 2);
-          for (const dest of dests) {
-            if (!dest.destination || !dest.path) continue;
-            if (pathCostFeet(dest.path) < 10) continue;
-            if (distanceFeet(dest.destination, enemy.position) <= attack.reachFeet) {
-              actions.push({
-                type: "charge",
-                actorId: actor.id,
-                targetId: enemy.id,
-                attackId: attack.id,
-                path: dest.path,
-                destination: dest.destination,
-              });
-              break;
-            }
-          }
+          const charge = chargeAction(state, actor, enemy, attack);
+          if (charge) actions.push(charge);
         }
       }
     }
@@ -862,6 +988,77 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   return actions;
 }
 
+function chargeAction(
+  state: CombatState,
+  actor: Combatant,
+  enemy: Combatant,
+  attack: Combatant["attacks"][number],
+): CombatAction | null {
+  if (distanceFeet(actor.position, enemy.position) <= attack.reachFeet) return null;
+  const blocked = occupiedKeys(state, actor.id);
+  const grid = { width: state.map.width, height: state.map.height };
+  const squares: { dest: Position; path: Position[]; cost: number; open: boolean }[] = [];
+  for (let y = 0; y < state.map.height; y++) {
+    for (let x = 0; x < state.map.width; x++) {
+      const dest = { x, y };
+      if (dest.x === actor.position.x && dest.y === actor.position.y) continue;
+      if (!inBounds(dest, grid)) continue;
+      if (distanceFeet(dest, enemy.position) > attack.reachFeet) continue;
+      const path = linePath(actor.position, dest);
+      if (!path || path.length < 2) continue;
+      const cost = pathCostFeet(path);
+      const clear = path.every(
+        (step, index) => index === 0 || !blocked.has(keyOf(step)),
+      );
+      squares.push({ dest, path, cost, open: clear && !blocked.has(keyOf(dest)) });
+    }
+  }
+  if (squares.length === 0) return null;
+  const closest = Math.min(...squares.map((item) => item.cost));
+  const pick = squares.find(
+    (item) => item.cost === closest && item.open && item.cost >= 10 && item.cost <= actor.speed * 2,
+  );
+  if (!pick) return null;
+  return {
+    type: "charge",
+    actorId: actor.id,
+    targetId: enemy.id,
+    attackId: attack.id,
+    path: pick.path,
+    destination: pick.dest,
+  };
+}
+
+function walkedMessage(actor: Combatant, traversed: Position[], opts: MoveOpts): string {
+  const feet = pathCostFeet(traversed);
+  if (opts.step) return stepText(actor.name);
+  if (opts.charge) return `${actor.name} avança ${formatMeters(feet)} na investida.`;
+  if (opts.withdraw) return `${actor.name} conclui a retirada após ${formatMeters(feet)}.`;
+  return moveText({
+    actor: actor.name,
+    feet,
+    squares: Math.max(0, traversed.length - 1),
+    maxFeet: actor.speed,
+  });
+}
+
+function logWalkedPath(
+  state: CombatState,
+  actor: Combatant,
+  traversed: Position[],
+  opts: MoveOpts,
+): void {
+  state.lastMove = { actorId: actor.id, path: traversed };
+  if (traversed.length < 2) return;
+  log(state, {
+    type: "move",
+    actorId: actor.id,
+    path: traversed.map((step) => ({ ...step })),
+    tag: opts.step ? "five-foot-step" : opts.charge ? "charge" : opts.withdraw ? "withdraw" : undefined,
+    message: walkedMessage(actor, traversed, opts),
+  });
+}
+
 function executeMove(
   state: CombatState,
   actor: Combatant,
@@ -880,6 +1077,24 @@ function executeMove(
     const max = opts.step ? 5 : opts.withdraw || opts.charge ? actor.speed * (opts.charge ? 2 : 2) : actor.speed;
     if (opts.charge && cost < 10) throw new Error("Investida exige pelo menos 3 metros");
     if (cost > max) throw new Error("Movimento além do deslocamento");
+    if (opts.charge) {
+      log(state, {
+        type: "charge",
+        actorId: actor.id,
+        message: chargeText({
+          actor: actor.name,
+          target: opts.chargeTargetName ?? "o alvo",
+          feet: cost,
+          maxFeet: actor.speed * 2,
+        }),
+      });
+    } else if (opts.withdraw) {
+      log(state, {
+        type: "withdraw",
+        actorId: actor.id,
+        message: withdrawText({ actor: actor.name, feet: cost }),
+      });
+    }
   }
   const startIndex = context.startIndex ?? 1;
   const traversed: Position[] = path.slice(0, startIndex).map((p) => ({ ...p }));
@@ -892,7 +1107,7 @@ function executeMove(
       const leavesThreat = state.combatants.some(
         (e) =>
           e.team !== actor.team &&
-          canMakeAoo(e) &&
+          canThreaten(e) &&
           isThreatenedBy(from, e.position, e.reachFeet) &&
           !isThreatenedBy(to, e.position, e.reachFeet),
       );
@@ -902,14 +1117,15 @@ function executeMove(
           interrupted: context.interrupted,
           remainingPath: path.slice(i - 1),
           moveOpts: opts,
+          movement: true,
         });
         if (result !== "ok") {
-          state.lastMove = { actorId: actor.id, path: traversed };
+          logWalkedPath(state, actor, traversed, opts);
           return result;
         }
       }
       if (!canAct(actor) && actor.hp <= 0) {
-        state.lastMove = { actorId: actor.id, path: traversed };
+        logWalkedPath(state, actor, traversed, opts);
         return "stopped";
       }
     }
@@ -918,12 +1134,7 @@ function executeMove(
     traversed.push({ ...to });
   }
   actor.movedThisTurn = !opts.step;
-  state.lastMove = { actorId: actor.id, path: traversed };
-  log(state, {
-    type: "move",
-    actorId: actor.id,
-    message: `${actor.name} move-se para (${actor.position.x}, ${actor.position.y}).`,
-  });
+  logWalkedPath(state, actor, traversed, opts);
   return "ok";
 }
 
@@ -931,7 +1142,7 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
   return state.combatants.some(
     (enemy) =>
       enemy.team !== actor.team &&
-      canMakeAoo(enemy) &&
+      canThreaten(enemy) &&
       isThreatenedBy(actor.position, enemy.position, enemy.reachFeet),
   );
 }
@@ -1004,6 +1215,7 @@ function resumeAfterAoo(
       remainingPath: pending.remainingPath,
       remainingReactorIds: pending.remainingReactorIds,
       moveOpts: pending.moveOpts,
+      movement: pending.reason === "saiu de quadrado ameaçado",
     });
     if (result === "paused") return;
     if (result === "stopped") {
@@ -1165,10 +1377,18 @@ export function applyAction(
     actor.usedStandard = true;
     actor.usedMove = true;
   } else if (action.type === "charge" && action.path) {
-    const result = executeMove(next, actor, action.path, rng, { charge: true }, {
-      aooMode,
-      interrupted: action,
-    });
+    const chargeTarget = next.combatants.find((c) => c.id === action.targetId);
+    const result = executeMove(
+      next,
+      actor,
+      action.path,
+      rng,
+      { charge: true, chargeTargetName: chargeTarget?.name },
+      {
+        aooMode,
+        interrupted: action,
+      },
+    );
     if (result === "ok") {
       finishInterruptedAction(next, actor, action, rng);
     }
@@ -1205,11 +1425,13 @@ export function applyAction(
   }
 
   if (!paused && hasCondition(actor, "disabled") && action.type !== "end-turn") {
+    const hpBefore = actor.hp;
     actor.hp -= 1;
     if (actor.hp < 0) {
       addCondition(actor, "dying");
       addCondition(actor, "unconscious");
     }
+    noteDown(next, actor, hpBefore);
   }
 
   next.rngState = rng.state();

@@ -137,6 +137,16 @@ export function isFlanking(
   return ax === -bx && ay === -by && (ax !== 0 || ay !== 0);
 }
 
+export function linePath(from: Position, to: Position): Position[] | null {
+  const points = bresenham(from, to);
+  for (let i = 1; i < points.length; i++) {
+    const dx = Math.abs(points[i].x - points[i - 1].x);
+    const dy = Math.abs(points[i].y - points[i - 1].y);
+    if (dx > 1 || dy > 1 || (dx === 0 && dy === 0)) return null;
+  }
+  return points;
+}
+
 export function pathCostFeet(path: Position[]): number {
   if (path.length < 2) return 0;
   let total = 0;
@@ -187,4 +197,35 @@ export function findPath(
     }
   }
   return null;
+}
+
+export function reachablePaths(
+  start: Position,
+  grid: GridSize,
+  blocked: Set<string>,
+  maxFeet: number,
+): Map<string, Position[]> {
+  const found = new Map<string, Position[]>();
+  const queue: { pos: Position; path: Position[]; cost: number }[] = [
+    { pos: start, path: [start], cost: 0 },
+  ];
+  const seen = new Set<string>([keyOf(start)]);
+
+  while (queue.length > 0) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const current = queue.shift();
+    if (!current) break;
+    for (const next of neighbors(current.pos, grid)) {
+      const k = keyOf(next);
+      if (blocked.has(k)) continue;
+      const stepPath = [...current.path, next];
+      const cost = pathCostFeet(stepPath);
+      if (cost > maxFeet) continue;
+      if (!found.has(k)) found.set(k, stepPath);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      queue.push({ pos: next, path: stepPath, cost });
+    }
+  }
+  return found;
 }

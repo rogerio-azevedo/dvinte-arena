@@ -87,6 +87,31 @@ describe("buildAttackFx", () => {
     expect(buildAttackFx(events, dead)[0].killed).toBe(true);
   });
 
+  test("a down event marks the blow that dropped a dying target", () => {
+    const events: CombatEvent[] = [
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 16 }], message: "" },
+      { type: "damage", actorId: "pc", targetId: "gob", total: 8, message: "" },
+      { type: "down", targetId: "gob", message: "gob caiu, morrendo (PV -3)." },
+    ];
+    const dying = [unit("pc", "party"), unit("gob", "monsters", -3)];
+    dying[1].conditions = ["dying", "unconscious"];
+    expect(buildAttackFx(events, dying)[0].killed).toBe(true);
+  });
+
+  test("only the blow followed by the down event knocks the target over", () => {
+    const events: CombatEvent[] = [
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 16 }], message: "" },
+      { type: "damage", actorId: "pc", targetId: "gob", total: 8, message: "" },
+      { type: "down", targetId: "gob", message: "" },
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 18 }], message: "" },
+      { type: "damage", actorId: "pc", targetId: "gob", total: 9, message: "" },
+    ];
+    const dead = [unit("pc", "party"), unit("gob", "monsters", -12)];
+    dead[1].conditions = ["dead"];
+    const fx = buildAttackFx(events, dead);
+    expect(fx.map((entry) => entry.killed)).toEqual([true, false]);
+  });
+
   test("several attacks in a batch become separate effects in order", () => {
     const events: CombatEvent[] = [
       { type: "turn", message: "" },

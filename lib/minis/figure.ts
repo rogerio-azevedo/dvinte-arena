@@ -252,15 +252,24 @@ export function healthColor(hp: number, maxHp: number): string {
   return "#ef4444";
 }
 
+export function showsHpNumbers(team: Team): boolean {
+  return team === "party";
+}
+
+export function statusHpLabel(hp: number, maxHp: number): string {
+  return `${Math.max(0, hp)}/${maxHp}`;
+}
+
 export function statusTexture(combatant: {
   name: string;
   hp: number;
   maxHp: number;
   team: Team;
 }): THREE.CanvasTexture {
+  const party = showsHpNumbers(combatant.team);
   const canvas = document.createElement("canvas");
   canvas.width = 256;
-  canvas.height = 96;
+  canvas.height = party ? 112 : 56;
   const ctx = canvas.getContext("2d")!;
   ctx.font = "bold 34px Arial";
   ctx.textAlign = "center";
@@ -271,11 +280,20 @@ export function statusTexture(combatant: {
   ctx.strokeText(label, 128, 26);
   ctx.fillStyle = combatant.team === "party" ? "#cfe8f7" : "#f7d2cb";
   ctx.fillText(label, 128, 26);
-  ctx.fillStyle = "#1f2937";
-  ctx.fillRect(28, 58, 200, 22);
-  const ratio = combatant.maxHp > 0 ? Math.max(0, combatant.hp) / combatant.maxHp : 0;
-  ctx.fillStyle = healthColor(combatant.hp, combatant.maxHp);
-  ctx.fillRect(31, 61, 194 * Math.min(1, ratio), 16);
+  if (party) {
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(28, 54, 200, 42);
+    const ratio = combatant.maxHp > 0 ? Math.max(0, combatant.hp) / combatant.maxHp : 0;
+    ctx.fillStyle = healthColor(combatant.hp, combatant.maxHp);
+    ctx.fillRect(31, 57, 194 * Math.min(1, ratio), 36);
+    ctx.font = "bold 26px Arial";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    const hp = statusHpLabel(combatant.hp, combatant.maxHp);
+    ctx.strokeText(hp, 128, 75);
+    ctx.fillStyle = "#111827";
+    ctx.fillText(hp, 128, 75);
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;

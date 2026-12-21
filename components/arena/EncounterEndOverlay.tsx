@@ -3,18 +3,27 @@
 import Link from "next/link";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 
+export function shouldShowEncounterEnd(
+  status: CombatState["status"],
+  presenting: boolean,
+): boolean {
+  return status !== "active" && !presenting;
+}
+
 export function EncounterEndOverlay({
   combat,
   builds,
   xpEach,
   onNextStage,
+  presenting = false,
 }: {
   combat: CombatState;
   builds: CharacterBuild[];
   xpEach: number;
   onNextStage?: () => void;
+  presenting?: boolean;
 }) {
-  if (combat.status === "active") return null;
+  if (!shouldShowEncounterEnd(combat.status, presenting)) return null;
   const fallen = combat.combatants.filter(
     (c) => c.team === "monsters" && (c.hp <= 0 || c.conditions.includes("dead")),
   );

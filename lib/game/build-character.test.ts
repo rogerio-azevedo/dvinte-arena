@@ -64,4 +64,36 @@ describe("combatantFromBuild", () => {
     const token = combatantFromBuild({ ...fighter, tokenId: "ranger" }, { x: 1, y: 1 });
     expect(token.miniId).toBe("ranger");
   });
+
+  test("a human in medium armor moves 20 ft", () => {
+    const token = combatantFromBuild(
+      { ...fighter, raceId: "human", armorId: "chainmail" },
+      { x: 1, y: 1 },
+    );
+    expect(token.speed).toBe(20);
+  });
+
+  test("a human in light armor keeps 30 ft", () => {
+    const token = combatantFromBuild(
+      { ...fighter, raceId: "human", armorId: "leather" },
+      { x: 1, y: 1 },
+    );
+    expect(token.speed).toBe(30);
+  });
+
+  test("a dwarf in heavy armor keeps 20 ft", () => {
+    const token = combatantFromBuild(
+      { ...fighter, raceId: "dwarf", armorId: "full-plate" },
+      { x: 1, y: 1 },
+    );
+    expect(token.speed).toBe(20);
+  });
+
+  test("a halfling in medium armor moves 15 ft", () => {
+    const token = combatantFromBuild(
+      { ...fighter, raceId: "halfling", armorId: "chainmail" },
+      { x: 1, y: 1 },
+    );
+    expect(token.speed).toBe(15);
+  });
 });
