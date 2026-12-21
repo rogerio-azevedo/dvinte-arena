@@ -1,5 +1,6 @@
 import rows from "./srd-monsters.json";
 import type { MonsterDef } from "./monster-def";
+import { monsterNamePt } from "./monster-names-pt";
 import { parseSrdMonster, slugifyMonsterName } from "./parse-srd-monster";
 import type { SrdMonsterRow } from "./srd-monster-row";
 
@@ -8,39 +9,20 @@ export type { MonsterDef } from "./monster-def";
 const LEGACY_IDS: Record<string, string> = {
   kobold: "kobold-1st-level-warrior",
   goblin: "goblin-1st-level-warrior",
-  "dire-rat": "dire-rat",
   skeleton: "human-warrior-skeleton",
   orc: "orc-1st-level-warrior",
   zombie: "human-commoner-zombie",
   hobgoblin: "hobgoblin-1st-level-warrior",
-  wolf: "wolf",
-  gnoll: "gnoll",
-  ghoul: "ghoul",
-  stirge: "stirge",
-  bugbear: "bugbear",
-  worg: "worg",
-  ogre: "ogre",
-  "dire-wolf": "dire-wolf",
-  owlbear: "owlbear",
 };
 
-const LEGACY_NAMES: Record<string, string> = {
+/** Apelido curto quando o id antigo não é o registro canônico. */
+const ALIAS_NAMES: Record<string, string> = {
   kobold: "Kobold",
   goblin: "Goblin",
-  "dire-rat": "Rato atroz",
   skeleton: "Esqueleto humano",
   orc: "Orc",
   zombie: "Zumbi humano",
   hobgoblin: "Hobgoblin",
-  wolf: "Lobo",
-  gnoll: "Gnoll",
-  ghoul: "Carniçal",
-  stirge: "Stirge",
-  bugbear: "Bugbear",
-  worg: "Worg",
-  ogre: "Ogro",
-  "dire-wolf": "Lobo atroz",
-  owlbear: "Urso-coruja",
 };
 
 const CUSTOM_MONSTERS: MonsterDef[] = [
@@ -135,7 +117,7 @@ function buildCatalog(): MonsterDef[] {
     if (!monster) continue;
     const id = uniqueId(monster.id || slugifyMonsterName(row.name), used);
     used.add(id);
-    parsed.push({ ...monster, id });
+    parsed.push({ ...monster, id, name: monsterNamePt(monster.name) });
   }
 
   const byId = new Map(parsed.map((monster) => [monster.id, monster]));
@@ -143,14 +125,10 @@ function buildCatalog(): MonsterDef[] {
   for (const [legacyId, sourceId] of Object.entries(LEGACY_IDS)) {
     const source = byId.get(sourceId);
     if (!source) continue;
-    if (legacyId === sourceId) {
-      source.name = LEGACY_NAMES[legacyId] ?? source.name;
-      continue;
-    }
     aliases.push({
       ...source,
       id: legacyId,
-      name: LEGACY_NAMES[legacyId] ?? source.name,
+      name: ALIAS_NAMES[legacyId] ?? source.name,
     });
   }
 

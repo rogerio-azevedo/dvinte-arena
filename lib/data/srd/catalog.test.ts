@@ -18,6 +18,24 @@ describe("SRD monster catalog", () => {
     expect(getMonster("skeleton").undead).toBe(true);
   });
 
+  test("shows monster names in portuguese without changing ids", () => {
+    expect(getMonster("troglodyte").id).toBe("troglodyte");
+    expect(getMonster("troglodyte").name).toBe("Troglodita");
+    expect(getMonster("owlbear").name).toBe("Urso-coruja");
+    expect(getMonster("red-dragon-young").id).toBe("red-dragon-young");
+    expect(getMonster("red-dragon-young").name).toBe("Dragão vermelho jovem");
+    expect(getMonster("air-elemental-elder").name).toBe("Elemental do ar ancião");
+    expect(getMonster("goblin-1st-level-warrior").id).toBe("goblin-1st-level-warrior");
+    expect(getMonster("goblin-1st-level-warrior").name).toBe("Goblin guerreiro de 1º nível");
+    expect(getMonster("goblin").name).toMatch(/goblin/i);
+    expect(getMonster("dire-rat").name).toBe("Rato atroz");
+    expect(getMonster("dire-wolf").name).toBe("Lobo atroz");
+    expect(getMonster("ghoul").name).toBe("Carniçal");
+    expect(getMonster("skeleton").name).toBe("Esqueleto humano");
+    expect(getMonster("human-warrior-skeleton").name).toBe("Esqueleto de guerreiro humano");
+    expect(getMonster("zombie").name).toBe("Zumbi humano");
+  });
+
   test("lists every monster with skeleton token status", () => {
     const catalog = listMonsterCatalog();
     expect(catalog.length).toBeGreaterThan(400);
