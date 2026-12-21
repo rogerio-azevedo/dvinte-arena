@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,7 +29,7 @@ interface LobbyPayload {
   readyIds: string[];
   status: string;
   arenaId?: string;
-  startsAt?: number;
+  startsInMs?: number;
   maxPlayers: number;
   you: string | null;
   players: LobbyPlayer[];
@@ -43,8 +43,8 @@ function classLabel(classId: string): string {
   }
 }
 
-function countdownValue(startsAt: number, now: number): number {
-  const remaining = startsAt - now;
+function countdownValue(deadline: number, now: number): number {
+  const remaining = deadline - now;
   if (remaining <= 0) return 0;
   return Math.max(1, Math.min(3, Math.ceil(remaining / 1000)));
 }
@@ -56,6 +56,7 @@ export function LobbyRoom({ code }: { code: string }) {
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [manualCopy, setManualCopy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [deadline, setDeadline] = useState<number | null>(null);
   const canShare = useSyncExternalStore(
     () => () => {},
     () => typeof navigator.share === "function",
@@ -74,6 +75,14 @@ export function LobbyRoom({ code }: { code: string }) {
 
   const inviteText = `Bora pra arena no Dvinte! Entra no meu grupo: ${inviteUrl}`;
 
+  const receive = useCallback((body: LobbyPayload) => {
+    setLobby(body);
+    if (body.startsInMs === undefined) return;
+    const received = Date.now();
+    setDeadline((current) => current ?? received + body.startsInMs!);
+    setNow(received);
+  }, []);
+
   useEffect(() => {
     void ensureCharacters();
   }, []);
@@ -88,8 +97,7 @@ export function LobbyRoom({ code }: { code: string }) {
         setError(body.error ?? "Não foi possível entrar nesse lobby.");
         return;
       }
-      setLobby(body);
-      if (body.startsAt) setNow(Date.now());
+      receive(body);
       setError(null);
     }
     void join().catch(() => {
@@ -98,7 +106,7 @@ export function LobbyRoom({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, receive]);
 
   const lobbyId = lobby?.id;
 
@@ -108,8 +116,7 @@ export function LobbyRoom({ code }: { code: string }) {
       const res = await fetch(`/api/lobby/${lobbyId}`, { cache: "no-store" });
       const body = await res.json();
       if (body.error) return;
-      setLobby(body);
-      if (body.startsAt) setNow(Date.now());
+      receive(body);
     }
     const source = new EventSource(`/api/lobby/${lobbyId}/stream`);
     source.onmessage = () => {
@@ -122,18 +129,20 @@ export function LobbyRoom({ code }: { code: string }) {
       source.close();
       window.clearInterval(timer);
     };
-  }, [lobbyId]);
+  }, [lobbyId, receive]);
+
+  const arenaId = lobby?.arenaId;
 
   useEffect(() => {
-    if (!lobby?.startsAt || !lobby.arenaId) return;
+    if (deadline === null || !arenaId) return;
     const timer = window.setInterval(() => setNow(Date.now()), 100);
     return () => window.clearInterval(timer);
-  }, [lobby?.startsAt, lobby?.arenaId]);
+  }, [deadline, arenaId]);
 
   useEffect(() => {
-    if (!lobby?.startsAt || !lobby.arenaId) return;
-    if (now >= lobby.startsAt) router.push(`/arena/${lobby.arenaId}`);
-  }, [now, lobby?.startsAt, lobby?.arenaId, router]);
+    if (deadline === null || !arenaId) return;
+    if (now >= deadline) router.push(`/arena/${arenaId}`);
+  }, [now, deadline, arenaId, router]);
 
   async function pickCharacter(character: CharacterBuild) {
     if (!lobby) return;
@@ -147,7 +156,7 @@ export function LobbyRoom({ code }: { code: string }) {
       setError(body.error ?? "Não foi possível escolher o personagem.");
       return;
     }
-    setLobby(body);
+    receive(body);
     setError(null);
   }
 
@@ -159,7 +168,7 @@ export function LobbyRoom({ code }: { code: string }) {
       setError(body.error ?? "Não foi possível marcar pronto.");
       return;
     }
-    setLobby(body);
+    receive(body);
     setError(null);
   }
 
@@ -171,8 +180,7 @@ export function LobbyRoom({ code }: { code: string }) {
       setError(body.error ?? "Não foi possível começar.");
       return;
     }
-    setLobby(body);
-    setNow(Date.now());
+    receive(body);
     setError(null);
   }
 
@@ -235,8 +243,7 @@ export function LobbyRoom({ code }: { code: string }) {
       : waitingReady > 1
         ? `Aguardando ${waitingReady} jogadores ficarem prontos`
         : null;
-  const countdown =
-    lobby?.startsAt && lobby.arenaId ? countdownValue(lobby.startsAt, now) : 0;
+  const countdown = deadline !== null && arenaId ? countdownValue(deadline, now) : 0;
   const slots = lobby
     ? Array.from({ length: lobby.maxPlayers }, (_, index) => lobby.players[index] ?? null)
     : [];

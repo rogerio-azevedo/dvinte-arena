@@ -20,6 +20,7 @@ export interface LobbyView {
   status: LobbyRecord["status"];
   arenaId?: string;
   startsAt?: number;
+  startsInMs?: number;
   maxPlayers: number;
   you: string | null;
   players: LobbyPlayerView[];
@@ -29,6 +30,7 @@ export function lobbyView(
   lobby: LobbyRecord,
   store: { users: { id: string; name: string }[]; characters: CharacterBuild[] },
   you: string | null,
+  now = Date.now(),
 ): LobbyView {
   normalizeLobby(lobby);
   const ready = new Set(lobby.readyIds);
@@ -58,6 +60,7 @@ export function lobbyView(
     status: lobby.status,
     arenaId: lobby.arenaId,
     startsAt: lobby.startsAt,
+    startsInMs: lobby.startsAt === undefined ? undefined : Math.max(0, lobby.startsAt - now),
     maxPlayers: MAX_LOBBY_PLAYERS,
     you,
     players,

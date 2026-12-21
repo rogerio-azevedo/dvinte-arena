@@ -148,4 +148,12 @@ describe("lobbyView", () => {
       },
     ]);
   });
+
+  test("reports the countdown relative to the server clock", () => {
+    const store = { users: [], characters: [] };
+    const running = lobby({ status: "running", arenaId: "arena_1", startsAt: 10_000 });
+    expect(lobbyView(running, store, null, 8_500).startsInMs).toBe(1_500);
+    expect(lobbyView(running, store, null, 12_000).startsInMs).toBe(0);
+    expect(lobbyView(lobby(), store, null, 8_500).startsInMs).toBeUndefined();
+  });
 });
