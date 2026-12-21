@@ -71,6 +71,9 @@ describe("startCombat", () => {
     expect(state.initiative).toHaveLength(2);
     expect(state.status).toBe("active");
     expect(currentActor(state).id).toBe(state.initiative[0].id);
+    const rolls = state.log.filter((e) => e.type === "initiative");
+    expect(rolls).toHaveLength(2);
+    expect(rolls.every((e) => e.dice?.[0]?.sides === 20)).toBe(true);
   });
 
   test("same seed produces the same initiative", () => {
@@ -150,6 +153,35 @@ describe("attack", () => {
       kinds.add(event?.attackKind);
     }
     expect([...kinds]).toEqual(["melee"]);
+  });
+
+  test("attack and damage events record the dice that were rolled", () => {
+    let foundHit = false;
+    for (let seed = 1; seed < 40; seed++) {
+      const next = applyAction(adjacentDuel(seed, "pc-1"), {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const attack = next.log.find((e) => e.type === "hit" || e.type === "miss");
+      expect(attack?.dice).toHaveLength(1);
+      expect(attack?.dice?.[0].sides).toBe(20);
+      expect(attack?.dice?.[0].value).toBeGreaterThanOrEqual(1);
+      expect(attack?.dice?.[0].value).toBeLessThanOrEqual(20);
+      expect(attack?.bonus).toBeTypeOf("number");
+      expect(attack?.dc).toBeTypeOf("number");
+      expect(attack?.total).toBe((attack?.dice?.[0].value ?? 0) + (attack?.bonus ?? 0));
+      if (attack?.type !== "hit") continue;
+      foundHit = true;
+      const damage = next.log.find((e) => e.type === "damage" && e.actorId === "pc-1");
+      expect(damage?.dice?.length).toBeGreaterThanOrEqual(1);
+      expect(damage?.dice?.every((die) => die.sides === 8)).toBe(true);
+      const rolled = damage?.dice?.reduce((sum, die) => sum + die.value, 0) ?? 0;
+      expect(damage?.total).toBe(rolled + (damage?.bonus ?? 0));
+      break;
+    }
+    expect(foundHit).toBe(true);
   });
 });
 
@@ -279,6 +311,58 @@ describe("attacks of opportunity", () => {
     expect(next.pendingAoo).toBeUndefined();
     expect(next.log.some((e) => e.type === "aoo")).toBe(false);
     expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 7, y: 5 });
+  });
+
+  test("aoo that drops the mover ends that creature's turn", () => {
+    const state = adjacentDuel(8, "m-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    const backup = makeCombatant({
+      id: "m-2",
+      name: "Goblin 2",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 11, y: 11 },
+      abilities: { str: 11, dex: 13, con: 12, int: 10, wis: 9, cha: 6 },
+      hp: 5,
+      bab: 1,
+      armorBonus: 2,
+      size: "small",
+      intelligence: 10,
+      cr: 1 / 3,
+      attacks: goblin.attacks,
+    });
+    state.combatants.push(backup);
+    state.initiative.push({ id: "m-2", total: 0, dex: 13 });
+    goblin.hp = 1;
+    goblin.maxHp = 1;
+    fighter.attacks[0].attackBonus = 20;
+    fighter.attacks[0].damage = "1d4";
+    fighter.attacks[0].damageBonus = 2;
+    fighter.abilities.str = 10;
+    const paused = applyAction(
+      state,
+      {
+        type: "move",
+        actorId: "m-1",
+        path: [
+          { x: 6, y: 5 },
+          { x: 7, y: 5 },
+        ],
+      },
+      { aooMode: "prompt" },
+    );
+    const next = applyAction(
+      paused,
+      { type: "aoo", actorId: "pc-1", targetId: "m-1" },
+      { aooMode: "prompt" },
+    );
+    const after = next.combatants.find((c) => c.id === "m-1")!;
+    expect(after.hp).toBeLessThan(0);
+    expect(next.status).toBe("active");
+    expect(next.pendingAoo).toBeUndefined();
+    expect(after.position).toEqual({ x: 6, y: 5 });
+    expect(currentActor(next).id).toBe("pc-1");
   });
 
   test("flat-footed PC cannot take an opportunity attack without Combat Reflexes", () => {

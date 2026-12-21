@@ -2,7 +2,24 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Team } from "@/lib/rules/types";
+import {
+  KAYKIT_ANIMATION_URLS,
+  isKaykitFigure,
+  kaykitLoadout,
+  kaykitWeaponUrl,
+} from "./kaykit";
 import { miniSpec } from "./manifest";
+
+export interface FigureMotion {
+  mixer: THREE.AnimationMixer;
+  play(name: string): boolean;
+  duration(name: string): number;
+}
+
+export interface FigureGear {
+  weaponId?: string;
+  shield?: boolean;
+}
 
 export const TEAM_COLORS: Record<Team, { body: number; trim: number }> = {
   party: { body: 0x3d7ea6, trim: 0x8ec8ea },
@@ -10,18 +27,87 @@ export const TEAM_COLORS: Record<Team, { body: number; trim: number }> = {
 };
 
 const loader = new GLTFLoader();
-const cache = new Map<string, Promise<THREE.Object3D | null>>();
+const cache = new Map<string, Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null>>();
+let clipCache: Promise<Map<string, THREE.AnimationClip>> | null = null;
 
-function loadTemplate(url: string): Promise<THREE.Object3D | null> {
+function loadGltf(url: string): Promise<{ scene: THREE.Object3D; animations: THREE.AnimationClip[] } | null> {
   let pending = cache.get(url);
   if (!pending) {
     pending = loader
       .loadAsync(url)
-      .then((gltf) => gltf.scene)
+      .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
       .catch(() => null);
     cache.set(url, pending);
   }
   return pending;
+}
+
+function loadKaykitClips(): Promise<Map<string, THREE.AnimationClip>> {
+  if (!clipCache) {
+    clipCache = Promise.all(KAYKIT_ANIMATION_URLS.map((url) => loadGltf(url))).then((files) => {
+      const clips = new Map<string, THREE.AnimationClip>();
+      for (const file of files) {
+        for (const clip of file?.animations ?? []) {
+          if (clip.name !== "T-Pose") clips.set(clip.name, clip);
+        }
+      }
+      return clips;
+    });
+  }
+  return clipCache;
+}
+
+function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<string, THREE.AnimationClip>): void {
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = new Map<string, THREE.AnimationAction>();
+  for (const [name, clip] of clips) actions.set(name, mixer.clipAction(clip));
+  let active: THREE.AnimationAction | undefined;
+  const motion: FigureMotion = {
+    mixer,
+    duration(name) {
+      return actions.get(name)?.getClip().duration ?? 0;
+    },
+    play(name) {
+      const next = actions.get(name);
+      if (!next) return false;
+      if (active === next && next.isRunning()) return true;
+      active?.fadeOut(0.08);
+      next.reset().setEffectiveWeight(1);
+      const once = !name.startsWith("Idle") && !name.startsWith("Walking") && !name.startsWith("Running");
+      next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+      next.clampWhenFinished = once;
+      if (name.startsWith("Walking")) next.setEffectiveTimeScale(1.6);
+      next.fadeIn(0.08).play();
+      active = next;
+      figure.userData.clip = name;
+      return true;
+    },
+  };
+  figure.userData.motion = motion;
+  motion.play("Idle_A");
+}
+
+async function attachLoadout(model: THREE.Object3D, miniId: string, gear: FigureGear | undefined): Promise<void> {
+  const loadout = kaykitLoadout(miniId, gear?.weaponId, Boolean(gear?.shield));
+  if (!loadout) return;
+  const hands: Array<["left" | "right", string | null]> = [
+    ["left", loadout.left],
+    ["right", loadout.right],
+  ];
+  for (const [hand, prop] of hands) {
+    if (!prop) continue;
+    const slot = model.getObjectByName(hand === "left" ? "handslot.l" : "handslot.r");
+    const file = await loadGltf(kaykitWeaponUrl(prop));
+    if (!slot || !file) continue;
+    const weapon = file.scene.clone(true);
+    weapon.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+    slot.add(weapon);
+  }
 }
 
 export function createPawn(team: Team, initials: string): THREE.Group {
@@ -76,14 +162,19 @@ export async function loadFigure(
   team: Team,
   initials: string,
   height: number,
+  gear?: FigureGear,
 ): Promise<THREE.Group> {
   const spec = miniSpec(miniId);
   if (spec) {
-    const template = await loadTemplate(spec.url);
+    const template = await loadGltf(spec.url);
     if (template) {
-      const model = SkeletonUtils.clone(template);
+      const model = SkeletonUtils.clone(template.scene);
       const figure = normalizeModel(model, height * spec.scale);
       figure.userData.placeholder = false;
+      if (isKaykitFigure(miniId)) {
+        await attachLoadout(model, miniId, gear);
+        attachMotion(figure, model, await loadKaykitClips());
+      }
       return figure;
     }
   }

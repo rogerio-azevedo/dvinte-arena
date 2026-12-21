@@ -1,0 +1,205 @@
+import type { CombatEvent, Combatant, DieRoll } from "@/lib/rules/types";
+import { buildAttackFx, type AttackFx } from "./attack-fx";
+
+export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal";
+export type DiceOutcome = "hit" | "miss" | "crit";
+
+export interface DiceStage {
+  kind: DiceStageKind;
+  dice: DieRoll[];
+  bonus: number;
+  total: number;
+  dc?: number;
+  outcome?: DiceOutcome;
+  label: string;
+}
+
+export interface DiceBatch {
+  id: string;
+  actorId?: string;
+  targetId?: string;
+  actorName: string;
+  targetName: string;
+  stages: DiceStage[];
+  fx: AttackFx | null;
+}
+
+export interface TurnSegment {
+  actorId?: string;
+  batches: DiceBatch[];
+}
+
+function nameOf(combatants: Combatant[], id: string | undefined, fallback: string): string {
+  if (!id) return fallback;
+  return combatants.find((c) => c.id === id)?.name ?? fallback;
+}
+
+function sumDice(dice: DieRoll[]): number {
+  return dice.reduce((sum, die) => sum + die.value, 0);
+}
+
+function formatDice(dice: DieRoll[]): string {
+  if (dice.length === 0) return "";
+  const sides = dice[0]!.sides;
+  const same = dice.every((die) => die.sides === sides);
+  if (!same) return dice.map((die) => `d${die.sides} ${die.value}`).join(" + ");
+  const values = dice.map((die) => die.value).join(", ");
+  return `${dice.length}d${sides} (${values})`;
+}
+
+export function stageSummary(stage: DiceStage): string {
+  const rolled = formatDice(stage.dice);
+  const bonus =
+    stage.bonus === 0 ? "" : stage.bonus > 0 ? ` + ${stage.bonus}` : ` − ${Math.abs(stage.bonus)}`;
+  const vs = stage.dc !== undefined ? ` vs CA ${stage.dc}` : "";
+  return `${rolled}${bonus} = ${stage.total}${vs}`.trim();
+}
+
+function attackLabel(actor: string, target: string): string {
+  return `${actor} ataca ${target}`;
+}
+
+export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): TurnSegment[] {
+  const segments: TurnSegment[] = [];
+  let current: TurnSegment = { batches: [] };
+  let open: DiceBatch | null = null;
+  let batchIndex = 0;
+
+  const flushBatch = () => {
+    if (!open) return;
+    if (open.stages.length > 0) current.batches.push(open);
+    open = null;
+  };
+
+  const flushSegment = () => {
+    flushBatch();
+    if (current.batches.length > 0 || current.actorId) segments.push(current);
+  };
+
+  const startBatch = (event: CombatEvent): DiceBatch => {
+    flushBatch();
+    batchIndex += 1;
+    open = {
+      id: `batch-${batchIndex}`,
+      actorId: event.actorId,
+      targetId: event.targetId,
+      actorName: nameOf(combatants, event.actorId, "Alguém"),
+      targetName: nameOf(combatants, event.targetId, "alvo"),
+      stages: [],
+      fx: null,
+    };
+    return open;
+  };
+
+  for (const event of events) {
+    if (event.type === "initiative") continue;
+
+    if (event.type === "turn") {
+      flushSegment();
+      current = { actorId: event.actorId, batches: [] };
+      continue;
+    }
+
+    if ((event.type === "hit" || event.type === "miss") && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      batch.stages.push({
+        kind: "attack",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: event.type,
+        label: attackLabel(batch.actorName, batch.targetName),
+      });
+      if (event.type === "miss") flushBatch();
+      continue;
+    }
+
+    if (event.type === "crit" && event.dice && event.dice.length > 0) {
+      if (!open) startBatch(event);
+      open!.stages[0]!.outcome = "crit";
+      open!.stages.push({
+        kind: "confirm",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: "crit",
+        label: "Confirmação de crítico",
+      });
+      continue;
+    }
+
+    if (event.type === "sneak" && event.dice && event.dice.length > 0) {
+      if (!open) startBatch(event);
+      open!.stages.push({
+        kind: "sneak",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice),
+        label: "Ataque furtivo",
+      });
+      continue;
+    }
+
+    if (event.type === "damage" && event.dice && event.dice.length > 0) {
+      if (!open) startBatch(event);
+      const sneak = open!.stages.find((stage) => stage.kind === "sneak");
+      const sneakTotal = sneak?.total ?? 0;
+      const total = (event.total ?? 0) - sneakTotal;
+      open!.stages.push({
+        kind: "damage",
+        dice: event.dice,
+        bonus: (event.bonus ?? 0) - sneakTotal,
+        total,
+        label: "Dano",
+      });
+      const fxEvents: CombatEvent[] = [];
+      const attack = open!.stages.find((stage) => stage.kind === "attack");
+      if (attack) {
+        fxEvents.push({
+          type: attack.outcome === "miss" ? "miss" : "hit",
+          actorId: open!.actorId,
+          targetId: open!.targetId,
+          dice: attack.dice,
+          message: "",
+        });
+        if (attack.outcome === "crit") {
+          fxEvents.push({ type: "crit", actorId: open!.actorId, targetId: open!.targetId, message: "" });
+        }
+      }
+      fxEvents.push({
+        type: "damage",
+        actorId: open!.actorId,
+        targetId: open!.targetId,
+        total: event.total,
+        message: "",
+      });
+      open!.fx = buildAttackFx(fxEvents, combatants)[0] ?? null;
+      flushBatch();
+      continue;
+    }
+
+    if (event.type === "heal" && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      batch.stages.push({
+        kind: "heal",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        label: `${batch.actorName} cura ${batch.targetName}`,
+      });
+      flushBatch();
+    }
+  }
+
+  flushSegment();
+  return segments.filter((segment) => segment.batches.length > 0 || Boolean(segment.actorId));
+}
+
+export function batchNeedsDamagePause(batch: DiceBatch): boolean {
+  const attack = batch.stages.find((stage) => stage.kind === "attack");
+  if (!attack) return false;
+  if (attack.outcome === "miss") return false;
+  return batch.stages.some((stage) => stage.kind === "damage" || stage.kind === "sneak" || stage.kind === "confirm");
+}

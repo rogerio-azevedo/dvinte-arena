@@ -1,392 +1,55 @@
-import type { AbilityScores, AttackProfile, Size } from "@/lib/rules/types";
+import rows from "./srd-monsters.json";
+import type { MonsterDef } from "./monster-def";
+import { parseSrdMonster, slugifyMonsterName } from "./parse-srd-monster";
+import type { SrdMonsterRow } from "./srd-monster-row";
 
-export interface MonsterDef {
-  id: string;
-  name: string;
-  cr: number;
-  size: Size;
-  abilities: AbilityScores;
-  hp: number;
-  armorBonus: number;
-  shieldBonus: number;
-  naturalArmor: number;
-  bab: number;
-  speed: number;
-  reachFeet: number;
-  intelligence: number;
-  saves: { fort: number; ref: number; will: number };
-  attacks: AttackProfile[];
-  damageReduction: number;
-  undead: boolean;
-  construct: boolean;
-  archetype: "horde" | "brute" | "skirmisher" | "caster" | "soldier";
-}
+export type { MonsterDef } from "./monster-def";
 
-function atk(
-  id: string,
-  name: string,
-  damage: string,
-  kind: AttackProfile["kind"] = "natural",
-  extra: Partial<AttackProfile> = {},
-): AttackProfile {
-  return {
-    id,
-    name,
-    kind,
-    damage,
-    damageType: extra.damageType ?? "slashing",
-    critRange: extra.critRange ?? 20,
-    critMultiplier: extra.critMultiplier ?? 2,
-    rangeIncrement: extra.rangeIncrement ?? 0,
-    reachFeet: extra.reachFeet ?? 5,
-    attackBonus: extra.attackBonus ?? 0,
-    damageBonus: extra.damageBonus ?? 0,
-    trip: extra.trip,
-  };
-}
+const LEGACY_IDS: Record<string, string> = {
+  kobold: "kobold-1st-level-warrior",
+  goblin: "goblin-1st-level-warrior",
+  "dire-rat": "dire-rat",
+  skeleton: "human-warrior-skeleton",
+  orc: "orc-1st-level-warrior",
+  zombie: "human-commoner-zombie",
+  hobgoblin: "hobgoblin-1st-level-warrior",
+  wolf: "wolf",
+  gnoll: "gnoll",
+  ghoul: "ghoul",
+  stirge: "stirge",
+  bugbear: "bugbear",
+  worg: "worg",
+  ogre: "ogre",
+  "dire-wolf": "dire-wolf",
+  owlbear: "owlbear",
+};
 
-export const MONSTERS: MonsterDef[] = [
-  {
-    id: "kobold",
-    name: "Kobold",
-    cr: 0.25,
-    size: "small",
-    abilities: { str: 9, dex: 13, con: 10, int: 10, wis: 9, cha: 8 },
-    hp: 4,
-    armorBonus: 1,
-    shieldBonus: 0,
-    naturalArmor: 0,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 10,
-    saves: { fort: 0, ref: 1, will: -1 },
-    attacks: [atk("spear", "Lança", "1d6", "melee", { damageType: "piercing" })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "horde",
-  },
-  {
-    id: "goblin",
-    name: "Goblin",
-    cr: 1 / 3,
-    size: "small",
-    abilities: { str: 11, dex: 13, con: 12, int: 10, wis: 9, cha: 6 },
-    hp: 5,
-    armorBonus: 2,
-    shieldBonus: 1,
-    naturalArmor: 0,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 10,
-    saves: { fort: 3, ref: 1, will: -1 },
-    attacks: [atk("morningstar", "Maça-estrela", "1d6", "melee", { damageType: "bludgeoning" })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "horde",
-  },
-  {
-    id: "dire-rat",
-    name: "Rato atroz",
-    cr: 1 / 3,
-    size: "small",
-    abilities: { str: 10, dex: 17, con: 12, int: 1, wis: 12, cha: 4 },
-    hp: 5,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 1,
-    bab: 1,
-    speed: 40,
-    reachFeet: 5,
-    intelligence: 1,
-    saves: { fort: 3, ref: 5, will: 3 },
-    attacks: [atk("bite", "Mordida", "1d4", "natural", { damageType: "piercing" })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "horde",
-  },
-  {
-    id: "skeleton",
-    name: "Esqueleto humano",
-    cr: 1 / 3,
-    size: "medium",
-    abilities: { str: 13, dex: 13, con: 10, int: 10, wis: 10, cha: 1 },
-    hp: 6,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 2,
-    bab: 0,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 0,
-    saves: { fort: 0, ref: 1, will: 2 },
-    attacks: [atk("claw", "Garra", "1d4")],
-    damageReduction: 5,
-    undead: true,
-    construct: false,
-    archetype: "horde",
-  },
-  {
-    id: "orc",
-    name: "Orc",
-    cr: 0.5,
-    size: "medium",
-    abilities: { str: 17, dex: 11, con: 12, int: 8, wis: 7, cha: 6 },
-    hp: 5,
-    armorBonus: 3,
-    shieldBonus: 0,
-    naturalArmor: 0,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 8,
-    saves: { fort: 3, ref: 0, will: -2 },
-    attacks: [atk("falchion", "Alfanje", "2d4", "melee", { critRange: 18, damageType: "slashing" })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "soldier",
-  },
-  {
-    id: "zombie",
-    name: "Zumbi humano",
-    cr: 0.5,
-    size: "medium",
-    abilities: { str: 17, dex: 9, con: 10, int: 10, wis: 10, cha: 1 },
-    hp: 16,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 2,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 0,
-    saves: { fort: 0, ref: -1, will: 3 },
-    attacks: [atk("slam", "Pancada", "1d6", "natural", { damageType: "bludgeoning" })],
-    damageReduction: 5,
-    undead: true,
-    construct: false,
-    archetype: "brute",
-  },
-  {
-    id: "hobgoblin",
-    name: "Hobgoblin",
-    cr: 0.5,
-    size: "medium",
-    abilities: { str: 13, dex: 13, con: 14, int: 10, wis: 9, cha: 8 },
-    hp: 6,
-    armorBonus: 3,
-    shieldBonus: 0,
-    naturalArmor: 0,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 10,
-    saves: { fort: 4, ref: 1, will: -1 },
-    attacks: [atk("longsword", "Espada longa", "1d8", "melee")],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "soldier",
-  },
-  {
-    id: "wolf",
-    name: "Lobo",
-    cr: 1,
-    size: "medium",
-    abilities: { str: 13, dex: 15, con: 15, int: 2, wis: 12, cha: 6 },
-    hp: 13,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 2,
-    bab: 1,
-    speed: 50,
-    reachFeet: 5,
-    intelligence: 2,
-    saves: { fort: 5, ref: 5, will: 1 },
-    attacks: [atk("bite", "Mordida", "1d6", "natural", { damageType: "piercing", trip: true })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "skirmisher",
-  },
-  {
-    id: "gnoll",
-    name: "Gnoll",
-    cr: 1,
-    size: "medium",
-    abilities: { str: 15, dex: 10, con: 13, int: 8, wis: 11, cha: 8 },
-    hp: 11,
-    armorBonus: 2,
-    shieldBonus: 1,
-    naturalArmor: 1,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 8,
-    saves: { fort: 3, ref: 0, will: 0 },
-    attacks: [atk("battleaxe", "Machado de batalha", "1d8", "melee", { critMultiplier: 3 })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "soldier",
-  },
-  {
-    id: "ghoul",
-    name: "Carniçal",
-    cr: 1,
-    size: "medium",
-    abilities: { str: 13, dex: 15, con: 10, int: 13, wis: 14, cha: 12 },
-    hp: 13,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 2,
-    bab: 1,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 13,
-    saves: { fort: 0, ref: 2, will: 4 },
-    attacks: [atk("bite", "Mordida", "1d6", "natural", { damageType: "piercing" })],
-    damageReduction: 0,
-    undead: true,
-    construct: false,
-    archetype: "skirmisher",
-  },
-  {
-    id: "stirge",
-    name: "Stirge",
-    cr: 0.5,
-    size: "tiny",
-    abilities: { str: 3, dex: 19, con: 10, int: 1, wis: 12, cha: 6 },
-    hp: 5,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 1,
-    bab: 1,
-    speed: 10,
-    reachFeet: 0,
-    intelligence: 1,
-    saves: { fort: 2, ref: 6, will: 1 },
-    attacks: [atk("touch", "Toque", "1d3", "touch", { damageType: "piercing", reachFeet: 0 })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "skirmisher",
-  },
-  {
-    id: "bugbear",
-    name: "Bugbear",
-    cr: 2,
-    size: "medium",
-    abilities: { str: 15, dex: 12, con: 13, int: 10, wis: 10, cha: 9 },
-    hp: 16,
-    armorBonus: 2,
-    shieldBonus: 1,
-    naturalArmor: 1,
-    bab: 2,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 10,
-    saves: { fort: 1, ref: 4, will: 1 },
-    attacks: [atk("morningstar", "Maça-estrela", "1d8", "melee", { damageType: "bludgeoning" })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "brute",
-  },
-  {
-    id: "worg",
-    name: "Worg",
-    cr: 2,
-    size: "medium",
-    abilities: { str: 17, dex: 15, con: 15, int: 6, wis: 14, cha: 10 },
-    hp: 30,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 3,
-    bab: 3,
-    speed: 50,
-    reachFeet: 5,
-    intelligence: 6,
-    saves: { fort: 5, ref: 5, will: 3 },
-    attacks: [atk("bite", "Mordida", "1d6", "natural", { damageType: "piercing", trip: true })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "skirmisher",
-  },
-  {
-    id: "ogre",
-    name: "Ogro",
-    cr: 3,
-    size: "large",
-    abilities: { str: 21, dex: 8, con: 15, int: 6, wis: 10, cha: 7 },
-    hp: 29,
-    armorBonus: 3,
-    shieldBonus: 0,
-    naturalArmor: 5,
-    bab: 3,
-    speed: 40,
-    reachFeet: 10,
-    intelligence: 6,
-    saves: { fort: 6, ref: 0, will: 1 },
-    attacks: [atk("greatclub", "Clava grande", "2d8", "melee", { damageType: "bludgeoning", reachFeet: 10 })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "brute",
-  },
-  {
-    id: "dire-wolf",
-    name: "Lobo atroz",
-    cr: 3,
-    size: "large",
-    abilities: { str: 25, dex: 15, con: 17, int: 2, wis: 12, cha: 10 },
-    hp: 45,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 3,
-    bab: 4,
-    speed: 50,
-    reachFeet: 5,
-    intelligence: 2,
-    saves: { fort: 7, ref: 6, will: 5 },
-    attacks: [atk("bite", "Mordida", "1d8", "natural", { damageType: "piercing", trip: true })],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "brute",
-  },
-  {
-    id: "owlbear",
-    name: "Urso-coruja",
-    cr: 4,
-    size: "large",
-    abilities: { str: 21, dex: 12, con: 21, int: 2, wis: 12, cha: 10 },
-    hp: 52,
-    armorBonus: 0,
-    shieldBonus: 0,
-    naturalArmor: 5,
-    bab: 5,
-    speed: 30,
-    reachFeet: 5,
-    intelligence: 2,
-    saves: { fort: 9, ref: 5, will: 2 },
-    attacks: [atk("claw", "Garra", "1d6")],
-    damageReduction: 0,
-    undead: false,
-    construct: false,
-    archetype: "brute",
-  },
+const LEGACY_NAMES: Record<string, string> = {
+  kobold: "Kobold",
+  goblin: "Goblin",
+  "dire-rat": "Rato atroz",
+  skeleton: "Esqueleto humano",
+  orc: "Orc",
+  zombie: "Zumbi humano",
+  hobgoblin: "Hobgoblin",
+  wolf: "Lobo",
+  gnoll: "Gnoll",
+  ghoul: "Carniçal",
+  stirge: "Stirge",
+  bugbear: "Bugbear",
+  worg: "Worg",
+  ogre: "Ogro",
+  "dire-wolf": "Lobo atroz",
+  owlbear: "Urso-coruja",
+};
+
+const CUSTOM_MONSTERS: MonsterDef[] = [
   {
     id: "human-warrior",
     name: "Guerreiro humano",
     cr: 0.5,
     size: "medium",
+    type: "Humanoid",
     abilities: { str: 13, dex: 11, con: 12, int: 9, wis: 10, cha: 8 },
     hp: 6,
     armorBonus: 4,
@@ -397,7 +60,21 @@ export const MONSTERS: MonsterDef[] = [
     reachFeet: 5,
     intelligence: 9,
     saves: { fort: 3, ref: 0, will: 0 },
-    attacks: [atk("longsword", "Espada longa", "1d8", "melee")],
+    attacks: [
+      {
+        id: "longsword",
+        name: "Espada longa",
+        kind: "melee",
+        damage: "1d8",
+        damageType: "slashing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
     damageReduction: 0,
     undead: false,
     construct: false,
@@ -408,6 +85,7 @@ export const MONSTERS: MonsterDef[] = [
     name: "Adepto goblin",
     cr: 1,
     size: "small",
+    type: "Humanoid",
     abilities: { str: 10, dex: 13, con: 11, int: 10, wis: 13, cha: 8 },
     hp: 8,
     armorBonus: 1,
@@ -418,7 +96,21 @@ export const MONSTERS: MonsterDef[] = [
     reachFeet: 5,
     intelligence: 10,
     saves: { fort: 0, ref: 1, will: 3 },
-    attacks: [atk("dagger", "Adaga", "1d3", "melee", { damageType: "piercing" })],
+    attacks: [
+      {
+        id: "dagger",
+        name: "Adaga",
+        kind: "melee",
+        damage: "1d3",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
     damageReduction: 0,
     undead: false,
     construct: false,
@@ -426,8 +118,53 @@ export const MONSTERS: MonsterDef[] = [
   },
 ];
 
+function uniqueId(base: string, used: Set<string>): string {
+  if (!used.has(base)) return base;
+  let index = 2;
+  while (used.has(`${base}-${index}`)) index += 1;
+  return `${base}-${index}`;
+}
+
+function buildCatalog(): MonsterDef[] {
+  const used = new Set<string>();
+  const parsed: MonsterDef[] = [];
+  for (const row of rows as SrdMonsterRow[]) {
+    const monster = parseSrdMonster(row);
+    if (!monster) continue;
+    const id = uniqueId(monster.id || slugifyMonsterName(row.name), used);
+    used.add(id);
+    parsed.push({ ...monster, id });
+  }
+
+  const byId = new Map(parsed.map((monster) => [monster.id, monster]));
+  const aliases: MonsterDef[] = [];
+  for (const [legacyId, sourceId] of Object.entries(LEGACY_IDS)) {
+    const source = byId.get(sourceId);
+    if (!source) continue;
+    if (legacyId === sourceId) {
+      source.name = LEGACY_NAMES[legacyId] ?? source.name;
+      continue;
+    }
+    aliases.push({
+      ...source,
+      id: legacyId,
+      name: LEGACY_NAMES[legacyId] ?? source.name,
+    });
+  }
+
+  return [...parsed, ...aliases, ...CUSTOM_MONSTERS];
+}
+
+export const MONSTERS: MonsterDef[] = buildCatalog();
+
+const MONSTER_BY_ID = new Map(MONSTERS.map((monster) => [monster.id, monster]));
+
 export function getMonster(id: string): MonsterDef {
-  const monster = MONSTERS.find((item) => item.id === id);
+  const monster = MONSTER_BY_ID.get(id);
   if (!monster) throw new Error(`Monstro desconhecido: ${id}`);
   return monster;
+}
+
+export function isArenaMonsterId(id: string): boolean {
+  return MONSTER_BY_ID.has(id);
 }

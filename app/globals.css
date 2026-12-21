@@ -32,3 +32,116 @@ input,
 select {
   font: inherit;
 }
+
+@keyframes lobby-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes lobby-countdown {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.2;
+  }
+  35% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.lobby-slot-wait {
+  animation: lobby-pulse 1.8s ease-in-out infinite;
+}
+
+.lobby-countdown {
+  animation: lobby-countdown 0.45s ease-out;
+}
+
+:root {
+  --hud-glass: rgb(26 18 14 / 0.7);
+  --hud-border: rgb(212 160 84 / 0.2);
+}
+
+@keyframes turn-banner {
+  0% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+
+@keyframes dice-result-pop {
+  0% {
+    transform: translateY(8px) scale(0.96);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crit-glow {
+  0%,
+  100% {
+    text-shadow: 0 0 0 transparent;
+  }
+  50% {
+    text-shadow: 0 0 12px #f0c36a;
+  }
+}
+
+@keyframes panel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.turn-banner {
+  animation: turn-banner 1.6s ease-out;
+}
+
+.dice-result-pop {
+  animation: dice-result-pop 0.28s ease-out;
+}
+
+.crit-glow {
+  animation: crit-glow 0.9s ease-in-out 2;
+}
+
+.panel-fade {
+  animation: panel-fade 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-banner,
+  .dice-result-pop,
+  .crit-glow,
+  .panel-fade,
+  .lobby-countdown,
+  .lobby-slot-wait {
+    animation: none;
+  }
+}

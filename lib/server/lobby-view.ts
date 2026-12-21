@@ -1,0 +1,65 @@
+import type { CharacterBuild } from "@/lib/rules/types";
+import { MAX_LOBBY_PLAYERS, normalizeLobby } from "./lobby-rules";
+import type { LobbyRecord } from "./models";
+
+export interface LobbyPlayerView {
+  id: string;
+  name: string;
+  isHost: boolean;
+  ready: boolean;
+  character?: { name: string; classId: string; level: number };
+}
+
+export interface LobbyView {
+  id: string;
+  code: string;
+  hostId: string;
+  playerIds: string[];
+  characterIds: Record<string, string>;
+  readyIds: string[];
+  status: LobbyRecord["status"];
+  arenaId?: string;
+  startsAt?: number;
+  maxPlayers: number;
+  you: string | null;
+  players: LobbyPlayerView[];
+}
+
+export function lobbyView(
+  lobby: LobbyRecord,
+  store: { users: { id: string; name: string }[]; characters: CharacterBuild[] },
+  you: string | null,
+): LobbyView {
+  normalizeLobby(lobby);
+  const ready = new Set(lobby.readyIds);
+  const players = lobby.playerIds.map((id) => {
+    const user = store.users.find((item) => item.id === id);
+    const characterId = lobby.characterIds[id];
+    const build = characterId
+      ? store.characters.find((item) => item.id === characterId)
+      : undefined;
+    return {
+      id,
+      name: user?.name ?? "Aventureiro",
+      isHost: lobby.hostId === id,
+      ready: ready.has(id),
+      character: build
+        ? { name: build.name, classId: build.classId, level: build.level }
+        : undefined,
+    };
+  });
+  return {
+    id: lobby.id,
+    code: lobby.code,
+    hostId: lobby.hostId,
+    playerIds: lobby.playerIds,
+    characterIds: lobby.characterIds,
+    readyIds: lobby.readyIds,
+    status: lobby.status,
+    arenaId: lobby.arenaId,
+    startsAt: lobby.startsAt,
+    maxPlayers: MAX_LOBBY_PLAYERS,
+    you,
+    players,
+  };
+}

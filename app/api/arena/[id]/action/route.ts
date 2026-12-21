@@ -1,9 +1,8 @@
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type { CombatAction } from "@/lib/rules/types";
-import { publishArena } from "@/lib/server/arena-bus";
+import { loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
-import { getStore, saveStore } from "@/lib/server/store";
 
 export async function POST(
   request: Request,
@@ -13,12 +12,11 @@ export async function POST(
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
   const action = (await request.json()) as CombatAction;
-  const store = await getStore();
-  const arena = store.arenas.find((item) => item.id === id);
-  if (!arena) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
-  const pending = arena.combat.pendingAoo;
+  const found = await loadArena(id);
+  if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+  const pending = found.combat.pendingAoo;
   if (pending) {
-    const reactor = arena.combat.combatants.find((c) => c.id === pending.reactorId);
+    const reactor = found.combat.combatants.find((c) => c.id === pending.reactorId);
     if (action.type !== "aoo" && action.type !== "decline-aoo") {
       return Response.json({ error: "Há um ataque de oportunidade pendente" }, { status: 400 });
     }
@@ -29,7 +27,7 @@ export async function POST(
       return Response.json({ error: "Ação de outro token" }, { status: 400 });
     }
   } else {
-    const actor = currentActor(arena.combat);
+    const actor = currentActor(found.combat);
     if (actor.ownerId !== user.id) {
       return Response.json({ error: "Não é o seu turno" }, { status: 403 });
     }
@@ -38,22 +36,24 @@ export async function POST(
     }
   }
   try {
-    arena.combat = applyPlayerAction(arena.combat, action);
-    arena.log.push(action);
-    await saveStore();
-    publishArena(arena.id);
+    found.combat = applyPlayerAction(found.combat, action);
+    found.log.push(action);
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "Ação ilegal" },
       { status: 400 },
     );
   }
+  const saved = await saveArena(found);
+  if (!saved.ok) {
+    return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });
+  }
   return Response.json({
-    id: arena.id,
-    title: arena.title,
-    stage: arena.stage,
-    builds: arena.builds,
-    combat: arena.combat,
+    id: saved.arena.id,
+    title: saved.arena.title,
+    stage: saved.arena.stage,
+    builds: saved.arena.builds,
+    combat: saved.arena.combat,
     you: user.id,
   });
 }

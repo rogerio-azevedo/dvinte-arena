@@ -88,7 +88,7 @@ export function stepMonsterAction(
   try {
     const action = chooseMonsterAction(state);
     let next = applyAction(state, action, { aooMode });
-    if (next.pendingAoo) return next;
+    if (next.pendingAoo || next.status !== "active") return next;
     if (action.type === "end-turn") return next;
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
@@ -98,7 +98,12 @@ export function stepMonsterAction(
     }
     return next;
   } catch {
-    return applyAction(state, { type: "end-turn", actorId: actor.id }, { aooMode });
+    if (state.status !== "active") return state;
+    try {
+      return applyAction(state, { type: "end-turn", actorId: actor.id }, { aooMode });
+    } catch {
+      return state;
+    }
   }
 }
 

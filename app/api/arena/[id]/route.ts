@@ -1,5 +1,5 @@
+import { loadArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
-import { getStore } from "@/lib/server/store";
 
 export async function GET(
   _request: Request,
@@ -7,15 +7,14 @@ export async function GET(
 ) {
   const user = await getSessionUser();
   const { id } = await context.params;
-  const store = await getStore();
-  const arena = store.arenas.find((item) => item.id === id);
-  if (!arena) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+  const found = await loadArena(id);
+  if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
   return Response.json({
-    id: arena.id,
-    title: arena.title,
-    stage: arena.stage,
-    builds: arena.builds,
-    combat: arena.combat,
+    id: found.id,
+    title: found.title,
+    stage: found.stage,
+    builds: found.builds,
+    combat: found.combat,
     you: user?.id ?? null,
   });
 }

@@ -19,7 +19,7 @@ import {
 } from "@/lib/game/build-character";
 import { POINT_BUY_COST, pointBuyTotal } from "@/lib/rules/character";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
-import { upsertLocalCharacter } from "@/lib/client/storage";
+import { upsertCharacter } from "@/lib/client/characters";
 
 const STEPS = ["Identidade", "Atributos", "Perícias e talentos", "Equipamento"];
 const ABILITIES: { id: Ability; label: string }[] = [
@@ -104,7 +104,7 @@ export function CharacterWizard() {
     });
   }
 
-  function save() {
+  async function save() {
     const build: CharacterBuild = {
       id: `pc_${Date.now().toString(36)}`,
       name: name.trim(),
@@ -126,8 +126,12 @@ export function CharacterWizard() {
       setError(errors[0]);
       return;
     }
-    upsertLocalCharacter(build);
-    router.push("/characters");
+    try {
+      await upsertCharacter(build);
+      router.push("/characters");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível salvar o personagem.");
+    }
   }
 
   return (
@@ -346,7 +350,7 @@ export function CharacterWizard() {
             <button
               type="button"
               className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
-              onClick={save}
+              onClick={() => void save()}
             >
               Salvar personagem
             </button>

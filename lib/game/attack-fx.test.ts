@@ -23,7 +23,7 @@ const combatants = [unit("pc", "party"), unit("gob", "monsters")];
 describe("buildAttackFx", () => {
   test("a hit followed by damage becomes one hit effect", () => {
     const events: CombatEvent[] = [
-      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", rolls: [15], message: "" },
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 15 }], message: "" },
       { type: "damage", actorId: "pc", targetId: "gob", total: 6, message: "" },
     ];
     expect(buildAttackFx(events, combatants)).toEqual([
@@ -40,7 +40,7 @@ describe("buildAttackFx", () => {
 
   test("a miss becomes a miss effect without damage", () => {
     const events: CombatEvent[] = [
-      { type: "miss", actorId: "gob", targetId: "pc", attackKind: "natural", rolls: [3], message: "" },
+      { type: "miss", actorId: "gob", targetId: "pc", attackKind: "natural", dice: [{ sides: 20, value: 3 }], message: "" },
     ];
     expect(buildAttackFx(events, combatants)).toEqual([
       {
@@ -56,8 +56,8 @@ describe("buildAttackFx", () => {
 
   test("a confirmed critical upgrades the outcome and keeps the damage", () => {
     const events: CombatEvent[] = [
-      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "ranged", rolls: [20], message: "" },
-      { type: "crit", actorId: "pc", targetId: "gob", rolls: [18], message: "" },
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "ranged", dice: [{ sides: 20, value: 20 }], message: "" },
+      { type: "crit", actorId: "pc", targetId: "gob", dice: [{ sides: 20, value: 18 }], message: "" },
       { type: "damage", actorId: "pc", targetId: "gob", total: 12, message: "" },
     ];
     const [fx] = buildAttackFx(events, combatants);
@@ -68,7 +68,7 @@ describe("buildAttackFx", () => {
 
   test("sneak attack damage is already included in the damage event", () => {
     const events: CombatEvent[] = [
-      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", rolls: [14], message: "" },
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 14 }], message: "" },
       { type: "sneak", actorId: "pc", targetId: "gob", total: 4, message: "" },
       { type: "damage", actorId: "pc", targetId: "gob", total: 9, message: "" },
     ];
@@ -79,7 +79,7 @@ describe("buildAttackFx", () => {
 
   test("marks the target as killed when it ends dead", () => {
     const events: CombatEvent[] = [
-      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", rolls: [19], message: "" },
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 19 }], message: "" },
       { type: "damage", actorId: "pc", targetId: "gob", total: 20, message: "" },
     ];
     const dead = [unit("pc", "party"), unit("gob", "monsters", -10)];
@@ -90,9 +90,9 @@ describe("buildAttackFx", () => {
   test("several attacks in a batch become separate effects in order", () => {
     const events: CombatEvent[] = [
       { type: "turn", message: "" },
-      { type: "hit", actorId: "gob", targetId: "pc", attackKind: "melee", rolls: [12], message: "" },
+      { type: "hit", actorId: "gob", targetId: "pc", attackKind: "melee", dice: [{ sides: 20, value: 12 }], message: "" },
       { type: "damage", actorId: "gob", targetId: "pc", total: 3, message: "" },
-      { type: "miss", actorId: "gob", targetId: "pc", attackKind: "melee", rolls: [2], message: "" },
+      { type: "miss", actorId: "gob", targetId: "pc", attackKind: "melee", dice: [{ sides: 20, value: 2 }], message: "" },
     ];
     const fx = buildAttackFx(events, combatants);
     expect(fx.map((f) => f.outcome)).toEqual(["hit", "miss"]);

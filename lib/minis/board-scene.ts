@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { MOVE_STEP_MS } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
+import { attackFxPending, shouldAnimateMove } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
 import type { CombatState, Combatant, Condition, Position } from "@/lib/rules/types";
+import { attackCameraPose } from "./attack-camera";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -10,7 +12,9 @@ import {
   ringTexture,
   statusTexture,
   textTexture,
+  type FigureMotion,
 } from "./figure";
+import { kaykitAttackClip } from "./kaykit";
 import { baseRadius, sizeScale } from "./manifest";
 
 export interface BoardSceneProps {
@@ -20,6 +24,7 @@ export interface BoardSceneProps {
   highlights: Position[];
   canDragCurrent: boolean;
   fx: AttackFx[];
+  hoverId?: string;
   onSquare: (pos: Position) => void;
   onToken: (id: string) => void;
   onDrop: (pos: Position) => boolean;
@@ -27,8 +32,15 @@ export interface BoardSceneProps {
   onFxDone?: () => void;
 }
 
+export interface TokenScreenRect {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
 interface Tween {
-  elapsed: number;
+  start: number;
   duration: number;
   update: (t: number) => void;
   resolve: () => void;
@@ -49,6 +61,8 @@ interface Mini {
   fallen: boolean;
   flash: number;
   flashMaterials: THREE.MeshStandardMaterial[];
+  motion?: FigureMotion;
+  posedDeath: boolean;
 }
 
 const CONDITION_LABELS: Partial<Record<Condition, string>> = {
@@ -78,7 +92,8 @@ const CONDITION_PRIORITY: Condition[] = [
 ];
 
 const BASE_HEIGHT = 0.08;
-const CAMERA_DIR = new THREE.Vector3(0, 0.78, 0.63).normalize();
+const CAMERA_DIR = new THREE.Vector3(0, 1, 0.14).normalize();
+const FRAME_MARGIN = 0.97;
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -121,9 +136,11 @@ export class BoardScene {
   private reducedMotion = false;
   private cameraBase = new THREE.Vector3();
   private cameraTarget = new THREE.Vector3();
+  private playCameraBase = new THREE.Vector3();
+  private playCameraTarget = new THREE.Vector3();
+  private cameraFocus: "play" | "attack" = "play";
   private shake = 0;
-  private lastMoveKey = "";
-  private moving: { id: string; path: Position[]; index: number; elapsed: number } | null = null;
+  private moving: { id: string; path: Position[]; index: number; started: number } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
   private animatingFlag = false;
@@ -144,11 +161,12 @@ export class BoardScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.touchAction = "none";
-    this.renderer.domElement.style.borderRadius = "12px";
+    this.renderer.domElement.style.width = "100%";
+    this.renderer.domElement.style.height = "100%";
     mount.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
@@ -201,19 +219,16 @@ export class BoardScene {
       this.syncHighlights();
     }
 
-    const moveKey = combat.lastMove
-      ? `${combat.log.length}|${combat.lastMove.actorId}|${combat.lastMove.path.map((p) => `${p.x},${p.y}`).join(">")}`
-      : "";
     const incomingMove =
-      moveKey && moveKey !== this.lastMoveKey && previous.combat !== combat
+      previous.combat !== combat && shouldAnimateMove(previous.combat.lastMove, combat.lastMove)
         ? combat.lastMove!
         : null;
     this.syncMinis(incomingMove?.actorId);
     if (incomingMove) {
-      this.lastMoveKey = moveKey;
       this.startMove(incomingMove.actorId, incomingMove.path);
-    } else if (!moveKey) {
-      this.lastMoveKey = "";
+    }
+    if (previous.hoverId !== props.hoverId) {
+      this.syncMinis();
     }
 
     if (props.fx.length > previous.fx.length || (props.fx.length > 0 && previous.fx.length === 0)) {
@@ -221,6 +236,28 @@ export class BoardScene {
       void this.runFxQueue();
     }
     this.reportAnimating();
+  }
+
+  getTokenScreenRects(): TokenScreenRect[] {
+    const canvas = this.renderer.domElement;
+    const width = canvas.clientWidth || this.mount.clientWidth;
+    const height = canvas.clientHeight || this.mount.clientHeight;
+    const rects: TokenScreenRect[] = [];
+    for (const mini of this.minis.values()) {
+      const world = mini.root.position.clone();
+      world.y = mini.height * 0.45;
+      const projected = world.project(this.camera);
+      const x = ((projected.x + 1) / 2) * width;
+      const y = ((1 - projected.y) / 2) * height;
+      const edge = mini.root.position.clone();
+      edge.x += mini.radius;
+      const projectedEdge = edge.project(this.camera);
+      const ex = ((projectedEdge.x + 1) / 2) * width;
+      const ey = ((1 - projectedEdge.y) / 2) * height;
+      const r = Math.max(16, Math.hypot(ex - x, ey - y));
+      rects.push({ id: mini.id, x, y, r });
+    }
+    return rects;
   }
 
   dispose(): void {
@@ -373,12 +410,7 @@ export class BoardScene {
 
   private syncMinis(skipId?: string): void {
     const { combat, currentId, selectedId } = this.props;
-    const pendingKill = new Set(
-      [...this.fxQueue, ...this.props.fx].filter((fx) => fx.killed).map((fx) => fx.targetId),
-    );
-    const visible = combat.combatants.filter(
-      (c) => !isGone(c) || pendingKill.has(c.id) || this.minis.get(c.id)?.fallen,
-    );
+    const visible = combat.combatants;
     const visibleIds = new Set(visible.map((c) => c.id));
 
     for (const [id, mini] of this.minis) {
@@ -472,6 +504,7 @@ export class BoardScene {
       fallen: false,
       flash: 0,
       flashMaterials: [],
+      posedDeath: false,
     };
 
     void loadFigure(
@@ -479,11 +512,16 @@ export class BoardScene {
       combatant.team,
       combatant.name.slice(0, 2).toUpperCase(),
       height,
+      {
+        weaponId: combatant.attacks[0]?.id,
+        shield: combatant.shieldBonus > 0,
+      },
     ).then((loaded) => {
       if (this.disposed || this.minis.get(combatant.id) !== mini) {
         disposeObject(loaded);
         return;
       }
+      mini.motion = loaded.userData.motion as FigureMotion | undefined;
       figure.add(loaded);
       loaded.traverse((child) => {
         child.userData.combatantId = combatant.id;
@@ -514,9 +552,10 @@ export class BoardScene {
   private refreshMini(mini: Mini, combatant: Combatant, isCurrent: boolean, isSelected: boolean): void {
     const pending = this.props.combat.pendingAoo;
     const aoo = pending?.moverId === combatant.id || pending?.reactorId === combatant.id;
-    mini.turnRing.visible = isCurrent || isSelected || aoo;
+    const hovered = this.props.hoverId === combatant.id;
+    mini.turnRing.visible = isCurrent || isSelected || aoo || hovered;
     const ringMaterial = mini.turnRing.material as THREE.MeshStandardMaterial;
-    const ringColor = aoo ? 0xf97316 : isCurrent ? 0xf0c36a : 0xf3e6d0;
+    const ringColor = aoo ? 0xf97316 : isCurrent ? 0xf0c36a : hovered ? 0xf3e6d0 : 0xf3e6d0;
     ringMaterial.color.set(ringColor);
     ringMaterial.emissive.set(ringColor);
 
@@ -530,9 +569,10 @@ export class BoardScene {
       material.needsUpdate = true;
     }
 
+    const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
     const statusKey = `${combatant.hp}|${combatant.maxHp}|${showAc ? publicAc(combatant) : ""}`;
-    if (statusKey !== mini.statusKey) {
+    if ((!pendingAttack || !mini.statusKey) && statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();
@@ -540,29 +580,73 @@ export class BoardScene {
       material.needsUpdate = true;
     }
 
+    if (isGone(combatant) && !pendingAttack) mini.fallen = true;
     const prone = combatant.conditions.includes("prone") && !mini.fallen;
     if (!this.fxRunning) {
-      mini.figure.rotation.x = prone ? -Math.PI / 2.4 : 0;
-      mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
+      if (mini.fallen && !mini.posedDeath) {
+        mini.figure.rotation.x = -Math.PI / 2;
+        mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
+        mini.figure.position.z = mini.radius * 0.3;
+      } else if (!mini.fallen) {
+        mini.figure.rotation.x = prone ? -Math.PI / 2.4 : 0;
+        mini.figure.position.y = BASE_HEIGHT;
+        mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
+      }
     }
   }
 
   private resize(): void {
     const { width, height } = this.props.combat.map;
     const w = Math.max(this.mount.clientWidth, 320);
-    const h = Math.round(Math.min(Math.max(w * 0.72, 360), 760));
+    const fallback = Math.round(Math.min(Math.max((w * height) / width + 8, 360), 760));
+    const h = Math.max(this.mount.clientHeight || fallback, 320);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
-    this.cameraTarget.set(0, 0, 0.3);
-    const radius = Math.sqrt((width / 2) ** 2 + (height / 2) ** 2) * 0.92;
-    const vFov = THREE.MathUtils.degToRad(this.camera.fov);
-    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * this.camera.aspect);
-    const distance = radius / Math.sin(Math.min(vFov, hFov) / 2);
-    this.cameraBase.copy(this.cameraTarget).addScaledVector(CAMERA_DIR, distance * 0.98);
-    this.camera.position.copy(this.cameraBase);
-    this.camera.lookAt(this.cameraTarget);
+    this.playCameraTarget.set(0, 0, 0);
+    const distance = this.fitDistance(width, height);
+    this.playCameraBase.copy(this.playCameraTarget).addScaledVector(CAMERA_DIR, distance);
+    if (this.cameraFocus === "play") {
+      this.cameraTarget.copy(this.playCameraTarget);
+      this.cameraBase.copy(this.playCameraBase);
+      this.camera.position.copy(this.cameraBase);
+      this.camera.lookAt(this.cameraTarget);
+    }
+  }
+
+  private fitDistance(width: number, height: number): number {
+    const pad = 0.42;
+    const head = 1.05;
+    const corners = [
+      new THREE.Vector3(-width / 2 - pad, 0, -height / 2 - pad),
+      new THREE.Vector3(width / 2 + pad, 0, -height / 2 - pad),
+      new THREE.Vector3(-width / 2 - pad, 0, height / 2 + pad),
+      new THREE.Vector3(width / 2 + pad, 0, height / 2 + pad),
+      new THREE.Vector3(-width / 2, head, -height / 2),
+      new THREE.Vector3(width / 2, head, -height / 2),
+      new THREE.Vector3(-width / 2, head, height / 2),
+      new THREE.Vector3(width / 2, head, height / 2),
+    ];
+    let near = 2;
+    let far = 80;
+    for (let i = 0; i < 22; i++) {
+      const mid = (near + far) / 2;
+      this.camera.position.copy(this.cameraTarget).addScaledVector(CAMERA_DIR, mid);
+      this.camera.lookAt(this.cameraTarget);
+      this.camera.updateMatrixWorld();
+      const fits = corners.every((corner) => {
+        const projected = corner.clone().project(this.camera);
+        return (
+          Math.abs(projected.x) <= FRAME_MARGIN &&
+          Math.abs(projected.y) <= FRAME_MARGIN &&
+          projected.z < 1
+        );
+      });
+      if (fits) far = mid;
+      else near = mid;
+    }
+    return far;
   }
 
   private tween(duration: number, update: (t: number) => void): Promise<void> {
@@ -571,7 +655,7 @@ export class BoardScene {
       return Promise.resolve();
     }
     return new Promise((resolve) => {
-      this.tweens.push({ elapsed: 0, duration, update, resolve });
+      this.tweens.push({ start: performance.now(), duration, update, resolve });
     });
   }
 
@@ -584,19 +668,19 @@ export class BoardScene {
     try {
       this.stepFrame(time);
     } catch (error) {
-      this.renderer.domElement.dataset.tickError = error instanceof Error ? error.message : String(error);
+      console.error(error);
     }
     this.frame = requestAnimationFrame(this.tick);
   };
 
   private stepFrame(time: number): void {
-    const dt = Math.min(0.05, (time - this.lastTime) / 1000);
+    const dt = Math.min(0.25, Math.max(0, (time - this.lastTime) / 1000));
     this.lastTime = time;
 
+    const now = performance.now();
     const finished: Tween[] = [];
     for (const tween of this.tweens) {
-      tween.elapsed += dt * 1000;
-      const t = Math.min(1, tween.elapsed / tween.duration);
+      const t = Math.min(1, (now - tween.start) / tween.duration);
       tween.update(t);
       if (t >= 1) finished.push(tween);
     }
@@ -605,7 +689,11 @@ export class BoardScene {
       for (const tween of finished) tween.resolve();
     }
 
-    this.stepMove(dt);
+    this.stepMove(now);
+
+    for (const mini of this.minis.values()) {
+      mini.motion?.mixer.update(dt);
+    }
 
     for (const mini of this.minis.values()) {
       if (mini.flash > 0) {
@@ -645,11 +733,12 @@ export class BoardScene {
       return;
     }
     mini.root.position.copy(this.cellToWorld(path[0]));
-    this.moving = { id, path, index: 1, elapsed: 0 };
+    this.moving = { id, path, index: 1, started: performance.now() };
+    mini.motion?.play("Walking_A");
     this.reportAnimating();
   }
 
-  private stepMove(dt: number): void {
+  private stepMove(now: number): void {
     const move = this.moving;
     if (!move) return;
     const mini = this.minis.get(move.id);
@@ -658,33 +747,30 @@ export class BoardScene {
       this.reportAnimating();
       return;
     }
-    move.elapsed += dt * 1000;
-    const t = Math.min(1, move.elapsed / MOVE_STEP_MS);
+    let elapsed = now - move.started;
+    while (elapsed >= MOVE_STEP_MS && move.index < move.path.length - 1) {
+      move.index += 1;
+      move.started += MOVE_STEP_MS;
+      elapsed -= MOVE_STEP_MS;
+    }
     const from = this.cellToWorld(move.path[move.index - 1]);
     const to = this.cellToWorld(move.path[move.index]);
-    mini.root.position.lerpVectors(from, to, easeInOut(t));
-    mini.root.position.y = Math.sin(t * Math.PI) * 0.12;
+    const t = Math.min(1, elapsed / MOVE_STEP_MS);
+    const walking = Boolean(mini.motion);
+    if (walking) this.faceTowards(mini, to);
+    mini.root.position.lerpVectors(from, to, walking ? t : easeInOut(t));
+    mini.root.position.y = walking ? 0 : Math.sin(t * Math.PI) * 0.12;
     if (t >= 1) {
-      move.index += 1;
-      move.elapsed = 0;
-      if (move.index >= move.path.length) {
-        mini.root.position.copy(to);
-        this.moving = null;
-        this.syncMinis();
-        this.reportAnimating();
-      }
+      mini.motion?.play("Idle_A");
+      mini.root.position.copy(to);
+      this.moving = null;
+      this.syncMinis();
+      this.reportAnimating();
     }
   }
 
   private reportAnimating(): void {
     const animating = Boolean(this.moving) || this.fxRunning || this.fxQueue.length > 0;
-    this.renderer.domElement.dataset.anim = JSON.stringify({
-      moving: this.moving ? { id: this.moving.id, index: this.moving.index, len: this.moving.path.length, elapsed: Math.round(this.moving.elapsed) } : null,
-      fxRunning: this.fxRunning,
-      fxQueue: this.fxQueue.length,
-      propsFx: this.props.fx.length,
-      tweens: this.tweens.length,
-    });
     if (animating !== this.animatingFlag) {
       this.animatingFlag = animating;
       this.props.onAnimatingChange?.(animating);
@@ -720,13 +806,22 @@ export class BoardScene {
     const actor = fx.actorId ? this.minis.get(fx.actorId) : undefined;
     if (!target) return;
     const targetCombatant = this.props.combat.combatants.find((c) => c.id === fx.targetId);
+    const actorCombatant = fx.actorId
+      ? this.props.combat.combatants.find((c) => c.id === fx.actorId)
+      : undefined;
     const targetPos = target.root.position.clone();
 
     if (actor && actor !== target) {
+      await this.zoomToAttack(actor.root.position, target.root.position);
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
-      if (ranged) {
+      const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, actorCombatant?.attacks[0]?.id);
+      if (clip && actor.motion?.play(clip)) {
+        if (ranged) void this.playProjectile(actor, actorPos, targetPos);
+        await this.wait(Math.max(700, actor.motion.duration(clip) * 1000));
+        actor.motion.play("Idle_A");
+      } else if (ranged) {
         await this.playRanged(actor, actorPos, targetPos);
       } else {
         await this.playMelee(actor, actorPos, targetPos, fx.outcome === "crit");
@@ -735,7 +830,10 @@ export class BoardScene {
 
     if (fx.outcome === "miss") {
       this.floatText(targetPos, "Errou", "#c9b8a0", 0.9);
-      if (!this.reducedMotion) {
+      if (target.motion?.play("Dodge_Backward")) {
+        await this.wait(Math.max(400, target.motion.duration("Dodge_Backward") * 1000));
+        target.motion.play("Idle_A");
+      } else if (!this.reducedMotion) {
         const side = new THREE.Vector3(1, 0, 0);
         if (actor) side.subVectors(targetPos, actor.root.position).setY(0).normalize().cross(new THREE.Vector3(0, 1, 0));
         const start = target.root.position.clone();
@@ -745,6 +843,7 @@ export class BoardScene {
         });
         target.root.position.copy(start);
       }
+      await this.zoomToPlay();
       return;
     }
 
@@ -754,7 +853,10 @@ export class BoardScene {
     if (fx.damage !== undefined) {
       this.floatText(targetPos, `${crit ? "Crítico! " : ""}-${fx.damage}`, crit ? "#f0c36a" : "#ff6b5a", crit ? 1.3 : 1);
     }
-    if (!this.reducedMotion) {
+    if (target.motion?.play("Hit_A") && !(fx.killed && targetCombatant)) {
+      await this.wait(Math.max(400, target.motion.duration("Hit_A") * 1000));
+      target.motion.play("Idle_A");
+    } else if (!this.reducedMotion) {
       const start = target.root.position.clone();
       await this.tween(crit ? 420 : 300, (t) => {
         const k = Math.sin(t * Math.PI * 6) * (1 - t) * (crit ? 0.14 : 0.09);
@@ -768,6 +870,39 @@ export class BoardScene {
     if (fx.killed && targetCombatant) {
       await this.fall(target);
     }
+    await this.zoomToPlay();
+  }
+
+  private async zoomToAttack(actor: THREE.Vector3, target: THREE.Vector3): Promise<void> {
+    if (this.reducedMotion) return;
+    const pose = attackCameraPose(actor, target);
+    this.cameraFocus = "attack";
+    await this.tweenCamera(
+      new THREE.Vector3(pose.position.x, pose.position.y, pose.position.z),
+      new THREE.Vector3(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z),
+      420,
+    );
+  }
+
+  private async zoomToPlay(): Promise<void> {
+    if (this.cameraFocus === "play") return;
+    this.cameraFocus = "play";
+    if (this.reducedMotion) {
+      this.cameraBase.copy(this.playCameraBase);
+      this.cameraTarget.copy(this.playCameraTarget);
+      return;
+    }
+    await this.tweenCamera(this.playCameraBase.clone(), this.playCameraTarget.clone(), 420);
+  }
+
+  private tweenCamera(position: THREE.Vector3, target: THREE.Vector3, duration: number): Promise<void> {
+    const fromPos = this.cameraBase.clone();
+    const fromTarget = this.cameraTarget.clone();
+    return this.tween(duration, (t) => {
+      const k = easeInOut(t);
+      this.cameraBase.lerpVectors(fromPos, position, k);
+      this.cameraTarget.lerpVectors(fromTarget, target, k);
+    });
   }
 
   private async playMelee(
@@ -811,7 +946,11 @@ export class BoardScene {
     });
     actor.root.position.copy(actorPos);
     actor.figure.rotation.x = 0;
+    await this.playProjectile(actor, actorPos, targetPos);
+  }
 
+  private async playProjectile(actor: Mini, actorPos: THREE.Vector3, targetPos: THREE.Vector3): Promise<void> {
+    const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
     const projectile = new THREE.Mesh(
       new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6),
       new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.6 }),
@@ -883,6 +1022,11 @@ export class BoardScene {
   private async fall(mini: Mini): Promise<void> {
     mini.fallen = true;
     mini.turnRing.visible = false;
+    if (mini.motion?.play("Death_A")) {
+      mini.posedDeath = true;
+      await this.wait(Math.max(500, mini.motion.duration("Death_A") * 1000));
+      return;
+    }
     await this.tween(500, (t) => {
       const k = easeOut(t);
       mini.figure.rotation.x = (-Math.PI / 2) * k;

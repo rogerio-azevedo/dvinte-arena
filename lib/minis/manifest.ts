@@ -1,4 +1,6 @@
 import type { Size } from "@/lib/rules/types";
+import { MONSTERS } from "@/lib/data/srd/monsters";
+import { KAYKIT_GENERIC_ENEMY, KAYKIT_HEROES } from "./kaykit";
 
 export interface MiniSpec {
   url: string;
@@ -6,34 +8,14 @@ export interface MiniSpec {
   height: number;
 }
 
-const MINI_IDS = [
-  "fighter",
-  "cleric",
-  "rogue",
-  "wizard",
-  "kobold",
-  "goblin",
-  "dire-rat",
-  "skeleton",
-  "orc",
-  "zombie",
-  "hobgoblin",
-  "wolf",
-  "gnoll",
-  "ghoul",
-  "stirge",
-  "bugbear",
-  "worg",
-  "ogre",
-  "dire-wolf",
-  "owlbear",
-  "human-warrior",
-  "goblin-adept",
-] as const;
-
-export const MINI_MANIFEST: Record<string, MiniSpec> = Object.fromEntries(
-  MINI_IDS.map((id) => [id, { url: `/minis/${id}.glb`, scale: 1, height: 0.9 }]),
-);
+export const MINI_MANIFEST: Record<string, MiniSpec> = {
+  ...Object.fromEntries(
+    Object.entries(KAYKIT_HEROES).map(([id, url]) => [id, { url, scale: 1, height: 0.9 }]),
+  ),
+  ...Object.fromEntries(
+    MONSTERS.map((monster) => [monster.id, { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: 0.9 }]),
+  ),
+};
 
 export function miniSpec(miniId: string | undefined): MiniSpec | null {
   if (!miniId) return null;

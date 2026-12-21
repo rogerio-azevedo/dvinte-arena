@@ -1,5 +1,5 @@
 import * as CANNON from "cannon-es";
-import { createD20Model, type D20Model } from "./d20";
+import { createDieModel, dieMass, type DieModel } from "./polyhedra";
 
 export interface Vec3Like {
   x: number;
@@ -27,22 +27,32 @@ export interface BodySnapshot {
 
 export interface DieInstance {
   body: CANNON.Body;
-  die: D20Model;
+  die: DieModel;
 }
 
 export interface DiceWorld {
   world: CANNON.World;
   dice: DieInstance[];
   diceMaterial: CANNON.Material;
+  zone: DiceZone;
   body: CANNON.Body;
-  die: D20Model;
+  die: DieModel;
+}
+
+export interface DiceZone {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
 }
 
 const STABLE_THRESHOLD = 0.12;
 const STABLE_FRAMES = 24;
 const MAX_STEPS = 60 * 8;
 
-export function createDiceTable(): DiceWorld {
+export const DEFAULT_DICE_ZONE: DiceZone = { minX: -11, maxX: 11, minZ: -9, maxZ: 9 };
+
+export function createDiceTable(zone: DiceZone = DEFAULT_DICE_ZONE): DiceWorld {
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82 * 20, 0) });
   world.broadphase = new CANNON.NaiveBroadphase();
   (world.solver as CANNON.GSSolver).iterations = 16;
@@ -72,30 +82,31 @@ export function createDiceTable(): DiceWorld {
     wall.quaternion.setFromEuler(0, yaw, 0);
     world.addBody(wall);
   };
-  addWall(-11, 0, Math.PI / 2);
-  addWall(11, 0, -Math.PI / 2);
-  addWall(0, -9, 0);
-  addWall(0, 9, Math.PI);
+  addWall(zone.minX, 0, Math.PI / 2);
+  addWall(zone.maxX, 0, -Math.PI / 2);
+  addWall(0, zone.minZ, 0);
+  addWall(0, zone.maxZ, Math.PI);
 
   return {
     world,
     dice: [],
     diceMaterial,
+    zone,
     body: null as unknown as CANNON.Body,
-    die: null as unknown as D20Model,
+    die: null as unknown as DieModel,
   };
 }
 
-export function createDiceWorld(size: number): DiceWorld {
+export function createDiceWorld(size: number, sides = 20): DiceWorld {
   const session = createDiceTable();
-  addDie(session, size);
+  addDie(session, sides, size);
   return session;
 }
 
-export function addDie(session: DiceWorld, size: number): DieInstance {
-  const die = createD20Model(size);
+export function addDie(session: DiceWorld, sides: number, size: number): DieInstance {
+  const die = createDieModel(sides, size);
   const body = new CANNON.Body({
-    mass: 400,
+    mass: dieMass(sides),
     material: session.diceMaterial,
     shape: new CANNON.ConvexPolyhedron({
       vertices: die.cannonVertices.map((vertex) => new CANNON.Vec3(vertex.x, vertex.y, vertex.z)),
@@ -112,12 +123,19 @@ export function addDie(session: DiceWorld, size: number): DieInstance {
   return instance;
 }
 
-export function createDefaultThrow(): ThrowImpulse {
+export function createThrow(zone: DiceZone, index: number, count: number): ThrowImpulse {
+  const width = zone.maxX - zone.minX;
+  const depth = zone.maxZ - zone.minZ;
+  const spread = count <= 1 ? 0 : (index / (count - 1) - 0.5) * Math.min(width, depth) * 0.35;
+  const fromLeft = index % 2 === 0;
+  const startX = fromLeft ? zone.minX + width * 0.12 : zone.maxX - width * 0.12;
+  const startZ = (zone.minZ + zone.maxZ) / 2 + spread;
+  const dirX = fromLeft ? 1 : -1;
   return {
     position: {
-      x: -9.2,
+      x: startX,
       y: 2.4,
-      z: -6 + (Math.random() - 0.5) * 2.2,
+      z: startZ + (Math.random() - 0.5) * 0.6,
     },
     quaternion: {
       x: Math.random(),
@@ -126,9 +144,9 @@ export function createDefaultThrow(): ThrowImpulse {
       w: Math.random() + 0.4,
     },
     velocity: {
-      x: 30 + Math.random() * 6,
+      x: dirX * (18 + Math.random() * 6 + width * 0.35),
       y: 38 + Math.random() * 6,
-      z: 10 + Math.random() * 4,
+      z: (Math.random() - 0.5) * 8,
     },
     angularVelocity: {
       x: 30 * Math.random() - 10,
@@ -138,8 +156,12 @@ export function createDefaultThrow(): ThrowImpulse {
   };
 }
 
-export function applyThrow(session: DiceWorld, impulse: ThrowImpulse) {
-  const { body } = session;
+export function createDefaultThrow(): ThrowImpulse {
+  return createThrow(DEFAULT_DICE_ZONE, 0, 1);
+}
+
+export function applyThrow(session: DiceWorld, impulse: ThrowImpulse, instance = session.dice[session.dice.length - 1]) {
+  const body = instance?.body ?? session.body;
   body.position.set(impulse.position.x, impulse.position.y, impulse.position.z);
   body.quaternion.set(
     impulse.quaternion.x,

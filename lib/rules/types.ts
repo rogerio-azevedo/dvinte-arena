@@ -117,12 +117,19 @@ export interface CombatAction {
   destination?: Position;
 }
 
+export interface DieRoll {
+  sides: number;
+  value: number;
+}
+
 export interface CombatEvent {
   type: string;
   message: string;
   actorId?: string;
   targetId?: string;
-  rolls?: number[];
+  dice?: DieRoll[];
+  bonus?: number;
+  dc?: number;
   total?: number;
   attackKind?: AttackKind;
 }

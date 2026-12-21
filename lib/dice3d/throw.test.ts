@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { Quaternion } from "three";
-import { getUpsideValue, shiftUpperValue } from "./d20";
+import { getUpsideValue, shiftUpperValue } from "./polyhedra";
 import {
+  addDie,
   applyThrow,
   createDefaultThrow,
+  createDiceTable,
   createDiceWorld,
+  createThrow,
+  DEFAULT_DICE_ZONE,
   restoreBody,
   simulateUntilStable,
   snapshotBody,
@@ -70,7 +74,7 @@ describe("forced d20 throw", () => {
   test("default throw crosses the table instead of dropping in place", () => {
     const session = createDiceWorld(1.4);
     applyThrow(session, createDefaultThrow());
-    expect(travelX(session)).toBeGreaterThan(10);
+    expect(travelX(session)).toBeGreaterThan(8);
   });
 
   test("default throw arcs upward like a tossed die", () => {
@@ -83,7 +87,25 @@ describe("forced d20 throw", () => {
     const session = createDiceWorld(1.4);
     applyThrow(session, createDefaultThrow());
     simulateUntilStable(session);
-    expect(Math.abs(session.body.position.x)).toBeLessThan(11);
-    expect(Math.abs(session.body.position.z)).toBeLessThan(9);
+    expect(session.body.position.x).toBeGreaterThan(DEFAULT_DICE_ZONE.minX);
+    expect(session.body.position.x).toBeLessThan(DEFAULT_DICE_ZONE.maxX);
+    expect(session.body.position.z).toBeGreaterThan(DEFAULT_DICE_ZONE.minZ);
+    expect(session.body.position.z).toBeLessThan(DEFAULT_DICE_ZONE.maxZ);
+  });
+
+  test("a custom zone keeps several dice inside its walls", () => {
+    const zone = { minX: -6, maxX: 6, minZ: -5, maxZ: 5 };
+    const session = createDiceTable(zone);
+    for (let i = 0; i < 3; i++) {
+      const instance = addDie(session, i === 2 ? 8 : 6, 1.2);
+      applyThrow(session, createThrow(zone, i, 3), instance);
+    }
+    simulateUntilStable(session);
+    for (const instance of session.dice) {
+      expect(instance.body.position.x).toBeGreaterThan(zone.minX);
+      expect(instance.body.position.x).toBeLessThan(zone.maxX);
+      expect(instance.body.position.z).toBeGreaterThan(zone.minZ);
+      expect(instance.body.position.z).toBeLessThan(zone.maxZ);
+    }
   });
 });

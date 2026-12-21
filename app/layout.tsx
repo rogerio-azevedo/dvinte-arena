@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { AuthStatus } from "@/components/AuthStatus";
+import { CharacterImportBanner } from "@/components/CharacterImportBanner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -30,14 +32,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-lg font-semibold tracking-wide text-[#d4a054]">
               DVinte Arena
             </Link>
-            <div className="flex gap-4 text-sm text-[#b9a48a]">
+            <div className="flex flex-wrap items-center gap-4 text-sm text-[#b9a48a]">
               <Link href="/characters">Personagens</Link>
+              <Link href="/monsters">Monstros</Link>
               <Link href="/characters/new">Novo herói</Link>
+              <Link href="/characters/quick">Partida rápida</Link>
               <Link href="/arena/local">Arena local</Link>
               <Link href="/lobby">Lobby</Link>
+              <AuthStatus />
             </div>
           </nav>
         </header>
+        <CharacterImportBanner />
         <div className="flex-1">{children}</div>
       </body>
     </html>

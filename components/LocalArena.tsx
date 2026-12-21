@@ -4,10 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "./ArenaClient";
 import {
   EMPTY_CHARACTERS,
-  loadLocalCharacters,
-  saveLocalCharacters,
-  subscribeLocalCharacters,
-} from "@/lib/client/storage";
+  ensureCharacters,
+  loadCharacters,
+  refreshCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { applyPlayerAction, settleVictory, startArenaCombat } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
@@ -24,8 +25,8 @@ function monstersActing(combat: CombatState | null): boolean {
 
 export function LocalArena() {
   const roster = useSyncExternalStore(
-    subscribeLocalCharacters,
-    loadLocalCharacters,
+    subscribeCharacters,
+    loadCharacters,
     () => EMPTY_CHARACTERS,
   );
   const [selected, setSelected] = useState<string[]>([]);
@@ -34,7 +35,12 @@ export function LocalArena() {
   const [title, setTitle] = useState("");
   const [combat, setCombat] = useState<CombatState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [presenting, setPresenting] = useState(false);
   const busy = monstersActing(combat);
+
+  useEffect(() => {
+    void ensureCharacters();
+  }, []);
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -78,7 +84,7 @@ export function LocalArena() {
   }
 
   useEffect(() => {
-    if (!combat || !monstersActing(combat)) return;
+    if (!combat || !monstersActing(combat) || presenting) return;
     const delay = Math.max(700, moveAnimationMs(combat.lastMove?.path) + 500);
     const timer = window.setTimeout(() => {
       setCombat((current) =>
@@ -86,17 +92,24 @@ export function LocalArena() {
       );
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [combat]);
+  }, [combat, presenting]);
 
-  function nextStage() {
+  async function nextStage() {
     if (!combat) return;
-    const updated = settleVictory(builds, combat);
-    setBuilds(updated);
-    const rosterNow = loadLocalCharacters().map((item) => {
-      const match = updated.find((b) => b.id === item.id);
-      return match ?? item;
+    const preview = settleVictory(builds, combat);
+    const res = await fetch("/api/arena/local/settle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ builds, combat, stage }),
     });
-    saveLocalCharacters(rosterNow);
+    const body = (await res.json()) as { builds?: CharacterBuild[]; error?: string };
+    if (!res.ok || !body.builds) {
+      setError(body.error ?? "Não foi possível salvar a progressão.");
+      return;
+    }
+    const updated = body.builds.length ? body.builds : preview;
+    setBuilds(updated);
+    await refreshCharacters();
     if (stage >= MAX_STAGE) return;
     start(stage + 1, updated);
   }
@@ -125,6 +138,7 @@ export function LocalArena() {
         {roster.length === 0 && (
           <p className="mt-4 text-sm text-[#c45c26]">Crie um personagem antes de entrar.</p>
         )}
+        {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
         <button
           className="mt-6 rounded-full bg-[#c45c26] px-5 py-2 text-white"
           onClick={begin}
@@ -146,7 +160,8 @@ export function LocalArena() {
         canControl={() => true}
         busy={busy}
         onAction={handleAction}
-        onNextStage={nextStage}
+        onNextStage={() => void nextStage()}
+        onPresentingChange={setPresenting}
       />
     </>
   );

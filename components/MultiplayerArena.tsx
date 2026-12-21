@@ -52,6 +52,10 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
     if (!res.ok) {
       const body = await res.json().catch(() => ({ error: "Ação recusada" }));
       setError(body.error ?? "Ação recusada");
+      if (res.status === 409) {
+        const fresh = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
+        if (fresh.ok) setData(await fresh.json());
+      }
       return;
     }
     setData(await res.json());

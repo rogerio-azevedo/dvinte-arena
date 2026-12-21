@@ -1,0 +1,27 @@
+import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+
+export interface LobbyRecord {
+  id: string;
+  code: string;
+  hostId: string;
+  playerIds: string[];
+  characterIds: Record<string, string>;
+  readyIds: string[];
+  status: "open" | "running" | "closed";
+  arenaId?: string;
+  startsAt?: number;
+  version: number;
+}
+
+export interface ArenaRecord {
+  id: string;
+  mode: "hotseat" | "multiplayer";
+  lobbyId?: string;
+  stage: number;
+  seed: number;
+  builds: CharacterBuild[];
+  combat: CombatState;
+  title: string;
+  log: CombatAction[];
+  version: number;
+}

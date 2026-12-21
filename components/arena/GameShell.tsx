@@ -1,0 +1,64 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+
+export function GameShell({
+  title,
+  stage,
+  round,
+  muted,
+  onMutedChange,
+  children,
+}: {
+  title: string;
+  stage: number;
+  round: number;
+  muted: boolean;
+  onMutedChange: (muted: boolean) => void;
+  children: ReactNode;
+}) {
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col bg-[#0c0908] text-[#f3e6d0]">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#d4a054]/15 bg-[#1a120e]/90 px-3 text-sm">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/lobby" className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0]">
+            Sair
+          </Link>
+          <p className="truncate text-[#d4a054]">{title}</p>
+        </div>
+        <p className="hidden text-xs text-[#b9a48a] sm:block">
+          Etapa {stage} · Rodada {round}
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+            onClick={() => onMutedChange(!muted)}
+          >
+            {muted ? "Som off" : "Som on"}
+          </button>
+          <button
+            type="button"
+            className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+            onClick={() => {
+              if (document.fullscreenElement) void document.exitFullscreen();
+              else void document.documentElement.requestFullscreen().catch(() => {});
+            }}
+          >
+            {fullscreen ? "Janela" : "Tela cheia"}
+          </button>
+        </div>
+      </header>
+      <div className="relative min-h-0 flex-1">{children}</div>
+    </div>
+  );
+}

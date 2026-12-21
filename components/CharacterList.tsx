@@ -1,39 +1,54 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   EMPTY_CHARACTERS,
-  loadLocalCharacters,
-  saveLocalCharacters,
-  subscribeLocalCharacters,
-} from "@/lib/client/storage";
+  deleteCharacter,
+  ensureCharacters,
+  loadCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
 import { summarizeBuild } from "@/lib/game/build-character";
 
 export function CharacterList() {
   const characters = useSyncExternalStore(
-    subscribeLocalCharacters,
-    loadLocalCharacters,
+    subscribeCharacters,
+    loadCharacters,
     () => EMPTY_CHARACTERS,
   );
 
-  function remove(id: string) {
-    saveLocalCharacters(characters.filter((item) => item.id !== id));
+  useEffect(() => {
+    void ensureCharacters();
+  }, []);
+
+  async function remove(id: string) {
+    await deleteCharacter(id);
   }
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-3xl text-[#d4a054]">Personagens</h1>
-        <Link
-          href="/characters/new"
-          className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
-        >
-          Criar herói
-        </Link>
+        <div className="flex gap-2">
+          <Link
+            href="/characters/quick"
+            className="rounded-full border border-[#3a2a1c] px-4 py-2 text-sm text-[#d4a054]"
+          >
+            Partida rápida
+          </Link>
+          <Link
+            href="/characters/new"
+            className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
+          >
+            Criar herói
+          </Link>
+        </div>
       </div>
       {characters.length === 0 ? (
-        <p className="text-[#b9a48a]">Nenhum personagem ainda. Abra o wizard.</p>
+        <p className="text-[#b9a48a]">
+          Nenhum personagem ainda. Gere um na partida rápida ou abra o wizard.
+        </p>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {characters.map((character) => {
@@ -51,7 +66,7 @@ export function CharacterList() {
                 <button
                   type="button"
                   className="mt-3 text-sm text-[#c45c26]"
-                  onClick={() => remove(character.id)}
+                  onClick={() => void remove(character.id)}
                 >
                   Remover
                 </button>

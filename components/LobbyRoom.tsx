@@ -1,0 +1,440 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  EMPTY_CHARACTERS,
+  ensureCharacters,
+  loadCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
+import { getClass } from "@/lib/data/srd";
+import type { CharacterBuild } from "@/lib/rules/types";
+
+interface LobbyPlayer {
+  id: string;
+  name: string;
+  isHost: boolean;
+  ready: boolean;
+  character?: { name: string; classId: string; level: number };
+}
+
+interface LobbyPayload {
+  id: string;
+  code: string;
+  hostId: string;
+  playerIds: string[];
+  characterIds: Record<string, string>;
+  readyIds: string[];
+  status: string;
+  arenaId?: string;
+  startsAt?: number;
+  maxPlayers: number;
+  you: string | null;
+  players: LobbyPlayer[];
+}
+
+function classLabel(classId: string): string {
+  try {
+    return getClass(classId).name;
+  } catch {
+    return classId;
+  }
+}
+
+function countdownValue(startsAt: number, now: number): number {
+  const remaining = startsAt - now;
+  if (remaining <= 0) return 0;
+  return Math.max(1, Math.min(3, Math.ceil(remaining / 1000)));
+}
+
+export function LobbyRoom({ code }: { code: string }) {
+  const router = useRouter();
+  const [lobby, setLobby] = useState<LobbyPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const [manualCopy, setManualCopy] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const canShare = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator.share === "function",
+    () => false,
+  );
+  const characters = useSyncExternalStore(
+    subscribeCharacters,
+    loadCharacters,
+    () => EMPTY_CHARACTERS,
+  );
+
+  const inviteUrl = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    return `${window.location.origin}/lobby/${code}`;
+  }, [code]);
+
+  const inviteText = `Bora pra arena no Dvinte! Entra no meu grupo: ${inviteUrl}`;
+
+  useEffect(() => {
+    void ensureCharacters();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function join() {
+      const res = await fetch(`/api/lobby/code/${code}`, { cache: "no-store" });
+      const body = await res.json();
+      if (cancelled) return;
+      if (!res.ok) {
+        setError(body.error ?? "Não foi possível entrar nesse lobby.");
+        return;
+      }
+      setLobby(body);
+      if (body.startsAt) setNow(Date.now());
+      setError(null);
+    }
+    void join().catch(() => {
+      if (!cancelled) setError("Não foi possível entrar nesse lobby.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [code]);
+
+  const lobbyId = lobby?.id;
+
+  useEffect(() => {
+    if (!lobbyId) return;
+    async function refresh() {
+      const res = await fetch(`/api/lobby/${lobbyId}`, { cache: "no-store" });
+      const body = await res.json();
+      if (body.error) return;
+      setLobby(body);
+      if (body.startsAt) setNow(Date.now());
+    }
+    const source = new EventSource(`/api/lobby/${lobbyId}/stream`);
+    source.onmessage = () => {
+      void refresh();
+    };
+    const timer = window.setInterval(() => {
+      void refresh();
+    }, 3000);
+    return () => {
+      source.close();
+      window.clearInterval(timer);
+    };
+  }, [lobbyId]);
+
+  useEffect(() => {
+    if (!lobby?.startsAt || !lobby.arenaId) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [lobby?.startsAt, lobby?.arenaId]);
+
+  useEffect(() => {
+    if (!lobby?.startsAt || !lobby.arenaId) return;
+    if (now >= lobby.startsAt) router.push(`/arena/${lobby.arenaId}`);
+  }, [now, lobby?.startsAt, lobby?.arenaId, router]);
+
+  async function pickCharacter(character: CharacterBuild) {
+    if (!lobby) return;
+    const res = await fetch(`/api/lobby/${lobby.id}/character`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ characterId: character.id }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      setError(body.error ?? "Não foi possível escolher o personagem.");
+      return;
+    }
+    setLobby(body);
+    setError(null);
+  }
+
+  async function toggleReady() {
+    if (!lobby) return;
+    const res = await fetch(`/api/lobby/${lobby.id}/ready`, { method: "POST" });
+    const body = await res.json();
+    if (!res.ok) {
+      setError(body.error ?? "Não foi possível marcar pronto.");
+      return;
+    }
+    setLobby(body);
+    setError(null);
+  }
+
+  async function start() {
+    if (!lobby) return;
+    const res = await fetch(`/api/lobby/${lobby.id}/start`, { method: "POST" });
+    const body = await res.json();
+    if (!res.ok) {
+      setError(body.error ?? "Não foi possível começar.");
+      return;
+    }
+    setLobby(body);
+    setNow(Date.now());
+    setError(null);
+  }
+
+  async function leave() {
+    if (!lobby) return;
+    await fetch(`/api/lobby/${lobby.id}/leave`, { method: "POST" });
+    router.push("/lobby");
+  }
+
+  async function copy(kind: "code" | "link", value: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        throw new Error("clipboard unavailable");
+      }
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(area);
+      if (!ok) {
+        setManualCopy(value);
+        setError("Copie o texto abaixo.");
+        return;
+      }
+    }
+    setCopied(kind);
+    setManualCopy(null);
+    setError(null);
+    window.setTimeout(() => setCopied(null), 2000);
+  }
+
+  async function shareInvite() {
+    try {
+      await navigator.share({
+        title: "DVinte Arena",
+        text: inviteText,
+        url: inviteUrl,
+      });
+    } catch {
+      // usuário cancelou
+    }
+  }
+
+  const youReady = Boolean(lobby?.you && lobby.readyIds.includes(lobby.you));
+  const youHaveCharacter = Boolean(lobby?.you && lobby.characterIds[lobby.you]);
+  const waitingReady = lobby
+    ? lobby.players.filter((player) => !player.ready).length
+    : 0;
+  const canStart = Boolean(lobby && lobby.players.length > 0 && waitingReady === 0);
+  const startHint =
+    waitingReady === 1
+      ? "Aguardando 1 jogador ficar pronto"
+      : waitingReady > 1
+        ? `Aguardando ${waitingReady} jogadores ficarem prontos`
+        : null;
+  const countdown =
+    lobby?.startsAt && lobby.arenaId ? countdownValue(lobby.startsAt, now) : 0;
+  const slots = lobby
+    ? Array.from({ length: lobby.maxPlayers }, (_, index) => lobby.players[index] ?? null)
+    : [];
+
+  if (error && !lobby) {
+    return (
+      <main className="mx-auto max-w-lg px-6 py-16">
+        <h1 className="text-3xl text-[#d4a054]">Sala indisponível</h1>
+        <p className="mt-3 text-sm text-red-400">{error}</p>
+        <Link href="/lobby" className="mt-6 inline-block text-sm text-[#d4a054] underline">
+          Voltar ao lobby
+        </Link>
+      </main>
+    );
+  }
+
+  if (!lobby) {
+    return <p className="p-8 text-[#b9a48a]">Entrando na sala...</p>;
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-10">
+      <p className="text-sm uppercase tracking-[0.3em] text-[#c45c26]">Sala de espera</p>
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl text-[#d4a054]">Grupo da arena</h1>
+          <p className="mt-1 text-sm text-[#b9a48a]">
+            {lobby.players.length}/{lobby.maxPlayers} aventureiros · escolha o herói e marque pronto
+          </p>
+        </div>
+        <button
+          className="rounded-2xl border border-[#3a2a1c] bg-[#221812] px-5 py-3 text-left"
+          onClick={() => copy("code", lobby.code)}
+        >
+          <span className="block text-xs uppercase tracking-[0.2em] text-[#b9a48a]">Código</span>
+          <span className="text-3xl font-semibold tracking-[0.3em] text-[#f3e6d0]">{lobby.code}</span>
+          <span className="mt-1 block text-xs text-[#d4a054]">
+            {copied === "code" ? "Copiado!" : "Clique para copiar"}
+          </span>
+        </button>
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        <a
+          className="rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-[#0c0908]"
+          href={`https://wa.me/?text=${encodeURIComponent(inviteText)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          WhatsApp
+        </a>
+        {canShare && (
+          <button
+            className="rounded-full border border-[#3a2a1c] px-4 py-2 text-sm"
+            onClick={() => void shareInvite()}
+          >
+            Compartilhar
+          </button>
+        )}
+        <button
+          className="rounded-full border border-[#3a2a1c] px-4 py-2 text-sm"
+          onClick={() => void copy("link", inviteUrl)}
+        >
+          {copied === "link" ? "Copiado!" : "Copiar link"}
+        </button>
+      </div>
+      {manualCopy && (
+        <input
+          className="mt-3 w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm"
+          readOnly
+          value={manualCopy}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+
+      <ul className="mt-8 grid gap-4 md:grid-cols-3">
+        {slots.map((player, index) =>
+          player ? (
+            <li
+              key={player.id}
+              className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-lg text-[#f3e6d0]">{player.name}</p>
+                  <p className="mt-1 text-xs text-[#b9a48a]">
+                    {player.isHost ? "Anfitrião" : "Aventureiro"}
+                    {player.id === lobby.you ? " · você" : ""}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-1 text-xs ${
+                    player.ready
+                      ? "bg-[#c45c26] text-white"
+                      : "border border-[#3a2a1c] text-[#b9a48a]"
+                  }`}
+                >
+                  {player.ready ? "Pronto" : "Aguardando"}
+                </span>
+              </div>
+              <p className="mt-4 text-sm text-[#d4a054]">
+                {player.character
+                  ? `${player.character.name} · ${classLabel(player.character.classId)} ${player.character.level}`
+                  : "Escolhendo o herói..."}
+              </p>
+            </li>
+          ) : (
+            <li
+              key={`empty-${index}`}
+              className="lobby-slot-wait rounded-2xl border border-dashed border-[#3a2a1c] bg-[#1a120e] p-5"
+            >
+              <p className="text-lg text-[#b9a48a]">Aguardando aventureiro...</p>
+              <p className="mt-2 text-sm text-[#6f5d4c]">Vaga {index + 1} livre</p>
+            </li>
+          ),
+        )}
+      </ul>
+
+      <section className="mt-8 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
+        <h2 className="text-[#d4a054]">Escolha seu personagem</h2>
+        {characters.length === 0 ? (
+          <p className="mt-3 text-sm text-[#b9a48a]">
+            Nenhum herói ainda.{" "}
+            <Link href="/characters/quick" className="text-[#d4a054] underline">
+              Gere um na partida rápida
+            </Link>{" "}
+            ou{" "}
+            <Link href="/characters/new" className="text-[#d4a054] underline">
+              abra o wizard
+            </Link>
+            .
+          </p>
+        ) : (
+          <ul className="mt-3 grid gap-2 md:grid-cols-2">
+            {characters.map((character) => {
+              const selected = lobby.characterIds[lobby.you ?? ""] === character.id;
+              return (
+                <li key={character.id}>
+                  <button
+                    className={`w-full rounded-xl border px-3 py-2 text-left text-sm ${
+                      selected
+                        ? "border-[#c45c26] bg-[#2a1b12] text-[#f3e6d0]"
+                        : "border-[#3a2a1c] hover:border-[#c45c26]"
+                    }`}
+                    onClick={() => void pickCharacter(character)}
+                    disabled={lobby.status !== "open"}
+                  >
+                    {character.name} · {classLabel(character.classId)} {character.level}
+                    {selected ? " (escolhido)" : ""}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <button
+          className="rounded-full bg-[#c45c26] px-4 py-2 text-white disabled:opacity-40"
+          onClick={() => void toggleReady()}
+          disabled={!youHaveCharacter || lobby.status !== "open"}
+        >
+          {youReady ? "Cancelar pronto" : "Estou pronto"}
+        </button>
+        {lobby.hostId === lobby.you && (
+          <button
+            className="rounded-full bg-[#d4a054] px-4 py-2 text-[#140f0c] disabled:opacity-40"
+            onClick={() => void start()}
+            disabled={!canStart || lobby.status !== "open"}
+          >
+            Começar arena
+          </button>
+        )}
+        <button
+          className="rounded-full border border-[#3a2a1c] px-4 py-2"
+          onClick={() => void leave()}
+          disabled={lobby.status !== "open"}
+        >
+          Sair
+        </button>
+        {lobby.hostId === lobby.you && startHint && lobby.status === "open" && (
+          <p className="text-sm text-[#b9a48a]">{startHint}</p>
+        )}
+      </div>
+      {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+
+      {countdown > 0 && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0c0908]/90">
+          <p className="text-sm uppercase tracking-[0.4em] text-[#c45c26]">A arena começa em</p>
+          <p
+            key={countdown}
+            className="lobby-countdown mt-4 text-8xl font-semibold text-[#d4a054]"
+          >
+            {countdown}
+          </p>
+        </div>
+      )}
+    </main>
+  );
+}

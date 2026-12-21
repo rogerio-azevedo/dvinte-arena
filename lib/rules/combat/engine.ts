@@ -4,7 +4,7 @@ import {
   SIZE_ATTACK_MOD,
 } from "../character";
 import { applyDamage, canAct, hasCondition, heal, isOutOfFight, addCondition, removeCondition } from "../conditions";
-import { createRng, restoreRng, rollD20, rollDice, type Rng } from "../dice";
+import { createRng, parseDice, restoreRng, rollD20, rollDice, type Rng } from "../dice";
 import {
   coverBonus,
   distanceFeet,
@@ -23,6 +23,7 @@ import type {
   Combatant,
   CombatEvent,
   CombatState,
+  DieRoll,
   Position,
 } from "../types";
 
@@ -59,6 +60,14 @@ function occupiedKeys(state: CombatState, exceptId?: string): Set<string> {
 
 function log(state: CombatState, event: CombatEvent): void {
   state.log.push(event);
+}
+
+function diceFromRolls(sides: number, rolls: number[]): DieRoll[] {
+  return rolls.map((value) => ({ sides, value }));
+}
+
+function sumDice(dice: DieRoll[]): number {
+  return dice.reduce((sum, die) => sum + die.value, 0);
 }
 
 export function currentActor(state: CombatState): Combatant {
@@ -153,7 +162,8 @@ function rollInitiative(state: CombatState, rng: Rng): void {
       log(state, {
         type: "initiative",
         actorId: c.id,
-        rolls: [roll],
+        dice: [{ sides: 20, value: roll }],
+        bonus: c.initiativeBonus,
         total,
         message: `${c.name} iniciativa ${total} (d20 ${roll} + ${c.initiativeBonus})`,
       });
@@ -429,7 +439,9 @@ function resolveAttack(
     actorId: attacker.id,
     targetId: target.id,
     attackKind: attack.kind,
-    rolls: [d20],
+    dice: [{ sides: 20, value: d20 }],
+    bonus: attackBonus,
+    dc: ac,
     total,
     message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${total} vs CA ${ac} → ${hits ? "acerto" : "erro"}${flank ? " (flanqueando)" : ""}.`,
   });
@@ -446,17 +458,22 @@ function resolveAttack(
         type: "crit",
         actorId: attacker.id,
         targetId: target.id,
-        rolls: [confirmRoll],
+        dice: [{ sides: 20, value: confirmRoll }],
+        bonus: attackBonus,
+        dc: ac,
         total: confirm,
         message: `Crítico confirmado (${confirm}).`,
       });
     }
   }
 
+  const damageSides = parseDice(attack.damage).sides;
+  const damageDice: DieRoll[] = [];
   let damage = 0;
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, attack.damage);
     const strDamage = ranged ? 0 : strMod;
+    damageDice.push(...diceFromRolls(damageSides, rolled.rolls));
     damage += Math.max(1, rolled.total + attack.damageBonus + strDamage);
   }
 
@@ -472,6 +489,8 @@ function resolveAttack(
       type: "sneak",
       actorId: attacker.id,
       targetId: target.id,
+      dice: diceFromRolls(6, sneak.rolls),
+      bonus: 0,
       total: sneak.total,
       message: `Ataque furtivo +${sneak.total}.`,
     });
@@ -482,6 +501,8 @@ function resolveAttack(
     type: "damage",
     actorId: attacker.id,
     targetId: target.id,
+    dice: damageDice,
+    bonus: damage - sumDice(damageDice),
     total: damage,
     message: `${target.name} sofre ${damage} de dano (PV ${target.hp}).`,
   });
@@ -564,24 +585,35 @@ function resolveSpell(
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
     const missiles = 1 + Math.floor((Math.max(actor.casterLevel, 1) - 1) / 2);
+    const missileDice: DieRoll[] = [];
     let damage = 0;
     for (let i = 0; i < missiles; i++) {
-      damage += rollDice(rng, "1d4+1").total;
+      const rolled = rollDice(rng, "1d4+1");
+      missileDice.push(...diceFromRolls(4, rolled.rolls));
+      damage += rolled.total;
     }
     applyDamage(target, damage);
     log(state, {
       type: "damage",
+      actorId: actor.id,
       targetId: target.id,
+      dice: missileDice,
+      bonus: damage - sumDice(missileDice),
       total: damage,
       message: `${target.name} sofre ${damage} de mísseis mágicos (PV ${target.hp}).`,
     });
   } else if (spell.id === "cure-light-wounds") {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
-    const amount = rollDice(rng, "1d8").total + Math.min(5, Math.max(1, actor.casterLevel));
+    const rolled = rollDice(rng, "1d8");
+    const healDice = diceFromRolls(8, rolled.rolls);
+    const amount = rolled.total + Math.min(5, Math.max(1, actor.casterLevel));
     heal(target, amount);
     log(state, {
       type: "heal",
+      actorId: actor.id,
       targetId: target.id,
+      dice: healDice,
+      bonus: amount - sumDice(healDice),
       total: amount,
       message: `${target.name} recupera ${amount} PV (agora ${target.hp}).`,
     });
@@ -637,15 +669,23 @@ function resolveSpell(
     for (const enemy of state.combatants.filter((c) => c.team !== actor.team && c.hp > 0)) {
       if (distanceFeet(actor.position, enemy.position) > spell.rangeFeet) continue;
       if (spell.id === "burning-hands") {
+        const fireDice: DieRoll[] = [];
         let dmg = 0;
-        for (let i = 0; i < cl; i++) dmg += rollDice(rng, "1d4").total;
+        for (let i = 0; i < cl; i++) {
+          const rolled = rollDice(rng, "1d4");
+          fireDice.push(...diceFromRolls(4, rolled.rolls));
+          dmg += rolled.total;
+        }
         const ref = rollD20(rng) + enemy.saves.ref;
         const dc = 10 + spell.level + abilityModifier(actor.abilities.int);
         if (ref >= dc) dmg = Math.floor(dmg / 2);
         applyDamage(enemy, dmg);
         log(state, {
           type: "damage",
+          actorId: actor.id,
           targetId: enemy.id,
+          dice: fireDice,
+          bonus: dmg - sumDice(fireDice),
           total: dmg,
           message: `${enemy.name} sofre ${dmg} de fogo (PV ${enemy.hp}).`,
         });
@@ -1041,6 +1081,10 @@ export function applyAction(
     applyPendingReaction(next, action, rng, aooMode);
     next.rngState = rng.state();
     checkEnd(next);
+    if (next.status === "active" && !next.pendingAoo && !canAct(currentActor(next))) {
+      advanceTurn(next, rng, false);
+      next.rngState = rng.state();
+    }
     return next;
   }
 
@@ -1170,6 +1214,10 @@ export function applyAction(
 
   next.rngState = rng.state();
   checkEnd(next);
+  if (next.status === "active" && !paused && !next.pendingAoo && !canAct(currentActor(next))) {
+    advanceTurn(next, rng, false);
+    next.rngState = rng.state();
+  }
   return next;
 }
 

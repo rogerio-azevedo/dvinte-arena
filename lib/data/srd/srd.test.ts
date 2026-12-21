@@ -17,10 +17,10 @@ describe("SRD subset", () => {
     ]);
   });
 
-  test("has 15 to 20 monsters between CR 1/4 and 4", () => {
-    expect(MONSTERS.length).toBeGreaterThanOrEqual(15);
-    expect(MONSTERS.length).toBeLessThanOrEqual(20);
-    expect(MONSTERS.every((m) => m.cr >= 0.25 && m.cr <= 4)).toBe(true);
+  test("loads the SRD monster catalog, including high CR creatures", () => {
+    expect(MONSTERS.length).toBeGreaterThan(400);
+    expect(MONSTERS.some((m) => m.cr >= 0.25 && m.cr <= 4)).toBe(true);
+    expect(MONSTERS.some((m) => m.cr >= 8)).toBe(true);
   });
 
   test("has weapons and a short spell list", () => {
