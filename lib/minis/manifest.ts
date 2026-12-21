@@ -1,6 +1,11 @@
 import type { Size } from "@/lib/rules/types";
 import { MONSTERS } from "@/lib/data/srd/monsters";
-import { KAYKIT_GENERIC_ENEMY, KAYKIT_HEROES } from "./kaykit";
+import {
+  CLASS_DEFAULT_TOKEN,
+  HERO_TOKENS,
+  KAYKIT_GENERIC_ENEMY,
+  heroToken,
+} from "./kaykit";
 
 export interface MiniSpec {
   url: string;
@@ -8,9 +13,16 @@ export interface MiniSpec {
   height: number;
 }
 
+function tokenSpec(tokenId: string): MiniSpec {
+  const token = heroToken(tokenId);
+  if (!token) throw new Error(`Token desconhecido: ${tokenId}`);
+  return { url: token.url, scale: token.scale, height: token.height };
+}
+
 export const MINI_MANIFEST: Record<string, MiniSpec> = {
+  ...Object.fromEntries(HERO_TOKENS.map((token) => [token.id, tokenSpec(token.id)])),
   ...Object.fromEntries(
-    Object.entries(KAYKIT_HEROES).map(([id, url]) => [id, { url, scale: 1, height: 0.9 }]),
+    Object.entries(CLASS_DEFAULT_TOKEN).map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
   ),
   ...Object.fromEntries(
     MONSTERS.map((monster) => [monster.id, { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: 0.9 }]),

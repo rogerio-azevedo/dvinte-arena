@@ -4,6 +4,22 @@ import type { AttackKind } from "@/lib/rules/types";
 const ADVENTURERS = "/minis/KayKit_Adventurers_2.0_FREE";
 const SKELETONS = "/minis/KayKit_Skeletons_1.1_FREE";
 const ANIMATIONS = "/minis/KayKit_Character_Animations_1.1/Animations/gltf/Rig_Medium";
+const HERO_TOKENS_DIR = "/minis/tokens/heroes";
+
+export type HeroTokenKind = "kaykit" | "embedded";
+export type HeroAttackVisual = "melee" | "bow" | "spell";
+
+export interface HeroToken {
+  id: string;
+  label: string;
+  url: string;
+  kind: HeroTokenKind;
+  attack: HeroAttackVisual;
+  scale: number;
+  height: number;
+  spellReleaseMs?: number;
+  spellClip?: string;
+}
 
 export const KAYKIT_HEROES = {
   fighter: `${ADVENTURERS}/Characters/gltf/Knight.glb`,
@@ -11,6 +27,130 @@ export const KAYKIT_HEROES = {
   rogue: `${ADVENTURERS}/Characters/gltf/Rogue_Hooded.glb`,
   wizard: `${ADVENTURERS}/Characters/gltf/Mage.glb`,
 } as const;
+
+export const HERO_TOKENS: HeroToken[] = [
+  {
+    id: "knight",
+    label: "Cavaleiro",
+    url: `${ADVENTURERS}/Characters/gltf/Knight.glb`,
+    kind: "kaykit",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "ranger",
+    label: "Arqueiro",
+    url: `${ADVENTURERS}/Characters/gltf/Ranger.glb`,
+    kind: "kaykit",
+    attack: "bow",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "mage",
+    label: "Mago",
+    url: `${ADVENTURERS}/Characters/gltf/Mage.glb`,
+    kind: "kaykit",
+    attack: "spell",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "rogue-unhooded",
+    label: "Ladino",
+    url: `${ADVENTURERS}/Characters/gltf/Rogue.glb`,
+    kind: "kaykit",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "rogue-hooded",
+    label: "Ladino encapuzado",
+    url: `${ADVENTURERS}/Characters/gltf/Rogue_Hooded.glb`,
+    kind: "kaykit",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "barbarian",
+    label: "Bárbaro",
+    url: `${ADVENTURERS}/Characters/gltf/Barbarian.glb`,
+    kind: "kaykit",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "mago-de-safira",
+    label: "Mago de Safira",
+    url: `${HERO_TOKENS_DIR}/mago-de-safira.glb`,
+    kind: "embedded",
+    attack: "spell",
+    scale: 1.35,
+    height: 0.9,
+    spellReleaseMs: 933,
+    spellClip: "Spell_Cast",
+  },
+  {
+    id: "dvinte-guerreiro",
+    label: "Guerreiro DVinte",
+    url: `${HERO_TOKENS_DIR}/dvinte-guerreiro.glb`,
+    kind: "embedded",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "dvinte-clerigo",
+    label: "Clérigo DVinte",
+    url: `${HERO_TOKENS_DIR}/dvinte-clerigo.glb`,
+    kind: "embedded",
+    attack: "spell",
+    scale: 1,
+    height: 0.9,
+    spellReleaseMs: 700,
+    spellClip: "Ranged_Magic_Shoot",
+  },
+  {
+    id: "dvinte-ladino",
+    label: "Ladino DVinte",
+    url: `${HERO_TOKENS_DIR}/dvinte-ladino.glb`,
+    kind: "embedded",
+    attack: "melee",
+    scale: 1,
+    height: 0.9,
+  },
+  {
+    id: "dvinte-mago",
+    label: "Mago DVinte",
+    url: `${HERO_TOKENS_DIR}/dvinte-mago.glb`,
+    kind: "embedded",
+    attack: "spell",
+    scale: 1.15,
+    height: 0.9,
+    spellReleaseMs: 700,
+    spellClip: "Spell_Cast",
+  },
+  {
+    id: "dvinte-arqueiro",
+    label: "Arqueiro DVinte",
+    url: `${HERO_TOKENS_DIR}/dvinte-arqueiro.glb`,
+    kind: "embedded",
+    attack: "bow",
+    scale: 1,
+    height: 0.9,
+  },
+];
+
+export const CLASS_DEFAULT_TOKEN: Record<string, string> = {
+  fighter: "dvinte-guerreiro",
+  cleric: "dvinte-clerigo",
+  rogue: "dvinte-ladino",
+  wizard: "dvinte-mago",
+};
 
 export const KAYKIT_GENERIC_ENEMY = `${SKELETONS}/characters/gltf/Skeleton_Minion.glb`;
 
@@ -21,6 +161,8 @@ export const KAYKIT_ANIMATION_URLS = [
   `${ANIMATIONS}/Rig_Medium_CombatMelee.glb`,
   `${ANIMATIONS}/Rig_Medium_CombatRanged.glb`,
 ] as const;
+
+export const KAYKIT_ARROW_URL = `${ADVENTURERS}/Assets/gltf/arrow_bow.gltf`;
 
 export interface KaykitLoadout {
   right: string | null;
@@ -40,15 +182,56 @@ const WEAPON_PROP: Record<string, { hand: "left" | "right"; prop: string; twoHan
   "light-crossbow": { hand: "right", prop: "crossbow_2handed", twoHanded: true },
 };
 
-const CLASS_WEAPON: Record<string, string> = {
+const TOKEN_WEAPON: Record<string, string> = {
   fighter: "longsword",
   cleric: "mace",
   rogue: "dagger",
   wizard: "quarterstaff",
+  knight: "longsword",
+  ranger: "shortbow",
+  mage: "quarterstaff",
+  "rogue-unhooded": "dagger",
+  "rogue-hooded": "dagger",
+  barbarian: "battleaxe",
 };
 
-export function isKaykitHero(miniId: string | undefined): miniId is keyof typeof KAYKIT_HEROES {
-  return miniId !== undefined && miniId in KAYKIT_HEROES;
+const TOKEN_BY_ID = new Map(HERO_TOKENS.map((token) => [token.id, token]));
+
+export function heroToken(miniId: string | undefined): HeroToken | undefined {
+  if (!miniId) return undefined;
+  return TOKEN_BY_ID.get(miniId);
+}
+
+export function resolveHeroTokenId(miniId: string | undefined): string | undefined {
+  if (!miniId) return undefined;
+  if (TOKEN_BY_ID.has(miniId)) return miniId;
+  return CLASS_DEFAULT_TOKEN[miniId];
+}
+
+export function resolveHeroToken(miniId: string | undefined): HeroToken | undefined {
+  const id = resolveHeroTokenId(miniId);
+  return id ? TOKEN_BY_ID.get(id) : undefined;
+}
+
+export function defaultTokenForClass(classId: string): string {
+  return CLASS_DEFAULT_TOKEN[classId] ?? "knight";
+}
+
+export function isHeroTokenId(tokenId: string | undefined): boolean {
+  return tokenId !== undefined && TOKEN_BY_ID.has(tokenId);
+}
+
+export function suggestedTokenForWeapon(weaponId: string | undefined, classId: string): string {
+  if (weaponId === "shortbow") return "dvinte-arqueiro";
+  return defaultTokenForClass(classId);
+}
+
+export function isKaykitHero(miniId: string | undefined): boolean {
+  return resolveHeroToken(miniId)?.kind === "kaykit";
+}
+
+export function isEmbeddedHero(miniId: string | undefined): boolean {
+  return resolveHeroToken(miniId)?.kind === "embedded";
 }
 
 export function isKaykitMonster(miniId: string | undefined): boolean {
@@ -73,7 +256,8 @@ export function kaykitLoadout(
     return { right: "Skeleton_Blade", left: "Skeleton_Shield_Small_A" };
   }
   if (!isKaykitHero(miniId)) return null;
-  const weapon = WEAPON_PROP[weaponId ?? ""] ?? WEAPON_PROP[CLASS_WEAPON[miniId]];
+  const fallback = TOKEN_WEAPON[miniId ?? ""] ?? TOKEN_WEAPON[resolveHeroTokenId(miniId) ?? ""];
+  const weapon = WEAPON_PROP[weaponId ?? ""] ?? WEAPON_PROP[fallback ?? "longsword"];
   const loadout: KaykitLoadout = { right: null, left: null };
   loadout[weapon.hand] = weapon.prop;
   if (shield && !weapon.twoHanded) loadout.left = "shield_badge";
@@ -88,21 +272,38 @@ export function kaykitAttackClip(
   if (isKaykitMonster(miniId)) {
     return attackKind === "touch" ? "Melee_1H_Attack_Stab" : "Melee_1H_Attack_Slice_Horizontal";
   }
-  if (!isKaykitHero(miniId)) return null;
-  if (attackKind === "ranged-touch" || attackKind === "touch") return "Ranged_Magic_Shoot";
+  const token = resolveHeroToken(miniId);
+  if (!token && !isKaykitHero(miniId)) return null;
+
+  if (attackKind === "ranged-touch" || attackKind === "touch") {
+    return token?.spellClip ?? "Ranged_Magic_Shoot";
+  }
   if (attackKind === "ranged") {
     if (weaponId === "shortbow") return "Ranged_Bow_Release";
     if (weaponId === "light-crossbow") return "Ranged_2H_Shoot";
-    return miniId === "wizard" || miniId === "cleric" ? "Ranged_Magic_Shoot" : "Ranged_Bow_Release";
+    if (token?.attack === "spell") return token.spellClip ?? "Ranged_Magic_Shoot";
+    if (token?.attack === "bow") return "Ranged_Bow_Release";
+    return "Ranged_Bow_Release";
   }
   if (weaponId === "greatsword" || weaponId === "quarterstaff") return "Melee_2H_Attack_Chop";
   if (weaponId === "dagger" || weaponId === "rapier" || weaponId === "shortspear") {
-    return "Melee_1H_Attack_Stab";
+    return token?.id === "dvinte-ladino" ? "Melee_Dualwield_Attack_Slice" : "Melee_1H_Attack_Stab";
   }
-  if (weaponId === "mace" || weaponId === "battleaxe" || miniId === "cleric") {
-    return "Melee_1H_Attack_Chop";
-  }
-  if (miniId === "rogue") return "Melee_1H_Attack_Stab";
-  if (miniId === "wizard") return "Melee_2H_Attack_Chop";
+  if (weaponId === "mace" || weaponId === "battleaxe") return "Melee_1H_Attack_Chop";
   return "Melee_1H_Attack_Slice_Horizontal";
+}
+
+export function attackVisual(
+  miniId: string | undefined,
+  attackKind: AttackKind | undefined,
+  weaponId: string | undefined,
+): HeroAttackVisual {
+  if (weaponId === "shortbow" || weaponId === "light-crossbow") return "bow";
+  if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
+  if (attackKind === "ranged") {
+    const token = resolveHeroToken(miniId);
+    if (token?.attack === "spell") return "spell";
+    return "bow";
+  }
+  return "melee";
 }

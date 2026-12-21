@@ -4,6 +4,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Team } from "@/lib/rules/types";
 import {
   KAYKIT_ANIMATION_URLS,
+  isEmbeddedHero,
   isKaykitFigure,
   kaykitLoadout,
   kaykitWeaponUrl,
@@ -85,6 +86,7 @@ function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<str
   };
   figure.userData.motion = motion;
   motion.play("Idle_A");
+  mixer.update(0);
 }
 
 async function attachLoadout(model: THREE.Object3D, miniId: string, gear: FigureGear | undefined): Promise<void> {
@@ -96,7 +98,9 @@ async function attachLoadout(model: THREE.Object3D, miniId: string, gear: Figure
   ];
   for (const [hand, prop] of hands) {
     if (!prop) continue;
-    const slot = model.getObjectByName(hand === "left" ? "handslot.l" : "handslot.r");
+    const slot =
+      model.getObjectByName(hand === "left" ? "handslot.l" : "handslot.r") ??
+      model.getObjectByName(hand === "left" ? "handslotl" : "handslotr");
     const file = await loadGltf(kaykitWeaponUrl(prop));
     if (!slot || !file) continue;
     const weapon = file.scene.clone(true);
@@ -108,6 +112,11 @@ async function attachLoadout(model: THREE.Object3D, miniId: string, gear: Figure
     });
     slot.add(weapon);
   }
+}
+
+export async function loadKaykitProp(url: string): Promise<THREE.Object3D | null> {
+  const file = await loadGltf(url);
+  return file ? file.scene.clone(true) : null;
 }
 
 export function createPawn(team: Team, initials: string): THREE.Group {
@@ -171,8 +180,11 @@ export async function loadFigure(
       const model = SkeletonUtils.clone(template.scene);
       const figure = normalizeModel(model, height * spec.scale);
       figure.userData.placeholder = false;
-      if (isKaykitFigure(miniId)) {
-        await attachLoadout(model, miniId, gear);
+      if (isEmbeddedHero(miniId)) {
+        const clips = new Map(template.animations.map((clip) => [clip.name, clip]));
+        attachMotion(figure, model, clips);
+      } else if (isKaykitFigure(miniId)) {
+        await attachLoadout(model, miniId!, gear);
         attachMotion(figure, model, await loadKaykitClips());
       }
       return figure;

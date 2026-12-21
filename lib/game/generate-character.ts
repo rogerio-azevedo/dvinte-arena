@@ -9,6 +9,7 @@ import {
   getClass,
   getRace,
 } from "@/lib/data/srd";
+import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import { xpForLevel } from "@/lib/rules/character";
 import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
@@ -228,5 +229,6 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     shieldId: gear.shieldId,
     spells: defaultSpellsForClass(classId, input.level),
     xp: xpForLevel(input.level),
+    tokenId: defaultTokenForClass(classId),
   };
 }

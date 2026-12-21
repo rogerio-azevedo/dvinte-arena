@@ -1,4 +1,5 @@
 import { getArmor, getClass, getRace, getShield, getWeapon } from "@/lib/data/srd";
+import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   abilityModifier,
   applyRacialScores,
@@ -32,6 +33,9 @@ export function validateBuild(build: CharacterBuild): string[] {
     errors.push(error instanceof Error ? error.message : "Escolha inválida");
   }
   if (build.level < 1 || build.level > 3) errors.push("O MVP cobre níveis 1 a 3.");
+  if (build.tokenId && !isHeroTokenId(build.tokenId)) {
+    errors.push("Escolha um token válido.");
+  }
   return errors;
 }
 
@@ -100,7 +104,7 @@ export function combatantFromBuild(
     name: build.name,
     team: "party",
     ownerId: build.ownerId,
-    miniId: build.classId,
+    miniId: build.tokenId ?? defaultTokenForClass(build.classId),
     position,
     abilities: scores,
     hp,

@@ -1,32 +1,46 @@
 import { describe, expect, test } from "vitest";
-import { kaykitAttackClip, kaykitLoadout } from "./kaykit";
+import {
+  CLASS_DEFAULT_TOKEN,
+  HERO_TOKENS,
+  attackVisual,
+  defaultTokenForClass,
+  isHeroTokenId,
+  kaykitAttackClip,
+  kaykitLoadout,
+  suggestedTokenForWeapon,
+} from "./kaykit";
 
 describe("kaykitLoadout", () => {
   test("gives the fighter a sword and shield", () => {
-    expect(kaykitLoadout("fighter", "longsword", true)).toEqual({
+    expect(kaykitLoadout("knight", "longsword", true)).toEqual({
       right: "sword_1handed",
       left: "shield_badge",
     });
   });
 
   test("gives the cleric a chopping weapon and shield", () => {
-    expect(kaykitLoadout("cleric", "mace", true)).toEqual({
+    expect(kaykitLoadout("knight", "mace", true)).toEqual({
       right: "axe_1handed",
       left: "shield_badge",
     });
   });
 
   test("gives the rogue a dagger and the wizard a staff", () => {
-    expect(kaykitLoadout("rogue", "dagger", false)).toEqual({ right: "dagger", left: null });
-    expect(kaykitLoadout("wizard", "quarterstaff", false)).toEqual({ right: "staff", left: null });
+    expect(kaykitLoadout("rogue-hooded", "dagger", false)).toEqual({ right: "dagger", left: null });
+    expect(kaykitLoadout("mage", "quarterstaff", false)).toEqual({ right: "staff", left: null });
   });
 
   test("puts a bow in the left hand and skips the shield on a two-handed weapon", () => {
-    expect(kaykitLoadout("fighter", "shortbow", true)).toEqual({ right: null, left: "bow" });
-    expect(kaykitLoadout("fighter", "greatsword", true)).toEqual({
+    expect(kaykitLoadout("ranger", "shortbow", true)).toEqual({ right: null, left: "bow" });
+    expect(kaykitLoadout("knight", "greatsword", true)).toEqual({
       right: "sword_2handed",
       left: null,
     });
+  });
+
+  test("embedded tokens keep their own weapons", () => {
+    expect(kaykitLoadout("mago-de-safira", "quarterstaff", false)).toBeNull();
+    expect(kaykitLoadout("dvinte-guerreiro", "longsword", true)).toBeNull();
   });
 
   test("monsters carry the skeleton blade and shield", () => {
@@ -45,15 +59,23 @@ describe("kaykitAttackClip", () => {
   test("picks a melee clip from the weapon", () => {
     expect(kaykitAttackClip("fighter", "melee", "longsword")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("cleric", "melee", "mace")).toBe("Melee_1H_Attack_Chop");
-    expect(kaykitAttackClip("rogue", "melee", "dagger")).toBe("Melee_1H_Attack_Stab");
+    expect(kaykitAttackClip("rogue-hooded", "melee", "dagger")).toBe("Melee_1H_Attack_Stab");
+    expect(kaykitAttackClip("rogue", "melee", "dagger")).toBe("Melee_Dualwield_Attack_Slice");
+    expect(kaykitAttackClip("dvinte-ladino", "melee", "dagger")).toBe("Melee_Dualwield_Attack_Slice");
     expect(kaykitAttackClip("fighter", "melee", "greatsword")).toBe("Melee_2H_Attack_Chop");
     expect(kaykitAttackClip("wizard", "melee", "quarterstaff")).toBe("Melee_2H_Attack_Chop");
+    expect(kaykitAttackClip("knight", "melee", "longsword")).toBe("Melee_1H_Attack_Slice_Horizontal");
   });
 
   test("picks bow, crossbow, or magic for ranged attacks", () => {
     expect(kaykitAttackClip("fighter", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
+    expect(kaykitAttackClip("ranger", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
+    expect(kaykitAttackClip("dvinte-arqueiro", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
     expect(kaykitAttackClip("rogue", "ranged", "light-crossbow")).toBe("Ranged_2H_Shoot");
-    expect(kaykitAttackClip("wizard", "ranged-touch", "ray-of-frost")).toBe("Ranged_Magic_Shoot");
+    expect(kaykitAttackClip("mage", "ranged-touch", "ray-of-frost")).toBe("Ranged_Magic_Shoot");
+    expect(kaykitAttackClip("wizard", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
+    expect(kaykitAttackClip("mago-de-safira", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
+    expect(kaykitAttackClip("dvinte-mago", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
   });
 
   test("gives the generic skeleton a one-handed slash", () => {
@@ -62,8 +84,37 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 
-  test("returns null when the miniature is not a KayKit figure", () => {
+  test("returns null when the miniature is not a known figure", () => {
     expect(kaykitAttackClip("dragon", "melee", "dagger")).toBeNull();
     expect(kaykitAttackClip(undefined, "melee", "longsword")).toBeNull();
+  });
+});
+
+describe("hero tokens", () => {
+  test("lists KayKit and premium options", () => {
+    expect(HERO_TOKENS.map((token) => token.id)).toEqual(
+      expect.arrayContaining([
+        "knight",
+        "ranger",
+        "mage",
+        "mago-de-safira",
+        "dvinte-guerreiro",
+        "dvinte-arqueiro",
+      ]),
+    );
+  });
+
+  test("defaults follow the class and a bow suggests the archer", () => {
+    expect(defaultTokenForClass("fighter")).toBe(CLASS_DEFAULT_TOKEN.fighter);
+    expect(defaultTokenForClass("wizard")).toBe("dvinte-mago");
+    expect(suggestedTokenForWeapon("shortbow", "fighter")).toBe("dvinte-arqueiro");
+    expect(isHeroTokenId("dvinte-mago")).toBe(true);
+    expect(isHeroTokenId("fighter")).toBe(false);
+  });
+
+  test("attack visual follows the weapon", () => {
+    expect(attackVisual("knight", "ranged", "shortbow")).toBe("bow");
+    expect(attackVisual("dvinte-mago", "ranged-touch", "ray-of-frost")).toBe("spell");
+    expect(attackVisual("dvinte-guerreiro", "melee", "longsword")).toBe("melee");
   });
 });

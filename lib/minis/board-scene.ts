@@ -8,12 +8,21 @@ import {
   TEAM_COLORS,
   disposeObject,
   loadFigure,
+  loadKaykitProp,
   ringTexture,
   statusTexture,
   textTexture,
   type FigureMotion,
 } from "./figure";
-import { kaykitAttackClip } from "./kaykit";
+import {
+  SPELL_FLIGHT_MS,
+  SPELL_RELEASE_MS,
+  arcaneCharge,
+  arcaneFlight,
+  arcaneImpact,
+  disposeFx,
+} from "./fx/arcane";
+import { KAYKIT_ARROW_URL, attackVisual, kaykitAttackClip, resolveHeroToken } from "./kaykit";
 import { baseRadius, sizeScale } from "./manifest";
 
 export interface BoardSceneProps {
@@ -814,13 +823,27 @@ export class BoardScene {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
-      const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, actorCombatant?.attacks[0]?.id);
+      const weaponId = actorCombatant?.attacks[0]?.id;
+      const visual = attackVisual(actorCombatant?.miniId, fx.attackKind, weaponId);
+      const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, weaponId);
       if (clip && actor.motion?.play(clip)) {
-        if (ranged) void this.playProjectile(actor, actorPos, targetPos);
-        await this.wait(Math.max(700, actor.motion.duration(clip) * 1000));
+        const clipMs = actor.motion.duration(clip) * 1000;
+        if (visual === "spell") {
+          await this.playSpell(actor, actorCombatant?.miniId, targetPos, fx.outcome === "miss");
+        } else if (ranged || visual === "bow") {
+          const releaseAt = Math.max(280, clipMs * 0.72);
+          await this.wait(releaseAt);
+          await this.playProjectile(actor, actorPos, targetPos, fx.outcome === "miss");
+          await this.wait(Math.max(120, clipMs - releaseAt));
+        } else {
+          if (resolveHeroToken(actorCombatant?.miniId)?.id === "dvinte-clerigo") {
+            this.holyPulse(actor.root.position.clone().setY(actor.height * 0.65));
+          }
+          await this.wait(Math.max(700, clipMs));
+        }
         actor.motion.play("Idle_A");
       } else if (ranged) {
-        await this.playRanged(actor, actorPos, targetPos);
+        await this.playRanged(actor, actorPos, targetPos, visual, fx.outcome === "miss");
       } else {
         await this.playMelee(actor, actorPos, targetPos, fx.outcome === "crit");
       }
@@ -902,7 +925,13 @@ export class BoardScene {
     actor.figure.rotation.x = 0;
   }
 
-  private async playRanged(actor: Mini, actorPos: THREE.Vector3, targetPos: THREE.Vector3): Promise<void> {
+  private async playRanged(
+    actor: Mini,
+    actorPos: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    visual: "melee" | "bow" | "spell",
+    miss: boolean,
+  ): Promise<void> {
     const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
     await this.tween(120, (t) => {
       actor.root.position.copy(actorPos).addScaledVector(dir, -0.12 * Math.sin(t * Math.PI));
@@ -910,29 +939,144 @@ export class BoardScene {
     });
     actor.root.position.copy(actorPos);
     actor.figure.rotation.x = 0;
-    await this.playProjectile(actor, actorPos, targetPos);
+    if (visual === "spell") {
+      await this.playSpell(actor, undefined, targetPos, miss);
+      return;
+    }
+    await this.playProjectile(actor, actorPos, targetPos, miss);
   }
 
-  private async playProjectile(actor: Mini, actorPos: THREE.Vector3, targetPos: THREE.Vector3): Promise<void> {
+  private spellOrigin(actor: Mini): THREE.Vector3 {
+    const node = actor.figure.getObjectByName("Spell_Origin");
+    if (node) {
+      const world = new THREE.Vector3();
+      node.getWorldPosition(world);
+      return world;
+    }
+    return actor.root.position.clone().setY(actor.height * 0.75);
+  }
+
+  private missTarget(targetPos: THREE.Vector3, from: THREE.Vector3): THREE.Vector3 {
+    const side = targetPos.clone().sub(from).setY(0).normalize().cross(new THREE.Vector3(0, 1, 0));
+    return targetPos.clone().addScaledVector(side, 0.55).setY(0.55);
+  }
+
+  private async playSpell(
+    actor: Mini,
+    miniId: string | undefined,
+    targetPos: THREE.Vector3,
+    miss: boolean,
+  ): Promise<void> {
+    const releaseMs = resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
+    if (resolveHeroToken(miniId)?.id === "dvinte-clerigo") {
+      this.holyPulse(actor.root.position.clone().setY(actor.height * 0.7));
+    }
+    const charge = arcaneCharge();
+    this.fxGroup.add(charge.group);
+    const started = performance.now();
+    await this.tween(releaseMs, () => {
+      const p = Math.min(1, (performance.now() - started) / releaseMs);
+      charge.update(this.spellOrigin(actor), this.reducedMotion ? 1 : p);
+    });
+    const from = this.spellOrigin(actor);
+    this.fxGroup.remove(charge.group);
+    disposeFx(charge.group);
+
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.55);
+    const flight = arcaneFlight(from, to);
+    this.fxGroup.add(flight.group);
+    await this.tween(SPELL_FLIGHT_MS, (t) => flight.update(t));
+    this.fxGroup.remove(flight.group);
+    disposeFx(flight.group);
+
+    if (!miss) {
+      const impact = arcaneImpact(to);
+      this.fxGroup.add(impact.group);
+      await this.tween(280, (t) => impact.update(t));
+      this.fxGroup.remove(impact.group);
+      disposeFx(impact.group);
+    }
+  }
+
+  private async playProjectile(
+    actor: Mini,
+    actorPos: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    miss: boolean,
+  ): Promise<void> {
     const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
-    const projectile = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6),
-      new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.6 }),
-    );
     const from = actorPos.clone().addScaledVector(dir, actor.radius).setY(actor.height * 0.7);
-    const to = targetPos.clone().setY(0.5);
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.5);
+    const loaded = await loadKaykitProp(KAYKIT_ARROW_URL);
+    const projectile =
+      loaded ??
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6),
+        new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.6 }),
+      );
     projectile.position.copy(from);
     this.fxGroup.add(projectile);
+
+    const trail: THREE.Mesh[] = [];
+    if (!this.reducedMotion) {
+      for (let i = 0; i < 6; i++) {
+        const bead = new THREE.Mesh(
+          new THREE.SphereGeometry(0.018 - i * 0.002, 6, 6),
+          new THREE.MeshBasicMaterial({
+            color: 0xf0e2c0,
+            transparent: true,
+            opacity: 0.45 - i * 0.06,
+            depthWrite: false,
+          }),
+        );
+        this.fxGroup.add(bead);
+        trail.push(bead);
+      }
+    }
+
     await this.tween(Math.min(600, 180 + from.distanceTo(to) * 40), (t) => {
       projectile.position.lerpVectors(from, to, t);
-      projectile.position.y += Math.sin(t * Math.PI) * 0.6;
+      projectile.position.y += Math.sin(t * Math.PI) * 0.45;
       const next = from.clone().lerp(to, Math.min(1, t + 0.05));
-      next.y += Math.sin(Math.min(1, t + 0.05) * Math.PI) * 0.6;
+      next.y += Math.sin(Math.min(1, t + 0.05) * Math.PI) * 0.45;
       projectile.lookAt(next);
       projectile.rotateX(Math.PI / 2);
+      trail.forEach((bead, i) => {
+        const k = Math.max(0, t - (i + 1) * 0.06);
+        bead.position.lerpVectors(from, to, k);
+        bead.position.y += Math.sin(k * Math.PI) * 0.45;
+        bead.visible = t > (i + 1) * 0.06;
+      });
     });
     this.fxGroup.remove(projectile);
     disposeObject(projectile);
+    for (const bead of trail) {
+      this.fxGroup.remove(bead);
+      disposeObject(bead);
+    }
+  }
+
+  private holyPulse(at: THREE.Vector3): void {
+    if (this.reducedMotion) return;
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe08a,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    glow.position.copy(at);
+    this.fxGroup.add(glow);
+    void this.tween(320, (t) => {
+      glow.scale.setScalar(1 + t * 1.8);
+      (glow.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - t);
+    }).then(() => {
+      this.fxGroup.remove(glow);
+      disposeObject(glow);
+    });
   }
 
   private slashArc(center: THREE.Vector3, dir: THREE.Vector3, crit: boolean): void {

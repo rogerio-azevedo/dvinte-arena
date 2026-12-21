@@ -28,6 +28,14 @@ describe("validateBuild", () => {
     const bad = { ...fighter, baseScores: { ...fighter.baseScores, str: 8 } };
     expect(validateBuild(bad).length).toBeGreaterThan(0);
   });
+
+  test("rejects an unknown token", () => {
+    expect(validateBuild({ ...fighter, tokenId: "dragon" })).toContain("Escolha um token válido.");
+  });
+
+  test("accepts a known token", () => {
+    expect(validateBuild({ ...fighter, tokenId: "ranger" })).toEqual([]);
+  });
 });
 
 describe("summarizeBuild", () => {
@@ -47,8 +55,13 @@ describe("combatantFromBuild", () => {
     expect(token.maxHp).toBe(token.hp);
   });
 
-  test("uses the class as the miniature id", () => {
+  test("uses the class default token when none is chosen", () => {
     const token = combatantFromBuild(fighter, { x: 1, y: 1 });
-    expect(token.miniId).toBe("fighter");
+    expect(token.miniId).toBe("dvinte-guerreiro");
+  });
+
+  test("uses the chosen token", () => {
+    const token = combatantFromBuild({ ...fighter, tokenId: "ranger" }, { x: 1, y: 1 });
+    expect(token.miniId).toBe("ranger");
   });
 });

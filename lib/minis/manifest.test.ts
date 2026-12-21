@@ -11,21 +11,20 @@ describe("mini manifest", () => {
     }
   });
 
-  test("player classes use the KayKit adventurers", () => {
-    expect(miniSpec("fighter")?.url).toBe(
+  test("player classes use the default hero tokens", () => {
+    expect(miniSpec("fighter")?.url).toBe("/minis/tokens/heroes/dvinte-guerreiro.glb");
+    expect(miniSpec("cleric")?.url).toBe("/minis/tokens/heroes/dvinte-clerigo.glb");
+    expect(miniSpec("rogue")?.url).toBe("/minis/tokens/heroes/dvinte-ladino.glb");
+    expect(miniSpec("wizard")?.url).toBe("/minis/tokens/heroes/dvinte-mago.glb");
+    expect(miniSpec("knight")?.url).toBe(
       "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Knight.glb",
     );
-    expect(miniSpec("cleric")?.url).toBe(
-      "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Knight.glb",
+    expect(miniSpec("ranger")?.url).toBe(
+      "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Ranger.glb",
     );
-    expect(miniSpec("rogue")?.url).toBe(
-      "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Rogue_Hooded.glb",
-    );
-    expect(miniSpec("wizard")?.url).toBe(
-      "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Mage.glb",
-    );
+    expect(miniSpec("mago-de-safira")?.url).toBe("/minis/tokens/heroes/mago-de-safira.glb");
     for (const cls of CLASSES) {
-      expect(miniSpec(cls.id)?.url).toContain("/KayKit_Adventurers_2.0_FREE/");
+      expect(miniSpec(cls.id)?.url).toContain("/minis/tokens/heroes/");
     }
   });
 

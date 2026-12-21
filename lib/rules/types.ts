@@ -236,4 +236,5 @@ export interface CharacterBuild {
   spells: string[];
   xp: number;
   ownerId?: string;
+  tokenId?: string;
 }
