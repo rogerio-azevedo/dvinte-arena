@@ -4,8 +4,10 @@ import {
   aooDeniedText,
   aooText,
   chargeText,
+  damageText,
   downText,
   logTag,
+  sneakDeniedText,
   moveText,
   stepText,
   withdrawText,
@@ -109,8 +111,27 @@ describe("log text", () => {
   });
 
   test("falling between -1 and -9 is dying, and -10 is death", () => {
-    expect(downText({ name: "Goblin", hp: -3, dead: false })).toBe("Goblin caiu, morrendo (PV -3).");
-    expect(downText({ name: "Goblin", hp: -12, dead: true })).toBe("Goblin morreu (PV -12).");
+    expect(downText({ name: "Thorin", hp: -3, dead: false })).toBe("Thorin caiu, morrendo (PV -3).");
+    expect(downText({ name: "Thorin", hp: -12, dead: true })).toBe("Thorin morreu (PV -12).");
+  });
+
+  test("monster damage and falls omit remaining hit points", () => {
+    expect(damageText({ name: "Rato atroz 4", amount: 7 })).toBe("Rato atroz 4 sofre 7 de dano.");
+    expect(damageText({ name: "Thorin", amount: 7, hp: 5 })).toBe("Thorin sofre 7 de dano (PV 5).");
+    expect(downText({ name: "Rato atroz 4", dead: false })).toBe("Rato atroz 4 caiu, morrendo.");
+    expect(downText({ name: "Rato atroz 4", dead: true })).toBe("Rato atroz 4 morreu.");
+  });
+
+  test("a denied sneak attack names immunity or the missing opening", () => {
+    expect(sneakDeniedText({ target: "Human Warrior Skeleton", reason: "undead" })).toBe(
+      "Sem furtivo: Human Warrior Skeleton é imune (morto-vivo).",
+    );
+    expect(sneakDeniedText({ target: "Golem", reason: "construct" })).toBe(
+      "Sem furtivo: Golem é imune (constructo).",
+    );
+    expect(sneakDeniedText({ target: "Goblin", reason: "position" })).toBe(
+      "Sem furtivo: o alvo não está flanqueado nem surpreso.",
+    );
   });
 
   test("log tags follow the action type", () => {
@@ -119,6 +140,7 @@ describe("log text", () => {
     expect(logTag("withdraw")).toBe("Retirada");
     expect(logTag("aoo")).toBe("Oportunidade");
     expect(logTag("down")).toBe("Queda");
+    expect(logTag("sneak-denied")).toBe("Furtivo");
     expect(logTag("hit")).toBeNull();
   });
 });

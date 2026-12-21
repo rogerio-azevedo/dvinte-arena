@@ -1,4 +1,4 @@
-import { MONSTERS, combinedEl, getMonster } from "@/lib/data/srd";
+import { MONSTERS, combinedEl, crPower, getMonster } from "@/lib/data/srd";
 import type { MonsterDef } from "@/lib/data/srd/monster-def";
 import { pickScenario } from "@/lib/game/scenarios";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -22,18 +22,16 @@ const ARENA_MAP: ArenaMap = {
   walls: ["7,5", "7,6", "8,5", "8,6"],
 };
 
-function partyLevel(levels: number[]): number {
-  if (levels.length === 0) return 1;
-  return Math.max(1, Math.round(levels.reduce((a, b) => a + b, 0) / levels.length));
-}
-
 function pickArchetype(stage: number): EncounterArchetype {
   const cycle: EncounterArchetype[] = ["horde", "brute", "escort"];
   return cycle[(stage - 1) % cycle.length];
 }
 
-function targetEl(apl: number, stage: number): number {
-  return Math.min(20, apl + Math.floor((stage - 1) / 2));
+/** Orçamento de um grupo de 4 do mesmo nível, um pouco acima do padrão na etapa 1. */
+export function encounterBudget(levels: number[], stage: number): number {
+  const used = levels.length > 0 ? levels : [1];
+  const partyPower = used.reduce((sum, level) => sum + crPower(Math.max(1, level)), 0);
+  return (partyPower / 4) * Math.SQRT2 * 2 ** ((Math.max(1, stage) - 1) / 4);
 }
 
 const LEGACY_ALIASES = new Set(["kobold", "goblin", "skeleton", "orc", "zombie", "hobgoblin"]);
@@ -45,7 +43,8 @@ function arenaPool(): MonsterDef[] {
       monster.size !== "gargantuan" &&
       monster.size !== "colossal" &&
       monster.attacks.length > 0 &&
-      monster.hp > 0,
+      monster.hp > 0 &&
+      !monster.aquatic,
   );
 }
 
@@ -53,30 +52,79 @@ function pickMonster(rng: Rng, pool: MonsterDef[]): MonsterDef {
   return pool[Math.floor(rng.next() * pool.length)] ?? getMonster("goblin");
 }
 
-function nearestCr(pool: MonsterDef[], target: number): MonsterDef[] {
-  if (pool.length === 0) return [];
-  const ranked = [...pool].sort((a, b) => Math.abs(a.cr - target) - Math.abs(b.cr - target));
-  const best = Math.abs(ranked[0]!.cr - target);
-  return ranked.filter((monster) => Math.abs(monster.cr - target) <= best + 0.5);
+const POWER_EPSILON = 1e-9;
+
+function cheapest(pool: MonsterDef[]): MonsterDef {
+  return [...pool].sort((a, b) => a.cr - b.cr || a.id.localeCompare(b.id))[0] ?? getMonster("goblin");
 }
 
-function monstersFor(el: number, archetype: EncounterArchetype, seed: number): string[] {
-  const rng = createRng(seed + el * 17);
+function pickWithin(
+  rng: Rng,
+  pool: MonsterDef[],
+  maxPower: number,
+  prefer: "weak" | "strong",
+  slotsLeft: number,
+): MonsterDef | null {
+  let options = pool.filter((monster) => crPower(monster.cr) <= maxPower + POWER_EPSILON);
+  if (options.length === 0) return null;
+  if (prefer === "strong") {
+    const best = Math.max(...options.map((monster) => monster.cr));
+    const near = options.filter((monster) => monster.cr >= best - 0.5);
+    if (near.length > 0) options = near;
+  } else {
+    const target = maxPower / Math.max(1, slotsLeft);
+    const ranked = options
+      .map((monster) => ({ monster, gap: Math.abs(crPower(monster.cr) - target) }))
+      .sort((a, b) => a.gap - b.gap);
+    const best = ranked[0]?.gap ?? 0;
+    options = ranked.filter((item) => item.gap <= best + 0.05).map((item) => item.monster);
+  }
+  return pickMonster(rng, options);
+}
+
+function takeMonsters(
+  rng: Rng,
+  pool: MonsterDef[],
+  budget: number,
+  maxCount: number,
+  prefer: "weak" | "strong",
+): { ids: string[]; spent: number } {
+  const ids: string[] = [];
+  let spent = 0;
+  for (let index = 0; index < maxCount; index++) {
+    const pick = pickWithin(rng, pool, budget - spent, prefer, maxCount - ids.length);
+    if (!pick) break;
+    ids.push(pick.id);
+    spent += crPower(pick.cr);
+  }
+  return { ids, spent };
+}
+
+function monstersFor(
+  budget: number,
+  archetype: EncounterArchetype,
+  seed: number,
+  partySize: number,
+): string[] {
+  const rng = createRng(seed + Math.round(budget * 1000));
   const pool = arenaPool();
+  if (pool.length === 0) return [getMonster("goblin").id];
+  const cap = Math.min(6, Math.max(1, partySize) * 2);
+
   if (archetype === "brute") {
-    return [pickMonster(rng, nearestCr(pool, el)).id];
+    const one = takeMonsters(rng, pool, budget, 1, "strong");
+    return one.ids.length > 0 ? one.ids : [cheapest(pool).id];
   }
   if (archetype === "horde") {
-    const maxFodderCr = el <= 1 ? 0.5 : Math.max(1, el - 2);
-    const fodder = pool.filter((monster) => monster.cr <= maxFodderCr && monster.cr >= 0.25);
-    const group = fodder.length > 0 ? fodder : pool;
-    const count = el <= 2 ? 4 : el <= 6 ? 5 : 6;
-    return Array.from({ length: count }, () => pickMonster(rng, group).id);
+    const count = budget < 2 ? Math.min(cap, 3) : cap;
+    const group = takeMonsters(rng, pool, budget, count, "weak");
+    return group.ids.length > 0 ? group.ids : [cheapest(pool).id];
   }
-  const leader = pickMonster(rng, nearestCr(pool, Math.max(1, el - 1)));
-  const helpers = pool.filter((monster) => monster.cr <= (el <= 1 ? 0.5 : Math.max(0.5, el - 2)));
-  const group = helpers.length > 0 ? helpers : pool;
-  return [leader.id, pickMonster(rng, group).id, pickMonster(rng, group).id];
+
+  const leader = takeMonsters(rng, pool, budget * 0.6, 1, "strong");
+  if (leader.ids.length === 0) return [cheapest(pool).id];
+  const helpers = takeMonsters(rng, pool, budget - leader.spent, 2, "weak");
+  return [...leader.ids, ...helpers.ids];
 }
 
 function spawnPositions(count: number, map: ArenaMap): Position[] {
@@ -104,14 +152,10 @@ export function buildEncounter(input: {
   stage: number;
   seed: number;
 }): BuiltEncounter {
-  const apl = partyLevel(input.partyLevels);
-  const el = targetEl(apl, input.stage);
+  const budget = encounterBudget(input.partyLevels, input.stage);
   const archetype = pickArchetype(input.stage);
-  let monsterIds = monstersFor(el, archetype, input.seed);
-  const crs = monsterIds.map((id) => getMonster(id).cr);
-  if (combinedEl(crs) > el + 2 && monsterIds.length > 1) {
-    monsterIds = monsterIds.slice(0, Math.max(1, monsterIds.length - 1));
-  }
+  const monsterIds = monstersFor(budget, archetype, input.seed, input.partyLevels.length);
+  const el = combinedEl(monsterIds.map((id) => getMonster(id).cr));
   const spots = spawnPositions(monsterIds.length, ARENA_MAP);
   const monsters = monsterIds.map((id, index) => {
     const def = getMonster(id);

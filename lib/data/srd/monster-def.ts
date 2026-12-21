@@ -20,5 +20,6 @@ export interface MonsterDef {
   damageReduction: number;
   undead: boolean;
   construct: boolean;
+  aquatic: boolean;
   archetype: "horde" | "brute" | "skirmisher" | "caster" | "soldier";
 }

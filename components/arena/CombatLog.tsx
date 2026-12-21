@@ -11,6 +11,7 @@ const TAG_CLASS: Record<string, string> = {
   Retirada: "bg-[#3d4f6f] text-[#d6e4ff]",
   Oportunidade: "bg-[#7a4b12] text-[#f0c36a]",
   Queda: "bg-[#7f1d1d] text-[#fecaca]",
+  Furtivo: "bg-[#3b1d5c] text-[#e9d5ff]",
 };
 
 export function visibleLog(log: CombatEvent[]): CombatEvent[] {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { AttackFx } from "./attack-fx";
-import { attackFxPending, shouldAnimateMove } from "./board-anim";
+import { attackFxPending, shouldAnimateMove, shouldHoldFalls, targetReactionClip } from "./board-anim";
 
 const goblinMove = {
   actorId: "gob",
@@ -32,6 +32,28 @@ describe("shouldAnimateMove", () => {
   test("ignores a missing or single-cell lastMove", () => {
     expect(shouldAnimateMove(goblinMove, undefined)).toBe(false);
     expect(shouldAnimateMove(undefined, { actorId: "gob", path: [{ x: 2, y: 1 }] })).toBe(false);
+  });
+});
+
+describe("shouldHoldFalls", () => {
+  test("holds the fall while playback is running or the log is still unprocessed", () => {
+    expect(shouldHoldFalls(true, 12, 12)).toBe(true);
+    expect(shouldHoldFalls(false, 12, 8)).toBe(true);
+    expect(shouldHoldFalls(false, 12, 12)).toBe(false);
+  });
+});
+
+describe("targetReactionClip", () => {
+  test("a standing target dodges a miss and reacts to a hit", () => {
+    expect(targetReactionClip(false, "miss")).toBe("dodge");
+    expect(targetReactionClip(false, "hit")).toBe("hit");
+    expect(targetReactionClip(false, "crit")).toBe("hit");
+  });
+
+  test("a fallen target stays down on a miss and on a hit", () => {
+    expect(targetReactionClip(true, "miss")).toBe("none");
+    expect(targetReactionClip(true, "hit")).toBe("none");
+    expect(targetReactionClip(true, "crit")).toBe("none");
   });
 });
 

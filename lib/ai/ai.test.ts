@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { buildEncounter, partyStartPositions } from "./encounter";
+import { getMonster } from "@/lib/data/srd";
 import { chooseMonsterAction, playMonsterTurns } from "./tactics";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
@@ -25,10 +26,12 @@ const fighter: CharacterBuild = {
 };
 
 describe("buildEncounter", () => {
-  test("stage 1 for a level 1 party stays near EL 1", () => {
+  test("stage 1 for a level 1 party stays within the party budget", () => {
     const encounter = buildEncounter({ partyLevels: [1, 1, 1], stage: 1, seed: 1 });
-    expect(encounter.el).toBe(1);
-    expect(encounter.monsters.length).toBeGreaterThan(0);
+    const power = encounter.monsterIds.reduce((sum, id) => sum + getMonster(id).cr, 0);
+    expect(power).toBeGreaterThan(0);
+    expect(encounter.el).toBeGreaterThan(0);
+    expect(encounter.el).toBeLessThanOrEqual(2);
   });
 
   test("later stages raise the EL", () => {

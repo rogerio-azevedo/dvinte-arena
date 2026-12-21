@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
+import { shouldHoldFalls } from "@/lib/game/board-anim";
+import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { getSpell } from "@/lib/rules/spells/catalog";
@@ -94,15 +96,13 @@ export function ArenaClient({
   const stageRef = useRef<HTMLDivElement>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
   const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted);
-  const displayCombat = useMemo(
-    () =>
-      withDisplayedPositions(
-        withDisplayedHp(combat, view.hpShown),
-        view.positionsShown,
-        view.lastMoveShown,
-      ),
-    [combat, view.hpShown, view.positionsShown, view.lastMoveShown],
-  );
+  const displayCombat = useMemo(() => {
+    const positions = {
+      ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
+      ...view.positionsShown,
+    };
+    return withDisplayedPositions(withDisplayedHp(combat, view.hpShown), positions, view.lastMoveShown);
+  }, [combat, view.hpShown, view.positionsShown, view.lastMoveShown, view.logSeen]);
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
@@ -305,7 +305,7 @@ export function ArenaClient({
           highlights={highlights}
           canDragCurrent={playerTurn && mode === "move" && !animating}
           fx={view.fx}
-          holdFalls={presenting}
+          holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
           hoverId={hoverId}
           onSquare={handleSquare}
           onToken={handleToken}

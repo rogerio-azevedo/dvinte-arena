@@ -102,6 +102,10 @@ function parseSpeed(speed: string): number {
   return match ? Number(match[1]) : 30;
 }
 
+function isAquatic(speed: string): boolean {
+  return /^\s*swim\b/i.test(speed);
+}
+
 function parseReach(reach: string): number {
   const match = reach.match(/(\d+)\s*ft/i);
   return match ? Number(match[1]) : 5;
@@ -217,6 +221,7 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
     damageReduction: parseDamageReduction(row.special_qualities),
     undead: type.includes("undead"),
     construct: type.includes("construct"),
+    aquatic: isAquatic(row.speed),
     archetype: archetypeFor({
       cr,
       size,

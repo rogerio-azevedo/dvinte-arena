@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { CLASSES, MONSTERS, RACES, WEAPONS } from "./index";
 import { SPELLS } from "@/lib/rules/spells/catalog";
-import { combinedEl, encounterXp } from "./xp";
+import { combinedEl, crPower, encounterXp } from "./xp";
 
 describe("SRD subset", () => {
   test("has the 7 PHB races", () => {
@@ -30,8 +30,16 @@ describe("SRD subset", () => {
     );
   });
 
-  test("two CR 1 monsters combine toward EL 3", () => {
-    expect(combinedEl([1, 1])).toBeGreaterThanOrEqual(2);
+  test("challenge power doubles every two CR and fractions stay fractional", () => {
+    expect(crPower(1 / 4)).toBeCloseTo(0.25);
+    expect(crPower(1 / 3)).toBeCloseTo(1 / 3);
+    expect(crPower(1)).toBeCloseTo(1);
+    expect(crPower(3)).toBeCloseTo(2);
+  });
+
+  test("combined EL adds monster power instead of keeping only the strongest", () => {
+    expect(combinedEl([1, 1])).toBe(3);
+    expect(combinedEl([1, 0.5, 1 / 3, 1 / 3])).toBeGreaterThan(2);
   });
 
   test("encounter XP is split by party size", () => {

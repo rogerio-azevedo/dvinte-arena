@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { MOVE_STEP_MS } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
-import { attackFxPending, shouldAnimateMove } from "@/lib/game/board-anim";
+import { attackFxPending, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import type { CombatState, Combatant, Condition, Position } from "@/lib/rules/types";
@@ -928,6 +928,7 @@ export class BoardScene {
 
     if (fx.outcome === "miss") {
       this.floatText(targetPos, "Errou", "#c9b8a0", 0.9);
+      if (targetReactionClip(target.fallen, fx.outcome) === "none") return;
       if (target.motion?.play("Dodge_Backward")) {
         await this.wait(Math.max(400, target.motion.duration("Dodge_Backward") * 1000));
         target.motion.play("Idle_A");
@@ -950,6 +951,7 @@ export class BoardScene {
     if (fx.damage !== undefined) {
       this.floatText(targetPos, `${crit ? "Crítico! " : ""}-${fx.damage}`, crit ? "#f0c36a" : "#ff6b5a", crit ? 1.3 : 1);
     }
+    if (targetReactionClip(target.fallen, fx.outcome) === "none") return;
     if (target.motion?.play("Hit_A") && !(fx.killed && targetCombatant)) {
       await this.wait(Math.max(400, target.motion.duration("Hit_A") * 1000));
       target.motion.play("Idle_A");
@@ -964,7 +966,7 @@ export class BoardScene {
       await this.wait(300);
     }
 
-    if (fx.killed && targetCombatant) {
+    if (fx.killed && targetCombatant && !target.fallen) {
       await this.fall(target);
     }
   }

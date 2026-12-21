@@ -1,5 +1,6 @@
 "use client";
 
+import { showsHpBar } from "@/lib/game/hp-display";
 import { FloatingPanel } from "./FloatingPanel";
 import type { CombatState, Combatant } from "@/lib/rules/types";
 
@@ -88,12 +89,14 @@ export function InitiativeTracker({
                   <p className={`truncate text-sm ${dead ? "line-through" : ""}`}>{unit.name}</p>
                   <span className="text-xs text-[#d4a054]">{entry.total}</span>
                 </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#3a2a1c]">
-                  <div
-                    className={`h-full ${hpColor(Math.max(0, unit.hp), unit.maxHp)}`}
-                    style={{ width: `${Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100))}%` }}
-                  />
-                </div>
+                {showsHpBar(unit.team) && (
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#3a2a1c]">
+                    <div
+                      className={`h-full ${hpColor(Math.max(0, unit.hp), unit.maxHp)}`}
+                      style={{ width: `${Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100))}%` }}
+                    />
+                  </div>
+                )}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {unit.conditions
                     .filter((condition) => CONDITION_SHORT[condition])

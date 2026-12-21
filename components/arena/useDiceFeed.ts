@@ -30,7 +30,8 @@ export interface DiceFeedView {
   fx: AttackFx[];
   hpShown: Record<string, number>;
   positionsShown: Record<string, Position>;
-  lastMoveShown: LastMove | null | undefined;
+  lastMoveShown: LastMove | undefined;
+  logSeen: number;
 }
 
 const EMPTY: DiceFeedView = {
@@ -43,17 +44,19 @@ const EMPTY: DiceFeedView = {
   hpShown: {},
   positionsShown: {},
   lastMoveShown: undefined,
+  logSeen: 0,
 };
 
 function openingView(combat: CombatState): DiceFeedView {
-  const fresh = combat.log.slice(initialSeenLog(combat));
+  const seen = initialSeenLog(combat);
+  const fresh = combat.log.slice(seen);
   const steps = playbackSteps(fresh, combat.combatants);
-  if (steps.length === 0) return EMPTY;
+  if (steps.length === 0) return { ...EMPTY, logSeen: combat.log.length };
   return {
     ...EMPTY,
     playing: true,
     positionsShown: positionsBeforePlayback(combat.combatants, fresh),
-    lastMoveShown: null,
+    logSeen: seen,
   };
 }
 
@@ -276,6 +279,9 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     if (combat.log.length <= seenLog.current) {
       seenLog.current = combat.log.length;
       for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
+      setView((current) =>
+        current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
+      );
       return;
     }
     const fresh = combat.log.slice(seenLog.current);
@@ -296,10 +302,13 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     }
     const steps = playbackSteps(fresh, combat.combatants);
     if (steps.length === 0) {
-      if (heldChanged && !playing.current && queue.current.length === 0) {
-        hpShownRef.current = {};
-        setView((current) => ({ ...current, hpShown: {} }));
-      }
+      const releaseHp = heldChanged && !playing.current && queue.current.length === 0;
+      if (releaseHp) hpShownRef.current = {};
+      setView((current) => {
+        const hpShown = releaseHp ? {} : current.hpShown;
+        if (current.logSeen === combat.log.length && hpShown === current.hpShown) return current;
+        return { ...current, hpShown, logSeen: combat.log.length };
+      });
       return;
     }
     const heldPositions = { ...positionsShownRef.current };
@@ -313,7 +322,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
       ...current,
       playing: true,
       positionsShown: heldPositions,
-      lastMoveShown: current.lastMoveShown ?? null,
+      logSeen: combat.log.length,
     }));
     queue.current.push(...steps);
     void pump();

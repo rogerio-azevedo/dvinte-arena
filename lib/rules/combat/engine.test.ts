@@ -793,16 +793,142 @@ describe("combat log", () => {
       const after = next.combatants.find((c) => c.id === "m-1")!;
       const down = next.log.find((entry) => entry.type === "down" && entry.targetId === "m-1");
       if (after.hp < 0 && after.hp > -10) {
-        expect(down?.message).toBe(`Goblin caiu, morrendo (PV ${after.hp}).`);
+        expect(down?.message).toBe("Goblin caiu, morrendo.");
         sawDying = true;
       }
       if (after.hp <= -10 || after.conditions.includes("dead")) {
-        expect(down?.message).toBe(`Goblin morreu (PV ${after.hp}).`);
+        expect(down?.message).toBe("Goblin morreu.");
         sawDead = true;
       }
     }
     expect(sawDying).toBe(true);
     expect(sawDead).toBe(true);
+  });
+});
+
+describe("sneak attack", () => {
+  function rogueSwing(seed: number, target: "goblin" | "skeleton") {
+    const state = duel(seed);
+    const rogue = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    rogue.name = "Liriel";
+    rogue.sneakAttackDice = 1;
+    rogue.position = { x: 4, y: 5 };
+    rogue.flatFooted = false;
+    goblin.position = { x: 5, y: 5 };
+    goblin.flatFooted = false;
+    goblin.armorBonus = 0;
+    goblin.naturalArmor = 0;
+    if (target === "skeleton") {
+      goblin.name = "Human Warrior Skeleton";
+      goblin.undead = true;
+    }
+    const ally = makeCombatant({
+      id: "pc-2",
+      name: "Thorin",
+      team: "party",
+      position: { x: 6, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+      hp: 12,
+      bab: 1,
+      attacks: rogue.attacks,
+    });
+    ally.flatFooted = false;
+    if (target === "goblin") state.combatants.push(ally);
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+      ...(target === "goblin" ? [{ id: "pc-2", total: 0, dex: 12 }] : []),
+    ];
+    state.turnIndex = 0;
+    return applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+  }
+
+  test("flanking a living target adds sneak attack damage", () => {
+    let found = false;
+    for (let seed = 1; seed < 30 && !found; seed++) {
+      const next = rogueSwing(seed, "goblin");
+      const hit = next.log.find((entry) => entry.type === "hit" && entry.actorId === "pc-1");
+      if (!hit) continue;
+      found = true;
+      expect(next.log.some((entry) => entry.type === "sneak")).toBe(true);
+      expect(next.log.some((entry) => entry.type === "sneak-denied")).toBe(false);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("an undead target denies sneak attack and the log says why", () => {
+    let found = false;
+    for (let seed = 1; seed < 30 && !found; seed++) {
+      const next = rogueSwing(seed, "skeleton");
+      const hit = next.log.find((entry) => entry.type === "hit" && entry.actorId === "pc-1");
+      if (!hit) continue;
+      found = true;
+      expect(next.log.some((entry) => entry.type === "sneak")).toBe(false);
+      expect(
+        next.log.some((entry) => entry.message === "Sem furtivo: Human Warrior Skeleton é imune (morto-vivo)."),
+      ).toBe(true);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("a hit without surprise or flanking explains the missing sneak attack", () => {
+    let found = false;
+    for (let seed = 1; seed < 40 && !found; seed++) {
+      const state = duel(seed);
+      const rogue = state.combatants.find((c) => c.id === "pc-1")!;
+      const target = state.combatants.find((c) => c.id === "m-1")!;
+      rogue.sneakAttackDice = 1;
+      rogue.position = { x: 4, y: 5 };
+      rogue.flatFooted = false;
+      target.position = { x: 5, y: 5 };
+      target.flatFooted = false;
+      target.armorBonus = 0;
+      state.initiative = [
+        { id: "pc-1", total: 20, dex: 12 },
+        { id: "m-1", total: 1, dex: 13 },
+      ];
+      state.turnIndex = 0;
+      const swung = applyAction(state, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      if (!swung.log.some((entry) => entry.type === "hit")) continue;
+      found = true;
+      expect(swung.log.some((entry) => entry.type === "sneak")).toBe(false);
+      expect(
+        swung.log.some((entry) => entry.message === "Sem furtivo: o alvo não está flanqueado nem surpreso."),
+      ).toBe(true);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("a character who falls still shows remaining hit points", () => {
+    let found = false;
+    for (let seed = 1; seed < 40 && !found; seed++) {
+      const state = adjacentDuel(seed, "m-1");
+      const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+      fighter.hp = 1;
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "m-1",
+        targetId: "pc-1",
+        attackId: "morningstar",
+      });
+      const after = next.combatants.find((c) => c.id === "pc-1")!;
+      const down = next.log.find((entry) => entry.type === "down" && entry.targetId === "pc-1");
+      if (!down) continue;
+      found = true;
+      expect(down.message).toContain(`PV ${after.hp}`);
+    }
+    expect(found).toBe(true);
   });
 });
 

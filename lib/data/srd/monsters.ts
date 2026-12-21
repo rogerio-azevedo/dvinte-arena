@@ -78,6 +78,7 @@ const CUSTOM_MONSTERS: MonsterDef[] = [
     damageReduction: 0,
     undead: false,
     construct: false,
+    aquatic: false,
     archetype: "soldier",
   },
   {
@@ -114,6 +115,7 @@ const CUSTOM_MONSTERS: MonsterDef[] = [
     damageReduction: 0,
     undead: false,
     construct: false,
+    aquatic: false,
     archetype: "caster",
   },
 ];

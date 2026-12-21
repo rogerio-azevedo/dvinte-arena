@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { buildEncounter } from "./encounter";
-import { getMonster } from "@/lib/data/srd";
+import { buildEncounter, encounterBudget } from "./encounter";
+import { crPower, getMonster } from "@/lib/data/srd";
+
+function encounterPower(monsterIds: string[]): number {
+  return monsterIds.reduce((sum, id) => sum + crPower(getMonster(id).cr), 0);
+}
 
 describe("catalog encounters", () => {
   test("a high-level party faces monsters above CR 4", () => {
@@ -34,5 +38,40 @@ describe("catalog encounters", () => {
     const crs = encounter.monsterIds.map((id) => getMonster(id).cr);
     expect(Math.max(...crs)).toBeLessThanOrEqual(1);
     expect(crs.every((cr) => cr <= 0.5)).toBe(true);
+  });
+
+  test("a level 2 and a level 1 on stage 1 stay inside a small budget", () => {
+    const levels = [2, 1];
+    const budget = encounterBudget(levels, 1);
+    expect(budget).toBeLessThan(1);
+    for (let seed = 1; seed <= 200; seed++) {
+      const encounter = buildEncounter({ partyLevels: levels, stage: 1, seed });
+      expect(encounterPower(encounter.monsterIds)).toBeLessThanOrEqual(budget + 1e-9);
+      expect(encounter.monsters.length).toBeGreaterThan(0);
+      expect(encounter.monsters.length).toBeLessThanOrEqual(3);
+      expect(encounter.monsterIds.every((id) => !getMonster(id).aquatic)).toBe(true);
+    }
+  });
+
+  test("the same levels with more characters get a stronger encounter", () => {
+    let pair = 0;
+    let full = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      pair += encounterPower(buildEncounter({ partyLevels: [1, 1], stage: 1, seed }).monsterIds);
+      full += encounterPower(buildEncounter({ partyLevels: [1, 1, 1, 1], stage: 1, seed }).monsterIds);
+    }
+    expect(full).toBeGreaterThan(pair);
+  });
+
+  test("aquatic creatures are never drawn for the arena", () => {
+    const ids = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      for (let stage = 1; stage <= 8; stage++) {
+        const encounter = buildEncounter({ partyLevels: [6, 6, 6, 6], stage, seed });
+        encounter.monsterIds.forEach((id) => ids.add(id));
+      }
+    }
+    expect(ids.size).toBeGreaterThan(4);
+    expect([...ids].every((id) => !getMonster(id).aquatic)).toBe(true);
   });
 });

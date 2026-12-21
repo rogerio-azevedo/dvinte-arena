@@ -15,3 +15,15 @@ export function shouldAnimateMove(previous: LastMove | undefined, next: LastMove
 export function attackFxPending(fx: AttackFx[], targetId: string): boolean {
   return fx.some((entry) => entry.targetId === targetId);
 }
+
+export function shouldHoldFalls(presenting: boolean, logLength: number, logSeen: number): boolean {
+  return presenting || logLength !== logSeen;
+}
+
+export function targetReactionClip(
+  fallen: boolean,
+  outcome: AttackFx["outcome"],
+): "dodge" | "hit" | "none" {
+  if (fallen) return "none";
+  return outcome === "miss" ? "dodge" : "hit";
+}

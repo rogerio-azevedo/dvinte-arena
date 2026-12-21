@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import type { CombatState, Combatant } from "@/lib/rules/types";
-import { withDisplayedHp, withDisplayedPositions } from "./hp-display";
+import type { CombatState, Combatant, LastMove } from "@/lib/rules/types";
+import { shouldAnimateMove } from "./board-anim";
+import { showsHpBar, withDisplayedHp, withDisplayedPositions } from "./hp-display";
 
 function unit(id: string, hp: number): Combatant {
   const combatant = makeCombatant({
@@ -33,6 +34,13 @@ function combat(combatants: Combatant[]): CombatState {
     lastMove: { actorId: "pc", path: [{ x: 0, y: 0 }, { x: 1, y: 0 }] },
   };
 }
+
+describe("showsHpBar", () => {
+  test("shows hit points for characters and hides them for monsters", () => {
+    expect(showsHpBar("party")).toBe(true);
+    expect(showsHpBar("monsters")).toBe(false);
+  });
+});
 
 describe("withDisplayedHp", () => {
   test("returns the same combat when nothing is held", () => {
@@ -76,6 +84,28 @@ describe("withDisplayedPositions", () => {
 
   test("returns the same combat when no position is held", () => {
     const state = combat([unit("pc", 10)]);
-    expect(withDisplayedPositions(state, {}, undefined)).toBe(state);
+    expect(withDisplayedPositions(state, {}, state.lastMove)).toBe(state);
+  });
+
+  test("does not replay a finished walk when an attack starts and ends playback", () => {
+    const walk: LastMove = {
+      actorId: "gob",
+      path: [
+        { x: 4, y: 1 },
+        { x: 2, y: 1 },
+      ],
+    };
+    const gob = unit("gob", 4);
+    gob.position = { x: 2, y: 1 };
+    const state = combat([unit("pc", 10), gob]);
+    state.lastMove = walk;
+
+    let previous: LastMove | undefined = walk;
+    for (const shown of [undefined, undefined]) {
+      const next = withDisplayedPositions(state, {}, shown).lastMove;
+      expect(next).toBeUndefined();
+      expect(shouldAnimateMove(previous, next)).toBe(false);
+      previous = next;
+    }
   });
 });

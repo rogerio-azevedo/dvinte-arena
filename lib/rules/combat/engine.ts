@@ -22,8 +22,12 @@ import {
   aooDeniedText,
   aooText,
   attackRollText,
+  bleedText,
   chargeText,
+  damageText,
   downText,
+  healText,
+  sneakDeniedText,
   formatMeters,
   moveText,
   stepText,
@@ -248,7 +252,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         log(state, {
           type: "dying",
           actorId: actor.id,
-          message: `${actor.name} perde 1 PV (agora ${actor.hp}).`,
+          message: bleedText({ name: actor.name, hp: listedHp(actor) }),
         });
         if (actor.hp <= -10) {
           actor.conditions = ["dead"];
@@ -314,13 +318,17 @@ function canMakeAoo(c: Combatant): boolean {
   return true;
 }
 
+function listedHp(target: Combatant): number | undefined {
+  return target.team === "party" ? target.hp : undefined;
+}
+
 function noteDown(state: CombatState, target: Combatant, hpBefore: number): void {
   const dead = hasCondition(target, "dead") || target.hp <= -10;
   if (dead && hpBefore > -10) {
     log(state, {
       type: "down",
       targetId: target.id,
-      message: downText({ name: target.name, hp: target.hp, dead: true }),
+      message: downText({ name: target.name, hp: listedHp(target), dead: true }),
     });
     return;
   }
@@ -328,7 +336,7 @@ function noteDown(state: CombatState, target: Combatant, hpBefore: number): void
     log(state, {
       type: "down",
       targetId: target.id,
-      message: downText({ name: target.name, hp: target.hp, dead: false }),
+      message: downText({ name: target.name, hp: listedHp(target), dead: false }),
     });
   }
 }
@@ -604,12 +612,9 @@ function resolveAttack(
     damage += Math.max(1, rolled.total + attack.damageBonus + strDamage);
   }
 
-  const sneakOk =
-    attacker.sneakAttackDice > 0 &&
-    !target.undead &&
-    !target.construct &&
-    (target.flatFooted || flank > 0 || hasCondition(target, "sleeping"));
-  if (sneakOk) {
+  const exposed = target.flatFooted || flank > 0 || hasCondition(target, "sleeping");
+  const sneakBlock = target.undead ? "undead" : target.construct ? "construct" : exposed ? null : "position";
+  if (attacker.sneakAttackDice > 0 && !sneakBlock) {
     const sneak = rollDice(rng, `${attacker.sneakAttackDice}d6`);
     damage += sneak.total;
     log(state, {
@@ -621,6 +626,13 @@ function resolveAttack(
       total: sneak.total,
       message: `Ataque furtivo +${sneak.total}.`,
     });
+  } else if (attacker.sneakAttackDice > 0 && sneakBlock) {
+    log(state, {
+      type: "sneak-denied",
+      actorId: attacker.id,
+      targetId: target.id,
+      message: sneakDeniedText({ target: target.name, reason: sneakBlock }),
+    });
   }
 
   hurt(state, target, damage);
@@ -631,7 +643,7 @@ function resolveAttack(
     dice: damageDice,
     bonus: damage - sumDice(damageDice),
     total: damage,
-    message: `${target.name} sofre ${damage} de dano (PV ${target.hp}).`,
+    message: damageText({ name: target.name, amount: damage, hp: listedHp(target) }),
   });
 
   if (attack.trip && target.hp > 0) {
@@ -727,7 +739,12 @@ function resolveSpell(
       dice: missileDice,
       bonus: damage - sumDice(missileDice),
       total: damage,
-      message: `${target.name} sofre ${damage} de mísseis mágicos (PV ${target.hp}).`,
+      message: damageText({
+        name: target.name,
+        amount: damage,
+        source: "mísseis mágicos",
+        hp: listedHp(target),
+      }),
     });
   } else if (spell.id === "cure-light-wounds") {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
@@ -742,7 +759,7 @@ function resolveSpell(
       dice: healDice,
       bonus: amount - sumDice(healDice),
       total: amount,
-      message: `${target.name} recupera ${amount} PV (agora ${target.hp}).`,
+      message: healText({ name: target.name, amount, hp: listedHp(target) }),
     });
   } else if (spell.id === "mage-armor") {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
@@ -819,7 +836,7 @@ function resolveSpell(
           dice: fireDice,
           bonus: dmg - sumDice(fireDice),
           total: dmg,
-          message: `${enemy.name} sofre ${dmg} de fogo (PV ${enemy.hp}).`,
+          message: damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) }),
         });
       } else {
         const hd = Math.max(1, Math.round(enemy.maxHp / 5));

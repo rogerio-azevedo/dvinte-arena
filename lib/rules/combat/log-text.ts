@@ -91,9 +91,42 @@ export function attackRollText(input: {
   return `${parts.join(" + ")} = ${input.total} vs CA ${input.ac}${cover}`;
 }
 
-export function downText(input: { name: string; hp: number; dead: boolean }): string {
-  if (input.dead) return `${input.name} morreu (PV ${input.hp}).`;
-  return `${input.name} caiu, morrendo (PV ${input.hp}).`;
+function withHp(text: string, hp: number | undefined): string {
+  return hp === undefined ? text : `${text} (PV ${hp})`;
+}
+
+export function damageText(input: {
+  name: string;
+  amount: number;
+  source?: string;
+  hp?: number;
+}): string {
+  const source = input.source ? ` de ${input.source}` : " de dano";
+  return `${withHp(`${input.name} sofre ${input.amount}${source}`, input.hp)}.`;
+}
+
+export function healText(input: { name: string; amount: number; hp?: number }): string {
+  const now = input.hp === undefined ? "" : ` (agora ${input.hp})`;
+  return `${input.name} recupera ${input.amount} PV${now}.`;
+}
+
+export function bleedText(input: { name: string; hp?: number }): string {
+  const now = input.hp === undefined ? "" : ` (agora ${input.hp})`;
+  return `${input.name} perde 1 PV${now}.`;
+}
+
+export function downText(input: { name: string; hp?: number; dead: boolean }): string {
+  if (input.dead) return `${withHp(`${input.name} morreu`, input.hp)}.`;
+  return `${withHp(`${input.name} caiu, morrendo`, input.hp)}.`;
+}
+
+export function sneakDeniedText(input: {
+  target: string;
+  reason: "undead" | "construct" | "position";
+}): string {
+  if (input.reason === "undead") return `Sem furtivo: ${input.target} é imune (morto-vivo).`;
+  if (input.reason === "construct") return `Sem furtivo: ${input.target} é imune (constructo).`;
+  return "Sem furtivo: o alvo não está flanqueado nem surpreso.";
 }
 
 export function logTag(type: string): string | null {
@@ -102,5 +135,6 @@ export function logTag(type: string): string | null {
   if (type === "withdraw") return "Retirada";
   if (type === "aoo" || type === "aoo-denied" || type === "aoo-window") return "Oportunidade";
   if (type === "down") return "Queda";
+  if (type === "sneak-denied") return "Furtivo";
   return null;
 }

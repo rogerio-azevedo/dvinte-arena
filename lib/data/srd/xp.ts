@@ -47,19 +47,18 @@ export function encounterXp(
   return Math.floor(total / Math.max(1, partySize));
 }
 
-/** Dois monstros do mesmo ND equivalem a ND+2; quatro, a ND+4. */
+/** Poder de um ND: dobra a cada +2, e abaixo de 1 vale o próprio ND. */
+export function crPower(cr: number): number {
+  if (cr <= 0) return 0;
+  if (cr < 1) return cr;
+  return 2 ** ((cr - 1) / 2);
+}
+
+/** ND do encontro pela soma dos poderes, não só pelo monstro mais forte. */
 export function combinedEl(crs: number[]): number {
   if (crs.length === 0) return 0;
-  const counts = new Map<number, number>();
-  for (const cr of crs) counts.set(cr, (counts.get(cr) ?? 0) + 1);
-  let el = 0;
-  for (const [cr, count] of counts) {
-    const bump = count >= 4 ? 4 : count >= 2 ? 2 : 0;
-    el = Math.max(el, cr + bump);
-  }
-  if (crs.length >= 2) {
-    const sorted = [...crs].sort((a, b) => b - a);
-    el = Math.max(el, sorted[0] + (sorted.length > 2 ? 2 : 1));
-  }
-  return Math.round(el * 2) / 2;
+  const power = crs.reduce((sum, cr) => sum + crPower(cr), 0);
+  if (power <= 0) return 0;
+  if (power < 1) return Math.round(power * 4) / 4;
+  return Math.round((1 + 2 * Math.log2(power)) * 2) / 2;
 }
