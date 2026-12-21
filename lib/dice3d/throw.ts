@@ -144,9 +144,9 @@ export function createThrow(zone: DiceZone, index: number, count: number): Throw
       w: Math.random() + 0.4,
     },
     velocity: {
-      x: dirX * (18 + Math.random() * 6 + width * 0.35),
+      x: dirX * (14 + Math.random() * 6 + width * 0.55),
       y: 38 + Math.random() * 6,
-      z: (Math.random() - 0.5) * 8,
+      z: (Math.random() - 0.5) * Math.max(8, depth * 0.35),
     },
     angularVelocity: {
       x: 30 * Math.random() - 10,

@@ -97,9 +97,9 @@ function copyCannonToMesh(
 function zoneToWorld(zone: DiceZoneRect, width: number, height: number): DiceZone {
   return {
     minX: (zone.x - width / 2) / PPU,
-    maxX: (zone.x + zone.size - width / 2) / PPU,
+    maxX: (zone.x + zone.w - width / 2) / PPU,
     minZ: (zone.y - height / 2) / PPU,
-    maxZ: (zone.y + zone.size - height / 2) / PPU,
+    maxZ: (zone.y + zone.h - height / 2) / PPU,
   };
 }
 
@@ -249,7 +249,7 @@ export function DiceTray({
       const height = Math.max(mount.clientHeight, 1);
       const worldZone = zoneToWorld(zoneRect, width, height);
       session = createDiceTable(worldZone);
-      const size = Math.max(0.85, Math.min(1.35, zoneRect.size / PPU / 8));
+      const size = Math.max(1.5, Math.min(2.2, Math.min(width, height) / PPU / 12));
 
       next.forEach((item, index) => {
         const instance = addDie(session!, item.sides, size);

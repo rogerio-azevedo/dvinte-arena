@@ -112,7 +112,7 @@ export function ArenaClient({
       avoid: avoidRef.current,
     });
     setZone((current) =>
-      current && current.x === next.x && current.y === next.y && current.size === next.size
+      current && current.x === next.x && current.y === next.y && current.w === next.w && current.h === next.h
         ? current
         : next,
     );

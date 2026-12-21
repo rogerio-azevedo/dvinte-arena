@@ -26,17 +26,15 @@ export function DiceResultCard({
   if (!batch || !zone || stages.length === 0) return null;
   const attack = stages.find((stage) => stage.kind === "attack");
   const badge = attack ? outcomeLabel(attack) : stages[0]?.kind === "heal" ? "CURA" : null;
-  const placeBelow = zone.y < 160;
 
   return (
     <div
-      className={`pointer-events-none absolute z-30 w-[min(280px,calc(100%-24px))] transition-opacity duration-300 ${
+      className={`pointer-events-none absolute z-30 w-[min(280px,calc(100%-24px))] -translate-x-1/2 transition-opacity duration-300 ${
         fading ? "opacity-0" : "opacity-100"
       }`}
       style={{
-        left: Math.max(12, zone.x),
-        top: placeBelow ? zone.y + zone.size + 8 : Math.max(12, zone.y - 8),
-        transform: placeBelow ? undefined : "translateY(-100%)",
+        left: "50%",
+        top: 56,
       }}
     >
       <div className="dice-result-pop rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/82 px-3 py-2 text-center shadow-2xl backdrop-blur-md">
