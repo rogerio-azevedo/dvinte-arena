@@ -1,0 +1,71 @@
+import { describe, expect, test } from "vitest";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { focusedWeaponId } from "./build-character";
+import { featSlotsFor, focusWeaponsFor, replaceFeats } from "./feats";
+
+const wizard: CharacterBuild = {
+  id: "c1",
+  name: "Elly",
+  raceId: "gnome",
+  classId: "wizard",
+  level: 1,
+  alignment: "NB",
+  baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+  skillRanks: {},
+  feats: ["toughness"],
+  weaponId: "quarterstaff",
+  armorId: null,
+  shieldId: null,
+  spells: [],
+  xp: 0,
+};
+
+describe("featSlotsFor", () => {
+  test("adds the race, class and level feats", () => {
+    expect(featSlotsFor("gnome", "wizard", 1)).toBe(1);
+    expect(featSlotsFor("gnome", "wizard", 2)).toBe(1);
+    expect(featSlotsFor("gnome", "wizard", 3)).toBe(2);
+    expect(featSlotsFor("human", "fighter", 1)).toBe(3);
+    expect(featSlotsFor("human", "fighter", 2)).toBe(4);
+    expect(featSlotsFor("human", "fighter", 3)).toBe(5);
+  });
+});
+
+describe("replaceFeats", () => {
+  test("swaps a wrong feat and leaves the rest of the sheet alone", () => {
+    const result = replaceFeats(wizard, { feats: ["dodge"] });
+    expect(result).toEqual({ ok: true, build: { ...wizard, feats: ["dodge"], weaponFocusId: undefined } });
+  });
+
+  test("fills the slot earned at third level", () => {
+    const veteran = { ...wizard, level: 3 };
+    expect(replaceFeats(veteran, { feats: ["toughness"] }).ok).toBe(false);
+    expect(replaceFeats(veteran, { feats: ["toughness", "dodge"] }).ok).toBe(true);
+  });
+
+  test("rejects extra, repeated and unknown feats", () => {
+    const veteran = { ...wizard, level: 3 };
+    expect(replaceFeats(wizard, { feats: ["toughness", "dodge"] }).ok).toBe(false);
+    expect(replaceFeats(veteran, { feats: ["dodge", "dodge"] }).ok).toBe(false);
+    expect(replaceFeats(wizard, { feats: ["blessed"] }).ok).toBe(false);
+  });
+
+  test("ties weapon focus to the chosen weapon", () => {
+    const result = replaceFeats(wizard, { feats: ["weapon-focus"], weaponFocusId: "dagger" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(focusedWeaponId(result.build)).toBe("dagger");
+  });
+
+  test("requires a weapon the class can use for weapon focus", () => {
+    expect(replaceFeats(wizard, { feats: ["weapon-focus"] }).ok).toBe(false);
+    expect(replaceFeats(wizard, { feats: ["weapon-focus"], weaponFocusId: "longsword" }).ok).toBe(false);
+    expect(focusWeaponsFor("wizard").every((weapon) => weapon.proficiency === "simple")).toBe(true);
+  });
+
+  test("clears the focused weapon when the feat leaves", () => {
+    const focused = { ...wizard, feats: ["weapon-focus"], weaponFocusId: "dagger" };
+    const result = replaceFeats(focused, { feats: ["dodge"] });
+    expect(result.ok && result.build.weaponFocusId).toBeUndefined();
+  });
+});

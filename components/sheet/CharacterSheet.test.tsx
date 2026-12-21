@@ -55,5 +55,44 @@ describe("CharacterSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /Anel de Proteção/ }));
     expect(screen.queryByRole("button", { name: "Equipar" })).toBeNull();
     expect(screen.getByText(/só para consulta/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
+    expect(screen.queryByRole("button", { name: "Editar talentos" })).toBeNull();
+  });
+
+  test("swaps a wrong feat and fills the open slot", async () => {
+    const performFeats = vi.fn().mockResolvedValue(hero);
+    render(<CharacterSheet build={hero} editable perform={vi.fn()} performFeats={performFeats} />);
+    fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar talentos" }));
+    const save = screen.getByRole("button", { name: "Salvar talentos" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Ataque Poderoso/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Vitalidade/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Foco em Arma/ }));
+    fireEvent.change(screen.getByLabelText("Arma do Foco em Arma"), { target: { value: "battleaxe" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(performFeats).toHaveBeenCalledWith("c1", {
+      feats: ["dodge", "toughness", "weapon-focus"],
+      weaponFocusId: "battleaxe",
+    });
+    expect(await screen.findByRole("button", { name: "Editar talentos" })).toBeTruthy();
+  });
+
+  test("keeps the selection open when saving feats fails", async () => {
+    const performFeats = vi.fn().mockRejectedValue(new Error("Falhou"));
+    render(
+      <CharacterSheet
+        build={{ ...hero, feats: ["dodge", "power-attack", "toughness"] }}
+        editable
+        perform={vi.fn()}
+        performFeats={performFeats}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar talentos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar talentos" }));
+    expect(await screen.findByText("Falhou")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Salvar talentos" })).toBeTruthy();
   });
 });

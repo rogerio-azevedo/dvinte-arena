@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
+import { changeFeats } from "@/lib/client/feats";
 import { summarizeBuild } from "@/lib/game/build-character";
+import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
@@ -30,6 +32,7 @@ export function CharacterSheet({
   onSelectHero,
   onChanged,
   perform = changeEquipment,
+  performFeats = changeFeats,
 }: {
   build: CharacterBuild;
   editable: boolean;
@@ -38,6 +41,7 @@ export function CharacterSheet({
   onSelectHero?: (id: string) => void;
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  performFeats?: (id: string, selection: FeatSelection) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<Tab>("bag");
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
@@ -47,18 +51,24 @@ export function CharacterSheet({
   const summary = summarizeBuild(build);
   const comparison = selectedView(build, selectedSlot, selectedBagId);
 
-  async function run(command: EquipmentCommand) {
+  async function save(change: Promise<CharacterBuild>, fallback: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      const next = await perform(build.id, command);
+      const next = await change;
       onChanged?.(next);
-      setSelectedBagId(null);
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível mudar o equipamento.");
+      setError(err instanceof Error ? err.message : fallback);
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function run(command: EquipmentCommand) {
+    const saved = await save(perform(build.id, command), "Não foi possível mudar o equipamento.");
+    if (saved) setSelectedBagId(null);
   }
 
   return (
@@ -140,7 +150,17 @@ export function CharacterSheet({
             onUse={(id) => void run({ action: "equip", itemId: id })}
           />
         )}
-        {tab === "feats" && <FeatsPanel feats={build.feats} />}
+        {tab === "feats" && (
+          <FeatsPanel
+            key={build.id}
+            build={build}
+            editable={editable}
+            busy={busy}
+            onSave={(selection) =>
+              save(performFeats(build.id, selection), "Não foi possível mudar os talentos.")
+            }
+          />
+        )}
         {tab === "skills" && <SkillsPanel skills={summary.skills} />}
         {tab === "spells" && <SpellsPanel spells={build.spells} remaining={combat?.spells} />}
         {tab === "bag" && (

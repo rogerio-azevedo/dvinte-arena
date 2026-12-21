@@ -19,6 +19,7 @@ import {
   summarizeBuild,
   validateBuild,
 } from "@/lib/game/build-character";
+import { featSlotsFor } from "@/lib/game/feats";
 import { POINT_BUY_COST, abilityModifier, applyRacialScores, pointBuyTotal } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
@@ -97,12 +98,6 @@ function skillSpent(ranks: Record<string, number>): number {
   return Object.values(ranks).reduce((sum, value) => sum + value, 0);
 }
 
-function featSlotsFor(raceId: string, classId: string): number {
-  const race = RACES.find((item) => item.id === raceId)!;
-  const cls = CLASSES.find((item) => item.id === classId)!;
-  return 1 + (race.bonusFeat ? 1 : 0) + (cls.bonusFeatLevels.includes(1) ? 1 : 0);
-}
-
 function clampSkills(
   ranks: Record<string, number>,
   classId: string,
@@ -143,7 +138,7 @@ export function CharacterWizard() {
   const remaining = POINT_BUY_BUDGET - spent;
   const race = RACES.find((item) => item.id === raceId)!;
   const cls = CLASSES.find((item) => item.id === classId)!;
-  const featSlots = featSlotsFor(raceId, classId);
+  const featSlots = featSlotsFor(raceId, classId, 1);
   const skillBudget =
     Math.max(1, cls.skillPoints + Math.floor((scores.int - 10) / 2)) * 4 +
     race.extraSkillPoints;
@@ -202,7 +197,7 @@ export function CharacterWizard() {
 
   function applyRace(next: string) {
     setRaceId(next);
-    setFeats((current) => current.slice(0, featSlotsFor(next, classId)));
+    setFeats((current) => current.slice(0, featSlotsFor(next, classId, 1)));
     setSpellsTouched(false);
     fillSpells(classId, scores, next);
   }
@@ -214,7 +209,7 @@ export function CharacterWizard() {
     setArmorId(gear.armorId);
     setShieldId(gear.shieldId);
     setSkillRanks((current) => clampSkills(current, next));
-    setFeats((current) => current.slice(0, featSlotsFor(raceId, next)));
+    setFeats((current) => current.slice(0, featSlotsFor(raceId, next, 1)));
     if (!tokenTouched) setTokenId(suggestedTokenForWeapon(gear.weaponId, next));
     const nextClass = CLASSES.find((item) => item.id === next)!;
     const allowed = alignmentsFor(next);

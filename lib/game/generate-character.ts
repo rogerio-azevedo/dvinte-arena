@@ -14,6 +14,7 @@ import { createRng, type Rng } from "@/lib/rules/dice";
 import { xpForLevel } from "@/lib/rules/character";
 import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
 import { defaultSpellsForClass } from "./build-character";
+import { featSlotsFor } from "./feats";
 
 export interface GenerateCharacterInput {
   level: number;
@@ -106,17 +107,6 @@ function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
   return next;
 }
 
-function featSlots(raceId: string, classId: string, level: number): number {
-  const race = getRace(raceId);
-  const cls = getClass(classId);
-  return (
-    1 +
-    (level >= 3 ? 1 : 0) +
-    (race.bonusFeat ? 1 : 0) +
-    cls.bonusFeatLevels.filter((slot) => slot <= level).length
-  );
-}
-
 function skillBudget(raceId: string, classId: string, level: number, intScore: number): number {
   const race = getRace(raceId);
   const cls = getClass(classId);
@@ -175,7 +165,7 @@ function assignSkills(
 }
 
 function assignFeats(rng: Rng, raceId: string, classId: string, level: number): string[] {
-  const slots = featSlots(raceId, classId, level);
+  const slots = featSlotsFor(raceId, classId, level);
   const preferred = CLASS_FEATS[classId] ?? FEATS.map((feat) => feat.id);
   const pool = [
     ...preferred.filter((id) => FEATS.some((feat) => feat.id === id)),
