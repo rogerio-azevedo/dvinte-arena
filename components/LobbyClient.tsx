@@ -190,7 +190,11 @@ function RoomList() {
   );
 }
 
-export function LobbyClient() {
+export function LobbyClient({
+  passwordsEnabled = false,
+}: {
+  passwordsEnabled?: boolean;
+}) {
   const router = useRouter();
   const [locked, setLocked] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -246,14 +250,16 @@ export function LobbyClient() {
             A sala e o nome aparecem para quem tem conta, mesmo com senha. Evite
             dados pessoais e segredos.
           </p>
-          <label className="flex min-h-12 items-center gap-3">
-            <input
-              type="checkbox"
-              checked={locked}
-              onChange={(event) => setLocked(event.target.checked)}
-            />
-            Exigir senha
-          </label>
+          {passwordsEnabled && (
+            <label className="flex min-h-12 items-center gap-3">
+              <input
+                type="checkbox"
+                checked={locked}
+                onChange={(event) => setLocked(event.target.checked)}
+              />
+              Exigir senha
+            </label>
+          )}
           {locked && (
             <label className="mb-4">
               Senha da sala
