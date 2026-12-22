@@ -2,16 +2,28 @@ import { describe, expect, test } from "vitest";
 import { Quaternion } from "three";
 import { getUpsideValue, shiftUpperValue } from "./polyhedra";
 import {
+  BOARD_DICE_FLOOR_Y,
+  DICE_FIXED_DT,
+  DICE_STABLE_FRAMES,
   addDie,
   applyThrow,
+  boardDiceZone,
+  boardDieSize,
+  createBoardDiceTable,
   createDefaultThrow,
   createDiceTable,
   createDiceWorld,
   createThrow,
   DEFAULT_DICE_ZONE,
+  dieCircumradius,
+  freezeBody,
+  isBodyStable,
+  isRestingOnBoard,
+  planBoardDice,
   restoreBody,
   simulateUntilStable,
   snapshotBody,
+  type BoardObstacle,
 } from "./throw";
 
 function upside(session: ReturnType<typeof createDiceWorld>) {
@@ -107,5 +119,165 @@ describe("forced d20 throw", () => {
       expect(instance.body.position.z).toBeGreaterThan(zone.minZ);
       expect(instance.body.position.z).toBeLessThan(zone.maxZ);
     }
+  });
+});
+
+function seededRng(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function replayUntilSettled(session: ReturnType<typeof createBoardDiceTable>) {
+  let stableCount = 0;
+  for (let step = 0; step < 60 * 8; step++) {
+    session.world.step(DICE_FIXED_DT);
+    const stable = session.dice.every((instance) => isBodyStable(instance.body));
+    stableCount = stable ? stableCount + 1 : 0;
+    if (stableCount >= DICE_STABLE_FRAMES) return step + 1;
+  }
+  return 60 * 8;
+}
+
+describe("board-space dice physics", () => {
+  const caravanObstacles: BoardObstacle[] = [
+    // Caravan walls (16x12): 7,4; 8,4; 7,5; 5,8; 10,8; 9,2
+    { x: -0.5, z: -1.5, radius: 0.48, height: 0.78, kind: "wall" },
+    { x: 0.5, z: -1.5, radius: 0.48, height: 0.78, kind: "wall" },
+    { x: -0.5, z: -0.5, radius: 0.48, height: 0.78, kind: "wall" },
+    { x: -2.5, z: 2.5, radius: 0.48, height: 0.78, kind: "wall" },
+    { x: 2.5, z: 2.5, radius: 0.48, height: 0.78, kind: "wall" },
+    { x: 1.5, z: -3.5, radius: 0.48, height: 0.78, kind: "wall" },
+    // Party & wolves cluster in mid-board
+    { x: -3.5, z: 1.5, radius: 0.42, height: 0.9, kind: "mini" },
+    { x: -2.5, z: 1.5, radius: 0.42, height: 0.9, kind: "mini" },
+    { x: -1.5, z: 1.5, radius: 0.42, height: 0.9, kind: "mini" },
+    { x: -0.5, z: 1.5, radius: 0.42, height: 0.9, kind: "mini" },
+    { x: 0.5, z: 1.5, radius: 0.42, height: 0.9, kind: "mini" },
+  ];
+
+  test("boardDiceZone stays strictly inside the board perimeter", () => {
+    const zone = boardDiceZone(16, 12);
+    expect(zone.minX).toBeGreaterThan(-8);
+    expect(zone.maxX).toBeLessThan(8);
+    expect(zone.minZ).toBeGreaterThan(-6);
+    expect(zone.maxZ).toBeLessThan(6);
+  });
+
+  test.each([3, 4, 6, 8, 10, 12, 20])(
+    "d%s lands flat inside the 16x12 board with exact predetermined value",
+    (sides) => {
+      const target = sides === 3 ? 2 : Math.max(1, Math.min(sides, 16));
+      const zone = boardDiceZone(16, 12);
+      const size = boardDieSize(16, 12);
+      const session = createBoardDiceTable(zone, caravanObstacles, BOARD_DICE_FLOOR_Y);
+      planBoardDice(session, [{ sides, value: target }], size, {
+        obstacles: caravanObstacles,
+        yaw: Math.PI / 7,
+        rng: seededRng(100 + sides),
+      });
+
+      const steps = replayUntilSettled(session);
+      expect(steps).toBeLessThan(260);
+      const instance = session.dice[0]!;
+      expect(isRestingOnBoard(instance, zone, BOARD_DICE_FLOOR_Y, caravanObstacles)).toBe(true);
+      expect(instance.body.position.y).toBeLessThan(BOARD_DICE_FLOOR_Y + dieCircumradius(instance.die));
+      const rolled = getUpsideValue(
+        instance.die,
+        new Quaternion(
+          instance.body.quaternion.x,
+          instance.body.quaternion.y,
+          instance.body.quaternion.z,
+          instance.body.quaternion.w,
+        ),
+      );
+      expect(rolled).toBe(target);
+    },
+  );
+
+  test("multi-die board throw lands every die on its exact value clear of walls and minis", () => {
+    const zone = boardDiceZone(16, 12);
+    const size = boardDieSize(16, 12);
+    const specs = [
+      { sides: 20, value: 19 },
+      { sides: 8, value: 7 },
+      { sides: 6, value: 5 },
+    ];
+    const session = createBoardDiceTable(zone, caravanObstacles, BOARD_DICE_FLOOR_Y);
+    planBoardDice(session, specs, size, {
+      obstacles: caravanObstacles,
+      focus: { x: 1, z: -1 },
+      yaw: 0.9,
+      rng: seededRng(4242),
+    });
+
+    replayUntilSettled(session);
+    session.dice.forEach((instance, index) => {
+      expect(isRestingOnBoard(instance, zone, BOARD_DICE_FLOOR_Y, caravanObstacles)).toBe(true);
+      const rolled = getUpsideValue(
+        instance.die,
+        new Quaternion(
+          instance.body.quaternion.x,
+          instance.body.quaternion.y,
+          instance.body.quaternion.z,
+          instance.body.quaternion.w,
+        ),
+      );
+      expect(rolled).toBe(specs[index]!.value);
+    });
+  });
+
+  test("appending a damage die preserves the frozen attack die position and face", () => {
+    const zone = boardDiceZone(16, 12);
+    const size = boardDieSize(16, 12);
+    const session = createBoardDiceTable(zone, caravanObstacles, BOARD_DICE_FLOOR_Y);
+    planBoardDice(session, [{ sides: 20, value: 20 }], size, {
+      obstacles: caravanObstacles,
+      rng: seededRng(77),
+    });
+    replayUntilSettled(session);
+
+    const attackDie = session.dice[0]!;
+    const frozenPos = {
+      x: attackDie.body.position.x,
+      y: attackDie.body.position.y,
+      z: attackDie.body.position.z,
+    };
+    const frozenQuat = {
+      x: attackDie.body.quaternion.x,
+      y: attackDie.body.quaternion.y,
+      z: attackDie.body.quaternion.z,
+      w: attackDie.body.quaternion.w,
+    };
+    freezeBody(attackDie.body);
+
+    planBoardDice(session, [{ sides: 8, value: 6 }], size, {
+      obstacles: caravanObstacles,
+      rng: seededRng(88),
+    });
+    replayUntilSettled(session);
+
+    expect(attackDie.body.position.x).toBe(frozenPos.x);
+    expect(attackDie.body.position.y).toBe(frozenPos.y);
+    expect(attackDie.body.position.z).toBe(frozenPos.z);
+    expect(attackDie.body.quaternion.x).toBe(frozenQuat.x);
+    expect(attackDie.body.quaternion.y).toBe(frozenQuat.y);
+    expect(attackDie.body.quaternion.z).toBe(frozenQuat.z);
+    expect(attackDie.body.quaternion.w).toBe(frozenQuat.w);
+
+    const damageDie = session.dice[1]!;
+    expect(isRestingOnBoard(damageDie, zone, BOARD_DICE_FLOOR_Y, caravanObstacles)).toBe(true);
+    const damageRolled = getUpsideValue(
+      damageDie.die,
+      new Quaternion(
+        damageDie.body.quaternion.x,
+        damageDie.body.quaternion.y,
+        damageDie.body.quaternion.z,
+        damageDie.body.quaternion.w,
+      ),
+    );
+    expect(damageRolled).toBe(6);
   });
 });

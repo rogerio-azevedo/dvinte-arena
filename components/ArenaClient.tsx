@@ -45,11 +45,6 @@ const ArenaBoard3D = dynamic(
   { ssr: false, loading: () => <p className="p-6 text-[#b9a48a]">Carregando tabuleiro...</p> },
 );
 
-const DiceTray = dynamic(
-  () => import("./arena/DiceTray").then((mod) => mod.DiceTray),
-  { ssr: false },
-);
-
 const MUTE_EVENT = "dvinte-mute";
 
 function loadMuted(): boolean {
@@ -490,6 +485,15 @@ export function ArenaClient({
   const monsterThrow = Boolean(
     view.ownerId && combat.combatants.find((c) => c.id === view.ownerId)?.team === "monsters",
   );
+  const boardDice = useMemo(
+    () => ({
+      key: view.batch?.id ?? "",
+      throws: view.throws,
+      monster: monsterThrow,
+      fading: view.fading,
+    }),
+    [view.batch?.id, view.throws, monsterThrow, view.fading],
+  );
   const sheetBuild = builds.find((build) => build.id === sheetId) ?? null;
   const ownTrade = you ? (tradeForUser(trades, you) ?? null) : null;
   const tradePartner = ownTrade
@@ -575,6 +579,7 @@ export function ArenaClient({
               highlights={highlights}
               canDragCurrent={playerTurn && mode === "move" && !animating}
               fx={view.fx}
+              dice={boardDice}
               holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
               hoverId={hoverId}
               onSquare={handleSquare}
@@ -582,15 +587,9 @@ export function ArenaClient({
               onDrop={tryMove}
               onAnimatingChange={setAnimating}
               onFxDone={handleFxDone}
+              onDiceSettled={notifySettled}
             />
             {scenePreset && <p className="pointer-events-none absolute bottom-1 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#1a120e]/85 px-2 py-1 text-[10px] text-[#e6d7be] sm:block">Arraste o fundo para girar · Direito para deslocar · Roda para zoom</p>}
-            <DiceTray
-              throws={view.throws}
-              zone={zone}
-              monster={monsterThrow}
-              fading={view.fading}
-              onSettled={notifySettled}
-            />
             {!phone && (
               <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
             )}

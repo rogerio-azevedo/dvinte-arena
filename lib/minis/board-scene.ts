@@ -65,6 +65,10 @@ import {
 } from "./kaykit";
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
+import { BoardDice, type BoardDiceState } from "@/lib/dice3d/board-dice";
+import type { BoardObstacle } from "@/lib/dice3d/throw";
+
+export type { BoardDiceState };
 
 export interface BoardSceneProps {
   combat: CombatState;
@@ -75,6 +79,7 @@ export interface BoardSceneProps {
   highlights: HighlightSquare[];
   canDragCurrent: boolean;
   fx: AttackFx[];
+  dice?: BoardDiceState;
   holdFalls?: boolean;
   hoverId?: string;
   onSquare: (pos: Position) => void;
@@ -82,6 +87,7 @@ export interface BoardSceneProps {
   onDrop: (pos: Position) => boolean;
   onAnimatingChange?: (animating: boolean) => void;
   onFxDone?: () => void;
+  onDiceSettled?: () => void;
 }
 
 export interface TokenScreenRect {
@@ -211,6 +217,7 @@ export class BoardScene {
   private boardGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
+  private boardDice: BoardDice;
   private cellMeshes: THREE.Mesh[] = [];
   private mapKey = "";
   private highlightKey = "";
@@ -272,7 +279,11 @@ export class BoardScene {
     mount.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
-    this.scene.add(this.boardGroup, this.highlightGroup, this.fxGroup);
+    this.boardDice = new BoardDice({
+      anisotropy: Math.min(8, Math.max(1, this.renderer.capabilities.getMaxAnisotropy())),
+      reducedMotion: this.reducedMotion,
+    });
+    this.scene.add(this.boardGroup, this.highlightGroup, this.fxGroup, this.boardDice.group);
 
     this.scene.add(new THREE.AmbientLight(0xf3e9dc, 0.75));
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a2a1c, 0.5));
@@ -314,6 +325,7 @@ export class BoardScene {
     const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}`;
     if (mapKey !== this.mapKey) {
       this.mapKey = mapKey;
+      this.boardDice.clear();
       this.buildBoard();
       this.resize();
     }
@@ -339,6 +351,7 @@ export class BoardScene {
       for (const fx of props.fx.slice(Math.max(0, previous.fx.length))) this.fxQueue.push(fx);
       void this.runFxQueue();
     }
+    this.syncDice();
     this.reportAnimating();
   }
 
@@ -382,9 +395,50 @@ export class BoardScene {
     disposeObject(this.boardGroup);
     disposeObject(this.highlightGroup);
     disposeObject(this.fxGroup);
+    this.boardDice.dispose();
     this.renderer.dispose();
     if (canvas.parentNode === this.mount) this.mount.removeChild(canvas);
     if (this.animatingFlag) this.props.onAnimatingChange?.(false);
+  }
+
+  private syncDice(): void {
+    const { width, height, walls } = this.props.combat.map;
+    const obstacles: BoardObstacle[] = [];
+    for (const key of walls) {
+      const [wx, wy] = key.split(",").map(Number);
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      const world = this.cellToWorld({ x: wx, y: wy });
+      obstacles.push({
+        x: world.x,
+        z: world.z,
+        radius: 0.48,
+        height: 0.78,
+        kind: "wall",
+      });
+    }
+    for (const combatant of this.props.combat.combatants) {
+      const world = this.cellToWorld(combatant.position);
+      const radius = baseRadius(combatant.size);
+      const height = isGone(combatant) ? 0.45 : sizeScale(combatant.size);
+      obstacles.push({
+        x: world.x,
+        z: world.z,
+        radius,
+        height,
+        kind: "mini",
+      });
+    }
+    this.boardDice.sync(
+      this.props.dice,
+      {
+        mapWidth: width,
+        mapHeight: height,
+        obstacles,
+        focus: { x: this.pan.x, z: this.pan.z },
+        yaw: this.view.yaw,
+      },
+      this.props.onDiceSettled,
+    );
   }
 
   private cellToWorld(pos: Position): THREE.Vector3 {
@@ -1009,6 +1063,7 @@ export class BoardScene {
       this.camera.lookAt(this.cameraTarget);
     }
 
+    this.boardDice.step(dt);
     this.renderer.render(this.scene, this.camera);
   };
 

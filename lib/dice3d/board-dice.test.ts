@@ -1,0 +1,287 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as THREE from "three";
+import { CAMPAIGN_VALDORIA } from "@/lib/campaign/valdoria";
+import type { CombatState, Position } from "@/lib/rules/types";
+
+vi.mock("three", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("three")>();
+  class Renderer {
+    domElement = document.createElement("canvas");
+    shadowMap = { enabled: false, type: 0 };
+    capabilities = { getMaxAnisotropy: () => 4 };
+    constructor() {
+      const c = this.domElement;
+      const capture = new Set<number>();
+      Object.defineProperty(c, "clientWidth", { value: 1200 });
+      Object.defineProperty(c, "clientHeight", { value: 750 });
+      c.getBoundingClientRect = () => ({
+        x: 0,
+        y: 0,
+        left: 0,
+        right: 1200,
+        top: 0,
+        bottom: 750,
+        width: 1200,
+        height: 750,
+        toJSON: () => ({}),
+      });
+      c.setPointerCapture = (id) => {
+        capture.add(id);
+      };
+      c.releasePointerCapture = (id) => {
+        capture.delete(id);
+      };
+      c.hasPointerCapture = (id) => capture.has(id);
+    }
+    setPixelRatio() {}
+    setClearColor() {}
+    setSize() {}
+    render() {}
+    dispose() {}
+  }
+  return { ...actual, WebGLRenderer: Renderer };
+});
+
+vi.mock("@/lib/minis/caravan-scenery", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/minis/caravan-scenery")>();
+  return { ...actual, buildCaravanScenery: vi.fn(async () => {}) };
+});
+
+import { BoardScene, type BoardSceneProps } from "@/lib/minis/board-scene";
+import type { BoardDice } from "./board-dice";
+import { BOARD_DICE_FLOOR_Y } from "./throw";
+
+type InspectBoard = {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  boardDice: BoardDice;
+  stepFrame: (time: number) => void;
+  lastTime: number;
+};
+
+let mount: HTMLDivElement;
+let board: BoardScene;
+let canvas: HTMLCanvasElement;
+let inspect: InspectBoard;
+let onDiceSettled: ReturnType<typeof vi.fn<() => void>>;
+let baseProps: BoardSceneProps;
+
+function pointer(
+  type: string,
+  x: number,
+  y: number,
+  { id = 1, kind = "mouse", button = 0, buttons = 1 } = {},
+) {
+  const e = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(e, { clientX: x, clientY: y, pointerType: kind, pointerId: id, button, buttons });
+  canvas.dispatchEvent(e);
+}
+
+function advanceFrames(count: number, stepMs = 1000 / 60) {
+  for (let i = 0; i < count; i++) {
+    inspect.stepFrame(inspect.lastTime + stepMs);
+  }
+}
+
+function projectToScreen(world: THREE.Vector3, camera: THREE.PerspectiveCamera) {
+  camera.updateMatrixWorld();
+  const p = world.clone().project(camera);
+  return {
+    x: ((p.x + 1) / 2) * 1200,
+    y: ((1 - p.y) / 2) * 750,
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  mount = document.createElement("div");
+  document.body.append(mount);
+  Object.defineProperty(mount, "clientWidth", { value: 1200 });
+  Object.defineProperty(mount, "clientHeight", { value: 750 });
+
+  onDiceSettled = vi.fn<() => void>();
+  baseProps = {
+    combat: {
+      map: CAMPAIGN_VALDORIA.chapters[0]!.encounter!.map,
+      combatants: [],
+    } as unknown as CombatState,
+    scenePreset: "valdoria-caravan",
+    highlights: [],
+    canDragCurrent: false,
+    fx: [],
+    dice: { key: "", throws: [] },
+    onSquare: vi.fn<(pos: Position) => void>(),
+    onToken: vi.fn<(id: string) => void>(),
+    onDrop: () => false,
+    onDiceSettled,
+  };
+
+  board = new BoardScene(mount, baseProps);
+  canvas = mount.querySelector("canvas")!;
+  inspect = board as unknown as InspectBoard;
+});
+
+afterEach(() => {
+  board?.dispose();
+  document.body.innerHTML = "";
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("BoardScene integrated 3D dice geometry", () => {
+  it("renders dice inside the board's own 3D scene and settles them inside the 16x12 board plane", () => {
+    expect(mount.querySelectorAll("canvas")).toHaveLength(1);
+
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "b1",
+        throws: [{ sides: 20, value: 16, kind: "attack" }],
+        monster: false,
+        fading: false,
+      },
+    });
+
+    expect(inspect.boardDice.meshes).toHaveLength(1);
+    const dieMesh = inspect.boardDice.meshes[0]!;
+    expect(inspect.scene.getObjectById(dieMesh.id)).toBe(dieMesh);
+
+    advanceFrames(240);
+    expect(inspect.boardDice.isSettled).toBe(true);
+    expect(onDiceSettled).toHaveBeenCalledTimes(1);
+
+    // Strictly inside the 16x12 board ([-8, 8] x [-6, 6]) and resting on the board floor
+    expect(dieMesh.position.x).toBeGreaterThan(-8);
+    expect(dieMesh.position.x).toBeLessThan(8);
+    expect(dieMesh.position.z).toBeGreaterThan(-6);
+    expect(dieMesh.position.z).toBeLessThan(6);
+    expect(dieMesh.position.y).toBeGreaterThan(BOARD_DICE_FLOOR_Y);
+    expect(dieMesh.position.y).toBeLessThan(1.0);
+  });
+
+  it("keeps the die locked to the board geometry when orbiting, panning, zooming, and resetting camera", () => {
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "b2",
+        throws: [{ sides: 20, value: 16, kind: "attack" }],
+      },
+    });
+    advanceFrames(240);
+    expect(inspect.boardDice.isSettled).toBe(true);
+
+    const dieMesh = inspect.boardDice.meshes[0]!;
+    const anchoredWorld = dieMesh.position.clone();
+    const floorUnderDie = new THREE.Vector3(anchoredWorld.x, BOARD_DICE_FLOOR_Y, anchoredWorld.z);
+
+    const initialDieScreen = projectToScreen(anchoredWorld, inspect.camera);
+    const initialFloorScreen = projectToScreen(floorUnderDie, inspect.camera);
+
+    // 1. Orbit the board by dragging the background
+    pointer("pointerdown", 600, 375);
+    pointer("pointermove", 760, 445);
+    pointer("pointerup", 760, 445, { buttons: 0 });
+    expect(dieMesh.position.distanceTo(anchoredWorld)).toBe(0);
+    const orbitedDieScreen = projectToScreen(dieMesh.position, inspect.camera);
+    const orbitedFloorScreen = projectToScreen(floorUnderDie, inspect.camera);
+    expect(Math.hypot(orbitedDieScreen.x - initialDieScreen.x, orbitedDieScreen.y - initialDieScreen.y)).toBeGreaterThan(20);
+    expect(Math.abs(orbitedDieScreen.x - orbitedFloorScreen.x)).toBeLessThan(25);
+
+    // 2. Pan the board with right-drag
+    pointer("pointerdown", 600, 375, { button: 2, buttons: 2 });
+    pointer("pointermove", 460, 315, { button: -1, buttons: 2 });
+    pointer("pointerup", 460, 315, { button: 2, buttons: 0 });
+    expect(dieMesh.position.distanceTo(anchoredWorld)).toBe(0);
+    const pannedDieScreen = projectToScreen(dieMesh.position, inspect.camera);
+    const pannedFloorScreen = projectToScreen(floorUnderDie, inspect.camera);
+    expect(Math.hypot(pannedDieScreen.x - orbitedDieScreen.x, pannedDieScreen.y - orbitedDieScreen.y)).toBeGreaterThan(20);
+    expect(Math.abs(pannedDieScreen.x - pannedFloorScreen.x)).toBeLessThan(25);
+
+    // 3. Zoom in with mouse wheel — apparent projected radius grows with board scale
+    const measureProjectedSize = () => {
+      const a = projectToScreen(dieMesh.position, inspect.camera);
+      const b = projectToScreen(
+        new THREE.Vector3(dieMesh.position.x + 0.8, dieMesh.position.y, dieMesh.position.z),
+        inspect.camera,
+      );
+      return Math.hypot(b.x - a.x, b.y - a.y);
+    };
+    const sizeBeforeZoom = measureProjectedSize();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -350, cancelable: true }));
+    expect(dieMesh.position.distanceTo(anchoredWorld)).toBe(0);
+    expect(measureProjectedSize()).toBeGreaterThan(sizeBeforeZoom * 1.15);
+
+    // 4. Reset camera ("Centralizar") brings both board and die back together
+    board.resetCamera();
+    const resetDieScreen = projectToScreen(dieMesh.position, inspect.camera);
+    const resetFloorScreen = projectToScreen(floorUnderDie, inspect.camera);
+    expect(Math.hypot(resetDieScreen.x - initialDieScreen.x, resetDieScreen.y - initialDieScreen.y)).toBeLessThan(0.5);
+    expect(Math.hypot(resetFloorScreen.x - initialFloorScreen.x, resetFloorScreen.y - initialFloorScreen.y)).toBeLessThan(0.5);
+  });
+
+  it("keeps the settled attack die anchored on the board while appending a damage die, then fades out cleanly", () => {
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "batch-hit",
+        throws: [{ sides: 20, value: 18, kind: "attack" }],
+      },
+    });
+    advanceFrames(240);
+    expect(inspect.boardDice.meshes).toHaveLength(1);
+    const attackPos = inspect.boardDice.meshes[0]!.position.clone();
+    const attackQuat = inspect.boardDice.meshes[0]!.quaternion.clone();
+
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "batch-hit",
+        throws: [
+          { sides: 20, value: 18, kind: "attack" },
+          { sides: 8, value: 6, kind: "damage" },
+        ],
+      },
+    });
+    expect(inspect.boardDice.meshes).toHaveLength(2);
+    advanceFrames(240);
+    expect(inspect.boardDice.isSettled).toBe(true);
+    expect(onDiceSettled).toHaveBeenCalledTimes(2);
+    expect(inspect.boardDice.meshes[0]!.position.distanceTo(attackPos)).toBe(0);
+    expect(inspect.boardDice.meshes[0]!.quaternion.angleTo(attackQuat)).toBeLessThan(1e-6);
+
+    // Fade out
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "batch-hit",
+        throws: [
+          { sides: 20, value: 18, kind: "attack" },
+          { sides: 8, value: 6, kind: "damage" },
+        ],
+        fading: true,
+      },
+    });
+    advanceFrames(25);
+    const materials = inspect.boardDice.meshes[0]!.material as THREE.MeshStandardMaterial[];
+    expect(materials[0]!.opacity).toBe(0);
+    expect(inspect.boardDice.meshes[0]!.castShadow).toBe(false);
+
+    // Clear
+    board.update({
+      ...baseProps,
+      dice: { key: "", throws: [] },
+    });
+    expect(inspect.boardDice.meshes).toHaveLength(0);
+  });
+});
