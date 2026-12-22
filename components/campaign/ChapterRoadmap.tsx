@@ -1,7 +1,8 @@
 "use client";
 
 import type { CampaignChapter, CampaignSaveV1 } from "@/lib/campaign/types";
-import { isChapterPlayable } from "@/lib/campaign/valdoria";
+import { canAccessChapter, isChapterPlayable } from "@/lib/campaign/valdoria";
+import { hasJourneyProgress, journeyProgress } from "@/lib/campaign/journey";
 
 export function ChapterRoadmap({
   chapters,
@@ -26,6 +27,10 @@ export function ChapterRoadmap({
     save.activeCombat !== null &&
     save.activeCombat.status === "active";
   const ch1Attempts = save.chapterAttempts[ch1.id] ?? 0;
+  const journeyLocked = hasJourneyProgress(save);
+  const ch2Available = canAccessChapter(ch2, save.completedChapterIds);
+  const ch2Progress = journeyProgress(save, ch2.id);
+  const ch2Done = save.completedChapterIds.includes(ch2.id);
 
   return (
     <section aria-labelledby="campaign-chapters-heading" className="space-y-5">
@@ -101,7 +106,7 @@ export function ChapterRoadmap({
               ) : (
                 <button
                   type="button"
-                  disabled={!isChapterPlayable(ch1)}
+                  disabled={!isChapterPlayable(ch1) || journeyLocked}
                   onClick={() => onPlayChapter(ch1.id)}
                   className="rounded-full bg-[#c45c26] px-5 py-2 text-sm font-semibold text-white hover:bg-[#d46b2c]"
                 >
@@ -109,7 +114,7 @@ export function ChapterRoadmap({
                 </button>
               )}
 
-              {ch1Done && (
+              {ch1Done && !journeyLocked && (
                 <button
                   type="button"
                   onClick={onViewCompletion}
@@ -125,7 +130,7 @@ export function ChapterRoadmap({
 
       {/* Capítulo 2 — Próximo Capítulo Bloqueado */}
       <article
-        aria-label={`Capítulo ${ch2.number}: ${ch2.title} (Bloqueado)`}
+        aria-label={`Capítulo ${ch2.number}: ${ch2.title} (${ch2Available ? "Disponível" : "Bloqueado"})`}
         className={`rounded-2xl border p-5 ${
           ch1Done
             ? "border-[#d4a054]/45 bg-[#1e1510]"
@@ -136,7 +141,7 @@ export function ChapterRoadmap({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#3a2a1c] px-2.5 py-0.5 text-xs font-medium text-[#d4a054]">
-                Próximo capítulo · Bloqueado
+                {ch2Done ? "Concluído" : ch2Progress ? "Em andamento" : ch2Available ? "Desbloqueado" : "Próximo capítulo · Bloqueado"}
               </span>
               <span className="text-xs text-[#b9a48a]">
                 Capítulo {ch2.number} · {ch2.location} · Nível {ch2.recommendedLevel}
@@ -152,11 +157,11 @@ export function ChapterRoadmap({
           </div>
           <button
             type="button"
-            disabled
-            aria-disabled="true"
-            className="shrink-0 cursor-not-allowed rounded-full border border-[#3a2a1c] bg-[#140f0c] px-4 py-2 text-xs text-[#8f7b65]"
+            disabled={!ch2Available}
+            onClick={() => onPlayChapter(ch2.id)}
+            className={ch2Available ? "shrink-0 rounded-full bg-[#c45c26] px-5 py-2 text-sm font-semibold text-white" : "shrink-0 cursor-not-allowed rounded-full border border-[#3a2a1c] bg-[#140f0c] px-4 py-2 text-xs text-[#8f7b65]"}
           >
-            Capítulo 2 bloqueado
+            {ch2Done ? "Ver desfecho do Capítulo 2" : ch2Progress ? "Retomar Capítulo 2" : ch2Available ? "Jogar Capítulo 2" : "Capítulo 2 bloqueado"}
           </button>
         </div>
       </article>

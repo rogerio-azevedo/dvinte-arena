@@ -13,11 +13,18 @@ export interface PlannedWolfUnit {
   naturalArmorOverride?: number;
 }
 
+export interface PlannedEncounterUnit {
+  templateId: string;
+  name: string;
+  hpOverride?: number;
+  naturalArmorOverride?: number;
+}
+
 export interface CampaignEncounterPlan {
   encounterId: string;
   title: string;
   objective: string;
-  units: PlannedWolfUnit[];
+  units: PlannedEncounterUnit[];
   summaryLabel: string;
   difficultyLabel: string;
   seed: number;
@@ -207,27 +214,46 @@ export function deterministicEncounterSeed(
   return (hash % 89999) + 10000;
 }
 
+/** Pequenos encontros do Capítulo 2 proporcionais ao grupo, preservando as fichas SRD. */
+export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
+  const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
+  const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  const goblin = (i: number): PlannedEncounterUnit => ({ templateId: "goblin-1st-level-warrior", name: `Goblin Batedor ${i}` });
+  if (strategy === "goblins-mill-ambush") {
+    const n = Math.min(6, Math.max(1, count + (avg >= 3 ? 1 : 0)));
+    return Array.from({ length: n }, (_, i) => goblin(i + 1));
+  }
+  if (strategy === "goblins-mill-rescue") {
+    const kobold: PlannedEncounterUnit = { templateId: "kobold-1st-level-warrior", name: "Kobold Guarda" };
+    return [kobold, ...Array.from({ length: Math.min(5, Math.floor(count / 2) + (avg >= 3 ? 1 : 0)) }, (_, i) => goblin(i + 1))];
+  }
+  const capataz: PlannedEncounterUnit = { templateId: "hobgoblin-1st-level-warrior", name: "Hobgoblin Capataz" };
+  const guards = Math.min(5, Math.max(0, count - 1 + (avg >= 3 ? 1 : 0)));
+  return [capataz, ...Array.from({ length: guards }, (_, i) => ({ ...goblin(i + 1), name: `Goblin Guarda ${i + 1}` }))];
+}
 export function planCampaignEncounter(
   chapter: CampaignChapter,
   party: CharacterBuild[],
   attempt = 1,
+  encounterOverride?: CampaignEncounterSpec,
 ): CampaignEncounterPlan {
-  const spec = chapter.encounter;
+  const spec = encounterOverride ?? chapter.encounter;
   if (!spec) {
     throw new Error(`Capítulo ${chapter.id} não possui encontro jogável.`);
   }
-  const units = planChapter01Wolves(party).slice(0, spec.enemySpawns.length);
-  const wolfCount = units.length;
+  const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
+  const units = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
+  const count = units.length;
   const summaryLabel =
-    wolfCount === 1
+    count === 1
       ? `1 ${units[0]!.name}`
-      : `${wolfCount} lobos (${units.map((unit) => unit.name).join(", ")})`;
+      : `${count} ${wolves ? "lobos" : "inimigos"} (${units.map((unit) => unit.name).join(", ")})`;
   const difficultyLabel =
     party.length <= 2
       ? "Equilibrado para grupo reduzido"
       : party.length <= 4
         ? "Equilibrado para grupo padrão"
-        : "Matilha reforçada para grupo numeroso";
+        : wolves ? "Matilha reforçada para grupo numeroso" : "Guardas reforçados para grupo numeroso";
 
   return {
     encounterId: spec.id,
@@ -240,8 +266,8 @@ export function planCampaignEncounter(
   };
 }
 
-function buildWolfCombatant(
-  unit: PlannedWolfUnit,
+function buildEncounterCombatant(
+  unit: PlannedEncounterUnit,
   index: number,
   position: Position,
   encounterId: string,
@@ -284,8 +310,9 @@ export function buildCampaignChapterCombat(input: {
   chapter: CampaignChapter;
   party: CharacterBuild[];
   attempt?: number;
+  encounter?: CampaignEncounterSpec;
 }): { combat: CombatState; plan: CampaignEncounterPlan } {
-  const spec = input.chapter.encounter;
+  const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
     throw new Error(`Capítulo ${input.chapter.id} está bloqueado ou sem encontro.`);
   }
@@ -298,7 +325,7 @@ export function buildCampaignChapterCombat(input: {
   }
 
   const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
-  const plan = planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1);
+  const plan = planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec);
 
   const partyCombatants = chosenParty.map((build, index) => {
     const hero = combatantFromBuild(build, spec.partySpawns[index]!);
@@ -307,7 +334,7 @@ export function buildCampaignChapterCombat(input: {
   });
 
   const monsters = plan.units.map((unit, index) =>
-    buildWolfCombatant(unit, index, spec.enemySpawns[index]!, spec.id),
+    buildEncounterCombatant(unit, index, spec.enemySpawns[index]!, spec.id),
   );
 
   const combat = startCombat({

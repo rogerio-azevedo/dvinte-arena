@@ -1,4 +1,5 @@
 import type { CampaignChapter, CampaignDefinition } from "./types";
+import { CHAPTER02_JOURNEY } from "./ch02";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -102,8 +103,8 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     recommendedLevel: 2,
     summary:
       "Investigue o moinho abandonado indicado pelo sobrevivente e descubra quem roubou a pedra da caravana.",
-    status: "locked",
-    lockReason: "Capítulo 2 bloqueado neste piloto jogável. Disponível na próxima etapa da campanha.",
+    status: "playable",
+    journey: CHAPTER02_JOURNEY,
   },
   {
     id: "ch03-minas-de-cobre",
@@ -254,5 +255,11 @@ export function getNextChapter(chapterId: string): CampaignChapter | undefined {
 }
 
 export function isChapterPlayable(chapter: CampaignChapter | undefined): boolean {
-  return Boolean(chapter && chapter.status === "playable" && chapter.encounter);
+  return Boolean(chapter && chapter.status === "playable" && (chapter.encounter || chapter.journey));
+}
+
+/** Disponibilidade de código não é o mesmo que desbloqueio do progresso. */
+export function canAccessChapter(chapter: CampaignChapter | undefined, completedChapterIds: readonly string[]): boolean {
+  if (!isChapterPlayable(chapter) || !chapter) return false;
+  return chapter.number === 1 || VALDORIA_CHAPTERS.filter((item) => item.number < chapter.number).every((item) => completedChapterIds.includes(item.id));
 }

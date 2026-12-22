@@ -7,6 +7,7 @@ export type CampaignPhase =
   | "overview"
   | "prologue"
   | "chapter_intro"
+  | "chapter_scene"
   | "combat"
   | "chapter_complete";
 
@@ -35,7 +36,11 @@ export interface CampaignPilotRewards {
   clueItems: string[];
 }
 
-export type CampaignEncounterStrategy = "wolves-caravan-ch01";
+export type CampaignEncounterStrategy =
+  | "wolves-caravan-ch01"
+  | "goblins-mill-ambush"
+  | "goblins-mill-rescue"
+  | "hobgoblin-mill-boss";
 
 export interface CampaignEncounterSpec {
   id: string;
@@ -78,8 +83,60 @@ export interface CampaignChapter {
   posterUrl?: string;
   introScene?: CampaignSceneMedia;
   encounter?: CampaignEncounterSpec;
+  journey?: CampaignJourneyDefinition;
   victoryResolution?: CampaignVictoryResolution;
   defeatResolution?: CampaignDefeatResolution;
+}
+
+interface CampaignStageBase {
+  id: string;
+  title: string;
+  prose: string[];
+  posterUrl?: string;
+}
+export interface CampaignNarrativeStage extends CampaignStageBase {
+  kind: "scene";
+  nextStageId: string;
+}
+export interface CampaignChoiceStage extends CampaignStageBase {
+  kind: "choice";
+  options: { id: string; label: string; description?: string; nextStageId: string; event?: string }[];
+}
+export interface CampaignEncounterStage extends CampaignStageBase {
+  kind: "encounter";
+  encounter: CampaignEncounterSpec;
+  nextStageId: string;
+  victoryText: string;
+  defeatText: string;
+  victoryEvent?: string;
+  optional?: { skipToStageId: string; event: string };
+  lootStage: number;
+}
+export interface CampaignEndingStage extends CampaignStageBase {
+  kind: "ending";
+}
+export type CampaignStage = CampaignNarrativeStage | CampaignChoiceStage | CampaignEncounterStage | CampaignEndingStage;
+export interface CampaignJourneyDefinition {
+  firstStageId: string;
+  stages: CampaignStage[];
+  requiredEncounterIds: string[];
+}
+export interface CampaignEncounterReward {
+  encounterId: string;
+  grantedAt: string;
+  xpEach: number;
+  itemsByHero: Record<string, string[]>;
+  usedItemsByHero: Record<string, string[]>;
+}
+export interface CampaignJourneyProgress {
+  chapterId: string;
+  stageId: string;
+  completed: boolean;
+  completedStageIds: string[];
+  choices: Record<string, string>;
+  events: string[];
+  encounterAttempts: Record<string, number>;
+  rewards: Record<string, CampaignEncounterReward>;
 }
 
 export interface CampaignDefinition {
@@ -104,6 +161,9 @@ export interface CampaignRewardLedgerEntry {
 export interface CampaignCheckpoint {
   chapterId: string;
   partySnapshot: CharacterBuild[];
+  /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
+  stageId?: string;
+  encounterId?: string;
   attempt: number;
   savedAt: string;
 }
@@ -112,6 +172,7 @@ export interface CampaignEncounterSummary {
   chapterId: string;
   status: "party_won" | "party_lost";
   rounds: number;
+  encounterId?: string;
   defeatedEnemies: string[];
   rewardNewlyGranted: boolean;
 }
@@ -129,6 +190,8 @@ export interface CampaignSaveV1 {
   completedChapterIds: string[];
   /** Registro idempotente de recompensas por capítulo: impede duplicação em reloads ou repetições. */
   claimedRewards: Record<string, CampaignRewardLedgerEntry>;
+  /** Extensão retrocompatível do save v1; ausência significa nenhum capítulo encadeado iniciado. */
+  journeys?: Record<string, CampaignJourneyProgress>;
   checkpoint: CampaignCheckpoint | null;
   activeCombat: CombatState | null;
   chapterAttempts: Record<string, number>;

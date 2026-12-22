@@ -6,10 +6,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   commitCampaignSave,
+  createInitialCampaignSave,
+  finishChapterScreen,
+  startChapterCombat,
   getClientCampaignSnapshot,
   resetCampaignStore,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
+import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { CAMPAIGN_STORAGE_KEY } from "@/lib/campaign/types";
 import type { CombatState } from "@/lib/rules/types";
 
@@ -92,7 +96,7 @@ describe("CampaignClient vertical slice flow", () => {
     resetCampaignStore();
   });
 
-  test("walks through hub, prologue skip, chapter 1 intro, reload recovery, victory, and locked chapter 2", () => {
+  test("walks through hub, prologue skip, chapter 1 intro, reload recovery, victory, and unlocked chapter 2", () => {
     const view = render(<CampaignClient />);
 
     expect(screen.getByRole("heading", { name: "O Último Sino de Valdória" })).toBeTruthy();
@@ -128,9 +132,7 @@ describe("CampaignClient vertical slice flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Concluir Capítulo 1" }));
     expect(screen.getByText(/Capítulo 1 concluído/i)).toBeTruthy();
     expect(screen.getByRole("heading", { name: /Capítulo 2: Moinho abandonado/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Capítulo 2 bloqueado" }).hasAttribute("disabled")).toBe(
-      true,
-    );
+    expect(screen.getByRole("button", { name: "Jogar Capítulo 2" }).hasAttribute("disabled")).toBe(false);
 
     // Repetição após vitória não gera recompensas duplicadas
     fireEvent.click(
@@ -162,4 +164,47 @@ describe("CampaignClient vertical slice flow", () => {
     expect(afterRestart.chapterAttempts["ch01-caravana-perdida"]).toBe(2);
     expect(afterRestart.claimedRewards).toEqual({});
   });
+  test.each(["accept", "decline"] as const)("chapter 2 resumes an old save, retries ambush and completes after %s", (route) => {
+    const initial = startChapterCombat(createInitialCampaignSave(), FIRST_CHAPTER_ID);
+    commitCampaignSave(finishChapterScreen(updateActiveCombat(initial, {
+      ...initial.activeCombat!, status: "party_won",
+    })));
+    let view = render(<CampaignClient />);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Jogar Capítulo 2");
+    expect(screen.getByRole("heading", { name: "A trilha do moinho" })).toBeTruthy();
+    click("Continuar história");
+    click("Iniciar combate");
+    click("Simular derrota");
+    click("Recomeçar do checkpoint");
+    click("Simular vitória");
+    click("Continuar história");
+    click("Continuar história");
+    expect(screen.getByRole("heading", { name: "O pedido de Mara" })).toBeTruthy();
+    click(route === "accept" ? /Aceitar missão: encontrar Tomé/ : /Recusar e seguir ao moinho/);
+    const persisted = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY)!;
+    view.unmount();
+    resetCampaignStore();
+    window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, persisted);
+    view = render(<CampaignClient />);
+    if (route === "accept") {
+      expect(screen.getByRole("heading", { name: "Resgate no galpão" })).toBeTruthy();
+      click("Iniciar combate");
+      click("Simular vitória");
+      click("Continuar história");
+      expect(screen.getByText("Missão opcional concluída: Tomé resgatado.")).toBeTruthy();
+      click("Continuar história");
+    } else {
+      expect(screen.getByText("Pedido de Mara recusado. A missão principal continua.")).toBeTruthy();
+    }
+    expect(screen.getByRole("heading", { name: "O Hobgoblin Capataz" })).toBeTruthy();
+    click("Iniciar combate");
+    click("Simular vitória");
+    click("Continuar história");
+    click("Concluir Capítulo 2");
+    expect(screen.getByText("Capítulo 2 concluído")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Capítulo 3 bloqueado" }).hasAttribute("disabled")).toBe(true);
+    expect(getClientCampaignSnapshot().save.completedChapterIds).toEqual([FIRST_CHAPTER_ID, "ch02-moinho-abandonado"]);
+  });
+
 });
