@@ -1,3 +1,5 @@
+import {softenBase} from "@/lib/minis/token-base";
+import {socket, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
 import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
@@ -561,7 +563,7 @@ export class BoardScene {
       new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, metalness: 0.1 }),
     );
     base.position.y = BASE_HEIGHT / 2;
-    base.castShadow = true;
+    softenBase(base, colors.trim);
     base.receiveShadow = true;
 
     const ring = new THREE.Mesh(
@@ -1141,20 +1143,30 @@ export class BoardScene {
       } else if (clip && actor.motion?.play(clip, { restart: true })) {
         const clipMs = actor.motion.duration(clip) * 1000;
         if (visual === "spell") {
-          await this.playSpell(actor, actorCombatant?.miniId, targetPos, fx.outcome === "miss");
-          this.playIdle(actor);
+          const solar = actorCombatant?.miniId?.startsWith("solar-");
+          if(solar && fx.attackKind==="touch"){
+            await this.wait(300);
+          }else{
+            await this.playSpell(actor, actorCombatant?.miniId, targetPos, fx.outcome === "miss");
+          }
+          if(solar) attackerRecovery=this.wait(Math.max(120,clipMs-300-(fx.attackKind==="touch"?0:SPELL_FLIGHT_MS))).then(()=>this.playIdle(actor));
+          else this.playIdle(actor);
         } else if (ranged || visual === "bow") {
-          const releaseAt = customMonster?.projectileReleaseMs ?? Math.max(280, clipMs * 0.72);
+          const releaseAt = clip === "Solar_Bow" ? SOLAR_DRAW_MS : customMonster?.projectileReleaseMs ?? Math.max(280, clipMs * 0.72);
           await this.wait(releaseAt);
           await this.playProjectile(
             actor,
             actorPos,
             targetPos,
             fx.outcome === "miss",
-            customMonster?.projectileSocket,
+            clip === "Solar_Bow" ? "Arrow_Origin" : customMonster?.projectileSocket,
           );
-          await this.wait(Math.max(120, clipMs - releaseAt));
-          this.playIdle(actor);
+          if(clip==="Solar_Bow"){
+            attackerRecovery=this.wait(Math.max(120,clipMs-releaseAt-arrowMs(actorPos,targetPos))).then(()=>this.playIdle(actor));
+          }else{
+            await this.wait(Math.max(120, clipMs - releaseAt));
+            this.playIdle(actor);
+          }
         } else if (customMonster?.impactCueMs && customMonster.impactCueMs < clipMs) {
           const cueMs = customMonster.impactCueMs;
           await this.wait(cueMs);
@@ -1331,6 +1343,9 @@ export class BoardScene {
     targetPos: THREE.Vector3,
     miss: boolean,
   ): Promise<void> {
+    const origin = () => miniId?.startsWith("solar-")
+      ? socket(actor.figure, "Spell_Origin", actor.root.position.clone().setY(actor.height * 0.75)).from
+      : this.spellOrigin(actor);
     const monsterTok = resolveMonsterToken(miniId);
     if (monsterTok?.breathVisual === "fire") {
       await this.playFireBreath(actor, monsterTok.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS, targetPos, miss);
@@ -1345,9 +1360,9 @@ export class BoardScene {
     const started = performance.now();
     await this.tween(releaseMs, () => {
       const p = Math.min(1, (performance.now() - started) / releaseMs);
-      charge.update(this.spellOrigin(actor), this.reducedMotion ? 1 : p);
+      charge.update(origin(), this.reducedMotion ? 1 : p);
     });
-    const from = this.spellOrigin(actor);
+    const from = origin();
     this.fxGroup.remove(charge.group);
     disposeFx(charge.group);
 
@@ -1361,9 +1376,11 @@ export class BoardScene {
     if (!miss) {
       const impact = arcaneImpact(to);
       this.fxGroup.add(impact.group);
-      await this.tween(280, (t) => impact.update(t));
-      this.fxGroup.remove(impact.group);
-      disposeFx(impact.group);
+      const finish = this.tween(280, (t) => impact.update(t)).then(()=>{
+        this.fxGroup.remove(impact.group);
+        disposeFx(impact.group);
+      });
+      if(!miniId?.startsWith("solar-"))await finish;
     }
   }
 
@@ -1457,9 +1474,8 @@ export class BoardScene {
       }
     }
 
-    await this.tween(Math.min(600, 180 + from.distanceTo(to) * 40), (t) => {
-      projectile.position.lerpVectors(from, to, t);
-      projectile.position.y += Math.sin(t * Math.PI) * 0.45;
+    await this.tween(arrowMs(from,to), (t) => {
+      arrowPoint(from,to,t,projectile.position);
       const next = from.clone().lerp(to, Math.min(1, t + 0.05));
       next.y += Math.sin(Math.min(1, t + 0.05) * Math.PI) * 0.45;
       projectile.lookAt(next);

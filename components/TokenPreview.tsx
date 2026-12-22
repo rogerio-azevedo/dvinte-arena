@@ -4,7 +4,11 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { disposeObject, loadFigure, type FigureMotion } from "@/lib/minis/figure";
 
-export function TokenPreview({
+import { SolarRange, type RangeProps } from "./SolarRange";
+export function TokenPreview(props:RangeProps){
+  return props.tokenId.startsWith("solar-") ? <SolarRange {...props}/> : <OriginalPreview {...props}/>;
+}
+function OriginalPreview({
   tokenId,
   weaponId,
   shield,

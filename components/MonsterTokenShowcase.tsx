@@ -176,6 +176,10 @@ function buildPreviewCombat(
 }
 
 export function MonsterTokenShowcase() {
+  const [query,setQuery]=useState("");
+  const [sizeFilter,setSizeFilter]=useState("");
+  const fold=(text:string)=>text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const matches=CAMPAIGN_MONSTER_TOKENS.filter(t=>(!sizeFilter||t.size===sizeFilter)&&fold([t.label,t.id,...t.monsterIds].join(" ")).includes(fold(query.trim())));
   const [selectedId, setSelectedId] = useState<string>(CAMPAIGN_MONSTER_TOKENS[0]!.id);
   const [mode, setMode] = useState<PreviewMode>("single");
   const [stepToggle, setStepToggle] = useState(false);
@@ -298,7 +302,7 @@ export function MonsterTokenShowcase() {
   return (
     <section
       aria-labelledby="monster-showcase-heading"
-      className="mt-6 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-5"
+      className="mt-6 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-3 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -308,7 +312,7 @@ export function MonsterTokenShowcase() {
           <h2 id="monster-showcase-heading" className="mt-1 text-xl font-semibold text-[#d4a054]">
             Inspeção 3D de Miniaturas Animadas
           </h2>
-          <p className="mt-1 text-xs leading-5 text-[#b9a48a]">
+          <p className="mt-1 hidden text-xs leading-5 text-[#b9a48a] lg:block">
             Cada modelo carrega o GLB real servido em <code className="text-[#e6d7be]">/minis/tokens/monsters/</code>,
             preservando o porte da ficha SRD sem alterar regras de colisão ou dano.
           </p>
@@ -366,17 +370,23 @@ export function MonsterTokenShowcase() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
-        <div className="space-y-2">
-          {CAMPAIGN_MONSTER_TOKENS.map((item) => {
+        <div className="min-w-0">
+          <div className="flex gap-2">
+            <input type="search" placeholder="Nome ou ID" aria-label="Buscar miniatura" value={query} onChange={e=>setQuery(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-[#715131] bg-[#211812] p-2 text-sm text-[#ffe6c4]" />
+            <select aria-label="Porte" value={sizeFilter} onChange={e=>setSizeFilter(e.target.value)} className="rounded-lg border border-[#715131] bg-[#211812] p-2 text-sm text-[#ffe6c4]"><option value="">Todos</option>{Array.from(new Map(CAMPAIGN_MONSTER_TOKENS.map(t=>[t.size,t.footprintLabel.split("·")[0]])),([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+          </div>
+          <div className="mt-2 h-32 space-y-2 overflow-y-auto overscroll-contain p-1 lg:h-[420px]">
+          {!matches.length && <button type="button" className="text-sm text-[#ffda93]" onClick={()=>{setQuery("");setSizeFilter("")}}>Sem resultados · Limpar filtros</button>}
+          {matches.map((item) => {
             const active = mode === "single" && item.id === token.id;
             return (
               <button
-                key={item.id}
+                key={item.id} aria-pressed={active}
                 type="button"
                 onClick={() => selectToken(item.id)}
                 className={`w-full rounded-xl border p-3 text-left transition ${
                   active
-                    ? "border-[#c45c26] bg-[#2b1c14]"
+                    ? "border-[#ffcb7b] bg-[#51301c]"
                     : "border-[#3a2a1c] bg-[#221812] hover:border-[#d4a054]/45"
                 }`}
               >
@@ -386,24 +396,16 @@ export function MonsterTokenShowcase() {
                     {item.footprintLabel.split("·")[0]?.trim()}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-[#b9a48a]">
-                  IDs: <code className="text-[#e6d7be]">{item.monsterIds.join(", ")}</code>
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#8f7b65]">
-                  Ataque:{" "}
-                  {item.attackClips.rangedDraw
-                    ? `${item.attackClips.rangedDraw} → ${item.attackClips.ranged}`
-                    : item.attackClips.melee}
-                  {item.impactCueMs ? ` (${item.impactCueMs} ms)` : ""}
-                  {item.elevation ? ` · voo +${item.elevation}` : ""}
-                </p>
+                <p className="mt-1 text-xs text-[#cfb497]">{active?"✓ Em cena · ":""}{item.attack==="bow"?"Arco":"Corpo a corpo"}{item.elevation?" · Voo":""}</p>
               </button>
             );
           })}
+          </div>
         </div>
 
-        <div className="flex flex-col gap-3">
-          <div className="h-[340px] w-full overflow-hidden rounded-xl border border-[#3a2a1c] bg-[#120d0a]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <p className="text-sm text-[#ffda93]">{mode==="single"?token.label+" · "+token.footprintLabel:"Comparação e diagnóstico"}</p>
+          <div className="h-[245px] lg:h-[390px] w-full overflow-hidden rounded-xl border border-[#3a2a1c] bg-[#120d0a]">
             <ArenaBoard3D
               ref={boardRef}
               combat={combat}

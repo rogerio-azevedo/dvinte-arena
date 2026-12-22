@@ -1,5 +1,6 @@
 "use client";
 
+import { HeroPicker } from "./HeroPicker";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -62,17 +63,6 @@ function alignmentsFor(classId: string) {
     return true;
   });
 }
-const TOKEN_GROUPS: { title: string; ids: string[] }[] = [
-  {
-    title: "DVinte",
-    ids: ["dvinte-guerreiro", "dvinte-clerigo", "dvinte-ladino", "dvinte-mago", "dvinte-arqueiro"],
-  },
-  { title: "Especiais", ids: ["mago-de-safira"] },
-  {
-    title: "KayKit",
-    ids: ["knight", "ranger", "mage", "rogue-unhooded", "rogue-hooded", "barbarian"],
-  },
-];
 const STANDARD_ARRAY: AbilityScores = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
 
 const emptyScores: AbilityScores = {
@@ -183,9 +173,8 @@ export function CharacterWizard() {
   const skillBudget = skillBudgetFor(raceId, classId, level, skillScores.int);
   const ranksUsed = skillSpent(skillRanks);
   const ranksLeft = skillBudget - ranksUsed;
-  const steps = cls.casting
-    ? ["Identidade", "Atributos", "Perícias", "Equipamento", "Magias", "Token"]
-    : ["Identidade", "Atributos", "Perícias", "Equipamento", "Token"];
+  const steps = ["Identidade", "Raça e classe", "Atributos", "Perícias e talentos", "Equipamento",
+    ...(cls.casting ? ["Magias"] : []), "Aparência", "Revisão"];
   const stepName = steps[Math.min(step, steps.length - 1)] ?? "Identidade";
   const spellScore = skillScores[cls.spellAbility ?? "int"];
   const spellBudget =
@@ -284,12 +273,10 @@ export function CharacterWizard() {
     setSkillRanks((current) => clampSkills(current, next, level));
     setFeats((current) => current.slice(0, featSlotsFor(raceId, next, level)));
     if (!tokenTouched) setTokenId(suggestedTokenForWeapon(gear.weaponId, next));
-    const nextClass = CLASSES.find((item) => item.id === next)!;
     const allowed = alignmentsFor(next);
     setAlignment((current) => (allowed.some((item) => item.id === current) ? current : allowed[0]!.id));
     setSpellsTouched(false);
     fillSpells(next, scores);
-    setStep((current) => Math.min(current, nextClass.casting ? 5 : 4));
   }
 
   function assignScores(next: AbilityScores) {
@@ -351,19 +338,19 @@ export function CharacterWizard() {
     const label = steps[index];
     if (label === "Identidade" && !name.trim()) return "Dê um nome ao personagem.";
     if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${POINT_BUY_BUDGET}.`;
-    if (label === "Perícias" && feats.length < featSlots) {
+    if (label === "Perícias e talentos" && feats.length < featSlots) {
       return `Escolha ${featSlots} talento${featSlots > 1 ? "s" : ""}.`;
     }
-    if (label === "Perícias" && feats.includes("weapon-focus") && !weaponFocusId) {
+    if (label === "Perícias e talentos" && feats.includes("weapon-focus") && !weaponFocusId) {
       return "Escolha uma arma que a classe usa para o Foco em Arma.";
     }
-    if (label === "Perícias" && feats.includes("spell-focus") && !spellFocusSchool) {
+    if (label === "Perícias e talentos" && feats.includes("spell-focus") && !spellFocusSchool) {
       return "Escolha a escola do Foco em Magia.";
     }
-    if (label === "Perícias" && feats.includes("skill-focus") && !skillFocusId) {
+    if (label === "Perícias e talentos" && feats.includes("skill-focus") && !skillFocusId) {
       return "Escolha a perícia do Foco em Perícia.";
     }
-    if (label === "Perícias" && ranksUsed > skillBudget) return "As perícias passaram do limite de graduações.";
+    if (label === "Perícias e talentos" && ranksUsed > skillBudget) return "As perícias passaram do limite de graduações.";
     if (label === "Equipamento") {
       const left = budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag }));
       if (left < 0) return "A compra passou do dinheiro disponível.";
@@ -436,11 +423,11 @@ export function CharacterWizard() {
   const selectedToken = HERO_TOKENS.find((token) => token.id === tokenId);
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 px-6 py-10 lg:grid-cols-[1fr_300px]">
-      <section className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-6">
-        <p className="text-xs uppercase tracking-[0.28em] text-[#c45c26]">Criação de herói</p>
-        <h1 className="mt-2 text-3xl text-[#d4a054]">Novo personagem</h1>
-        <ol className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className="mx-auto grid max-w-6xl gap-5 px-3 py-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <section className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4 sm:p-6">
+        <p className="text-xs uppercase tracking-[0.28em] text-[#c45c26]">Criação de herói · {step + 1} de {steps.length}</p>
+        <h1 className="mt-2 text-3xl text-[#d4a054]">{stepName}</h1>
+        <ol className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {steps.map((label, index) => {
             const active = index === step;
             const done = index < step;
@@ -448,7 +435,9 @@ export function CharacterWizard() {
               <li key={label}>
                 <button
                   type="button"
-                  className={`w-full rounded-xl border px-2 py-2 text-left text-xs ${
+                  disabled={index > step}
+                  aria-current={active ? "step" : undefined}
+                  className={`w-full h-full rounded-xl border px-2 py-2 text-left text-xs ${
                     active
                       ? "border-[#c45c26] bg-[#2a1c14] text-[#f3e6d0]"
                       : done
@@ -462,9 +451,7 @@ export function CharacterWizard() {
                     }
                   }}
                 >
-                  <span className="block text-[10px] uppercase tracking-wider opacity-70">
-                    {index + 1}
-                  </span>
+                  <span className="mr-1 opacity-70">{done ? "✓" : index+1}</span>
                   {label}
                 </button>
               </li>
@@ -497,6 +484,10 @@ export function CharacterWizard() {
                 ))}
               </select>
             </label>
+          </div>
+        )}
+        {stepName === "Raça e classe" && (
+          <div className="mt-6 grid gap-6">
             <div>
               <p className="mb-2 text-sm text-[#d4a054]">Raça</p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -651,7 +642,7 @@ export function CharacterWizard() {
           </div>
         )}
 
-        {stepName === "Perícias" && (
+        {stepName === "Perícias e talentos" && (
           <div className="mt-6 grid gap-5">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3">
@@ -760,7 +751,7 @@ export function CharacterWizard() {
                         key={feat.id}
                         type="button"
                         disabled={locked}
-                        className={`w-full rounded-xl border px-3 py-3 text-left ${
+                  className={`w-full h-full rounded-xl border px-3 py-3 text-left ${
                           selected
                             ? "border-[#c45c26] bg-[#2a1c14]"
                             : "border-[#3a2a1c] bg-[#140f0c]"
@@ -977,59 +968,26 @@ export function CharacterWizard() {
           </div>
         )}
 
-        {stepName === "Token" && (
-          <div className="mt-6 grid gap-4">
-            <div className="lg:sticky lg:top-4">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-sm text-[#d4a054]">{selectedToken?.label ?? "Token"}</p>
-                <p className="text-xs text-[#b9a48a]">A miniatura gira na prévia</p>
-              </div>
-              <TokenPreview
-                tokenId={tokenId}
-                weaponId={weaponId}
-                shield={Boolean(shieldId && shieldId !== "none")}
-              />
+        {stepName === "Aparência" && (
+          <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0">
+              <p className="mb-2 text-sm text-[#efc383]">{selectedToken?.label}</p>
+              <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
+              <p className="mt-2 text-xs text-[#c9af8c]">A aparência não altera a classe, os atributos ou o equipamento.</p>
             </div>
-            {TOKEN_GROUPS.map((group) => (
-              <div key={group.title}>
-                <p className="mb-2 text-sm text-[#d4a054]">{group.title}</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {group.ids.map((id) => {
-                    const token = HERO_TOKENS.find((item) => item.id === id);
-                    if (!token) return null;
-                    const selected = token.id === tokenId;
-                    const isDefault = token.id === defaultTokenForClass(classId);
-                    const suggested = token.id === suggestedTokenForWeapon(weaponId, classId);
-                    return (
-                      <button
-                        key={token.id}
-                        type="button"
-                        className={`rounded-xl border px-3 py-3 text-left text-sm ${
-                          selected
-                            ? "border-[#c45c26] bg-[#2a1c14]"
-                            : "border-[#3a2a1c] bg-[#140f0c]"
-                        }`}
-                        onClick={() => {
-                          setTokenId(token.id);
-                          setTokenTouched(true);
-                        }}
-                      >
-                        <div className="font-medium text-[#f0e2c0]">{token.label}</div>
-                        <div className="mt-1 flex flex-wrap gap-1 text-xs text-[#b9a48a]">
-                          {isDefault && <span>padrão da classe</span>}
-                          {suggested && (weaponId === "shortbow" || weaponId === "longbow") && token.id !== defaultTokenForClass(classId) && (
-                            <span>sugerido para o arco</span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+            <HeroPicker value={tokenId} role={classId} weapon={weaponId} onChange={id=>{setTokenId(id);setTokenTouched(true)}} />
           </div>
         )}
 
+        {stepName === "Revisão" && preview && (
+          <div className="mt-6 grid gap-3">
+            <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
+            <h2 className="text-xl text-[#efc383]">{name.trim()}</h2>
+            <p>{preview.race.name} · {preview.cls.name} · Nível {level}</p>
+            <p>{preview.weapon.name} · {preview.armor.name} · {selectedToken?.label}</p>
+            <p className="text-sm text-[#c9af8c]">Confira a ficha e volte à etapa desejada para fazer ajustes.</p>
+          </div>
+        )}
         {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
         <div className="mt-8 flex justify-between">
           <button

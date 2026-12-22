@@ -102,7 +102,22 @@ export const KAYKIT_HEROES = {
   wizard: `${ADVENTURERS}/Characters/gltf/Mage.glb`,
 } as const;
 
+const solarClasses: Record<string,string> = {
+  fighter:"Guerreiro", ranger:"Arqueiro", cleric:"Clérigo", rogue:"Ladino",
+  barbarian:"Bárbaro", paladin:"Paladino", wizard:"Mago", sorcerer:"Feiticeiro",
+};
+export const SOLAR_TOKENS = Object.entries(solarClasses).flatMap(([role,label]) =>
+  ["f","m"].map((variant):HeroToken => ({
+    id: `solar-${role}-${variant}`,
+    label: `${variant==="f"?label.slice(0,-1)+"a":label} · ${variant==="f"?"feminino":"masculino"}`,
+    url: `/minis/solar/${role}-${variant}.glb`,
+    kind:"embedded", scale:1, height:.9,
+    attack:role==="ranger"?"bow":["wizard","sorcerer"].includes(role)?"spell":"melee",
+    spellClip:"Ranged_Magic_Shoot", spellReleaseMs: 300,
+  }))
+);
 export const HERO_TOKENS: HeroToken[] = [
+  ...SOLAR_TOKENS,
   {
     id: "knight",
     label: "Cavaleiro",
@@ -356,7 +371,7 @@ export function kaykitLoadout(
   if (isKaykitMonster(miniId)) {
     return { right: "Skeleton_Blade", left: "Skeleton_Shield_Small_A" };
   }
-  if (!isKaykitHero(miniId)) return null;
+  if (!isKaykitHero(miniId) && !miniId?.startsWith("solar-")) return null;
   const fallback = TOKEN_WEAPON[miniId ?? ""] ?? TOKEN_WEAPON[resolveHeroTokenId(miniId) ?? ""];
   const weapon = WEAPON_PROP[weaponId ?? ""] ?? WEAPON_PROP[fallback ?? "longsword"];
   const loadout: KaykitLoadout = { right: null, left: null };
@@ -403,7 +418,7 @@ export function kaykitAttackClip(
     return token?.spellClip ?? "Ranged_Magic_Shoot";
   }
   if (attackKind === "ranged") {
-    if (weaponId === "shortbow" || weaponId === "longbow") return "Ranged_Bow_Release";
+    if (weaponId === "shortbow" || weaponId === "longbow") return miniId?.startsWith("solar-ranger-") ? "Solar_Bow" : "Ranged_Bow_Release";
     if (weaponId === "light-crossbow") return "Ranged_2H_Shoot";
     if (token?.attack === "spell") return token.spellClip ?? "Ranged_Magic_Shoot";
     if (token?.attack === "bow") return "Ranged_Bow_Release";
@@ -428,6 +443,7 @@ export function attackVisual(
     if (attackKind === "ranged" || customMonster.attack === "bow") return "bow";
     return customMonster.attack;
   }
+  if (miniId?.startsWith("solar-") && (attackKind==="ranged-touch" || attackKind==="touch"))return "spell";
   if (weaponId === "shortbow" || weaponId === "longbow" || weaponId === "light-crossbow") return "bow";
   if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
   if (attackKind === "ranged") {

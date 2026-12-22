@@ -1,5 +1,6 @@
 "use client";
 
+import {softenBase} from "@/lib/minis/token-base";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { disposeObject, loadFigure, type FigureMotion } from "@/lib/minis/figure";
@@ -124,7 +125,7 @@ function buildTokenBase(radius: number, accentHex: number): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0x121010, roughness: 0.38, metalness: 0.14 }),
   );
   disc.position.y = BASE_HEIGHT / 2;
-  disc.castShadow = true;
+  softenBase(disc);
   disc.receiveShadow = true;
 
   const rim = new THREE.Mesh(

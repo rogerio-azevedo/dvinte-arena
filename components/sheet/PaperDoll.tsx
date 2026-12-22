@@ -40,7 +40,7 @@ export function PaperDoll({
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] gap-2">
       <div className="grid gap-2">{LEFT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
-      <TokenPreview
+      <TokenPreview classId={build.classId} spells={build.spells}
         tokenId={build.tokenId ?? "dvinte-guerreiro"}
         weaponId={getCatalogItem(build.weaponId)?.baseId ?? build.weaponId}
         shield={Boolean(build.shieldId)}

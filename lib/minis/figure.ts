@@ -136,7 +136,7 @@ function attachMotion(
   mixer.update(0);
 }
 
-async function attachLoadout(model: THREE.Object3D, miniId: string, gear: FigureGear | undefined): Promise<void> {
+async function attachLoadout(model: THREE.Object3D, miniId: string, gear: FigureGear | undefined, shieldOnly = false): Promise<void> {
   const loadout = kaykitLoadout(miniId, gear?.weaponId, Boolean(gear?.shield));
   if (!loadout) return;
   const hands: Array<["left" | "right", string | null]> = [
@@ -144,7 +144,7 @@ async function attachLoadout(model: THREE.Object3D, miniId: string, gear: Figure
     ["right", loadout.right],
   ];
   for (const [hand, prop] of hands) {
-    if (!prop) continue;
+    if (!prop || (shieldOnly && hand === "right")) continue;
     const slot =
       model.getObjectByName(hand === "left" ? "handslot.l" : "handslot.r") ??
       model.getObjectByName(hand === "left" ? "handslotl" : "handslotr");
@@ -238,6 +238,21 @@ export async function loadFigure(
       figure.userData.placeholder = false;
       figure.userData.url = spec.url;
       figure.userData.elevation = spec.elevation ?? 0;
+      if (miniId?.startsWith("solar-") && gear?.weaponId) {
+        const role = miniId.split("-")[1];
+        const defaults: Record<string,string[]> = {
+          fighter:["longsword"],paladin:["longsword"],cleric:["mace"],barbarian:["battleaxe"],
+          ranger:["shortbow","longbow"],rogue:["dagger"],wizard:["quarterstaff"],sorcerer:["quarterstaff"],
+        };
+        const original = defaults[role]?.includes(gear.weaponId);
+        const shield = model.getObjectByName("Escudo");
+        if(shield) shield.visible = Boolean(original && gear.shield);
+        if(!original || (gear.shield && !shield)){
+          const weapon = model.getObjectByName("Weapon");
+          if(weapon && !original) weapon.visible=false;
+          await attachLoadout(model,miniId,gear,Boolean(original));
+        }
+      }
       if (isEmbeddedFigure(miniId)) {
         const clips = new Map(template.animations.map((clip) => [clip.name, clip]));
         const preferredIdle = monsterMotionClips(miniId).idle;
