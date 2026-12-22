@@ -77,7 +77,8 @@ function throwsFrom(stages: DiceStage[]): TrayThrow[] {
   );
 }
 
-export function useDiceFeed(combat: CombatState, muted: boolean) {
+/** `autoDismiss` clears the dice after the reading time instead of waiting for the turn to pass. */
+export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = false) {
   const [view, setView] = useState<DiceFeedView>(() => openingView(combat));
   const seenLog = useRef(initialSeenLog(combat));
   const queue = useRef<PlaybackStep[]>([]);
@@ -336,10 +337,10 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combat.log, combat.combatants]);
 
-  const turnPassed = turnPassedSinceDice(combat.log);
+  const dismiss = autoDismiss || turnPassedSinceDice(combat.log);
   const { batch, playing: viewPlaying } = view;
   useEffect(() => {
-    if (!turnPassed || viewPlaying || !batch) return;
+    if (!dismiss || viewPlaying || !batch) return;
     const delay = Math.max(0, DICE_READ_MS - (Date.now() - settledAt.current));
     const timer = window.setTimeout(() => {
       setView((current) => (current.batch === batch ? { ...current, fading: true } : current));
@@ -355,7 +356,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
       );
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [turnPassed, viewPlaying, batch]);
+  }, [dismiss, viewPlaying, batch]);
 
   useEffect(() => () => abortRef.current(), []);
 

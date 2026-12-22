@@ -26,7 +26,7 @@ import { BottomSheet } from "./arena/BottomSheet";
 import { CombatLog, CombatLogBody } from "./arena/CombatLog";
 import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
-import { DiceResultCard } from "./arena/DiceResultCard";
+import { DiceResultCard, DiceResultLine } from "./arena/DiceResultCard";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import { GameShell } from "./arena/GameShell";
 import { HeroCard, HeroLine } from "./arena/HeroCard";
@@ -130,7 +130,7 @@ export function ArenaClient({
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
-  const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted);
+  const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted, phone);
   const displayCombat = useMemo(() => {
     const positions = {
       ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
@@ -451,6 +451,7 @@ export function ArenaClient({
       spellId={spellId}
       legal={legal}
       hint={turnHint}
+      result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine stages={view.visibleStages} /> : null}
       disabled={!playerTurn || animating || view.playing}
       hotkeysEnabled={!sheetId}
       phone={phone}
@@ -515,7 +516,9 @@ export function ArenaClient({
               fading={view.fading}
               onSettled={notifySettled}
             />
-            <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
+            {!phone && (
+              <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
+            )}
             {!phone && (
               <div className="pointer-events-none absolute inset-0 z-30">
                 <InitiativeTracker

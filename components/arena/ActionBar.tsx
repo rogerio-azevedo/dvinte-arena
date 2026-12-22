@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import { remainingMoveFeet } from "@/lib/rules/combat/engine";
 import { getSpell } from "@/lib/rules/spells/catalog";
@@ -76,6 +76,7 @@ export function ActionBar({
   spellId,
   legal,
   hint,
+  result,
   disabled,
   hotkeysEnabled = true,
   phone = false,
@@ -91,6 +92,8 @@ export function ActionBar({
   spellId: string | null;
   legal: CombatAction[];
   hint: string;
+  /** Phone only: takes the hint's place while the dice are being read. */
+  result?: ReactNode;
   disabled: boolean;
   hotkeysEnabled?: boolean;
   phone?: boolean;
@@ -265,8 +268,12 @@ export function ActionBar({
     return (
       <div className="px-2 pb-2">
         <div className="flex min-h-8 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
-          <p>{hint}</p>
-          {budget}
+          {result ?? (
+            <>
+              <p>{hint}</p>
+              {budget}
+            </>
+          )}
         </div>
         <div className={disabled ? "opacity-45" : ""}>
           <div className="mb-2 flex h-11 gap-2 overflow-x-auto [scrollbar-width:none]">

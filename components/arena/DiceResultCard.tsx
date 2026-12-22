@@ -23,6 +23,39 @@ function outcomeLabel(stage: DiceStage): string | null {
   return null;
 }
 
+function resultBadge(stages: DiceStage[]): string | null {
+  const attack = stages.find((stage) => stage.kind === "attack");
+  return attack ? outcomeLabel(attack) : stages[0]?.kind === "heal" ? "CURA" : null;
+}
+
+function badgeColor(badge: string): string {
+  if (badge === "CRÍTICO") return "crit-glow text-[#f0c36a]";
+  return badge === "ERRO" ? "text-[#e08a7a]" : "text-[#d4a054]";
+}
+
+/** Phone version: two lines docked in the action panel, so the board stays clear. */
+export function DiceResultLine({ stages }: { stages: DiceStage[] }) {
+  const [first, ...rest] = stages;
+  if (!first) return null;
+  const badge = resultBadge(stages);
+  const extras = rest
+    .filter((stage) => stage.kind !== "confirm")
+    .map((stage) => `${stage.label} ${stage.total}`);
+
+  return (
+    <div
+      data-testid="dice-result-line"
+      className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 leading-4 text-[#f3e6d0]"
+    >
+      <div className="min-w-0">
+        <p className="truncate">{first.label}</p>
+        <p className="truncate text-[#b9a48a]">{[stageSummary(first), ...extras].join(" · ")}</p>
+      </div>
+      {badge && <p className={`shrink-0 text-sm font-semibold tracking-wide ${badgeColor(badge)}`}>{badge}</p>}
+    </div>
+  );
+}
+
 function loadPos(): CardPos | null {
   if (typeof window === "undefined") return null;
   try {
@@ -60,8 +93,7 @@ export function DiceResultCard({
   }, [pos]);
 
   if (!batch || !zone || stages.length === 0) return null;
-  const attack = stages.find((stage) => stage.kind === "attack");
-  const badge = attack ? outcomeLabel(attack) : stages[0]?.kind === "heal" ? "CURA" : null;
+  const badge = resultBadge(stages);
 
   const clamp = (nextX: number, nextY: number) => {
     const node = cardRef.current;
@@ -145,13 +177,7 @@ export function DiceResultCard({
         })}
         {badge && (
           <p
-            className={`mt-2 text-sm font-semibold tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
-              badge === "CRÍTICO"
-                ? "crit-glow text-[#f0c36a]"
-                : badge === "ERRO"
-                  ? "text-[#e08a7a]"
-                  : "text-[#d4a054]"
-            }`}
+            className={`mt-2 text-sm font-semibold tracking-wide drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${badgeColor(badge)}`}
           >
             {badge}
           </p>

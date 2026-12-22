@@ -62,6 +62,16 @@ describe("useDiceFeed", () => {
     expect(result.current.view.fading).toBe(false);
   });
 
+  test("no celular os dados somem depois da leitura, mesmo sem passar a vez", async () => {
+    const { result } = renderHook(() => useDiceFeed(combatWith([miss]), true, true));
+    await pass(3_400);
+    expect(result.current.view.playing).toBe(false);
+    expect(result.current.view.throws).toHaveLength(1);
+    await pass(2_000);
+    expect(result.current.view.throws).toHaveLength(0);
+    expect(result.current.view.batch).toBeNull();
+  });
+
   test("dá tempo de ler quando a vez passa junto com a rolagem", async () => {
     const { result } = renderHook(() => useDiceFeed(combatWith([miss, turn]), true));
     await pass(3_400);

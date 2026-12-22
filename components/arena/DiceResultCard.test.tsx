@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { DiceBatch, DiceStage } from "@/lib/game/dice-feed";
-import { DiceResultCard } from "./DiceResultCard";
+import { DiceResultCard, DiceResultLine } from "./DiceResultCard";
 
 const zone = { x: 16, y: 16, w: 768, h: 568 };
 
@@ -33,6 +33,27 @@ function renderCard() {
     </div>,
   );
 }
+
+describe("DiceResultLine", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  test("resume ataque e dano em duas linhas, sem flutuar sobre o tabuleiro", () => {
+    const damage: DiceStage = {
+      kind: "damage",
+      dice: [{ sides: 6, value: 2 }],
+      bonus: 6,
+      total: 8,
+      label: "Dano",
+    };
+    render(<DiceResultLine stages={[attack, damage]} />);
+    expect(screen.getByText("RadBuguer ataca Kobold Zombie 2")).toBeTruthy();
+    expect(screen.getByText("CRÍTICO")).toBeTruthy();
+    expect(screen.getByText("1d20 (20) + 10 = 30 vs CA 11 · Dano 8")).toBeTruthy();
+    expect(screen.getByTestId("dice-result-line").className).not.toMatch(/absolute|fixed/);
+  });
+});
 
 describe("DiceResultCard", () => {
   beforeEach(() => {
