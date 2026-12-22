@@ -26,6 +26,15 @@ import {
   disposeFx,
 } from "./fx/arcane";
 import {
+  applyRageTint,
+  captureRageBaseColors,
+  clearRageTint,
+  createRageAura,
+  isRaging,
+  ragePulse,
+  updateRageAura,
+} from "./fx/rage";
+import {
   DEFAULT_VIEW,
   cameraDir,
   defaultViewFor,
@@ -106,6 +115,9 @@ interface Mini {
   motion?: FigureMotion;
   posedDeath: boolean;
   loadoutKey: string;
+  raging: boolean;
+  rageAura?: THREE.Group;
+  rageBaseColors: THREE.Color[];
 }
 
 const CONDITION_LABELS: Partial<Record<Condition, string>> = {
@@ -595,6 +607,8 @@ export class BoardScene {
       flashMaterials: [],
       posedDeath: false,
       loadoutKey: figureLoadoutKey(combatant),
+      raging: false,
+      rageBaseColors: [],
     };
 
     this.reloadFigure(mini, combatant);
@@ -645,6 +659,7 @@ export class BoardScene {
         });
         mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
       });
+      mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
     });
   }
 
@@ -659,14 +674,16 @@ export class BoardScene {
     ringMaterial.emissive.set(ringColor);
 
     const label = conditionLabel(combatant);
-    const ringKey = `${combatant.team}|${label}`;
+    const raging = isRaging(combatant.conditions);
+    const ringKey = `${combatant.team}|${label}|${raging ? 1 : 0}`;
     if (ringKey !== mini.ringKey) {
       mini.ringKey = ringKey;
       const material = mini.ring.material as THREE.MeshStandardMaterial;
       material.map?.dispose();
-      material.map = ringTexture(label, combatant.team);
+      material.map = ringTexture(label, combatant.team, raging);
       material.needsUpdate = true;
     }
+    this.syncRageLook(mini, raging);
 
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
@@ -705,6 +722,27 @@ export class BoardScene {
         mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
       }
       this.applyFacing(mini, combatant.facing ?? 0);
+    }
+  }
+
+  private syncRageLook(mini: Mini, raging: boolean): void {
+    if (raging && !mini.rageAura) {
+      mini.rageAura = createRageAura(mini.radius, mini.height);
+      mini.root.add(mini.rageAura);
+    } else if (!raging && mini.rageAura) {
+      mini.root.remove(mini.rageAura);
+      disposeObject(mini.rageAura);
+      mini.rageAura = undefined;
+    }
+    if (mini.raging && !raging) {
+      clearRageTint(mini.flashMaterials, mini.rageBaseColors);
+      const ringMaterial = mini.ring.material as THREE.MeshStandardMaterial;
+      ringMaterial.emissive.setRGB(0, 0, 0);
+      ringMaterial.emissiveIntensity = 1;
+    }
+    mini.raging = raging;
+    if (raging && mini.flashMaterials.length > 0 && mini.rageBaseColors.length !== mini.flashMaterials.length) {
+      mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
     }
   }
 
@@ -868,6 +906,17 @@ export class BoardScene {
           material.emissive.setRGB(mini.flash, 0, 0);
           material.emissiveIntensity = 1;
         }
+      }
+      if (mini.raging) {
+        if (mini.flashMaterials.length > 0 && mini.rageBaseColors.length !== mini.flashMaterials.length) {
+          mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
+        }
+        const pulse = ragePulse(now, this.reducedMotion);
+        applyRageTint(mini.flashMaterials, mini.rageBaseColors, pulse, mini.flash);
+        const ringMaterial = mini.ring.material as THREE.MeshStandardMaterial;
+        ringMaterial.emissive.setHex(0xff3b1f);
+        ringMaterial.emissiveIntensity = pulse.ringGlow;
+        if (mini.rageAura) updateRageAura(mini.rageAura, pulse);
       }
       if (mini.turnRing.visible) {
         mini.turnRing.rotation.z += dt * 0.8;

@@ -105,7 +105,14 @@ export function InitiativeTracker({
                   {unit.conditions
                     .filter((condition) => CONDITION_SHORT[condition])
                     .map((condition) => (
-                      <span key={condition} className="rounded bg-[#3a2a1c] px-1 text-[10px] text-[#b9a48a]">
+                      <span
+                        key={condition}
+                        className={`rounded px-1 text-[10px] ${
+                          condition === "raging"
+                            ? "bg-[#6d140f] text-[#ffd2c4]"
+                            : "bg-[#3a2a1c] text-[#b9a48a]"
+                        }`}
+                      >
                         {CONDITION_SHORT[condition]}
                       </span>
                     ))}

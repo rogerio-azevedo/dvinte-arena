@@ -222,18 +222,18 @@ export function textTexture(
   return texture;
 }
 
-export function ringTexture(text: string, team: Team): THREE.CanvasTexture {
+export function ringTexture(text: string, team: Team, raging = false): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 64;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = team === "party" ? "#e9e2d0" : "#efe3cf";
+  ctx.fillStyle = raging ? "#6d140f" : team === "party" ? "#e9e2d0" : "#efe3cf";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   if (text) {
     ctx.font = "bold 40px Arial";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#b3261e";
+    ctx.fillStyle = raging ? "#ffd2c4" : "#b3261e";
     const copies = 4;
     for (let i = 0; i < copies; i++) {
       ctx.fillText(text, (canvas.width / copies) * (i + 0.5), canvas.height / 2 + 2);
