@@ -301,7 +301,7 @@ export function ActionBar({
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
   const activeDrawer: DrawerKind | null =
-    !disabled && drawerState && drawerState.actorId === actorId ? drawerState.kind : null;
+    actorId && drawerState && drawerState.actorId === actorId ? drawerState.kind : null;
 
   const setDrawer = (kind: DrawerKind | null) => {
     setDrawerState(kind ? { actorId, kind } : null);
@@ -776,7 +776,8 @@ export function ActionBar({
         <button
           key={`${action.itemId}:${action.drop ? "drop" : "sheathe"}`}
           type="button"
-          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+          disabled={disabled}
+          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] disabled:opacity-45 ${
             phone ? "min-h-12 px-4 py-2.5" : "px-3 py-2"
           }`}
           onClick={() => {
@@ -800,7 +801,8 @@ export function ActionBar({
         <button
           key={`${action.itemId}:${action.targetId}`}
           type="button"
-          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+          disabled={disabled}
+          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] disabled:opacity-45 ${
             phone ? "min-h-12 px-4 py-2.5" : "px-3 py-2"
           }`}
           onClick={() => {
@@ -847,7 +849,8 @@ export function ActionBar({
               <button
                 key={spell.id}
                 type="button"
-                className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors ${
+                disabled={disabled}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors disabled:opacity-45 ${
                   phone ? "min-h-12 px-3.5 py-2.5" : "px-3 py-2"
                 } ${
                   selected

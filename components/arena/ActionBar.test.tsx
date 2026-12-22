@@ -455,4 +455,98 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     expect(disabledStepBtn.hasAttribute("disabled")).toBe(true);
     expect(disabledStepBtn.getAttribute("title")).toMatch(/após se mover/i);
   });
+
+  test("keeps Táticas popover mounted while busy/disabled during stance updates and closes when turn ends", () => {
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const fighter = makeCombatant({
+      id: "pc-mira",
+      name: "Mira",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 16, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
+      hp: 39,
+      bab: 4,
+      feats: ["power-attack"],
+      attacks: [greatsword],
+    });
+    const combat = startCombat({ seed: 2, party: [fighter], monsters: [makeGoblin()], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-mira")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    const { rerender } = render(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Clique no inimigo"
+        disabled={false}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const dialogBefore = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    fireEvent.click(within(dialogBefore).getByRole("button", { name: /Aumentar Ataque Poderoso/i }));
+    expect(onAction).toHaveBeenCalledWith({ type: "power-attack", actorId: "pc-mira", amount: 1 });
+
+    // Simulate co-op busy state during network roundtrip
+    rerender(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Sincronizando ação..."
+        disabled
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    const dialogDuringBusy = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    expect(dialogDuringBusy).toBe(dialogBefore);
+    expect(
+      within(dialogDuringBusy).getByRole("button", { name: /Aumentar Ataque Poderoso/i }).hasAttribute("disabled"),
+    ).toBe(true);
+
+    // Server returns updated stance and clears busy
+    const updatedActor = { ...actor, powerAttack: 1 };
+    rerender(
+      <ActionBar
+        actor={updatedActor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Clique no inimigo"
+        disabled={false}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    const dialogAfter = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    expect(dialogAfter).toBe(dialogBefore);
+    expect(within(dialogAfter).getByLabelText("Valor de Ataque Poderoso").textContent).toBe("1");
+
+    // When turn passes away (actor becomes null), popover closes
+    rerender(
+      <ActionBar
+        actor={null}
+        mode="attack"
+        spellId={null}
+        legal={[]}
+        hint="Os monstros estão agindo"
+        disabled
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+    expect(screen.queryByRole("dialog", { name: /Talentos e táticas/i })).toBeNull();
+  });
 });

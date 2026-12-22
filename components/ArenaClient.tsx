@@ -145,10 +145,11 @@ export function ArenaClient({
     ? combat.combatants.find((c) => c.id === pending.reactorId)
     : null;
   const canReact = Boolean(pending && reactor && canControl(reactor.id) && !busy);
-  const playerTurn = Boolean(actor && canControl(actor.id) && !busy && !pending);
+  const ownTurn = Boolean(actor && canControl(actor.id) && !pending);
+  const playerTurn = Boolean(ownTurn && !busy);
   const legal = useMemo(
-    () => (playerTurn && actor ? getLegalActions(combat, actor.id) : []),
-    [playerTurn, actor, combat],
+    () => (ownTurn && actor ? getLegalActions(combat, actor.id) : []),
+    [ownTurn, actor, combat],
   );
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
@@ -380,7 +381,7 @@ export function ArenaClient({
   }, [idleReady, idleActorId, combat]);
 
   const highlights = useMemo(() => {
-    if (!playerTurn || !actor) return [];
+    if (!ownTurn || !actor) return [];
     const paint = (squares: Position[], tone: SquareTone, into: Map<string, HighlightSquare>, rank: number, ranks: Map<string, number>) => {
       for (const pos of squares) {
         const key = `${pos.x},${pos.y}`;
@@ -432,11 +433,11 @@ export function ArenaClient({
       paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [playerTurn, actor, effectiveMode, effectiveSpellId, legal, combat]);
+  }, [ownTurn, actor, effectiveMode, effectiveSpellId, legal, combat]);
 
   const climbGroups = useMemo(
-    () => (playerTurn && actor ? groupClimbActions(combat, legal) : []),
-    [playerTurn, actor, combat, legal],
+    () => (ownTurn && actor ? groupClimbActions(combat, legal) : []),
+    [ownTurn, actor, combat, legal],
   );
   const activeClimbEdgeId =
     climbPromptEdgeId && climbGroups.some((g) => g.edgeId === climbPromptEdgeId)
@@ -450,8 +451,8 @@ export function ArenaClient({
   }, [climbGroups]);
 
   const routeIndex = useMemo(
-    () => (playerTurn && actor ? getMoveRouteIndex(combat, actor.id) : null),
-    [playerTurn, actor, combat],
+    () => (ownTurn && actor ? getMoveRouteIndex(combat, actor.id) : null),
+    [ownTurn, actor, combat],
   );
   const hasAnyDirectAlternative = useMemo(() => {
     if (!routeIndex) return false;
@@ -614,10 +615,12 @@ export function ArenaClient({
       : "Aguardando reação de ataque de oportunidade"
     : animating || view.playing
       ? "Resolvendo a ação"
-        : !playerTurn
+        : !ownTurn
         ? actor?.team === "monsters"
           ? "Os monstros estão agindo"
           : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
+        : busy
+          ? "Sincronizando ação..."
         : actor && hasCondition(actor, "disabled")
           ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
         : actor && heldBy && heldByName
@@ -707,7 +710,7 @@ export function ArenaClient({
 
   const actionBar = (
     <ActionBar
-      actor={playerTurn ? actor : null}
+      actor={ownTurn ? actor : null}
       mode={effectiveMode}
       spellId={effectiveSpellId}
       legal={legal}
