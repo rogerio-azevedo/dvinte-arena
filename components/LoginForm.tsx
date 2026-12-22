@@ -1,13 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+
+export function sanitizeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
+  return raw;
+}
+
+export function oauthErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  switch (code) {
+    case "state_mismatch":
+    case "state_not_found":
+      return "A autenticação com o Google expirou ou mudou de endereço. Tente entrar novamente.";
+    case "account_not_linked":
+      return "Já existe uma conta com este e-mail usando senha. Entre com e-mail e senha.";
+    case "access_denied":
+      return "O login com o Google foi cancelado.";
+    default:
+      return "Não foi possível entrar com o Google. Tente novamente.";
+  }
+}
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/";
+  const next = sanitizeNextPath(searchParams.get("next"));
+  const urlError = oauthErrorMessage(searchParams.get("error"));
+  const { data: session } = authClient.useSession();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -15,34 +37,56 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (session?.user) {
+      router.replace(next);
+    }
+  }, [next, router, session?.user]);
+
   async function submit() {
+    if (busy) return;
     setBusy(true);
     setError(null);
-    const result =
-      mode === "signup"
-        ? await authClient.signUp.email({ name, email, password })
-        : await authClient.signIn.email({ email, password });
-    setBusy(false);
-    if (result.error) {
-      setError(result.error.message ?? "Não foi possível entrar.");
-      return;
+    try {
+      const result =
+        mode === "signup"
+          ? await authClient.signUp.email({ name, email, password })
+          : await authClient.signIn.email({ email, password });
+      if (result.error) {
+        setBusy(false);
+        setError(result.error.message ?? "Não foi possível entrar.");
+        return;
+      }
+      window.location.assign(next);
+    } catch {
+      setBusy(false);
+      setError("Não foi possível entrar.");
     }
-    router.push(next);
-    router.refresh();
   }
 
   async function google() {
+    if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: next,
-    });
-    setBusy(false);
-    if (result.error) {
-      setError(result.error.message ?? "Não foi possível entrar com o Google.");
+    const errorCallbackURL =
+      next !== "/" ? `/entrar?next=${encodeURIComponent(next)}` : "/entrar";
+    try {
+      const result = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: next,
+        errorCallbackURL,
+      });
+      if (result.error) {
+        setBusy(false);
+        setError(result.error.message ?? "Não foi possível entrar com o Google.");
+      }
+    } catch {
+      setBusy(false);
+      setError("Não foi possível entrar com o Google.");
     }
   }
+
+  const displayError = error ?? urlError;
 
   return (
     <main className="mx-auto max-w-md px-6 py-16">
@@ -118,13 +162,13 @@ export function LoginForm() {
       </form>
       <button
         type="button"
-        className="mt-4 w-full rounded-full border border-[#3a2a1c] px-4 py-2"
+        className="mt-4 w-full rounded-full border border-[#3a2a1c] px-4 py-2 disabled:opacity-40"
         onClick={() => void google()}
         disabled={busy}
       >
-        Continuar com Google
+        {busy ? "Redirecionando..." : "Continuar com Google"}
       </button>
-      {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+      {displayError && <p className="mt-4 text-sm text-red-400">{displayError}</p>}
     </main>
   );
 }
