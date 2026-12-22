@@ -19,6 +19,8 @@ import type { Size } from "@/lib/rules/types";
 const BASE_HEIGHT = 0.08;
 
 const CLIP_LABELS: Record<string, string> = {
+  Disguise: "Disfarce",
+  Reveal: "Revelar",
   Idle_A: "Parado",
   Idle: "Parado",
   Idle_B: "Rugido",
@@ -170,6 +172,7 @@ export function MonsterTokenPreview({
   const [activeClip, setActiveClip] = useState<string>("Idle_A");
   const [showReference, setShowReference] = useState(true);
   const [autoRotate, setAutoRotate] = useState(true);
+  const monsterTok = resolveMonsterToken(monsterId);
 
   const playClipRef = useRef<((clipName: string) => void) | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
@@ -186,7 +189,6 @@ export function MonsterTokenPreview({
     const squares = sizeGridSquares(size);
     const radius = baseRadius(size);
     const targetHeight = sizeScale(size);
-    const monsterTok = resolveMonsterToken(monsterId);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -407,7 +409,11 @@ export function MonsterTokenPreview({
         };
       }
 
-      if (!isLoopingClip(clipName) && !clipName.startsWith("Death")) {
+      if (
+        !isLoopingClip(clipName) &&
+        !clipName.startsWith("Death") &&
+        clipName !== monsterTok?.inspection?.disguise
+      ) {
         idleAfter = Math.max(0.6, motion.duration(clipName) + 0.18);
       }
     };
@@ -437,11 +443,18 @@ export function MonsterTokenPreview({
         const box = new THREE.Box3().setFromObject(monsterRoot, Boolean(monsterTok?.alphaLayers));
         const dim = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        defaultTarget.set(showReference ? refOffsetX * 0.23 : center.x, center.y * 0.9, center.z);
+        // Some inspection animations (like the mimic's raised lid) are taller
+        // than the loaded idle frame. Frame their full visual height here only.
+        const framingHeight = monsterTok?.inspection?.framingHeight ?? 0;
+        defaultTarget.set(
+          showReference ? refOffsetX * 0.23 : center.x,
+          Math.max(center.y * 0.9, framingHeight * 0.47),
+          center.z,
+        );
         target.copy(defaultTarget);
         defaultDistance = Math.max(
           3.1,
-          dim.y * 2.55,
+          Math.max(dim.y, framingHeight) * 2.55,
           dim.x * 1.65 + (showReference ? 1.4 : 0.4),
           squares * 1.55,
         );
@@ -551,7 +564,7 @@ export function MonsterTokenPreview({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [monsterId, name, size, showReference]);
+  }, [monsterId, name, size, showReference, monsterTok]);
 
   const spec = sizeSpec(size);
 
@@ -616,6 +629,11 @@ export function MonsterTokenPreview({
             <span className="font-medium text-[#d4a054]">Animações do token ({clips.length})</span>
             <span>Clipe ativo: {clipLabel(activeClip)}</span>
           </div>
+          {monsterTok?.inspection && (
+            <p className="mb-2 text-xs text-[#b9a48a]">
+              Disfarce e revelação são só animações de inspeção. Não mudam o combate.
+            </p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {clips.map((clip) => {
               const selected = activeClip === clip;

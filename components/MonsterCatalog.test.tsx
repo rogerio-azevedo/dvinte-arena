@@ -64,6 +64,16 @@ describe("MonsterCatalog", () => {
     }
   });
 
+  test("points the only canonical Mímico sheet at its animated Large token", () => {
+    const entries = listMonsterCatalog().filter(({ id }) => id === "mimic" || id === "troll");
+    render(<MonsterCatalog entries={entries} />);
+    fireEvent.click(screen.getByRole("cell", { name: "Mímico" }));
+    const preview = screen.getByTestId("monster-preview");
+    expect(preview.getAttribute("data-monster")).toBe("mimic");
+    expect(preview.getAttribute("data-size")).toBe("large");
+    expect(screen.queryByRole("cell", { name: /mímico jovem/i })).toBeNull();
+  });
+
   test("selects the adult red dragon by default and updates the 3D preview size across ages", () => {
     const entries = listMonsterCatalog();
     render(<MonsterCatalog entries={entries} />);

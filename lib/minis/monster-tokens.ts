@@ -59,6 +59,8 @@ export interface MonsterToken {
   heavyImpactShake?: number;
   breathReleaseMs?: number;
   breathVisual?: "fire" | "arcane";
+  /** Clipes da inspeção do Bestiário, não são estados do combate. */
+  inspection?: { disguise: string; reveal: string; revealCueMs: number; framingHeight?: number };
   /** Arte de campanha avulsa, sem ficha SRD nem porte de regras associado. */
   artOnly?: true;
   /** IDs canônicos e aliases SRD resolvidos para este token. */
@@ -525,6 +527,25 @@ export const GUARDIAO_DO_ABISMO_TOKEN: MonsterToken = {
   notes: "Arte autoral da campanha (Cap. 12). Ataque com onda de ressonância apenas visual; não define área, acerto ou dano. Sem ficha SRD.",
 };
 
+export const MIMICO_CAIXOTE_TOKEN: MonsterToken = {
+  id: "mimico-caixote",
+  label: "Mímico de Caixote",
+  url: `${MONSTER_TOKENS_DIR}/mimico-caixote.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  // Arte original 1×1 no caixote, ampliada só visualmente para o adulto.
+  scale: 1.45 / 1.5,
+  targetHeight: 1.45,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 638,
+  inspection: { disguise: "Disguise", reveal: "Reveal", revealCueMs: 628, framingHeight: 2.75 },
+  monsterIds: ["mimic"],
+  notes: "Mordida de animação aos 638 ms. Disfarce e revelação são clipes da ficha no Bestiário; nenhuma regra ou encontro foi alterado.",
+};
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
@@ -546,4 +567,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   SINEIRO_CORROMPIDO_TOKEN,
   GUARDIAO_DE_BRONZE_TOKEN,
   GUARDIAO_DO_ABISMO_TOKEN,
+  MIMICO_CAIXOTE_TOKEN,
 ];

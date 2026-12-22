@@ -1,0 +1,49 @@
+{
+  "id": "mimico-caixote",
+  "label": "Mímico de Caixote",
+  "file": "glbs/mimico-caixote.glb",
+  "reference": "glbs/referencia-caixote.glb",
+  "officialCrate": "KayKit Medieval Hexagon Pack 1.0 / crate_A_big",
+  "source": "https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0",
+  "sourceRect": {
+    "scene": "Clareira do capítulo 1 (proposta)",
+    "cell": {
+      "x": 5,
+      "y": 8
+    },
+    "sceneYawRad": 0.1,
+    "fittedWidth": 0.86,
+    "fittedHeight": 0.7855,
+    "fittedDepth": 0.86,
+    "sceneYOffset": 0.018
+  },
+  "artOnly": true,
+  "defaultVisualVariant": {
+    "id": "mimico-caixote-jovem",
+    "footprint": "1×1",
+    "artScale": 1
+  },
+  "canonicalReference": {
+    "srdId": "mimic",
+    "size": "large",
+    "nativeFootprint": "2×2",
+    "cr": 4,
+    "reachFeet": 10,
+    "adultSuggestedArtScale": 1.85
+  },
+  "clipDurations": {
+    "Disguise": 0.6,
+    "Reveal": 1.48,
+    "Idle": 1.87,
+    "Walk": 0.95,
+    "Attack": 1.17,
+    "Hit": 0.47,
+    "Death": 1.31
+  },
+  "revealCueMs": 628,
+  "impactCueMs": 638,
+  "front": "+Z",
+  "up": "+Y",
+  "bytes": 766668,
+  "notes": "Disguise preserva geometria, UV, atlas e fit do caixote oficial. Reveal não cria ficha, não muda pose/pegada de regra e não reposiciona nenhum ator. O adulto, se escolhido em outro encontro, deve reservar 2×2 validado desde o planejamento."
+}

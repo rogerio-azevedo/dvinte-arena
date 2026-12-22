@@ -494,6 +494,7 @@ export function MonsterTokenShowcase() {
                   : token.attackClips.melee}
                 {token.clips.hit ? `, ${token.clips.hit}` : ""}
                 {token.clips.death ? `, ${token.clips.death}` : " (sem Death → tombamento)"}
+                {token.inspection && `, ${token.inspection.disguise}, ${token.inspection.reveal} (na ficha)`}
               </p>
               <p>
                 <strong className="text-[#d4a054]">Nota:</strong> {token.notes}
