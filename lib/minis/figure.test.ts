@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  floatSpriteScale,
+  floatTextWidth,
   healthColor,
   showsHpNumbers,
   statusHpLabel,
@@ -34,5 +36,16 @@ describe("token health", () => {
     expect(healthColor(13, 20)).toBe("#4ade80");
     expect(healthColor(12, 20)).toBe("#fbbf24");
     expect(healthColor(6, 20)).toBe("#ef4444");
+  });
+});
+
+describe("float text", () => {
+  test("critical hit text widens the canvas instead of clipping", () => {
+    expect(floatTextWidth(110)).toBe(256);
+    expect(floatTextWidth(397)).toBe(429);
+    expect(floatSpriteScale(429, 128, 1.3)).toEqual({
+      width: 0.6 * 1.3 * (429 / 128),
+      height: 0.6 * 1.3,
+    });
   });
 });

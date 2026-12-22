@@ -9,6 +9,7 @@ import type { CombatState, Combatant, Condition, HighlightSquare, Position } fro
 import {
   TEAM_COLORS,
   disposeObject,
+  floatSpriteScale,
   loadFigure,
   loadKaykitProp,
   ringTexture,
@@ -27,6 +28,13 @@ import {
   disposeFx,
 } from "./fx/arcane";
 import {
+  FIRE_BREATH_DURATION_MS,
+  FIRE_BREATH_RELEASE_MS,
+  fireBreathCharge,
+  fireBreathImpact,
+  fireBreathJet,
+} from "./fx/fire-breath";
+import {
   applyRageTint,
   captureRageBaseColors,
   clearRageTint,
@@ -44,7 +52,13 @@ import {
   zoomBy,
   type CameraView,
 } from "./camera-orbit";
-import { KAYKIT_ARROW_URL, attackVisual, kaykitAttackClip, resolveHeroToken } from "./kaykit";
+import {
+  KAYKIT_ARROW_URL,
+  attackVisual,
+  kaykitAttackClip,
+  resolveHeroToken,
+  resolveMonsterToken,
+} from "./kaykit";
 import { baseRadius, sizeScale } from "./manifest";
 
 export interface BoardSceneProps {
@@ -1220,6 +1234,11 @@ export class BoardScene {
     targetPos: THREE.Vector3,
     miss: boolean,
   ): Promise<void> {
+    const monsterTok = resolveMonsterToken(miniId);
+    if (monsterTok?.breathVisual === "fire") {
+      await this.playFireBreath(actor, monsterTok.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS, targetPos, miss);
+      return;
+    }
     const releaseMs = resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
     if (resolveHeroToken(miniId)?.id === "dvinte-clerigo") {
       this.holyPulse(actor.root.position.clone().setY(actor.height * 0.7));
@@ -1246,6 +1265,40 @@ export class BoardScene {
       const impact = arcaneImpact(to);
       this.fxGroup.add(impact.group);
       await this.tween(280, (t) => impact.update(t));
+      this.fxGroup.remove(impact.group);
+      disposeFx(impact.group);
+    }
+  }
+
+  private async playFireBreath(
+    actor: Mini,
+    releaseMs: number,
+    targetPos: THREE.Vector3,
+    miss: boolean,
+  ): Promise<void> {
+    const scaleFactor = Math.max(0.75, Math.min(2.4, actor.height / 1.4));
+    const charge = fireBreathCharge(scaleFactor);
+    this.fxGroup.add(charge.group);
+    const started = performance.now();
+    await this.tween(releaseMs, () => {
+      const p = Math.min(1, (performance.now() - started) / Math.max(1, releaseMs));
+      charge.update(this.spellOrigin(actor), this.reducedMotion ? 1 : p);
+    });
+    const from = this.spellOrigin(actor);
+    this.fxGroup.remove(charge.group);
+    disposeFx(charge.group);
+
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.55);
+    const jet = fireBreathJet(from, to, scaleFactor);
+    this.fxGroup.add(jet.group);
+    await this.tween(FIRE_BREATH_DURATION_MS, (t) => jet.update(t, this.spellOrigin(actor)));
+    this.fxGroup.remove(jet.group);
+    disposeFx(jet.group);
+
+    if (!miss) {
+      const impact = fireBreathImpact(to, scaleFactor);
+      this.fxGroup.add(impact.group);
+      await this.tween(320, (t) => impact.update(t));
       this.fxGroup.remove(impact.group);
       disposeFx(impact.group);
     }
@@ -1357,10 +1410,13 @@ export class BoardScene {
   }
 
   private floatText(at: THREE.Vector3, text: string, color: string, scale: number): void {
+    const map = textTexture(text, color);
     const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: textTexture(text, color), transparent: true, depthTest: false }),
+      new THREE.SpriteMaterial({ map, transparent: true, depthTest: false }),
     );
-    sprite.scale.set(1.2 * scale, 0.6 * scale, 1);
+    const canvas = map.image as HTMLCanvasElement;
+    const size = floatSpriteScale(canvas.width, canvas.height, scale);
+    sprite.scale.set(size.width, size.height, 1);
     sprite.position.copy(at).setY(1.2);
     sprite.renderOrder = 10;
     this.fxGroup.add(sprite);

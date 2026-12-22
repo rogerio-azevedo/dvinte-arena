@@ -785,6 +785,83 @@ describe("dying", () => {
     expect(after.hp).toBeLessThan(0);
     expect(after.conditions).toContain("dying");
   });
+
+  test("dying, stable, and dead heroes cannot be targeted by enemy attacks or spells, while allies can still heal or stabilize downed heroes", () => {
+    const state = adjacentDuel(4, "m-1");
+    const fallen = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.spells = [{ id: "magic-missile", remaining: 1 }];
+    goblin.casterLevel = 1;
+    goblin.spellSlots = [{ level: 1, remaining: 1, max: 1 }];
+    goblin.feats = ["whirlwind-attack"];
+
+    const cleric = makeCombatant({
+      id: "pc-2",
+      name: "Mira",
+      team: "party",
+      position: { x: 5, y: 4 },
+      abilities: fallen.abilities,
+      hp: 12,
+      bab: 1,
+      attacks: fallen.attacks,
+      spells: [{ id: "cure-light-wounds", remaining: 1 }],
+      casterLevel: 1,
+      spellSlots: [{ level: 1, remaining: 1, max: 1 }],
+    });
+    cleric.flatFooted = false;
+    state.combatants.push(cleric);
+    state.initiative.push({ id: "pc-2", total: 2, dex: 12 });
+
+    for (const downedState of [
+      { hp: -3, conditions: ["dying", "unconscious"] as const },
+      { hp: -3, conditions: ["stable", "unconscious"] as const },
+      { hp: -12, conditions: ["dead"] as const },
+    ]) {
+      fallen.hp = downedState.hp;
+      fallen.conditions = [...downedState.conditions];
+      const monsterActions = getLegalActions(state, "m-1");
+      expect(monsterActions.some((a) => a.targetId === "pc-1")).toBe(false);
+      expect(() =>
+        applyAction(state, {
+          type: "attack",
+          actorId: "m-1",
+          targetId: "pc-1",
+          attackId: goblin.attacks[0]!.id,
+        }),
+      ).toThrow(/Ação ilegal/);
+    }
+
+    // Charge overlay also excludes downed/dead targets
+    goblin.position = { x: 8, y: 5 };
+    fallen.hp = -3;
+    fallen.conditions = ["dying", "unconscious"];
+    const overlay = getAttackOverlay(state, "m-1");
+    expect(overlay.charge.some((pos) => pos.x === fallen.position.x && pos.y === fallen.position.y)).toBe(false);
+
+    // Whirlwind attack skips adjacent dying/dead targets
+    goblin.position = { x: 6, y: 5 };
+    const afterWhirlwind = applyAction(state, {
+      type: "full-attack",
+      actorId: "m-1",
+      targetId: "pc-2",
+      attackId: goblin.attacks[0]!.id,
+      style: "whirlwind",
+    });
+    expect(afterWhirlwind.log.some((entry) => entry.targetId === "pc-1")).toBe(false);
+
+    // Allies can still stabilize and heal a dying hero, but not a dead hero
+    state.turnIndex = state.initiative.findIndex((entry) => entry.id === "pc-2");
+    const clericActionsOnDying = getLegalActions(state, "pc-2");
+    expect(clericActionsOnDying.some((a) => a.type === "stabilize" && a.targetId === "pc-1")).toBe(true);
+    expect(
+      clericActionsOnDying.some((a) => a.type === "cast" && a.spellId === "cure-light-wounds" && a.targetId === "pc-1"),
+    ).toBe(true);
+
+    fallen.hp = -12;
+    fallen.conditions = ["dead"];
+    const clericActionsOnDead = getLegalActions(state, "pc-2");
+    expect(clericActionsOnDead.some((a) => a.targetId === "pc-1")).toBe(false);
+  });
 });
 
 function chargeDuel(goblinAt: { x: number; y: number }) {

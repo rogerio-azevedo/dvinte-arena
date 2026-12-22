@@ -41,6 +41,7 @@ describe("kaykitLoadout", () => {
   test("embedded tokens keep their own weapons", () => {
     expect(kaykitLoadout("mago-de-safira", "quarterstaff", false)).toBeNull();
     expect(kaykitLoadout("dvinte-guerreiro", "longsword", true)).toBeNull();
+    expect(kaykitLoadout("red-dragon-adult", "bite", false)).toBeNull();
   });
 
   test("monsters carry the skeleton blade and shield", () => {
@@ -82,6 +83,13 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("goblin", "melee", "spear")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("wolf", "natural", "bite")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
+  });
+
+  test("picks dedicated attack clips for the red dragon", () => {
+    expect(kaykitAttackClip("red-dragon-adult", "natural", "bite")).toBe("Dragon_Bite");
+    expect(kaykitAttackClip("red-dragon-young", "melee", "claw")).toBe("Dragon_Claw");
+    expect(kaykitAttackClip("red-dragon-ancient", "melee", "tail-slap")).toBe("Dragon_Tail_Slap");
+    expect(kaykitAttackClip("red-dragon-great-wyrm", "ranged-touch", "breath")).toBe("Dragon_Breath");
   });
 
   test("returns null when the miniature is not a known figure", () => {

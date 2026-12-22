@@ -4,7 +4,9 @@ import {
   CLASS_DEFAULT_TOKEN,
   HERO_TOKENS,
   KAYKIT_GENERIC_ENEMY,
+  MONSTER_TOKENS,
   heroToken,
+  resolveMonsterToken,
 } from "./kaykit";
 
 export interface MiniSpec {
@@ -13,10 +15,140 @@ export interface MiniSpec {
   height: number;
 }
 
+export interface SizeSpec {
+  size: Size;
+  labelPt: string;
+  spaceFeet: number;
+  gridSquares: number;
+  spaceLabel: string;
+  height: number;
+  baseRadius: number;
+}
+
+/**
+ * Métricas oficiais de tamanho do D&D 3.5 SRD aplicadas às miniaturas 3D:
+ * 1 casa do tabuleiro = 1,5 m (5 pés) = 1,0 unidade do mundo.
+ */
+export const SIZE_SPECS: Record<Size, SizeSpec> = {
+  fine: {
+    size: "fine",
+    labelPt: "Ínfimo",
+    spaceFeet: 0.5,
+    gridSquares: 1,
+    spaceLabel: "0,15 m (< 1×1)",
+    height: 0.35,
+    baseRadius: 0.22,
+  },
+  diminutive: {
+    size: "diminutive",
+    labelPt: "Diminuto",
+    spaceFeet: 1,
+    gridSquares: 1,
+    spaceLabel: "0,3 m (< 1×1)",
+    height: 0.42,
+    baseRadius: 0.26,
+  },
+  tiny: {
+    size: "tiny",
+    labelPt: "Miúdo",
+    spaceFeet: 2.5,
+    gridSquares: 1,
+    spaceLabel: "0,75 m (½ casa)",
+    height: 0.52,
+    baseRadius: 0.3,
+  },
+  small: {
+    size: "small",
+    labelPt: "Pequeno",
+    spaceFeet: 5,
+    gridSquares: 1,
+    spaceLabel: "1,5 m (1×1)",
+    height: 0.72,
+    baseRadius: 0.36,
+  },
+  medium: {
+    size: "medium",
+    labelPt: "Médio",
+    spaceFeet: 5,
+    gridSquares: 1,
+    spaceLabel: "1,5 m (1×1)",
+    height: 0.9,
+    baseRadius: 0.42,
+  },
+  large: {
+    size: "large",
+    labelPt: "Grande",
+    spaceFeet: 10,
+    gridSquares: 2,
+    spaceLabel: "3 m (2×2)",
+    height: 1.5,
+    baseRadius: 0.88,
+  },
+  huge: {
+    size: "huge",
+    labelPt: "Enorme",
+    spaceFeet: 15,
+    gridSquares: 3,
+    spaceLabel: "4,5 m (3×3)",
+    height: 2.15,
+    baseRadius: 1.34,
+  },
+  gargantuan: {
+    size: "gargantuan",
+    labelPt: "Imenso",
+    spaceFeet: 20,
+    gridSquares: 4,
+    spaceLabel: "6 m (4×4)",
+    height: 2.85,
+    baseRadius: 1.8,
+  },
+  colossal: {
+    size: "colossal",
+    labelPt: "Colossal",
+    spaceFeet: 30,
+    gridSquares: 6,
+    spaceLabel: "9 m (6×6)",
+    height: 3.95,
+    baseRadius: 2.7,
+  },
+};
+
+export function sizeSpec(size: Size): SizeSpec {
+  return SIZE_SPECS[size];
+}
+
+export function sizeScale(size: Size): number {
+  return SIZE_SPECS[size].height;
+}
+
+export function baseRadius(size: Size): number {
+  return SIZE_SPECS[size].baseRadius;
+}
+
+export function sizeGridSquares(size: Size): number {
+  return SIZE_SPECS[size].gridSquares;
+}
+
+export function sizeLabelPt(size: Size): string {
+  return SIZE_SPECS[size].labelPt;
+}
+
 function tokenSpec(tokenId: string): MiniSpec {
   const token = heroToken(tokenId);
   if (!token) throw new Error(`Token desconhecido: ${tokenId}`);
   return { url: token.url, scale: token.scale, height: token.height };
+}
+
+function monsterMiniSpec(monsterId: string, size: Size): MiniSpec {
+  const custom = resolveMonsterToken(monsterId);
+  if (custom) {
+    return {
+      url: custom.url,
+      scale: custom.scale,
+      height: sizeScale(size),
+    };
+  }
+  return { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: sizeScale(size) };
 }
 
 export const MINI_MANIFEST: Record<string, MiniSpec> = {
@@ -27,34 +159,17 @@ export const MINI_MANIFEST: Record<string, MiniSpec> = {
       .map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
   ),
   ...Object.fromEntries(
-    MONSTERS.map((monster) => [monster.id, { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: 0.9 }]),
+    MONSTER_TOKENS.map((token) => [
+      token.id,
+      { url: token.url, scale: token.scale, height: sizeScale("large") },
+    ]),
+  ),
+  ...Object.fromEntries(
+    MONSTERS.map((monster) => [monster.id, monsterMiniSpec(monster.id, monster.size)]),
   ),
 };
 
 export function miniSpec(miniId: string | undefined): MiniSpec | null {
   if (!miniId) return null;
   return MINI_MANIFEST[miniId] ?? null;
-}
-
-const SIZE_SCALE: Record<Size, number> = {
-  fine: 0.35,
-  diminutive: 0.4,
-  tiny: 0.5,
-  small: 0.75,
-  medium: 0.9,
-  large: 1.35,
-  huge: 1.8,
-  gargantuan: 2.3,
-  colossal: 2.8,
-};
-
-export function sizeScale(size: Size): number {
-  return SIZE_SCALE[size];
-}
-
-export function baseRadius(size: Size): number {
-  if (size === "large") return 0.62;
-  if (size === "huge" || size === "gargantuan" || size === "colossal") return 0.8;
-  if (size === "tiny" || size === "diminutive" || size === "fine") return 0.3;
-  return 0.4;
 }

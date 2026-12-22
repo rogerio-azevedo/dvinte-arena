@@ -4,7 +4,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { Team } from "@/lib/rules/types";
 import {
   KAYKIT_ANIMATION_URLS,
-  isEmbeddedHero,
+  isEmbeddedFigure,
   isKaykitFigure,
   kaykitLoadout,
   kaykitWeaponUrl,
@@ -13,7 +13,8 @@ import { miniSpec } from "./manifest";
 
 export interface FigureMotion {
   mixer: THREE.AnimationMixer;
-  play(name: string): boolean;
+  clips: string[];
+  play(name: string, options?: { timeScale?: number; restart?: boolean }): boolean;
   duration(name: string): number;
 }
 
@@ -65,19 +66,21 @@ function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<str
   let active: THREE.AnimationAction | undefined;
   const motion: FigureMotion = {
     mixer,
+    clips: [...clips.keys()],
     duration(name) {
       return actions.get(name)?.getClip().duration ?? 0;
     },
-    play(name) {
+    play(name, options) {
       const next = actions.get(name);
       if (!next) return false;
-      if (active === next && next.isRunning()) return true;
+      if (active === next && next.isRunning() && !options?.restart) return true;
       active?.fadeOut(0.08);
       next.reset().setEffectiveWeight(1);
       const once = !name.startsWith("Idle") && !name.startsWith("Walking") && !name.startsWith("Running");
       next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
       next.clampWhenFinished = once;
-      if (name.startsWith("Walking")) next.setEffectiveTimeScale(1.6);
+      const defaultScale = name.startsWith("Walking") ? 1.6 : 1;
+      next.setEffectiveTimeScale(options?.timeScale ?? defaultScale);
       next.fadeIn(0.08).play();
       active = next;
       figure.userData.clip = name;
@@ -85,7 +88,10 @@ function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<str
     },
   };
   figure.userData.motion = motion;
-  motion.play("Idle_A");
+  if (!motion.play("Idle_A") && !motion.play("Idle")) {
+    const first = motion.clips[0];
+    if (first) motion.play(first);
+  }
   mixer.update(0);
 }
 
@@ -145,7 +151,7 @@ export function createPawn(team: Team, initials: string): THREE.Group {
   return group;
 }
 
-function normalizeModel(model: THREE.Object3D, targetHeight: number): THREE.Group {
+export function normalizeModel(model: THREE.Object3D, targetHeight: number): THREE.Group {
   const wrapper = new THREE.Group();
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
@@ -180,7 +186,7 @@ export async function loadFigure(
       const model = SkeletonUtils.clone(template.scene);
       const figure = normalizeModel(model, height * spec.scale);
       figure.userData.placeholder = false;
-      if (isEmbeddedHero(miniId)) {
+      if (isEmbeddedFigure(miniId)) {
         const clips = new Map(template.animations.map((clip) => [clip.name, clip]));
         attachMotion(figure, model, clips);
       } else if (isKaykitFigure(miniId)) {
@@ -196,20 +202,41 @@ export async function loadFigure(
   return pawn;
 }
 
+export const FLOAT_TEXT_MIN_WIDTH = 256;
+export const FLOAT_TEXT_HEIGHT = 128;
+const FLOAT_TEXT_PAD = 16;
+const FLOAT_TEXT_BASE_HEIGHT_SCALE = 0.6;
+
+export function floatTextWidth(textWidth: number, minWidth = FLOAT_TEXT_MIN_WIDTH): number {
+  return Math.max(minWidth, Math.ceil(textWidth + FLOAT_TEXT_PAD * 2));
+}
+
+export function floatSpriteScale(
+  canvasWidth: number,
+  canvasHeight: number,
+  scale: number,
+): { width: number; height: number } {
+  const height = FLOAT_TEXT_BASE_HEIGHT_SCALE * scale;
+  return { width: height * (canvasWidth / canvasHeight), height };
+}
+
 export function textTexture(
   text: string,
   color: string,
   options: { background?: string; font?: string; width?: number; height?: number } = {},
 ): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = options.width ?? 256;
-  canvas.height = options.height ?? 128;
   const ctx = canvas.getContext("2d")!;
+  const height = options.height ?? FLOAT_TEXT_HEIGHT;
+  const font = options.font ?? `bold ${Math.floor(height * 0.6)}px Arial`;
+  ctx.font = font;
+  canvas.width = floatTextWidth(ctx.measureText(text).width, options.width ?? FLOAT_TEXT_MIN_WIDTH);
+  canvas.height = height;
   if (options.background) {
     ctx.fillStyle = options.background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  ctx.font = options.font ?? `bold ${Math.floor(canvas.height * 0.6)}px Arial`;
+  ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 8;

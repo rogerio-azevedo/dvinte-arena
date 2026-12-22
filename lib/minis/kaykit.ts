@@ -5,6 +5,7 @@ const ADVENTURERS = "/minis/KayKit_Adventurers_2.0_FREE";
 const SKELETONS = "/minis/KayKit_Skeletons_1.1_FREE";
 const ANIMATIONS = "/minis/KayKit_Character_Animations_1.1/Animations/gltf/Rig_Medium";
 const HERO_TOKENS_DIR = "/minis/tokens/heroes";
+const MONSTER_TOKENS_DIR = "/minis/tokens/monsters";
 
 export type HeroTokenKind = "kaykit" | "embedded";
 export type HeroAttackVisual = "melee" | "bow" | "spell";
@@ -20,6 +21,83 @@ export interface HeroToken {
   spellReleaseMs?: number;
   spellClip?: string;
 }
+
+export interface MonsterToken {
+  id: string;
+  label: string;
+  url: string;
+  kind: "embedded";
+  scale: number;
+  attack: HeroAttackVisual;
+  attackClips: {
+    melee: string;
+    natural?: string;
+    claw?: string;
+    tail?: string;
+    ranged?: string;
+    spell?: string;
+  };
+  breathReleaseMs?: number;
+  breathVisual?: "fire" | "arcane";
+  monsterIds: readonly string[];
+}
+
+export const RED_DRAGON_MONSTER_IDS = [
+  "red-dragon-wyrmling",
+  "red-dragon-very-young",
+  "red-dragon-young",
+  "red-dragon-juvenile",
+  "red-dragon-young-adult",
+  "red-dragon-adult",
+  "red-dragon-mature-adult",
+  "red-dragon-old",
+  "red-dragon-very-old",
+  "red-dragon-ancient",
+  "red-dragon-wyrm",
+  "red-dragon-great-wyrm",
+] as const;
+
+const redDragon: MonsterToken = {
+  id: "dragao-vermelho",
+  label: "Dragão vermelho",
+  url: `${MONSTER_TOKENS_DIR}/dragao-vermelho.glb`,
+  kind: "embedded",
+  scale: 1.08,
+  attack: "melee",
+  attackClips: {
+    melee: "Dragon_Bite",
+    natural: "Dragon_Bite",
+    claw: "Dragon_Claw",
+    tail: "Dragon_Tail_Slap",
+    ranged: "Dragon_Breath",
+    spell: "Dragon_Breath",
+  },
+  breathReleaseMs: 650,
+  breathVisual: "fire",
+  monsterIds: RED_DRAGON_MONSTER_IDS,
+};
+
+// Only the default token claims the SRD ids. The catalog selects Codex explicitly.
+export const CODEX_DRAGON: MonsterToken = {
+  ...redDragon,
+  id: "dragao-codex",
+  label: "Dragão vermelho Codex",
+  url: `${MONSTER_TOKENS_DIR}/dragao-codex.glb`,
+  monsterIds: [],
+};
+
+// Só o token padrão reivindica os ids do SRD. O catálogo escolhe Codex e Opus explicitamente.
+export const OPUS_DRAGON: MonsterToken = {
+  ...redDragon,
+  id: "dragao-opus",
+  label: "Dragão vermelho Opus",
+  url: `${MONSTER_TOKENS_DIR}/dragao-opus.glb`,
+  scale: 1,
+  breathReleaseMs: 700,
+  monsterIds: [],
+};
+
+export const MONSTER_TOKENS: MonsterToken[] = [redDragon, CODEX_DRAGON, OPUS_DRAGON];
 
 export const KAYKIT_HEROES = {
   fighter: `${ADVENTURERS}/Characters/gltf/Knight.glb`,
@@ -201,10 +279,27 @@ const TOKEN_WEAPON: Record<string, string> = {
 };
 
 const TOKEN_BY_ID = new Map(HERO_TOKENS.map((token) => [token.id, token]));
+const MONSTER_TOKEN_BY_ID = new Map(MONSTER_TOKENS.map((token) => [token.id, token]));
+const MONSTER_TOKEN_BY_MONSTER = new Map<string, MonsterToken>(
+  MONSTER_TOKENS.flatMap((token) => token.monsterIds.map((monsterId) => [monsterId, token] as const)),
+);
 
 export function heroToken(miniId: string | undefined): HeroToken | undefined {
   if (!miniId) return undefined;
   return TOKEN_BY_ID.get(miniId);
+}
+
+export function monsterToken(miniId: string | undefined): MonsterToken | undefined {
+  if (!miniId) return undefined;
+  return MONSTER_TOKEN_BY_ID.get(miniId) ?? MONSTER_TOKEN_BY_MONSTER.get(miniId);
+}
+
+export function resolveMonsterToken(miniId: string | undefined): MonsterToken | undefined {
+  return monsterToken(miniId);
+}
+
+export function isEmbeddedMonster(miniId: string | undefined): boolean {
+  return resolveMonsterToken(miniId)?.kind === "embedded";
 }
 
 export function resolveHeroTokenId(miniId: string | undefined): string | undefined {
@@ -239,8 +334,12 @@ export function isEmbeddedHero(miniId: string | undefined): boolean {
   return resolveHeroToken(miniId)?.kind === "embedded";
 }
 
+export function isEmbeddedFigure(miniId: string | undefined): boolean {
+  return isEmbeddedHero(miniId) || isEmbeddedMonster(miniId);
+}
+
 export function isKaykitMonster(miniId: string | undefined): boolean {
-  return miniId !== undefined && isArenaMonsterId(miniId);
+  return miniId !== undefined && isArenaMonsterId(miniId) && !isEmbeddedMonster(miniId);
 }
 
 export function isKaykitFigure(miniId: string | undefined): miniId is string {
@@ -257,6 +356,7 @@ export function kaykitLoadout(
   weaponId: string | undefined,
   shield: boolean,
 ): KaykitLoadout | null {
+  if (isEmbeddedMonster(miniId)) return null;
   if (isKaykitMonster(miniId)) {
     return { right: "Skeleton_Blade", left: "Skeleton_Shield_Small_A" };
   }
@@ -274,6 +374,25 @@ export function kaykitAttackClip(
   attackKind: AttackKind | undefined,
   weaponId: string | undefined,
 ): string | null {
+  const customMonster = resolveMonsterToken(miniId);
+  if (customMonster) {
+    if (attackKind === "ranged-touch" || attackKind === "touch") {
+      return customMonster.attackClips.spell ?? customMonster.attackClips.melee;
+    }
+    if (attackKind === "ranged") {
+      return customMonster.attackClips.ranged ?? customMonster.attackClips.spell ?? customMonster.attackClips.melee;
+    }
+    if (weaponId && /claw|garra/i.test(weaponId) && customMonster.attackClips.claw) {
+      return customMonster.attackClips.claw;
+    }
+    if (weaponId && /tail|cauda/i.test(weaponId) && customMonster.attackClips.tail) {
+      return customMonster.attackClips.tail;
+    }
+    if (attackKind === "natural" && customMonster.attackClips.natural) {
+      return customMonster.attackClips.natural;
+    }
+    return customMonster.attackClips.melee;
+  }
   if (isKaykitMonster(miniId)) {
     return attackKind === "touch" ? "Melee_1H_Attack_Stab" : "Melee_1H_Attack_Slice_Horizontal";
   }

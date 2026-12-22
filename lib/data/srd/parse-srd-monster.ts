@@ -236,5 +236,18 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
       specialAttacks: `${row.special_attacks} ${row.special_qualities}`,
       type: row.type,
     }),
+    hitDice: row.hit_dice || undefined,
+    speedText: row.speed || undefined,
+    armorClassText: row.armor_class || undefined,
+    reachText: row.reach || undefined,
+    fullAttackText: row.full_attack && row.full_attack !== "—" ? row.full_attack : undefined,
+    specialAttacksText:
+      row.special_attacks && row.special_attacks !== "—" && row.special_attacks !== "-"
+        ? row.special_attacks
+        : undefined,
+    specialQualitiesText:
+      row.special_qualities && row.special_qualities !== "—" && row.special_qualities !== "-"
+        ? row.special_qualities
+        : undefined,
   };
 }

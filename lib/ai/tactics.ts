@@ -1,4 +1,4 @@
-import { canAct, hasCondition } from "@/lib/rules/conditions";
+import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import {
   applyAction,
   canChargeFrom,
@@ -7,6 +7,7 @@ import {
   wouldFlank,
 } from "@/lib/rules/combat/engine";
 import { distanceFeet, pathCostFeet } from "@/lib/rules/grid";
+import { getSpell } from "@/lib/rules/spells/catalog";
 import type { CombatAction, CombatState, Combatant } from "@/lib/rules/types";
 
 function expectedDamage(actor: Combatant): number {
@@ -27,8 +28,17 @@ function cunning(actor: Combatant): Cunning {
 }
 
 function livingEnemies(state: CombatState, actor: Combatant): Combatant[] {
+  const fighting = state.combatants.filter(
+    (c) => c.team !== actor.team && !isOutOfFight(c) && c.hp >= 0,
+  );
+  if (fighting.length > 0) return fighting;
   return state.combatants.filter(
-    (c) => c.team !== actor.team && c.hp > 0 && !hasCondition(c, "dead"),
+    (c) =>
+      c.team !== actor.team &&
+      c.hp > 0 &&
+      !hasCondition(c, "dead") &&
+      !hasCondition(c, "dying") &&
+      !hasCondition(c, "stable"),
   );
 }
 
@@ -45,12 +55,44 @@ function scoreAction(state: CombatState, actor: Combatant, action: CombatAction)
 
   if (action.type === "stand-up") return 50;
 
-  if (action.type === "cast" && action.spellId === "magic-missile") {
-    const target = enemies.find((e) => e.id === action.targetId);
-    return 40 + (target && focus && target.id === focus.id ? 8 : 0);
+  if (action.type === "cast" && action.spellId) {
+    let spell;
+    try {
+      spell = getSpell(action.spellId);
+    } catch {
+      return 0;
+    }
+    if (spell.target === "enemy") {
+      const target = enemies.find((e) => e.id === action.targetId);
+      if (!target) return 0;
+      if (action.spellId === "magic-missile") {
+        return 40 + (focus && target.id === focus.id ? 8 : 0);
+      }
+      if (action.spellId === "sleep") {
+        if (
+          hasCondition(target, "sleeping") ||
+          hasCondition(target, "unconscious") ||
+          target.undead ||
+          target.construct
+        ) {
+          return 0;
+        }
+        return 36;
+      }
+      return 20;
+    }
+    if (spell.target === "ally") {
+      const ally = state.combatants.find(
+        (c) =>
+          c.id === action.targetId &&
+          c.team === actor.team &&
+          !hasCondition(c, "dead") &&
+          c.hp > -10,
+      );
+      if (!ally) return 0;
+    }
+    return 20;
   }
-  if (action.type === "cast" && action.spellId === "sleep") return 36;
-  if (action.type === "cast") return 20;
 
   if (action.type === "attack" || action.type === "charge" || action.type === "full-attack") {
     const target = enemies.find((e) => e.id === action.targetId);
@@ -118,16 +160,22 @@ export function chooseMonsterAction(state: CombatState): CombatAction {
   const actor = currentActor(state);
   const legal = getLegalActions(state, actor.id);
   if (legal.length === 0) return { type: "end-turn", actorId: actor.id };
-  const ranked = [...legal].sort(
-    (a, b) => scoreAction(state, actor, b) - scoreAction(state, actor, a),
-  );
-  const stand = ranked.find((a) => a.type === "stand-up");
-  if (stand) return stand;
+  const scored = legal
+    .map((action) => ({ action, score: scoreAction(state, actor, action) }))
+    .sort((a, b) => b.score - a.score);
+  const stand = scored.find((entry) => entry.action.type === "stand-up");
+  if (stand) return stand.action;
   if (actor.intelligence <= 3) {
-    const attack = ranked.find((a) => a.type === "attack" || a.type === "charge");
-    if (attack) return attack;
+    const attack = scored.find(
+      (entry) =>
+        entry.score > 0 &&
+        (entry.action.type === "full-attack" ||
+          entry.action.type === "attack" ||
+          entry.action.type === "charge"),
+    );
+    if (attack) return attack.action;
   }
-  return ranked[0];
+  return scored[0]!.action;
 }
 
 export function stepMonsterAction(

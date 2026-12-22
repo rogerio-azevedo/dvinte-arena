@@ -89,11 +89,20 @@ function living(state: CombatState, team?: Combatant["team"]): Combatant[] {
   );
 }
 
+function isTargetableEnemy(c: Combatant): boolean {
+  if (hasCondition(c, "dead") || hasCondition(c, "dying") || hasCondition(c, "stable")) {
+    return false;
+  }
+  if (c.hp < 0) return false;
+  if (c.kind === "monster" && c.hp <= 0) return false;
+  return true;
+}
+
 function occupiedKeys(state: CombatState, exceptId?: string): Set<string> {
   const keys = new Set(state.map.walls);
   for (const c of state.combatants) {
     if (c.id === exceptId) continue;
-    if (hasCondition(c, "dead")) continue;
+    if (hasCondition(c, "dead") || c.hp <= -10) continue;
     keys.add(keyOf(c.position));
   }
   return keys;
@@ -693,6 +702,7 @@ function resolveAttack(
     cleave?: boolean;
   } = {},
 ): void {
+  if (!isTargetableEnemy(target)) return;
   const walls = wallsOf(state.map);
   const occupied = state.combatants
     .filter((c) => c.id !== attacker.id && c.id !== target.id && !hasCondition(c, "dead"))
@@ -982,9 +992,7 @@ function resolveFullAttack(
     const foes = state.combatants.filter(
       (enemy) =>
         enemy.team !== actor.team &&
-        !hasCondition(enemy, "dead") &&
-        enemy.hp > -10 &&
-        !(enemy.kind === "monster" && enemy.hp <= 0) &&
+        isTargetableEnemy(enemy) &&
         distanceFeet(actor.position, enemy.position) <= attack.reachFeet,
     );
     for (const foe of foes) {
@@ -1790,7 +1798,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
     return;
   }
   const target = state.combatants.find((combatant) => combatant.id === action.targetId);
-  if (!target) throw new Error("Alvo inválido");
+  if (!target || !isTargetableEnemy(target)) throw new Error("Alvo inválido");
   faceToward(actor, target.position);
   const attack: AttackProfile = {
     id: itemId,
@@ -1882,9 +1890,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   const actions: CombatAction[] = [{ type: "end-turn", actorId: actor.id }];
   const enemies = state.combatants.filter(
-    (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0),
+    (c) => c.team !== actor.team && isTargetableEnemy(c),
   );
-  const allies = state.combatants.filter((c) => c.team === actor.team && !hasCondition(c, "dead"));
+  const allies = state.combatants.filter(
+    (c) => c.team === actor.team && !hasCondition(c, "dead") && c.hp > -10,
+  );
   const disabledOnly = hasCondition(actor, "disabled");
 
   const movedFeet = actor.movedFeet ?? 0;
@@ -2233,7 +2243,7 @@ export function getAttackOverlay(
   if (canCharge) {
     const seen = new Set<string>();
     const enemies = state.combatants.filter(
-      (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0),
+      (c) => c.team !== actor.team && isTargetableEnemy(c),
     );
     for (const attack of actor.attacks) {
       if (attack.kind !== "melee" && attack.kind !== "natural") continue;

@@ -23,4 +23,11 @@ export interface MonsterDef {
   construct: boolean;
   aquatic: boolean;
   archetype: "horde" | "brute" | "skirmisher" | "caster" | "soldier";
+  hitDice?: string;
+  speedText?: string;
+  armorClassText?: string;
+  reachText?: string;
+  fullAttackText?: string;
+  specialAttacksText?: string;
+  specialQualitiesText?: string;
 }
