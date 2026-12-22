@@ -50,7 +50,7 @@ export function memberStream(
   });
 }
 
-function versionStream(
+export function versionStream(
   request: Request,
   initial: number,
   readVersion: () => Promise<number | undefined>,

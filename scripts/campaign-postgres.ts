@@ -15,9 +15,12 @@ import {
   createCampaign,
   executeCampaign,
   myCampaigns,
+  presence,
+  requestEntry,
   readCampaign,
   type CampaignRequest,
 } from "@/lib/server/campaign/store";
+import { onlineInput } from "@/lib/server/campaign/input";
 import { newHero, restore } from "@/lib/server/campaign/rules";
 import { chooseMonsterAction } from "@/lib/ai/tactics";
 import { currentActor } from "@/lib/rules/combat/engine";
@@ -86,6 +89,17 @@ async function run() {
       { code: "denied" },
     );
   };
+  const [firstRequest, same] = await Promise.all([
+    requestEntry(e, id, "Echo"),
+    requestEntry(e, id, "Echo"),
+  ]);
+  assert.deepEqual(firstRequest, same);
+  assert.equal((await myCampaigns(e)).length, 0);
+  await assert.rejects(presence(e, id, null), { code: "denied" });
+  await assert.rejects(
+    send(a, { type: "invite", userId: e, requestId: crypto.randomUUID() }),
+    { code: "conflict" },
+  );
   const token = await invite(e);
   await assert.rejects(
     executeCampaign(
@@ -124,6 +138,7 @@ async function run() {
   );
   const first = (await load()).session!.id;
   await assert.rejects(load(b), { code: "denied" });
+  await assert.rejects(presence(b, id, first), { code: "conflict" });
   await send(b, { type: "join" });
   await send(c, { type: "join" });
   const revision = (await load()).revision;
@@ -185,6 +200,13 @@ async function run() {
         ? { type: "aoo", actorId: actor.id }
         : chooseMonsterAction(combat);
       const input = await request(actor.ownerId, { type: "act", action });
+      const wire = onlineInput.safeParse({
+        expectedRevision: input.expectedRevision,
+        key: input.key,
+        command: input.command,
+        sessionId: input.sessionId,
+      });
+      assert(wire.success, wire.error?.message);
       const other = state.party.find(
         (h) => h.ownerId !== actor.ownerId,
       )!.ownerId!;
@@ -380,6 +402,56 @@ async function run() {
     "Campaign PostgreSQL checks passed",
     count.n,
     "revisions across 3 sessions",
+  );
+  await send(a, { type: "open" });
+  for (const uid of [b, c, d]) await send(uid, { type: "join" });
+  await send(a, { type: "start" });
+  const fourth = await load();
+  const fightState = fourth.progress.activeCombat!;
+  const absent = fightState.pendingAoo
+    ? fightState.combatants.find(
+        (u) => u.id === fightState.pendingAoo!.reactorId,
+      )!
+    : currentActor(fightState);
+  assert(absent.ownerId);
+  const host = absent.ownerId === a ? c : a;
+  const session = fourth.session!.id;
+  await assert.rejects(send(host, { type: "pass" }), { code: "conflict" });
+  const age = async () =>
+    db
+      .update(campaignMember)
+      .set({ lastSeenAt: new Date(0) })
+      .where(
+        and(
+          eq(campaignMember.campaignId, id),
+          eq(campaignMember.userId, absent.ownerId!),
+        ),
+      );
+  await db
+    .update(campaignSession)
+    .set({ turnSince: new Date(0) })
+    .where(eq(campaignSession.id, session));
+  await age();
+  assert(
+    (await presence(absent.ownerId, id, session)).online.includes(
+      absent.ownerId,
+    ),
+  );
+  await assert.rejects(send(host, { type: "pass" }), { code: "conflict" });
+  await age();
+  await assert.rejects(send(b, { type: "pass" }), { code: "denied" });
+  const pass = await request(host, { type: "pass" });
+  const [one, two] = await Promise.all([
+    executeCampaign(host, pass),
+    executeCampaign(host, pass),
+  ]);
+  assert.deepEqual(one, two);
+  assert.equal(one.revision, fourth.revision + 1);
+  assert.deepEqual((await load()).party, fourth.party);
+  assert.equal((await rewards()).length, 7);
+  await send(a, { type: "close" });
+  console.log(
+    "Fourth session: presence, grace period, authorized pass and idempotency OK",
   );
 }
 run()

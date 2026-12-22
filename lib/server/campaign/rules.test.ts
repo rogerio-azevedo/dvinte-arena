@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { chooseMonsterAction } from "@/lib/ai/tactics";
+
 import { currentActor } from "@/lib/rules/combat/engine";
 import { xpForLevel } from "@/lib/rules/character";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
@@ -79,8 +79,8 @@ test("a real defeat retries the same budget, group and seed without payment", ()
       {
         type: "act",
         action: pending
-          ? { type: "aoo", actorId: actor.id }
-          : chooseMonsterAction(combat),
+          ? { type: "decline-aoo", actorId: actor.id }
+          : { type: "end-turn", actorId: actor.id },
       },
       now,
     );

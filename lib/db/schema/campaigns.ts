@@ -24,6 +24,7 @@ export const campaign = pgTable(
   "campaign",
   {
     id: text("id").primaryKey(),
+    title: text("title"),
     ownerId: account("owner_id"),
     creationKey: text("creation_key").notNull(),
     revision: integer("revision").notNull(),
@@ -44,6 +45,9 @@ export const campaignMember = pgTable(
   {
     campaignId: campaignId(),
     userId: account("user_id"),
+    alias: text("alias"),
+    requestId: text("request_id"),
+    lastSeenAt: time("last_seen_at"),
     classId: text("class_id"),
     cohost: boolean("cohost").notNull().default(false),
     inviteId: text("invite_id").unique(),
@@ -62,6 +66,7 @@ export const campaignSession = pgTable(
     openedBy: account("opened_by"),
     openedAt: time("opened_at").defaultNow().notNull(),
     closedAt: time("closed_at"),
+    turnSince: time("turn_since"),
     participants: jsonb("participants").$type<string[]>().notNull(),
   },
   (t) => [

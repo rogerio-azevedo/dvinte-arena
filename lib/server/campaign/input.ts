@@ -1,0 +1,133 @@
+import { z } from "zod";
+import type { CampaignRequest } from "./store";
+
+const token = z.string().regex(/^[a-zA-Z0-9_:-]{1,128}$/);
+const alias = z
+  .string()
+  .trim()
+  .min(2)
+  .max(30)
+  .regex(/^[\p{L}\p{N} .'-]+$/u);
+const key = z.uuid();
+const sessionId = z.uuid().nullable();
+const coord = z.int().min(0).max(255);
+const pos = z.strictObject({ x: coord, y: coord });
+const slot = z.enum([
+  "weapon",
+  "weapon2",
+  "armor",
+  "shield",
+  "head",
+  "neck",
+  "shoulders",
+  "arms",
+  "hands",
+  "ring1",
+  "ring2",
+  "feet",
+]);
+const action = z.strictObject({
+  type: z.enum([
+    "move",
+    "five-foot-step",
+    "attack",
+    "full-attack",
+    "charge",
+    "total-defense",
+    "withdraw",
+    "cast",
+    "rage",
+    "smite",
+    "lay-on-hands",
+    "stabilize",
+    "stand-up",
+    "face",
+    "swap-weapon",
+    "use-item",
+    "end-turn",
+    "aoo",
+    "decline-aoo",
+    "power-attack",
+    "combat-expertise",
+  ]),
+  actorId: token,
+  path: z.array(pos).max(80).optional(),
+  targetId: token.optional(),
+  attackId: token.optional(),
+  spellId: token.optional(),
+  itemId: token.optional(),
+  drop: z.boolean().optional(),
+  destination: pos.optional(),
+  facing: z.number().min(-360).max(360).optional(),
+  amount: z.int().min(0).max(20).optional(),
+  style: z.enum(["rapid-shot", "manyshot", "whirlwind"]).optional(),
+  defensive: z.boolean().optional(),
+});
+export const createInput = z.strictObject({
+  key,
+  alias,
+  title: alias,
+  classId: token,
+  settings: z.strictObject({
+    version: z.literal(1),
+    difficulty: z.enum(["explorer", "adventurer", "heroic", "nightmare"]),
+    startingLevel: z.int().min(1).max(20),
+  }),
+});
+const command = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.enum([
+      "open",
+      "join",
+      "close",
+      "advance",
+      "start",
+      "retry",
+      "skip",
+      "pass",
+    ]),
+  }),
+  z.strictObject({
+    type: z.enum(["invite", "revoke"]),
+    userId: token,
+    requestId: z.uuid(),
+  }),
+  z.strictObject({
+    type: z.literal("accept"),
+    inviteId: z.uuid(),
+    classId: token,
+  }),
+  z.strictObject({
+    type: z.literal("delegate"),
+    userId: token,
+    cohost: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal("roster"),
+    userIds: z.array(token).min(1).max(6),
+  }),
+  z.strictObject({ type: z.literal("chapter"), chapterId: token }),
+  z.strictObject({ type: z.literal("choice"), optionId: token }),
+  z.strictObject({ type: z.literal("act"), action }),
+  z.strictObject({
+    type: z.literal("equipment"),
+    equipment: z.union([
+      z.strictObject({
+        action: z.literal("equip"),
+        itemId: token,
+        slot: slot.optional(),
+      }),
+      z.strictObject({ action: z.literal("unequip"), slot }),
+    ]),
+  }),
+]) satisfies z.ZodType<CampaignRequest["command"]>;
+export const onlineInput = z.union([
+  z.strictObject({ type: z.literal("request"), alias }),
+  z.strictObject({ type: z.literal("presence"), sessionId }),
+  z.strictObject({
+    key,
+    expectedRevision: z.int().positive(),
+    sessionId,
+    command,
+  }),
+]);

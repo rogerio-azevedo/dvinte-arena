@@ -1,6 +1,7 @@
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { currentActor } from "@/lib/rules/combat/engine";
 import { db } from "@/lib/db/client";
 import {
   campaign,
@@ -12,6 +13,7 @@ import {
 import type { CampaignSettings } from "@/lib/campaign/types";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
 import {
+  CampaignError,
   initialSave,
   newHero,
   requireRule,
@@ -28,10 +30,10 @@ import {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Command =
   | GameCommand
-  | { type: "invite" | "revoke"; userId: string }
+  | { type: "invite" | "revoke"; userId: string; requestId?: string }
   | { type: "accept"; inviteId: string; classId: string }
   | { type: "delegate"; userId: string; cohost: boolean }
-  | { type: "open" | "join" | "close" }
+  | { type: "open" | "join" | "close" | "pass" }
   | { type: "roster"; userIds: string[] };
 
 export type CampaignRequest = {
@@ -106,12 +108,13 @@ export async function createCampaign(
   key: string,
   classId: string,
   settings: CampaignSettings,
+  identity?: { title: string; alias: string },
 ) {
   validateKey(key);
   validClass(classId);
   const config = parseCampaignSettings(settings);
   requireRule(config);
-  const command = { type: "create", classId, settings: config };
+  const command = { type: "create", classId, settings: config, ...identity };
   return db.transaction(async (tx) => {
     const hero = generate(
       { userId: actorId, classId, hero: null },
@@ -123,6 +126,7 @@ export async function createCampaign(
       .insert(campaign)
       .values({
         id,
+        title: identity?.title,
         ownerId: actorId,
         creationKey: key,
         revision: 1,
@@ -146,6 +150,7 @@ export async function createCampaign(
     await tx.insert(campaignMember).values({
       campaignId: id,
       userId: actorId,
+      alias: identity?.alias,
       acceptedAt: now,
       hero,
       classId,
@@ -166,6 +171,8 @@ export async function myCampaigns(actorId: string) {
   return db
     .select({
       id: campaign.id,
+      title: campaign.title,
+      joined: sql<boolean>`coalesce(${campaignSession.participants} ? ${actorId},false)`,
       revision: campaign.revision,
       sessionId: campaignSession.id,
       inviteId: campaignMember.inviteId,
@@ -183,7 +190,7 @@ export async function myCampaigns(actorId: string) {
     .where(
       and(
         eq(campaignMember.userId, actorId),
-        sql`(${campaignMember.acceptedAt} is not null or ${campaignMember.expiresAt}>now())`,
+        sql`(${campaignMember.acceptedAt} is not null or (${campaignMember.inviteId} is not null and ${campaignMember.expiresAt}>now()))`,
       ),
     );
 }
@@ -193,6 +200,7 @@ export async function readCampaign(actorId: string, id: string) {
     async (tx) => {
       const [row] = await tx
         .select({
+          title: campaign.title,
           snapshot: campaign.snapshot,
           revision: campaign.revision,
           ownerId: campaign.ownerId,
@@ -209,10 +217,35 @@ export async function readCampaign(actorId: string, id: string) {
       const save = restore(row.snapshot, row.revision, members);
       return {
         id,
+        title: row.title,
+        you: actorId,
         ownerId: row.ownerId,
         revision: row.revision,
         session: session ?? null,
-        members: members.map((m) => ({ userId: m.userId, cohost: m.cohost })),
+        members: members.map((m) => ({
+          userId: m.userId,
+          cohost: m.cohost,
+          alias: m.alias,
+          classId: m.classId,
+        })),
+        reward:
+          save.checkpoint?.plan && save.activeCombat?.status === "party_won"
+            ? ((
+                await tx
+                  .select({ xp: campaignReward.xp, loot: campaignReward.loot })
+                  .from(campaignReward)
+                  .where(
+                    and(
+                      eq(campaignReward.campaignId, id),
+                      eq(campaignReward.userId, actorId),
+                      eq(
+                        campaignReward.encounterId,
+                        save.checkpoint.plan.encounterId,
+                      ),
+                    ),
+                  )
+              )[0] ?? null)
+            : null,
         hero: members.find((m) => m.userId === actorId)!.hero,
         progress: snapshot(save).progress,
         party: save.party,
@@ -262,7 +295,12 @@ export async function executeCampaign(
       .select()
       .from(campaignMember)
       .where(memberKey(id, actorId));
-    requireRule(actor && (actor.acceptedAt || cmd.type === "accept"), "denied");
+    requireRule(
+      actor &&
+        (actor.acceptedAt ||
+          (cmd.type === "accept" && actor.inviteId === cmd.inviteId)),
+      "denied",
+    );
     const prior = await previous(tx, id, actorId, key, command);
     if (prior) return receipt(prior.sessionId, prior.revision);
     requireRule(row.revision === expectedRevision, "conflict");
@@ -277,6 +315,24 @@ export async function executeCampaign(
     const present = (userId: string) => session?.participants.includes(userId);
     if (session && cmd.type !== "join" && cmd.type !== "accept")
       requireRule(present(actorId), "denied");
+    if ((cmd.type === "invite" || cmd.type === "revoke") && cmd.requestId) {
+      requireRule(host, "denied");
+      const [pending] = await tx
+        .select()
+        .from(campaignMember)
+        .where(
+          and(
+            memberKey(id, cmd.userId),
+            eq(campaignMember.requestId, cmd.requestId),
+            isNull(campaignMember.acceptedAt),
+            gt(campaignMember.expiresAt, sql`clock_timestamp()`),
+          ),
+        );
+      requireRule(
+        pending && (cmd.type === "revoke" || !pending.inviteId),
+        "conflict",
+      );
+    }
     switch (cmd.type) {
       case "invite": {
         requireRule(host, "denied");
@@ -355,6 +411,7 @@ export async function executeCampaign(
           id: eventSession,
           campaignId: id,
           openedBy: actorId,
+          turnSince: now,
           participants: [actorId],
         });
         break;
@@ -374,6 +431,40 @@ export async function executeCampaign(
           .set({ closedAt: now })
           .where(eq(campaignSession.id, session.id));
         break;
+      case "pass": {
+        requireRule(session && host, "denied");
+        const combat = before.activeCombat;
+        requireRule(combat?.status === "active", "conflict");
+        const unit = combat.pendingAoo
+          ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
+          : currentActor(combat);
+        requireRule(unit?.ownerId && unit.ownerId !== actorId, "denied");
+        const absent = members.find((m) => m.userId === unit.ownerId);
+        requireRule(
+          absent &&
+            now.getTime() -
+              Math.max(
+                (session.turnSince ?? session.openedAt).getTime(),
+                absent.lastSeenAt?.getTime() ?? 0,
+              ) >=
+              90000,
+          "conflict",
+        );
+        next = transition(
+          before,
+          unit.ownerId,
+          false,
+          {
+            type: "act",
+            action: {
+              type: combat.pendingAoo ? "decline-aoo" : "end-turn",
+              actorId: unit.id,
+            },
+          },
+          now.toISOString(),
+        );
+        break;
+      }
       case "roster": {
         requireRule(host && session, "denied");
         const selected = cmd.userIds.map((userId) => {
@@ -391,8 +482,28 @@ export async function executeCampaign(
             before.party.every((h) => present(h.ownerId!)),
             "conflict",
           );
-        next = transition(before, actorId, host, cmd, now.toISOString());
+        try {
+          next = transition(before, actorId, host, cmd, now.toISOString());
+        } catch (error) {
+          if (
+            error instanceof CampaignError ||
+            (cmd.type !== "act" && cmd.type !== "equipment")
+          )
+            throw error;
+          throw new CampaignError("invalid");
+        }
     }
+    if (session && ["act", "start", "retry", "pass"].includes(cmd.type)) {
+      await tx
+        .update(campaignSession)
+        .set({ turnSince: now })
+        .where(eq(campaignSession.id, session.id));
+    }
+    if (session || cmd.type === "open")
+      await tx
+        .update(campaignMember)
+        .set({ lastSeenAt: now })
+        .where(memberKey(id, actorId));
     const revision = row.revision + 1;
     if (next !== before) {
       for (const entry of settlements(before, next))
@@ -429,5 +540,110 @@ export async function executeCampaign(
       command,
     });
     return receipt(eventSession, revision);
+  });
+}
+
+// Requests do not grant access or invalidate a turn in progress.
+export async function requestEntry(actorId: string, id: string, alias: string) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: campaign.id })
+      .from(campaign)
+      .where(eq(campaign.id, id))
+      .for("update");
+    requireRule(row, "denied");
+    const [member] = await tx
+      .select()
+      .from(campaignMember)
+      .where(memberKey(id, actorId));
+    requireRule(!member?.acceptedAt, "conflict");
+    if (member?.expiresAt && member.expiresAt.getTime() > Date.now())
+      return { requestId: member.requestId };
+    const request = {
+      alias,
+      requestId: randomUUID(),
+      expiresAt: new Date(Date.now() + 86400000),
+      inviteId: null,
+    };
+    await tx
+      .insert(campaignMember)
+      .values({ campaignId: id, userId: actorId, ...request })
+      .onConflictDoUpdate({
+        target: [campaignMember.campaignId, campaignMember.userId],
+        set: request,
+      });
+    return { requestId: request.requestId };
+  });
+}
+
+export async function presence(
+  actorId: string,
+  id: string,
+  sessionId: string | null,
+) {
+  return db.transaction(async (tx) => {
+    // Serialize with pass so a concurrent reconnect cannot be missed.
+    const [row] = await tx
+      .select({ owner: campaign.ownerId, revision: campaign.revision })
+      .from(campaign)
+      .where(eq(campaign.id, id))
+      .for("update");
+    const [member] = await tx
+      .select({
+        acceptedAt: campaignMember.acceptedAt,
+        cohost: campaignMember.cohost,
+      })
+      .from(campaignMember)
+      .where(memberKey(id, actorId));
+    requireRule(row && member?.acceptedAt, "denied");
+    const session = await activeSession(tx, id);
+    requireRule(
+      (session?.id ?? null) === sessionId &&
+        (!session || session.participants.includes(actorId)),
+      "conflict",
+    );
+    if (session)
+      await tx
+        .update(campaignMember)
+        .set({ lastSeenAt: new Date() })
+        .where(memberKey(id, actorId));
+    const pending =
+      member.cohost || row.owner === actorId
+        ? await tx
+            .select({
+              userId: campaignMember.userId,
+              alias: campaignMember.alias,
+              requestId: campaignMember.requestId,
+              approved: sql<boolean>`${campaignMember.inviteId} is not null`,
+            })
+            .from(campaignMember)
+            .where(
+              and(
+                eq(campaignMember.campaignId, id),
+                isNull(campaignMember.acceptedAt),
+                gt(campaignMember.expiresAt, sql`now()`),
+              ),
+            )
+        : [];
+    const online = session
+      ? (
+          await tx
+            .select({ userId: campaignMember.userId })
+            .from(campaignMember)
+            .where(
+              and(
+                eq(campaignMember.campaignId, id),
+                isNotNull(campaignMember.acceptedAt),
+                gt(
+                  campaignMember.lastSeenAt,
+                  sql`now() - interval '45 seconds'`,
+                ),
+              ),
+            )
+        )
+          .filter((m) => session.participants.includes(m.userId))
+          .map((m) => m.userId)
+      : [];
+    return { pending, online, revision: row.revision };
   });
 }
