@@ -5,6 +5,7 @@ import {
   advanceJourneyEncounter,
   advanceJourneyScene,
   changeJourneyEquipment,
+  changeJourneyToken,
   chooseJourneyOption,
   finishJourney,
   journeyStage,
@@ -235,6 +236,7 @@ export type GameCommand =
   | { type: "chapter"; chapterId: string }
   | { type: "choice"; optionId: string }
   | { type: "equipment"; equipment: CampaignEquipmentCommand }
+  | { type: "token"; tokenId: string }
   | { type: "act"; action: CombatAction };
 
 function advance(save: CampaignSaveV1, now: string) {
@@ -291,6 +293,11 @@ export function transition(
     requireRule(hero, "denied");
     requireRule(save.phase !== "combat", "conflict");
     next = changeJourneyEquipment(save, hero.id, cmd.equipment, now);
+  } else if (cmd.type === "token") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase !== "combat", "conflict");
+    next = changeJourneyToken(save, hero.id, cmd.tokenId, now);
   } else {
     requireRule(host, "denied");
     switch (cmd.type) {

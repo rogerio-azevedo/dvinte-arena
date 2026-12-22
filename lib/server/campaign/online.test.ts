@@ -50,6 +50,13 @@ test("commands cannot supply an identity, save, reward or unrequested invitation
   };
   expect(createInput.safeParse(valid).success).toBe(true);
   expect(createInput.safeParse({ ...valid, ownerId: "u" }).success).toBe(false);
+  expect(
+    onlineInput.safeParse(command({ type: "token", tokenId: "solar-fighter-f" })).success,
+  ).toBe(true);
+  expect(
+    onlineInput.safeParse(command({ type: "token", tokenId: "solar-fighter-f", heroId: "x" }))
+      .success,
+  ).toBe(false);
 });
 
 test("all four chapters survive wire validation, settlement and restoration after every command", () => {

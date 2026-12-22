@@ -306,6 +306,9 @@ export function Table({ id }: { id: string }) {
                   onChange={(_, equipment) =>
                     play({ type: "equipment", equipment })
                   }
+                  onChangeToken={(_, tokenId) =>
+                    play({ type: "token", tokenId })
+                  }
                 />
               )}
           </section>

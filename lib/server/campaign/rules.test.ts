@@ -158,4 +158,35 @@ test("only the current player's action can change the shared state", () => {
       now,
     ),
   ).toThrow("conflict");
+  expect(() =>
+    transition(start, "a", true, { type: "token", tokenId: "solar-fighter-f" }, now),
+  ).toThrow("conflict");
+});
+
+test("players can change their own hero token between encounters and it survives restore and next combat", () => {
+  const before = group();
+  expect(() =>
+    transition(before, "outsider", false, { type: "token", tokenId: "solar-fighter-f" }, now),
+  ).toThrow("denied");
+  const updated = transition(
+    before,
+    "a",
+    false,
+    { type: "token", tokenId: "solar-fighter-f" },
+    now,
+  );
+  expect(updated.party[0]!.tokenId).toBe("solar-fighter-f");
+  expect(() =>
+    transition(updated, "a", false, { type: "token", tokenId: "solar-fighter-f" }, now),
+  ).toThrow("invalid");
+  const restored = restore(
+    JSON.parse(JSON.stringify(snapshot(updated))),
+    2,
+    members(updated),
+  );
+  expect(restored.party[0]!.tokenId).toBe("solar-fighter-f");
+  const combat = transition(restored, "a", true, { type: "start" }, now);
+  expect(
+    combat.activeCombat!.combatants.find((c) => c.id === restored.party[0]!.id)?.miniId,
+  ).toBe("solar-fighter-f");
 });

@@ -7,7 +7,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { CharacterSheet } from "./CharacterSheet";
 
 vi.mock("@/components/TokenPreview", () => ({
-  TokenPreview: () => <div data-testid="token" />,
+  TokenPreview: ({ tokenId }: { tokenId: string }) => <div data-testid="token" data-token={tokenId} />,
 }));
 
 const hero: CharacterBuild = {
@@ -159,5 +159,49 @@ describe("CharacterSheet", () => {
       />,
     );
     expect(screen.getByText("Escolha um item para ver o que muda.")).toBeTruthy();
+  });
+
+  test("opens token editor from PaperDoll, previews live, cancels, and saves a new token", async () => {
+    const performToken = vi.fn().mockResolvedValue({ ...hero, tokenId: "solar-fighter-f" });
+    render(<CharacterSheet build={hero} editable perform={vi.fn()} performToken={performToken} />);
+
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("dvinte-guerreiro");
+    fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
+
+    const save = screen.getByRole("button", { name: "Salvar token" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Guerreira · feminino/ }));
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("solar-fighter-f");
+    expect(screen.getByText("Prévia")).toBeTruthy();
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("dvinte-guerreiro");
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /Guerreira · feminino/ }));
+    fireEvent.click(save);
+    expect(performToken).toHaveBeenCalledWith("c1", "solar-fighter-f");
+    await screen.findByRole("button", { name: "Salvar token" });
+  });
+
+  test("keeps token draft selected when saving fails and stays read-only when tokenEditable is false", async () => {
+    const performToken = vi.fn().mockRejectedValue(new Error("Falha ao salvar token"));
+    render(<CharacterSheet build={hero} editable perform={vi.fn()} performToken={performToken} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Token" }));
+    fireEvent.click(screen.getByRole("button", { name: /Cavaleiro/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar token" }));
+
+    expect(await screen.findByText("Falha ao salvar token")).toBeTruthy();
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("knight");
+
+    cleanup();
+    render(<CharacterSheet build={hero} editable tokenEditable={false} perform={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Editar token" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Token" }));
+    expect(screen.getByText("Guerreiro DVinte")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Salvar token" })).toBeNull();
   });
 });

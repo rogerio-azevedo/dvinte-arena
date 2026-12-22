@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { resolveMonsterToken } from "@/lib/minis/kaykit";
 import { partyXpGain } from "@/lib/game/progression";
 import { createInitialCampaignSave, finishChapterScreen, openChapterIntro, parseCampaignSave, restartChapterFromCheckpoint, resumeCampaignProgress, setCampaignParty, startChapterCombat, updateActiveCombat } from "./storage";
-import { advanceJourneyEncounter, advanceJourneyScene, chooseJourneyOption, journeyProgress, journeyStage, skipOptionalEncounter } from "./journey";
+import { advanceJourneyEncounter, advanceJourneyScene, changeJourneyToken, chooseJourneyOption, journeyProgress, journeyStage, skipOptionalEncounter } from "./journey";
 import { validateEncounterLayout } from "./encounter";
 import { CHAPTER02_JOURNEY } from "./ch02";
 import { FIRST_CHAPTER_ID } from "./valdoria";
@@ -101,5 +101,17 @@ describe("Chapter 2 sequential encounters and local rewards", () => {
     expect(journeyStage(save)?.id).toBe("mill-boss");
     expect(journeyProgress(save)?.events).toContain("mara-abandoned");
     expect(Object.keys(journeyProgress(save)!.rewards)).toHaveLength(1);
+  });
+  test("changes hero token between encounters, persists reload, applies to next combat, and blocks during combat", () => {
+    const save = openChapterIntro(reload(oldSave()), ID);
+    const heroId = save.party[0]!.id;
+    const updated = reload(changeJourneyToken(save, heroId, "solar-fighter-f"));
+    expect(updated.party[0]!.tokenId).toBe("solar-fighter-f");
+    expect(changeJourneyToken(updated, heroId, "solar-fighter-f")).toBe(updated);
+    expect(() => changeJourneyToken(updated, heroId, "dragao-vermelho")).toThrow(/token válido/i);
+
+    const combatSave = startChapterCombat(advanceJourneyScene(updated));
+    expect(combatSave.activeCombat!.combatants.find((c) => c.id === heroId)?.miniId).toBe("solar-fighter-f");
+    expect(() => changeJourneyToken(combatSave, heroId, "knight")).toThrow(/entre os encontros/i);
   });
 });

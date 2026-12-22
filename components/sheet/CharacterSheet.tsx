@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
+import { changeToken } from "@/lib/client/token";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import { formatCp } from "@/lib/game/shop";
+import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -16,8 +18,9 @@ import { PaperDoll } from "./PaperDoll";
 import { SkillsPanel } from "./SkillsPanel";
 import { SpellsPanel } from "./SpellsPanel";
 import { StatBlock } from "./StatBlock";
+import { TokenPanel } from "./TokenPanel";
 
-type Tab = "bag" | "feats" | "skills" | "spells";
+type Tab = "bag" | "feats" | "skills" | "spells" | "token";
 
 export interface SheetCombat {
   hp: number;
@@ -29,30 +32,42 @@ export function CharacterSheet({
   build,
   editable,
   featsEditable = editable,
+  tokenEditable = editable,
   combat,
   party,
   onSelectHero,
   onChanged,
   perform = changeEquipment,
   performFeats = changeFeats,
+  performToken = changeToken,
 }: {
   build: CharacterBuild;
   editable: boolean;
   featsEditable?: boolean;
+  tokenEditable?: boolean;
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
   onSelectHero?: (id: string) => void;
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
   performFeats?: (id: string, selection: FeatSelection) => Promise<CharacterBuild>;
+  performToken?: (id: string, tokenId: string) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<Tab>("bag");
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
+  const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const summary = summarizeBuild(build);
   const comparison = selectedView(build, selectedSlot, selectedBagId);
+  const savedTokenId = build.tokenId ?? defaultTokenForClass(build.classId);
+  const pendingTokenId =
+    draftToken && draftToken.heroId === build.id && draftToken.tokenId !== savedTokenId
+      ? draftToken.tokenId
+      : null;
+  const previewTokenId = tab === "token" && pendingTokenId ? pendingTokenId : savedTokenId;
 
   async function save(change: Promise<CharacterBuild>, fallback: string): Promise<boolean> {
     setBusy(true);
@@ -72,6 +87,15 @@ export function CharacterSheet({
   async function run(command: EquipmentCommand) {
     const saved = await save(perform(build.id, command), "Não foi possível mudar o equipamento.");
     if (saved) setSelectedBagId(null);
+  }
+
+  async function saveToken() {
+    if (!pendingTokenId) return;
+    const saved = await save(
+      performToken(build.id, pendingTokenId),
+      "Não foi possível mudar o token.",
+    );
+    if (saved) setDraftToken(null);
   }
 
   return (
@@ -102,6 +126,7 @@ export function CharacterSheet({
                 onClick={() => {
                   setSelectedSlot(null);
                   setSelectedBagId(null);
+                  setDraftToken(null);
                   setError(null);
                   onSelectHero?.(hero.id);
                 }}
@@ -115,19 +140,31 @@ export function CharacterSheet({
           build={build}
           selectedSlot={selectedSlot}
           editable={editable}
+          tokenId={previewTokenId}
+          previewing={Boolean(tab === "token" && pendingTokenId)}
           onSelect={(slot) => {
             setSelectedSlot(slot);
             setSelectedBagId(null);
+            setDraftToken(null);
             setTab("bag");
           }}
           onDropItem={(itemId, slot) => {
             if (!editable) return;
             void run({ action: "equip", itemId, slot });
           }}
+          onEditToken={
+            tokenEditable && tab !== "token"
+              ? () => {
+                  setTab("token");
+                  setError(null);
+                  panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                }
+              : undefined
+          }
         />
         <StatBlock summary={summary} />
       </div>
-      <div className="grid content-start gap-3">
+      <div ref={panelRef} className="grid content-start gap-3">
         <div className="flex flex-wrap gap-2">
           {(
             [
@@ -135,13 +172,17 @@ export function CharacterSheet({
               ["feats", "Talentos"],
               ["skills", "Perícias"],
               ["spells", "Magias"],
+              ["token", "Token"],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
               className={`rounded-full px-3 py-1 text-xs ${tab === id ? "bg-[#c45c26] text-white" : "border border-[#3a2a1c] text-[#b9a48a]"}`}
-              onClick={() => setTab(id)}
+              onClick={() => {
+                setTab(id);
+                if (id !== "token") setDraftToken(null);
+              }}
             >
               {label}
             </button>
@@ -172,6 +213,27 @@ export function CharacterSheet({
         )}
         {tab === "skills" && <SkillsPanel skills={summary.skills} />}
         {tab === "spells" && <SpellsPanel spells={build.spells} remaining={combat?.spells} />}
+        {tab === "token" && (
+          <TokenPanel
+            key={build.id}
+            build={build}
+            selectedTokenId={previewTokenId}
+            editable={tokenEditable}
+            busy={busy}
+            onSelect={(nextTokenId) => {
+              if (busy) return;
+              setError(null);
+              setDraftToken(
+                nextTokenId === savedTokenId ? null : { heroId: build.id, tokenId: nextTokenId },
+              );
+            }}
+            onCancel={() => {
+              setError(null);
+              setDraftToken(null);
+            }}
+            onSave={() => void saveToken()}
+          />
+        )}
         {tab === "bag" && (
           <ItemCompare
             comparison={comparison}

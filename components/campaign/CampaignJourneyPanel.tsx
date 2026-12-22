@@ -4,7 +4,7 @@ import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
-import { CampaignInventory, type CampaignEquipmentHandler } from "./CampaignInventory";
+import { CampaignInventory, type CampaignEquipmentHandler, type CampaignTokenHandler } from "./CampaignInventory";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
@@ -24,10 +24,10 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
   return null;
 }
 
-export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment }: {
+export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
-  onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler;
+  onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler; onToken?: CampaignTokenHandler;
 }) {
   if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
     return <main>
@@ -44,7 +44,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
           <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} etapas concluídas · Progresso local salvo neste navegador</p>
           {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
           <QuestBadge progress={progress} />
-          <CampaignInventory party={save.party} onChange={onEquipment} />
+          <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
         </>}
       />
     </main>;
@@ -87,15 +87,15 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
       </article>
       {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
       <QuestBadge progress={progress} />
-      <CampaignInventory party={save.party} onChange={onEquipment} />
+      <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
       <button type="button" className={secondary} onClick={onOverview}>Voltar à campanha</button>
     </main>
   );
 }
 
-export function CampaignJourneySummary({ chapter, progress, save, error, onOverview, onEquipment, onNext }: {
+export function CampaignJourneySummary({ chapter, progress, save, error, onOverview, onEquipment, onToken, onNext }: {
   chapter: CampaignChapter; progress: CampaignJourneyProgress; save: CampaignSaveV1; error: string | null;
-  onOverview: () => void; onEquipment: CampaignEquipmentHandler; onNext: (id:string)=>void;
+  onOverview: () => void; onEquipment: CampaignEquipmentHandler; onToken?: CampaignTokenHandler; onNext: (id:string)=>void;
 }) {
   const ending = chapter.journey?.stages.find(s=>s.id===progress.stageId && s.kind==="ending");
   const next = getNextChapter(chapter.id);
@@ -117,7 +117,7 @@ export function CampaignJourneySummary({ chapter, progress, save, error, onOverv
     </article>
     {error && <p role="alert" className="rounded-xl bg-[#5c2017] p-3 text-sm">{error}</p>}
     <QuestBadge progress={progress} />
-    <CampaignInventory party={save.party} onChange={onEquipment} />
+    <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
     {next && <section className="rounded-xl border border-[#57402a] p-4 text-[#d4a054]">
       <h2 className="font-semibold">Capítulo {next.number}: {next.title}</h2>
       <p className="mt-1 text-sm text-[#b9a48a]">{nextAvailable ? next.summary : "Próximo capítulo em desenvolvimento."}</p>

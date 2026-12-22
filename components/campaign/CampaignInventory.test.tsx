@@ -8,7 +8,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { CampaignInventory } from "./CampaignInventory";
 
 vi.mock("@/components/TokenPreview", () => ({
-  TokenPreview: () => <div data-testid="token-preview" />,
+  TokenPreview: ({ tokenId }: { tokenId: string }) => <div data-testid="token-preview" data-token={tokenId} />,
 }));
 
 const helena: CharacterBuild = {
@@ -149,5 +149,31 @@ describe("CampaignInventory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("edits hero token locally inside the campaign modal without calling global API", async () => {
+    let party = [helena, sariel];
+    const onChangeToken = vi.fn((heroId: string, tokenId: string) => {
+      party = party.map((item) => (item.id === heroId ? { ...item, tokenId } : item));
+      return party.find((item) => item.id === heroId)!;
+    });
+
+    const { rerender } = render(
+      <CampaignInventory party={party} onChange={vi.fn()} onChangeToken={onChangeToken} />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir ficha" }));
+    expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("dvinte-clerigo");
+    fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
+    fireEvent.click(screen.getByRole("button", { name: /Clériga · feminino/ }));
+    expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("solar-cleric-f");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar token" }));
+
+    await waitFor(() => {
+      expect(onChangeToken).toHaveBeenCalledWith(helena.id, "solar-cleric-f");
+    });
+
+    rerender(<CampaignInventory party={party} onChange={vi.fn()} onChangeToken={onChangeToken} />);
+    expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("solar-cleric-f");
   });
 });

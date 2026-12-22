@@ -12,13 +12,20 @@ export type CampaignEquipmentHandler = (
   command: CampaignEquipmentCommand,
 ) => void | CharacterBuild | Promise<void | CharacterBuild>;
 
+export type CampaignTokenHandler = (
+  heroId: string,
+  tokenId: string,
+) => void | CharacterBuild | Promise<void | CharacterBuild>;
+
 export function CampaignInventory({
   party,
   onChange,
+  onChangeToken,
   error,
 }: {
   party: CharacterBuild[];
   onChange: CampaignEquipmentHandler;
+  onChangeToken?: CampaignTokenHandler;
   error?: string | null;
 }) {
   const [selectedId, setSelectedId] = useState(party[0]?.id);
@@ -63,7 +70,7 @@ export function CampaignInventory({
       <div className="mx-auto max-w-6xl rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4 text-[#f3e6d0]">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 phone:sticky phone:top-0 phone:z-10 phone:bg-[#221812] phone:py-1">
           <p className="text-xs text-[#b9a48a]">
-            Entre encontros. XP, itens e equipamento ficam apenas nesta campanha, sem modificar a ficha original.
+            Entre encontros. XP, itens, equipamento e token ficam apenas nesta campanha, sem modificar a ficha original.
           </p>
           <button
             type="button"
@@ -82,12 +89,21 @@ export function CampaignInventory({
           build={hero}
           editable
           featsEditable={false}
+          tokenEditable={Boolean(onChangeToken)}
           party={party.map((member) => ({ id: member.id, name: member.name }))}
           onSelectHero={setSelectedId}
           perform={async (heroId, command) => {
             const updated = await onChange(heroId, command);
             return updated ?? hero;
           }}
+          performToken={
+            onChangeToken
+              ? async (heroId, tokenId) => {
+                  const updated = await onChangeToken(heroId, tokenId);
+                  return updated ?? hero;
+                }
+              : undefined
+          }
         />
       </div>
     </div>
@@ -102,7 +118,7 @@ export function CampaignInventory({
               {party.length > 1 ? "Inventário e ficha do grupo" : "Inventário e ficha"}
             </h2>
             <p className="mt-1 text-xs text-[#b9a48a]">
-              Entre encontros. XP, itens e equipamento ficam apenas nesta campanha, sem modificar a ficha original.
+              Entre encontros. XP, itens, equipamento e token ficam apenas nesta campanha, sem modificar a ficha original.
             </p>
             {singleSummary && (
               <p className="mt-2 text-xs text-[#f3e6d0]">

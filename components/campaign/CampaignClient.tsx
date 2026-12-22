@@ -7,7 +7,7 @@ import { loadLegacyCharacters } from "@/lib/client/characters";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
 import { planCampaignEncounter } from "@/lib/campaign/encounter";
 import {
-  advanceJourneyEncounter, advanceJourneyScene, changeJourneyEquipment, chooseJourneyOption,
+  advanceJourneyEncounter, advanceJourneyScene, changeJourneyEquipment, changeJourneyToken, chooseJourneyOption,
   finishJourney, hasJourneyProgress, journeyProgress, journeyStage, latestJourney, skipOptionalEncounter,
   type CampaignEquipmentCommand,
 } from "@/lib/campaign/journey";
@@ -245,6 +245,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     return next.party.find((item) => item.id === heroId);
   }
 
+  function handleJourneyToken(heroId: string, tokenId: string) {
+    const next = changeJourneyToken(getClientCampaignSnapshot().save, heroId, tokenId);
+    commitCampaignSave(next);
+    setError(null);
+    return next.party.find((item) => item.id === heroId);
+  }
+
   if (save.phase === "chapter_scene" && stage && progress) {
     return <CampaignJourneyPanel
       chapter={activeChapter} stage={stage} progress={progress} save={save} error={error}
@@ -254,12 +261,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       onSkip={() => handleJourneyAction(skipOptionalEncounter)}
       onOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
       onEquipment={handleJourneyEquipment}
+      onToken={handleJourneyToken}
     />;
   }
 
   if (save.phase === "chapter_complete" && activeChapter.journey && progress?.completed) {
     return <CampaignJourneySummary chapter={activeChapter} progress={progress} save={save} error={error}
-      onOverview={() => commitCampaignSave(returnToCampaignOverview(save))} onEquipment={handleJourneyEquipment} onNext={handleStartOrContinueChapter} />;
+      onOverview={() => commitCampaignSave(returnToCampaignOverview(save))} onEquipment={handleJourneyEquipment} onToken={handleJourneyToken} onNext={handleStartOrContinueChapter} />;
   }
 
   // Fase: Prólogo
@@ -324,6 +332,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               </p>
             )}
             {error && <p className="text-xs text-[#e08a7a]">{error}</p>}
+            {save.settings && (
+              <CampaignInventory
+                party={save.party}
+                onChange={handleJourneyEquipment}
+                onChangeToken={handleJourneyToken}
+              />
+            )}
           </div>
         }
       />
@@ -461,7 +476,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           </div>
         </article>
 
-        {save.settings && <CampaignInventory party={save.party} onChange={handleJourneyEquipment} />}
+        {save.settings && (
+          <CampaignInventory
+            party={save.party}
+            onChange={handleJourneyEquipment}
+            onChangeToken={handleJourneyToken}
+          />
+        )}
         {/* Próximo capítulo bloqueado (Capítulo 2) */}
         {nextChapter && (
           <section

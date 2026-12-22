@@ -2,6 +2,8 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { equipItem, unequipItem } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
+import { replaceToken } from "@/lib/game/token";
+import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { buildCampaignChapterCombat } from "./encounter";
@@ -188,6 +190,18 @@ export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, com
   if (!hero) throw new Error("Herói não encontrado no grupo.");
   const result = command.action === "equip" ? equipItem(hero, command.itemId, command.slot) : unequipItem(hero, command.slot);
   if (!result.ok) throw new Error(result.error);
+  return bump(save, { party: save.party.map((item) => item.id === heroId ? result.build : item) }, timestamp);
+}
+export function changeJourneyToken(save: CampaignSaveV1, heroId: string, tokenId: string, timestamp?: string): CampaignSaveV1 {
+  if (save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
+    throw new Error("Edite o token apenas entre os encontros.");
+  }
+  const hero = save.party.find((item) => item.id === heroId);
+  if (!hero) throw new Error("Herói não encontrado no grupo.");
+  const result = replaceToken(hero, tokenId);
+  if (!result.ok) throw new Error(result.error);
+  const currentTokenId = hero.tokenId ?? defaultTokenForClass(hero.classId);
+  if (currentTokenId === result.build.tokenId) return save;
   return bump(save, { party: save.party.map((item) => item.id === heroId ? result.build : item) }, timestamp);
 }
 

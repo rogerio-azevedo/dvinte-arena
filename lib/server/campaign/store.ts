@@ -487,7 +487,9 @@ export async function executeCampaign(
         } catch (error) {
           if (
             error instanceof CampaignError ||
-            (cmd.type !== "act" && cmd.type !== "equipment")
+            (cmd.type !== "act" &&
+              cmd.type !== "equipment" &&
+              cmd.type !== "token")
           )
             throw error;
           throw new CampaignError("invalid");

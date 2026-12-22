@@ -140,6 +140,10 @@ const command = z.discriminatedUnion("type", [
       z.strictObject({ action: z.literal("unequip"), slot }),
     ]),
   }),
+  z.strictObject({
+    type: z.literal("token"),
+    tokenId: token,
+  }),
 ]) satisfies z.ZodType<CampaignRequest["command"]>;
 export const onlineInput = z.union([
   z.strictObject({ type: z.literal("request"), alias }),
