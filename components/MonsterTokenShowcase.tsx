@@ -123,10 +123,10 @@ function buildPreviewCombat(
   if (mode === "fallback-generic" || mode === "fallback-broken") {
     const fallbackMonster = makeCombatant({
       id: previewMonsterId(mode, token.id),
-      name: mode === "fallback-generic" ? "Zumbi (Esqueleto genérico)" : "Sem GLB (Peão fallback)",
+      name: mode === "fallback-generic" ? "Esqueleto humano (Modelo genérico)" : "Sem GLB (Peão fallback)",
       team: "monsters",
       kind: "monster",
-      miniId: mode === "fallback-generic" ? "human-commoner-zombie" : "unknown-missing-token-id",
+      miniId: mode === "fallback-generic" ? "human-warrior-skeleton" : "unknown-missing-token-id",
       size: "medium",
       position: { x: 5, y: 2 },
       abilities: { str: 12, dex: 10, con: 12, int: 0, wis: 10, cha: 1 },

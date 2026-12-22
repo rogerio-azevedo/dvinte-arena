@@ -17,6 +17,10 @@ import {
 import { baseRadius, miniSpec, sizeGridSquares, sizeScale } from "./manifest";
 import {
   CAMPAIGN_MONSTER_TOKENS,
+  CAPITAO_ORC_TOKEN,
+  ESPECTRO_TOKEN,
+  GUARDIAO_KOBOLD_TOKEN,
+  ZUMBI_HUMANO_TOKEN,
   HOBGOBLIN_CAPATAZ_TOKEN,
   CARNICAL_TOKEN,
   ARANHA_GIGANTE_TOKEN,
@@ -59,11 +63,11 @@ function inspectGlb(publicUrl: string) {
   return { nodeNames, animations };
 }
 
-describe("Integrated Buddy monster GLB registry (13 tokens)", () => {
-  test("registers all 13 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(13);
+describe("Integrated Buddy monster GLB registry", () => {
+  test("registers all 17 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(17);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(13);
+    expect(new Set(ids).size).toBe(17);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -200,6 +204,31 @@ describe("Integrated Buddy monster GLB registry (13 tokens)", () => {
     expect(miniSpec("gargoyle")?.elevation).toBeUndefined();
   });
 
+  test("registra variantes apenas para inspeção e liga os mortos-vivos só às fichas SRD exatas", () => {
+    for (const variant of [GUARDIAO_KOBOLD_TOKEN, CAPITAO_ORC_TOKEN]) {
+      expect(variant.monsterIds).toEqual([]);
+      expect(resolveMonsterToken(variant.id)).toBe(variant);
+      expect(miniSpec(variant.id)?.url).toBe(variant.url);
+      expect(listMonsterCatalog().some((entry) => entry.id === variant.id)).toBe(false);
+    }
+    for (const [id, token, cr] of [
+      ["human-commoner-zombie", ZUMBI_HUMANO_TOKEN, 0.5],
+      ["spectre", ESPECTRO_TOKEN, 7],
+    ] as const) {
+      expect(token.monsterIds).toEqual([id]);
+      expect(getMonster(id)).toMatchObject({ id, cr, size: "medium", reachFeet: 5 });
+      expect(resolveMonsterToken(id)).toBe(token);
+      expect(tokenStatus(id)).toBe("unique");
+      expect(miniSpec(id)!.height * miniSpec(id)!.scale).toBeCloseTo(token.targetHeight, 4);
+      expect(monsterMotionClips(id).death).toContain("Death");
+    }
+    expect(resolveMonsterToken("zombie")).toBeUndefined();
+    expect(miniSpec("spectre")?.elevation).toBe(0.22);
+    expect(resolveMonsterToken("goblin")).toBe(GOBLIN_SUCATEIRO_TOKEN);
+    expect(resolveMonsterToken("kobold")).toBe(KOBOLD_TOKEN);
+    expect(resolveMonsterToken("orc")).toBe(ORC_GUERREIRO_TOKEN);
+  });
+
   test("keeps Orc Archer (Olho-de-Breu) strictly distinct from Orc Warrior (Quebra-Ferro)", () => {
     expect(resolveMonsterToken("orc-arqueiro")).toBe(ORC_ARQUEIRO_TOKEN);
     expect(resolveMonsterToken("orc-archer")).toBe(ORC_ARQUEIRO_TOKEN);
@@ -232,7 +261,7 @@ describe("Integrated Buddy monster GLB registry (13 tokens)", () => {
 
   test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
     expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("human-commoner-zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-warrior-skeleton")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(isKaykitMonster("troll")).toBe(true);
     expect(kaykitLoadout("troll", "claw", false)).toEqual({

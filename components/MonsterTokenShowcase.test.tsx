@@ -53,7 +53,7 @@ describe("MonsterTokenShowcase", () => {
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
-    expect(board.getAttribute("data-mini")).toBe("human-commoner-zombie");
+    expect(board.getAttribute("data-mini")).toBe("human-warrior-skeleton");
     fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-large");
   });
@@ -87,6 +87,34 @@ describe("MonsterTokenShowcase", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Porte" }), { target: { value: "huge" } });
     expect(screen.getByRole("button", { name: /Cubo Gelatinoso/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gárgula/ })).toBeNull();
+  });
+
+  test("inspeciona as variantes narrativas sem remapear os originais e testa os mortos-vivos canônicos", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, miniId, size, cue] of [
+      [/Guardião Kobold/, "guardiao-kobold", "guardiao-kobold", "small", 640],
+      [/Capitão Orc/, "capitao-orc", "capitao-orc", "medium", 840],
+      [/Zumbi Humano/, "zumbi-humano", "human-commoner-zombie", "medium", 875],
+      [/Espectro/, "espectro", "spectre", "medium", 770],
+      [/Guardião Kobold/, "guardiao-kobold", "guardiao-kobold", "small", 640],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-mini")).toBe(miniId);
+      expect(board.getAttribute("data-size")).toBe(size);
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "guardiao" } });
+    expect(screen.getByRole("button", { name: /Guardião Kobold/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Kobold Escama de Cobre/ })).toBeNull();
   });
 
 });

@@ -386,6 +386,84 @@ export const GELATINA_OCRE_TOKEN: MonsterToken = {
   notes: "Gel âmbar assimétrico e rasteiro, com uma onda baixa de pseudópode no ataque.",
 };
 
+const BATCH3_CLIPS = { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" };
+const BATCH3_ATTACK = { melee: "Attack" };
+
+export const GUARDIAO_KOBOLD_TOKEN: MonsterToken = {
+  id: "guardiao-kobold",
+  label: "Guardião Kobold",
+  url: `${MONSTER_TOKENS_DIR}/guardiao-kobold.glb`,
+  kind: "embedded",
+  size: "small",
+  footprintLabel: "Pequeno · 1×1",
+  scale: 0.86 / 0.72,
+  targetHeight: 0.86,
+  attack: "melee",
+  clips: BATCH3_CLIPS,
+  attackClips: BATCH3_ATTACK,
+  impactCueMs: 640,
+  monsterIds: [],
+  notes: "Variante visual opcional: elmo de vigia e lança de sílex. Não substitui a miniatura original do Kobold.",
+};
+
+export const CAPITAO_ORC_TOKEN: MonsterToken = {
+  id: "capitao-orc",
+  label: "Capitão Orc",
+  url: `${MONSTER_TOKENS_DIR}/capitao-orc.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.13 / 0.9,
+  targetHeight: 1.13,
+  attack: "melee",
+  clips: BATCH3_CLIPS,
+  attackClips: BATCH3_ATTACK,
+  impactCueMs: 840,
+  monsterIds: [],
+  notes: "Variante visual opcional: corselete, meia-capa e machadada pesada. Não substitui o Orc Guerreiro ou o Orc Arqueiro.",
+};
+
+export const ZUMBI_HUMANO_TOKEN: MonsterToken = {
+  id: "zumbi-humano",
+  label: "Zumbi Humano",
+  url: `${MONSTER_TOKENS_DIR}/zumbi-humano.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 0.94 / 0.9,
+  targetHeight: 0.94,
+  attack: "melee",
+  clips: BATCH3_CLIPS,
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 875,
+  monsterIds: ["human-commoner-zombie"],
+  notes: "Passada pesada, ataque lento e derrota animada. Miniatura do Zumbi de plebeu humano na ficha SRD.",
+};
+
+export const ESPECTRO_TOKEN: MonsterToken = {
+  id: "espectro",
+  label: "Espectro",
+  url: `${MONSTER_TOKENS_DIR}/espectro.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1 / 0.9,
+  targetHeight: 1,
+  elevation: 0.22,
+  alphaLayers: {
+    "Manto costurado": 1,
+    "Manto que vira névoa": 1,
+    "Rastro enevoado": 2,
+    "Abertura do capuz": 3,
+  },
+  attack: "melee",
+  clips: BATCH3_CLIPS,
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 770,
+  monsterIds: ["spectre"],
+  notes: "Manto translúcido, levitação sobre a base e animação de toque. A elevação visual não muda o porte ou as regras SRD.",
+};
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
@@ -400,4 +478,8 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   GARGULA_TOKEN,
   CUBO_GELATINOSO_TOKEN,
   GELATINA_OCRE_TOKEN,
+  GUARDIAO_KOBOLD_TOKEN,
+  CAPITAO_ORC_TOKEN,
+  ZUMBI_HUMANO_TOKEN,
+  ESPECTRO_TOKEN,
 ];
