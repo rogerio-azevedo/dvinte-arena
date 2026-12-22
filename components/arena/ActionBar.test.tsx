@@ -1,0 +1,398 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
+import type { ArenaMap, AttackProfile, CombatAction, Combatant } from "@/lib/rules/types";
+import { ActionBar, actorHasMagic, readySpells } from "./ActionBar";
+
+afterEach(cleanup);
+
+const openMap: ArenaMap = { width: 12, height: 10, walls: [] };
+
+const longbow: AttackProfile = {
+  id: "longbow",
+  name: "Arco longo",
+  kind: "ranged",
+  damage: "1d8",
+  damageType: "piercing",
+  critRange: 20,
+  critMultiplier: 3,
+  rangeIncrement: 100,
+  reachFeet: 5,
+  attackBonus: 1,
+  damageBonus: 0,
+};
+
+const greatsword: AttackProfile = {
+  id: "greatsword",
+  name: "Espada grande",
+  kind: "melee",
+  damage: "2d6",
+  damageType: "slashing",
+  critRange: 19,
+  critMultiplier: 2,
+  rangeIncrement: 0,
+  reachFeet: 5,
+  attackBonus: 2,
+  damageBonus: 3,
+  twoHanded: true,
+};
+
+const mace: AttackProfile = {
+  id: "heavy-mace",
+  name: "Maça pesada",
+  kind: "melee",
+  damage: "1d8",
+  damageType: "bludgeoning",
+  critRange: 20,
+  critMultiplier: 2,
+  rangeIncrement: 0,
+  reachFeet: 5,
+  attackBonus: 1,
+  damageBonus: 1,
+};
+
+function makeGoblin(id = "m-goblin", name = "Goblin 3", x = 6, y = 5): Combatant {
+  return makeCombatant({
+    id,
+    name,
+    team: "monsters",
+    kind: "monster",
+    position: { x, y },
+    abilities: { str: 11, dex: 13, con: 12, int: 10, wis: 9, cha: 6 },
+    hp: 6,
+    bab: 1,
+    attacks: [
+      {
+        id: "morningstar",
+        name: "Maça-estrela",
+        kind: "melee",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
+  });
+}
+
+describe("ActionBar UX reorganization (desktop & mobile)", () => {
+  test("hides Magia and top-level Poder buttons for non-caster fighter with longbow, ignores G hotkey", () => {
+    const onMode = vi.fn();
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const aldric = makeCombatant({
+      id: "pc-aldric",
+      name: "Aldric",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 14, dex: 14, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 12,
+      bab: 2,
+      feats: ["power-attack"],
+      attacks: [longbow],
+    });
+    const combat = startCombat({ seed: 1, party: [aldric], monsters: [makeGoblin("m-1", "Lobo", 8, 5)], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-aldric")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    expect(actorHasMagic(actor)).toBe(false);
+
+    render(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Clique no inimigo"
+        disabled={false}
+        onMode={onMode}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    // No Magia button for Fighter
+    expect(screen.queryByRole("button", { name: /Magia/i })).toBeNull();
+    // No 3 top-level Poder buttons cluttering the bar
+    expect(screen.queryByRole("button", { name: /Poder −/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Poderoso/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Poder \+/i })).toBeNull();
+
+    // Pressing G does not switch a non-caster to cast mode
+    fireEvent.keyDown(window, { key: "g" });
+    expect(onMode).not.toHaveBeenCalledWith("cast");
+
+    // Opening Táticas explains Power Attack needs a non-light melee weapon
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const dialog = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    expect(within(dialog).getByText(/requer arma corpo a corpo não leve/i)).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: /Defesa total/i })).toBeTruthy();
+  });
+
+  test("groups Power Attack and Combat Expertise into compact steppers inside Táticas for melee fighter", () => {
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const fighter = makeCombatant({
+      id: "pc-grom",
+      name: "Grom",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 14, wis: 10, cha: 10 },
+      hp: 24,
+      bab: 3,
+      feats: ["power-attack", "combat-expertise"],
+      attacks: [greatsword],
+    });
+    const combat = startCombat({ seed: 2, party: [fighter], monsters: [makeGoblin()], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-grom")!;
+    actor.powerAttack = 2;
+    const legal = getLegalActions(combat, actor.id);
+
+    render(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Clique no inimigo"
+        disabled={false}
+        combatantNames={{ "m-goblin": "Goblin 3" }}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    // Main bar shows compact active stance badge instead of 6 separate buttons
+    const tacticsBtn = screen.getByRole("button", { name: /Táticas.*Poder 2/i });
+    expect(tacticsBtn).toBeTruthy();
+
+    fireEvent.click(tacticsBtn);
+    const dialog = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    // Two-handed greatsword shows -2 attack / +4 damage
+    expect(within(dialog).getByText(/−2 ataque · \+4 dano \(2 mãos\)/i)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Aumentar Ataque Poderoso/i }));
+    expect(onAction).toHaveBeenCalledWith({ type: "power-attack", actorId: "pc-grom", amount: 3 });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Aumentar Especialização em Combate/i }));
+    expect(onAction).toHaveBeenCalledWith({ type: "combat-expertise", actorId: "pc-grom", amount: 1 });
+
+    // Grapple maneuver uses readable combatant name even if targets is empty
+    expect(within(dialog).getByRole("button", { name: /Agarrar · Goblin 3/i })).toBeTruthy();
+  });
+
+  test("desktop spell popover opens above the bar without overlapping accessible targets and closes upon selecting a spell", () => {
+    const onSpell = vi.fn();
+    const onTarget = vi.fn();
+    const helena = makeCombatant({
+      id: "pc-helena",
+      name: "Helena",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 12, dex: 10, con: 12, int: 10, wis: 16, cha: 12 },
+      hp: 27,
+      bab: 2,
+      spellcasting: "prepared",
+      spellAbility: "wis",
+      casterLevel: 3,
+      spells: [
+        { id: "cure-moderate-wounds", remaining: 1 },
+        { id: "bulls-strength", remaining: 1 },
+        { id: "resistance", remaining: 2 },
+      ],
+      spellSlots: [
+        { level: 0, remaining: 4, max: 4 },
+        { level: 2, remaining: 2, max: 2 },
+      ],
+      attacks: [mace],
+    });
+    const combat = startCombat({ seed: 3, party: [helena], monsters: [makeGoblin()], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-helena")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    expect(actorHasMagic(actor)).toBe(true);
+    expect(readySpells(actor).map((s) => s.id)).toEqual([
+      "resistance",
+      "cure-moderate-wounds",
+      "bulls-strength",
+    ]);
+
+    const targets = [
+      { id: "pc-helena", name: "Helena" },
+      { id: "pc-ulka", name: "Ulka" },
+    ];
+
+    const { rerender } = render(
+      <ActionBar
+        actor={actor}
+        mode="cast"
+        spellId="bulls-strength"
+        legal={legal}
+        hint="Escolha o alvo"
+        disabled={false}
+        accessibleTargets
+        targets={targets}
+        onTarget={onTarget}
+        onMode={() => {}}
+        onSpell={onSpell}
+        onAction={() => {}}
+      />,
+    );
+
+    // Initially popover is closed: active spell chip + targets are visible cleanly
+    expect(screen.queryByRole("dialog", { name: /Magias/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Força do Touro/i })).toBeTruthy();
+    expect(screen.getByLabelText("Alvos ao alcance")).toBeTruthy();
+
+    // Opening Magias popover hides targets so they never overlap ("remonta")
+    fireEvent.click(screen.getByRole("button", { name: /Magia/i }));
+    const spellDialog = screen.getByRole("dialog", { name: /Magias/i });
+    expect(spellDialog).toBeTruthy();
+    expect(screen.queryByLabelText("Alvos ao alcance")).toBeNull();
+
+    // Verify popover appears BEFORE (above) the main action bar in DOM order
+    const endTurnBtn = screen.getByRole("button", { name: /Encerrar turno/i });
+    expect(
+      Boolean(spellDialog.compareDocumentPosition(endTurnBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Selecting a spell closes the popover and calls onSpell
+    fireEvent.click(within(spellDialog).getByRole("button", { name: /Curar Ferimentos Moderados/i }));
+    expect(onSpell).toHaveBeenCalledWith("cure-moderate-wounds");
+    expect(screen.queryByRole("dialog", { name: /Magias/i })).toBeNull();
+
+    // Rerender with selected spell shows target buttons again
+    rerender(
+      <ActionBar
+        actor={actor}
+        mode="cast"
+        spellId="cure-moderate-wounds"
+        legal={legal}
+        hint="Escolha o alvo"
+        disabled={false}
+        accessibleTargets
+        targets={targets}
+        onTarget={onTarget}
+        onMode={() => {}}
+        onSpell={onSpell}
+        onAction={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Alvo: Ulka/i }));
+    expect(onTarget).toHaveBeenCalledWith("pc-ulka");
+  });
+
+  test("mobile layout omits Magia for non-casters (3-col dock) and opens BottomSheet for Táticas", () => {
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const aldric = makeCombatant({
+      id: "pc-aldric",
+      name: "Aldric",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 18,
+      bab: 2,
+      feats: ["power-attack"],
+      attacks: [greatsword],
+    });
+    const combat = startCombat({ seed: 4, party: [aldric], monsters: [makeGoblin()], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-aldric")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    render(
+      <ActionBar
+        actor={actor}
+        mode="move"
+        spellId={null}
+        legal={legal}
+        hint="Toque em um quadrado verde"
+        disabled={false}
+        phone
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /Magia/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Mover/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Atacar/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Encerrar/i })).toBeTruthy();
+
+    // Tapping Táticas opens BottomSheet with Power Attack stepper
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const sheet = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    fireEvent.click(within(sheet).getByRole("button", { name: /Aumentar Ataque Poderoso/i }));
+    expect(onAction).toHaveBeenCalledWith({ type: "power-attack", actorId: "pc-aldric", amount: 1 });
+  });
+
+  test("spontaneous caster sees Magia and respects higher-level slot availability", () => {
+    const sorcerer = makeCombatant({
+      id: "pc-sorc",
+      name: "Sariel",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 8, dex: 14, con: 12, int: 10, wis: 10, cha: 16 },
+      hp: 10,
+      bab: 1,
+      spellcasting: "spontaneous",
+      spellAbility: "cha",
+      casterLevel: 3,
+      spells: [{ id: "magic-missile", remaining: 1 }],
+      spellSlots: [
+        { level: 1, remaining: 0, max: 4 },
+        { level: 2, remaining: 2, max: 2 },
+      ],
+      attacks: [mace],
+    });
+
+    expect(actorHasMagic(sorcerer)).toBe(true);
+    const list = readySpells(sorcerer);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: "magic-missile", remaining: 2, spontaneous: true });
+  });
+
+  test("caster with 0 remaining spells keeps Magia disabled with informative tooltip", () => {
+    const exhaustedWizard = makeCombatant({
+      id: "pc-lirael",
+      name: "Lirael",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 8, dex: 14, con: 12, int: 16, wis: 10, cha: 10 },
+      hp: 8,
+      bab: 0,
+      spellcasting: "prepared",
+      spellAbility: "int",
+      casterLevel: 1,
+      spells: [{ id: "magic-missile", remaining: 0 }],
+      spellSlots: [{ level: 1, remaining: 0, max: 2 }],
+      attacks: [mace],
+    });
+    const combat = startCombat({ seed: 5, party: [exhaustedWizard], monsters: [makeGoblin()], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-lirael")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    render(
+      <ActionBar
+        actor={actor}
+        mode="move"
+        spellId={null}
+        legal={legal}
+        hint="Arraste a miniatura"
+        disabled={false}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={() => {}}
+      />,
+    );
+
+    const castBtn = screen.getByRole("button", { name: /Magia/i });
+    expect(castBtn.hasAttribute("disabled")).toBe(true);
+    expect(castBtn.getAttribute("title")).toMatch(/Sem magias prontas/i);
+  });
+});

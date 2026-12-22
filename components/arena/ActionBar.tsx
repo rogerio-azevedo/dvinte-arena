@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import { remainingMoveFeet, swapCost } from "@/lib/rules/combat/engine";
 import { getCatalogItem } from "@/lib/data/srd";
-import { getSpell } from "@/lib/rules/spells/catalog";
+import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
 import { stanceCap } from "@/lib/rules/combat/feats";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
+
+type DrawerKind = "spells" | "tactics" | "swap" | "items";
 
 const ATTACK_CHOICES: { id: AttackChoice; label: string }[] = [
   { id: "normal", label: "Normal" },
@@ -18,6 +20,13 @@ const ATTACK_CHOICES: { id: AttackChoice; label: string }[] = [
   { id: "manyshot", label: "Tiro Múltiplo" },
   { id: "whirlwind", label: "Giratório" },
 ];
+
+const SPELL_TARGET_LABEL: Record<SpellTarget, string> = {
+  self: "Próprio",
+  ally: "Aliado",
+  enemy: "Inimigo",
+  area: "Área",
+};
 
 export function attackChoiceAvailable(legal: CombatAction[], choice: AttackChoice): boolean {
   if (choice === "normal") {
@@ -36,13 +45,66 @@ export function matchesAttackChoice(action: CombatAction, choice: AttackChoice, 
   return action.type === "full-attack" && action.style === choice;
 }
 
-const FACE_SEND_MS = 180;
+/** Retorna verdadeiro apenas para combatentes que realmente possuem conjuração ou magias na ficha. */
+export function actorHasMagic(actor: Combatant | null): boolean {
+  if (!actor) return false;
+  if (actor.spells.length > 0) return true;
+  return actor.spellcasting !== "none" && actor.spellSlots.some((slot) => slot.max > 0);
+}
 
-const MODES = [
-  ["move", "Mover", "M"],
-  ["attack", "Atacar", "A"],
-  ["cast", "Magia", "G"],
-] as const;
+export interface ReadySpellEntry {
+  id: string;
+  name: string;
+  level: number;
+  target: SpellTarget;
+  remaining: number;
+  spontaneous: boolean;
+}
+
+export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
+  if (!actor) return [];
+  const grouped = new Map<string, number>();
+  for (const spell of actor.spells) {
+    grouped.set(spell.id, (grouped.get(spell.id) ?? 0) + spell.remaining);
+  }
+  const entries: ReadySpellEntry[] = [];
+  for (const [id, preparedRemaining] of grouped) {
+    let def;
+    try {
+      def = getSpell(id);
+    } catch {
+      continue;
+    }
+    if (actor.spellcasting === "spontaneous") {
+      const usableSlots = actor.spellSlots.filter((slot) => slot.level >= def.level && slot.remaining > 0);
+      if (usableSlots.length === 0) continue;
+      const exactSlot = usableSlots.find((slot) => slot.level === def.level);
+      const remaining = exactSlot
+        ? exactSlot.remaining
+        : usableSlots.reduce((sum, slot) => sum + slot.remaining, 0);
+      entries.push({
+        id,
+        name: def.name,
+        level: def.level,
+        target: def.target,
+        remaining,
+        spontaneous: true,
+      });
+    } else if (preparedRemaining > 0) {
+      entries.push({
+        id,
+        name: def.name,
+        level: def.level,
+        target: def.target,
+        remaining: preparedRemaining,
+        spontaneous: false,
+      });
+    }
+  }
+  return entries.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+const FACE_SEND_MS = 180;
 
 function normalizeFacing(value: number): number {
   return ((value % 360) + 360) % 360;
@@ -63,32 +125,11 @@ function swapLabel(actor: Combatant | null, action: CombatAction): string {
   return `${name} · ${verb} · ${pace}`;
 }
 
-function readySpells(actor: Combatant | null): { id: string; remaining: number }[] {
-  if (!actor) return [];
-  const grouped = new Map<string, number>();
-  for (const spell of actor.spells) {
-    grouped.set(spell.id, (grouped.get(spell.id) ?? 0) + spell.remaining);
-  }
-  return [...grouped]
-    .filter(([id, remaining]) => {
-      if (actor.spellcasting === "spontaneous") {
-        try {
-          const level = getSpell(id).level;
-          return actor.spellSlots.some((slot) => slot.level === level && slot.remaining > 0);
-        } catch {
-          return false;
-        }
-      }
-      return remaining > 0;
-    })
-    .map(([id, remaining]) => ({ id, remaining }));
-}
-
-function ExtraButton({
+function UrgentButton({
   label,
   hotkey,
   title,
-  special = false,
+  accent = "crimson",
   phone,
   disabled,
   onClick,
@@ -96,7 +137,7 @@ function ExtraButton({
   label: string;
   hotkey?: string;
   title?: string;
-  special?: boolean;
+  accent?: "crimson" | "neutral";
   phone: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -106,14 +147,83 @@ function ExtraButton({
       type="button"
       disabled={disabled}
       title={title}
-      className={`rounded-xl px-3 text-sm ${phone ? "h-11 shrink-0" : "py-2"} ${
-        special ? "bg-[#8a2a1c] text-white" : "bg-[#3a2a1c]"
+      className={`shrink-0 rounded-xl px-3 text-sm font-medium transition-colors ${
+        phone ? "h-10" : "py-1.5 text-xs shadow-lg"
+      } ${
+        accent === "crimson"
+          ? "border border-[#e08a7a]/45 bg-[#8a2a1c] text-white hover:bg-[#a23424]"
+          : "border border-[#d4a054]/25 bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
       }`}
       onClick={onClick}
     >
       {label}
-      {hotkey && !phone && <span className="text-[10px] opacity-70"> {hotkey}</span>}
+      {hotkey && !phone && <span className="ml-1 text-[10px] opacity-75">{hotkey}</span>}
     </button>
+  );
+}
+
+function StanceStepper({
+  name,
+  subtitle,
+  value,
+  max,
+  canIncrease,
+  disabled,
+  phone,
+  onChange,
+}: {
+  name: string;
+  subtitle: string;
+  value: number;
+  max: number;
+  canIncrease: boolean;
+  disabled: boolean;
+  phone: boolean;
+  onChange: (next: number) => void;
+}) {
+  const active = value > 0;
+  const btnSize = phone ? "h-10 w-10 text-base" : "h-8 w-8 text-sm";
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
+        active
+          ? "border-[#c45c26]/60 bg-[#2b1a12]"
+          : "border-[#d4a054]/15 bg-[#231912]"
+      }`}
+    >
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-[#f3e6d0]">{name}</p>
+        <p className={`text-xs ${active ? "text-[#f0c36a]" : "text-[#b9a48a]"}`}>{subtitle}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          aria-label={`Diminuir ${name}`}
+          disabled={disabled || value <= 0}
+          onClick={() => onChange(Math.max(0, value - 1))}
+          className={`${btnSize} rounded-lg bg-[#3a2a1c] font-semibold text-[#f3e6d0] hover:bg-[#4c3826] disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          −
+        </button>
+        <span
+          aria-label={`Valor de ${name}`}
+          className={`min-w-7 text-center text-sm font-semibold tabular-nums ${
+            active ? "text-[#f0c36a]" : "text-[#b9a48a]"
+          }`}
+        >
+          {value}
+        </span>
+        <button
+          type="button"
+          aria-label={`Aumentar ${name}`}
+          disabled={disabled || !canIncrease || value >= max}
+          onClick={() => onChange(Math.min(max, value + 1))}
+          className={`${btnSize} rounded-lg bg-[#3a2a1c] font-semibold text-[#f3e6d0] hover:bg-[#4c3826] disabled:cursor-not-allowed disabled:opacity-40`}
+        >
+          +
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -128,6 +238,8 @@ export function ActionBar({
   hotkeysEnabled = true,
   phone = false,
   targets = [],
+  accessibleTargets = false,
+  combatantNames,
   attackChoice = "normal",
   defensiveCast = false,
   onTarget,
@@ -149,6 +261,10 @@ export function ActionBar({
   hotkeysEnabled?: boolean;
   phone?: boolean;
   targets?: { id: string; name: string }[];
+  /** Desktop only: renders target quick-select pills cleanly above the action bar. */
+  accessibleTargets?: boolean;
+  /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
+  combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
   defensiveCast?: boolean;
   onTarget?: (id: string) => void;
@@ -159,85 +275,25 @@ export function ActionBar({
   onAttackChoice?: (choice: AttackChoice) => void;
   onDefensiveCast?: (value: boolean) => void;
 }) {
-  const [spellsOpen, setSpellsOpen] = useState(false);
-  const [swapOpen, setSwapOpen] = useState(false);
-  const [itemsOpen, setItemsOpen] = useState(false);
-  const [grappleOpen, setGrappleOpen] = useState(false);
-  const spells = readySpells(actor);
-  const pendingFacing = useRef<number | null>(null);
-  const faceTimer = useRef<number | null>(null);
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
+  const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
+  const activeDrawer: DrawerKind | null =
+    !disabled && drawerState && drawerState.actorId === actorId ? drawerState.kind : null;
 
-  useEffect(() => {
-    pendingFacing.current = null;
-    if (faceTimer.current !== null) {
-      window.clearTimeout(faceTimer.current);
-      faceTimer.current = null;
-    }
-    onPreviewFacing?.(null);
-  }, [actorId, onPreviewFacing]);
+  const setDrawer = (kind: DrawerKind | null) => {
+    setDrawerState(kind ? { actorId, kind } : null);
+  };
+  const toggleDrawer = (kind: DrawerKind) => {
+    setDrawer(activeDrawer === kind ? null : kind);
+  };
 
-  useEffect(() => {
-    return () => {
-      if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
-    };
-  }, []);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const pendingFacing = useRef<number | null>(null);
+  const faceTimer = useRef<number | null>(null);
 
-  function rotate(delta: number) {
-    if (!actor || disabled) return;
-    const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
-    pendingFacing.current = next;
-    onPreviewFacing?.(next);
-    if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
-    faceTimer.current = window.setTimeout(() => {
-      const facing = pendingFacing.current;
-      pendingFacing.current = null;
-      faceTimer.current = null;
-      if (facing === null) return;
-      onAction({ type: "face", actorId: actor.id, facing });
-    }, FACE_SEND_MS);
-  }
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!hotkeysEnabled || disabled || !actor) return;
-      const key = event.key.toLowerCase();
-      if (key === "m") onMode("move");
-      if (key === "a") onMode("attack");
-      if (key === "g") {
-        onMode("cast");
-        setSpellsOpen(true);
-      }
-      if (key === "d" && legal.some((action) => action.type === "total-defense")) {
-        onAction({ type: "total-defense", actorId: actor.id });
-      }
-      if (key === "l" && legal.some((action) => action.type === "stand-up")) {
-        onAction({ type: "stand-up", actorId: actor.id });
-      }
-      if (key === "s") {
-        const escape = legal.find((action) => action.type === "grapple-escape");
-        if (escape) onAction(escape);
-      }
-      if (key === "q" || key === "e") {
-        const delta = key === "q" ? -45 : 45;
-        const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
-        pendingFacing.current = next;
-        onPreviewFacing?.(next);
-        if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
-        faceTimer.current = window.setTimeout(() => {
-          const facing = pendingFacing.current;
-          pendingFacing.current = null;
-          faceTimer.current = null;
-          if (facing === null) return;
-          onAction({ type: "face", actorId: actor.id, facing });
-        }, FACE_SEND_MS);
-      }
-      if (key === "enter") onAction({ type: "end-turn", actorId: actor.id });
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [actor, actorFacing, disabled, hotkeysEnabled, legal, onAction, onMode, onPreviewFacing]);
-
+  const hasMagic = actorHasMagic(actor);
+  const spells = readySpells(actor);
   const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
@@ -257,278 +313,734 @@ export function ActionBar({
   const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
   const canMoveLegal = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
   const canCastLegal = legal.some((a) => a.type === "cast");
-  const chip = { phone, disabled };
   const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
   const powerNow = actor?.powerAttack ?? 0;
   const expertiseNow = actor?.combatExpertise ?? 0;
   const powerMax = actor?.bab ?? 0;
   const expertiseMax = actor ? stanceCap(actor.bab) : 0;
   const canDefensive = legal.some((action) => action.type === "cast" && action.defensive);
-  const stanceButton = (label: string, onClick: () => void, active = false) => (
-    <button
-      type="button"
-      disabled={disabled}
-      className={`rounded-xl px-3 text-sm ${phone ? "h-11 shrink-0" : "py-2"} ${
-        active ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c]"
-      }`}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-  const stanceControls = actor && (
-    <>
-      {can("power-attack") && (
-        <>
-          {stanceButton("Poder −", () =>
-            onAction({ type: "power-attack", actorId: actor.id, amount: Math.max(0, powerNow - 1) }),
-          )}
-          {stanceButton(
-            `Poderoso ${powerNow}`,
-            () =>
-              onAction({
-                type: "power-attack",
-                actorId: actor.id,
-                amount: powerNow >= powerMax ? 0 : powerNow + 1,
-              }),
-            powerNow > 0,
-          )}
-          {stanceButton("Poder +", () =>
-            onAction({ type: "power-attack", actorId: actor.id, amount: Math.min(powerMax, powerNow + 1) }),
-          )}
-        </>
-      )}
-      {can("combat-expertise") && (
-        <>
-          {stanceButton("Esp. −", () =>
-            onAction({ type: "combat-expertise", actorId: actor.id, amount: Math.max(0, expertiseNow - 1) }),
-          )}
-          {stanceButton(
-            `Especialização ${expertiseNow}`,
-            () =>
-              onAction({
-                type: "combat-expertise",
-                actorId: actor.id,
-                amount: expertiseNow >= expertiseMax ? 0 : expertiseNow + 1,
-              }),
-            expertiseNow > 0,
-          )}
-          {stanceButton("Esp. +", () =>
-            onAction({
-              type: "combat-expertise",
-              actorId: actor.id,
-              amount: Math.min(expertiseMax, expertiseNow + 1),
-            }),
-          )}
-        </>
-      )}
-    </>
-  );
-  const styleControls =
-    mode === "attack" && attackChoices.length > 1
-      ? attackChoices.map((choice) => (
-          <span key={choice.id}>
-            {stanceButton(choice.label, () => onAttackChoice?.(choice.id), attackChoice === choice.id)}
-          </span>
-        ))
-      : null;
-  const defensiveControl =
-    mode === "cast" && canDefensive
-      ? stanceButton("Na defensiva", () => onDefensiveCast?.(!defensiveCast), defensiveCast)
-      : null;
 
-  const modeButtons = MODES.map(([id, label, hotkey]) => {
+  const meleeAttacks = (actor?.attacks ?? []).filter(
+    (attack) => attack.kind !== "ranged" && attack.kind !== "ranged-touch" && attack.kind !== "touch",
+  );
+  const powerAttackEligible = meleeAttacks.some((attack) => !attack.light);
+  const powerTwoHanded = meleeAttacks.some((attack) => !attack.light && attack.twoHanded);
+  const expertiseEligible = meleeAttacks.length > 0;
+
+  const hasPowerAttack = Boolean(actor && can("power-attack"));
+  const hasCombatExpertise = Boolean(actor && can("combat-expertise"));
+  const hasClassAbilities = Boolean(actor && (can("rage") || can("smite") || layOnHands));
+  const hasManeuvers = Boolean(actor && (can("total-defense") || grappleStarts.length > 0));
+  const hasTactics = Boolean(
+    actor && (hasPowerAttack || hasCombatExpertise || hasClassAbilities || hasManeuvers),
+  );
+
+  const selectedSpellDef = (() => {
+    if (!spellId) return null;
+    try {
+      return getSpell(spellId);
+    } catch {
+      return null;
+    }
+  })();
+
+  const nameFor = (id?: string) => {
+    if (!id) return "";
+    return combatantNames?.[id] ?? targets.find((target) => target.id === id)?.name ?? id;
+  };
+
+  useEffect(() => {
+    pendingFacing.current = null;
+    if (faceTimer.current !== null) {
+      window.clearTimeout(faceTimer.current);
+      faceTimer.current = null;
+    }
+    onPreviewFacing?.(null);
+  }, [actorId, onPreviewFacing]);
+
+  useEffect(() => {
+    return () => {
+      if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (phone || !activeDrawer) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!containerRef.current) return;
+      if (!containerRef.current.contains(event.target as Node)) {
+        setDrawerState(null);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [phone, activeDrawer]);
+
+  function rotate(delta: number) {
+    if (!actor || disabled) return;
+    const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
+    pendingFacing.current = next;
+    onPreviewFacing?.(next);
+    if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+    faceTimer.current = window.setTimeout(() => {
+      const facing = pendingFacing.current;
+      pendingFacing.current = null;
+      faceTimer.current = null;
+      if (facing === null) return;
+      onAction({ type: "face", actorId: actor.id, facing });
+    }, FACE_SEND_MS);
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!hotkeysEnabled || disabled || !actor) return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (event.key === "Escape" && activeDrawer) {
+        event.stopPropagation();
+        setDrawerState(null);
+        return;
+      }
+      if (key === "m") {
+        setDrawerState(null);
+        onMode("move");
+      }
+      if (key === "a") {
+        setDrawerState(null);
+        onMode("attack");
+      }
+      if (key === "g" && hasMagic && spells.length > 0 && !(isActorGrappled && !canCastLegal)) {
+        onMode("cast");
+        setDrawerState({ actorId: actor.id, kind: "spells" });
+      }
+      if (key === "t" && hasTactics) {
+        setDrawerState((current) =>
+          current && current.actorId === actor.id && current.kind === "tactics"
+            ? null
+            : { actorId: actor.id, kind: "tactics" },
+        );
+      }
+      if (key === "d" && legal.some((action) => action.type === "total-defense")) {
+        setDrawerState(null);
+        onAction({ type: "total-defense", actorId: actor.id });
+      }
+      if (key === "l" && legal.some((action) => action.type === "stand-up")) {
+        setDrawerState(null);
+        onAction({ type: "stand-up", actorId: actor.id });
+      }
+      if (key === "s") {
+        const escape = legal.find((action) => action.type === "grapple-escape");
+        if (escape) {
+          setDrawerState(null);
+          onAction(escape);
+        }
+      }
+      if (key === "q" || key === "e") {
+        const delta = key === "q" ? -45 : 45;
+        const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
+        pendingFacing.current = next;
+        onPreviewFacing?.(next);
+        if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+        faceTimer.current = window.setTimeout(() => {
+          const facing = pendingFacing.current;
+          pendingFacing.current = null;
+          faceTimer.current = null;
+          if (facing === null) return;
+          onAction({ type: "face", actorId: actor.id, facing });
+        }, FACE_SEND_MS);
+      }
+      if (key === "enter") {
+        setDrawerState(null);
+        onAction({ type: "end-turn", actorId: actor.id });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    actor,
+    actorFacing,
+    activeDrawer,
+    canCastLegal,
+    disabled,
+    hasMagic,
+    hasTactics,
+    hotkeysEnabled,
+    isActorGrappled,
+    legal,
+    onAction,
+    onMode,
+    onPreviewFacing,
+    spells.length,
+  ]);
+
+  const urgentItems = actor
+    ? [
+        escapeGrapple && (
+          <UrgentButton
+            key="escape-grapple"
+            phone={phone}
+            disabled={disabled}
+            label="Soltar-se"
+            hotkey="S"
+            title="Ação padrão · Teste oposto de Agarrar para se libertar"
+            onClick={() => onAction(escapeGrapple)}
+          />
+        ),
+        escapeArtist && (
+          <UrgentButton
+            key="escape-artist"
+            phone={phone}
+            disabled={disabled}
+            label="Arte da Fuga"
+            title="Ação padrão · Teste oposto de Arte da Fuga (com bônus e penalidade de armadura reais)"
+            onClick={() => onAction(escapeArtist)}
+          />
+        ),
+        escapeStrength && (
+          <UrgentButton
+            key="escape-strength"
+            phone={phone}
+            disabled={disabled}
+            label="Soltar-se (Força CD 16)"
+            hotkey="S"
+            title="Ação padrão · Teste de Força CD 16 para romper o adesivo"
+            onClick={() => onAction(escapeStrength)}
+          />
+        ),
+        grappleDamages.length > 0 && (
+          <UrgentButton
+            key="grapple-damage"
+            phone={phone}
+            disabled={disabled}
+            label="Dano no agarrar"
+            title="Ação padrão · Teste oposto de Agarrar para causar dano ou constrição"
+            onClick={() => onAction(grappleDamages[0]!)}
+          />
+        ),
+        grappleReleases.length > 0 && (
+          <UrgentButton
+            key="grapple-release"
+            phone={phone}
+            disabled={disabled}
+            accent="neutral"
+            label="Largar"
+            title="Ação livre · Solta o alvo agarrado sem causar dano extra"
+            onClick={() => onAction(grappleReleases[0]!)}
+          />
+        ),
+        can("stand-up") && (
+          <UrgentButton
+            key="stand-up"
+            phone={phone}
+            disabled={disabled}
+            label="Levantar"
+            hotkey="L"
+            title="Ação de movimento · Levanta da condição Caído (pode provocar AoO)"
+            onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
+          />
+        ),
+      ].filter(Boolean)
+    : [];
+
+  const tacticsBadge =
+    powerNow > 0 && expertiseNow > 0
+      ? `P${powerNow}/E${expertiseNow}`
+      : powerNow > 0
+        ? `Poder ${powerNow}`
+        : expertiseNow > 0
+          ? `Esp. ${expertiseNow}`
+          : null;
+
+  const tacticsContent = actor && (
+    <div className="space-y-3">
+      {(hasPowerAttack || hasCombatExpertise) && (
+        <section className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Talentos de postura
+          </p>
+          {hasPowerAttack &&
+            (powerAttackEligible || powerNow > 0 ? (
+              <StanceStepper
+                name="Ataque Poderoso"
+                subtitle={
+                  !powerAttackEligible
+                    ? "Arma atual não ganha dano · zere para remover"
+                    : powerNow > 0
+                      ? `−${powerNow} ataque · +${powerNow * (powerTwoHanded ? 2 : 1)} dano${powerTwoHanded ? " (2 mãos)" : ""}`
+                      : `Troca ataque por dano corpo a corpo (até ${powerMax})`
+                }
+                value={powerNow}
+                max={powerMax}
+                canIncrease={powerAttackEligible}
+                disabled={disabled}
+                phone={phone}
+                onChange={(amount) => onAction({ type: "power-attack", actorId: actor.id, amount })}
+              />
+            ) : (
+              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
+                <span className="font-medium text-[#cbb89f]">Ataque Poderoso</span> · requer arma corpo a corpo não leve
+              </div>
+            ))}
+          {hasCombatExpertise &&
+            (expertiseEligible || expertiseNow > 0 ? (
+              <StanceStepper
+                name="Especialização em Combate"
+                subtitle={
+                  !expertiseEligible
+                    ? "Arma atual à distância · zere para remover"
+                    : expertiseNow > 0
+                      ? `−${expertiseNow} ataque · +${expertiseNow} CA`
+                      : `Troca ataque corpo a corpo por CA (até ${expertiseMax})`
+                }
+                value={expertiseNow}
+                max={expertiseMax}
+                canIncrease={expertiseEligible}
+                disabled={disabled}
+                phone={phone}
+                onChange={(amount) => onAction({ type: "combat-expertise", actorId: actor.id, amount })}
+              />
+            ) : (
+              <div className="rounded-xl border border-[#d4a054]/10 bg-[#1f1610] px-3 py-2 text-xs text-[#9c8870]">
+                <span className="font-medium text-[#cbb89f]">Especialização em Combate</span> · requer arma corpo a corpo
+              </div>
+            ))}
+        </section>
+      )}
+
+      {hasClassAbilities && (
+        <section className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Habilidades de classe
+          </p>
+          {can("rage") && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-[#e08a7a]/35 bg-[#6e2418] px-3 text-left text-sm text-white hover:bg-[#852c1e] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction({ type: "rage", actorId: actor.id });
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Fúria</span>
+              <span className="text-xs text-[#f8cfc4]">+For / +Con · −2 CA</span>
+            </button>
+          )}
+          {can("smite") && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-[#e08a7a]/35 bg-[#6e2418] px-3 text-left text-sm text-white hover:bg-[#852c1e] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction({ type: "smite", actorId: actor.id });
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Destruir o Mal</span>
+              <span className="text-xs text-[#f8cfc4]">+Car ataque · +Nv dano</span>
+            </button>
+          )}
+          {layOnHands && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-[#e08a7a]/35 bg-[#6e2418] px-3 text-left text-sm text-white hover:bg-[#852c1e] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(layOnHands);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Cura pelas Mãos</span>
+              <span className="text-xs text-[#f8cfc4]">Ação padrão</span>
+            </button>
+          )}
+        </section>
+      )}
+
+      {hasManeuvers && (
+        <section className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Manobras
+          </p>
+          {can("total-defense") && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[#3a2a1c] px-3 text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction({ type: "total-defense", actorId: actor.id });
+                setDrawer(null);
+              }}
+            >
+              <div>
+                <p className="font-medium">
+                  Defesa total {!phone && <span className="text-[10px] opacity-70">D</span>}
+                </p>
+                <p className="text-xs text-[#b9a48a]">+4 CA até o próximo turno · ação padrão</p>
+              </div>
+            </button>
+          )}
+          {grappleStarts.map((action) => (
+            <button
+              key={action.targetId}
+              type="button"
+              disabled={disabled}
+              title="Ação padrão · Inicia manobra de Agarrar (ataque de toque + teste oposto)"
+              className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[#3a2a1c] px-3 text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(action);
+                setDrawer(null);
+              }}
+            >
+              <div>
+                <p className="font-medium">
+                  {grappleStarts.length === 1
+                    ? `Agarrar · ${nameFor(action.targetId)}`
+                    : `Agarrar ${nameFor(action.targetId)}`}
+                </p>
+                <p className="text-xs text-[#b9a48a]">Toque + teste oposto · ação padrão</p>
+              </div>
+            </button>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+
+  const swapList = (
+    <div className="space-y-1.5">
+      {swaps.map((action) => (
+        <button
+          key={`${action.itemId}:${action.drop ? "drop" : "sheathe"}`}
+          type="button"
+          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+            phone ? "min-h-12 px-4 py-2.5" : "px-3 py-2"
+          }`}
+          onClick={() => {
+            onAction(action);
+            setDrawer(null);
+          }}
+        >
+          {swapLabel(actor, action)}
+        </button>
+      ))}
+    </div>
+  );
+
+  const itemChoices = items.filter(
+    (action, index, list) =>
+      list.findIndex((other) => other.itemId === action.itemId && other.targetId === action.targetId) === index,
+  );
+  const itemList = (
+    <div className="space-y-1.5">
+      {itemChoices.map((action) => (
+        <button
+          key={`${action.itemId}:${action.targetId}`}
+          type="button"
+          className={`block w-full rounded-xl bg-[#3a2a1c] text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+            phone ? "min-h-12 px-4 py-2.5" : "px-3 py-2"
+          }`}
+          onClick={() => {
+            onAction(action);
+            setDrawer(null);
+          }}
+        >
+          {getCatalogItem(action.itemId)?.name ?? action.itemId}
+          {action.targetId && action.targetId !== actor?.id ? ` · ${nameFor(action.targetId)}` : ""}
+        </button>
+      ))}
+    </div>
+  );
+
+  const spellList = (
+    <div className="space-y-2">
+      {canDefensive && (
+        <button
+          type="button"
+          disabled={disabled}
+          title="Faz teste de Concentração para não provocar ataque de oportunidade ao conjurar"
+          className={`flex w-full items-center justify-between rounded-xl border px-3 text-left text-xs font-medium ${
+            phone ? "min-h-11 py-2" : "py-2"
+          } ${
+            defensiveCast
+              ? "border-[#c45c26] bg-[#c45c26]/25 text-[#f0c36a]"
+              : "border-[#d4a054]/20 bg-[#231912] text-[#e6d7be] hover:bg-[#2f2218]"
+          }`}
+          onClick={() => onDefensiveCast?.(!defensiveCast)}
+        >
+          <span>Conjurar na defensiva</span>
+          <span className="rounded-full bg-[#1a120e]/80 px-2 py-0.5 text-[11px]">
+            {defensiveCast ? "Ativo" : "Desligado"}
+          </span>
+        </button>
+      )}
+      {spells.length === 0 ? (
+        <p className="px-2 py-2 text-xs text-[#b9a48a]">Sem magias prontas neste combate.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {spells.map((spell) => {
+            const selected = spellId === spell.id;
+            return (
+              <button
+                key={spell.id}
+                type="button"
+                className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors ${
+                  phone ? "min-h-12 px-3.5 py-2.5" : "px-3 py-2"
+                } ${
+                  selected
+                    ? "bg-[#c45c26] text-white"
+                    : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
+                }`}
+                onClick={() => {
+                  onSpell(spell.id);
+                  setDrawer(null);
+                }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{spell.name}</p>
+                  <p className={`text-[11px] ${selected ? "text-white/80" : "text-[#b9a48a]"}`}>
+                    {spell.level === 0 ? "Truque" : `Nv ${spell.level}`} · {SPELL_TARGET_LABEL[spell.target]}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                    selected ? "bg-black/25 text-white" : "bg-[#1a120e]/70 text-[#d4a054]"
+                  }`}
+                >
+                  ×{spell.remaining}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const visibleModes: ReadonlyArray<readonly ["move" | "attack" | "cast", string, string]> = hasMagic
+    ? ([
+        ["move", "Mover", "M"],
+        ["attack", "Atacar", "A"],
+        ["cast", "Magia", "G"],
+      ] as const)
+    : ([
+        ["move", "Mover", "M"],
+        ["attack", "Atacar", "A"],
+      ] as const);
+
+  const modeButtons = visibleModes.map(([id, label, hotkey]) => {
+    const outOfSpells = id === "cast" && spells.length === 0;
     const modeBlocked =
-      isActorGrappled &&
-      ((id === "move" && !canMoveLegal) || (id === "cast" && !canCastLegal));
+      (isActorGrappled && ((id === "move" && !canMoveLegal) || (id === "cast" && !canCastLegal))) ||
+      outOfSpells;
     const blockedReason =
-      modeBlocked && id === "move"
+      isActorGrappled && id === "move" && !canMoveLegal
         ? "Bloqueado: agarrado (use Soltar-se antes de se mover)"
-        : modeBlocked && id === "cast"
+        : isActorGrappled && id === "cast" && !canCastLegal
           ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
-          : undefined;
+          : outOfSpells
+            ? "Sem magias prontas neste combate"
+            : undefined;
+    const active = mode === id && !modeBlocked;
     return (
       <button
         key={id}
         type="button"
         disabled={disabled || modeBlocked}
         title={blockedReason}
-        className={`rounded-xl text-sm ${phone ? "h-14 font-semibold" : "px-3 py-2"} ${
+        aria-expanded={id === "cast" ? activeDrawer === "spells" : undefined}
+        className={`inline-flex items-center justify-center rounded-xl text-sm transition-colors ${
+          phone ? "h-12 px-2 text-[13px] font-semibold" : "h-10 px-3"
+        } ${
           modeBlocked
             ? "cursor-not-allowed bg-[#2a1f16] text-[#8d7a64] opacity-55"
-            : mode === id
+            : active
               ? "bg-[#c45c26] text-white"
-              : "bg-[#3a2a1c]"
+              : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
         }`}
         onClick={() => {
           onMode(id);
-          if (id === "cast") setSpellsOpen((value) => (phone ? true : !value));
+          if (id === "cast") {
+            toggleDrawer("spells");
+          } else {
+            setDrawer(null);
+          }
         }}
       >
-        {label} {!phone && <span className="text-[10px] opacity-70">{hotkey}</span>}
+        {label}
+        {id === "cast" && outOfSpells && <span className="ml-1 text-[10px] opacity-80">0</span>}
+        {!phone && !outOfSpells && <span className="ml-1 text-[10px] opacity-70">{hotkey}</span>}
       </button>
     );
   });
-  const extraButtons = actor && (
-    <>
-      {escapeGrapple && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Soltar-se"
-          hotkey="S"
-          title="Ação padrão · Teste oposto de Agarrar para se libertar"
-          onClick={() => onAction(escapeGrapple)}
-        />
-      )}
-      {escapeArtist && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Arte da Fuga"
-          title="Ação padrão · Teste oposto de Arte da Fuga (com bônus e penalidade de armadura reais)"
-          onClick={() => onAction(escapeArtist)}
-        />
-      )}
-      {escapeStrength && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Soltar-se (Força CD 16)"
-          hotkey="S"
-          title="Ação padrão · Teste de Força CD 16 para romper o adesivo"
-          onClick={() => onAction(escapeStrength)}
-        />
-      )}
-      {grappleDamages.length > 0 && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Dano no agarrar"
-          title="Ação padrão · Teste oposto de Agarrar para causar dano ou constrição"
-          onClick={() => onAction(grappleDamages[0]!)}
-        />
-      )}
-      {grappleReleases.length > 0 && (
-        <ExtraButton
-          {...chip}
-          label="Largar"
-          title="Ação livre · Solta o alvo agarrado sem causar dano extra"
-          onClick={() => onAction(grappleReleases[0]!)}
-        />
-      )}
-      {grappleStarts.length > 0 && (
-        <ExtraButton
-          {...chip}
-          label="Agarrar"
-          title="Ação padrão · Inicia manobra de Agarrar (ataque de toque + teste oposto)"
-          onClick={() => {
-            if (grappleStarts.length === 1) onAction(grappleStarts[0]!);
-            else setGrappleOpen((value) => !value);
-          }}
-        />
-      )}
-      {can("rage") && (
-        <ExtraButton {...chip} special label="Fúria" onClick={() => onAction({ type: "rage", actorId: actor.id })} />
-      )}
-      {can("smite") && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Destruir o Mal"
-          onClick={() => onAction({ type: "smite", actorId: actor.id })}
-        />
-      )}
-      {layOnHands && (
-        <ExtraButton {...chip} special label="Cura pelas Mãos" onClick={() => onAction(layOnHands)} />
-      )}
-      {can("stand-up") && (
-        <ExtraButton
-          {...chip}
-          special
-          label="Levantar"
-          hotkey="L"
-          title="Ação de movimento · Levanta da condição Caído (pode provocar AoO)"
-          onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
-        />
-      )}
-      <ExtraButton {...chip} label={phone ? "Girar ↺" : "Girar"} hotkey="Q" onClick={() => rotate(-45)} />
-      <ExtraButton {...chip} label={phone ? "Girar ↻" : "Girar"} hotkey="E" onClick={() => rotate(45)} />
-      {can("total-defense") && (
-        <ExtraButton
-          {...chip}
-          label="Defesa total"
-          hotkey="D"
-          onClick={() => onAction({ type: "total-defense", actorId: actor.id })}
-        />
-      )}
-      {swaps.length > 0 && (
-        <ExtraButton {...chip} label="Trocar arma" onClick={() => setSwapOpen((value) => !value)} />
-      )}
-      {items.length > 0 && (
-        <ExtraButton {...chip} label="Itens" onClick={() => setItemsOpen((value) => !value)} />
-      )}
-    </>
+
+  const rotateControl = actor && (
+    <div
+      role="group"
+      aria-label="Girar miniatura"
+      className={`inline-flex shrink-0 items-center overflow-hidden rounded-xl border border-[#d4a054]/20 bg-[#2a1f16] ${
+        phone ? "h-9" : "h-10"
+      }`}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label="Girar à esquerda"
+        title={phone ? "Girar à esquerda" : "Girar à esquerda (Q)"}
+        className={`flex items-center justify-center text-sm text-[#e6d7be] hover:bg-[#3a2a1c] disabled:opacity-45 ${
+          phone ? "h-9 w-9" : "h-full px-2.5"
+        }`}
+        onClick={() => rotate(-45)}
+      >
+        ↺{!phone && <span className="ml-0.5 text-[10px] opacity-65">Q</span>}
+      </button>
+      <span className="h-4 w-px bg-[#d4a054]/20" aria-hidden="true" />
+      <button
+        type="button"
+        disabled={disabled}
+        aria-label="Girar à direita"
+        title={phone ? "Girar à direita" : "Girar à direita (E)"}
+        className={`flex items-center justify-center text-sm text-[#e6d7be] hover:bg-[#3a2a1c] disabled:opacity-45 ${
+          phone ? "h-9 w-9" : "h-full px-2.5"
+        }`}
+        onClick={() => rotate(45)}
+      >
+        ↻{!phone && <span className="ml-0.5 text-[10px] opacity-65">E</span>}
+      </button>
+    </div>
   );
-  const grappleTargetList = (
-    <>
-      {grappleStarts.map((action) => (
+
+  const tacticsButton = hasTactics && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={activeDrawer === "tactics"}
+      title={phone ? "Talentos, habilidades e manobras" : "Talentos, habilidades e manobras (T)"}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        activeDrawer === "tactics"
+          ? "border-[#d4a054] bg-[#4a3423] text-[#f3e6d0]"
+          : tacticsBadge
+            ? "border-[#c45c26]/80 bg-[#3a2418] text-[#f0c36a]"
+            : "border-transparent bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
+      }`}
+      onClick={() => toggleDrawer("tactics")}
+    >
+      Táticas
+      {tacticsBadge && (
+        <span className="ml-1.5 rounded-full bg-[#c45c26]/30 px-1.5 py-0.5 text-[10px] font-semibold text-[#f0c36a]">
+          {tacticsBadge}
+        </span>
+      )}
+      {!phone && !tacticsBadge && <span className="ml-1 text-[10px] opacity-70">T</span>}
+    </button>
+  );
+
+  const swapButton = actor && swaps.length > 0 && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={activeDrawer === "swap"}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        activeDrawer === "swap"
+          ? "border-[#d4a054] bg-[#4a3423] text-[#f3e6d0]"
+          : "border-transparent bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
+      }`}
+      onClick={() => toggleDrawer("swap")}
+    >
+      {phone ? "Armas" : "Trocar arma"}
+    </button>
+  );
+
+  const itemsButton = actor && items.length > 0 && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={activeDrawer === "items"}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        activeDrawer === "items"
+          ? "border-[#d4a054] bg-[#4a3423] text-[#f3e6d0]"
+          : "border-transparent bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
+      }`}
+      onClick={() => toggleDrawer("items")}
+    >
+      Itens
+    </button>
+  );
+
+  const styleButtons =
+    mode === "attack" && attackChoices.length > 1
+      ? attackChoices.map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            disabled={disabled}
+            className={`shrink-0 rounded-full border px-3 text-xs font-medium transition-colors ${
+              phone ? "h-9" : "py-1.5"
+            } ${
+              attackChoice === choice.id
+                ? "border-[#d4a054]/70 bg-[#c45c26] text-white"
+                : "border-[#d4a054]/25 bg-[#221812]/95 text-[#e6d7be] hover:bg-[#3a2a1c]"
+            }`}
+            onClick={() => onAttackChoice?.(choice.id)}
+          >
+            {choice.label}
+          </button>
+        ))
+      : null;
+
+  const activeSpellChip =
+    mode === "cast" && hasMagic && selectedSpellDef && activeDrawer !== "spells" ? (
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
-          key={action.targetId}
           type="button"
-          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
-          onClick={() => {
-            onAction(action);
-            setGrappleOpen(false);
-          }}
+          disabled={disabled}
+          className={`shrink-0 rounded-full border border-[#d4a054]/50 bg-[#2a1d14]/95 px-3 text-xs font-medium text-[#f0c36a] shadow-lg hover:bg-[#3a2a1c] ${
+            phone ? "h-9" : "py-1.5"
+          }`}
+          onClick={() => setDrawer("spells")}
         >
-          Agarrar {targets.find((target) => target.id === action.targetId)?.name ?? action.targetId}
+          {selectedSpellDef.name} ▾
         </button>
-      ))}
-    </>
-  );
-  const swapList = (
-    <>
-      {swaps.map((action) => (
-        <button
-          key={`${action.itemId}:${action.drop ? "drop" : "sheathe"}`}
-          type="button"
-          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
-          onClick={() => {
-            onAction(action);
-            setSwapOpen(false);
-          }}
-        >
-          {swapLabel(actor, action)}
-        </button>
-      ))}
-    </>
-  );
-  const itemChoices = items.filter(
-    (action, index, list) => list.findIndex((other) => other.itemId === action.itemId && other.targetId === action.targetId) === index,
-  );
-  const itemList = (
-    <>
-      {itemChoices.map((action) => (
-        <button
-          key={`${action.itemId}:${action.targetId}`}
-          type="button"
-          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
-          onClick={() => {
-            onAction(action);
-            setItemsOpen(false);
-          }}
-        >
-          {getCatalogItem(action.itemId)?.name ?? action.itemId}
-          {action.targetId && action.targetId !== actor?.id
-            ? ` · ${targets.find((target) => target.id === action.targetId)?.name ?? action.targetId}`
-            : ""}
-        </button>
-      ))}
-    </>
-  );
+        {canDefensive && (
+          <button
+            type="button"
+            disabled={disabled}
+            title="Conjura na defensiva (teste de Concentração para não provocar ataque de oportunidade)"
+            className={`shrink-0 rounded-full border px-3 text-xs font-medium shadow-lg ${
+              phone ? "h-9" : "py-1.5"
+            } ${
+              defensiveCast
+                ? "border-[#c45c26] bg-[#c45c26] text-white"
+                : "border-[#d4a054]/30 bg-[#221812]/95 text-[#e6d7be] hover:bg-[#3a2a1c]"
+            }`}
+            onClick={() => onDefensiveCast?.(!defensiveCast)}
+          >
+            Na defensiva
+          </button>
+        )}
+      </div>
+    ) : null;
+
   const budget = actor && (
-    <div className="flex shrink-0 gap-1 text-[10px] text-[#b9a48a]">
+    <div className="flex shrink-0 gap-1.5 text-[10px] text-[#b9a48a]">
       <span className={remainingMoveFeet(actor) < 5 ? "opacity-40" : ""}>
         Mov {formatSpeed(remainingMoveFeet(actor))}
       </span>
@@ -536,110 +1048,201 @@ export function ActionBar({
       <span className={actor.fiveFootStepUsed ? "opacity-40" : ""}>Passo</span>
     </div>
   );
-  const spellList = (
-    <>
-      {spells.length === 0 && <p className="px-2 py-1 text-xs text-[#b9a48a]">Sem magias prontas.</p>}
-      {spells.map((spell) => (
-        <button
-          key={spell.id}
-          type="button"
-          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} ${
-            spellId === spell.id ? "bg-[#c45c26]" : "bg-[#3a2a1c]"
-          }`}
-          onClick={() => {
-            onSpell(spell.id);
-            if (phone) setSpellsOpen(false);
-          }}
-        >
-          {getSpell(spell.id).name} · {spell.remaining}
-        </button>
-      ))}
-    </>
-  );
-  const endTurn = () => actor && onAction({ type: "end-turn", actorId: actor.id });
+
+  const endTurn = () => {
+    setDrawer(null);
+    if (actor) onAction({ type: "end-turn", actorId: actor.id });
+  };
 
   if (phone) {
+    const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
+    const hasContextualRow = Boolean(
+      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons,
+    );
+    const hasUtilityRow = Boolean(actor);
+
     return (
       <div className="px-2 pb-2">
-        <div className="flex min-h-8 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
+        <div className="flex min-h-7 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
           {result ?? (
             <>
-              <p>{hint}</p>
+              <p className="min-w-0 truncate">{hint}</p>
               {budget}
             </>
           )}
         </div>
-        <div className={disabled ? "opacity-45" : ""}>
-          <div className="mb-2 flex h-11 gap-2 overflow-x-auto [scrollbar-width:none]">
-            {targets.map((target) => (
-              <button
-                key={target.id}
-                type="button"
-                disabled={disabled}
-                className="h-11 shrink-0 rounded-xl border border-[#e08a7a]/60 bg-[#5c1f1f] px-4 text-sm text-white"
-                onClick={() => onTarget?.(target.id)}
-              >
-                {target.name}
-              </button>
-            ))}
-            {extraButtons}
-            {stanceControls}
-            {styleControls}
-            {defensiveControl}
-          </div>
-          <div className="grid grid-cols-4 gap-2">
+
+        <div className={`space-y-1.5 ${disabled ? "opacity-45" : ""}`}>
+          {hasContextualRow && (
+            <div
+              aria-label="Ações contextuais e alvos"
+              className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
+            >
+              {urgentItems}
+              {activeSpellChip}
+              {showPhoneTargets &&
+                targets.map((target) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    disabled={disabled}
+                    className="h-10 shrink-0 rounded-xl border border-[#e08a7a]/65 bg-[#5c1f1f] px-3.5 text-sm font-medium text-white"
+                    onClick={() => onTarget?.(target.id)}
+                  >
+                    {mode === "cast" ? `Alvo: ${target.name}` : target.name}
+                  </button>
+                ))}
+              {styleButtons}
+            </div>
+          )}
+
+          {hasUtilityRow && (
+            <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              {tacticsButton}
+              {swapButton}
+              {itemsButton}
+              <div className="ml-auto shrink-0">{rotateControl}</div>
+            </div>
+          )}
+
+          <div className={`grid gap-1.5 ${hasMagic ? "grid-cols-4" : "grid-cols-3"}`}>
             {modeButtons}
             <button
               type="button"
               disabled={disabled}
-              className="h-14 rounded-xl border border-[#c45c26] text-sm font-semibold text-[#f0c36a]"
+              className="h-12 rounded-xl border border-[#c45c26] px-2 text-[13px] font-semibold text-[#f0c36a]"
               onClick={endTurn}
             >
               Encerrar
             </button>
           </div>
         </div>
-        {spellsOpen && mode === "cast" && !disabled && (
-          <BottomSheet title="Magias" onClose={() => setSpellsOpen(false)}>
+
+        {activeDrawer === "spells" && mode === "cast" && (
+          <BottomSheet title="Magias" onClose={() => setDrawer(null)}>
             {spellList}
           </BottomSheet>
         )}
-        {swapOpen && !disabled && (
-          <BottomSheet title="Trocar arma" onClose={() => setSwapOpen(false)}>
+        {activeDrawer === "tactics" && hasTactics && (
+          <BottomSheet title="Talentos e táticas" onClose={() => setDrawer(null)}>
+            {tacticsContent}
+          </BottomSheet>
+        )}
+        {activeDrawer === "swap" && swaps.length > 0 && (
+          <BottomSheet title="Trocar arma" onClose={() => setDrawer(null)}>
             {swapList}
           </BottomSheet>
         )}
-        {itemsOpen && !disabled && (
-          <BottomSheet title="Itens" onClose={() => setItemsOpen(false)}>
+        {activeDrawer === "items" && items.length > 0 && (
+          <BottomSheet title="Itens" onClose={() => setDrawer(null)}>
             {itemList}
-          </BottomSheet>
-        )}
-        {grappleOpen && grappleStarts.length > 0 && !disabled && (
-          <BottomSheet title="Agarrar alvo" onClose={() => setGrappleOpen(false)}>
-            {grappleTargetList}
           </BottomSheet>
         )}
       </div>
     );
   }
 
+  const desktopPopoverTitle =
+    activeDrawer === "spells"
+      ? "Magias"
+      : activeDrawer === "tactics"
+        ? "Talentos e táticas"
+        : activeDrawer === "swap"
+          ? "Trocar arma"
+          : activeDrawer === "items"
+            ? "Itens"
+            : null;
+
+  const desktopPopoverBody =
+    activeDrawer === "spells" && mode === "cast"
+      ? spellList
+      : activeDrawer === "tactics" && hasTactics
+        ? tacticsContent
+        : activeDrawer === "swap" && swaps.length > 0
+          ? swapList
+          : activeDrawer === "items" && items.length > 0
+            ? itemList
+            : null;
+
+  const showDesktopTargets =
+    accessibleTargets &&
+    !disabled &&
+    activeDrawer !== "spells" &&
+    (mode === "attack" || mode === "cast") &&
+    targets.length > 0;
+
+  const hasDesktopContextStrip = Boolean(
+    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets,
+  );
+
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2">
+    <div
+      ref={containerRef}
+      className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4"
+    >
+      {desktopPopoverBody && desktopPopoverTitle && (
+        <section
+          role="dialog"
+          aria-label={desktopPopoverTitle}
+          className="panel-fade pointer-events-auto flex max-h-[min(48vh,384px)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 shadow-2xl backdrop-blur-md"
+        >
+          <div className="flex shrink-0 items-center justify-between border-b border-[#d4a054]/15 px-3.5 py-2">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+              {desktopPopoverTitle}
+            </h2>
+            <button
+              type="button"
+              aria-label={`Fechar ${desktopPopoverTitle}`}
+              className="rounded-lg px-2 py-0.5 text-xs text-[#b9a48a] hover:bg-white/10 hover:text-[#f3e6d0]"
+              onClick={() => setDrawer(null)}
+            >
+              Fechar
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">
+            {desktopPopoverBody}
+          </div>
+        </section>
+      )}
+
+      {hasDesktopContextStrip && (
+        <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
+          {urgentItems}
+          {activeSpellChip}
+          {styleButtons}
+          {showDesktopTargets && (
+            <div aria-label="Alvos ao alcance" className="flex flex-wrap items-center justify-center gap-1.5">
+              {targets.map((target) => (
+                <button
+                  key={target.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onTarget?.(target.id)}
+                  className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-[#7a2929]"
+                >
+                  {mode === "cast" ? "Alvo" : "Atacar"}: {target.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div
-        className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/80 px-3 py-2 shadow-2xl backdrop-blur-md ${
+        className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/85 px-3 py-2 shadow-2xl backdrop-blur-md ${
           disabled ? "opacity-55" : ""
         }`}
       >
         {modeButtons}
-        {extraButtons}
-        {stanceControls}
-        {styleControls}
-        {defensiveControl}
+        {tacticsButton}
+        {swapButton}
+        {itemsButton}
+        {rotateControl}
         {actor && (
           <button
             type="button"
             disabled={disabled}
-            className="rounded-xl bg-[#c45c26] px-3 py-2 text-sm text-white"
+            className="inline-flex h-10 items-center justify-center rounded-xl bg-[#c45c26] px-3 text-sm font-medium text-white hover:bg-[#d46b2c]"
             onClick={endTurn}
           >
             Encerrar turno
@@ -647,27 +1250,8 @@ export function ActionBar({
         )}
         {budget}
       </div>
-      {spellsOpen && mode === "cast" && (
-        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
-          {spellList}
-        </div>
-      )}
-      {swapOpen && (
-        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
-          {swapList}
-        </div>
-      )}
-      {itemsOpen && (
-        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
-          {itemList}
-        </div>
-      )}
-      {grappleOpen && grappleStarts.length > 0 && (
-        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
-          {grappleTargetList}
-        </div>
-      )}
-      <p className="rounded-full bg-[#1a120e]/70 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>
+
+      <p className="rounded-full bg-[#1a120e]/75 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>
     </div>
   );
 }

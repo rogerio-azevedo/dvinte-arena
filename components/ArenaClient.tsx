@@ -23,7 +23,14 @@ import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
-import { ActionBar, attackChoiceAvailable, matchesAttackChoice, type AttackChoice } from "./arena/ActionBar";
+import {
+  ActionBar,
+  actorHasMagic,
+  attackChoiceAvailable,
+  matchesAttackChoice,
+  readySpells,
+  type AttackChoice,
+} from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
 import { CombatLog, CombatLogBody } from "./arena/CombatLog";
@@ -137,9 +144,19 @@ export function ArenaClient({
   const [spellId, setSpellId] = useState<string | null>(null);
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [defensiveCast, setDefensiveCast] = useState(false);
+  const hasMagic = actorHasMagic(actor);
+  const actorReadySpells = useMemo(() => readySpells(actor), [actor]);
+  const effectiveMode: "move" | "attack" | "cast" =
+    mode === "cast" && !hasMagic ? "move" : mode;
+  const effectiveSpellId =
+    spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
+  const combatantNames = useMemo(
+    () => Object.fromEntries(combat.combatants.map((combatant) => [combatant.id, combatant.name])),
+    [combat.combatants],
+  );
   const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
@@ -336,7 +353,7 @@ export function ArenaClient({
     };
     const into = new Map<string, HighlightSquare>();
     const ranks = new Map<string, number>();
-    if (mode === "move") {
+    if (effectiveMode === "move") {
       paint(
         legal
           .filter((a) => a.type === "move" || a.type === "five-foot-step")
@@ -347,16 +364,16 @@ export function ArenaClient({
         1,
         ranks,
       );
-    } else if (mode === "attack") {
+    } else if (effectiveMode === "attack") {
       const overlay = getAttackOverlay(combat, actor.id);
       paint(overlay.ranged, "ranged", into, 1, ranks);
       paint(overlay.charge, "charge", into, 2, ranks);
       paint(overlay.melee, "melee", into, 3, ranks);
-    } else if (mode === "cast" && spellId) {
-      paint(getSpellOverlay(combat, actor.id, spellId), "ranged", into, 1, ranks);
+    } else if (effectiveMode === "cast" && effectiveSpellId) {
+      paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
     }
     return [...into.values()];
-  }, [playerTurn, actor, mode, spellId, legal, combat]);
+  }, [playerTurn, actor, effectiveMode, effectiveSpellId, legal, combat]);
 
   function tryMove(pos: Position): boolean {
     if (!playerTurn) return false;
@@ -382,7 +399,7 @@ export function ArenaClient({
   }
 
   function handleSquare(pos: Position) {
-    if (mode !== "move") {
+    if (effectiveMode !== "move") {
       const occupant = phone && displayCombat.combatants.find((c) => c.position.x === pos.x && c.position.y === pos.y);
       if (occupant) handleToken(occupant.id);
       return;
@@ -392,12 +409,12 @@ export function ArenaClient({
 
   function handleToken(id: string) {
     if (!playerTurn || !actor) return;
-    if (mode === "cast" && spellId) {
+    if (effectiveMode === "cast" && effectiveSpellId) {
       const defensive = legal.find(
-        (a) => a.type === "cast" && a.spellId === spellId && a.targetId === id && a.defensive,
+        (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive,
       );
       const plain = legal.find(
-        (a) => a.type === "cast" && a.spellId === spellId && a.targetId === id && !a.defensive,
+        (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && !a.defensive,
       );
       const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) onAction(cast);
@@ -416,13 +433,15 @@ export function ArenaClient({
   const targetIds = new Set(
     legal
       .filter((a) =>
-        mode === "attack"
+        effectiveMode === "attack"
           ? matchesAttackChoice(a, activeAttackChoice) ||
             (activeAttackChoice === "normal" && (a.type === "attack" || a.type === "charge") && !a.style)
-          : mode === "cast" &&
+          : effectiveMode === "cast" &&
             a.type === "cast" &&
-            a.spellId === spellId &&
-            Boolean(a.defensive) === (activeDefensiveCast && legal.some((other) => other.type === "cast" && other.spellId === spellId && other.defensive)),
+            a.spellId === effectiveSpellId &&
+            Boolean(a.defensive) ===
+              (activeDefensiveCast &&
+                legal.some((other) => other.type === "cast" && other.spellId === effectiveSpellId && other.defensive)),
       )
       .map((a) => a.targetId),
   );
@@ -455,20 +474,24 @@ export function ArenaClient({
             : `Agarrado por ${heldByName} — use Soltar-se, Arte da Fuga ou ataque com arma leve`
         : actor && hasCondition(actor, "prone")
           ? "Você está caído"
-          : phone && mode === "attack"
+          : phone && effectiveMode === "attack"
             ? targets.length > 0
               ? "Toque no alvo"
               : "Nenhum inimigo ao alcance"
-          : phone && mode === "cast"
-            ? !spellId
+          : phone && effectiveMode === "cast"
+            ? !effectiveSpellId
               ? "Escolha a magia"
               : targets.length > 0
-                ? `${getSpell(spellId).name}: toque no alvo`
-                : `${getSpell(spellId).name}: ninguém ao alcance`
-          : mode === "attack"
-            ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Escolha o estilo e clique no inimigo."
-            : mode === "cast"
-              ? "Azul mostra o alcance da magia. Clique no alvo."
+                ? `${getSpell(effectiveSpellId).name}: toque no alvo`
+                : `${getSpell(effectiveSpellId).name}: ninguém ao alcance`
+          : effectiveMode === "attack"
+            ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+            : effectiveMode === "cast"
+              ? !effectiveSpellId
+                ? "Escolha uma magia para ver o alcance e os alvos."
+                : targets.length > 0
+                  ? `${getSpell(effectiveSpellId).name}: clique no alvo destacado em azul.`
+                  : `${getSpell(effectiveSpellId).name}: nenhum alvo ao alcance.`
               : canMove
                 ? phone
                   ? "Toque em um quadrado verde"
@@ -521,8 +544,8 @@ export function ArenaClient({
   const actionBar = (
     <ActionBar
       actor={playerTurn ? actor : null}
-      mode={mode}
-      spellId={spellId}
+      mode={effectiveMode}
+      spellId={effectiveSpellId}
       legal={legal}
       hint={turnHint}
       result={phone && view.batch && view.visibleStages.length > 0 ? <DiceResultLine stages={view.visibleStages} /> : null}
@@ -530,6 +553,8 @@ export function ArenaClient({
       hotkeysEnabled={!sheetId}
       phone={phone}
       targets={targets}
+      accessibleTargets={accessibleTargets && !presenting}
+      combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
       defensiveCast={activeDefensiveCast}
       onTarget={handleToken}
@@ -587,7 +612,7 @@ export function ArenaClient({
               selectedId={actor?.id}
               currentId={actor?.id}
               highlights={highlights}
-              canDragCurrent={playerTurn && mode === "move" && !animating}
+              canDragCurrent={playerTurn && effectiveMode === "move" && !animating}
               fx={view.fx}
               dice={boardDice}
               holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
@@ -599,7 +624,7 @@ export function ArenaClient({
               onFxDone={handleFxDone}
               onDiceSettled={notifySettled}
             />
-            {scenePreset && <p className="pointer-events-none absolute bottom-1 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#1a120e]/85 px-2 py-1 text-[10px] text-[#e6d7be] sm:block">Arraste o fundo para girar · Direito para deslocar · Roda para zoom</p>}
+            {scenePreset && <p className="pointer-events-none absolute bottom-2 right-4 z-10 hidden whitespace-nowrap rounded-full bg-[#1a120e]/80 px-2.5 py-1 text-[10px] text-[#e6d7be] sm:block">Arraste o fundo para girar · Direito para deslocar · Roda para zoom</p>}
             {!phone && (
               <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
             )}
@@ -636,28 +661,6 @@ export function ArenaClient({
               />
             )}
             {!phone && actionBar}
-            {!phone &&
-              accessibleTargets &&
-              playerTurn &&
-              !presenting &&
-              (mode === "attack" || mode === "cast") &&
-              targets.length > 0 && (
-                <div
-                  aria-label="Alvos ao alcance"
-                  className="pointer-events-auto absolute inset-x-0 bottom-24 z-40 flex flex-wrap items-center justify-center gap-2 px-4"
-                >
-                  {targets.map((target) => (
-                    <button
-                      key={target.id}
-                      type="button"
-                      onClick={() => handleToken(target.id)}
-                      className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-[#7a2929]"
-                    >
-                      {mode === "cast" ? "Alvo" : "Atacar"}: {target.name}
-                    </button>
-                  ))}
-                </div>
-              )}
             {topBanner && (
               <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-4">
                 {topBanner}
