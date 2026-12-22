@@ -48,8 +48,8 @@ export async function createArena(input: {
   title: string;
   builds: CharacterBuild[];
   combat: ArenaRecord["combat"];
-}): Promise<ArenaRecord> {
-  await db.insert(arena).values({
+}, tx: Pick<typeof db, "insert">): Promise<ArenaRecord> {
+  await tx.insert(arena).values({
     id: input.id,
     mode: "multiplayer",
     lobbyId: input.lobbyId,
@@ -65,7 +65,7 @@ export async function createArena(input: {
   });
   for (const build of input.builds) {
     if (!build.ownerId) continue;
-    await db.insert(arenaParticipant).values({
+    await tx.insert(arenaParticipant).values({
       arenaId: input.id,
       userId: build.ownerId,
       characterId: build.id,
@@ -126,12 +126,4 @@ export async function saveArena(
       );
   }
   return { ok: true, arena: { ...record, version: nextVersion, updatedAt } };
-}
-
-export async function arenaVersion(id: string): Promise<number | null> {
-  const [row] = await db
-    .select({ version: arena.version })
-    .from(arena)
-    .where(eq(arena.id, id));
-  return row?.version ?? null;
 }

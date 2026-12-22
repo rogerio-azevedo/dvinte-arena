@@ -1,17 +1,9 @@
-import { joinLobby, normalizeLobby } from "@/lib/server/lobby-rules";
-import { loadLobbyByCode, lobbyViewFor, saveLobby } from "@/lib/server/lobbies";
-import { getSessionUser } from "@/lib/server/session";
+import { enterRoom } from "@/lib/server/lobbies";
+import { lobbyApi } from "@/lib/server/lobby-api";
+import { lobbyBody } from "@/lib/server/lobby-input";
 
-export async function POST(request: Request) {
-  const user = await getSessionUser();
-  if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
-  const { code } = (await request.json()) as { code?: string };
-  const lobby = code ? await loadLobbyByCode(code) : null;
-  if (!lobby) return Response.json({ error: "Lobby não encontrado" }, { status: 404 });
-  normalizeLobby(lobby);
-  const alreadyIn = lobby.playerIds.includes(user.id);
-  const result = joinLobby(lobby, user.id);
-  if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
-  const saved = alreadyIn ? lobby : await saveLobby(lobby);
-  return Response.json(await lobbyViewFor(saved, user.id));
+export function POST(request: Request) {
+  return lobbyApi(request, async ({ userId }) =>
+    enterRoom(userId, await lobbyBody(request)),
+  );
 }

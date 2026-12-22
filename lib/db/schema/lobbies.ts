@@ -11,6 +11,8 @@ import { character } from "./characters";
 
 export const lobby = pgTable("lobby", {
   id: text("id").primaryKey(),
+  name: text("name"),
+  passwordHash: text("password_hash"),
   code: text("code").notNull().unique(),
   hostId: text("host_id")
     .notNull()
@@ -39,4 +41,17 @@ export const lobbyPlayer = pgTable(
     joinedAt: timestamp("joined_at").defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.lobbyId, table.userId] })],
+);
+
+export const lobbyAttempt = pgTable(
+  "lobby_attempt",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.scope] })],
 );

@@ -1,9 +1,16 @@
-import { createLobby, lobbyViewFor } from "@/lib/server/lobbies";
-import { getSessionUser } from "@/lib/server/session";
+import { createLobby } from "@/lib/server/lobbies";
+import { lobbyApi } from "@/lib/server/lobby-api";
+import { listRooms } from "@/lib/server/lobby-directory";
+import { lobbyBody } from "@/lib/server/lobby-input";
 
-export async function POST() {
-  const user = await getSessionUser();
-  if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
-  const lobby = await createLobby(user.id);
-  return Response.json(await lobbyViewFor(lobby, user.id));
+export function POST(request: Request) {
+  return lobbyApi(request, async ({ userId }) =>
+    createLobby(userId, await lobbyBody(request)),
+  );
+}
+
+export function GET(request: Request) {
+  return lobbyApi(request, ({ userId }) =>
+    listRooms(userId, new URL(request.url).searchParams),
+  );
 }

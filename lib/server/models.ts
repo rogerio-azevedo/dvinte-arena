@@ -5,6 +5,8 @@ import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/l
 export interface LobbyRecord {
   id: string;
   code: string;
+  name?: string;
+  protected?: boolean;
   hostId: string;
   playerIds: string[];
   characterIds: Record<string, string>;

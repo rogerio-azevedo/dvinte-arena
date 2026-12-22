@@ -1,55 +1,110 @@
-const POLL_MS = 1000;
-const MAX_MS = 50_000;
+import { and, eq, gt, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import {
+  arena,
+  arenaParticipant,
+  lobby,
+  lobbyPlayer,
+  session,
+} from "@/lib/db/schema";
+import { lobbyApi } from "./lobby-api";
+import { LobbyError } from "./lobby-input";
 
-export function versionStream(
+export function memberStream(
   request: Request,
-  readVersion: () => Promise<number | null>,
-): Response {
+  kind: "arena" | "lobby",
+  id: string,
+) {
+  return lobbyApi(request, async ({ userId, sessionId }) => {
+    async function readVersion() {
+      const active = and(
+        eq(session.id, sessionId),
+        eq(session.userId, userId),
+        gt(session.expiresAt, sql`now()`),
+      );
+      const [row] =
+        kind === "lobby"
+          ? await db
+              .select({ version: lobby.version })
+              .from(lobby)
+              .innerJoin(lobbyPlayer, eq(lobbyPlayer.lobbyId, lobby.id))
+              .innerJoin(session, active)
+              .where(and(eq(lobby.id, id), eq(lobbyPlayer.userId, userId)))
+          : await db
+              .select({ version: arena.version })
+              .from(arena)
+              .innerJoin(
+                arenaParticipant,
+                eq(arenaParticipant.arenaId, arena.id),
+              )
+              .innerJoin(session, active)
+              .where(
+                and(eq(arena.id, id), eq(arenaParticipant.userId, userId)),
+              );
+      return row?.version;
+    }
+    const initial = await readVersion();
+    if (initial === undefined)
+      throw new LobbyError("Acesso indisponível.", 404);
+    return versionStream(request, initial, readVersion);
+  });
+}
+
+function versionStream(
+  request: Request,
+  initial: number,
+  readVersion: () => Promise<number | undefined>,
+) {
   const encoder = new TextEncoder();
+  let stop: (cancelled?: boolean) => void;
   const stream = new ReadableStream({
     start(controller) {
-      let last: number | null = null;
+      let last = initial;
       let closed = false;
-      const send = (version: number) => {
+      let poll: ReturnType<typeof setTimeout>;
+      const send = (version: number) =>
         controller.enqueue(encoder.encode(`data: ${version}\n\n`));
-      };
-      const tick = async () => {
-        if (closed) return;
-        try {
-          const version = await readVersion();
-          if (version == null) return;
-          if (last !== version) {
-            last = version;
-            send(version);
-          }
-        } catch {
-          // keep the stream alive; the client also polls
-        }
-      };
-      void tick();
-      const poll = setInterval(() => {
-        void tick();
-      }, POLL_MS);
-      const heartbeat = setInterval(() => {
-        if (!closed) controller.enqueue(encoder.encode(`: ping\n\n`));
-      }, 15000);
-      const stop = () => {
+      const abort = () => stop();
+      const limit = setTimeout(abort, 50000);
+      const heartbeat = setInterval(
+        () => controller.enqueue(encoder.encode(": ping\n\n")),
+        15000,
+      );
+      stop = (cancelled = false) => {
         if (closed) return;
         closed = true;
-        clearInterval(poll);
+        clearTimeout(poll);
         clearInterval(heartbeat);
         clearTimeout(limit);
-        controller.close();
+        request.signal.removeEventListener("abort", abort);
+        if (!cancelled) controller.close();
       };
-      const limit = setTimeout(stop, MAX_MS);
-      request.signal.addEventListener("abort", stop);
+      async function tick() {
+        try {
+          const version = await readVersion();
+          if (closed) return;
+          if (version === undefined) return stop();
+          if (last !== version) send(version);
+          last = version;
+          poll = setTimeout(tick, 1000);
+        } catch {
+          stop();
+        }
+      }
+      if (request.signal.aborted) return stop();
+      request.signal.addEventListener("abort", abort);
+      send(initial);
+      poll = setTimeout(tick, 1000);
+    },
+    cancel() {
+      stop(true);
     },
   });
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
+      "Cache-Control": "private, no-store, no-transform",
+      "X-Accel-Buffering": "no",
     },
   });
 }

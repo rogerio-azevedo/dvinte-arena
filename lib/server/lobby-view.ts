@@ -13,6 +13,9 @@ export interface LobbyPlayerView {
 export interface LobbyView {
   id: string;
   code: string;
+  name: string;
+  protected: boolean;
+  version: number;
   hostId: string;
   playerIds: string[];
   characterIds: Record<string, string>;
@@ -42,7 +45,7 @@ export function lobbyView(
       : undefined;
     return {
       id,
-      name: user?.name ?? "Aventureiro",
+      name: user?.name && !user.name.includes("@") ? user.name : "Aventureiro",
       isHost: lobby.hostId === id,
       ready: ready.has(id),
       character: build
@@ -53,6 +56,9 @@ export function lobbyView(
   return {
     id: lobby.id,
     code: lobby.code,
+    name: lobby.name ?? `Sala ${lobby.code}`,
+    protected: !!lobby.protected,
+    version: lobby.version,
     hostId: lobby.hostId,
     playerIds: lobby.playerIds,
     characterIds: lobby.characterIds,
