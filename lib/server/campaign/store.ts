@@ -1,0 +1,433 @@
+import { randomInt, randomUUID, createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import {
+  campaign,
+  campaignEvent,
+  campaignMember,
+  campaignReward,
+  campaignSession,
+} from "@/lib/db/schema";
+import type { CampaignSettings } from "@/lib/campaign/types";
+import { parseCampaignSettings } from "@/lib/campaign/adaptive";
+import {
+  initialSave,
+  newHero,
+  requireRule,
+  restore,
+  selectRoster,
+  settlements,
+  snapshot,
+  transition,
+  validClass,
+  type GameCommand,
+  type HeroOwner,
+} from "./rules";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Command =
+  | GameCommand
+  | { type: "invite" | "revoke"; userId: string }
+  | { type: "accept"; inviteId: string; classId: string }
+  | { type: "delegate"; userId: string; cohost: boolean }
+  | { type: "open" | "join" | "close" }
+  | { type: "roster"; userIds: string[] };
+
+export type CampaignRequest = {
+  campaignId: string;
+  sessionId: string | null;
+  expectedRevision: number;
+  key: string;
+  command: Command;
+};
+
+function generate(person: HeroOwner, level: number) {
+  return newHero(person, level, randomUUID(), randomInt(1, 2147483647));
+}
+
+function memberKey(id: string, userId: string) {
+  return and(
+    eq(campaignMember.campaignId, id),
+    eq(campaignMember.userId, userId),
+  );
+}
+
+function validateKey(key: string) {
+  requireRule(typeof key === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(key));
+}
+
+async function accepted(tx: Tx, id: string) {
+  return tx
+    .select()
+    .from(campaignMember)
+    .where(
+      and(
+        eq(campaignMember.campaignId, id),
+        isNotNull(campaignMember.acceptedAt),
+      ),
+    );
+}
+
+async function activeSession(tx: Tx, id: string) {
+  const [current] = await tx
+    .select()
+    .from(campaignSession)
+    .where(
+      and(eq(campaignSession.campaignId, id), isNull(campaignSession.closedAt)),
+    );
+  return current;
+}
+
+async function previous(
+  tx: Tx,
+  id: string,
+  actorId: string,
+  key: string,
+  command: Record<string, unknown>,
+) {
+  const [event] = await tx
+    .select()
+    .from(campaignEvent)
+    .where(
+      and(
+        eq(campaignEvent.campaignId, id),
+        eq(campaignEvent.actorId, actorId),
+        eq(campaignEvent.requestKey, key),
+      ),
+    );
+  if (event) requireRule(isDeepStrictEqual(event.command, command), "conflict");
+  return event;
+}
+
+// actorId must come from the authenticated server context, never from a command.
+export async function createCampaign(
+  actorId: string,
+  key: string,
+  classId: string,
+  settings: CampaignSettings,
+) {
+  validateKey(key);
+  validClass(classId);
+  const config = parseCampaignSettings(settings);
+  requireRule(config);
+  const command = { type: "create", classId, settings: config };
+  return db.transaction(async (tx) => {
+    const hero = generate(
+      { userId: actorId, classId, hero: null },
+      config.startingLevel,
+    );
+    const id = randomUUID(),
+      now = new Date();
+    const [created] = await tx
+      .insert(campaign)
+      .values({
+        id,
+        ownerId: actorId,
+        creationKey: key,
+        revision: 1,
+        snapshot: snapshot(initialSave(hero, config, now.toISOString())),
+      })
+      .onConflictDoNothing({ target: [campaign.ownerId, campaign.creationKey] })
+      .returning({ id: campaign.id });
+    if (!created) {
+      const [existing] = await tx
+        .select({ id: campaign.id })
+        .from(campaign)
+        .where(
+          and(eq(campaign.ownerId, actorId), eq(campaign.creationKey, key)),
+        );
+      requireRule(
+        existing && (await previous(tx, existing.id, actorId, key, command)),
+        "conflict",
+      );
+      return existing.id;
+    }
+    await tx.insert(campaignMember).values({
+      campaignId: id,
+      userId: actorId,
+      acceptedAt: now,
+      hero,
+      classId,
+    });
+    await tx.insert(campaignEvent).values({
+      campaignId: id,
+      revision: 1,
+      actorId,
+      requestKey: key,
+      command,
+    });
+    return id;
+  });
+}
+
+// Only the addressed account can recover the invitation. This listing has no snapshot.
+export async function myCampaigns(actorId: string) {
+  return db
+    .select({
+      id: campaign.id,
+      revision: campaign.revision,
+      sessionId: campaignSession.id,
+      inviteId: campaignMember.inviteId,
+      expiresAt: campaignMember.expiresAt,
+    })
+    .from(campaignMember)
+    .innerJoin(campaign, eq(campaign.id, campaignMember.campaignId))
+    .leftJoin(
+      campaignSession,
+      and(
+        eq(campaign.id, campaignSession.campaignId),
+        isNull(campaignSession.closedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(campaignMember.userId, actorId),
+        sql`(${campaignMember.acceptedAt} is not null or ${campaignMember.expiresAt}>now())`,
+      ),
+    );
+}
+
+export async function readCampaign(actorId: string, id: string) {
+  return db.transaction(
+    async (tx) => {
+      const [row] = await tx
+        .select({
+          snapshot: campaign.snapshot,
+          revision: campaign.revision,
+          ownerId: campaign.ownerId,
+        })
+        .from(campaign)
+        .innerJoin(campaignMember, eq(campaignMember.campaignId, campaign.id))
+        .where(
+          and(memberKey(id, actorId), isNotNull(campaignMember.acceptedAt)),
+        );
+      requireRule(row, "denied");
+      const session = await activeSession(tx, id);
+      requireRule(!session || session.participants.includes(actorId), "denied");
+      const members = await accepted(tx, id);
+      const save = restore(row.snapshot, row.revision, members);
+      return {
+        id,
+        ownerId: row.ownerId,
+        revision: row.revision,
+        session: session ?? null,
+        members: members.map((m) => ({ userId: m.userId, cohost: m.cohost })),
+        hero: members.find((m) => m.userId === actorId)!.hero,
+        progress: snapshot(save).progress,
+        party: save.party,
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+function receipt(sessionId: string | null, revision: number) {
+  return { sessionId, revision };
+}
+
+export async function executeCampaign(
+  actorId: string,
+  request: CampaignRequest,
+) {
+  const {
+    campaignId: id,
+    sessionId,
+    key,
+    command: cmd,
+    expectedRevision,
+  } = request;
+  validateKey(key);
+  requireRule(Number.isSafeInteger(expectedRevision) && expectedRevision > 0);
+  const safeCommand =
+    cmd.type === "accept"
+      ? {
+          type: cmd.type,
+          classId: cmd.classId,
+          digest: createHash("sha256").update(cmd.inviteId).digest("hex"),
+        }
+      : cmd;
+  // JSONB disregards object key order and drops undefined properties.
+  const command = JSON.parse(
+    JSON.stringify({ sessionId, expectedRevision, action: safeCommand }),
+  );
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(campaign)
+      .where(eq(campaign.id, id))
+      .for("update");
+    requireRule(row, "denied");
+    const [actor] = await tx
+      .select()
+      .from(campaignMember)
+      .where(memberKey(id, actorId));
+    requireRule(actor && (actor.acceptedAt || cmd.type === "accept"), "denied");
+    const prior = await previous(tx, id, actorId, key, command);
+    if (prior) return receipt(prior.sessionId, prior.revision);
+    requireRule(row.revision === expectedRevision, "conflict");
+    const session = await activeSession(tx, id);
+    requireRule((session?.id ?? null) === sessionId, "conflict");
+    const members = await accepted(tx, id);
+    const before = restore(row.snapshot, row.revision, members);
+    let next = before;
+    let eventSession = sessionId;
+    const host = row.ownerId === actorId || actor.cohost;
+    const now = new Date();
+    const present = (userId: string) => session?.participants.includes(userId);
+    if (session && cmd.type !== "join" && cmd.type !== "accept")
+      requireRule(present(actorId), "denied");
+    switch (cmd.type) {
+      case "invite": {
+        requireRule(host, "denied");
+        requireRule(!members.some((m) => m.userId === cmd.userId), "conflict");
+        const invitation = {
+          inviteId: randomUUID(),
+          expiresAt: new Date(now.getTime() + 86400000),
+        };
+        await tx
+          .insert(campaignMember)
+          .values({ campaignId: id, userId: cmd.userId, ...invitation })
+          .onConflictDoUpdate({
+            target: [campaignMember.campaignId, campaignMember.userId],
+            set: invitation,
+            setWhere: isNull(campaignMember.acceptedAt),
+          });
+        break;
+      }
+      case "revoke": {
+        requireRule(host, "denied");
+        const revoked = await tx
+          .delete(campaignMember)
+          .where(
+            and(memberKey(id, cmd.userId), isNull(campaignMember.acceptedAt)),
+          )
+          .returning({ id: campaignMember.userId });
+        requireRule(revoked.length, "conflict");
+        break;
+      }
+      case "accept": {
+        validClass(cmd.classId);
+        requireRule(
+          !actor.acceptedAt &&
+            actor.inviteId &&
+            actor.inviteId === cmd.inviteId,
+          "denied",
+        );
+        const joined = await tx
+          .update(campaignMember)
+          .set({
+            acceptedAt: now,
+            classId: cmd.classId,
+            inviteId: null,
+            expiresAt: null,
+          })
+          .where(
+            and(
+              memberKey(id, actorId),
+              gt(campaignMember.expiresAt, sql`clock_timestamp()`),
+            ),
+          )
+          .returning({ id: campaignMember.userId });
+        requireRule(joined.length, "denied");
+        break;
+      }
+      case "delegate": {
+        requireRule(
+          actorId === row.ownerId && cmd.userId !== actorId,
+          "denied",
+        );
+        requireRule(
+          members.some((m) => m.userId === cmd.userId) &&
+            typeof cmd.cohost === "boolean",
+        );
+        await tx
+          .update(campaignMember)
+          .set({ cohost: cmd.cohost })
+          .where(memberKey(id, cmd.userId));
+        break;
+      }
+      case "open":
+        requireRule(host, "denied");
+        requireRule(!session, "conflict");
+        eventSession = randomUUID();
+        await tx.insert(campaignSession).values({
+          id: eventSession,
+          campaignId: id,
+          openedBy: actorId,
+          participants: [actorId],
+        });
+        break;
+      case "join":
+        requireRule(session, "conflict");
+        if (present(actorId)) return receipt(session.id, row.revision);
+        await tx
+          .update(campaignSession)
+          .set({ participants: [...session.participants, actorId] })
+          .where(eq(campaignSession.id, session.id));
+        break;
+      case "close":
+        requireRule(host, "denied");
+        requireRule(session, "conflict");
+        await tx
+          .update(campaignSession)
+          .set({ closedAt: now })
+          .where(eq(campaignSession.id, session.id));
+        break;
+      case "roster": {
+        requireRule(host && session, "denied");
+        const selected = cmd.userIds.map((userId) => {
+          const person = members.find((m) => m.userId === userId);
+          requireRule(person && present(userId), "denied");
+          return person;
+        });
+        next = selectRoster(before, selected, generate);
+        break;
+      }
+      default:
+        requireRule(session, "denied");
+        if (cmd.type === "start" || cmd.type === "retry")
+          requireRule(
+            before.party.every((h) => present(h.ownerId!)),
+            "conflict",
+          );
+        next = transition(before, actorId, host, cmd, now.toISOString());
+    }
+    const revision = row.revision + 1;
+    if (next !== before) {
+      for (const entry of settlements(before, next))
+        await tx.insert(campaignReward).values({ campaignId: id, ...entry });
+      for (const hero of next.party) {
+        const person = members.find((m) => m.userId === hero.ownerId);
+        requireRule(
+          person && (!person.hero || person.hero.id === hero.id),
+          "incompatible",
+        );
+        if (!isDeepStrictEqual(person.hero, hero))
+          await tx
+            .update(campaignMember)
+            .set({ hero })
+            .where(memberKey(id, person.userId));
+      }
+    }
+    const state = snapshot(
+      next === before
+        ? before
+        : { ...next, updatedAt: now.toISOString(), revision },
+    );
+    restore(state, revision, await accepted(tx, id));
+    await tx
+      .update(campaign)
+      .set({ snapshot: state, revision, updatedAt: now })
+      .where(eq(campaign.id, id));
+    await tx.insert(campaignEvent).values({
+      campaignId: id,
+      actorId,
+      revision,
+      requestKey: key,
+      sessionId: eventSession,
+      command,
+    });
+    return receipt(eventSession, revision);
+  });
+}

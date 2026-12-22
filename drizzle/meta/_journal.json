@@ -36,6 +36,13 @@
       "when": 1797956954568,
       "tag": "0004_lobby_directory",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797958526739,
+      "tag": "0005_campaign_save",
+      "breakpoints": true
     }
   ]
 }

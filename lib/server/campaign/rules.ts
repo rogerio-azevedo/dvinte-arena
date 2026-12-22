@@ -1,0 +1,379 @@
+import { playMonsterTurns } from "@/lib/ai/tactics";
+import { parseCampaignSettings } from "@/lib/campaign/adaptive";
+import { isSavedAdaptivePlan } from "@/lib/campaign/encounter";
+import {
+  advanceJourneyEncounter,
+  advanceJourneyScene,
+  changeJourneyEquipment,
+  chooseJourneyOption,
+  finishJourney,
+  journeyStage,
+  skipOptionalEncounter,
+  type CampaignEquipmentCommand,
+} from "@/lib/campaign/journey";
+import {
+  createCampaignPilotHero,
+  PILOT_CLASS_OPTIONS,
+} from "@/lib/campaign/party";
+import {
+  beginPrologue,
+  completePrologue,
+  createInitialCampaignSave,
+  finishChapterScreen,
+  openChapterIntro,
+  restartChapterFromCheckpoint,
+  startChapterCombat,
+  updateActiveCombat,
+} from "@/lib/campaign/storage";
+import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
+import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
+import { applyPlayerAction } from "@/lib/game/arena-session";
+import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import { currentActor } from "@/lib/rules/combat/engine";
+import type { CharacterBuild, CombatAction } from "@/lib/rules/types";
+
+export class CampaignError extends Error {
+  constructor(
+    readonly code: "denied" | "conflict" | "invalid" | "incompatible",
+  ) {
+    super(code);
+  }
+}
+export function requireRule(
+  test: unknown,
+  code: CampaignError["code"] = "invalid",
+): asserts test {
+  if (!test) throw new CampaignError(code);
+}
+
+export type HeroOwner = {
+  userId: string;
+  classId: string | null;
+  hero: CharacterBuild | null;
+};
+type Progress = Omit<CampaignSaveV1, "mode" | "revision" | "party">;
+export type CampaignSnapshot = {
+  format: 1;
+  roster: string[];
+  progress: Progress;
+};
+
+export function snapshot(save: CampaignSaveV1): CampaignSnapshot {
+  const { mode, revision, party, ...progress } = save;
+  requireRule(
+    mode === "local-pilot" && revision > 0 && party.every((h) => h.ownerId),
+  );
+  return { format: 1, roster: party.map((h) => h.ownerId!), progress };
+}
+
+// The local parser may reset a damaged save. Never use its recovery path for online state.
+export function restore(
+  raw: unknown,
+  revision: number,
+  members: HeroOwner[],
+): CampaignSaveV1 {
+  const record = raw as {
+    format?: number;
+    activeUserIds?: string[];
+    roster?: string[];
+    progress?: Progress;
+  } | null;
+  const format = record?.format;
+  requireRule(record && (format === 1 || format === 0), "incompatible");
+  // Format 0 models the migration fixture only. A local save has no online envelope.
+  const ids = format === 0 ? record.activeUserIds : record.roster;
+  const p = record.progress;
+  requireRule(
+    p?.schemaVersion === 1 &&
+      p.campaignId === "valdoria" &&
+      parseCampaignSettings(p.settings) &&
+      Array.isArray(p.completedChapterIds) &&
+      p.claimedRewards &&
+      p.completedChapterIds.every(
+        (id) =>
+          getCampaignChapter(id) && p.claimedRewards[id]?.chapterId === id,
+      ) &&
+      (p.phase !== "chapter_complete" ||
+        p.completedChapterIds.includes(p.activeChapterId)) &&
+      p.chapterAttempts &&
+      canAccessChapter(
+        getCampaignChapter(p.activeChapterId),
+        p.completedChapterIds,
+      ) &&
+      [
+        "overview",
+        "prologue",
+        "chapter_intro",
+        "chapter_scene",
+        "chapter_complete",
+        "combat",
+      ].includes(p.phase) &&
+      Array.isArray(ids) &&
+      ids.length >= 1 &&
+      ids.length <= MAX_PARTY_SIZE &&
+      new Set(ids).size === ids.length,
+    "incompatible",
+  );
+  const party = ids.map((id) => {
+    const hero = members.find((m) => m.userId === id)?.hero;
+    requireRule(
+      hero &&
+        hero.ownerId === id &&
+        hero.id &&
+        hero.level >= 1 &&
+        hero.level <= 20 &&
+        Number.isFinite(hero.xp),
+      "incompatible",
+    );
+    return hero;
+  });
+  const save: CampaignSaveV1 = { ...p, mode: "local-pilot", party, revision };
+  const chapter = getCampaignChapter(p.activeChapterId);
+  const stage = journeyStage(save);
+  if (chapter?.journey) requireRule(stage, "incompatible");
+  requireRule(
+    new Set(party.map((h) => h.id)).size === party.length,
+    "incompatible",
+  );
+  if (p.phase === "combat") {
+    const cp = p.checkpoint,
+      combat = p.activeCombat;
+    requireRule(
+      cp &&
+        combat &&
+        cp.chapterId === p.activeChapterId &&
+        isSavedAdaptivePlan(cp.plan) &&
+        cp.plan.encounterId ===
+          (stage?.kind === "encounter"
+            ? stage.encounter.id
+            : chapter?.encounter?.id) &&
+        (!stage ||
+          (cp.stageId === stage.id &&
+            cp.encounterId === cp.plan.encounterId)) &&
+        cp.plan.seed === combat.seed &&
+        ["active", "party_won", "party_lost"].includes(combat.status) &&
+        Array.isArray(combat.combatants) &&
+        combat.combatants.filter((c) => c.team === "party").length ===
+          party.length &&
+        Array.isArray(cp.partySnapshot) &&
+        cp.plan.adaptive?.difficulty === p.settings?.difficulty &&
+        cp.partySnapshot.length === party.length &&
+        party.every(
+          (h, i) =>
+            cp.partySnapshot[i]?.id === h.id &&
+            cp.partySnapshot[i].ownerId === h.ownerId &&
+            combat.combatants.some(
+              (c) =>
+                c.team === "party" && c.id === h.id && c.ownerId === h.ownerId,
+            ),
+        ),
+      "incompatible",
+    );
+  } else requireRule(!p.activeCombat && !p.checkpoint, "incompatible");
+  return save;
+}
+
+export function validClass(classId: string | null): asserts classId is string {
+  requireRule(PILOT_CLASS_OPTIONS.some((c) => c.id === classId));
+}
+
+export function newHero(
+  person: HeroOwner,
+  level: number,
+  id: string,
+  seed: number,
+) {
+  validClass(person.classId);
+  return {
+    ...createCampaignPilotHero(person.classId, seed, level),
+    ownerId: person.userId,
+    id,
+  };
+}
+
+export function initialSave(
+  hero: CharacterBuild,
+  settings: CampaignSettings,
+  now: string,
+) {
+  const parsed = parseCampaignSettings(settings);
+  requireRule(parsed && hero.level === parsed.startingLevel);
+  return { ...createInitialCampaignSave([hero], now), settings: parsed };
+}
+
+export function selectRoster(
+  save: CampaignSaveV1,
+  selected: HeroOwner[],
+  generate: (person: HeroOwner, level: number) => CharacterBuild,
+) {
+  requireRule(
+    save.phase !== "combat" && !save.activeCombat && !save.checkpoint,
+    "conflict",
+  );
+  requireRule(
+    selected.length > 0 &&
+      selected.length <= MAX_PARTY_SIZE &&
+      new Set(selected.map((s) => s.userId)).size === selected.length,
+  );
+  const staying = save.party.filter((h) =>
+    selected.some((s) => s.userId === h.ownerId),
+  );
+  const level = staying.length
+    ? Math.min(...staying.map((h) => h.level))
+    : save.settings!.startingLevel;
+  return {
+    ...save,
+    party: selected.map((person) => person.hero ?? generate(person, level)),
+  };
+}
+
+export type GameCommand =
+  | { type: "advance" | "start" | "retry" | "skip" }
+  | { type: "chapter"; chapterId: string }
+  | { type: "choice"; optionId: string }
+  | { type: "equipment"; equipment: CampaignEquipmentCommand }
+  | { type: "act"; action: CombatAction };
+
+function advance(save: CampaignSaveV1, now: string) {
+  switch (save.phase) {
+    case "overview":
+      return beginPrologue(save, now);
+    case "prologue":
+      return completePrologue(save, now);
+    case "chapter_scene":
+      return journeyStage(save)?.kind === "ending"
+        ? finishJourney(save, now)
+        : advanceJourneyScene(save, now);
+    case "combat":
+      requireRule(save.activeCombat?.status === "party_won");
+      if (journeyStage(save)) return advanceJourneyEncounter(save, now);
+      return {
+        ...finishChapterScreen(save, now),
+        checkpoint: null,
+        activeCombat: null,
+      };
+    default:
+      throw new CampaignError("invalid");
+  }
+}
+
+// Only commands enter this adapter. Combat, budget, seed and rewards are computed here.
+export function transition(
+  save: CampaignSaveV1,
+  actor: string,
+  host: boolean,
+  cmd: GameCommand,
+  now: string,
+): CampaignSaveV1 {
+  let next: CampaignSaveV1;
+  if (cmd.type === "act") {
+    const combat = save.activeCombat;
+    requireRule(save.phase === "combat" && combat?.status === "active");
+    const unit = combat.pendingAoo
+      ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
+      : currentActor(combat);
+    requireRule(
+      unit?.team === "party" &&
+        unit.ownerId === actor &&
+        cmd.action.actorId === unit.id,
+      "denied",
+    );
+    requireRule(
+      Boolean(combat.pendingAoo) ===
+        (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
+    );
+    next = updateActiveCombat(save, applyPlayerAction(combat, cmd.action), now);
+  } else if (cmd.type === "equipment") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase !== "combat", "conflict");
+    next = changeJourneyEquipment(save, hero.id, cmd.equipment, now);
+  } else {
+    requireRule(host, "denied");
+    switch (cmd.type) {
+      case "start":
+        requireRule(
+          save.phase === "chapter_intro" || save.phase === "chapter_scene",
+        );
+        next = startChapterCombat(save, save.activeChapterId, now);
+        break;
+      case "retry":
+        requireRule(
+          save.phase === "combat" &&
+            save.activeCombat?.status === "party_lost" &&
+            save.checkpoint?.plan,
+        );
+        next = restartChapterFromCheckpoint(save, now);
+        break;
+      case "chapter":
+        requireRule(
+          save.phase === "chapter_complete" &&
+            !save.completedChapterIds.includes(cmd.chapterId),
+        );
+        next = openChapterIntro(save, cmd.chapterId, now);
+        break;
+      case "advance":
+        next = advance(save, now);
+        break;
+      case "choice":
+        next = chooseJourneyOption(save, cmd.optionId, now);
+        break;
+      case "skip":
+        next = skipOptionalEncounter(save, now);
+        break;
+      default:
+        throw new CampaignError("invalid");
+    }
+    if (
+      (cmd.type === "start" || cmd.type === "retry") &&
+      next !== save &&
+      next.activeCombat
+    ) {
+      const start = next.activeCombat;
+      requireRule(
+        next.party.every((h) =>
+          start.combatants.some(
+            (c) => c.id === h.id && c.ownerId === h.ownerId,
+          ),
+        ),
+      );
+      const played = playMonsterTurns(start, 40, { aooMode: "prompt" });
+      if (played !== start) next = updateActiveCombat(next, played, now);
+    }
+  }
+  requireRule(next !== save);
+  return next;
+}
+
+export function settlements(before: CampaignSaveV1, after: CampaignSaveV1) {
+  if (
+    after.activeCombat?.status !== "party_won" ||
+    before.activeCombat?.status === "party_won"
+  )
+    return [];
+  const cp = after.checkpoint;
+  requireRule(
+    cp?.plan && after.lastEncounterSummary?.rewardNewlyGranted,
+    "conflict",
+  );
+  const encounterId = cp.plan.encounterId;
+  return cp.partySnapshot.map((hero) => {
+    const updated = after.party.find((h) => h.id === hero.id);
+    requireRule(
+      updated && hero.ownerId && updated.ownerId === hero.ownerId,
+      "incompatible",
+    );
+    const bag = [...(updated.bag ?? [])];
+    for (const item of hero.bag ?? []) {
+      const i = bag.indexOf(item);
+      if (i !== -1) bag.splice(i, 1);
+    }
+    return {
+      userId: hero.ownerId,
+      heroId: hero.id,
+      encounterId,
+      xp: updated.xp - hero.xp,
+      loot: bag,
+    };
+  });
+}
