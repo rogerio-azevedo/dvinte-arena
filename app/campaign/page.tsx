@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { CampaignClient } from "@/components/campaign/CampaignClient";
+import { CampaignSavePicker } from "@/components/campaign/CampaignSavePicker";
 
 export const viewport: Viewport = { viewportFit: "cover" };
 
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function CampaignPage() {
-  return <CampaignClient />;
+  return <CampaignSavePicker />;
 }

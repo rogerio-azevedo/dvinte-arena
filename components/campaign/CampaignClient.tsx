@@ -17,23 +17,19 @@ import {
   createCampaignPilotHero,
 } from "@/lib/campaign/party";
 import {
+  legacyCampaignStore, type CampaignStore,
   beginPrologue,
   campaignSetupLocked,
   configureCampaign,
   prepareNewCampaign,
-  commitCampaignSave,
   completePrologue,
   finishChapterScreen,
-  getClientCampaignSnapshot,
-  getServerCampaignSnapshot,
   openChapterIntro,
-  resetCampaignStore,
   restartChapterFromCheckpoint,
   resumeCampaignProgress,
   returnToCampaignOverview,
   setCampaignParty,
   startChapterCombat,
-  subscribeCampaignStore,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
 import { CAMPAIGN_SAVE_VERSION } from "@/lib/campaign/types";
@@ -93,7 +89,12 @@ function monstersActing(combat: CombatState | null): boolean {
   return actor.team === "monsters" && canAct(actor);
 }
 
-export function CampaignClient() {
+export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
+  store?: CampaignStore;
+  onSelectSave?: () => void;
+} = {}) {
+  const { commitCampaignSave, getClientCampaignSnapshot, getServerCampaignSnapshot,
+    resetCampaignStore, subscribeCampaignStore } = store;
   const snapshot = useSyncExternalStore(
     subscribeCampaignStore,
     getClientCampaignSnapshot,
@@ -156,7 +157,7 @@ export function CampaignClient() {
       commitCampaignSave(updateActiveCombat(latest, nextCombat));
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [activeCombat, presenting]);
+  }, [activeCombat, presenting, getClientCampaignSnapshot, commitCampaignSave]);
 
   function handleAction(action: CombatAction) {
     const latest = getClientCampaignSnapshot().save;
@@ -351,8 +352,8 @@ export function CampaignClient() {
           onPresentingChange={setPresenting}
           accessibleTargets
           shell={{
-            exitLabel: "Campanha",
-            onExit: () => commitCampaignSave(returnToCampaignOverview(save)),
+            exitLabel: onSelectSave ? "Partidas" : "Campanha",
+            onExit: onSelectSave ?? (() => commitCampaignSave(returnToCampaignOverview(save))),
             stageLabel: `Cap. ${activeChapter.number} · ${activeChapter.title}`,
             badge: "Modo História · Piloto Local",
           }}
@@ -532,7 +533,9 @@ export function CampaignClient() {
         </div>
 
         <div className="flex items-center gap-2">
-          {!confirmReset ? (
+          {onSelectSave ? (
+            <button type="button" onClick={onSelectSave} className="rounded-full border border-[#d4a054]/40 px-3 py-1 text-[#d4a054]">Voltar às partidas</button>
+          ) : !confirmReset ? (
             <button
               type="button"
               onClick={() => setConfirmReset(true)}

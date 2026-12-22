@@ -677,72 +677,88 @@ const SERVER_SNAPSHOT: CampaignSaveLoadResult = {
   source: "fresh",
 };
 
-let cachedRaw: string | null | undefined;
-let cachedSnapshot: CampaignSaveLoadResult = SERVER_SNAPSHOT;
-
-function emitCampaignStoreChange() {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(CAMPAIGN_STORE_EVENT));
+/** Each mounted story session owns its key and cache. Legacy exports remain for
+ * older integrations and tests; selection never rewrites the legacy key. */
+export function createCampaignStore(key: string) {
+  let cachedRaw: string | null | undefined;
+  let cachedSnapshot: CampaignSaveLoadResult = SERVER_SNAPSHOT;
+  let failedRaw: string | null | undefined;
+  let pending = false;
+  const eventName = CAMPAIGN_STORE_EVENT + ":" + key;
+  function emit() {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(eventName));
   }
-}
-
-export function getServerCampaignSnapshot(): CampaignSaveLoadResult {
-  return SERVER_SNAPSHOT;
-}
-
-export function getClientCampaignSnapshot(): CampaignSaveLoadResult {
-  if (typeof window === "undefined") return SERVER_SNAPSHOT;
-  let raw: string | null = null;
-  try {
-    raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
-  } catch {
+  function getClientCampaignSnapshot(): CampaignSaveLoadResult {
+    if (typeof window === "undefined") return SERVER_SNAPSHOT;
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (pending && raw === failedRaw) return cachedSnapshot;
+      if (raw === cachedRaw && !pending) return cachedSnapshot;
+      pending = false;
+      cachedRaw = raw;
+      cachedSnapshot = parseCampaignSave(raw);
+    } catch {
+      // Preserve in-memory progress if access becomes unavailable.
+    }
     return cachedSnapshot;
   }
-  if (raw === cachedRaw) return cachedSnapshot;
-  cachedRaw = raw;
-  cachedSnapshot = parseCampaignSave(raw);
-  return cachedSnapshot;
-}
-
-export function subscribeCampaignStore(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === CAMPAIGN_STORAGE_KEY) {
-      cachedRaw = undefined;
-      onStoreChange();
-    }
-  };
-  window.addEventListener(CAMPAIGN_STORE_EVENT, onStoreChange);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(CAMPAIGN_STORE_EVENT, onStoreChange);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-export function commitCampaignSave(next: CampaignSaveV1): CampaignSaveV1 {
-  if (typeof window !== "undefined") {
-    const serialized = JSON.stringify(next);
-    try {
-      window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, serialized);
-      cachedRaw = serialized;
-    } catch {
-      cachedRaw = undefined;
-    }
-    cachedSnapshot = { save: next, source: "restored" };
-    emitCampaignStoreChange();
+  function subscribeCampaignStore(onStoreChange: () => void) {
+    if (typeof window === "undefined") return () => {};
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === key) {
+        cachedRaw = undefined;
+        onStoreChange();
+      }
+    };
+    window.addEventListener(eventName, onStoreChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(eventName, onStoreChange);
+      window.removeEventListener("storage", onStorage);
+    };
   }
-  return next;
-}
-
-export function resetCampaignStore(): CampaignSaveV1 {
-  const fresh = createInitialCampaignSave();
-  if (typeof window !== "undefined") {
-    clearCampaignSaveFromStorage(window.localStorage);
-    cachedRaw = null;
-    cachedSnapshot = { save: fresh, source: "fresh" };
-    emitCampaignStoreChange();
+  function commitCampaignSave(next: CampaignSaveV1) {
+    if (typeof window !== "undefined") {
+      const serialized = JSON.stringify(next);
+      try {
+        failedRaw = window.localStorage.getItem(key);
+        window.localStorage.setItem(key, serialized);
+        cachedRaw = serialized;
+        pending = false;
+        cachedSnapshot = { save: next, source: "restored" };
+      } catch {
+        pending = true;
+        cachedSnapshot = { save: next, source: "restored", warning: "Não foi possível salvar neste navegador. Não feche a partida; libere espaço e tente novamente." };
+      }
+      emit();
+    }
+    return next;
   }
-  return fresh;
+  function resetCampaignStore() {
+    const fresh = createInitialCampaignSave();
+    if (typeof window !== "undefined") {
+      // Only legacy callers may reset; a selected slot is never deleted.
+      if (key !== CAMPAIGN_STORAGE_KEY) return getClientCampaignSnapshot().save;
+      clearCampaignSaveFromStorage(window.localStorage);
+      cachedRaw = null;
+      pending = false;
+      cachedSnapshot = { save: fresh, source: "fresh" };
+      emit();
+    }
+    return fresh;
+  }
+  return {
+    getClientCampaignSnapshot,
+    getServerCampaignSnapshot: () => SERVER_SNAPSHOT,
+    subscribeCampaignStore, commitCampaignSave, resetCampaignStore,
+    hasUnsavedChanges: () => pending,
+    retrySave: () => commitCampaignSave(cachedSnapshot.save),
+  };
 }
 
+export const legacyCampaignStore = createCampaignStore(CAMPAIGN_STORAGE_KEY);
+export const {
+  getClientCampaignSnapshot, getServerCampaignSnapshot,
+  subscribeCampaignStore, commitCampaignSave, resetCampaignStore,
+} = legacyCampaignStore;
+export type CampaignStore = ReturnType<typeof createCampaignStore>;

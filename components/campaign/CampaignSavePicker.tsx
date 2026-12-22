@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { CampaignClient } from "./CampaignClient";
+import { createCampaignStore, type CampaignStore } from "@/lib/campaign/storage";
+import { createCampaignSlot, listCampaignSlots, type CampaignSlot } from "@/lib/campaign/slots";
+import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { getCampaignChapter } from "@/lib/campaign/valdoria";
+
+export function CampaignSavePicker() {
+  const [slots, setSlots] = useState<CampaignSlot[]>();
+  const [active, setActive] = useState<{slot: CampaignSlot; store: CampaignStore}>();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const refresh = useCallback(() => {
+    try { setSlots(listCampaignSlots(window.localStorage)); setError(""); }
+    catch { setError("Não foi possível abrir os saves locais. Verifique o armazenamento do navegador."); }
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(refresh, 0);
+    window.addEventListener("storage", refresh);
+    return () => { window.clearTimeout(timer); window.removeEventListener("storage", refresh); };
+  }, [refresh]);
+
+  function open(slot: CampaignSlot) {
+    setActive({slot, store:createCampaignStore(slot.key)});
+    setError("");
+  }
+  function create(event: FormEvent) {
+    event.preventDefault();
+    try {
+      open(createCampaignSlot(window.localStorage, name, crypto.randomUUID()));
+      setName("");
+    } catch { setError("Não foi possível criar a partida. Confira o nome e o espaço disponível."); }
+  }
+  function leave() {
+    if (active?.store.hasUnsavedChanges()) {
+      active.store.retrySave();
+      if (active.store.hasUnsavedChanges()) {
+        setError("O progresso ainda não foi salvo. Libere espaço e tente voltar novamente.");
+        return;
+      }
+    }
+    setActive(undefined);
+    refresh();
+  }
+
+  if (active) return <>
+    {error && <p role="alert" className="fixed bottom-3 left-4 right-4 z-[100] rounded-xl bg-[#2a1210] p-3 text-sm text-[#f3d4ce]">{error}</p>}
+    <ActiveCampaign key={active.slot.key} store={active.store} onSelectSave={leave}/>
+  </>;
+
+  return <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 text-[#f3e6d0] sm:px-8">
+    <nav className="flex flex-wrap gap-4 text-sm text-[#d4a054]"><Link href="/">← Início</Link><Link href="/lobby/campanhas">Campanhas cooperativas →</Link></nav>
+    <header className="rounded-3xl border border-[#d4a054]/30 bg-[#1a120e] p-6 sm:p-9">
+      <p className="text-xs uppercase tracking-[.2em] text-[#d4a054]">Modo História · Valdória</p>
+      <h1 className="mt-2 text-3xl font-semibold">Suas partidas</h1>
+      <p className="mt-3 text-[#b9a48a]">Continue uma aventura salva ou comece uma nova. Cada partida tem seu próprio grupo, dificuldade e progresso.</p>
+    </header>
+    {error && <p role="alert" className="rounded-xl border border-[#d4a054]/30 p-3">{error}</p>}
+    <section aria-label="Partidas locais" className="space-y-4">
+      <h2 className="text-xl font-semibold text-[#d4a054]">Partidas locais</h2>
+      <p className="text-sm text-[#b9a48a]">Salvas apenas neste navegador.</p>
+      {!slots ? <p>Carregando partidas…</p> : slots.length === 0 ? <p>Nenhuma partida local ainda.</p> :
+        <div className="grid gap-4 sm:grid-cols-2">{slots.map(slot => {
+          const save = slot.snapshot.save;
+          const chapter = getCampaignChapter(save.activeChapterId);
+          const difficulty = DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label ?? "Aventureiro (legado)";
+          const date = new Date(save.updatedAt);
+          return <article key={slot.key} className="space-y-3 rounded-2xl border border-[#d4a054]/30 bg-[#221812] p-5">
+            <h3 className="break-words text-lg font-semibold">{slot.name}</h3>
+            <p className="text-sm">Capítulo {chapter?.number ?? 1} · {chapter?.title}</p>
+            <p className="text-sm text-[#d4a054]">{difficulty} · {save.completedChapterIds.length} capítulo(s) concluído(s)</p>
+            <p className="break-words text-sm text-[#b9a48a]">{save.party.map(h=>h.name+" (nv "+h.level+")").join(" · ")}</p>
+            <p className="text-xs text-[#b9a48a]">Atualizado: {Number.isFinite(date.getTime()) ? date.toLocaleString("pt-BR") : "data indisponível"}</p>
+            {slot.snapshot.warning && <p className="text-xs text-[#e08a7a]">{slot.snapshot.warning}</p>}
+            <button type="button" onClick={()=>open(slot)} className="w-full rounded-xl bg-[#c45c26] px-4 py-3 font-semibold text-white">Continuar {slot.name}</button>
+          </article>;
+        })}</div>}
+    </section>
+    <form onSubmit={create} className="space-y-4 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-5">
+      <h2 className="text-xl text-[#d4a054]">Nova partida</h2>
+      <label className="block text-sm">Nome da partida<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Guardiões de Valdória" className="mt-2 block w-full rounded-lg border border-[#d4a054]/30 bg-[#140f0c] px-3 py-2"/></label>
+      <button disabled={!slots || !name.trim()} className="rounded-xl bg-[#c45c26] px-5 py-3 font-semibold text-white disabled:opacity-50">Começar nova partida</button>
+    </form>
+    <section className="rounded-2xl border border-[#d4a054]/30 bg-[#1a120e] p-5">
+      <h2 className="text-xl text-[#d4a054]">Campanhas cooperativas</h2>
+      <p className="my-3 text-sm text-[#b9a48a]">As mesas online ficam salvas no servidor, separadas das partidas locais.</p>
+      <Link className="inline-block rounded-xl border border-[#d4a054]/40 px-4 py-3" href="/lobby/campanhas">Minhas campanhas online →</Link>
+    </section>
+  </main>;
+}
+
+function ActiveCampaign({store,onSelectSave}:{store:CampaignStore;onSelectSave:()=>void}) {
+  const snapshot = useSyncExternalStore(store.subscribeCampaignStore, store.getClientCampaignSnapshot, store.getServerCampaignSnapshot);
+  const pending = store.hasUnsavedChanges();
+  useEffect(()=>{
+    if (!pending) return;
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue="";};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[pending]);
+  return <>
+    {pending && <aside role="alert" className="fixed bottom-3 left-4 right-4 z-[100] rounded-xl bg-[#2a1210] p-3 text-sm text-[#f3d4ce]">{snapshot.warning} <button className="underline" onClick={()=>store.retrySave()}>Tentar salvar novamente</button></aside>}
+    <CampaignClient store={store} onSelectSave={onSelectSave}/>
+  </>;
+}
