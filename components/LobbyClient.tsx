@@ -13,7 +13,7 @@ const filters = {
     {
       all: "Todas",
       arena: "Arena de Desafios",
-      coop: "Campanha cooperativa · Em breve",
+      coop: "Campanha cooperativa",
     },
   ],
   difficulty: ["Dificuldade", { all: "Todas", standard: "Padrão da arena" }],
@@ -152,9 +152,13 @@ function RoomList() {
           <p>Buscando salas…</p>
         ) : !result.rooms.length ? (
           <p>
-            {query.mode === "coop"
-              ? "Campanha cooperativa · Em breve. Por enquanto, a campanha é local."
-              : "Nenhuma sala para esses filtros."}
+            {query.mode === "coop" ? (
+              <Link className={styles.action} href="/lobby/campanhas">
+                Abrir minhas campanhas privadas
+              </Link>
+            ) : (
+              "Nenhuma sala para esses filtros."
+            )}
           </p>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -309,8 +313,9 @@ export function LobbyClient({
             Entrar com código
           </button>
           <p className="mt-6 border-t border-[#483425] pt-4 md:mt-auto">
-            Campanha cooperativa ·{" "}
-            <strong className="text-[#d4a054]">Em breve</strong>
+            <Link className={styles.action} href="/lobby/campanhas">
+              Campanha cooperativa →
+            </Link>
           </p>
         </form>
       </div>

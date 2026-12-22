@@ -1,3 +1,4 @@
+import { existingRoom } from "./lobby-fixture.mjs";
 import assert from "node:assert/strict";
 const url = "http://127.0.0.1:3478",
   alt = "http://127.0.0.1:3479";
@@ -27,8 +28,9 @@ async function account() {
 const [a, b] = await Promise.all([account(), account()]);
 const password = crypto.randomUUID();
 const res = await send(url, "lobby", a, { password });
-assert.equal(res.status, 200);
-const { code } = await res.json();
+assert.equal(res.status, 503);
+const pub = await (await send(url, "lobby", a, {})).json();
+const { code } = await existingRoom(pub.hostId, "Stream", password);
 const trials = await Promise.all(
   Array.from({ length: 8 }, (_, i) =>
     send(i % 2 ? alt : url, "lobby/join", b, { code, password: "incorrect" }),
@@ -41,7 +43,6 @@ assert.equal(
   ).length,
   3,
 );
-const pub = await (await send(url, "lobby", a, {})).json();
 const resp = await send(alt, "lobby/join", b, { code: pub.code });
 assert.equal(resp.status, 200);
 const path = "lobby/" + pub.id;

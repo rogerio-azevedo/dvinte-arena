@@ -1,3 +1,4 @@
+import { existingRoom } from "./lobby-fixture.mjs";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -68,19 +69,17 @@ async function layout(p, label) {
   if (process.env.QA)
     await p.screenshot({ path: process.env.QA + "/" + label + ".png" });
 }
-async function create(p, name, password) {
+async function create(p, name) {
   await p.goto(origin + "/lobby");
   await p.locator("article").first().waitFor();
   await p.getByLabel("Nome da sala").fill(name);
-  await p.getByLabel("Exigir senha").check();
-  await p.getByLabel("Senha da sala").fill(password ?? "discarded");
-  if (!password) await p.getByLabel("Exigir senha").uncheck();
+  assert.equal(await p.getByLabel("Exigir senha").count(), 0);
   const resp = p.waitForResponse(
     (r) => r.url() === origin + "/api/lobby" && r.request().method() === "POST",
   );
   await button(p, "Criar sala").click();
   const room = await api(resp);
-  assert.equal(room.protected, !!password);
+  assert.equal(room.protected, false);
   await text(p, "Escolha seu personagem");
   return room;
 }
@@ -103,7 +102,7 @@ async function run() {
     403,
   );
   await api(post(a, "/api/lobby", { mode: "coop" }), 400);
-  await api(post(a, "/api/lobby", { password: "too" }), 400);
+  await api(post(a, "/api/lobby", { password: "too" }), 503);
   await api(post(a, "/api/lobby", { name: "x".repeat(2049) }), 413);
   const old = await api(get(b, "/code/OLD1"));
   assert.equal(old.name, "Sala OLD1");
@@ -144,7 +143,9 @@ async function run() {
   console.log("Public, legacy, ACL and live close OK");
   const password = randomUUID();
   const name = "Sentinelas " + randomUUID().slice(0, 6);
-  const locked = await create(a, name, password);
+  const locked = await existingRoom(publicRoom.hostId, name, password);
+  await a.goto(origin + "/lobby/" + locked.code);
+  await text(a, "Escolha seu personagem");
   await layout(a, "host");
   await b.goto(origin + "/lobby");
   const card = b.locator("article").filter({ hasText: name });
@@ -168,7 +169,7 @@ async function run() {
     "status",
   ]);
   await b.getByLabel("Modalidade").selectOption("coop");
-  await b.getByText(/Por enquanto/).waitFor();
+  await b.getByText(/Abrir minhas campanhas privadas/).waitFor();
   await b.getByLabel("Modalidade").selectOption("arena");
   await b.getByLabel("Dificuldade").selectOption("standard");
   await b.getByRole("combobox", { name: "Status" }).selectOption("closed");
@@ -244,7 +245,7 @@ async function run() {
     await a.locator("h1").first().waitFor();
   }
   console.log("Campaign and monsters smoke OK");
-  const limited = await api(post(a, "/api/lobby", { password: randomUUID() }));
+  const limited = await existingRoom(publicRoom.hostId, "Limite", randomUUID());
   await b.goto(origin + "/lobby/" + limited.code);
   await button(b, "Entrar na sala").waitFor();
   for (let n = 0; n < 5; n++) {
