@@ -6,6 +6,7 @@ import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignEquipmentCommand } from "@/lib/campaign/journey";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
 import { CampaignInventory } from "./CampaignInventory";
+import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
@@ -29,6 +30,26 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
   onSkip: () => void; onOverview: () => void; onEquipment: (id: string, command: CampaignEquipmentCommand) => void;
 }) {
+  if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
+    return <main>
+      <StoryVideoPlayer
+        key={stage.id}
+        media={{ videoUrl: stage.videoUrl, posterUrl: stage.posterUrl, title: stage.title,
+          subtitle: `Capítulo ${chapter.number} · ${chapter.title}`, prose: stage.prose }}
+        primaryActionLabel="Continuar história"
+        skipLabel="Pular vídeo"
+        onPrimaryAction={onAdvance}
+        onSkip={onAdvance}
+        onBack={onOverview}
+        metaSlot={<>
+          <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} etapas concluídas · Progresso local salvo neste navegador</p>
+          {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
+          <QuestBadge progress={progress} />
+          <CampaignInventory party={save.party} onChange={onEquipment} />
+        </>}
+      />
+    </main>;
+  }
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#d4a054]">

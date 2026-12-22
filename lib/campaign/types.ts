@@ -102,6 +102,8 @@ interface CampaignStageBase {
 }
 export interface CampaignNarrativeStage extends CampaignStageBase {
   kind: "scene";
+  /** Optional film; the stage prose and navigation remain authoritative if unavailable. */
+  videoUrl?: string;
   nextStageId: string;
 }
 export interface CampaignChoiceStage extends CampaignStageBase {

@@ -1,6 +1,11 @@
 import type { CampaignEncounterSpec, CampaignJourneyDefinition } from "./types";
 import type { Position } from "@/lib/rules/types";
 
+export const CHAPTER02_MEDIA = {
+  posterUrl: "/campaign/valedoria/ch02-poster.webp",
+  videoUrl: "/campaign/valedoria/ch02-intro.mp4",
+} as const;
+
 const partySpawns: Position[] = [
   { x: 2, y: 4 }, { x: 2, y: 6 }, { x: 3, y: 3 }, { x: 3, y: 7 }, { x: 1, y: 3 }, { x: 1, y: 7 },
 ];
@@ -49,7 +54,7 @@ export const CHAPTER02_JOURNEY: CampaignJourneyDefinition = {
     { id: "mill-arrival", kind: "scene", title: "A trilha do moinho",
       prose: ["A pista de Alden leva o grupo por um caminho estreito entre a encosta e o antigo canal do moinho.",
         "Marcas de botas e rastros pequenos cruzam a lama. Mais adiante, mãos empunham armas atrás dos arbustos. A passagem não está abandonada."],
-      posterUrl: "/campaign/valedoria/cover.webp", nextStageId: "mill-ambush" },
+      ...CHAPTER02_MEDIA, nextStageId: "mill-ambush" },
     { id: "mill-ambush", kind: "encounter", title: "Emboscada dos goblins",
       prose: ["Goblins vigiam a trilha para que ninguém se aproxime do moinho. Eles saltam do mato e bloqueiam a estrada."],
       encounter: ambush, nextStageId: "mill-investigate", lootStage: 1,

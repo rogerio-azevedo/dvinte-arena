@@ -1,5 +1,5 @@
 import type { CampaignChapter, CampaignDefinition } from "./types";
-import { CHAPTER02_JOURNEY } from "./ch02";
+import { CHAPTER02_JOURNEY, CHAPTER02_MEDIA } from "./ch02";
 import { CHAPTER03_JOURNEY } from "./ch03";
 import { CHAPTER04_JOURNEY } from "./ch04";
 
@@ -106,6 +106,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     summary:
       "Investigue o moinho abandonado indicado pelo sobrevivente e descubra quem roubou a pedra da caravana.",
     status: "playable",
+    posterUrl: CHAPTER02_MEDIA.posterUrl,
     journey: CHAPTER02_JOURNEY,
   },
   {

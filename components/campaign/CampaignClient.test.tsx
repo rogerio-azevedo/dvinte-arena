@@ -161,6 +161,34 @@ describe("CampaignClient vertical slice flow", () => {
     expect(afterRestart.chapterAttempts["ch01-caravana-perdida"]).toBe(2);
     expect(afterRestart.claimedRewards).toEqual({});
   });
+  test("mill arrival plays the approved cinematic, preserves old saves and allows offline fallback or skip", () => {
+    const initial = startChapterCombat(createInitialCampaignSave(), FIRST_CHAPTER_ID);
+    commitCampaignSave(finishChapterScreen(updateActiveCombat(initial, { ...initial.activeCombat!, status: "party_won" })));
+    const view = render(<CampaignClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Jogar Capítulo 2" }));
+    const v = screen.getByLabelText("A trilha do moinho") as HTMLVideoElement;
+    expect(v.tagName).toBe("VIDEO");
+    expect(v.controls).toBe(true);
+    expect(v.autoplay).toBe(false);
+    expect(v.getAttribute("poster")).toBe("/campaign/valedoria/ch02-poster.webp");
+    expect(v.querySelector("source")?.getAttribute("src")).toBe("/campaign/valedoria/ch02-intro.mp4");
+    expect(v.querySelectorAll("track")).toHaveLength(0); // approved subtitles already burned in
+    const before = getClientCampaignSnapshot().save;
+    fireEvent.ended(v);
+    expect(getClientCampaignSnapshot().save).toEqual(before);
+    fireEvent.error(v);
+    expect(screen.getByRole("status").textContent).toMatch(/vídeo indisponível/i);
+    expect(screen.getByText(/Marcas de botas e rastros pequenos/i)).toBeTruthy();
+    expect(getClientCampaignSnapshot().save).toEqual(before);
+    view.unmount(); render(<CampaignClient />);
+    expect(screen.getByLabelText("A trilha do moinho")).toBeTruthy();
+    expect(getClientCampaignSnapshot().save).toEqual(before);
+    fireEvent.click(screen.getAllByRole("button", { name: "Pular vídeo" })[0]!);
+    expect(screen.getByRole("heading", { name: "Emboscada dos goblins" })).toBeTruthy();
+    expect(screen.queryByLabelText("A trilha do moinho")).toBeNull();
+    expect(getClientCampaignSnapshot().save.claimedRewards).toEqual(before.claimedRewards);
+  });
+
   test.each(["accept", "decline"] as const)("chapter 2 resumes an old save, retries ambush and completes after %s", (route) => {
     const initial = startChapterCombat(createInitialCampaignSave(), FIRST_CHAPTER_ID);
     commitCampaignSave(finishChapterScreen(updateActiveCombat(initial, {
