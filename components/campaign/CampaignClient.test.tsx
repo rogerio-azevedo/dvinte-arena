@@ -8,23 +8,27 @@ import {
   commitCampaignSave,
   createInitialCampaignSave,
   finishChapterScreen,
+  openChapterIntro,
   startChapterCombat,
   getClientCampaignSnapshot,
   resetCampaignStore,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
-import { CAMPAIGN_STORAGE_KEY } from "@/lib/campaign/types";
+import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
+import { advanceJourneyScene, advanceJourneyEncounter, chooseJourneyOption } from "@/lib/campaign/journey";
 import type { CombatState } from "@/lib/rules/types";
 
 vi.mock("@/components/ArenaClient", () => ({
   ArenaClient: ({
     combat,
+    scenePreset,
     shell,
     topBanner,
     renderEndOverlay,
   }: {
     combat: CombatState;
+    scenePreset?: string;
     shell?: { onExit?: () => void; exitLabel?: string; stageLabel?: string; badge?: string };
     topBanner?: ReactNode;
     renderEndOverlay?: (args: {
@@ -34,7 +38,7 @@ vi.mock("@/components/ArenaClient", () => ({
       accumulatedDamage: Record<string, number>;
     }) => ReactNode;
   }) => (
-    <div data-testid="mock-campaign-arena">
+    <div data-testid="mock-campaign-arena" data-scene-preset={scenePreset}>
       <p>{shell?.stageLabel}</p>
       <p>{shell?.badge}</p>
       {topBanner}
@@ -161,6 +165,35 @@ describe("CampaignClient vertical slice flow", () => {
     expect(afterRestart.chapterAttempts["ch01-caravana-perdida"]).toBe(2);
     expect(afterRestart.claimedRewards).toEqual({});
   });
+  test("all nine campaign battles pass their own visual preset to the live Arena adapter, even on reload", () => {
+    const win=(s:CampaignSaveV1)=>updateActiveCombat(s,{...s.activeCombat!,status:"party_won",combatants:s.activeCombat!.combatants.map(c=>c.team==="monsters"?{...c,hp:0,conditions:["dead"]}:c)});
+    const caravan=startChapterCombat(createInitialCampaignSave(),FIRST_CHAPTER_ID);
+    let s=finishChapterScreen(win(caravan));
+    const ambush=startChapterCombat(advanceJourneyScene(openChapterIntro(s,"ch02-moinho-abandonado")));
+    const choice=advanceJourneyScene(advanceJourneyEncounter(win(ambush)));
+    const rescue=startChapterCombat(chooseJourneyOption(choice,"accept"));
+    const boss=startChapterCombat(chooseJourneyOption(choice,"decline"));
+    s=finishChapterScreen(advanceJourneyEncounter(win(boss)));
+    const patrol=startChapterCombat(advanceJourneyScene(openChapterIntro(s,"ch03-minas-de-cobre")));
+    const ronda=startChapterCombat(chooseJourneyOption(advanceJourneyEncounter(win(patrol)),"force"));
+    const guardian=startChapterCombat(advanceJourneyEncounter(win(ronda)));
+    s=finishChapterScreen(advanceJourneyEncounter(win(guardian)));
+    const skeletons=startChapterCombat(advanceJourneyScene(openChapterIntro(s,"ch04-cripta-sem-descanso")));
+    const names=advanceJourneyScene(advanceJourneyEncounter(win(skeletons)));
+    const ghouls=startChapterCombat(chooseJourneyOption(names,"leave-names"));
+    const presets=["valdoria-caravan","valdoria-ch02-ambush","valdoria-ch02-tome","valdoria-ch02-capataz","valdoria-ch03-patrol","valdoria-ch03-ronda","valdoria-ch03-guardian","valdoria-ch04-skeletons","valdoria-ch04-ghouls"];
+    [caravan,ambush,rescue,boss,patrol,ronda,guardian,skeletons,ghouls].forEach((save,i)=>{
+      commitCampaignSave(save);const view=render(<CampaignClient />);
+      expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-scene-preset")).toBe(presets[i]);
+      const persisted = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY)!;
+      view.unmount();resetCampaignStore();window.localStorage.setItem(CAMPAIGN_STORAGE_KEY,persisted);
+      const reloaded=render(<CampaignClient />);
+      expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-scene-preset")).toBe(presets[i]);
+      expect(getClientCampaignSnapshot().save.activeCombat?.map.walls).toEqual(save.activeCombat?.map.walls);
+      reloaded.unmount();
+    });
+  });
+
   test("mill arrival plays the approved cinematic, preserves old saves and allows offline fallback or skip", () => {
     const initial = startChapterCombat(createInitialCampaignSave(), FIRST_CHAPTER_ID);
     commitCampaignSave(finishChapterScreen(updateActiveCombat(initial, { ...initial.activeCombat!, status: "party_won" })));
