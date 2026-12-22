@@ -36,7 +36,10 @@ describe("MonsterTokenShowcase", () => {
     const cases = [
       { label: /Hobgoblin Capataz/, token: "hobgoblin-capataz", mini: "hobgoblin-1st-level-warrior", attack: "Sword_Shield_Slash", kind: "melee", size: "medium" },
       { label: /Carniçal/, token: "carnical", mini: "ghoul", attack: "Claw_Swipe", kind: "natural", size: "medium" },
-      { label: /Aranha Gigante/, token: "aranha-gigante", mini: "monstrous-spider-large", attack: "Attack", kind: "natural", size: "large" },
+      { label: /Aranha Gigante/, token: "aranha-gigante", mini: "monstrous-spider-medium", attack: "Attack", kind: "natural", size: "medium" },
+      { label: /Predadora da Floresta/, token: "predadora-da-floresta", mini: "monstrous-spider-large", attack: "Attack", kind: "natural", size: "large" },
+      { label: /Lobo Atroz/, token: "lobo-atroz", mini: "dire-wolf", attack: "Attack", kind: "natural", size: "large" },
+      { label: /Esqueleto da Vigília/, token: "esqueleto-da-vigilia", mini: "human-warrior-skeleton", attack: "Attack", kind: "melee", size: "medium" },
     ];
     for (const entry of [...cases, cases[0]]) {
       fireEvent.click(screen.getByRole("button", { name: entry.label }));
@@ -53,9 +56,9 @@ describe("MonsterTokenShowcase", () => {
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
-    expect(board.getAttribute("data-mini")).toBe("human-warrior-skeleton");
+    expect(board.getAttribute("data-mini")).toBe("troll");
     fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
-    expect(board.getAttribute("data-mini")).toBe("monstrous-spider-large");
+    expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
 
   test("switches through the three lote 2 miniatures and preserves the 3×3 cube in the inspection", () => {

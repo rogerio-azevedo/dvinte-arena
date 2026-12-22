@@ -121,6 +121,39 @@ export function combatantVisualMiniId(actor: {
   return actor.miniId;
 }
 
+export const LOBO_ATROZ_TOKEN: MonsterToken = {
+  ...WOLF_TOKEN,
+  id: "lobo-atroz",
+  label: "Lobo Atroz",
+  displayName: "Lobo Atroz",
+  url: `${MONSTER_TOKENS_DIR}/lobo-atroz.glb`,
+  size: "large",
+  footprintLabel: "Grande · 2×2 (quadrúpede)",
+  scale: 1.14 / 1.5,
+  targetHeight: 1.14,
+  impactCueMs: 512,
+  walkTimeScale: 1.05,
+  monsterIds: ["dire-wolf"],
+  notes: "Nuca arqueada, pelagem escura e presas longas. Bote pesado com a mesma ficha Grande do Lobo Atroz.",
+};
+
+export const ESQUELETO_DA_VIGILIA_TOKEN: MonsterToken = {
+  id: "esqueleto-da-vigilia",
+  label: "Esqueleto da Vigília",
+  url: `${MONSTER_TOKENS_DIR}/esqueleto-da-vigilia.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.02 / 0.9,
+  targetHeight: 1.02,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Claw", claw: "Claw" },
+  impactCueMs: 420,
+  monsterIds: ["human-warrior-skeleton"],
+  notes: "Guarda da Cripta com cimitarra, escudo e morrião de bronze oxidado. A garra também tem clipe próprio, sem adicionar ataque à ficha.",
+};
+
 export const GOBLIN_SUCATEIRO_TOKEN: MonsterToken = {
   id: "goblin-sucateiro",
   label: "Goblin Sucateiro",
@@ -336,17 +369,34 @@ export const ARANHA_GIGANTE_TOKEN: MonsterToken = {
   displayName: "Aranha Gigante",
   url: `${MONSTER_TOKENS_DIR}/aranha-gigante.glb`,
   kind: "embedded",
-  size: "large",
-  footprintLabel: "Grande · 2×2 (Média · 1×1 na ficha SRD correspondente)",
-  // O manifesto lê o porte real da ficha: 0,533 × 0,9 ≈ 0,48 ou 0,533 × 1,5 ≈ 0,80 u.
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  // Mantém a normalização usada pela ficha Média antes da Predadora.
   scale: 0.533,
-  targetHeight: 0.8,
+  targetHeight: 0.48,
   attack: "melee",
   clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
   attackClips: { melee: "Attack", natural: "Attack" },
   impactCueMs: 460,
-  monsterIds: ["monstrous-spider-large", "monstrous-spider-medium"],
-  notes: "Rig de oito pernas, marcha tetrapod e bote. O bestiário mantém os portes Médio e Grande distintos, com a mesma malha.",
+  monsterIds: ["monstrous-spider-medium"],
+  notes: "Modelo original preservado na ficha Média: marcha de oito pernas e bote.",
+};
+
+export const PREDADORA_DA_FLORESTA_TOKEN: MonsterToken = {
+  id: "predadora-da-floresta",
+  label: "Predadora da Floresta",
+  url: `${MONSTER_TOKENS_DIR}/predadora-da-floresta.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  scale: 0.985 / 1.5,
+  targetHeight: 0.985,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 546,
+  monsterIds: ["monstrous-spider-large"],
+  notes: "Carapaça espinhosa, oito patas articuladas e mordida. Sem teia, veneno ou alteração de regra adicionados pela arte.",
 };
 
 const OOZE_CLIPS = { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" };
@@ -575,6 +625,7 @@ export const MIMICO_CAIXOTE_TOKEN: MonsterToken = {
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   LOBO_ALFA_TOKEN,
+  LOBO_ATROZ_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
   KOBOLD_TOKEN,
   ORC_GUERREIRO_TOKEN,
@@ -583,7 +634,9 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   OGRO_RACHA_PEDRA_TOKEN,
   HOBGOBLIN_CAPATAZ_TOKEN,
   CARNICAL_TOKEN,
+  ESQUELETO_DA_VIGILIA_TOKEN,
   ARANHA_GIGANTE_TOKEN,
+  PREDADORA_DA_FLORESTA_TOKEN,
   GARGULA_TOKEN,
   CUBO_GELATINOSO_TOKEN,
   GELATINA_OCRE_TOKEN,

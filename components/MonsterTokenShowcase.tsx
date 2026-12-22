@@ -64,7 +64,7 @@ function previewMonster(token: MonsterToken, position: Position, id = "preview-m
       {
         id: ranged ? "shortbow" : "signature",
         name: ranged ? "Arco curto" : spell ? "Magia (prévia)" : "Ataque",
-        kind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural ? "natural" : "melee",
+        kind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
         damage: "1d8",
         damageType: ranged ? "piercing" : "slashing",
         critRange: 20,
@@ -124,10 +124,10 @@ function buildPreviewCombat(
   if (mode === "fallback-generic" || mode === "fallback-broken") {
     const fallbackMonster = makeCombatant({
       id: previewMonsterId(mode, token.id),
-      name: mode === "fallback-generic" ? "Esqueleto humano (Modelo genérico)" : "Sem GLB (Peão fallback)",
+      name: mode === "fallback-generic" ? "Modelo genérico KayKit" : "Sem GLB (Peão fallback)",
       team: "monsters",
       kind: "monster",
-      miniId: mode === "fallback-generic" ? "human-warrior-skeleton" : "unknown-missing-token-id",
+      miniId: mode === "fallback-generic" ? "troll" : "unknown-missing-token-id",
       size: "medium",
       position: { x: 5, y: 2 },
       abilities: { str: 12, dex: 10, con: 12, int: 0, wis: 10, cha: 1 },
@@ -242,7 +242,7 @@ export function MonsterTokenShowcase() {
       {
         actorId: previewMonsterId("single", token.id),
         targetId: "preview-hero",
-        attackKind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural ? "natural" : "melee",
+        attackKind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
         outcome: "hit",
         damage: 6,
         killed: false,

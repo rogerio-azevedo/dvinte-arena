@@ -24,6 +24,9 @@ import {
   HOBGOBLIN_CAPATAZ_TOKEN,
   CARNICAL_TOKEN,
   ARANHA_GIGANTE_TOKEN,
+  PREDADORA_DA_FLORESTA_TOKEN,
+  LOBO_ATROZ_TOKEN,
+  ESQUELETO_DA_VIGILIA_TOKEN,
   GARGULA_TOKEN,
   CUBO_GELATINOSO_TOKEN,
   GELATINA_OCRE_TOKEN,
@@ -68,10 +71,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 22 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(22);
+  test("registers all 25 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(25);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(22);
+    expect(new Set(ids).size).toBe(25);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -166,7 +169,9 @@ describe("Integrated Buddy monster GLB registry", () => {
       ["hobgoblin-1st-level-warrior", HOBGOBLIN_CAPATAZ_TOKEN, "medium", 0.5, "Sword_Shield_Slash", 630],
       ["ghoul", CARNICAL_TOKEN, "medium", 1, "Claw_Swipe", 600],
       ["monstrous-spider-medium", ARANHA_GIGANTE_TOKEN, "medium", 1, "Attack", 460],
-      ["monstrous-spider-large", ARANHA_GIGANTE_TOKEN, "large", 2, "Attack", 460],
+      ["monstrous-spider-large", PREDADORA_DA_FLORESTA_TOKEN, "large", 2, "Attack", 546],
+      ["dire-wolf", LOBO_ATROZ_TOKEN, "large", 3, "Attack", 512],
+      ["human-warrior-skeleton", ESQUELETO_DA_VIGILIA_TOKEN, "medium", 1/3, "Claw", 420],
     ] as const;
     for (const [id, token, size, cr, attack, cue] of entries) {
       expect(getMonster(id).size).toBe(size);
@@ -186,7 +191,7 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("monstrous-spider-medium")?.height).toBe(sizeScale("medium"));
     expect(miniSpec("monstrous-spider-large")?.height).toBe(sizeScale("large"));
     expect(sizeScale("medium") * miniSpec("monstrous-spider-medium")!.scale).toBeCloseTo(0.48, 2);
-    expect(sizeScale("large") * miniSpec("monstrous-spider-large")!.scale).toBeCloseTo(0.8, 2);
+    expect(sizeScale("large") * miniSpec("monstrous-spider-large")!.scale).toBeCloseTo(0.985, 3);
     expect(baseRadius("large")).toBeGreaterThan(baseRadius("medium"));
     // Somente os portes aprovados ganham a malha; não substituir outros modelos.
     expect(miniSpec("monstrous-spider-huge")?.url).toBe(KAYKIT_GENERIC_ENEMY);
@@ -324,7 +329,7 @@ describe("Integrated Buddy monster GLB registry", () => {
   test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
     expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("human-warrior-skeleton")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("human-warrior-skeleton")?.url).toBe(ESQUELETO_DA_VIGILIA_TOKEN.url);
     expect(isKaykitMonster("troll")).toBe(true);
     expect(kaykitLoadout("troll", "claw", false)).toEqual({
       right: "Skeleton_Blade",

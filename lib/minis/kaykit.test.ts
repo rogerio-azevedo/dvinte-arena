@@ -49,7 +49,7 @@ describe("kaykitLoadout", () => {
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("human-warrior-skeleton", "scimitar", false)).toEqual({
+    expect(kaykitLoadout("troll", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
