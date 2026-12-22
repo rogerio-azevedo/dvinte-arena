@@ -1,8 +1,10 @@
 # Campanha persistente de Valdória
 
+O [checkpoint 3B](campaign-online.md) acrescenta o transporte e a mesa jogável. A descrição abaixo registra a base histórica em `7b2ec14`.
+
 ## Alcance da etapa 3A
 
-Este incremento fornece um serviço TypeScript interno com persistência e testes no PostgreSQL. Nenhuma rota, tela, flag ou ação do lobby o publica. A campanha local mantém o formato v1, o armazenamento e os componentes atuais. A campanha cooperativa permanece **Em breve**. A publicação da Arena usa o [checklist separado](lobby-release.md), sem depender de 0005.
+Este incremento fornece um serviço TypeScript interno com persistência e testes no PostgreSQL. Nenhuma rota, tela, flag ou ação do lobby o publica. A campanha local mantém o formato v1, o armazenamento e os componentes atuais. Naquela etapa o lobby ainda exibia **Em breve**. A publicação da Arena usa o [checklist separado](lobby-release.md), sem depender de 0005.
 
 ### O que sobrevive ao fim da sala
 
@@ -31,7 +33,7 @@ A migração Drizzle 0005 é aditiva sobre 0004. Testada a partir de banco vazio
 
 O formato online 1 guarda roster e progress. O teste de evolução usa um formato 0 sintético com activeUserIds. A leitura converte em memória e o próximo comando válido persiste o formato atual. Não existia um save cooperativo histórico a importar. Versões desconhecidas, perda de vínculo da ficha ou divergência entre checkpoint e combate bloqueiam o acesso sem reset. O serviço ainda precisa de validação completa do contrato HTTP antes de receber dados externos.
 
-Reprodução conforme [ambiente local do lobby](lobby-arena.md#reprodução-local), com banco exclusivo lobbyqa e as migrações até 0005. Iniciar o adaptador local de WebSocket apenas em loopback. Os comandos abaixo reproduzem a validação.
+Reprodução conforme [ambiente local do lobby](lobby-arena.md#reprodução-local), com banco exclusivo lobbyqa e as migrações até 0005 para a etapa 3A ou até 0006 nesta integração. Iniciar o adaptador local de WebSocket apenas em loopback. Os comandos abaixo reproduzem a validação.
 
 ```sh
 node --import ./scripts/lobby-local.mjs --import tsx scripts/campaign-postgres.ts
@@ -44,7 +46,7 @@ npm run build
 
 O exercício de banco usa contas sintéticas, fichas geradas com sementes de teste para repetir resultados e seleção automática de ações legais. As fichas determinísticas são instaladas antes dos encontros, após conferir a geração de D. Não há vitória injetada. A/B/C concluem o primeiro capítulo e avançam à abertura do segundo. C reabre como delegado. D entra no nível 10 sem receber o pagamento anterior. O primeiro combate do capítulo 2 usa quatro heróis. Um quinto participante aguarda sem ficha nem prêmio. A luta é retomada em uma terceira sessão. A troca temporária de B preserva sua ficha. Persistem também a escolha de Mara e a capa equipada. Os testes enviam ações simultâneas, revisões antigas, identidade errada, sessão antiga, convite expirado e substituição de escala em combate.
 
-### Próxima etapa 3B
+### Plano original da etapa 3B
 
 - Ligar a sessão de campanha a uma sala temporária com autorização própria e convite direcionado. Implementar transporte autenticado, validação estrita de comandos, limites e respostas privadas. Nunca expor diretamente registros internos ou histórico de comandos.
 - Criar sincronização SSE e polling com revalidação de sessão e vínculo, revisão esperada, reconexão e tratamento visível de conflitos. Adicionar presença, pausa por desconexão, decisão registrada de aguardar ou passar turno após prazo e política de revogação de membros aceitos.
