@@ -15,6 +15,7 @@ export interface MiniSpec {
   height: number;
   elevation?: number;
   facingOffsetRad?: number;
+  alphaLayers?: Readonly<Record<string, number>>;
 }
 
 export interface SizeSpec {
@@ -150,6 +151,7 @@ function monsterMiniSpec(monsterId: string, size: Size): MiniSpec {
       height: sizeScale(size),
       elevation: custom.elevation,
       facingOffsetRad: custom.facingOffsetRad,
+      alphaLayers: custom.alphaLayers,
     };
   }
   return { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: sizeScale(size) };
@@ -170,6 +172,7 @@ export const MINI_MANIFEST: Record<string, MiniSpec> = {
         height: sizeScale(token.size),
         elevation: token.elevation,
         facingOffsetRad: token.facingOffsetRad,
+        alphaLayers: token.alphaLayers,
       };
       return [
         [token.id, spec] as const,

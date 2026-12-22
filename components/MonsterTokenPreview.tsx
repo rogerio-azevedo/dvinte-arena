@@ -434,7 +434,7 @@ export function MonsterTokenPreview({
         const initialIdle = idleClips.find((clip) => available.includes(clip)) ?? available[0] ?? "Idle_A";
         setActiveClip(initialIdle);
 
-        const box = new THREE.Box3().setFromObject(monsterRoot);
+        const box = new THREE.Box3().setFromObject(monsterRoot, Boolean(monsterTok?.alphaLayers));
         const dim = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
         defaultTarget.set(showReference ? refOffsetX * 0.23 : center.x, center.y * 0.9, center.z);

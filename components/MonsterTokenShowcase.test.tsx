@@ -20,6 +20,8 @@ vi.mock("next/dynamic", () => ({
         data-fx-kind={fx[0]?.attackKind}
         data-fx-target={fx[0]?.targetId}
         data-move-actor={combat.lastMove?.actorId}
+        data-killed={fx[0]?.killed}
+        data-position={JSON.stringify(monster?.position)}
       />
     );
   },
@@ -55,4 +57,36 @@ describe("MonsterTokenShowcase", () => {
     fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-large");
   });
+
+  test("switches through the three lote 2 miniatures and preserves the 3×3 cube in the inspection", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, miniId, size, cue] of [
+      [/Gárgula/, "gargoyle", "medium", 834],
+      [/Cubo Gelatinoso/, "gelatinous-cube", "huge", 678],
+      [/Gelatina Ocre/, "ochre-jelly", "large", 742],
+      [/Gárgula/, "gargoyle", "medium", 834],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-mini")).toBe(miniId);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      if (size === "huge") expect(JSON.parse(board.getAttribute("data-position")!)).toEqual({ x: 3, y: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "gargula" } });
+    expect(screen.getByRole("button", { name: /Gárgula.*Voo/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gelatina Ocre/ })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Porte" }), { target: { value: "huge" } });
+    expect(screen.getByRole("button", { name: /Cubo Gelatinoso/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Gárgula/ })).toBeNull();
+  });
+
 });

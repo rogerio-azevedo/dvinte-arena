@@ -1,0 +1,120 @@
+{
+  "batch": "Lote 2 — Capítulos 7 e 9",
+  "models": [
+    {
+      "id": "gargula",
+      "name": "Gárgula",
+      "chapter": 7,
+      "size": "medium",
+      "footprintCells": 1,
+      "targetHeight": 1.06,
+      "attackClip": "Attack",
+      "impactCueMs": 834,
+      "flying": true,
+      "notes": "Porte Médio no SRD. Ardósia talhada, olhos de âmbar, asas minerais abertas no voo e mergulho que fecha com garras. Altura de voo e mergulho embutidas no clipe; não somar outro lift automático.",
+      "footprint": "1×1",
+      "file": "glbs/gargula.glb",
+      "boardScale": 1.1778,
+      "rawDimensions": {
+        "x": 1.1781,
+        "y": 1.2177,
+        "z": 1.1273,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 1.83,
+        "Walk": 1.06,
+        "Attack": 1.42,
+        "Hit": 0.53,
+        "Death": 1.29
+      },
+      "bytes": 607424,
+      "triangles": 4002,
+      "meshes": 105,
+      "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes."
+    },
+    {
+      "id": "cubo-gelatinoso",
+      "name": "Cubo Gelatinoso",
+      "chapter": 9,
+      "size": "large",
+      "footprintCells": 2,
+      "targetHeight": 1.64,
+      "attackClip": "Attack",
+      "impactCueMs": 678,
+      "notes": "Cubo translúcido verde 2×2 (SRD base). A importação local marca Huge: manter este token 2×2 via especificação do encontro, não alterar a ficha de origem sem verificar outros usos.",
+      "footprint": "2×2",
+      "file": "glbs/cubo-gelatinoso.glb",
+      "boardScale": 1.0933,
+      "rawDimensions": {
+        "x": 1.6989,
+        "y": 1.5486,
+        "z": 1.7103,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 2.1,
+        "Walk": 1.06,
+        "Attack": 1.19,
+        "Hit": 0.55,
+        "Death": 1.38
+      },
+      "bytes": 476252,
+      "triangles": 3136,
+      "meshes": 36,
+      "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes."
+    },
+    {
+      "id": "gelatina-ocre",
+      "name": "Gelatina Ocre",
+      "chapter": 9,
+      "size": "large",
+      "footprintCells": 2,
+      "targetHeight": 0.78,
+      "attackClip": "Attack",
+      "impactCueMs": 742,
+      "notes": "Porte Grande. Silhueta assimétrica rasteira âmbar, em vez de cubo recolorido. Deformação de comprimir e empurrar o corpo com uma crista de pseudópode rente ao chão.",
+      "footprint": "2×2",
+      "file": "glbs/gelatina-ocre.glb",
+      "boardScale": 0.52,
+      "rawDimensions": {
+        "x": 1.9465,
+        "y": 0.7473,
+        "z": 1.3621,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 2.42,
+        "Walk": 1.31,
+        "Attack": 1.28,
+        "Hit": 0.57,
+        "Death": 1.3
+      },
+      "bytes": 417988,
+      "triangles": 2684,
+      "meshes": 22,
+      "rights": "Original para DVinte Arena; estética inspirada em KayKit, sem reutilização de malhas, texturas ou clipes."
+    }
+  ]
+}

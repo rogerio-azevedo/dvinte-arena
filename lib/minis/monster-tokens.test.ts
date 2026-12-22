@@ -14,12 +14,15 @@ import {
   monsterMotionClips,
   resolveMonsterToken,
 } from "./kaykit";
-import { baseRadius, miniSpec, sizeScale } from "./manifest";
+import { baseRadius, miniSpec, sizeGridSquares, sizeScale } from "./manifest";
 import {
   CAMPAIGN_MONSTER_TOKENS,
   HOBGOBLIN_CAPATAZ_TOKEN,
   CARNICAL_TOKEN,
   ARANHA_GIGANTE_TOKEN,
+  GARGULA_TOKEN,
+  CUBO_GELATINOSO_TOKEN,
+  GELATINA_OCRE_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
   KOBOLD_TOKEN,
   MORCEGO_ATROZ_TOKEN,
@@ -56,11 +59,11 @@ function inspectGlb(publicUrl: string) {
   return { nodeNames, animations };
 }
 
-describe("Integrated Buddy monster GLB registry (10 tokens)", () => {
-  test("registers all 10 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(10);
+describe("Integrated Buddy monster GLB registry (13 tokens)", () => {
+  test("registers all 13 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(13);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(10);
+    expect(new Set(ids).size).toBe(13);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -170,6 +173,31 @@ describe("Integrated Buddy monster GLB registry (10 tokens)", () => {
     // Somente os portes aprovados ganham a malha; não substituir outros modelos.
     expect(miniSpec("monstrous-spider-huge")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("ghast")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+  });
+
+  test("maps lote 2 canonic IDs without changing the current SRD sheet sizes", () => {
+    const entries = [
+      ["gargoyle", GARGULA_TOKEN, "medium", 4, 1, 834],
+      ["gelatinous-cube", CUBO_GELATINOSO_TOKEN, "huge", 3, 3, 678],
+      ["ochre-jelly", GELATINA_OCRE_TOKEN, "large", 5, 2, 742],
+    ] as const;
+    for (const [id, token, size, cr, squares, cue] of entries) {
+      const sheet = getMonster(id);
+      const spec = miniSpec(id)!;
+      expect(sheet).toMatchObject({ id, size, cr });
+      expect(token.size).toBe(sheet.size);
+      expect(sizeGridSquares(sheet.size)).toBe(squares);
+      expect(resolveMonsterToken(id)).toBe(token);
+      expect(resolveMonsterToken(token.id)).toBe(token);
+      expect(spec.url).toBe(token.url);
+      expect(spec.height * spec.scale).toBeCloseTo(token.targetHeight, 2);
+      expect(tokenStatus(id)).toBe("unique");
+      expect(kaykitAttackClip(id, "natural", "claw")).toBe("Attack");
+      expect(token.impactCueMs).toBe(cue);
+      expect(monsterMotionClips(id).death).toContain("Death");
+    }
+    expect(GARGULA_TOKEN.embeddedFlight).toBe(true);
+    expect(miniSpec("gargoyle")?.elevation).toBeUndefined();
   });
 
   test("keeps Orc Archer (Olho-de-Breu) strictly distinct from Orc Warrior (Quebra-Ferro)", () => {
