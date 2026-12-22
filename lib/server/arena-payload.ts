@@ -14,6 +14,7 @@ export function arenaPayload(
     version: record.version,
     reward: record.reward,
     damageHistory: record.damageHistory,
+    trades: record.trades,
     you,
   };
 }

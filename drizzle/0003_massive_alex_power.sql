@@ -1,0 +1,1 @@
+ALTER TABLE "arena" ADD COLUMN "trades" jsonb DEFAULT '[]'::jsonb NOT NULL;

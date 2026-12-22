@@ -1,4 +1,5 @@
 import type { DamageTally } from "@/lib/game/damage-meter";
+import type { ArenaTrade } from "@/lib/game/trade";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 export interface LobbyRecord {
@@ -28,5 +29,6 @@ export interface ArenaRecord {
   settledStage: number | null;
   reward: StageReward | null;
   damageHistory: DamageTally;
+  trades: ArenaTrade[];
   updatedAt: Date;
 }

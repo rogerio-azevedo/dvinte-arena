@@ -25,6 +25,7 @@ function toRecord(
     settledStage: row.settledStage,
     reward: row.reward ?? null,
     damageHistory: row.damageHistory ?? {},
+    trades: row.trades ?? [],
     updatedAt: row.updatedAt,
   };
 }
@@ -60,6 +61,7 @@ export async function createArena(input: {
     status: input.combat.status,
     version: 1,
     damageHistory: {},
+    trades: [],
   });
   for (const build of input.builds) {
     if (!build.ownerId) continue;
@@ -84,6 +86,7 @@ export async function createArena(input: {
     settledStage: null,
     reward: null,
     damageHistory: {},
+    trades: [],
     updatedAt: new Date(),
   };
 }
@@ -104,6 +107,7 @@ export async function saveArena(
       status: record.combat.status,
       version: nextVersion,
       damageHistory: record.damageHistory,
+      trades: record.trades,
       updatedAt,
     })
     .where(and(eq(arena.id, record.id), eq(arena.version, record.version)))

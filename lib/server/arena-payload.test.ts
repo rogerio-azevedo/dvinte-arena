@@ -14,6 +14,7 @@ const record = {
   log: [],
   version: 4,
   damageHistory: { "pc-1": 18 },
+  trades: [],
   updatedAt: new Date(),
 } as unknown as ArenaRecord;
 
@@ -30,6 +31,10 @@ describe("arenaPayload", () => {
 
   test("includes the damage accumulated in earlier stages", () => {
     expect(arenaPayload(record, "user_1").damageHistory).toEqual({ "pc-1": 18 });
+  });
+
+  test("includes the open trades so the other player can see the offer", () => {
+    expect(arenaPayload(record, "user_1").trades).toEqual([]);
   });
 });
 

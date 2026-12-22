@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { refreshCharacters } from "@/lib/client/characters";
+import type { TradeCommand } from "@/lib/client/trade";
 import { isNewerArenaVersion } from "@/lib/game/arena-sync";
 import { MAX_STAGE } from "@/lib/game/progression";
+import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import { ArenaClient } from "./ArenaClient";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
@@ -17,6 +20,7 @@ interface ArenaPayload {
   you: string | null;
   reward?: StageReward | null;
   damageHistory?: DamageTally;
+  trades?: ArenaTrade[];
 }
 
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
@@ -25,6 +29,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const acting = useRef(false);
   const version = useRef<number | null>(null);
+  const hadTrade = useRef(false);
 
   const apply = useCallback((body: ArenaPayload) => {
     if (!isNewerArenaVersion(version.current, body.version)) return;
@@ -111,6 +116,31 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
     if (res.ok) apply(await res.json());
   }
 
+  const onTradeCommand = useCallback(
+    async (command: TradeCommand) => {
+      const res = await fetch(`/api/arena/${arenaId}/trade`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ error: "Troca recusada" }));
+        setNotice(body.error ?? "Troca recusada");
+        await refresh();
+        return;
+      }
+      setNotice(null);
+      apply(await res.json());
+    },
+    [arenaId, refresh, apply],
+  );
+
+  useEffect(() => {
+    const mine = Boolean(data?.you && tradeForUser(data.trades ?? [], data.you));
+    if (hadTrade.current && !mine) void refreshCharacters();
+    hadTrade.current = mine;
+  }, [data]);
+
   if (error && !data) return <p className="p-8 text-red-400">{error}</p>;
   if (!data) return <p className="p-8 text-[#b9a48a]">Sincronizando a arena...</p>;
 
@@ -137,6 +167,9 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
               ?.ownerId !== data.you,
         )}
         reward={data.reward?.stage === data.stage ? data.reward : null}
+        trades={data.trades ?? []}
+        you={data.you}
+        onTradeCommand={onTradeCommand}
         canEditBuild={(build) => build.ownerId === data.you}
         onBuildChange={(next) =>
           setData((current) =>

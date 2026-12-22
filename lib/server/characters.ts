@@ -46,33 +46,39 @@ export async function upsertCharacter(
   build: CharacterBuild,
   options: { legacy?: boolean } = {},
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
-  const [existing] = await db.select().from(character).where(eq(character.id, build.id));
-  if (existing && !ownsCharacter(existing.ownerId, userId)) {
-    return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
-  }
-  const guarded = equipmentForSave(existing ? toBuild(existing) : null, build, options);
-  if (!guarded.ok) return { ok: false, error: guarded.error, status: 400 };
-  const errors = validateBuild(guarded.build);
-  if (errors.length) return { ok: false, error: errors[0], status: 400 };
-  const next: CharacterBuild = { ...guarded.build, ownerId: userId };
-  const values = {
-    id: next.id,
-    ownerId: userId,
-    name: next.name,
-    raceId: next.raceId,
-    classId: next.classId,
-    level: next.level,
-    xp: next.xp,
-    build: next,
-    updatedAt: new Date(),
-    deletedAt: null,
-  };
-  if (existing) {
-    await db.update(character).set(values).where(eq(character.id, next.id));
-  } else {
-    await db.insert(character).values(values);
-  }
-  return { ok: true, character: next };
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(character)
+      .where(eq(character.id, build.id))
+      .for("update");
+    if (existing && !ownsCharacter(existing.ownerId, userId)) {
+      return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
+    }
+    const guarded = equipmentForSave(existing ? toBuild(existing) : null, build, options);
+    if (!guarded.ok) return { ok: false, error: guarded.error, status: 400 };
+    const errors = validateBuild(guarded.build);
+    if (errors.length) return { ok: false, error: errors[0], status: 400 };
+    const next: CharacterBuild = { ...guarded.build, ownerId: userId };
+    const values = {
+      id: next.id,
+      ownerId: userId,
+      name: next.name,
+      raceId: next.raceId,
+      classId: next.classId,
+      level: next.level,
+      xp: next.xp,
+      build: next,
+      updatedAt: new Date(),
+      deletedAt: null,
+    };
+    if (existing) {
+      await tx.update(character).set(values).where(eq(character.id, next.id));
+    } else {
+      await tx.insert(character).values(values);
+    }
+    return { ok: true, character: next };
+  });
 }
 
 export async function deleteCharacter(

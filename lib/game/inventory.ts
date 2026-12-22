@@ -30,7 +30,7 @@ export function slotFits(item: CatalogItem, slot: EquipSlot): boolean {
   return item.slot === slot;
 }
 
-function withoutOne(bag: string[], itemId: string): string[] {
+export function withoutOne(bag: string[], itemId: string): string[] {
   const index = bag.indexOf(itemId);
   if (index < 0) return bag;
   return [...bag.slice(0, index), ...bag.slice(index + 1)];

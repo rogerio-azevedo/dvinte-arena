@@ -1,5 +1,6 @@
 import { integer, jsonb, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import type { DamageTally } from "@/lib/game/damage-meter";
+import type { ArenaTrade } from "@/lib/game/trade";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 import { user } from "./auth";
 import { character } from "./characters";
@@ -19,6 +20,7 @@ export const arena = pgTable("arena", {
   settledStage: integer("settled_stage"),
   reward: jsonb("reward").$type<StageReward | null>(),
   damageHistory: jsonb("damage_history").$type<DamageTally>().notNull().default({}),
+  trades: jsonb("trades").$type<ArenaTrade[]>().notNull().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -43,6 +43,7 @@ export async function POST(
   found.combat = started.combat;
   found.title = started.title;
   found.log = [];
+  found.trades = [];
   const saved = await saveArena(found);
   if (!saved.ok) {
     return Response.json({ error: "A arena mudou, recarregue" }, { status: 409 });

@@ -16,6 +16,8 @@ import {
 } from "@/lib/game/damage-meter";
 import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
+import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
+import type { TradeCommand } from "@/lib/client/trade";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward } from "@/lib/rules/types";
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
@@ -28,6 +30,7 @@ import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
 import { DiceResultCard, DiceResultLine } from "./arena/DiceResultCard";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
+import { TradePanel } from "./arena/TradePanel";
 import { GameShell } from "./arena/GameShell";
 import { HeroCard, HeroLine } from "./arena/HeroCard";
 import { InitiativeStrip, InitiativeTracker } from "./arena/InitiativeTracker";
@@ -81,6 +84,9 @@ export function ArenaClient({
   reward = null,
   canEditBuild,
   onBuildChange,
+  trades = [],
+  you = null,
+  onTradeCommand,
 }: {
   title: string;
   combat: CombatState;
@@ -95,6 +101,9 @@ export function ArenaClient({
   reward?: StageReward | null;
   canEditBuild?: (build: CharacterBuild) => boolean;
   onBuildChange?: (build: CharacterBuild) => void;
+  trades?: ArenaTrade[];
+  you?: string | null;
+  onTradeCommand?: (command: TradeCommand) => void | Promise<void>;
 }) {
   const actor = combat.status === "active" ? currentActor(combat) : null;
   const pending = combat.pendingAoo;
@@ -119,6 +128,7 @@ export function ArenaClient({
   const [hoverId, setHoverId] = useState<string | undefined>();
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
+  const [tradeOpen, setTradeOpen] = useState(false);
   const phone = usePhone();
   const [phonePanel, setPhonePanel] = useState<PhonePanel | null>(null);
   const sheetAooKey = pending
@@ -459,6 +469,15 @@ export function ArenaClient({
     view.ownerId && combat.combatants.find((c) => c.id === view.ownerId)?.team === "monsters",
   );
   const sheetBuild = builds.find((build) => build.id === sheetId) ?? null;
+  const ownTrade = you ? (tradeForUser(trades, you) ?? null) : null;
+  const tradePartner = ownTrade
+    ? builds.find((build) => build.id === ownTrade.sides.find((side) => side.userId !== you)?.characterId)
+    : null;
+  const tradeNotice =
+    ownTrade && you && ownTrade.sides[0]?.userId !== you
+      ? `${tradePartner?.name ?? "Um colega"} quer trocar com você`
+      : null;
+  const canTrade = Boolean(onTradeCommand && you && combat.status === "party_won" && reward);
   const sheetToken = sheetBuild
     ? displayCombat.combatants.find((combatant) => combatant.id === sheetBuild.id)
     : null;
@@ -606,8 +625,22 @@ export function ArenaClient({
                     }
                   : undefined
               }
+              onTrade={canTrade ? () => setTradeOpen(true) : undefined}
+              tradeNotice={canTrade ? tradeNotice : null}
               presenting={presenting}
             />
+            {tradeOpen && canTrade && you && onTradeCommand && (
+              <TradePanel
+                builds={builds}
+                you={you}
+                trade={ownTrade}
+                onOpen={(partnerUserId) => void onTradeCommand({ action: "open", partnerUserId })}
+                onOffer={(tradeId, items) => void onTradeCommand({ action: "offer", tradeId, items })}
+                onConfirm={(tradeId, revision) => void onTradeCommand({ action: "confirm", tradeId, revision })}
+                onCancel={(tradeId) => void onTradeCommand({ action: "cancel", tradeId })}
+                onClose={() => setTradeOpen(false)}
+              />
+            )}
             {sheetId && (
               <div className="absolute inset-0 z-[70] overflow-auto bg-black/75 p-4 phone:fixed phone:p-2 phone:pt-[max(0.5rem,env(safe-area-inset-top))]">
                 <div className="mx-auto max-w-6xl rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4">

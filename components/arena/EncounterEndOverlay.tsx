@@ -22,6 +22,8 @@ export function EncounterEndOverlay({
   reward = null,
   onNextStage,
   onAdjust,
+  onTrade,
+  tradeNotice = null,
   presenting = false,
 }: {
   combat: CombatState;
@@ -32,6 +34,8 @@ export function EncounterEndOverlay({
   reward?: StageReward | null;
   onNextStage?: () => void;
   onAdjust?: () => void;
+  onTrade?: () => void;
+  tradeNotice?: string | null;
   presenting?: boolean;
 }) {
   if (!shouldShowEncounterEnd(combat.status, presenting)) return null;
@@ -75,6 +79,9 @@ export function EncounterEndOverlay({
         {combat.status === "party_won" && !reward && (
           <p className="mt-3 text-xs text-[#b9a48a]">Calculando o saque...</p>
         )}
+        {combat.status === "party_won" && tradeNotice && (
+          <p className="mt-3 text-sm text-[#d4a054]">{tradeNotice}</p>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
           {combat.status === "party_won" && onAdjust && (
             <button
@@ -83,6 +90,15 @@ export function EncounterEndOverlay({
               onClick={onAdjust}
             >
               Ajustar equipamento
+            </button>
+          )}
+          {combat.status === "party_won" && onTrade && reward && (
+            <button
+              type="button"
+              className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]"
+              onClick={onTrade}
+            >
+              Trocar itens
             </button>
           )}
           {combat.status === "party_won" && onNextStage && reward && (
