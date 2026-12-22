@@ -431,6 +431,12 @@ export function ArenaClient({
   const canAttack = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
   );
+  const heldBy = actor
+    ? (combat.holds ?? []).find((h) => h.targetId === actor.id)
+    : undefined;
+  const heldByName = heldBy
+    ? (combat.combatants.find((c) => c.id === heldBy.grapplerId)?.name ?? "inimigo")
+    : null;
   const turnHint = pending
     ? canReact
       ? "Escolha o ataque de oportunidade antes que o tempo acabe"
@@ -443,6 +449,10 @@ export function ArenaClient({
           : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : actor && hasCondition(actor, "disabled")
           ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
+        : actor && heldBy && heldByName
+          ? heldBy.mode === "adhesive"
+            ? `Preso ao adesivo de ${heldByName} — use Soltar-se (Força CD 16) ou ataque leve`
+            : `Agarrado por ${heldByName} — use Soltar-se, Arte da Fuga ou ataque com arma leve`
         : actor && hasCondition(actor, "prone")
           ? "Você está caído"
           : phone && mode === "attack"
@@ -615,6 +625,7 @@ export function ArenaClient({
             )}
             {!phone && (
               <HeroCard
+                combat={displayCombat}
                 actor={
                   playerTurn
                     ? displayActor
@@ -740,7 +751,7 @@ export function ArenaClient({
         </div>
         {phone && (
           <aside className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e] landscape:w-80 landscape:justify-end landscape:overflow-auto landscape:border-l landscape:border-t-0">
-            {ownHero && <HeroLine hero={ownHero} />}
+            {ownHero && <HeroLine hero={ownHero} combat={displayCombat} />}
             {actionBar}
             <PhoneNav onOpen={setPhonePanel} onOpenSheet={toggleSheet} />
           </aside>

@@ -1,4 +1,5 @@
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
+import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
@@ -55,18 +56,28 @@ function cloneParty(party: CharacterBuild[]): CharacterBuild[] {
 function isValidCombatState(candidate: unknown): candidate is CombatState {
   if (!candidate || typeof candidate !== "object") return false;
   const c = candidate as Partial<CombatState>;
-  return (
-    typeof c.seed === "number" &&
-    typeof c.rngState === "number" &&
-    typeof c.round === "number" &&
-    typeof c.turnIndex === "number" &&
-    Array.isArray(c.initiative) &&
-    Array.isArray(c.combatants) &&
-    c.combatants.length > 0 &&
-    Boolean(c.map && typeof c.map.width === "number" && typeof c.map.height === "number") &&
-    Array.isArray(c.log) &&
-    (c.status === "active" || c.status === "party_won" || c.status === "party_lost")
-  );
+  const validRules =
+    c.rulesVersion === undefined ||
+    c.rulesVersion === "legacy-v1" ||
+    c.rulesVersion === "tactics-v2";
+  if (!validRules) return false;
+  if (
+    typeof c.seed !== "number" ||
+    typeof c.rngState !== "number" ||
+    typeof c.round !== "number" ||
+    typeof c.turnIndex !== "number" ||
+    !Array.isArray(c.initiative) ||
+    !Array.isArray(c.combatants) ||
+    c.combatants.length === 0 ||
+    !c.map ||
+    typeof c.map.width !== "number" ||
+    typeof c.map.height !== "number" ||
+    !Array.isArray(c.log) ||
+    !(c.status === "active" || c.status === "party_won" || c.status === "party_lost")
+  ) {
+    return false;
+  }
+  return validateCombatHolds(c).length === 0;
 }
 
 function isValidRewardEntry(candidate: unknown): candidate is CampaignRewardLedgerEntry {

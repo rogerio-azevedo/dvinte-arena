@@ -29,9 +29,13 @@ describe("SRD subset", () => {
     expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "great-fortitude")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "toughness")?.repeatable).toBe(true);
-    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(32);
+    expect(FEATS.find((feat) => feat.id === "improved-grapple")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "improved-trip")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "agile")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "improved-unarmed-strike")?.effect).toBe("arena");
+    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(36);
     expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(12);
-    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(65);
+    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(61);
   });
 
   test("has the eight basic classes", () => {

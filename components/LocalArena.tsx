@@ -10,12 +10,20 @@ import {
   subscribeCharacters,
 } from "@/lib/client/characters";
 import { stepMonsterAction } from "@/lib/ai/tactics";
-import { applyPlayerAction, startArenaCombat } from "@/lib/game/arena-session";
+import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { defaultPilotParty } from "@/lib/campaign/party";
+import {
+  applyPlayerAction,
+  startArenaCombat,
+  startTacticalScenarioCombat,
+  TACTICAL_SCENARIOS,
+  type TacticalScenarioId,
+} from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
 import { MAX_PARTY_SIZE, MAX_STAGE } from "@/lib/game/progression";
-import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
+import type { AiDifficulty, CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 function monstersActing(combat: CombatState | null): boolean {
   if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
@@ -38,6 +46,8 @@ export function LocalArena() {
   const [damageHistory, setDamageHistory] = useState<DamageTally>({});
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
+  const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
+  const [tacticalMode, setTacticalMode] = useState(false);
   const busy = monstersActing(combat);
   const claimed = useRef<string | null>(null);
 
@@ -65,6 +75,7 @@ export function LocalArena() {
     setTitle(started.title);
     setError(null);
     setReward(null);
+    setTacticalMode(false);
     setCombat(started.combat);
   }
 
@@ -74,6 +85,27 @@ export function LocalArena() {
     setBuilds(party);
     setDamageHistory({});
     start(1, party);
+  }
+
+  function startTactical(scenarioId: TacticalScenarioId) {
+    const chosen = roster.filter((c) => selected.includes(c.id));
+    const party = chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2);
+    const seed = 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === scenarioId) * 17;
+    const started = startTacticalScenarioCombat({
+      scenarioId,
+      builds: party,
+      seed,
+      difficulty: labDifficulty,
+      autoMonsters: false,
+    });
+    setBuilds(party);
+    setDamageHistory({});
+    setStage(1);
+    setTitle(started.title);
+    setError(null);
+    setReward(null);
+    setTacticalMode(true);
+    setCombat(started.combat);
   }
 
   function handleAction(action: CombatAction) {
@@ -100,7 +132,7 @@ export function LocalArena() {
   }, [combat, presenting]);
 
   useEffect(() => {
-    if (!combat || combat.status !== "party_won") return;
+    if (!combat || combat.status !== "party_won" || tacticalMode) return;
     const key = `${stage}:${combat.seed}`;
     if (claimed.current === key) return;
     claimed.current = key;
@@ -132,7 +164,7 @@ export function LocalArena() {
       cancelled = true;
       if (!applied) claimed.current = null;
     };
-  }, [builds, combat, stage]);
+  }, [builds, combat, stage, tacticalMode]);
 
   function nextStage() {
     if (!reward || !combat || stage >= MAX_STAGE) return;
@@ -179,6 +211,46 @@ export function LocalArena() {
         >
           Entrar na arena
         </button>
+
+        <section className="mt-10 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-[#d4a054]">
+                Cenários táticos (regras v2 · Agarrar e Multi-membro)
+              </h2>
+              <p className="mt-1 text-xs text-[#b9a48a]">
+                Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[#b9a48a]">
+              IA:
+              <select
+                value={labDifficulty}
+                onChange={(event) => setLabDifficulty(event.target.value as AiDifficulty)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-xs text-[#f3e6d0]"
+              >
+                {DIFFICULTIES.map((diff) => (
+                  <option key={diff.id} value={diff.id}>
+                    {diff.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {TACTICAL_SCENARIOS.map((scenario) => (
+              <button
+                key={scenario.id}
+                type="button"
+                onClick={() => startTactical(scenario.id)}
+                className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3 text-left transition hover:border-[#d4a054]"
+              >
+                <p className="text-sm font-semibold text-[#f3e6d0]">{scenario.title}</p>
+                <p className="mt-1 text-xs text-[#b9a48a]">{scenario.subtitle}</p>
+              </button>
+            ))}
+          </div>
+        </section>
       </main>
     );
   }

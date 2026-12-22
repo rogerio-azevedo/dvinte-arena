@@ -1,4 +1,11 @@
-import type { AbilityScores, AttackProfile, Size } from "@/lib/rules/types";
+import type {
+  AbilityScores,
+  AbilitySpec,
+  AttackProfile,
+  NaturalSlot,
+  Size,
+  TacticalProfile,
+} from "@/lib/rules/types";
 
 export interface MonsterDef {
   id: string;
@@ -30,4 +37,12 @@ export interface MonsterDef {
   fullAttackText?: string;
   specialAttacksText?: string;
   specialQualitiesText?: string;
+  /** Curated D&D 3.5 overlay fields (never regex-inferred). */
+  naturalSlots?: NaturalSlot[];
+  abilitiesSpec?: AbilitySpec[];
+  tacticalProfile?: TacticalProfile;
+  grappleBonus?: number;
+  tripStabilityBonus?: number;
+  incorporeal?: boolean;
+  extraStandardPerRound?: number;
 }

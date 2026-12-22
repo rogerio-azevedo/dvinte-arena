@@ -1,0 +1,1114 @@
+import type {
+  AbilitySpec,
+  AttackProfile,
+  CatalogSupportStatus,
+  MonsterAbilityBadge,
+  NaturalSlot,
+  TacticalProfile,
+} from "@/lib/rules/types";
+import type { MonsterDef } from "./monster-def";
+
+/** Versão congelada do catálogo curado de habilidades e perfis táticos. */
+export const MONSTER_CATALOG_REVISION = "tactics-v2.1";
+
+export interface CuratedMonsterOverlay {
+  /** ID canônico da ficha SRD (nunca o ID do token 3D). */
+  canonicalId: string;
+  tacticalProfile: TacticalProfile;
+  attacks?: AttackProfile[];
+  naturalSlots?: NaturalSlot[];
+  abilitiesSpec?: AbilitySpec[];
+  grappleBonus?: number;
+  tripStabilityBonus?: number;
+  incorporeal?: boolean;
+  extraStandardPerRound?: number;
+  /** Lista honesta de habilidades para selos do Bestiário. */
+  catalogBadges?: MonsterAbilityBadge[];
+}
+
+const OVERLAYS: readonly CuratedMonsterOverlay[] = [
+  {
+    canonicalId: "wolf",
+    tacticalProfile: "pack",
+    tripStabilityBonus: 4,
+    attacks: [
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 1,
+        damageBonus: 0,
+        trip: true,
+        slotId: "bite",
+        naturalRole: "primary",
+        strMultiplier: 1.5,
+      },
+    ],
+    naturalSlots: [{ id: "bite", attackId: "bite", role: "primary", label: "Mordida" }],
+    abilitiesSpec: [
+      {
+        id: "wolf-trip",
+        name: "Derrubar",
+        trigger: "on-hit",
+        attackIds: ["bite"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: 1 },
+        effect: { kind: "trip" },
+      },
+      {
+        id: "quadruped-stability",
+        name: "Estabilidade quadrúpede",
+        trigger: "passive",
+        cost: "free-on-hit",
+        effect: { kind: "stability", checkBonus: 4 },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "wolf-trip",
+        label: "Derrubar pós-mordida",
+        status: "executable",
+        detail: "Teste oposto de Força sem BBA e sem AoO ao acertar a mordida.",
+      },
+      {
+        id: "quadruped-stability",
+        label: "Estabilidade (+4)",
+        status: "executable",
+        detail: "Quadrúpede recebe +4 para resistir a Derrubar.",
+      },
+      {
+        id: "pack-tactics",
+        label: "Tática de matilha",
+        status: "executable",
+        detail: "Busca flanco e evita tentar derrubar alvos já caídos.",
+      },
+    ],
+  },
+  {
+    canonicalId: "dire-wolf",
+    tacticalProfile: "pack",
+    tripStabilityBonus: 4,
+    attacks: [
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d8",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 1,
+        damageBonus: 0,
+        trip: true,
+        slotId: "bite",
+        naturalRole: "primary",
+        strMultiplier: 1.5,
+      },
+    ],
+    naturalSlots: [{ id: "bite", attackId: "bite", role: "primary", label: "Mordida" }],
+    abilitiesSpec: [
+      {
+        id: "dire-wolf-trip",
+        name: "Derrubar",
+        trigger: "on-hit",
+        attackIds: ["bite"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: 1 },
+        effect: { kind: "trip" },
+      },
+      {
+        id: "quadruped-stability",
+        name: "Estabilidade quadrúpede",
+        trigger: "passive",
+        cost: "free-on-hit",
+        effect: { kind: "stability", checkBonus: 4 },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "dire-wolf-trip",
+        label: "Derrubar pós-mordida",
+        status: "executable",
+        detail: "Grande (+4 manobra); teste oposto de Força sem BBA.",
+      },
+      {
+        id: "quadruped-stability",
+        label: "Estabilidade (+4)",
+        status: "executable",
+        detail: "Quadrúpede recebe +4 para resistir a Derrubar.",
+      },
+    ],
+  },
+  {
+    canonicalId: "constrictor-snake",
+    tacticalProfile: "controller",
+    attacks: [
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d3",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "bite",
+        naturalRole: "primary",
+        strMultiplier: 1.5,
+      },
+    ],
+    naturalSlots: [{ id: "bite", attackId: "bite", role: "primary", label: "Mordida" }],
+    abilitiesSpec: [
+      {
+        id: "constrictor-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["bite"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: -1 },
+        effect: { kind: "improved-grab", memberHoldAllowed: false },
+      },
+      {
+        id: "constrictor-constrict",
+        name: "Constrição",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "1d3+4" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "constrictor-improved-grab",
+        label: "Agarrar Melhorado",
+        status: "executable",
+        detail: "Grátis ao acertar mordida contra alvos Pequenos ou menores.",
+      },
+      {
+        id: "constrictor-constrict",
+        label: "Constrição (1d3+4)",
+        status: "executable",
+        detail: "Dano automático ao vencer teste de agarrar.",
+      },
+    ],
+  },
+  {
+    canonicalId: "constrictor-snake-giant",
+    tacticalProfile: "controller",
+    attacks: [
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d8",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "bite",
+        naturalRole: "primary",
+        strMultiplier: 1.5,
+      },
+    ],
+    naturalSlots: [{ id: "bite", attackId: "bite", role: "primary", label: "Mordida" }],
+    abilitiesSpec: [
+      {
+        id: "giant-constrictor-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["bite"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: -1 },
+        effect: { kind: "improved-grab", memberHoldAllowed: false },
+      },
+      {
+        id: "giant-constrictor-constrict",
+        name: "Constrição",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "1d8+10" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "giant-constrictor-improved-grab",
+        label: "Agarrar Melhorado",
+        status: "executable",
+        detail: "Grátis ao acertar mordida contra alvos Grandes ou menores.",
+      },
+      {
+        id: "giant-constrictor-constrict",
+        label: "Constrição (1d8+10)",
+        status: "executable",
+        detail: "Dano automático ao vencer teste de agarrar.",
+      },
+    ],
+  },
+  {
+    canonicalId: "ochre-jelly",
+    tacticalProfile: "mindless",
+    attacks: [
+      {
+        id: "slam",
+        name: "Pancada",
+        kind: "natural",
+        damage: "2d4",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "pseudopod",
+        naturalRole: "primary",
+        strMultiplier: 1.5,
+        extraDamage: { dice: "1d4", type: "acid", label: "ácido" },
+      },
+    ],
+    naturalSlots: [{ id: "pseudopod", attackId: "slam", role: "primary", label: "Pseudópode" }],
+    abilitiesSpec: [
+      {
+        id: "ochre-jelly-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["slam"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: -1 },
+        effect: { kind: "improved-grab", memberHoldAllowed: false },
+      },
+      {
+        id: "ochre-jelly-constrict",
+        name: "Constrição Ácida",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: {
+          kind: "constrict",
+          damage: "2d4+3",
+          extraDamage: { dice: "1d4", type: "acid", label: "ácido" },
+        },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "ochre-jelly-improved-grab",
+        label: "Agarrar Melhorado",
+        status: "executable",
+        detail: "Grátis ao acertar Pancada contra alvos Médios ou menores.",
+      },
+      {
+        id: "ochre-jelly-constrict",
+        label: "Constrição + Ácido (2d4+3 + 1d4 ácido)",
+        status: "executable",
+        detail: "Aplica dano de constrição e ácido ao vencer teste de agarrar.",
+      },
+      {
+        id: "ochre-jelly-split",
+        label: "Divisão (Split)",
+        status: "pending",
+        detail: "Requer sistema próprio de divisão de limo (Fase D).",
+      },
+    ],
+  },
+  {
+    canonicalId: "mimic",
+    tacticalProfile: "controller",
+    attacks: [
+      {
+        id: "slam-left",
+        name: "Pancada esquerda",
+        kind: "natural",
+        damage: "1d8",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 1,
+        damageBonus: 0,
+        slotId: "slam-left",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "slam-right",
+        name: "Pancada direita",
+        kind: "natural",
+        damage: "1d8",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 1,
+        damageBonus: 0,
+        slotId: "slam-right",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+    ],
+    naturalSlots: [
+      { id: "slam-left", attackId: "slam-left", role: "primary", label: "Pancada esquerda" },
+      { id: "slam-right", attackId: "slam-right", role: "primary", label: "Pancada direita" },
+    ],
+    abilitiesSpec: [
+      {
+        id: "mimic-adhesive",
+        name: "Adesivo",
+        trigger: "on-hit",
+        attackIds: ["slam-left", "slam-right"],
+        cost: "free-on-hit",
+        effect: { kind: "adhesive", escapeDc: 16, memberHoldAllowed: false },
+      },
+      {
+        id: "mimic-crush",
+        name: "Esmagar",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "1d8+4" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "mimic-adhesive",
+        label: "Adesivo (Força CD 16)",
+        status: "executable",
+        detail: "Prende automaticamente ao acertar pancada; vítima tenta Força CD 16 para se desprender.",
+      },
+      {
+        id: "mimic-crush",
+        label: "Esmagar (1d8+4)",
+        status: "executable",
+        detail: "Causa 1d8+4 ao vencer teste de agarrar contra alvo preso.",
+      },
+      {
+        id: "mimic-weapon-stick",
+        label: "Prender armas / Solvente",
+        status: "pending",
+        detail: "Reflexos CD 16 para armas e dissolução por álcool entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "choker",
+    tacticalProfile: "controller",
+    grappleBonus: 4,
+    extraStandardPerRound: 1,
+    attacks: [
+      {
+        id: "tentacle-left",
+        name: "Tentáculo esquerdo",
+        kind: "natural",
+        damage: "1d3",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "tentacle-left",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "tentacle-right",
+        name: "Tentáculo direito",
+        kind: "natural",
+        damage: "1d3",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "tentacle-right",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+    ],
+    naturalSlots: [
+      { id: "tentacle-left", attackId: "tentacle-left", role: "primary", label: "Tentáculo esquerdo" },
+      { id: "tentacle-right", attackId: "tentacle-right", role: "primary", label: "Tentáculo direito" },
+    ],
+    abilitiesSpec: [
+      {
+        id: "choker-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["tentacle-left", "tentacle-right"],
+        cost: "free-on-hit",
+        target: { maxAbsoluteSize: "large", reachFeet: 10 },
+        effect: {
+          kind: "improved-grab",
+          memberHoldAllowed: true,
+          memberHoldPenalty: -20,
+          checkBonus: 4,
+          blocksVerbal: true,
+        },
+      },
+      {
+        id: "choker-constrict",
+        name: "Constrição",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "1d3+3", blocksVerbal: true },
+      },
+      {
+        id: "choker-quickness",
+        name: "Rapidez",
+        trigger: "passive",
+        cost: "free-on-hit",
+        effect: { kind: "quickness" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "choker-improved-grab",
+        label: "Agarrar Melhorado (+4 racial, até Grande)",
+        status: "executable",
+        detail: "2 tentáculos (3 m), modo membro (−20) e bloqueio de componente verbal.",
+      },
+      {
+        id: "choker-constrict",
+        label: "Constrição (1d3+3)",
+        status: "executable",
+        detail: "Causa 1d3+3 ao vencer teste de agarrar.",
+      },
+      {
+        id: "choker-quickness",
+        label: "Rapidez (+1 ação padrão)",
+        status: "executable",
+        detail: "Concede uma ação padrão extra por rodada.",
+      },
+    ],
+  },
+  {
+    canonicalId: "otyugh",
+    tacticalProfile: "controller",
+    attacks: [
+      {
+        id: "tentacle-left",
+        name: "Tentáculo esquerdo",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 15,
+        attackBonus: 1,
+        damageBonus: 0,
+        slotId: "tentacle-left",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "tentacle-right",
+        name: "Tentáculo direito",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 15,
+        attackBonus: 1,
+        damageBonus: 0,
+        slotId: "tentacle-right",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d4",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: -5,
+        damageBonus: 0,
+        slotId: "bite",
+        naturalRole: "secondary",
+        strMultiplier: 0.5,
+      },
+    ],
+    naturalSlots: [
+      { id: "tentacle-left", attackId: "tentacle-left", role: "primary", label: "Tentáculo esquerdo" },
+      { id: "tentacle-right", attackId: "tentacle-right", role: "primary", label: "Tentáculo direito" },
+      { id: "bite", attackId: "bite", role: "secondary", label: "Mordida" },
+    ],
+    abilitiesSpec: [
+      {
+        id: "otyugh-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["tentacle-left", "tentacle-right"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: -1, reachFeet: 15 },
+        effect: {
+          kind: "improved-grab",
+          memberHoldAllowed: true,
+          memberHoldPenalty: -20,
+        },
+      },
+      {
+        id: "otyugh-constrict",
+        name: "Constrição",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "1d6" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "otyugh-improved-grab",
+        label: "Agarrar Melhorado (2 tentáculos, 4,5 m)",
+        status: "executable",
+        detail: "Prende alvo Médio ou menor; suporta modo membro (−20) mantendo tentáculo livre.",
+      },
+      {
+        id: "otyugh-constrict",
+        label: "Constrição (1d6)",
+        status: "executable",
+        detail: "Causa 1d6 ao vencer teste de agarrar.",
+      },
+      {
+        id: "otyugh-multi-limb",
+        label: "Ataque total natural (2 tentáculos + mordida)",
+        status: "executable",
+        detail: "Alvos independentes por membro livre; mordida secundária (−5).",
+      },
+      {
+        id: "otyugh-disease",
+        label: "Doença (Febre da Imundície)",
+        status: "pending",
+        detail: "Doenças e incubação entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "chuul",
+    tacticalProfile: "controller",
+    attacks: [
+      {
+        id: "claw-left",
+        name: "Garra esquerda",
+        kind: "natural",
+        damage: "2d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "claw-left",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "claw-right",
+        name: "Garra direita",
+        kind: "natural",
+        damage: "2d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "claw-right",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+    ],
+    naturalSlots: [
+      { id: "claw-left", attackId: "claw-left", role: "primary", label: "Garra esquerda" },
+      { id: "claw-right", attackId: "claw-right", role: "primary", label: "Garra direita" },
+    ],
+    abilitiesSpec: [
+      {
+        id: "chuul-improved-grab",
+        name: "Agarrar Melhorado",
+        trigger: "on-hit",
+        attackIds: ["claw-left", "claw-right"],
+        cost: "free-on-hit",
+        target: { maxRelativeSize: -1, reachFeet: 5 },
+        effect: { kind: "improved-grab", memberHoldAllowed: true, memberHoldPenalty: -20 },
+      },
+      {
+        id: "chuul-constrict",
+        name: "Constrição",
+        trigger: "on-grapple-check",
+        cost: "attack-slot",
+        effect: { kind: "constrict", damage: "3d6+5" },
+      },
+    ],
+    catalogBadges: [
+      {
+        id: "chuul-improved-grab",
+        label: "Agarrar Melhorado (2 garras)",
+        status: "executable",
+        detail: "Prende alvo Médio ou menor; suporta modo membro (−20).",
+      },
+      {
+        id: "chuul-constrict",
+        label: "Constrição (3d6+5)",
+        status: "executable",
+        detail: "Causa 3d6+5 ao vencer teste de agarrar.",
+      },
+      {
+        id: "chuul-paralytic-tentacles",
+        label: "Tentáculos paralisantes",
+        status: "pending",
+        detail: "Transferência e paralisia por Fortitude entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "gargoyle",
+    tacticalProfile: "brute",
+    attacks: [
+      {
+        id: "claw-left",
+        name: "Garra esquerda",
+        kind: "natural",
+        damage: "1d4",
+        damageType: "slashing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "claw-left",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "claw-right",
+        name: "Garra direita",
+        kind: "natural",
+        damage: "1d4",
+        damageType: "slashing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "claw-right",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: -2,
+        damageBonus: 0,
+        slotId: "bite",
+        naturalRole: "secondary",
+        strMultiplier: 0.5,
+      },
+      {
+        id: "gore",
+        name: "Chifrada",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: -2,
+        damageBonus: 0,
+        slotId: "gore",
+        naturalRole: "secondary",
+        strMultiplier: 0.5,
+      },
+    ],
+    naturalSlots: [
+      { id: "claw-left", attackId: "claw-left", role: "primary", label: "Garra esquerda" },
+      { id: "claw-right", attackId: "claw-right", role: "primary", label: "Garra direita" },
+      { id: "bite", attackId: "bite", role: "secondary", label: "Mordida" },
+      { id: "gore", attackId: "gore", role: "secondary", label: "Chifrada" },
+    ],
+    catalogBadges: [
+      {
+        id: "gargoyle-full-attack",
+        label: "Ataque total natural (2 garras, mordida e chifrada)",
+        status: "executable",
+        detail: "Múltiplos ataques naturais com secundários por Ataques Múltiplos.",
+      },
+      {
+        id: "gargoyle-freeze",
+        label: "Imobilidade / Voo",
+        status: "pending",
+        detail: "Voo e camuflagem de estátua entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "ghoul",
+    tacticalProfile: "skirmisher",
+    attacks: [
+      {
+        id: "bite",
+        name: "Mordida",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "piercing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "bite",
+        naturalRole: "primary",
+        strMultiplier: 1,
+      },
+      {
+        id: "claw-left",
+        name: "Garra esquerda",
+        kind: "natural",
+        damage: "1d3",
+        damageType: "slashing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: -2,
+        damageBonus: 0,
+        slotId: "claw-left",
+        naturalRole: "secondary",
+        strMultiplier: 0.5,
+      },
+      {
+        id: "claw-right",
+        name: "Garra direita",
+        kind: "natural",
+        damage: "1d3",
+        damageType: "slashing",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: -2,
+        damageBonus: 0,
+        slotId: "claw-right",
+        naturalRole: "secondary",
+        strMultiplier: 0.5,
+      },
+    ],
+    naturalSlots: [
+      { id: "bite", attackId: "bite", role: "primary", label: "Mordida" },
+      { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
+      { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
+    ],
+    catalogBadges: [
+      {
+        id: "ghoul-full-attack",
+        label: "Ataque total natural (mordida + 2 garras)",
+        status: "executable",
+        detail: "Mordida primária seguida de 2 garras secundárias.",
+      },
+      {
+        id: "ghoul-paralysis",
+        label: "Paralisia / Febre do Carniçal",
+        status: "pending",
+        detail: "Testes de Fortitude, imunidades e doença entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "goblin-1st-level-warrior",
+    tacticalProfile: "soldier",
+    catalogBadges: [
+      {
+        id: "goblin-tactics",
+        label: "Tática de guarda/flanco",
+        status: "executable",
+        detail: "Coordena flanco e alvo prioritário conforme dificuldade.",
+      },
+    ],
+  },
+  {
+    canonicalId: "hobgoblin-1st-level-warrior",
+    tacticalProfile: "soldier",
+    catalogBadges: [
+      {
+        id: "hobgoblin-tactics",
+        label: "Formação disciplinada",
+        status: "executable",
+        detail: "Usa flanco, investida e seleção de alvo tática.",
+      },
+    ],
+  },
+  {
+    canonicalId: "kobold-1st-level-warrior",
+    tacticalProfile: "skirmisher",
+    catalogBadges: [
+      {
+        id: "kobold-tactics",
+        label: "Escaramuça e flanco",
+        status: "executable",
+        detail: "Explora vantagem numérica e posicionamento.",
+      },
+    ],
+  },
+  {
+    canonicalId: "orc-1st-level-warrior",
+    tacticalProfile: "brute",
+    catalogBadges: [
+      {
+        id: "orc-tactics",
+        label: "Pressão frontal",
+        status: "executable",
+        detail: "Prioriza investida e ataques pesados corpo a corpo.",
+      },
+    ],
+  },
+  {
+    canonicalId: "human-warrior",
+    tacticalProfile: "soldier",
+  },
+  {
+    canonicalId: "goblin-adept",
+    tacticalProfile: "caster",
+  },
+  {
+    canonicalId: "human-warrior-skeleton",
+    tacticalProfile: "mindless",
+  },
+  {
+    canonicalId: "human-commoner-zombie",
+    tacticalProfile: "mindless",
+  },
+  {
+    canonicalId: "gelatinous-cube",
+    tacticalProfile: "mindless",
+    catalogBadges: [
+      {
+        id: "cube-engulf",
+        label: "Engolfar / Paralisia / Ácido",
+        status: "pending",
+        detail: "Engolfar e paralisia possuem mecânica própria na Fase D (não é agarrar).",
+      },
+    ],
+  },
+  {
+    canonicalId: "wraith",
+    tacticalProfile: "skirmisher",
+    incorporeal: true,
+    catalogBadges: [
+      {
+        id: "wraith-incorporeal",
+        label: "Incorpóreo (imune a agarrar/derrubar)",
+        status: "executable",
+        detail: "Impede manobras físicas de agarrar e derrubar.",
+      },
+      {
+        id: "wraith-drain",
+        label: "Dreno de Constituição",
+        status: "pending",
+        detail: "Dreno de atributo entra na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "spectre",
+    tacticalProfile: "skirmisher",
+    incorporeal: true,
+    catalogBadges: [
+      {
+        id: "spectre-incorporeal",
+        label: "Incorpóreo (imune a agarrar/derrubar)",
+        status: "executable",
+        detail: "Impede manobras físicas de agarrar e derrubar.",
+      },
+      {
+        id: "spectre-energy-drain",
+        label: "Dreno de Energia",
+        status: "pending",
+        detail: "Níveis negativos entram na Fase D.",
+      },
+    ],
+  },
+  {
+    canonicalId: "shadow",
+    tacticalProfile: "skirmisher",
+    incorporeal: true,
+    catalogBadges: [
+      {
+        id: "shadow-incorporeal",
+        label: "Incorpóreo (imune a agarrar/derrubar)",
+        status: "executable",
+        detail: "Impede manobras físicas de agarrar e derrubar.",
+      },
+      {
+        id: "shadow-str-damage",
+        label: "Dano de Força",
+        status: "pending",
+        detail: "Dano de atributo entra na Fase D.",
+      },
+    ],
+  },
+];
+
+export const CURATED_MONSTER_OVERLAYS: ReadonlyMap<string, CuratedMonsterOverlay> = new Map(
+  OVERLAYS.map((overlay) => [overlay.canonicalId, overlay]),
+);
+
+export function getCuratedMonsterOverlay(canonicalId: string): CuratedMonsterOverlay | undefined {
+  return CURATED_MONSTER_OVERLAYS.get(canonicalId);
+}
+
+export function applyCuratedMonsterOverlay(base: MonsterDef): MonsterDef {
+  const overlay = CURATED_MONSTER_OVERLAYS.get(base.id);
+  const inferredIncorporeal =
+    overlay?.incorporeal ??
+    (/\bincorporeal\b/i.test(base.type) || /\bincorporeal\b/i.test(base.specialQualitiesText ?? ""));
+  if (!overlay) {
+    return inferredIncorporeal ? { ...base, incorporeal: true } : base;
+  }
+  return {
+    ...base,
+    tacticalProfile: overlay.tacticalProfile,
+    attacks: overlay.attacks ? overlay.attacks.map((attack) => ({ ...attack })) : base.attacks,
+    naturalSlots: overlay.naturalSlots ? overlay.naturalSlots.map((slot) => ({ ...slot })) : base.naturalSlots,
+    abilitiesSpec: overlay.abilitiesSpec ? structuredClone(overlay.abilitiesSpec) : base.abilitiesSpec,
+    grappleBonus: overlay.grappleBonus ?? base.grappleBonus,
+    tripStabilityBonus: overlay.tripStabilityBonus ?? base.tripStabilityBonus,
+    incorporeal: inferredIncorporeal,
+    extraStandardPerRound: overlay.extraStandardPerRound ?? base.extraStandardPerRound,
+  };
+}
+
+export interface MonsterSupportSummary {
+  status: CatalogSupportStatus;
+  label: string;
+  badges: MonsterAbilityBadge[];
+}
+
+export function describeMonsterSupport(monster: MonsterDef): MonsterSupportSummary {
+  const overlay = CURATED_MONSTER_OVERLAYS.get(monster.id);
+  if (overlay?.catalogBadges && overlay.catalogBadges.length > 0) {
+    const badges = overlay.catalogBadges.map((b) => ({ ...b }));
+    const hasExec = badges.some((b) => b.status === "executable");
+    const hasPending = badges.some((b) => b.status === "pending" || b.status === "partial");
+    if (hasExec && hasPending) {
+      return { status: "partial", label: "Parcialmente executável", badges };
+    }
+    if (hasExec) {
+      return { status: "executable", label: "Executável", badges };
+    }
+    return { status: "pending", label: "Em implementação", badges };
+  }
+
+  const badges: MonsterAbilityBadge[] = [];
+  if (monster.attacks.some((a) => a.trip)) {
+    badges.push({
+      id: `${monster.id}-trip`,
+      label: "Derrubar",
+      status: "executable",
+      detail: "Derrubar pós-acerto ativo no motor.",
+    });
+  }
+  if (monster.incorporeal) {
+    badges.push({
+      id: `${monster.id}-incorporeal`,
+      label: "Incorpóreo",
+      status: "executable",
+      detail: "Imune a agarrar e derrubar físicos comuns.",
+    });
+  }
+  const hasSpecialText = Boolean(
+    monster.specialAttacksText &&
+      monster.specialAttacksText.trim() !== "-" &&
+      monster.specialAttacksText.trim() !== "—",
+  );
+  if (hasSpecialText && !monster.abilitiesSpec?.length) {
+    const onlyTrip = /^\s*trip\s*$/i.test(monster.specialAttacksText ?? "");
+    if (!onlyTrip) {
+      badges.push({
+        id: `${monster.id}-special-pending`,
+        label: monster.specialAttacksText!,
+        status: "pending",
+        detail: "Texto da ficha SRD ainda sem implementação curada no motor.",
+      });
+    }
+  }
+
+  if (badges.length === 0) {
+    return { status: "executable", label: "Básico executável", badges: [] };
+  }
+  const hasExec = badges.some((b) => b.status === "executable");
+  const hasPending = badges.some((b) => b.status === "pending");
+  if (hasExec && hasPending) return { status: "partial", label: "Parcialmente executável", badges };
+  if (hasExec) return { status: "executable", label: "Executável", badges };
+  return { status: "pending", label: "Em implementação", badges };
+}
+
+/** Valida consistência referencial de todos os overlays curados. */
+export function validateCuratedMonsterOverlays(catalog: readonly MonsterDef[]): string[] {
+  const errors: string[] = [];
+  const byId = new Map(catalog.map((m) => [m.id, m]));
+  for (const overlay of OVERLAYS) {
+    const monster = byId.get(overlay.canonicalId);
+    if (!monster) {
+      errors.push(`Overlay referencia monstro inexistente: ${overlay.canonicalId}`);
+      continue;
+    }
+    const attackIds = new Set(monster.attacks.map((a) => a.id));
+    const slotIds = new Set<string>();
+    for (const slot of monster.naturalSlots ?? []) {
+      if (slotIds.has(slot.id)) {
+        errors.push(`Slot duplicado ${slot.id} em ${monster.id}`);
+      }
+      slotIds.add(slot.id);
+      if (!attackIds.has(slot.attackId)) {
+        errors.push(`Slot ${slot.id} de ${monster.id} aponta para ataque inexistente ${slot.attackId}`);
+      }
+    }
+    const abilityIds = new Set<string>();
+    for (const spec of monster.abilitiesSpec ?? []) {
+      if (abilityIds.has(spec.id)) {
+        errors.push(`Habilidade duplicada ${spec.id} em ${monster.id}`);
+      }
+      abilityIds.add(spec.id);
+      for (const atkId of spec.attackIds ?? []) {
+        if (!attackIds.has(atkId)) {
+          errors.push(`Habilidade ${spec.id} de ${monster.id} referencia ataque inexistente ${atkId}`);
+        }
+      }
+    }
+  }
+  return errors;
+}

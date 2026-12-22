@@ -26,6 +26,12 @@ const slot = z.enum([
   "ring2",
   "feet",
 ]);
+const sequenceStep = z.strictObject({
+  slotId: token,
+  attackId: token,
+  targetId: token,
+  grabIntent: z.enum(["normal", "member", "off"]).optional(),
+});
 const action = z.strictObject({
   type: z.enum([
     "move",
@@ -44,6 +50,10 @@ const action = z.strictObject({
     "face",
     "swap-weapon",
     "use-item",
+    "grapple-start",
+    "grapple-escape",
+    "grapple-damage",
+    "grapple-release",
     "end-turn",
     "aoo",
     "decline-aoo",
@@ -51,6 +61,7 @@ const action = z.strictObject({
     "combat-expertise",
   ]),
   actorId: token,
+  actionId: token.optional(),
   path: z.array(pos).max(80).optional(),
   targetId: token.optional(),
   attackId: token.optional(),
@@ -62,6 +73,10 @@ const action = z.strictObject({
   amount: z.int().min(0).max(20).optional(),
   style: z.enum(["rapid-shot", "manyshot", "whirlwind"]).optional(),
   defensive: z.boolean().optional(),
+  holdId: token.optional(),
+  escapeMethod: z.enum(["grapple", "escape-artist", "strength"]).optional(),
+  grabIntent: z.enum(["normal", "member", "off"]).optional(),
+  sequence: z.array(sequenceStep).max(16).optional(),
 });
 export const createInput = z.strictObject({
   key,

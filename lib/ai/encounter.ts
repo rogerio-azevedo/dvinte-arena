@@ -168,6 +168,7 @@ export function buildEncounter(input: {
       team: "monsters",
       kind: "monster",
       miniId: id,
+      templateId: def.id,
       position: spots[index],
       abilities: def.abilities,
       hp: def.hp,
@@ -186,6 +187,13 @@ export function buildEncounter(input: {
       undead: def.undead,
       construct: def.construct,
       creatureType: def.type,
+      naturalSlots: def.naturalSlots,
+      abilitiesSpec: def.abilitiesSpec,
+      tacticalProfile: def.tacticalProfile,
+      grappleBonus: def.grappleBonus,
+      tripStabilityBonus: def.tripStabilityBonus,
+      incorporeal: def.incorporeal,
+      extraStandardPerRound: def.extraStandardPerRound,
     });
     combatant.saves = def.saves;
     if (def.archetype === "caster") {

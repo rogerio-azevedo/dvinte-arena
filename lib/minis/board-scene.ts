@@ -159,6 +159,7 @@ const CONDITION_LABELS: Partial<Record<Condition, string>> = {
   dazed: "ATURDIDO",
   fatigued: "FATIGADO",
   raging: "EM FÚRIA",
+  grappled: "AGARRADO",
   prone: "CAÍDO",
   entangled: "ENREDADO",
   stable: "ESTÁVEL",
@@ -172,6 +173,7 @@ const CONDITION_PRIORITY: Condition[] = [
   "unconscious",
   "sleeping",
   "dazed",
+  "grappled",
   "raging",
   "fatigued",
   "prone",
@@ -216,11 +218,13 @@ export class BoardScene {
   private minis = new Map<string, Mini>();
   private boardGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
+  private holdGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private boardDice: BoardDice;
   private cellMeshes: THREE.Mesh[] = [];
   private mapKey = "";
   private highlightKey = "";
+  private holdKey = "";
   private tweens: Tween[] = [];
   private frame = 0;
   private lastTime = 0;
@@ -283,7 +287,7 @@ export class BoardScene {
       anisotropy: Math.min(8, Math.max(1, this.renderer.capabilities.getMaxAnisotropy())),
       reducedMotion: this.reducedMotion,
     });
-    this.scene.add(this.boardGroup, this.highlightGroup, this.fxGroup, this.boardDice.group);
+    this.scene.add(this.boardGroup, this.highlightGroup, this.holdGroup, this.fxGroup, this.boardDice.group);
 
     this.scene.add(new THREE.AmbientLight(0xf3e9dc, 0.75));
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a2a1c, 0.5));
@@ -394,6 +398,7 @@ export class BoardScene {
     this.minis.clear();
     disposeObject(this.boardGroup);
     disposeObject(this.highlightGroup);
+    disposeObject(this.holdGroup);
     disposeObject(this.fxGroup);
     this.boardDice.dispose();
     this.renderer.dispose();
@@ -594,6 +599,15 @@ export class BoardScene {
       }
     }
 
+    const cellOccupants = new Map<string, Combatant[]>();
+    for (const c of visible) {
+      if (isGone(c)) continue;
+      const key = `${c.position.x},${c.position.y}`;
+      const list = cellOccupants.get(key) ?? [];
+      list.push(c);
+      cellOccupants.set(key, list);
+    }
+
     for (const combatant of visible) {
       let mini = this.minis.get(combatant.id);
       if (!mini) {
@@ -607,7 +621,16 @@ export class BoardScene {
         this.fxRunning ||
         combatant.id === skipId;
       if (!busyWith) {
-        mini.root.position.copy(this.cellToWorld(combatant.position));
+        const basePos = this.cellToWorld(combatant.position);
+        const co = cellOccupants.get(`${combatant.position.x},${combatant.position.y}`) ?? [];
+        if (co.length > 1) {
+          const idx = co.findIndex((item) => item.id === combatant.id);
+          const angle = (idx / co.length) * Math.PI * 2 + Math.PI / 4;
+          const shift = Math.min(0.32, 0.24 + (co.length > 2 ? 0.05 : 0));
+          basePos.x += Math.cos(angle) * shift;
+          basePos.z += Math.sin(angle) * shift;
+        }
+        mini.root.position.copy(basePos);
       }
       const loadoutKey = figureLoadoutKey(combatant);
       if (mini.loadoutKey !== loadoutKey) {
@@ -616,7 +639,59 @@ export class BoardScene {
       }
       this.refreshMini(mini, combatant, currentId === combatant.id, selectedId === combatant.id);
     }
+    this.syncHoldLinks();
     this.primed = true;
+  }
+
+  private syncHoldLinks(): void {
+    const holds = this.props.combat.holds ?? [];
+    const key = holds
+      .map((h) => {
+        const a = this.minis.get(h.grapplerId)?.root.position;
+        const b = this.minis.get(h.targetId)?.root.position;
+        return `${h.id}:${h.mode}:${a ? `${a.x.toFixed(2)},${a.z.toFixed(2)}` : ""}:${b ? `${b.x.toFixed(2)},${b.z.toFixed(2)}` : ""}`;
+      })
+      .join("|");
+    if (key === this.holdKey) return;
+    this.holdKey = key;
+    disposeObject(this.holdGroup);
+    this.holdGroup.clear();
+    for (const hold of holds) {
+      const aMini = this.minis.get(hold.grapplerId);
+      const bMini = this.minis.get(hold.targetId);
+      if (!aMini || !bMini) continue;
+      const start = aMini.root.position.clone().setY(0.35);
+      const end = bMini.root.position.clone().setY(0.35);
+      const dir = end.clone().sub(start);
+      const length = dir.length();
+      const color = hold.mode === "adhesive" ? 0xf59e0b : hold.mode === "member" ? 0xf97316 : 0xe05a47;
+      if (length > 0.04) {
+        const cord = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.025, 0.025, length, 8),
+          new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 0.45,
+            roughness: 0.5,
+          }),
+        );
+        cord.position.copy(start).add(end).multiplyScalar(0.5);
+        cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        this.holdGroup.add(cord);
+      }
+      const victimRing = new THREE.Mesh(
+        new THREE.TorusGeometry(bMini.radius * 1.18, 0.03, 8, 32),
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: 0.55,
+          roughness: 0.4,
+        }),
+      );
+      victimRing.rotation.x = Math.PI / 2;
+      victimRing.position.set(bMini.root.position.x, BASE_HEIGHT + 0.05, bMini.root.position.z);
+      this.holdGroup.add(victimRing);
+    }
   }
 
   private createMini(combatant: Combatant): Mini {

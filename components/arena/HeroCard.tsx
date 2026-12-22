@@ -1,19 +1,67 @@
 "use client";
 
 import { publicAc } from "@/lib/rules/combat/engine";
-import type { Combatant } from "@/lib/rules/types";
+import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
+import type { CombatState, Combatant, Hold } from "@/lib/rules/types";
 
-export function HeroCard({ actor }: { actor: Combatant | null }) {
+function describeHoldForActor(
+  actor: Combatant,
+  combat: CombatState | undefined,
+): { label: string; tooltip: string } | null {
+  if (!combat) return null;
+  const heldBy = holdsOnTarget(combat, actor.id)[0];
+  if (heldBy) {
+    const grappler = combat.combatants.find((c) => c.id === heldBy.grapplerId);
+    const slotLabel =
+      heldBy.memberId &&
+      grappler?.naturalSlots?.find((s) => s.id === heldBy.memberId)?.label;
+    const grapplerName = grappler?.name ?? heldBy.grapplerId;
+    const suffix = slotLabel ? ` — ${slotLabel}` : "";
+    const modeNote = heldBy.mode === "adhesive" ? " (Adesivo · Força CD 16)" : "";
+    return {
+      label: `Preso por ${grapplerName}${suffix}`,
+      tooltip: `Agarrado por ${grapplerName}${suffix}${modeNote}. Movimento bloqueado; use Soltar-se, Arte da Fuga ou ataque leve.`,
+    };
+  }
+  const holding: Hold | undefined = holdsByGrappler(combat, actor.id)[0];
+  if (holding) {
+    const victim = combat.combatants.find((c) => c.id === holding.targetId);
+    const victimName = victim?.name ?? holding.targetId;
+    return {
+      label: `Segurando ${victimName}`,
+      tooltip: `Mantendo ${victimName} agarrado. Use Dano no agarrar ou Largar.`,
+    };
+  }
+  return null;
+}
+
+export function HeroCard({
+  actor,
+  combat,
+}: {
+  actor: Combatant | null;
+  combat?: CombatState;
+}) {
   if (!actor || actor.team !== "party") return null;
   const attack = actor.attacks[0];
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
+  const holdBadge = describeHoldForActor(actor, combat);
 
   return (
-    <div className="pointer-events-none absolute bottom-24 left-4 z-30 w-56 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/70 p-3 shadow-2xl backdrop-blur-md">
+    <div className="pointer-events-none absolute bottom-24 left-4 z-30 w-60 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/75 p-3 shadow-2xl backdrop-blur-md">
       <p className="text-sm font-semibold text-[#d4a054]">{actor.name}</p>
       <p className="mt-1 text-xs text-[#b9a48a]">
-        PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor)}
+        PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
       </p>
+      {holdBadge && (
+        <p
+          role="status"
+          title={holdBadge.tooltip}
+          className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
+        >
+          ⛓ {holdBadge.label}
+        </p>
+      )}
       {attack && (
         <p className="mt-1 text-xs text-[#f3e6d0]">
           {attack.name} · {attack.damage}
@@ -29,15 +77,31 @@ export function HeroCard({ actor }: { actor: Combatant | null }) {
   );
 }
 
-export function HeroLine({ hero }: { hero: Combatant }) {
+export function HeroLine({
+  hero,
+  combat,
+}: {
+  hero: Combatant;
+  combat?: CombatState;
+}) {
   const slots = hero.spellSlots.filter((slot) => slot.max > 0);
+  const holdBadge = describeHoldForActor(hero, combat);
   return (
-    <div className="flex items-center gap-3 px-3 pt-2 text-xs text-[#b9a48a]">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
       <p className="min-w-0 truncate text-sm font-semibold text-[#d4a054]">{hero.name}</p>
       <p className="shrink-0 text-sm text-[#f3e6d0]">
         PV {hero.hp}/{hero.maxHp}
       </p>
-      <p className="shrink-0">CA {publicAc(hero)}</p>
+      <p className="shrink-0">CA {publicAc(hero, combat)}</p>
+      {holdBadge && (
+        <span
+          role="status"
+          title={holdBadge.tooltip}
+          className="rounded border border-[#e08a7a]/60 bg-[#4a1c15] px-1.5 py-0.5 text-[10px] font-medium text-[#ffe5dc]"
+        >
+          ⛓ {holdBadge.label}
+        </span>
+      )}
       {slots.length > 0 && (
         <p className="min-w-0 truncate">Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}</p>
       )}

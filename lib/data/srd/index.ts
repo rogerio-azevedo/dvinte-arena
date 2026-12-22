@@ -8,6 +8,13 @@ export { MAGIC_ITEMS, isMagicItemId } from "./magic-items";
 export { GOODS, getCatalogItem, listCatalogItems, resolveLoadout } from "./items";
 export type { CatalogItem, ItemBonus, ItemSlot, Loadout } from "./items";
 export { MONSTERS, getMonster, isArenaMonsterId } from "./monsters";
+export {
+  CURATED_MONSTER_OVERLAYS,
+  MONSTER_CATALOG_REVISION,
+  describeMonsterSupport,
+  getCuratedMonsterOverlay,
+  validateCuratedMonsterOverlays,
+} from "./monster-abilities";
 export { listMonsterCatalog, tokenStatus } from "./catalog";
 export { combinedEl, crPower, encounterXp, xpForCr } from "./xp";
 export { SPELLS, getSpell } from "@/lib/rules/spells/catalog";

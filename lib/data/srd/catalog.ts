@@ -1,7 +1,14 @@
 import { abilityModifier, armorClass } from "@/lib/rules/character";
-import type { AbilityScores, AttackKind, Size } from "@/lib/rules/types";
+import type {
+  AbilityScores,
+  AttackKind,
+  CatalogSupportStatus,
+  MonsterAbilityBadge,
+  Size,
+} from "@/lib/rules/types";
 import { KAYKIT_GENERIC_ENEMY, resolveMonsterToken } from "@/lib/minis/kaykit";
 import { miniSpec } from "@/lib/minis/manifest";
+import { describeMonsterSupport } from "./monster-abilities";
 import { MONSTERS } from "./monsters";
 
 export type TokenStatus = "unique" | "generic" | "missing";
@@ -38,6 +45,9 @@ export interface MonsterCatalogEntry {
   specialQualitiesText?: string;
   token: TokenStatus;
   tokenLabel?: string;
+  supportStatus: CatalogSupportStatus;
+  supportLabel: string;
+  abilityBadges: MonsterAbilityBadge[];
 }
 
 export function tokenStatus(miniId: string): TokenStatus {
@@ -60,6 +70,7 @@ export function listMonsterCatalog(): MonsterCatalogEntry[] {
       dodge: 0,
       maxDex: null,
     });
+    const support = describeMonsterSupport(monster);
     return {
       id: monster.id,
       name: monster.name,
@@ -90,6 +101,9 @@ export function listMonsterCatalog(): MonsterCatalogEntry[] {
       specialQualitiesText: monster.specialQualitiesText,
       token: tokenStatus(monster.id),
       tokenLabel: customToken?.label,
+      supportStatus: support.status,
+      supportLabel: support.label,
+      abilityBadges: support.badges,
     };
   });
 }

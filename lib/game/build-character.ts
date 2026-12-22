@@ -488,6 +488,8 @@ export function combatantFromBuild(
     remaining: max,
     max,
   }));
+  const escapeArtistSkill = summary.skills.find((s) => s.id === "escape-artist");
+  const loadout = resolveLoadout(build);
   const combatant = makeCombatant({
     id: build.id,
     name: build.name,
@@ -517,6 +519,9 @@ export function combatantFromBuild(
     spellPenetration: 0,
     concentration:
       (build.skillRanks.concentration ?? 0) + abilityModifier(scores.con),
+    escapeArtist: escapeArtistSkill?.total,
+    armorCheckPenalty: loadout.armorCheck,
+    tripStabilityBonus: race.id === "dwarf" ? 4 : 0,
   });
   combatant.saves = summary.saves;
   combatant.dodge = summary.dodge;

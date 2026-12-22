@@ -40,6 +40,7 @@ import {
   attackModifiers,
   bleedText,
   formatAttackRoll,
+  formatOpposedCheck,
   chargeText,
   damageText,
   downText,
@@ -50,16 +51,52 @@ import {
   stepText,
   withdrawText,
 } from "./log-text";
+import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
+import {
+  availableNaturalSlots,
+  canCastInGrappleState,
+  canStartBasicGrapple,
+  canTripTarget,
+  canUseAttackInGrappleState,
+  cleanupInvalidHolds,
+  DEFAULT_NEW_COMBAT_RULES,
+  escapeArtistModifier,
+  findAdhesiveAbility,
+  findConstrictAbility,
+  findImprovedGrabAbility,
+  grappleModifier,
+  hasLegalExitForPair,
+  hasNaturalMultiAttack,
+  holdsByGrappler,
+  holdsForCombatant,
+  holdsOnTarget,
+  isGloballyGrappled,
+  isGrapplingWith,
+  isMemberOccupied,
+  isTacticsV2,
+  occupiedMemberIds,
+  releaseHold,
+  resolveOpposedCheck,
+  resolveTripCheck,
+  syncGrappledConditions,
+  unarmedGrappleDamageDice,
+} from "./maneuvers";
 import type {
   Ability,
+  AbilitySpec,
+  AiDifficulty,
   AooMode,
   ArenaMap,
   CombatAction,
+  CombatRuleVersion,
   Combatant,
   AttackProfile,
   CombatEvent,
   CombatState,
   DieRoll,
+  FullAttackSequenceStep,
+  GrappleIntent,
+  Hold,
   Position,
 } from "../types";
 
@@ -139,12 +176,17 @@ function combatantAc(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover: number,
-  opts: { movementAoo?: boolean } = {},
+  opts: { movementAoo?: boolean; state?: CombatState } = {},
 ): number {
   const dexMod = abilityModifier(abilityScore(target, "dex"));
   const helpless = hasCondition(target, "sleeping") || hasCondition(target, "unconscious");
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
-  const denyDex = helpless || (flat && !target.uncannyDodge);
+  const grappledVsThirdParty = Boolean(
+    opts.state &&
+      isGloballyGrappled(opts.state, target.id) &&
+      (!attacker || !isGrapplingWith(opts.state, target.id, attacker.id)),
+  );
+  const denyDex = helpless || (flat && !target.uncannyDodge) || grappledVsThirdParty;
   const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
   const dodge =
     target.dodge +
@@ -222,6 +264,23 @@ function canSpendMoveAction(actor: Combatant): boolean {
   );
 }
 
+function hasStandardAction(actor: Combatant): boolean {
+  if (!actor.usedStandard && !actor.usedFullRound) return true;
+  return (actor.extraStandardRemaining ?? 0) > 0;
+}
+
+function spendStandardAction(actor: Combatant): void {
+  if (!actor.usedStandard && !actor.usedFullRound) {
+    actor.usedStandard = true;
+    return;
+  }
+  if ((actor.extraStandardRemaining ?? 0) > 0) {
+    actor.extraStandardRemaining = (actor.extraStandardRemaining ?? 0) - 1;
+    return;
+  }
+  actor.usedStandard = true;
+}
+
 function resetTurnFlags(c: Combatant): void {
   c.usedStandard = false;
   c.usedMove = false;
@@ -229,6 +288,7 @@ function resetTurnFlags(c: Combatant): void {
   c.fiveFootStepUsed = false;
   c.movedThisTurn = false;
   c.movedFeet = 0;
+  c.extraStandardRemaining = c.extraStandardPerRound ?? 0;
   c.aooRemaining =
     1 +
     (c.feats.includes("combat-reflexes")
@@ -246,6 +306,21 @@ function resetTurnFlags(c: Combatant): void {
   removeCondition(c, "withdrawing");
 }
 
+function cleanupAndLogHolds(state: CombatState): void {
+  const removed = cleanupInvalidHolds(state);
+  for (const hold of removed) {
+    const target = state.combatants.find((c) => c.id === hold.targetId);
+    const grappler = state.combatants.find((c) => c.id === hold.grapplerId);
+    log(state, {
+      type: "grapple-release",
+      actorId: hold.grapplerId,
+      targetId: hold.targetId,
+      holdId: hold.id,
+      message: `Vínculo encerrado: ${target?.name ?? hold.targetId} não está mais preso por ${grappler?.name ?? hold.grapplerId}.`,
+    });
+  }
+}
+
 function checkEnd(state: CombatState): void {
   const partyUp = living(state, "party").some((c) => c.hp > 0 || hasCondition(c, "stable") || hasCondition(c, "disabled"));
   const monstersUp = living(state, "monsters").some(
@@ -259,10 +334,14 @@ function checkEnd(state: CombatState): void {
   );
   if (!monstersConscious) {
     state.status = "party_won";
+    cleanupAndLogHolds(state);
     log(state, { type: "end", message: "O grupo venceu o encontro." });
   } else if (!partyConscious) {
     state.status = "party_lost";
+    cleanupAndLogHolds(state);
     log(state, { type: "end", message: "O grupo foi derrotado." });
+  } else {
+    cleanupAndLogHolds(state);
   }
   void partyUp;
   void monstersUp;
@@ -291,8 +370,12 @@ export function startCombat(input: {
   party: Combatant[];
   monsters: Combatant[];
   map: ArenaMap;
+  rulesVersion?: CombatRuleVersion;
+  catalogRevision?: string;
+  aiDifficulty?: AiDifficulty;
 }): CombatState {
   const rng = createRng(input.seed);
+  const rulesVersion = input.rulesVersion ?? DEFAULT_NEW_COMBAT_RULES;
   const state: CombatState = {
     seed: input.seed,
     rngState: rng.state(),
@@ -306,6 +389,11 @@ export function startCombat(input: {
     actionLog: [],
     pendingAoo: undefined,
     lastMove: undefined,
+    rulesVersion,
+    catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
+    ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
+    holds: [],
+    nextHoldSeq: 1,
   };
   for (const c of state.combatants) {
     c.flatFooted = true;
@@ -483,16 +571,23 @@ function aooMax(c: Combatant): number {
   );
 }
 
-function meleeAttack(c: Combatant): AttackProfile | undefined {
-  return c.attacks.find((attack) => !isRangedAttack(attack));
+function meleeAttack(c: Combatant, state?: CombatState): AttackProfile | undefined {
+  const occupied = state ? occupiedMemberIds(state, c.id) : null;
+  return c.attacks.find((attack) => {
+    if (isRangedAttack(attack)) return false;
+    if (occupied && occupied.has(attack.slotId ?? attack.id)) return false;
+    return true;
+  });
 }
 
-function canThreaten(c: Combatant): boolean {
-  return Boolean(meleeAttack(c)) && !isOutOfFight(c);
+function canThreaten(c: Combatant, state?: CombatState): boolean {
+  if (state && isGloballyGrappled(state, c.id)) return false;
+  return Boolean(meleeAttack(c, state)) && !isOutOfFight(c);
 }
 
-function canMakeAoo(c: Combatant): boolean {
-  if (!canAct(c) || c.aooRemaining <= 0 || !meleeAttack(c)) return false;
+function canMakeAoo(c: Combatant, state?: CombatState): boolean {
+  if (state && isGloballyGrappled(state, c.id)) return false;
+  if (!canAct(c) || c.aooRemaining <= 0 || !meleeAttack(c, state)) return false;
   const flat = c.flatFooted || hasCondition(c, "flat-footed");
   if (flat && !c.feats.includes("combat-reflexes")) return false;
   return true;
@@ -546,7 +641,7 @@ function listAooReactors(
   return state.combatants.filter(
     (enemy) =>
       enemy.team !== mover.team &&
-      canMakeAoo(enemy) &&
+      canMakeAoo(enemy, state) &&
       (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
       isThreatenedBy(from, enemy.position, enemy.reachFeet),
   );
@@ -559,7 +654,7 @@ function resolveOneAoo(
   rng: Rng,
   reason: string,
 ): void {
-  const attack = meleeAttack(reactor);
+  const attack = meleeAttack(reactor, state);
   if (!attack) return;
   const max = aooMax(reactor);
   const used = max - reactor.aooRemaining + 1;
@@ -590,7 +685,8 @@ function logDeniedAoo(
   movement: boolean,
 ): void {
   for (const enemy of state.combatants) {
-    if (enemy.team === mover.team || !meleeAttack(enemy)) continue;
+    if (enemy.team === mover.team || !meleeAttack(enemy, state)) continue;
+    if (isGloballyGrappled(state, enemy.id)) continue;
     if (!isThreatenedBy(from, enemy.position, enemy.reachFeet)) continue;
     const max = aooMax(enemy);
     const used = Math.max(0, max - enemy.aooRemaining);
@@ -623,19 +719,30 @@ function provokeAoo(
     remainingReactorIds?: string[];
     moveOpts: MoveOpts;
     movement?: boolean;
+    onlyReactorId?: string;
+    initiatorHpBefore?: number;
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
   const wasProne = hasCondition(mover, "prone");
-  if (!opts.remainingReactorIds) logDeniedAoo(state, mover, from, movement);
+  if (!opts.remainingReactorIds && !opts.onlyReactorId) logDeniedAoo(state, mover, from, movement);
   const reactors =
-    opts.remainingReactorIds?.map((id) => state.combatants.find((c) => c.id === id)).filter(
-      (c): c is Combatant => Boolean(c),
-    ) ?? listAooReactors(state, mover, from, movement);
+    opts.remainingReactorIds
+      ?.map((id) => state.combatants.find((c) => c.id === id))
+      .filter((c): c is Combatant => Boolean(c)) ??
+    (opts.onlyReactorId
+      ? state.combatants.filter(
+          (c) =>
+            c.id === opts.onlyReactorId &&
+            c.team !== mover.team &&
+            canMakeAoo(c, state) &&
+            isThreatenedBy(from, c.position, c.reachFeet),
+        )
+      : listAooReactors(state, mover, from, movement));
 
   for (let i = 0; i < reactors.length; i++) {
     const reactor = reactors[i];
-    if (!canMakeAoo(reactor)) continue;
+    if (!canMakeAoo(reactor, state)) continue;
     if (movement && alreadyTookMovementAoo(reactor, mover.id)) continue;
     const promptParty = opts.aooMode === "prompt" && reactor.team === "party";
     if (promptParty) {
@@ -649,6 +756,7 @@ function provokeAoo(
         remainingReactorIds: reactors.slice(i + 1).map((c) => c.id),
         interrupted: structuredClone(opts.interrupted),
         moveOpts: { ...opts.moveOpts },
+        ...(opts.initiatorHpBefore !== undefined ? { initiatorHpBefore: opts.initiatorHpBefore } : {}),
       };
       log(state, {
         type: "aoo-window",
@@ -673,18 +781,218 @@ export function wouldFlank(
   from: Position,
   target: Combatant,
 ): boolean {
+  if (isGloballyGrappled(state, actor.id)) return false;
   return state.combatants.some(
     (ally) =>
       ally.team === actor.team &&
       ally.id !== actor.id &&
       canAct(ally) &&
-      Boolean(meleeAttack(ally)) &&
+      canThreaten(ally, state) &&
       isFlanking(from, ally.position, target.position),
   );
 }
 
 function flankingBonus(state: CombatState, attacker: Combatant, target: Combatant): number {
   return wouldFlank(state, attacker, attacker.position, target) ? 2 : 0;
+}
+
+function nextHoldId(state: CombatState): string {
+  const seq = state.nextHoldSeq ?? (state.holds?.length ?? 0) + 1;
+  state.nextHoldSeq = seq + 1;
+  return `hold-${seq}`;
+}
+
+function applyConstrictDamage(
+  state: CombatState,
+  grappler: Combatant,
+  target: Combatant,
+  constrict: AbilitySpec,
+  rng: Rng,
+): void {
+  const expr = constrict.effect.damage;
+  if (!expr || target.hp <= 0 || hasCondition(target, "dead")) return;
+  const parsed = parseDice(expr);
+  const rolled = rollDice(rng, expr);
+  const dice = diceFromRolls(parsed.sides, rolled.rolls);
+  let total = Math.max(1, rolled.total);
+  const bonus = total - sumDice(dice);
+  const dealt = hurt(state, target, total);
+  log(state, {
+    type: "constrict",
+    actorId: grappler.id,
+    targetId: target.id,
+    sourceAbilityId: constrict.id,
+    dice,
+    bonus,
+    total,
+    dealt,
+    message: `${grappler.name} aplica ${constrict.name} em ${target.name}: ${damageText({
+      name: target.name,
+      amount: total,
+      source: constrict.name.toLowerCase(),
+      hp: listedHp(target),
+    })}`,
+  });
+
+  if (constrict.effect.extraDamage && target.hp > -10 && !hasCondition(target, "dead")) {
+    const extra = constrict.effect.extraDamage;
+    const extraParsed = parseDice(extra.dice);
+    const extraRolled = rollDice(rng, extra.dice);
+    const extraDice = diceFromRolls(extraParsed.sides, extraRolled.rolls);
+    const extraAmount = Math.max(1, extraRolled.total);
+    const extraDealt = hurt(state, target, extraAmount);
+    log(state, {
+      type: "damage",
+      actorId: grappler.id,
+      targetId: target.id,
+      sourceAbilityId: constrict.id,
+      dice: extraDice,
+      bonus: extraAmount - sumDice(extraDice),
+      total: extraAmount,
+      dealt: extraDealt,
+      message: damageText({
+        name: target.name,
+        amount: extraAmount,
+        source: extra.label ?? extra.type,
+        hp: listedHp(target),
+      }),
+    });
+  }
+}
+
+function tryPostHitGrabOrAdhesive(
+  state: CombatState,
+  attacker: Combatant,
+  target: Combatant,
+  attack: AttackProfile,
+  rng: Rng,
+  grabIntent?: GrappleIntent,
+): void {
+  if (!isTacticsV2(state) || grabIntent === "off") return;
+  if (target.hp <= 0 || isOutOfFight(target) || isOutOfFight(attacker)) return;
+  if (isGrapplingWith(state, attacker.id, target.id)) return;
+  // MVP: não empilhar múltiplos agarradores na mesma vítima antes de testes de grupo.
+  if (holdsOnTarget(state, target.id).length > 0) return;
+
+  const walls = wallsOf(state.map);
+  if (!hasLineOfSight(attacker.position, target.position, walls, state.map)) return;
+
+  // 1. Adesivo (ex.: Mímico) — prende automaticamente ao acertar pancada.
+  const adhesive = findAdhesiveAbility(attacker, attack.id, target);
+  if (adhesive) {
+    if (isGloballyGrappled(state, attacker.id) || holdsByGrappler(state, attacker.id).length > 0) {
+      return;
+    }
+    if (!hasLegalExitForPair(state, target.id, attacker.position, target.position)) return;
+    const hold: Hold = {
+      id: nextHoldId(state),
+      grapplerId: attacker.id,
+      targetId: target.id,
+      mode: "adhesive",
+      sourceAbilityId: adhesive.id,
+      memberId: attack.slotId ?? attack.id,
+      initiatingAttackId: attack.id,
+      anchor: { ...attacker.position },
+      escapeSquare: { ...target.position },
+      roundStarted: state.round,
+    };
+    state.holds = [...(state.holds ?? []), hold];
+    target.position = { ...attacker.position };
+    syncGrappledConditions(state);
+    const dc = adhesive.effect.escapeDc ?? 16;
+    log(state, {
+      type: "grapple-hold",
+      actorId: attacker.id,
+      targetId: target.id,
+      holdId: hold.id,
+      sourceAbilityId: adhesive.id,
+      dc,
+      message: `${target.name} fica preso ao adesivo de ${attacker.name} (Força CD ${dc} para se desprender).`,
+    });
+    return;
+  }
+
+  // 2. Improved Grab (Agarrar Melhorado) — teste oposto grátis sem toque e sem AoO.
+  const grabSpec = findImprovedGrabAbility(attacker, attack.id, target);
+  if (!grabSpec) return;
+
+  const slotKey = attack.slotId ?? attack.id;
+  if (isMemberOccupied(state, attacker.id, slotKey)) return;
+
+  const wantsMember =
+    grabIntent === "member" &&
+    Boolean(grabSpec.effect.memberHoldAllowed) &&
+    Boolean(attack.slotId) &&
+    !isGloballyGrappled(state, attacker.id);
+  const mode: Hold["mode"] = wantsMember ? "member" : "normal";
+
+  if (mode === "normal" && (isGloballyGrappled(state, attacker.id) || holdsByGrappler(state, attacker.id).length > 0)) {
+    return;
+  }
+  if (!hasLegalExitForPair(state, target.id, attacker.position, target.position)) return;
+
+  const memberPenalty = mode === "member" ? (grabSpec.effect.memberHoldPenalty ?? -20) : 0;
+  const actorBonus = grappleModifier(attacker, { memberPenalty });
+  const targetBonus = grappleModifier(target);
+  const check = resolveOpposedCheck(rng, "grapple", actorBonus, targetBonus);
+  const summary = formatOpposedCheck({
+    actorName: attacker.name,
+    targetName: target.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+
+  if (check.winner === "actor") {
+    const hold: Hold = {
+      id: nextHoldId(state),
+      grapplerId: attacker.id,
+      targetId: target.id,
+      mode,
+      sourceAbilityId: grabSpec.id,
+      memberId: slotKey,
+      initiatingAttackId: attack.id,
+      anchor: { ...attacker.position },
+      escapeSquare: { ...target.position },
+      roundStarted: state.round,
+    };
+    state.holds = [...(state.holds ?? []), hold];
+    target.position = { ...attacker.position };
+    syncGrappledConditions(state);
+    const modeNote = mode === "member" ? " (mantido com o membro, −20)" : "";
+    log(state, {
+      type: "grapple-hold",
+      actorId: attacker.id,
+      targetId: target.id,
+      holdId: hold.id,
+      sourceAbilityId: grabSpec.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${attack.name} prendeu ${target.name} (${check.actorTotal} × ${check.targetTotal})${modeNote}. ${summary}.`,
+    });
+    const constrict = findConstrictAbility(attacker);
+    if (constrict) {
+      applyConstrictDamage(state, attacker, target, constrict, rng);
+    }
+  } else {
+    log(state, {
+      type: "grapple-fail",
+      actorId: attacker.id,
+      targetId: target.id,
+      sourceAbilityId: grabSpec.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${attacker.name} tenta prender ${target.name}, mas falha (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+    });
+  }
 }
 
 function resolveAttack(
@@ -700,6 +1008,7 @@ function resolveAttack(
     movementAoo?: boolean;
     attackPenalty?: number;
     cleave?: boolean;
+    grabIntent?: GrappleIntent;
   } = {},
 ): void {
   if (!isTargetableEnemy(target)) return;
@@ -727,11 +1036,23 @@ function resolveAttack(
     });
     return;
   }
+  const grappleCheck = isTacticsV2(state)
+    ? canUseAttackInGrappleState(state, attacker, attack, target.id)
+    : { allowed: true, penalty: 0 };
+  if (!grappleCheck.allowed) {
+    log(state, {
+      type: "miss",
+      actorId: attacker.id,
+      targetId: target.id,
+      message: `${attacker.name} não pode usar ${attack.name}: ${grappleCheck.reason ?? "bloqueado por agarrar"}.`,
+    });
+    return;
+  }
   if (ranged) {
     const threatened = state.combatants.some(
       (e) =>
         e.team !== attacker.team &&
-        canAct(e) &&
+        canThreaten(e, state) &&
         isThreatenedBy(attacker.position, e.position, e.reachFeet),
     );
     if (threatened && !opts.aoo && !opts.skipProvoke) {
@@ -762,6 +1083,7 @@ function resolveAttack(
   const intoMelee =
     ranged && engagedInMelee(state, attacker, target) && !hasFeat(attacker, "precise-shot") ? -4 : 0;
   const stylePenalty = opts.attackPenalty ?? 0;
+  const grapplePenalty = grappleCheck.penalty;
   const attackBonus =
     attacker.bab +
     ability +
@@ -776,7 +1098,8 @@ function resolveAttack(
     power -
     expertise +
     intoMelee +
-    stylePenalty;
+    stylePenalty +
+    grapplePenalty;
   const modifiers = attackModifiers({
     bab: attacker.bab,
     abilityName: chosen.name,
@@ -794,6 +1117,7 @@ function resolveAttack(
   if (expertise) modifiers.push({ label: "Especialização em Combate", value: -expertise });
   if (intoMelee) modifiers.push({ label: "corpo a corpo", value: intoMelee });
   if (stylePenalty) modifiers.push({ label: "estilo", value: stylePenalty });
+  if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -801,6 +1125,7 @@ function resolveAttack(
   const appliedCover = touch || cover >= 99 || ignoreCover ? 0 : cover;
   const ac = combatantAc(target, attacker, touch ? "touch" : "normal", ignoreCover ? 0 : cover, {
     movementAoo: opts.movementAoo,
+    state,
   });
   const threat = d20 >= attack.critRange;
   const autoHit = d20 === 20;
@@ -852,16 +1177,21 @@ function resolveAttack(
   const damageSides = parseDice(attack.damage).sides;
   const damageDice: DieRoll[] = [];
   let damage = 0;
+  const effectiveStrDamage =
+    ranged
+      ? 0
+      : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
+        ? Math.floor(strMod * attack.strMultiplier)
+        : strMod;
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, attack.damage);
-    const strDamage = ranged ? 0 : strMod;
     const favoredDamage = favored ? 2 : 0;
     const smiteDamage = smite ? attacker.level : 0;
     const powerDamage = powerAttackDamageBonus(attacker, attack);
     damageDice.push(...diceFromRolls(damageSides, rolled.rolls));
     damage += Math.max(
       1,
-      rolled.total + attack.damageBonus + strDamage + pointBlank + favoredDamage + smiteDamage + powerDamage,
+      rolled.total + attack.damageBonus + effectiveStrDamage + pointBlank + favoredDamage + smiteDamage + powerDamage,
     );
   }
 
@@ -900,27 +1230,109 @@ function resolveAttack(
     message: damageText({ name: target.name, amount: damage, hp: listedHp(target) }),
   });
 
-  if (attack.trip && target.hp > 0 && !hasCondition(target, "prone")) {
-    const trip = rollD20(rng) + attacker.bab + strMod + SIZE_ATTACK_MOD[attacker.size];
-    const defend =
-      rollD20(rng) +
-      target.bab +
-      Math.max(abilityModifier(target.abilities.str), abilityModifier(target.abilities.dex)) +
-      SIZE_ATTACK_MOD[target.size];
-    if (trip >= defend) {
-      addCondition(target, "prone");
-      log(state, {
-        type: "trip",
-        actorId: attacker.id,
-        targetId: target.id,
-        message: `${target.name} foi derrubado.`,
-      });
+  // Dano elemental adicional da ficha (ex.: ácido da Gelatina Ocre), não multiplicado em crítico.
+  if (isTacticsV2(state) && attack.extraDamage && target.hp > -10 && !hasCondition(target, "dead")) {
+    const extra = attack.extraDamage;
+    const extraSides = parseDice(extra.dice).sides;
+    const extraRolled = rollDice(rng, extra.dice);
+    const extraDice = diceFromRolls(extraSides, extraRolled.rolls);
+    const extraAmount = Math.max(1, extraRolled.total);
+    const extraDealt = hurt(state, target, extraAmount);
+    log(state, {
+      type: "damage",
+      actorId: attacker.id,
+      targetId: target.id,
+      dice: extraDice,
+      bonus: extraAmount - sumDice(extraDice),
+      total: extraAmount,
+      dealt: extraDealt,
+      message: damageText({
+        name: target.name,
+        amount: extraAmount,
+        source: extra.label ?? extra.type,
+        hp: listedHp(target),
+      }),
+    });
+  }
+
+  const hasTripAbility =
+    Boolean(attack.trip) ||
+    Boolean(
+      isTacticsV2(state) &&
+        attacker.abilitiesSpec?.some(
+          (spec) =>
+            spec.effect.kind === "trip" &&
+            (!spec.attackIds || spec.attackIds.includes(attack.id)),
+        ),
+    );
+
+  if (hasTripAbility) {
+    if (isTacticsV2(state)) {
+      if (canTripTarget(attacker, target)) {
+        const check = resolveTripCheck(rng, attacker, target);
+        const summary = formatOpposedCheck({
+          actorName: attacker.name,
+          targetName: target.name,
+          actorRoll: check.actorRoll,
+          actorBonus: check.actorBonus,
+          actorTotal: check.actorTotal,
+          targetRoll: check.targetRoll!,
+          targetBonus: check.targetBonus!,
+          targetTotal: check.targetTotal!,
+          rerolls: check.rerolls,
+        });
+        if (check.winner === "actor") {
+          addCondition(target, "prone");
+          log(state, {
+            type: "trip",
+            actorId: attacker.id,
+            targetId: target.id,
+            dice: [{ sides: 20, value: check.actorRoll }],
+            bonus: check.actorBonus,
+            total: check.actorTotal,
+            opposed: check,
+            message: `${target.name} foi derrubado (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+          });
+        } else {
+          log(state, {
+            type: "trip-fail",
+            actorId: attacker.id,
+            targetId: target.id,
+            dice: [{ sides: 20, value: check.actorRoll }],
+            bonus: check.actorBonus,
+            total: check.actorTotal,
+            opposed: check,
+            message: `${target.name} resiste à tentativa de derrubar (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+          });
+        }
+      }
+    } else if (target.hp > 0 && !hasCondition(target, "prone")) {
+      const trip = rollD20(rng) + attacker.bab + strMod + SIZE_ATTACK_MOD[attacker.size];
+      const defend =
+        rollD20(rng) +
+        target.bab +
+        Math.max(abilityModifier(target.abilities.str), abilityModifier(target.abilities.dex)) +
+        SIZE_ATTACK_MOD[target.size];
+      if (trip >= defend) {
+        addCondition(target, "prone");
+        log(state, {
+          type: "trip",
+          actorId: attacker.id,
+          targetId: target.id,
+          message: `${target.name} foi derrubado.`,
+        });
+      }
     }
   }
 
   if (hasCondition(target, "sleeping") && damage > 0) {
     removeCondition(target, "sleeping");
     removeCondition(target, "unconscious");
+  }
+
+  // Improved Grab / Adesivo pós-acerto (tactics-v2). Não dispara em AoO durante deslocamento.
+  if (isTacticsV2(state) && !opts.aoo) {
+    tryPostHitGrabOrAdhesive(state, attacker, target, attack, rng, opts.grabIntent);
   }
 
   if (!opts.aoo && !ranged && foeDown(target)) {
@@ -980,6 +1392,93 @@ function tryCleave(
   resolveAttack(state, attacker, next, attack, rng, { skipProvoke: true, cleave: true });
 }
 
+function resolveNaturalFullAttack(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const steps: FullAttackSequenceStep[] =
+    action.sequence && action.sequence.length > 0
+      ? action.sequence
+      : availableNaturalSlots(state, actor).map((slot) => ({
+          slotId: slot.id,
+          attackId: slot.attackId,
+          targetId: action.targetId ?? "",
+          grabIntent: action.grabIntent,
+        }));
+
+  const usedSlots = new Set<string>();
+  for (const step of steps) {
+    if (state.status !== "active" || !canAct(actor)) break;
+    if (usedSlots.has(step.slotId)) continue;
+    if (isMemberOccupied(state, actor.id, step.slotId)) continue;
+    const attack = actor.attacks.find((a) => a.id === step.attackId);
+    if (!attack) continue;
+    usedSlots.add(step.slotId);
+
+    let target = state.combatants.find((c) => c.id === step.targetId);
+    if (!target || !isTargetableEnemy(target) || distanceFeet(actor.position, target.position) > attack.reachFeet) {
+      // Se o primeiro alvo caiu, escolhe determinísticamente outro alvo legal alcançável para os slots remanescentes.
+      target = state.combatants
+        .filter(
+          (enemy) =>
+            enemy.team !== actor.team &&
+            isTargetableEnemy(enemy) &&
+            distanceFeet(actor.position, enemy.position) <= attack.reachFeet &&
+            canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed,
+        )
+        .sort(
+          (a, b) =>
+            distanceFeet(actor.position, a.position) - distanceFeet(actor.position, b.position) ||
+            a.hp - b.hp ||
+            a.id.localeCompare(b.id),
+        )[0];
+    }
+    if (!target) continue;
+    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) continue;
+
+    resolveAttack(state, actor, target, attack, rng, {
+      skipProvoke: true,
+      grabIntent: step.grabIntent ?? action.grabIntent,
+    });
+  }
+}
+
+function validateCustomNaturalSequence(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+): boolean {
+  if (!isTacticsV2(state) || action.type !== "full-attack" || !action.sequence || action.sequence.length === 0) {
+    return false;
+  }
+  const canFull =
+    !actor.usedStandard &&
+    !actor.usedFullRound &&
+    (actor.movedFeet ?? 0) === 0 &&
+    (!actor.usedMove || actor.fiveFootStepUsed) &&
+    (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
+  if (!canFull) return false;
+  const slots = actor.naturalSlots ?? [];
+  if (slots.length === 0) return false;
+  const slotById = new Map(slots.map((s) => [s.id, s]));
+  const occupied = occupiedMemberIds(state, actor.id);
+  const seen = new Set<string>();
+  for (const step of action.sequence) {
+    const slot = slotById.get(step.slotId);
+    if (!slot || slot.attackId !== step.attackId) return false;
+    if (seen.has(step.slotId) || occupied.has(step.slotId)) return false;
+    seen.add(step.slotId);
+    const attack = actor.attacks.find((a) => a.id === step.attackId);
+    const target = state.combatants.find((c) => c.id === step.targetId);
+    if (!attack || !target || target.team === actor.team || !isTargetableEnemy(target)) return false;
+    if (distanceFeet(actor.position, target.position) > attack.reachFeet) return false;
+    if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) return false;
+  }
+  return seen.size > 0;
+}
+
 function resolveFullAttack(
   state: CombatState,
   actor: Combatant,
@@ -987,13 +1486,19 @@ function resolveFullAttack(
   attack: AttackProfile,
   rng: Rng,
   style?: CombatAction["style"],
+  action?: CombatAction,
 ): void {
+  if (isTacticsV2(state) && !style && (action?.sequence?.length || hasNaturalMultiAttack(actor))) {
+    resolveNaturalFullAttack(state, actor, action ?? { type: "full-attack", actorId: actor.id, targetId: target.id }, rng);
+    return;
+  }
   if (style === "whirlwind") {
     const foes = state.combatants.filter(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
-        distanceFeet(actor.position, enemy.position) <= attack.reachFeet,
+        distanceFeet(actor.position, enemy.position) <= attack.reachFeet &&
+        (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
     );
     for (const foe of foes) {
       resolveAttack(state, actor, foe, attack, rng, { skipProvoke: true });
@@ -1001,7 +1506,8 @@ function resolveFullAttack(
     return;
   }
   const rapid = style === "rapid-shot" && hasFeat(actor, "rapid-shot") && isRangedAttack(attack);
-  const penalties = iterativePenalties(actor.bab);
+  const penalties =
+    isTacticsV2(state) && attack.kind === "natural" ? [0] : iterativePenalties(actor.bab);
   if (rapid) penalties.push(0);
   const stylePenalty = rapid ? -2 : 0;
   for (const penalty of penalties) {
@@ -1011,6 +1517,359 @@ function resolveFullAttack(
       attackPenalty: stylePenalty,
     });
   }
+}
+
+function resolveGrappleStart(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  rng: Rng,
+  opts: { initiatorHpBefore?: number } = {},
+): void {
+  if (!isTargetableEnemy(target) || !canAct(actor)) return;
+  if (opts.initiatorHpBefore !== undefined && actor.hp < opts.initiatorHpBefore) {
+    log(state, {
+      type: "grapple-fail",
+      actorId: actor.id,
+      targetId: target.id,
+      message: `${actor.name} sofreu dano no ataque de oportunidade e perdeu a tentativa de agarrar ${target.name}.`,
+    });
+    return;
+  }
+  const checkLegal = canStartBasicGrapple(state, actor, target);
+  if (!checkLegal.allowed) {
+    log(state, {
+      type: "grapple-fail",
+      actorId: actor.id,
+      targetId: target.id,
+      message: `${actor.name} não consegue agarrar ${target.name}: ${checkLegal.reason}.`,
+    });
+    return;
+  }
+  faceToward(actor, target.position);
+
+  // Passo 2 do SRD: ataque de toque corpo a corpo.
+  const strMod = abilityModifier(abilityScore(actor, "str"));
+  const sizeMod = SIZE_ATTACK_MOD[actor.size];
+  const touchBonus = actor.bab + strMod + sizeMod;
+  const touchD20 = rollD20(rng);
+  const touchTotal = touchD20 + touchBonus;
+  const touchAc = combatantAc(target, actor, "touch", 0, { state });
+  const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
+  log(state, {
+    type: touchHits ? "hit" : "miss",
+    actorId: actor.id,
+    targetId: target.id,
+    attackKind: "touch",
+    dice: [{ sides: 20, value: touchD20 }],
+    bonus: touchBonus,
+    dc: touchAc,
+    total: touchTotal,
+    message: `${actor.name} tenta tocar ${target.name} para agarrar: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc} → ${touchHits ? "acerto" : "erro"}.`,
+  });
+  if (!touchHits) return;
+
+  // Passo 3 do SRD: teste oposto de Agarrar.
+  const actorBonus = grappleModifier(actor);
+  const targetBonus = grappleModifier(target);
+  const check = resolveOpposedCheck(rng, "grapple", actorBonus, targetBonus);
+  const summary = formatOpposedCheck({
+    actorName: actor.name,
+    targetName: target.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+
+  if (check.winner !== "actor") {
+    log(state, {
+      type: "grapple-fail",
+      actorId: actor.id,
+      targetId: target.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} falha ao agarrar ${target.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+    });
+    return;
+  }
+
+  // Passo 4 do SRD: estabelece vínculo, entra no espaço do alvo e causa dano desarmado.
+  const hold: Hold = {
+    id: nextHoldId(state),
+    grapplerId: actor.id,
+    targetId: target.id,
+    mode: "normal",
+    sourceAbilityId: "basic-grapple",
+    initiatingAttackId: "unarmed",
+    anchor: { ...target.position },
+    escapeSquare: { ...actor.position },
+    roundStarted: state.round,
+  };
+  state.holds = [...(state.holds ?? []), hold];
+  actor.position = { ...target.position };
+  syncGrappledConditions(state);
+
+  log(state, {
+    type: "grapple-hold",
+    actorId: actor.id,
+    targetId: target.id,
+    holdId: hold.id,
+    sourceAbilityId: "basic-grapple",
+    dice: [{ sides: 20, value: check.actorRoll }],
+    bonus: check.actorBonus,
+    total: check.actorTotal,
+    opposed: check,
+    message: `${actor.name} agarra ${target.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+  });
+
+  const unarmedExpr = unarmedGrappleDamageDice(actor.size);
+  const rolled = rollDice(rng, unarmedExpr);
+  const sides = parseDice(unarmedExpr).sides;
+  const dice = diceFromRolls(sides, rolled.rolls);
+  const dmg = Math.max(1, rolled.total + strMod);
+  const dealt = hurt(state, target, dmg);
+  log(state, {
+    type: "damage",
+    actorId: actor.id,
+    targetId: target.id,
+    holdId: hold.id,
+    dice,
+    bonus: dmg - sumDice(dice),
+    total: dmg,
+    dealt,
+    message: damageText({ name: target.name, amount: dmg, source: "agarrar", hp: listedHp(target) }),
+  });
+
+  const constrict = findConstrictAbility(actor);
+  if (constrict && target.hp > 0 && !hasCondition(target, "dead")) {
+    applyConstrictDamage(state, actor, target, constrict, rng);
+  }
+  checkEnd(state);
+}
+
+function resolveGrappleEscape(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const hold = (state.holds ?? []).find(
+    (h) => h.id === action.holdId && h.targetId === actor.id,
+  );
+  if (!hold) throw new Error("Vínculo de agarrar inválido");
+  const grappler = state.combatants.find((c) => c.id === hold.grapplerId);
+  if (!grappler) throw new Error("Agarrador não encontrado");
+
+  if (hold.mode === "adhesive" || action.escapeMethod === "strength") {
+    const adhesive = grappler.abilitiesSpec?.find((s) => s.id === hold.sourceAbilityId);
+    const dc = adhesive?.effect.escapeDc ?? 16;
+    const strMod = abilityModifier(abilityScore(actor, "str"));
+    const roll = rollD20(rng);
+    const total = roll + strMod;
+    const ok = total >= dc;
+    if (ok) {
+      releaseHold(state, hold.id);
+    }
+    log(state, {
+      type: "grapple-escape",
+      actorId: actor.id,
+      targetId: grappler.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: roll }],
+      bonus: strMod,
+      dc,
+      total,
+      opposed: {
+        kind: "adhesive-break",
+        actorRoll: roll,
+        actorBonus: strMod,
+        actorTotal: total,
+        dc,
+        winner: ok ? "actor" : "target",
+      },
+      message: ok
+        ? `${actor.name} rompe o adesivo de ${grappler.name} (Força d20 ${roll} ${strMod >= 0 ? `+ ${strMod}` : `− ${Math.abs(strMod)}`} = ${total} vs CD ${dc}). Livre.`
+        : `${actor.name} tenta se soltar do adesivo de ${grappler.name} (Força ${total} vs CD ${dc}) e continua preso.`,
+    });
+    return;
+  }
+
+  const useEscapeArtist = action.escapeMethod === "escape-artist";
+  const eaBonus = useEscapeArtist ? escapeArtistModifier(actor) : null;
+  if (useEscapeArtist && eaBonus === null) {
+    throw new Error("Arte da Fuga indisponível para esta ficha");
+  }
+  const actorBonus = useEscapeArtist ? eaBonus! : grappleModifier(actor);
+  const memberPenalty = hold.mode === "member" ? -20 : 0;
+  const grapplerBonus = grappleModifier(grappler, { memberPenalty });
+  const check = resolveOpposedCheck(
+    rng,
+    useEscapeArtist ? "escape-artist" : "grapple",
+    actorBonus,
+    grapplerBonus,
+  );
+  const summary = formatOpposedCheck({
+    actorName: actor.name,
+    targetName: grappler.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+  const methodLabel = useEscapeArtist ? "Arte da Fuga" : "Agarrar";
+
+  if (check.winner === "actor") {
+    releaseHold(state, hold.id);
+    log(state, {
+      type: "grapple-escape",
+      actorId: actor.id,
+      targetId: grappler.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} tenta libertar-se com ${methodLabel} (${check.actorTotal} × ${check.targetTotal}). Livre. ${summary}.`,
+    });
+  } else {
+    log(state, {
+      type: "grapple-escape",
+      actorId: actor.id,
+      targetId: grappler.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} tenta libertar-se com ${methodLabel} (${check.actorTotal} × ${check.targetTotal}), mas continua preso. ${summary}.`,
+    });
+  }
+}
+
+function resolveGrappleDamage(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const hold = (state.holds ?? []).find(
+    (h) =>
+      h.id === action.holdId &&
+      (h.grapplerId === actor.id || (h.targetId === actor.id && h.mode === "normal")),
+  );
+  if (!hold) throw new Error("Vínculo de agarrar inválido");
+  const opponentId = hold.grapplerId === actor.id ? hold.targetId : hold.grapplerId;
+  const opponent = state.combatants.find((c) => c.id === opponentId);
+  if (!opponent || !isTargetableEnemy(opponent)) throw new Error("Alvo inválido");
+
+  const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+  const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
+  const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+  const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
+  const check = resolveOpposedCheck(rng, "grapple", actorBonus, oppBonus);
+  const summary = formatOpposedCheck({
+    actorName: actor.name,
+    targetName: opponent.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+
+  if (check.winner !== "actor") {
+    log(state, {
+      type: "grapple-damage",
+      actorId: actor.id,
+      targetId: opponent.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} tenta causar dano no agarrar contra ${opponent.name} (${check.actorTotal} × ${check.targetTotal}) e falha. ${summary}.`,
+    });
+    return;
+  }
+
+  log(state, {
+    type: "grapple-damage",
+    actorId: actor.id,
+    targetId: opponent.id,
+    holdId: hold.id,
+    dice: [{ sides: 20, value: check.actorRoll }],
+    bonus: check.actorBonus,
+    total: check.actorTotal,
+    opposed: check,
+    message: `${actor.name} vence o teste de agarrar contra ${opponent.name} (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+  });
+
+  const constrict = findConstrictAbility(actor);
+  if (constrict) {
+    applyConstrictDamage(state, actor, opponent, constrict, rng);
+    checkEnd(state);
+    return;
+  }
+
+  // Sem Constrict: dano da arma natural que iniciou o vínculo ou dano desarmado por tamanho.
+  const strMod = abilityModifier(abilityScore(actor, "str"));
+  const initAttack =
+    hold.grapplerId === actor.id
+      ? actor.attacks.find((a) => a.id === hold.initiatingAttackId && a.kind === "natural")
+      : undefined;
+  const expr = initAttack?.damage ?? unarmedGrappleDamageDice(actor.size);
+  const rolled = rollDice(rng, expr);
+  const sides = parseDice(expr).sides;
+  const dice = diceFromRolls(sides, rolled.rolls);
+  const effectiveStr =
+    initAttack?.strMultiplier !== undefined && strMod >= 0
+      ? Math.floor(strMod * initAttack.strMultiplier)
+      : strMod;
+  const dmg = Math.max(1, rolled.total + (initAttack?.damageBonus ?? 0) + effectiveStr);
+  const dealt = hurt(state, opponent, dmg);
+  log(state, {
+    type: "damage",
+    actorId: actor.id,
+    targetId: opponent.id,
+    holdId: hold.id,
+    dice,
+    bonus: dmg - sumDice(dice),
+    total: dmg,
+    dealt,
+    message: damageText({ name: opponent.name, amount: dmg, source: "agarrar", hp: listedHp(opponent) }),
+  });
+  checkEnd(state);
+}
+
+function resolveGrappleRelease(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+): void {
+  const hold = (state.holds ?? []).find(
+    (h) => h.id === action.holdId && h.grapplerId === actor.id,
+  );
+  if (!hold) throw new Error("Vínculo de agarrar inválido");
+  const target = state.combatants.find((c) => c.id === hold.targetId);
+  releaseHold(state, hold.id);
+  log(state, {
+    type: "grapple-release",
+    actorId: actor.id,
+    targetId: hold.targetId,
+    holdId: hold.id,
+    message: `${actor.name} larga ${target?.name ?? hold.targetId}.`,
+  });
 }
 
 function resolveManyshot(
@@ -1163,16 +2022,44 @@ function resolveSpell(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
-  opts: { skipProvoke?: boolean } = {},
+  opts: { skipProvoke?: boolean; skipGrappleCheck?: boolean } = {},
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const spell = getSpell(action.spellId);
+  if (isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
+    const check = canCastInGrappleState(state, actor, spell);
+    if (!check.allowed) {
+      throw new Error(check.reason ?? "Conjuração bloqueada enquanto agarrado");
+    }
+    if (!opts.skipGrappleCheck && check.concentrationDc !== null) {
+      const dc = check.concentrationDc;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      log(state, {
+        type: "concentration",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message:
+          total >= dc
+            ? `${actor.name} mantém Concentração agarrado (${total} contra CD ${dc}).`
+            : `${actor.name} perde a magia agarrado (Concentração ${total} contra CD ${dc}).`,
+      });
+      if (total < dc) {
+        spendSpell(actor, spell.id);
+        return;
+      }
+    }
+  }
   const spellTarget = state.combatants.find((c) => c.id === action.targetId);
   if (spellTarget) faceToward(actor, spellTarget.position);
   const threatened = state.combatants.some(
     (e) =>
       e.team !== actor.team &&
-      canThreaten(e) &&
+      canThreaten(e, state) &&
       isThreatenedBy(actor.position, e.position, e.reachFeet),
   );
   if (threatened && action.defensive && !opts.skipProvoke) {
@@ -1899,10 +2786,16 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   const movedFeet = actor.movedFeet ?? 0;
   const prone = hasCondition(actor, "prone");
-  if (prone && canSpendMoveAction(actor) && !disabledOnly) {
+  const tacticsV2 = isTacticsV2(state);
+  const activeHolds = tacticsV2 ? holdsForCombatant(state, actor.id) : [];
+  const hasActiveHold = activeHolds.length > 0;
+  const globallyGrappled = tacticsV2 && isGloballyGrappled(state, actor.id);
+
+  if (!hasActiveHold && prone && canSpendMoveAction(actor) && !disabledOnly) {
     actions.push({ type: "stand-up", actorId: actor.id });
   }
   if (
+    !hasActiveHold &&
     !prone &&
     (!actor.usedMove || actor.swapSpentMove) &&
     !actor.usedFullRound &&
@@ -1919,7 +2812,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const remaining = remainingMoveFeet(actor);
-  if (!prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
+  if (!hasActiveHold && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
     actions.push(...reachableMoves(state, actor, Math.min(remaining, actor.speed)));
     if (!actor.usedStandard && movedFeet === 0) {
       const withdrawPath = reachableMoves(state, actor, actor.speed * 2);
@@ -1936,15 +2829,27 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     actions.push({ type: "smite", actorId: actor.id });
   }
 
-  const canStandard = !actor.usedStandard && !actor.usedFullRound;
-  if (canStandard && actor.layOnHands > 0) {
+  // Soltura voluntária pelo agarrador é ação livre.
+  if (tacticsV2) {
+    for (const hold of holdsByGrappler(state, actor.id)) {
+      actions.push({
+        type: "grapple-release",
+        actorId: actor.id,
+        holdId: hold.id,
+        targetId: hold.targetId,
+      });
+    }
+  }
+
+  const canStandard = hasStandardAction(actor);
+  if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
     for (const ally of allies) {
       if (ally.hp >= ally.maxHp) continue;
       if (distanceFeet(actor.position, ally.position) > 5) continue;
       actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
     }
   }
-  if (!disabledOnly && !actor.usedFullRound) {
+  if (!disabledOnly && !actor.usedFullRound && !globallyGrappled) {
     const swapIds = [
       ...(actor.spareWeapons ?? []).map((weapon) => weapon.itemId),
       ...(actor.droppedWeapons ?? [])
@@ -1969,18 +2874,82 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
   if (canStandard) {
-    for (const itemId of actor.consumables ?? []) {
-      if (itemId.startsWith("potion-")) {
-        actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: actor.id });
-        continue;
+    if (tacticsV2) {
+      // Soltar-se (vítima de qualquer hold)
+      for (const hold of holdsOnTarget(state, actor.id)) {
+        if (hold.mode === "adhesive") {
+          actions.push({
+            type: "grapple-escape",
+            actorId: actor.id,
+            holdId: hold.id,
+            targetId: hold.grapplerId,
+            escapeMethod: "strength",
+          });
+        } else {
+          actions.push({
+            type: "grapple-escape",
+            actorId: actor.id,
+            holdId: hold.id,
+            targetId: hold.grapplerId,
+            escapeMethod: "grapple",
+          });
+          if (escapeArtistModifier(actor) !== null) {
+            actions.push({
+              type: "grapple-escape",
+              actorId: actor.id,
+              holdId: hold.id,
+              targetId: hold.grapplerId,
+              escapeMethod: "escape-artist",
+            });
+          }
+        }
       }
-      for (const enemy of enemies) {
-        if (distanceFeet(actor.position, enemy.position) > 50) continue;
-        if (!sees(state, actor.position, enemy.position)) continue;
-        actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: enemy.id });
+
+      // Causar dano / Constrição no vínculo ativo
+      for (const hold of activeHolds) {
+        const canDamage =
+          hold.grapplerId === actor.id ||
+          (hold.targetId === actor.id && hold.mode === "normal");
+        if (!canDamage) continue;
+        const opponentId = hold.grapplerId === actor.id ? hold.targetId : hold.grapplerId;
+        const opponent = state.combatants.find((c) => c.id === opponentId);
+        if (!opponent || !isTargetableEnemy(opponent)) continue;
+        actions.push({
+          type: "grapple-damage",
+          actorId: actor.id,
+          holdId: hold.id,
+          targetId: opponentId,
+        });
+      }
+
+      // Iniciar agarrar básico (manobra padrão 3.5)
+      if (!disabledOnly) {
+        for (const enemy of enemies) {
+          if (canStartBasicGrapple(state, actor, enemy).allowed) {
+            actions.push({
+              type: "grapple-start",
+              actorId: actor.id,
+              targetId: enemy.id,
+            });
+          }
+        }
       }
     }
-    if (!disabledOnly) {
+
+    if (!globallyGrappled) {
+      for (const itemId of actor.consumables ?? []) {
+        if (itemId.startsWith("potion-")) {
+          actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: actor.id });
+          continue;
+        }
+        for (const enemy of enemies) {
+          if (distanceFeet(actor.position, enemy.position) > 50) continue;
+          if (!sees(state, actor.position, enemy.position)) continue;
+          actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: enemy.id });
+        }
+      }
+    }
+    if (!disabledOnly && !globallyGrappled) {
       actions.push({ type: "total-defense", actorId: actor.id });
     }
     for (const attack of actor.attacks) {
@@ -1989,13 +2958,29 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
         if (distanceFeet(actor.position, enemy.position) > reach) continue;
         if (ranged && !sees(state, actor.position, enemy.position)) continue;
+        if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
+          continue;
+        }
         actions.push({
           type: "attack",
           actorId: actor.id,
           targetId: enemy.id,
           attackId: attack.id,
         });
+        if (tacticsV2 && !globallyGrappled && attack.slotId) {
+          const grab = findImprovedGrabAbility(actor, attack.id, enemy);
+          if (grab?.effect.memberHoldAllowed) {
+            actions.push({
+              type: "attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              grabIntent: "member",
+            });
+          }
+        }
         if (
+          !globallyGrappled &&
           ranged &&
           hasFeat(actor, "manyshot") &&
           distanceFeet(actor.position, enemy.position) <= 30
@@ -2010,12 +2995,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
-    if (threatenedByEnemy(state, actor)) {
+    if (!globallyGrappled && threatenedByEnemy(state, actor)) {
       const seenDefensive = new Set<string>();
       for (const spell of actor.spells) {
         if (seenDefensive.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
         seenDefensive.add(spell.id);
         const def = getSpell(spell.id);
+        if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
         if (def.target === "self") {
           actions.push({
             type: "cast",
@@ -2058,6 +3044,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
     if (
+      !hasActiveHold &&
       !prone &&
       !actor.movedThisTurn &&
       (!actor.usedMove || actor.fiveFootStepUsed) &&
@@ -2075,6 +3062,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       if (seenSpells.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
       seenSpells.add(spell.id);
       const def = getSpell(spell.id);
+      if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
       if (def.target === "self") {
         actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: actor.id });
       } else if (def.target === "ally") {
@@ -2106,38 +3094,148 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     (!actor.usedMove || actor.fiveFootStepUsed) &&
     (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
   if (canFullAttack) {
-    for (const enemy of enemies) {
-      const attack = actor.attacks[0];
-      if (!attack) continue;
-      const ranged = isRangedAttack(attack);
-      const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
-      if (distanceFeet(actor.position, enemy.position) > reach) continue;
-      if (ranged && !sees(state, actor.position, enemy.position)) continue;
-      if (iterativePenalties(actor.bab).length > 1 || (ranged && hasFeat(actor, "rapid-shot"))) {
-        actions.push({
-          type: "full-attack",
-          actorId: actor.id,
-          targetId: enemy.id,
-          attackId: attack.id,
-        });
+    if (tacticsV2 && hasNaturalMultiAttack(actor)) {
+      const freeSlots = availableNaturalSlots(state, actor);
+      const slotAttacks = freeSlots
+        .map((slot) => ({
+          slot,
+          attack: actor.attacks.find((a) => a.id === slot.attackId),
+        }))
+        .filter(
+          (entry): entry is { slot: (typeof freeSlots)[number]; attack: AttackProfile } =>
+            Boolean(entry.attack),
+        );
+
+      if (slotAttacks.length >= 2) {
+        // Ataque total focado em um alvo alcançável pelos membros livres
+        for (const enemy of enemies) {
+          const steps: FullAttackSequenceStep[] = [];
+          let hasMemberGrab = false;
+          for (const { slot, attack } of slotAttacks) {
+            if (distanceFeet(actor.position, enemy.position) > attack.reachFeet) continue;
+            if (!canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) continue;
+            if (!globallyGrappled && findImprovedGrabAbility(actor, attack.id, enemy)?.effect.memberHoldAllowed) {
+              hasMemberGrab = true;
+            }
+            steps.push({ slotId: slot.id, attackId: attack.id, targetId: enemy.id });
+          }
+          if (steps.length >= 2) {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: steps[0]!.attackId,
+              sequence: steps,
+            });
+            if (hasMemberGrab) {
+              actions.push({
+                type: "full-attack",
+                actorId: actor.id,
+                targetId: enemy.id,
+                attackId: steps[0]!.attackId,
+                grabIntent: "member",
+                sequence: steps.map((step, index) =>
+                  index === 0 ? { ...step, grabIntent: "member" } : step,
+                ),
+              });
+            }
+          }
+        }
+
+        // Ataque total dividido entre dois alvos (ex.: tentáculo A prende herói A em modo membro, tentáculo B golpeia herói B)
+        if (!globallyGrappled && enemies.length >= 2) {
+          for (const enemyA of enemies) {
+            for (const enemyB of enemies) {
+              if (enemyA.id === enemyB.id) continue;
+              const first = slotAttacks[0]!;
+              const second = slotAttacks[1]!;
+              if (distanceFeet(actor.position, enemyA.position) > first.attack.reachFeet) continue;
+              if (distanceFeet(actor.position, enemyB.position) > second.attack.reachFeet) continue;
+              if (!canUseAttackInGrappleState(state, actor, first.attack, enemyA.id).allowed) continue;
+              if (!canUseAttackInGrappleState(state, actor, second.attack, enemyB.id).allowed) continue;
+              const firstGrab = findImprovedGrabAbility(actor, first.attack.id, enemyA);
+              const firstIntent: GrappleIntent | undefined = firstGrab?.effect.memberHoldAllowed
+                ? "member"
+                : undefined;
+              const splitSteps: FullAttackSequenceStep[] = [
+                {
+                  slotId: first.slot.id,
+                  attackId: first.attack.id,
+                  targetId: enemyA.id,
+                  ...(firstIntent ? { grabIntent: firstIntent } : {}),
+                },
+                {
+                  slotId: second.slot.id,
+                  attackId: second.attack.id,
+                  targetId: enemyB.id,
+                  ...(findImprovedGrabAbility(actor, second.attack.id, enemyB)?.effect.memberHoldAllowed
+                    ? { grabIntent: "member" as const }
+                    : {}),
+                },
+              ];
+              for (const extra of slotAttacks.slice(2)) {
+                const candidate = [enemyA, enemyB].find(
+                  (e) =>
+                    distanceFeet(actor.position, e.position) <= extra.attack.reachFeet &&
+                    canUseAttackInGrappleState(state, actor, extra.attack, e.id).allowed,
+                );
+                if (candidate) {
+                  splitSteps.push({
+                    slotId: extra.slot.id,
+                    attackId: extra.attack.id,
+                    targetId: candidate.id,
+                  });
+                }
+              }
+              actions.push({
+                type: "full-attack",
+                actorId: actor.id,
+                targetId: enemyA.id,
+                attackId: first.attack.id,
+                sequence: splitSteps,
+              });
+            }
+          }
+        }
       }
-      if (ranged && hasFeat(actor, "rapid-shot")) {
-        actions.push({
-          type: "full-attack",
-          actorId: actor.id,
-          targetId: enemy.id,
-          attackId: attack.id,
-          style: "rapid-shot",
-        });
-      }
-      if (!ranged && hasFeat(actor, "whirlwind-attack")) {
-        actions.push({
-          type: "full-attack",
-          actorId: actor.id,
-          targetId: enemy.id,
-          attackId: attack.id,
-          style: "whirlwind",
-        });
+    } else {
+      for (const enemy of enemies) {
+        const attack = actor.attacks[0];
+        if (!attack) continue;
+        const ranged = isRangedAttack(attack);
+        const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
+        if (distanceFeet(actor.position, enemy.position) > reach) continue;
+        if (ranged && !sees(state, actor.position, enemy.position)) continue;
+        if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
+          continue;
+        }
+        const allowIterative = !(tacticsV2 && attack.kind === "natural");
+        if ((allowIterative && iterativePenalties(actor.bab).length > 1) || (ranged && hasFeat(actor, "rapid-shot"))) {
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+          });
+        }
+        if (!globallyGrappled && ranged && hasFeat(actor, "rapid-shot")) {
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            style: "rapid-shot",
+          });
+        }
+        if (!globallyGrappled && !ranged && hasFeat(actor, "whirlwind-attack")) {
+          actions.push({
+            type: "full-attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            style: "whirlwind",
+          });
+        }
       }
     }
   }
@@ -2214,12 +3312,16 @@ export function getAttackOverlay(
 ): { melee: Position[]; ranged: Position[]; charge: Position[] } {
   const empty = { melee: [] as Position[], ranged: [] as Position[], charge: [] as Position[] };
   const actor = overlayActor(state, actorId);
-  if (!actor || actor.usedStandard || actor.usedFullRound) return empty;
+  if (!actor || !hasStandardAction(actor)) return empty;
   const meleeKeys = new Set<string>();
   const rangedKeys = new Set<string>();
   const melee: Position[] = [];
   const ranged: Position[] = [];
+  const globallyGrappled = isTacticsV2(state) && isGloballyGrappled(state, actor.id);
+  const occupied = occupiedMemberIds(state, actor.id);
   for (const attack of actor.attacks) {
+    if (occupied.has(attack.slotId ?? attack.id)) continue;
+    if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
     const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
     for (const pos of squaresWithin(state, actor.position, reach, rangedAttack)) {
@@ -2235,7 +3337,9 @@ export function getAttackOverlay(
     }
   }
   const charge: Position[] = [];
+  const hasHold = isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0;
   const canCharge =
+    !hasHold &&
     !hasCondition(actor, "prone") &&
     !actor.movedThisTurn &&
     (!actor.usedMove || actor.fiveFootStepUsed) &&
@@ -2264,7 +3368,7 @@ export function getAttackOverlay(
 
 export function getSpellOverlay(state: CombatState, actorId: string, spellId: string): Position[] {
   const actor = overlayActor(state, actorId);
-  if (!actor || actor.usedStandard || actor.usedFullRound) return [];
+  if (!actor || !hasStandardAction(actor)) return [];
   if (!spellAvailable(actor, spellId)) return [];
   let spell;
   try {
@@ -2272,6 +3376,7 @@ export function getSpellOverlay(state: CombatState, actorId: string, spellId: st
   } catch {
     return [];
   }
+  if (isTacticsV2(state) && !canCastInGrappleState(state, actor, spell).allowed) return [];
   if (spell.target === "self" || spell.rangeFeet <= 0) return [];
   return squaresWithin(state, actor.position, spell.rangeFeet, true);
 }
@@ -2360,7 +3465,7 @@ function executeMove(
         (e) =>
           e.team !== actor.team &&
           e.id !== actor.springTargetId &&
-          canThreaten(e) &&
+          canThreaten(e, state) &&
           isThreatenedBy(from, e.position, e.reachFeet) &&
           !isThreatenedBy(to, e.position, e.reachFeet),
       );
@@ -2442,7 +3547,7 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
   return state.combatants.some(
     (enemy) =>
       enemy.team !== actor.team &&
-      canThreaten(enemy) &&
+      canThreaten(enemy, state) &&
       isThreatenedBy(actor.position, enemy.position, enemy.reachFeet),
   );
 }
@@ -2452,6 +3557,7 @@ function finishInterruptedAction(
   actor: Combatant,
   action: CombatAction,
   rng: Rng,
+  initiatorHpBefore?: number,
 ): void {
   if (action.type === "move") {
     spendWalk(actor, action.path);
@@ -2467,13 +3573,21 @@ function finishInterruptedAction(
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
     if (action.style === "manyshot") resolveManyshot(state, actor, target, attack, rng);
-    else resolveAttack(state, actor, target, attack, rng, { skipProvoke: true });
-    actor.usedStandard = true;
+    else resolveAttack(state, actor, target, attack, rng, { skipProvoke: true, grabIntent: action.grabIntent });
+    spendStandardAction(actor);
   } else if (action.type === "full-attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
-    if (!target) throw new Error("Alvo inválido");
-    resolveFullAttack(state, actor, target, attack, rng, action.style);
+    if (!target && !action.sequence?.length) throw new Error("Alvo inválido");
+    resolveFullAttack(
+      state,
+      actor,
+      target ?? actor,
+      attack,
+      rng,
+      action.style,
+      action,
+    );
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
@@ -2482,18 +3596,28 @@ function finishInterruptedAction(
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (target && canAct(actor)) {
-      resolveAttack(state, actor, target, attack, rng, { charge: true, skipProvoke: true });
+      resolveAttack(state, actor, target, attack, rng, {
+        charge: true,
+        skipProvoke: true,
+        grabIntent: action.grabIntent,
+      });
     }
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
     actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
+  } else if (action.type === "grapple-start") {
+    const target = state.combatants.find((c) => c.id === action.targetId);
+    if (target) {
+      resolveGrappleStart(state, actor, target, rng, { initiatorHpBefore });
+    }
+    spendStandardAction(actor);
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
-    actor.usedStandard = true;
+    spendStandardAction(actor);
   } else if (action.type === "use-item") {
     resolveItem(state, actor, action, rng);
-    actor.usedStandard = true;
+    spendStandardAction(actor);
   } else if (action.type === "swap-weapon") {
     resolveSwap(state, actor, action);
   } else if (action.type === "stand-up") {
@@ -2527,6 +3651,7 @@ function resumeAfterAoo(
       remainingReactorIds: pending.remainingReactorIds,
       moveOpts: pending.moveOpts,
       movement: pending.reason === "saiu de quadrado ameaçado",
+      initiatorHpBefore: pending.initiatorHpBefore,
     });
     if (result === "paused") return;
     if (result === "stopped") {
@@ -2563,7 +3688,7 @@ function resumeAfterAoo(
     if (moveResult !== "ok") return;
   }
 
-  finishInterruptedAction(state, mover, pending.interrupted, rng);
+  finishInterruptedAction(state, mover, pending.interrupted, rng, pending.initiatorHpBefore);
 }
 
 function applyPendingReaction(
@@ -2588,7 +3713,7 @@ function applyPendingReaction(
     if (action.targetId && action.targetId !== mover.id) {
       throw new Error("Alvo inválido");
     }
-    if (!canMakeAoo(reactor)) throw new Error("Ataque de oportunidade indisponível");
+    if (!canMakeAoo(reactor, state)) throw new Error("Ataque de oportunidade indisponível");
     resolveOneAoo(state, reactor, mover, rng, pending.reason);
   } else {
     log(state, {
@@ -2639,7 +3764,9 @@ export function applyAction(
     return next;
   }
   const legal = getLegalActions(next, actor.id);
-  const match = legal.find((candidate) => actionsEqual(candidate, action));
+  const match =
+    legal.find((candidate) => actionsEqual(candidate, action)) ??
+    (validateCustomNaturalSequence(next, actor, action) ? action : undefined);
   if (!match && action.type !== "end-turn") {
     throw new Error(`Ação ilegal: ${action.type}`);
   }
@@ -2709,8 +3836,8 @@ export function applyAction(
     const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
     const finishAttack = () => {
       if (action.style === "manyshot") resolveManyshot(next, actor, target, attack, rng);
-      else resolveAttack(next, actor, target, attack, rng, { skipProvoke: true });
-      actor.usedStandard = true;
+      else resolveAttack(next, actor, target, attack, rng, { skipProvoke: true, grabIntent: chosen.grabIntent });
+      spendStandardAction(actor);
     };
     if (ranged && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(
@@ -2719,7 +3846,7 @@ export function applyAction(
         actor.position,
         rng,
         "ataque à distância em combate corpo a corpo",
-        { aooMode, interrupted: action, remainingPath: [], moveOpts: {} },
+        { aooMode, interrupted: chosen, remainingPath: [], moveOpts: {} },
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishAttack();
@@ -2727,12 +3854,12 @@ export function applyAction(
       finishAttack();
     }
   } else if (action.type === "full-attack") {
-    const target = next.combatants.find((c) => c.id === action.targetId);
-    const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
-    if (!target) throw new Error("Alvo inválido");
-    const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+    const target = next.combatants.find((c) => c.id === chosen.targetId);
+    const attack = actor.attacks.find((a) => a.id === chosen.attackId) ?? actor.attacks[0];
+    if (!target && !chosen.sequence?.length) throw new Error("Alvo inválido");
+    const ranged = attack ? attack.kind === "ranged" || attack.kind === "ranged-touch" : false;
     const finishFull = () => {
-      resolveFullAttack(next, actor, target, attack, rng, action.style);
+      resolveFullAttack(next, actor, target ?? actor, attack, rng, chosen.style, chosen);
       actor.usedFullRound = true;
       actor.usedStandard = true;
       actor.usedMove = true;
@@ -2744,13 +3871,47 @@ export function applyAction(
         actor.position,
         rng,
         "ataque à distância em combate corpo a corpo",
-        { aooMode, interrupted: action, remainingPath: [], moveOpts: {} },
+        { aooMode, interrupted: chosen, remainingPath: [], moveOpts: {} },
       );
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) finishFull();
     } else {
       finishFull();
     }
+  } else if (action.type === "grapple-start") {
+    const target = next.combatants.find((c) => c.id === chosen.targetId);
+    if (!target) throw new Error("Alvo inválido");
+    const provokes = !hasFeat(actor, "improved-grapple");
+    const hpBefore = actor.hp;
+    if (provokes && canMakeAoo(target, next) && isThreatenedBy(actor.position, target.position, target.reachFeet)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "tentativa de agarrar", {
+        aooMode,
+        interrupted: chosen,
+        remainingPath: [],
+        moveOpts: {},
+        onlyReactorId: target.id,
+        initiatorHpBefore: hpBefore,
+      });
+      if (result === "paused") {
+        paused = true;
+      } else if (result === "ok" && canAct(actor)) {
+        resolveGrappleStart(next, actor, target, rng, { initiatorHpBefore: hpBefore });
+        spendStandardAction(actor);
+      } else if (result === "prone" || result === "stopped") {
+        spendStandardAction(actor);
+      }
+    } else {
+      resolveGrappleStart(next, actor, target, rng);
+      spendStandardAction(actor);
+    }
+  } else if (action.type === "grapple-escape") {
+    resolveGrappleEscape(next, actor, chosen, rng);
+    spendStandardAction(actor);
+  } else if (action.type === "grapple-damage") {
+    resolveGrappleDamage(next, actor, chosen, rng);
+    spendStandardAction(actor);
+  } else if (action.type === "grapple-release") {
+    resolveGrappleRelease(next, actor, chosen);
   } else if (action.type === "charge" && chosen.path) {
     const chargeTarget = next.combatants.find((c) => c.id === action.targetId);
     const result = executeMove(
@@ -2772,7 +3933,7 @@ export function applyAction(
     paused = result === "paused";
   } else if (action.type === "total-defense") {
     addCondition(actor, "total-defense");
-    actor.usedStandard = true;
+    spendStandardAction(actor);
     log(next, { type: "defend", actorId: actor.id, message: `${actor.name} assume defesa total.` });
   } else if (action.type === "rage") {
     beginRage(next, actor);
@@ -2800,7 +3961,7 @@ export function applyAction(
         });
       }
     }
-    actor.usedStandard = true;
+    spendStandardAction(actor);
   } else if (action.type === "power-attack") {
     const amount = action.amount ?? 0;
     if (!hasFeat(actor, "power-attack") || amount < 0 || amount > actor.bab) {
@@ -2830,7 +3991,10 @@ export function applyAction(
           : `${actor.name} encerra a Especialização em Combate.`,
     });
   } else if (action.type === "cast") {
-    if (action.defensive && threatenedByEnemy(next, actor)) {
+    if (isTacticsV2(next) && isGloballyGrappled(next, actor.id)) {
+      resolveSpell(next, actor, action, rng, { skipProvoke: true });
+      spendStandardAction(actor);
+    } else if (action.defensive && threatenedByEnemy(next, actor)) {
       const spell = action.spellId ? getSpell(action.spellId) : null;
       if (!spell) throw new Error("Magia não informada");
       const dc = 15 + spell.level;
@@ -2851,10 +4015,10 @@ export function applyAction(
       });
       if (total < dc) {
         spendSpell(actor, spell.id);
-        actor.usedStandard = true;
+        spendStandardAction(actor);
       } else {
         resolveSpell(next, actor, action, rng, { skipProvoke: true });
-        actor.usedStandard = true;
+        spendStandardAction(actor);
       }
     } else if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "conjuração", {
@@ -2866,11 +4030,11 @@ export function applyAction(
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
         resolveSpell(next, actor, action, rng, { skipProvoke: true });
-        actor.usedStandard = true;
+        spendStandardAction(actor);
       }
     } else {
       resolveSpell(next, actor, action, rng, { skipProvoke: true });
-      actor.usedStandard = true;
+      spendStandardAction(actor);
     }
   } else if (action.type === "swap-weapon") {
     const cost = swapCost(actor, action.itemId, Boolean(action.drop));
@@ -2897,11 +4061,11 @@ export function applyAction(
       if (result === "paused") paused = true;
       else if (result === "ok" && canAct(actor)) {
         resolveItem(next, actor, action, rng);
-        actor.usedStandard = true;
+        spendStandardAction(actor);
       }
     } else {
       resolveItem(next, actor, action, rng);
-      actor.usedStandard = true;
+      spendStandardAction(actor);
     }
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
@@ -2910,7 +4074,7 @@ export function applyAction(
       addCondition(target, "stable");
       log(next, { type: "stabilize", targetId: target.id, message: `${target.name} foi estabilizado.` });
     }
-    actor.usedStandard = true;
+    spendStandardAction(actor);
   }
 
   if (!paused) syncMoveFlag(actor);
@@ -2923,7 +4087,10 @@ export function applyAction(
     action.type === "withdraw" ||
     action.type === "cast" ||
     action.type === "use-item" ||
-    action.type === "stabilize";
+    action.type === "stabilize" ||
+    action.type === "grapple-start" ||
+    action.type === "grapple-escape" ||
+    action.type === "grapple-damage";
   if (!paused && hasCondition(actor, "disabled") && strenuous) {
     const hpBefore = actor.hp;
     actor.hp -= 1;
@@ -2943,12 +4110,28 @@ export function applyAction(
   return next;
 }
 
+function sequenceEqual(a?: FullAttackSequenceStep[], b?: FullAttackSequenceStep[]): boolean {
+  if (!a && !b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every(
+    (step, i) =>
+      step.slotId === b[i]!.slotId &&
+      step.attackId === b[i]!.attackId &&
+      step.targetId === b[i]!.targetId &&
+      (step.grabIntent ?? "") === (b[i]!.grabIntent ?? ""),
+  );
+}
+
 function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if (a.type !== b.type || a.actorId !== b.actorId) return false;
   if ((a.targetId ?? "") !== (b.targetId ?? "")) return false;
   if ((a.attackId ?? "") !== (b.attackId ?? "")) return false;
   if ((a.spellId ?? "") !== (b.spellId ?? "")) return false;
   if ((a.itemId ?? "") !== (b.itemId ?? "")) return false;
+  if ((a.holdId ?? "") !== (b.holdId ?? "")) return false;
+  if ((a.escapeMethod ?? "") !== (b.escapeMethod ?? "")) return false;
+  if ((a.grabIntent ?? "") !== (b.grabIntent ?? "")) return false;
+  if (!sequenceEqual(a.sequence, b.sequence)) return false;
   if (Boolean(a.drop) !== Boolean(b.drop)) return false;
   if ((a.style ?? "") !== (b.style ?? "")) return false;
   if (Boolean(a.defensive) !== Boolean(b.defensive)) return false;
@@ -2974,6 +4157,9 @@ export function replayCombat(input: {
   monsters: Combatant[];
   map: ArenaMap;
   actions: CombatAction[];
+  rulesVersion?: CombatRuleVersion;
+  catalogRevision?: string;
+  aiDifficulty?: AiDifficulty;
 }): CombatState {
   let state = startCombat(input);
   for (const action of input.actions) {
@@ -2982,6 +4168,6 @@ export function replayCombat(input: {
   return state;
 }
 
-export function publicAc(c: Combatant): number {
-  return combatantAc(c, null, c.flatFooted ? "flat" : "normal", 0);
+export function publicAc(c: Combatant, state?: CombatState): number {
+  return combatantAc(c, null, c.flatFooted ? "flat" : "normal", 0, { state });
 }

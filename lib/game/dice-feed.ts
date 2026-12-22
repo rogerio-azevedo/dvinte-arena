@@ -216,17 +216,17 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if (event.type === "damage" && event.dice && event.dice.length > 0) {
+    if ((event.type === "damage" || event.type === "constrict") && event.dice && event.dice.length > 0) {
       if (!open) startBatch(event);
       const sneak = open!.stages.find((stage) => stage.kind === "sneak");
-      const sneakTotal = sneak?.total ?? 0;
+      const sneakTotal = event.type === "constrict" ? 0 : (sneak?.total ?? 0);
       const total = (event.total ?? 0) - sneakTotal;
       open!.stages.push({
         kind: "damage",
         dice: event.dice,
         bonus: (event.bonus ?? 0) - sneakTotal,
         total,
-        label: "Dano",
+        label: event.type === "constrict" ? "Constrição" : "Dano",
       });
       const fxEvents: CombatEvent[] = [];
       const attack = open!.stages.find((stage) => stage.kind === "attack");

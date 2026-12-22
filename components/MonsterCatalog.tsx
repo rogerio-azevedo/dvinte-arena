@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import type { MonsterCatalogEntry, TokenStatus } from "@/lib/data/srd/catalog";
+import type { CatalogSupportStatus } from "@/lib/rules/types";
 import { ABILITIES, formatSigned, formatSpeed } from "@/lib/game/labels";
 import { CODEX_DRAGON, OPUS_DRAGON, RED_DRAGON_MONSTER_IDS } from "@/lib/minis/kaykit";
 import { sizeSpec } from "@/lib/minis/manifest";
@@ -16,6 +17,18 @@ const TOKEN_LABEL: Record<TokenStatus, string> = {
   unique: "Próprio animado",
   generic: "Esqueleto genérico",
   missing: "Sem modelo",
+};
+
+const SUPPORT_STYLE: Record<CatalogSupportStatus, string> = {
+  executable: "border-emerald-700/70 bg-emerald-950/70 text-emerald-200",
+  partial: "border-amber-700/70 bg-amber-950/70 text-amber-200",
+  pending: "border-[#4a3a2a] bg-[#221812] text-[#b9a48a]",
+};
+
+const SUPPORT_SHORT: Record<CatalogSupportStatus, string> = {
+  executable: "Executável",
+  partial: "Parcial",
+  pending: "Em implementação",
 };
 
 const RED_DRAGON_ID_SET = new Set<string>(RED_DRAGON_MONSTER_IDS);
@@ -156,6 +169,12 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
                   >
                     {TOKEN_LABEL[selected.token]}
                   </span>
+                  <span
+                    data-testid="monster-support-badge"
+                    className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${SUPPORT_STYLE[selected.supportStatus]}`}
+                  >
+                    {selected.supportLabel}
+                  </span>
                 </div>
                 <p className="mt-1 text-xs text-[#b9a48a]">
                   {selected.typeLabel} · ND {formatCr(selected.cr)}
@@ -282,6 +301,23 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
                   {selected.specialQualitiesText}
                 </div>
               ) : null}
+              {selected.abilityBadges.length > 0 ? (
+                <div className="mt-1 border-t border-[#3a2a1c] pt-2">
+                  <div className="mb-1.5 font-medium text-[#d4a054]">Suporte no motor de combate:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selected.abilityBadges.map((badge) => (
+                      <span
+                        key={badge.id}
+                        title={badge.detail}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] ${SUPPORT_STYLE[badge.status]}`}
+                      >
+                        <span>{badge.label}</span>
+                        <span className="opacity-75">· {SUPPORT_SHORT[badge.status]}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </section>
@@ -339,6 +375,7 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
               <th className="px-4 py-3 font-medium">Tipo</th>
               <th className="px-4 py-3 font-medium">Tamanho</th>
               <th className="px-4 py-3 font-medium">PV</th>
+              <th className="px-4 py-3 font-medium">Suporte</th>
               <th className="px-4 py-3 font-medium">Token</th>
             </tr>
           </thead>
@@ -366,6 +403,13 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
                     </span>
                   </td>
                   <td className="px-4 py-2">{entry.hp}</td>
+                  <td className="px-4 py-2">
+                    <span
+                      className={`inline-block rounded-full border px-2 py-0.5 text-xs ${SUPPORT_STYLE[entry.supportStatus]}`}
+                    >
+                      {SUPPORT_SHORT[entry.supportStatus]}
+                    </span>
+                  </td>
                   <td className="px-4 py-2">
                     <span
                       className={

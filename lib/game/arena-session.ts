@@ -1,10 +1,134 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
+import { getMonster } from "@/lib/data/srd";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
 import { hasCondition } from "@/lib/rules/conditions";
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
 import { awardXp } from "./progression";
+
+export type TacticalScenarioId = "wolf-pack" | "ochre-jelly" | "otyugh-controller" | "mimic-adhesive";
+
+export interface TacticalScenarioInfo {
+  id: TacticalScenarioId;
+  title: string;
+  subtitle: string;
+  monsterIds: string[];
+}
+
+export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
+  {
+    id: "wolf-pack",
+    title: "Matilha de Lobos",
+    subtitle: "Derrubar 3.5 sem BBA + flanco de matilha (sem agarrar falso)",
+    monsterIds: ["wolf", "wolf"],
+  },
+  {
+    id: "ochre-jelly",
+    title: "Gelatina Ocre (Agarrar & Constrição)",
+    subtitle: "Agarrar Melhorado + Constrição ácida + Soltar-se / Arte da Fuga",
+    monsterIds: ["ochre-jelly"],
+  },
+  {
+    id: "otyugh-controller",
+    title: "Otyugh (Tentáculos Multi-Membro)",
+    subtitle: "2 tentáculos (4,5 m) + Mordida: prende herói A (−20) e golpeia B",
+    monsterIds: ["otyugh"],
+  },
+  {
+    id: "mimic-adhesive",
+    title: "Mímico de Caixote (Adesivo & Esmagar)",
+    subtitle: "Adesivo ao acertar (Força CD 16 para se desprender) + Esmagar 1d8+4",
+    monsterIds: ["mimic"],
+  },
+];
+
+export function startTacticalScenarioCombat(input: {
+  scenarioId: TacticalScenarioId;
+  builds: CharacterBuild[];
+  seed: number;
+  difficulty?: AiDifficulty;
+  autoMonsters?: boolean;
+}): { combat: CombatState; title: string } {
+  const scenario =
+    TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
+  const partyPositions = [
+    { x: 5, y: 5 },
+    { x: 5, y: 7 },
+    { x: 4, y: 4 },
+    { x: 4, y: 8 },
+    { x: 3, y: 5 },
+    { x: 3, y: 7 },
+  ];
+  const enemyPositions = [
+    { x: 7, y: 6 },
+    { x: 8, y: 4 },
+    { x: 8, y: 8 },
+  ];
+  const party = input.builds.map((build, index) =>
+    combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
+  );
+  const monsters = scenario.monsterIds.map((monsterId, index) => {
+    const def = getMonster(monsterId);
+    const unit = makeCombatant({
+      id: `lab-${scenario.id}-${index + 1}`,
+      name: scenario.monsterIds.length > 1 ? `${def.name} ${index + 1}` : def.name,
+      team: "monsters",
+      kind: "monster",
+      miniId: def.id,
+      templateId: def.id,
+      position: enemyPositions[index] ?? { x: 9, y: 5 + index },
+      abilities: def.abilities,
+      hp: def.hp,
+      bab: def.bab,
+      attacks: def.attacks,
+      size: def.size,
+      armorBonus: def.armorBonus,
+      shieldBonus: def.shieldBonus,
+      naturalArmor: def.naturalArmor,
+      speed: def.speed,
+      reachFeet: def.reachFeet || 5,
+      intelligence: def.intelligence,
+      cr: def.cr,
+      damageReduction: def.damageReduction,
+      spellResistance: def.spellResistance,
+      undead: def.undead,
+      construct: def.construct,
+      creatureType: def.type,
+      naturalSlots: def.naturalSlots,
+      abilitiesSpec: def.abilitiesSpec,
+      tacticalProfile: def.tacticalProfile,
+      grappleBonus: def.grappleBonus,
+      tripStabilityBonus: def.tripStabilityBonus,
+      incorporeal: def.incorporeal,
+      extraStandardPerRound: def.extraStandardPerRound,
+    });
+    unit.saves = { ...def.saves };
+    return unit;
+  });
+  let combat = startCombat({
+    seed: input.seed,
+    party,
+    monsters,
+    rulesVersion: "tactics-v2",
+    aiDifficulty: input.difficulty ?? "heroic",
+    map: {
+      width: 14,
+      height: 11,
+      walls: ["6,2", "6,8"],
+      scenarioName: scenario.title,
+    },
+  });
+  if (
+    input.autoMonsters !== false &&
+    combat.status === "active" &&
+    currentActor(combat).team === "monsters"
+  ) {
+    combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty: input.difficulty ?? "heroic" });
+  }
+  return { combat, title: `Arena Tática · ${scenario.title}` };
+}
 
 export function startArenaCombat(input: {
   builds: CharacterBuild[];
@@ -82,7 +206,15 @@ export const IDLE_END_TURN_MS = 5_000;
 
 export function onlyEndTurnRemains(combat: CombatState, actorId: string): boolean {
   const legal = getLegalActions(combat, actorId);
-  return legal.length > 0 && legal.every((action) => action.type === "end-turn" || action.type === "swap-weapon");
+  return (
+    legal.length > 0 &&
+    legal.every(
+      (action) =>
+        action.type === "end-turn" ||
+        action.type === "swap-weapon" ||
+        action.type === "grapple-release",
+    )
+  );
 }
 
 export function expiredIdleTurn(

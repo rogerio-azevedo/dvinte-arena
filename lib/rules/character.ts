@@ -19,6 +19,18 @@ export const POINT_BUY_COST: Record<number, number> = {
   18: 16,
 };
 
+export const SIZE_ORDER: readonly Size[] = [
+  "fine",
+  "diminutive",
+  "tiny",
+  "small",
+  "medium",
+  "large",
+  "huge",
+  "gargantuan",
+  "colossal",
+] as const;
+
 export const SIZE_AC_MOD: Record<Size, number> = {
   fine: 8,
   diminutive: 4,
@@ -32,6 +44,43 @@ export const SIZE_AC_MOD: Record<Size, number> = {
 };
 
 export const SIZE_ATTACK_MOD = SIZE_AC_MOD;
+
+/** Modificador de tamanho para manobras de combate 3.5 (Agarrar, Derrubar, Encontrão). */
+export const SIZE_MANEUVER_MOD: Record<Size, number> = {
+  fine: -16,
+  diminutive: -12,
+  tiny: -8,
+  small: -4,
+  medium: 0,
+  large: 4,
+  huge: 8,
+  gargantuan: 12,
+  colossal: 16,
+};
+
+export const SIZE_FOOTPRINT_SQUARES: Record<Size, number> = {
+  fine: 1,
+  diminutive: 1,
+  tiny: 1,
+  small: 1,
+  medium: 1,
+  large: 2,
+  huge: 3,
+  gargantuan: 4,
+  colossal: 6,
+};
+
+export function sizeRank(size: Size): number {
+  return SIZE_ORDER.indexOf(size);
+}
+
+export function sizeDifference(a: Size, b: Size): number {
+  return sizeRank(a) - sizeRank(b);
+}
+
+export function sizeFootprintSquares(size: Size): number {
+  return SIZE_FOOTPRINT_SQUARES[size];
+}
 
 export function abilityModifier(score: number): number {
   return Math.floor((score - 10) / 2);

@@ -40,7 +40,7 @@ function cryptMonster(base:MonsterDef,cr:number):MonsterDef {
     bab:weak?0:Math.floor(level*.85),armorBonus:weak?0:Math.min(7,Math.floor(level/3)),
     shieldBonus:ghoul||weak?0:base.shieldBonus,naturalArmor:weak?0:Math.min(13,1+Math.floor(level*.62)),
     saves:{fort:Math.floor(level/3),ref:Math.floor(level/3)+Math.floor((dex-10)/2),will:2+Math.floor(level/2)},
-    attacks:[attack],damageReduction:0,spellResistance:0,specialAttacksText:undefined,specialQualitiesText:undefined};
+    attacks:[attack],naturalSlots:undefined,abilitiesSpec:undefined,damageReduction:0,spellResistance:0,specialAttacksText:undefined,specialQualitiesText:undefined};
 }
 /** Fichas locais autorais, ND estimado v1 (não SRD). Sem poderes que o motor não possui. */
 export function adaptiveMonster(unit: PlannedEncounterUnit): MonsterDef {

@@ -90,4 +90,28 @@ describe("MonsterCatalog", () => {
     expect(preview.getAttribute("data-monster")).toBe("red-dragon-great-wyrm");
     expect(preview.getAttribute("data-size")).toBe("colossal");
   });
+
+  test("displays honest executable/partial/pending ability support badges for curated monsters", () => {
+    const entries = listMonsterCatalog().filter(({ id }) =>
+      ["wolf", "ochre-jelly", "otyugh", "mimic", "choker", "gelatinous-cube"].includes(id),
+    );
+    render(<MonsterCatalog entries={entries} />);
+
+    fireEvent.click(screen.getByRole("cell", { name: "Lobo" }));
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Executável");
+    expect(screen.getByText(/Derrubar pós-mordida/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("cell", { name: "Mímico" }));
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Parcialmente executável");
+    expect(screen.getByText(/Adesivo \(Força CD 16\)/i)).toBeTruthy();
+    expect(screen.getByText(/Prender armas \/ Solvente/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("cell", { name: "Otyugh" }));
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Parcialmente executável");
+    expect(screen.getByText(/Agarrar Melhorado \(2 tentáculos/i)).toBeTruthy();
+    expect(screen.getByText(/Doença \(Febre da Imundície\)/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("cell", { name: "Cubo gelatinoso" }));
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Em implementação");
+  });
 });

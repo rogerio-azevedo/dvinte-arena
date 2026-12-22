@@ -15,6 +15,12 @@ export interface SpellDef {
   shape?: "cone" | "burst";
   radiusFeet?: number;
   save?: "ref" | "will" | "fort";
+  /** Componentes de conjuração 3.5 (padrão: verbal e gestual). */
+  components?: {
+    verbal?: boolean;
+    somatic?: boolean;
+    material?: boolean;
+  };
 }
 
 export const SPELLS: SpellDef[] = [

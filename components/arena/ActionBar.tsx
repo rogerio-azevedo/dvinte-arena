@@ -87,6 +87,7 @@ function readySpells(actor: Combatant | null): { id: string; remaining: number }
 function ExtraButton({
   label,
   hotkey,
+  title,
   special = false,
   phone,
   disabled,
@@ -94,6 +95,7 @@ function ExtraButton({
 }: {
   label: string;
   hotkey?: string;
+  title?: string;
   special?: boolean;
   phone: boolean;
   disabled: boolean;
@@ -103,6 +105,7 @@ function ExtraButton({
     <button
       type="button"
       disabled={disabled}
+      title={title}
       className={`rounded-xl px-3 text-sm ${phone ? "h-11 shrink-0" : "py-2"} ${
         special ? "bg-[#8a2a1c] text-white" : "bg-[#3a2a1c]"
       }`}
@@ -159,6 +162,7 @@ export function ActionBar({
   const [spellsOpen, setSpellsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(false);
+  const [grappleOpen, setGrappleOpen] = useState(false);
   const spells = readySpells(actor);
   const pendingFacing = useRef<number | null>(null);
   const faceTimer = useRef<number | null>(null);
@@ -210,6 +214,10 @@ export function ActionBar({
       if (key === "l" && legal.some((action) => action.type === "stand-up")) {
         onAction({ type: "stand-up", actorId: actor.id });
       }
+      if (key === "s") {
+        const escape = legal.find((action) => action.type === "grapple-escape");
+        if (escape) onAction(escape);
+      }
       if (key === "q" || key === "e") {
         const delta = key === "q" ? -45 : 45;
         const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
@@ -234,6 +242,21 @@ export function ActionBar({
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const items = legal.filter((action) => action.type === "use-item");
+  const escapeGrapple = legal.find(
+    (action) => action.type === "grapple-escape" && action.escapeMethod === "grapple",
+  );
+  const escapeArtist = legal.find(
+    (action) => action.type === "grapple-escape" && action.escapeMethod === "escape-artist",
+  );
+  const escapeStrength = legal.find(
+    (action) => action.type === "grapple-escape" && action.escapeMethod === "strength",
+  );
+  const grappleDamages = legal.filter((action) => action.type === "grapple-damage");
+  const grappleReleases = legal.filter((action) => action.type === "grapple-release");
+  const grappleStarts = legal.filter((action) => action.type === "grapple-start");
+  const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
+  const canMoveLegal = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
+  const canCastLegal = legal.some((a) => a.type === "cast");
   const chip = { phone, disabled };
   const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
   const powerNow = actor?.powerAttack ?? 0;
@@ -314,24 +337,97 @@ export function ActionBar({
       ? stanceButton("Na defensiva", () => onDefensiveCast?.(!defensiveCast), defensiveCast)
       : null;
 
-  const modeButtons = MODES.map(([id, label, hotkey]) => (
-    <button
-      key={id}
-      type="button"
-      disabled={disabled}
-      className={`rounded-xl text-sm ${phone ? "h-14 font-semibold" : "px-3 py-2"} ${
-        mode === id ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c]"
-      }`}
-      onClick={() => {
-        onMode(id);
-        if (id === "cast") setSpellsOpen((value) => (phone ? true : !value));
-      }}
-    >
-      {label} {!phone && <span className="text-[10px] opacity-70">{hotkey}</span>}
-    </button>
-  ));
+  const modeButtons = MODES.map(([id, label, hotkey]) => {
+    const modeBlocked =
+      isActorGrappled &&
+      ((id === "move" && !canMoveLegal) || (id === "cast" && !canCastLegal));
+    const blockedReason =
+      modeBlocked && id === "move"
+        ? "Bloqueado: agarrado (use Soltar-se antes de se mover)"
+        : modeBlocked && id === "cast"
+          ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
+          : undefined;
+    return (
+      <button
+        key={id}
+        type="button"
+        disabled={disabled || modeBlocked}
+        title={blockedReason}
+        className={`rounded-xl text-sm ${phone ? "h-14 font-semibold" : "px-3 py-2"} ${
+          modeBlocked
+            ? "cursor-not-allowed bg-[#2a1f16] text-[#8d7a64] opacity-55"
+            : mode === id
+              ? "bg-[#c45c26] text-white"
+              : "bg-[#3a2a1c]"
+        }`}
+        onClick={() => {
+          onMode(id);
+          if (id === "cast") setSpellsOpen((value) => (phone ? true : !value));
+        }}
+      >
+        {label} {!phone && <span className="text-[10px] opacity-70">{hotkey}</span>}
+      </button>
+    );
+  });
   const extraButtons = actor && (
     <>
+      {escapeGrapple && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Soltar-se"
+          hotkey="S"
+          title="Ação padrão · Teste oposto de Agarrar para se libertar"
+          onClick={() => onAction(escapeGrapple)}
+        />
+      )}
+      {escapeArtist && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Arte da Fuga"
+          title="Ação padrão · Teste oposto de Arte da Fuga (com bônus e penalidade de armadura reais)"
+          onClick={() => onAction(escapeArtist)}
+        />
+      )}
+      {escapeStrength && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Soltar-se (Força CD 16)"
+          hotkey="S"
+          title="Ação padrão · Teste de Força CD 16 para romper o adesivo"
+          onClick={() => onAction(escapeStrength)}
+        />
+      )}
+      {grappleDamages.length > 0 && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Dano no agarrar"
+          title="Ação padrão · Teste oposto de Agarrar para causar dano ou constrição"
+          onClick={() => onAction(grappleDamages[0]!)}
+        />
+      )}
+      {grappleReleases.length > 0 && (
+        <ExtraButton
+          {...chip}
+          label="Largar"
+          title="Ação livre · Solta o alvo agarrado sem causar dano extra"
+          onClick={() => onAction(grappleReleases[0]!)}
+        />
+      )}
+      {grappleStarts.length > 0 && (
+        <ExtraButton
+          {...chip}
+          label="Agarrar"
+          title="Ação padrão · Inicia manobra de Agarrar (ataque de toque + teste oposto)"
+          onClick={() => {
+            if (grappleStarts.length === 1) onAction(grappleStarts[0]!);
+            else setGrappleOpen((value) => !value);
+          }}
+        />
+      )}
       {can("rage") && (
         <ExtraButton {...chip} special label="Fúria" onClick={() => onAction({ type: "rage", actorId: actor.id })} />
       )}
@@ -352,6 +448,7 @@ export function ActionBar({
           special
           label="Levantar"
           hotkey="L"
+          title="Ação de movimento · Levanta da condição Caído (pode provocar AoO)"
           onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
         />
       )}
@@ -371,6 +468,23 @@ export function ActionBar({
       {items.length > 0 && (
         <ExtraButton {...chip} label="Itens" onClick={() => setItemsOpen((value) => !value)} />
       )}
+    </>
+  );
+  const grappleTargetList = (
+    <>
+      {grappleStarts.map((action) => (
+        <button
+          key={action.targetId}
+          type="button"
+          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
+          onClick={() => {
+            onAction(action);
+            setGrappleOpen(false);
+          }}
+        >
+          Agarrar {targets.find((target) => target.id === action.targetId)?.name ?? action.targetId}
+        </button>
+      ))}
     </>
   );
   const swapList = (
@@ -500,6 +614,11 @@ export function ActionBar({
             {itemList}
           </BottomSheet>
         )}
+        {grappleOpen && grappleStarts.length > 0 && !disabled && (
+          <BottomSheet title="Agarrar alvo" onClose={() => setGrappleOpen(false)}>
+            {grappleTargetList}
+          </BottomSheet>
+        )}
       </div>
     );
   }
@@ -541,6 +660,11 @@ export function ActionBar({
       {itemsOpen && (
         <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
           {itemList}
+        </div>
+      )}
+      {grappleOpen && grappleStarts.length > 0 && (
+        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
+          {grappleTargetList}
         </div>
       )}
       <p className="rounded-full bg-[#1a120e]/70 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>

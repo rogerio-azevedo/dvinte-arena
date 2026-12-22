@@ -330,20 +330,29 @@ function buildEncounterCombatant(
   encounterId: string,
 ): Combatant {
   const def = adaptiveMonster(unit);
+  const attacks = (
+    unit.miniId === "guardiao-kobold" ? def.attacks.filter((a) => a.kind === "melee") : def.attacks
+  ).map((attack) => ({
+    ...attack,
+    name: attack.name === "Bite" ? "Mordida" : attack.name,
+  }));
+  const attackIds = new Set(attacks.map((a) => a.id));
+  const naturalSlots = def.naturalSlots?.filter((slot) => attackIds.has(slot.attackId));
+  const abilitiesSpec = def.abilitiesSpec?.filter(
+    (spec) => !spec.attackIds || spec.attackIds.some((id) => attackIds.has(id)),
+  );
   const combatant = makeCombatant({
     id: `${encounterId}-enemy-${index + 1}`,
     name: unit.name,
     team: "monsters",
     kind: "monster",
     miniId: unit.miniId ?? def.id,
+    templateId: def.id,
     position,
     abilities: def.abilities,
     hp: unit.hpOverride ?? def.hp,
     bab: def.bab,
-    attacks: (unit.miniId === "guardiao-kobold" ? def.attacks.filter(a=>a.kind==="melee") : def.attacks).map((attack) => ({
-      ...attack,
-      name: attack.name === "Bite" ? "Mordida" : attack.name,
-    })),
+    attacks,
     size: def.size,
     armorBonus: def.armorBonus,
     shieldBonus: def.shieldBonus,
@@ -357,6 +366,13 @@ function buildEncounterCombatant(
     undead: def.undead,
     construct: def.construct,
     creatureType: def.type,
+    naturalSlots,
+    abilitiesSpec,
+    tacticalProfile: def.tacticalProfile,
+    grappleBonus: def.grappleBonus,
+    tripStabilityBonus: def.tripStabilityBonus,
+    incorporeal: def.incorporeal,
+    extraStandardPerRound: def.extraStandardPerRound,
   });
   combatant.saves = { ...def.saves };
   combatant.facing = 270;
@@ -401,6 +417,7 @@ export function buildCampaignChapterCombat(input: {
     seed: plan.seed,
     party: partyCombatants,
     monsters,
+    aiDifficulty: plan.adaptive?.difficulty,
     map: {
       width: spec.map.width,
       height: spec.map.height,

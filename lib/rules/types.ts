@@ -36,6 +36,7 @@ export type Team = "party" | "monsters";
 export type Condition =
   | "flat-footed"
   | "prone"
+  | "grappled"
   | "dying"
   | "stable"
   | "dead"
@@ -49,6 +50,101 @@ export type Condition =
   | "charging"
   | "total-defense"
   | "withdrawing";
+
+export type CombatRuleVersion = "legacy-v1" | "tactics-v2";
+
+export type AiDifficulty = "explorer" | "adventurer" | "heroic" | "nightmare";
+
+export type TacticalProfile =
+  | "pack"
+  | "soldier"
+  | "brute"
+  | "skirmisher"
+  | "caster"
+  | "controller"
+  | "mindless";
+
+export interface NaturalSlot {
+  id: string;
+  attackId: string;
+  role: "primary" | "secondary";
+  label?: string;
+}
+
+export type AbilityTrigger = "on-hit" | "active" | "on-grapple-check" | "passive";
+
+export type AbilityCost = "free-on-hit" | "attack-slot" | "standard" | "move" | "full-round";
+
+export interface ExtraDamageSpec {
+  dice: string;
+  type: DamageType;
+  label?: string;
+}
+
+export interface AbilitySpec {
+  id: string;
+  name: string;
+  trigger: AbilityTrigger;
+  attackIds?: string[];
+  cost: AbilityCost;
+  target?: {
+    maxRelativeSize?: number;
+    maxAbsoluteSize?: Size;
+    reachFeet?: number;
+  };
+  effect: {
+    kind:
+      | "trip"
+      | "improved-grab"
+      | "constrict"
+      | "adhesive"
+      | "save-effect"
+      | "quickness"
+      | "stability";
+    memberHoldAllowed?: boolean;
+    memberHoldPenalty?: number;
+    damage?: string;
+    extraDamage?: ExtraDamageSpec;
+    checkBonus?: number;
+    blocksVerbal?: boolean;
+    escapeDc?: number;
+  };
+  uses?: { max: number; refresh: "encounter" | "rest" };
+  cooldownRounds?: number;
+}
+
+export type HoldMode = "normal" | "member" | "adhesive";
+
+export interface Hold {
+  id: string;
+  grapplerId: string;
+  targetId: string;
+  mode: HoldMode;
+  sourceAbilityId: string;
+  memberId?: string;
+  initiatingAttackId: string;
+  anchor: Position;
+  escapeSquare?: Position;
+  roundStarted: number;
+}
+
+export type GrappleIntent = "normal" | "member" | "off";
+
+export interface FullAttackSequenceStep {
+  slotId: string;
+  attackId: string;
+  targetId: string;
+  grabIntent?: GrappleIntent;
+}
+
+export type CatalogSupportStatus = "executable" | "partial" | "pending";
+
+export interface MonsterAbilityBadge {
+  id: string;
+  label: string;
+  status: CatalogSupportStatus;
+  detail?: string;
+}
 
 export type DamageType =
   | "slashing"
@@ -86,6 +182,16 @@ export interface AttackProfile {
   finesse?: boolean;
   light?: boolean;
   twoHanded?: boolean;
+  /** Identificador do membro natural (ex.: tentaculo-esq) quando curado. */
+  slotId?: string;
+  /** Primário (sem penalidade) ou secundário (-5 ou -2 com Multiattack). */
+  naturalRole?: "primary" | "secondary";
+  /** Multiplicador de Força no dano (1.5 ataque natural único, 0.5 secundário). */
+  strMultiplier?: number;
+  /** Dano elemental adicional da ficha (ex.: 1d4 ácido da Gelatina Ocre). */
+  extraDamage?: ExtraDamageSpec;
+  /** Arma natural/desarmada para fins de agarrar. */
+  unarmed?: boolean;
 }
 
 export interface SpellSlotState {
@@ -116,6 +222,10 @@ export type CombatActionType =
   | "face"
   | "swap-weapon"
   | "use-item"
+  | "grapple-start"
+  | "grapple-escape"
+  | "grapple-damage"
+  | "grapple-release"
   | "end-turn"
   | "aoo"
   | "decline-aoo"
@@ -127,6 +237,7 @@ export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 export interface CombatAction {
   type: CombatActionType;
   actorId: string;
+  actionId?: string;
   path?: Position[];
   targetId?: string;
   attackId?: string;
@@ -141,6 +252,14 @@ export interface CombatAction {
   style?: AttackStyle;
   /** Conjuração na defensiva: teste de Concentração para não provocar. */
   defensive?: boolean;
+  /** Vínculo alvo em ações de agarrar/soltar/constrição. */
+  holdId?: string;
+  /** Método escolhido em Soltar-se: teste oposto de Agarrar, Arte da Fuga ou Força (adesivo). */
+  escapeMethod?: "grapple" | "escape-artist" | "strength";
+  /** Intenção para Improved Grab ao atacar: normal, apenas membro (-20) ou desligado. */
+  grabIntent?: GrappleIntent;
+  /** Sequência ordenada de ataques naturais por membro (Fase C). */
+  sequence?: FullAttackSequenceStep[];
 }
 
 export interface DieRoll {
@@ -159,6 +278,19 @@ export interface HighlightSquare extends Position {
   tone: SquareTone;
 }
 
+export interface OpposedCheckSummary {
+  kind: "trip" | "grapple" | "escape-artist" | "adhesive-break";
+  actorRoll: number;
+  actorBonus: number;
+  actorTotal: number;
+  targetRoll?: number;
+  targetBonus?: number;
+  targetTotal?: number;
+  dc?: number;
+  winner: "actor" | "target";
+  rerolls?: number;
+}
+
 export interface CombatEvent {
   type: string;
   message: string;
@@ -174,6 +306,9 @@ export interface CombatEvent {
   modifiers?: RollModifier[];
   cover?: number;
   dealt?: number;
+  holdId?: string;
+  sourceAbilityId?: string;
+  opposed?: OpposedCheckSummary;
 }
 
 export interface Combatant {
@@ -266,6 +401,29 @@ export interface Combatant {
   drewWeapon?: boolean;
   /** A troca de arma gastou a ação de movimento sem o herói ter andado. */
   swapSpentMove?: boolean;
+  /** ID canônico da ficha de monstro (nunca o ID do token). */
+  templateId?: string;
+  /** Membros naturais curados para ataque total e retenção por membro. */
+  naturalSlots?: NaturalSlot[];
+  /** Habilidades especiais estruturadas e executáveis da criatura. */
+  abilitiesSpec?: AbilitySpec[];
+  /** Perfil tático curado da espécie. */
+  tacticalProfile?: TacticalProfile;
+  /** Bônus racial/especial em testes de Agarrar (ex.: Choker +4 racial). */
+  grappleBonus?: number;
+  /** Bônus de estabilidade contra Derrubar (quadrúpede +4, anão +4). */
+  tripStabilityBonus?: number;
+  /** Modificador real de Arte da Fuga (graduação + DES + penalidade de armadura + talentos). */
+  escapeArtist?: number;
+  /** Penalidade de armadura e escudo ativa. */
+  armorCheckPenalty?: number;
+  /** Criatura incorpórea: imune a agarrar/derrubar físicos comuns. */
+  incorporeal?: boolean;
+  /** Estado de usos/recarga por habilidade. */
+  abilityState?: Record<string, { usesRemaining?: number; cooldownUntilRound?: number }>;
+  /** Ações padrão extras por rodada (ex.: Rapidez do Choker). */
+  extraStandardPerRound?: number;
+  extraStandardRemaining?: number;
 }
 
 export interface ArenaMap {
@@ -288,6 +446,8 @@ export interface PendingAoo {
   interrupted: CombatAction;
   moveOpts: { withdraw?: boolean; step?: boolean; charge?: boolean };
   skipProvoke?: boolean;
+  /** PV do iniciador antes do AoO, para cancelar grapple-start caso sofra dano. */
+  initiatorHpBefore?: number;
 }
 
 export interface LastMove {
@@ -309,6 +469,16 @@ export interface CombatState {
   actionLog: CombatAction[];
   pendingAoo?: PendingAoo;
   lastMove?: LastMove;
+  /** Versão das regras fixada no início do combate. Ausente em saves antigos => legacy-v1. */
+  rulesVersion?: CombatRuleVersion;
+  /** Revisão do catálogo curado de habilidades/táticas fixada no início do encontro. */
+  catalogRevision?: string;
+  /** Dificuldade tática opcional para modulação da IA (sem alterar dados). */
+  aiDifficulty?: AiDifficulty;
+  /** Relações ativas de agarrar/adesão. Fonte única da verdade para condição grappled. */
+  holds?: Hold[];
+  /** Contador monotônico determinístico para IDs de vínculo. */
+  nextHoldSeq?: number;
 }
 
 export type GearKey =

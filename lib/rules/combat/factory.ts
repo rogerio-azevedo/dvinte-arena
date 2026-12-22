@@ -52,6 +52,16 @@ export function makeCombatant(input: {
   spellFocusSchool?: string;
   spellPenetration?: number;
   concentration?: number;
+  templateId?: string;
+  naturalSlots?: Combatant["naturalSlots"];
+  abilitiesSpec?: Combatant["abilitiesSpec"];
+  tacticalProfile?: Combatant["tacticalProfile"];
+  grappleBonus?: number;
+  tripStabilityBonus?: number;
+  escapeArtist?: number;
+  armorCheckPenalty?: number;
+  incorporeal?: boolean;
+  extraStandardPerRound?: number;
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -116,6 +126,17 @@ export function makeCombatant(input: {
     spellFocusSchool: input.spellFocusSchool,
     spellPenetration: input.spellPenetration ?? 0,
     concentration: input.concentration,
+    templateId: input.templateId,
+    naturalSlots: input.naturalSlots ? input.naturalSlots.map((slot) => ({ ...slot })) : undefined,
+    abilitiesSpec: input.abilitiesSpec ? structuredClone(input.abilitiesSpec) : undefined,
+    tacticalProfile: input.tacticalProfile,
+    grappleBonus: input.grappleBonus ?? 0,
+    tripStabilityBonus: input.tripStabilityBonus ?? 0,
+    escapeArtist: input.escapeArtist,
+    armorCheckPenalty: input.armorCheckPenalty ?? 0,
+    incorporeal: input.incorporeal ?? false,
+    extraStandardPerRound: input.extraStandardPerRound ?? 0,
+    extraStandardRemaining: input.extraStandardPerRound ?? 0,
     powerAttack: 0,
     combatExpertise: 0,
     cleavesUsed: 0,

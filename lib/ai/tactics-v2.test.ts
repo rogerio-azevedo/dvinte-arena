@@ -1,0 +1,323 @@
+import { describe, expect, test } from "vitest";
+import { getMonster } from "@/lib/data/srd";
+import { generateCharacter } from "@/lib/game/generate-character";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
+import { canAct } from "@/lib/rules/conditions";
+import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
+import type { AiDifficulty, ArenaMap, AttackProfile, Combatant } from "@/lib/rules/types";
+import { chooseMonsterAction, evaluateMonsterActions, expectedAttackDamage, playMonsterTurns, stepMonsterAction } from "./tactics";
+
+const openMap: ArenaMap = { width: 14, height: 12, walls: [] };
+
+const lightDagger: AttackProfile = {
+  id: "dagger",
+  name: "Adaga",
+  kind: "melee",
+  damage: "1d4",
+  damageType: "piercing",
+  critRange: 19,
+  critMultiplier: 2,
+  rangeIncrement: 0,
+  reachFeet: 5,
+  attackBonus: 0,
+  damageBonus: 0,
+  light: true,
+};
+
+function makeMonster(id: string, templateId: string, pos: { x: number; y: number }): Combatant {
+  const def = getMonster(templateId);
+  const m = makeCombatant({
+    id,
+    name: def.name,
+    team: "monsters",
+    kind: "monster",
+    miniId: def.id,
+    templateId: def.id,
+    position: pos,
+    abilities: def.abilities,
+    hp: def.hp,
+    bab: def.bab,
+    attacks: def.attacks,
+    size: def.size,
+    armorBonus: def.armorBonus,
+    shieldBonus: def.shieldBonus,
+    naturalArmor: def.naturalArmor,
+    speed: def.speed,
+    reachFeet: def.reachFeet,
+    intelligence: def.intelligence,
+    cr: def.cr,
+    damageReduction: def.damageReduction,
+    spellResistance: def.spellResistance,
+    undead: def.undead,
+    construct: def.construct,
+    creatureType: def.type,
+    naturalSlots: def.naturalSlots,
+    abilitiesSpec: def.abilitiesSpec,
+    tacticalProfile: def.tacticalProfile,
+    grappleBonus: def.grappleBonus,
+    tripStabilityBonus: def.tripStabilityBonus,
+    incorporeal: def.incorporeal,
+    extraStandardPerRound: def.extraStandardPerRound,
+  });
+  m.saves = { ...def.saves };
+  return m;
+}
+
+function setMonsterFirst(state: ReturnType<typeof startCombat>, monsterId: string) {
+  for (const c of state.combatants) c.flatFooted = false;
+  state.initiative = [
+    state.initiative.find((i) => i.id === monsterId)!,
+    ...state.initiative.filter((i) => i.id !== monsterId),
+  ];
+  state.turnIndex = 0;
+  return state;
+}
+
+describe("Tactical AI v2", () => {
+  test("expectedAttackDamage evaluates the specific attackId rather than hardcoded attacks[0]", () => {
+    const otyugh = makeMonster("m-1", "otyugh", { x: 5, y: 5 });
+    const tentacle = otyugh.attacks.find((a) => a.id === "tentacle-left")!;
+    const bite = otyugh.attacks.find((a) => a.id === "bite")!;
+    expect(expectedAttackDamage(otyugh, tentacle)).toBeGreaterThan(expectedAttackDamage(otyugh, bite));
+
+    const jelly = makeMonster("m-2", "ochre-jelly", { x: 6, y: 5 });
+    // 2d4 (avg 5) + 1.5*2 (+3) + 1d4 acid (avg 2.5) = 10.5
+    expect(expectedAttackDamage(jelly, jelly.attacks[0])).toBeCloseTo(10.5, 1);
+  });
+
+  test("Wolf pack values Trip against standing hero over already-prone hero of equal HP", () => {
+    const wolf = makeMonster("m-wolf", "wolf", { x: 5, y: 5 });
+    const standing = makeCombatant({
+      id: "pc-stand",
+      name: "Em Pé",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 12, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 25,
+      bab: 1,
+      attacks: [lightDagger],
+    });
+    const prone = makeCombatant({
+      id: "pc-prone",
+      name: "Caído",
+      team: "party",
+      position: { x: 6, y: 5 },
+      abilities: { str: 12, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 25,
+      bab: 1,
+      conditions: ["prone"],
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(
+      startCombat({ seed: 1, party: [standing, prone], monsters: [wolf], map: openMap }),
+      "m-wolf",
+    );
+    const evaluation = evaluateMonsterActions(state, { difficulty: "heroic" });
+    expect(evaluation.chosen.type).toBe("attack");
+    expect(evaluation.chosen.targetId).toBe("pc-stand");
+  });
+
+  test("Ochre Jelly uses grapple-damage (Constrict) once holding a hero", () => {
+    const jelly = makeMonster("m-jelly", "ochre-jelly", { x: 5, y: 5 });
+    const hero = makeCombatant({
+      id: "pc-1",
+      name: "Aldric",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 12, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 60,
+      bab: 1,
+      conditions: ["grappled"],
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(
+      startCombat({ seed: 2, party: [hero], monsters: [jelly], map: openMap }),
+      "m-jelly",
+    );
+    state.combatants.find((c) => c.id === "m-jelly")!.conditions.push("grappled");
+    state.combatants.find((c) => c.id === "pc-1")!.conditions.push("grappled");
+    state.holds = [
+      {
+        id: "hold-1",
+        grapplerId: "m-jelly",
+        targetId: "pc-1",
+        mode: "normal",
+        sourceAbilityId: "ochre-jelly-improved-grab",
+        memberId: "pseudopod",
+        initiatingAttackId: "slam",
+        anchor: { x: 5, y: 5 },
+        escapeSquare: { x: 4, y: 5 },
+        roundStarted: 1,
+      },
+    ];
+    const chosen = chooseMonsterAction(state);
+    expect(chosen.type).toBe("grapple-damage");
+    expect(chosen.holdId).toBe("hold-1");
+  });
+
+  test("a monster held as a victim prioritizes escaping", () => {
+    const goblin = makeMonster("m-gob", "goblin-1st-level-warrior", { x: 5, y: 5 });
+    const fighter = makeCombatant({
+      id: "pc-1",
+      name: "Aldric",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 40,
+      bab: 3,
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(
+      startCombat({ seed: 4, party: [fighter], monsters: [goblin], map: openMap }),
+      "m-gob",
+    );
+    state.combatants.find((c) => c.id === "m-gob")!.conditions.push("grappled");
+    state.combatants.find((c) => c.id === "pc-1")!.conditions.push("grappled");
+    state.holds = [
+      {
+        id: "hold-1",
+        grapplerId: "pc-1",
+        targetId: "m-gob",
+        mode: "normal",
+        sourceAbilityId: "basic-grapple",
+        initiatingAttackId: "unarmed",
+        anchor: { x: 5, y: 5 },
+        escapeSquare: { x: 4, y: 5 },
+        roundStarted: 1,
+      },
+    ];
+    const chosen = chooseMonsterAction(state);
+    expect(chosen.type).toBe("grapple-escape");
+  });
+
+  test("Otyugh in nightmare/heroic chooses multi-target full-attack when two heroes are in reach, deterministically", () => {
+    const otyugh = makeMonster("m-otyugh", "otyugh", { x: 6, y: 5 });
+    const heroA = makeCombatant({
+      id: "pc-a",
+      name: "Aldric",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 12, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 40,
+      bab: 1,
+      attacks: [lightDagger],
+    });
+    const heroB = makeCombatant({
+      id: "pc-b",
+      name: "Lyra",
+      team: "party",
+      position: { x: 8, y: 5 },
+      abilities: { str: 10, dex: 14, con: 12, int: 14, wis: 10, cha: 10 },
+      hp: 30,
+      bab: 1,
+      casterLevel: 3,
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(
+      startCombat({ seed: 9, party: [heroA, heroB], monsters: [otyugh], map: openMap }),
+      "m-otyugh",
+    );
+    const first = chooseMonsterAction(state, { difficulty: "nightmare" });
+    const second = chooseMonsterAction(state, { difficulty: "nightmare" });
+    expect(first).toEqual(second);
+    expect(first.type).toBe("full-attack");
+    expect(first.sequence && first.sequence.length >= 2).toBe(true);
+    const uniqueTargets = new Set(first.sequence!.map((s) => s.targetId));
+    expect(uniqueTargets.size).toBe(2);
+  });
+
+  test("combinatorial fairness & stability: 4 difficulties × levels 1/3/10/20 × party 1/2/4/6 run cleanly without soft locks or illegal actions", () => {
+    const difficulties: AiDifficulty[] = ["explorer", "adventurer", "heroic", "nightmare"];
+    const levels = [1, 3, 10, 20];
+    const sizes = [1, 2, 4, 6];
+    const classes = ["fighter", "rogue", "cleric", "wizard", "ranger", "paladin"] as const;
+    const templates = ["wolf", "ochre-jelly", "otyugh", "mimic"] as const;
+
+    let scenariosRun = 0;
+    for (const [dIdx, difficulty] of difficulties.entries()) {
+      for (const [lIdx, level] of levels.entries()) {
+        for (const partySize of sizes) {
+          const party = Array.from({ length: partySize }, (_, i) => {
+            const build = generateCharacter({
+              level,
+              classId: classes[i % classes.length]!,
+              seed: 100 + dIdx * 31 + lIdx * 17 + i * 7,
+            });
+            return combatantFromBuild(build, { x: 2 + Math.floor(i / 3), y: 2 + (i % 3) * 2 });
+          });
+          const template = templates[(dIdx + lIdx + partySize) % templates.length]!;
+          const monsters = [makeMonster("m-1", template, { x: 7, y: 4 })];
+          if (partySize >= 4 && template === "wolf") {
+            monsters.push(makeMonster("m-2", "wolf", { x: 7, y: 6 }));
+          }
+          let state = startCombat({
+            seed: 500 + scenariosRun,
+            party,
+            monsters,
+            map: openMap,
+            rulesVersion: "tactics-v2",
+            aiDifficulty: difficulty,
+          });
+
+          // Simulate up to 24 steps (multiple rounds) verifying strict legality and hold invariants
+          let steps = 0;
+          while (state.status === "active" && steps < 24) {
+            steps += 1;
+            expect(validateCombatHolds(state)).toEqual([]);
+            if (state.pendingAoo) {
+              state = applyAction(
+                state,
+                { type: "decline-aoo", actorId: state.pendingAoo.reactorId },
+                { aooMode: "prompt" },
+              );
+              continue;
+            }
+            const actor = currentActor(state);
+            if (actor.team === "monsters" && canAct(actor)) {
+              const beforeLen = state.actionLog.length;
+              state = stepMonsterAction(state, { aooMode: "prompt", difficulty });
+              expect(state.actionLog.length).toBeGreaterThanOrEqual(beforeLen);
+            } else {
+              const legal = getLegalActions(state, actor.id);
+              expect(legal.length).toBeGreaterThan(0);
+              const pick =
+                legal.find((a) => a.type === "grapple-escape") ??
+                legal.find((a) => a.type === "stand-up") ??
+                legal.find((a) => a.type === "full-attack") ??
+                legal.find((a) => a.type === "attack" || a.type === "charge") ??
+                legal.find((a) => a.type === "move") ??
+                legal.find((a) => a.type === "end-turn")!;
+              state = applyAction(state, pick, { aooMode: "prompt" });
+            }
+          }
+          expect(validateCombatHolds(state)).toEqual([]);
+          scenariosRun += 1;
+        }
+      }
+    }
+    expect(scenariosRun).toBe(64);
+  });
+
+  test("playMonsterTurns terminates cleanly on multi-action Choker without infinite loops", () => {
+    const choker = makeMonster("m-choker", "choker", { x: 5, y: 5 });
+    const hero = makeCombatant({
+      id: "pc-1",
+      name: "Aldric",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 60,
+      bab: 2,
+      attacks: [lightDagger],
+    });
+    const state = setMonsterFirst(
+      startCombat({ seed: 13, party: [hero], monsters: [choker], map: openMap }),
+      "m-choker",
+    );
+    const after = playMonsterTurns(state, 40, { aooMode: "auto" });
+    expect(after.status === "active" ? currentActor(after).id : "done").not.toBe("m-choker");
+    expect(validateCombatHolds(after)).toEqual([]);
+  });
+});

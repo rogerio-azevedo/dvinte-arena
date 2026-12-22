@@ -182,5 +182,32 @@ export function logTag(type: string): string | null {
   if (type === "aoo" || type === "aoo-denied" || type === "aoo-window") return "Oportunidade";
   if (type === "down") return "Queda";
   if (type === "sneak-denied") return "Furtivo";
+  if (type === "trip" || type === "trip-fail") return "Derrubar";
+  if (
+    type === "grapple-hold" ||
+    type === "grapple-fail" ||
+    type === "grapple-escape" ||
+    type === "grapple-release" ||
+    type === "grapple-damage"
+  ) {
+    return "Agarrar";
+  }
+  if (type === "constrict") return "Constrição";
   return null;
+}
+
+export function formatOpposedCheck(input: {
+  actorName: string;
+  targetName: string;
+  actorRoll: number;
+  actorBonus: number;
+  actorTotal: number;
+  targetRoll: number;
+  targetBonus: number;
+  targetTotal: number;
+  rerolls?: number;
+}): string {
+  const fmt = (bonus: number) => (bonus >= 0 ? `+${bonus}` : `−${Math.abs(bonus)}`);
+  const rerollNote = input.rerolls ? ` (${input.rerolls} desempate${input.rerolls > 1 ? "s" : ""})` : "";
+  return `${input.actorName} d20 ${input.actorRoll} ${fmt(input.actorBonus)} = ${input.actorTotal} × ${input.targetName} d20 ${input.targetRoll} ${fmt(input.targetBonus)} = ${input.targetTotal}${rerollNote}`;
 }

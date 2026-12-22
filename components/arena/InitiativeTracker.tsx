@@ -9,6 +9,7 @@ const CONDITION_LABEL: Record<string, string> = {
   dying: "Morrendo",
   disabled: "Debilitado",
   prone: "Caído",
+  grappled: "Agarrado",
   sleeping: "Dormindo",
   dazed: "Aturdido",
   fatigued: "Fatigado",
@@ -104,18 +105,60 @@ export function InitiativeTracker({
                 <div className="mt-1 flex flex-wrap gap-1">
                   {unit.conditions
                     .filter((condition) => CONDITION_LABEL[condition])
-                    .map((condition) => (
-                      <span
-                        key={condition}
-                        className={`rounded px-1 text-[10px] ${
-                          condition === "raging"
-                            ? "bg-[#6d140f] text-[#ffd2c4]"
-                            : "bg-[#3a2a1c] text-[#b9a48a]"
-                        }`}
-                      >
-                        {CONDITION_LABEL[condition]}
-                      </span>
-                    ))}
+                    .map((condition) => {
+                      const holdInfo =
+                        condition === "grappled"
+                          ? combat.holds?.find((h) => h.targetId === unit.id || h.grapplerId === unit.id)
+                          : undefined;
+                      const other = holdInfo
+                        ? combat.combatants.find(
+                            (c) =>
+                              c.id === (holdInfo.targetId === unit.id ? holdInfo.grapplerId : holdInfo.targetId),
+                          )
+                        : undefined;
+                      const slotLabel =
+                        holdInfo?.memberId &&
+                        combat.combatants
+                          .find((c) => c.id === holdInfo.grapplerId)
+                          ?.naturalSlots?.find((s) => s.id === holdInfo.memberId)?.label;
+                      const tooltip =
+                        condition === "grappled" && holdInfo && other
+                          ? holdInfo.targetId === unit.id
+                            ? `Agarrado por ${other.name}${slotLabel ? ` — ${slotLabel}` : ""}`
+                            : `Segurando ${other.name}${slotLabel ? ` — ${slotLabel}` : ""}`
+                          : undefined;
+                      return (
+                        <span
+                          key={condition}
+                          title={tooltip}
+                          className={`rounded px-1 text-[10px] ${
+                            condition === "raging"
+                              ? "bg-[#6d140f] text-[#ffd2c4]"
+                              : condition === "grappled"
+                                ? "border border-[#e08a7a]/60 bg-[#4a1c15] text-[#ffe5dc]"
+                                : "bg-[#3a2a1c] text-[#b9a48a]"
+                          }`}
+                        >
+                          {condition === "grappled" ? "⛓ " : ""}
+                          {CONDITION_LABEL[condition]}
+                        </span>
+                      );
+                    })}
+                  {(combat.holds ?? [])
+                    .filter((h) => h.grapplerId === unit.id && h.mode === "member")
+                    .map((h) => {
+                      const victim = combat.combatants.find((c) => c.id === h.targetId);
+                      const slot = unit.naturalSlots?.find((s) => s.id === h.memberId)?.label;
+                      return (
+                        <span
+                          key={h.id}
+                          title={`Segurando ${victim?.name ?? h.targetId}${slot ? ` (${slot})` : ""} com penalidade −20; membros restantes livres`}
+                          className="rounded border border-[#d4a054]/60 bg-[#362414] px-1 text-[10px] text-[#f5cf82]"
+                        >
+                          ⛓ {slot ?? "Membro"} ocupado
+                        </span>
+                      );
+                    })}
                 </div>
               </div>
             </li>

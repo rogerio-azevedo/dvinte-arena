@@ -1,5 +1,6 @@
 import rows from "./srd-monsters.json";
 import type { MonsterDef } from "./monster-def";
+import { applyCuratedMonsterOverlay } from "./monster-abilities";
 import { monsterNamePt } from "./monster-names-pt";
 import { parseSrdMonster, slugifyMonsterName } from "./parse-srd-monster";
 import type { SrdMonsterRow } from "./srd-monster-row";
@@ -119,7 +120,7 @@ function buildCatalog(): MonsterDef[] {
     if (!monster) continue;
     const id = uniqueId(monster.id || slugifyMonsterName(row.name), used);
     used.add(id);
-    parsed.push({ ...monster, id, name: monsterNamePt(monster.name) });
+    parsed.push(applyCuratedMonsterOverlay({ ...monster, id, name: monsterNamePt(monster.name) }));
   }
 
   const byId = new Map(parsed.map((monster) => [monster.id, monster]));
@@ -134,7 +135,7 @@ function buildCatalog(): MonsterDef[] {
     });
   }
 
-  return [...parsed, ...aliases, ...CUSTOM_MONSTERS];
+  return [...parsed, ...aliases, ...CUSTOM_MONSTERS.map(applyCuratedMonsterOverlay)];
 }
 
 export const MONSTERS: MonsterDef[] = buildCatalog();
