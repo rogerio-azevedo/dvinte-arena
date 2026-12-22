@@ -3,7 +3,7 @@ import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CharacterBuild, CombatState, Combatant, Position } from "@/lib/rules/types";
-import { adaptiveMonster, adaptiveRoster, DIFFICULTIES } from "./adaptive";
+import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
 export interface PlannedWolfUnit {
@@ -43,13 +43,24 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       typeof p.title !== "string" || typeof p.objective !== "string" || typeof p.summaryLabel !== "string" ||
       typeof p.difficultyLabel !== "string" || !Number.isSafeInteger(p.seed) || !Array.isArray(p.units) ||
       p.units.length < 1 || p.units.length > 6) return false;
+  if (!cryptRosterAllowed(p.encounterId, p.units)) return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior"].includes(u.templateId)) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && (u.miniId !== "guardiao-kobold" || u.templateId !== "kobold-1st-level-warrior" || !u.variantCr || u.variantCr < 1)) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
     try { return adaptiveMonster(u).hp > 0; } catch { return false; }
   });
+}
+
+/** Do not accept a crypt-only family in old saved plans, or any different leader/roster in the crypt. */
+function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):boolean {
+  const skeleton = (u:PlannedEncounterUnit)=>u?.templateId==="human-warrior-skeleton" && u.variantCr!==undefined;
+  const ghoul = (u:PlannedEncounterUnit)=>u?.templateId==="ghoul" && u.variantCr!==undefined;
+  if(encounterId==="valdoria-ch04-skeletons") return units.every(skeleton);
+  if(encounterId==="valdoria-ch04-ghouls") return ghoul(units[0]!) && units.slice(1).every(skeleton);
+  return units.every(u=>u?.templateId!=="human-warrior-skeleton"&&u?.templateId!=="ghoul");
 }
 
 export interface LayoutValidationResult {
@@ -240,6 +251,13 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if(strategy.startsWith("undead-crypt-")) {
+    const ghoul = strategy === "undead-crypt-ghouls";
+    const units:PlannedEncounterUnit[] = ghoul?[{templateId:"ghoul",variantCr:0.5,name:"Carniçal da cripta"}]:[];
+    const n = Math.min(6,Math.max(1,count));
+    for(let i=units.length;i<n;i++)units.push({templateId:"human-warrior-skeleton",variantCr:1/3,name:"Esqueleto da vigília "+(i+1)});
+    return units;
+  }
   if (strategy.startsWith("kobolds-copper-")) {
     const leader = strategy === "kobolds-copper-guardian" ? { templateId: "kobold-1st-level-warrior", name: "Guardião Kobold", variantCr: 1, miniId: "guardiao-kobold" as const } :
       strategy === "kobolds-copper-ronda" ? {templateId:"kobold-1st-level-warrior",name:"Contramestre Kobold",variantCr:1} : null;
@@ -273,7 +291,8 @@ export function planCampaignEncounter(
   }
   const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
   const legacy = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
-  const adaptive = settings ? adaptiveRoster(spec, party, settings, legacy) : undefined;
+  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
+  const adaptive = effectiveSettings ? adaptiveRoster(spec, party, effectiveSettings, legacy) : undefined;
   const units = adaptive?.units ?? legacy;
   const count = units.length;
   const summaryLabel =
@@ -293,8 +312,8 @@ export function planCampaignEncounter(
     objective: spec.objective,
     units,
     summaryLabel,
-    difficultyLabel: adaptive && settings ? `${DIFFICULTIES.find(d=>d.id===settings.difficulty)?.label} · NE estimado ${adaptive.el}` : difficultyLabel,
-    ...(adaptive && settings ? { adaptive: {version:1, difficulty:settings.difficulty, budget:adaptive.budget, spent:adaptive.spent, el:adaptive.el} as const } : {}),
+    difficultyLabel: adaptive && effectiveSettings ? `${DIFFICULTIES.find(d=>d.id===effectiveSettings.difficulty)?.label} · NE estimado ${adaptive.el}` : difficultyLabel,
+    ...(adaptive && effectiveSettings ? { adaptive: {version:1, difficulty:effectiveSettings.difficulty, budget:adaptive.budget, spent:adaptive.spent, el:adaptive.el} as const } : {}),
     seed: deterministicEncounterSeed(spec.baseSeed, party, attempt),
   };
 }
@@ -361,7 +380,7 @@ export function buildCampaignChapterCombat(input: {
 
   const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
   const plan = input.planOverride ?? planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec, input.settings);
-  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length) throw new Error("Plano de encontro inválido.");
+  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length || !cryptRosterAllowed(spec.id, plan.units)) throw new Error("Plano de encontro inválido.");
 
   const partyCombatants = chosenParty.map((build, index) => {
     const hero = combatantFromBuild(build, spec.partySpawns[index]!);

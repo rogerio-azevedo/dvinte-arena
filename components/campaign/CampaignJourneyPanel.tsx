@@ -11,6 +11,8 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("crypt-names-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Livro dos nomes preservado para Celina. Sem XP de combate.</p>;
+  if (progress.events.includes("crypt-names-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Pedido opcional recusado; a pista do rio permanece disponível.</p>;
   if (progress.events.includes("copper-ronda-won")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda derrotada. O caminho está livre.</p>;
   if (progress.events.includes("copper-ronda-retreated")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Ronda contornada pelo túnel lateral. Sem recompensa adicional.</p>;
   if (progress.events.includes("copper-truce")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Trégua negociada. Passagem segura, sem recompensa de combate.</p>;

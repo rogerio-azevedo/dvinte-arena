@@ -1,6 +1,7 @@
 import type { CampaignChapter, CampaignDefinition } from "./types";
 import { CHAPTER02_JOURNEY } from "./ch02";
 import { CHAPTER03_JOURNEY } from "./ch03";
+import { CHAPTER04_JOURNEY } from "./ch04";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -125,9 +126,9 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     title: "Cripta sem descanso",
     location: "Catacumbas do Vale",
     recommendedLevel: 3,
-    summary: "Enfrente os mortos despertados pelo 13º toque nas criptas sob o antigo cemitério.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary: "Enfrente os mortos despertados pelo 13º toque nas criptas sob o antigo cemitério e descubra o selo do rio.",
+    status: "playable",
+    journey: CHAPTER04_JOURNEY,
   },
   {
     id: "ch05-ponte-dos-exilados",
