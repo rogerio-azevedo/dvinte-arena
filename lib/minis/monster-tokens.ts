@@ -257,6 +257,62 @@ export const OGRO_RACHA_PEDRA_TOKEN: MonsterToken = {
   notes: "Normalizado para 1,755 unidades (~1,67× o Orc Guerreiro), porte 2×2 e golpe pesado Club_Heavy_Smash.",
 };
 
+/** Modelos autorais do lote 1 do bestiário, sem alteração das fichas SRD. */
+export const HOBGOBLIN_CAPATAZ_TOKEN: MonsterToken = {
+  id: "hobgoblin-capataz",
+  label: "Hobgoblin Capataz",
+  displayName: "Hobgoblin Capataz",
+  url: `${MONSTER_TOKENS_DIR}/hobgoblin-capataz.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.267,
+  targetHeight: 1.14,
+  attack: "melee",
+  clips: { idle: "Idle_A", walk: "Walking_A", hit: "Hit_A", death: "Death_A" },
+  attackClips: { melee: "Sword_Shield_Slash" },
+  impactCueMs: 630,
+  monsterIds: ["hobgoblin-1st-level-warrior", "hobgoblin"],
+  notes: "Espada militar e escudo hexagonal; ataque autoral Sword_Shield_Slash.",
+};
+
+export const CARNICAL_TOKEN: MonsterToken = {
+  id: "carnical",
+  label: "Carniçal",
+  displayName: "Carniçal",
+  url: `${MONSTER_TOKENS_DIR}/carnical.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.067,
+  targetHeight: 0.96,
+  attack: "melee",
+  clips: { idle: "Idle_A", walk: "Walking_A", hit: "Hit_A", death: "Death_A" },
+  attackClips: { melee: "Claw_Swipe", natural: "Claw_Swipe", claw: "Claw_Swipe" },
+  impactCueMs: 600,
+  monsterIds: ["ghoul"],
+  notes: "Morto-vivo esguio; ataque de garras, caminhada irregular e morte dedicados.",
+};
+
+export const ARANHA_GIGANTE_TOKEN: MonsterToken = {
+  id: "aranha-gigante",
+  label: "Aranha Gigante",
+  displayName: "Aranha Gigante",
+  url: `${MONSTER_TOKENS_DIR}/aranha-gigante.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2 (Média · 1×1 na ficha SRD correspondente)",
+  // O manifesto lê o porte real da ficha: 0,533 × 0,9 ≈ 0,48 ou 0,533 × 1,5 ≈ 0,80 u.
+  scale: 0.533,
+  targetHeight: 0.8,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 460,
+  monsterIds: ["monstrous-spider-large", "monstrous-spider-medium"],
+  notes: "Rig de oito pernas, marcha tetrapod e bote. O bestiário mantém os portes Médio e Grande distintos, com a mesma malha.",
+};
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
@@ -265,4 +321,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ORC_ARQUEIRO_TOKEN,
   MORCEGO_ATROZ_TOKEN,
   OGRO_RACHA_PEDRA_TOKEN,
+  HOBGOBLIN_CAPATAZ_TOKEN,
+  CARNICAL_TOKEN,
+  ARANHA_GIGANTE_TOKEN,
 ];

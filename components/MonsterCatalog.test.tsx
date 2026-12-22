@@ -48,6 +48,22 @@ describe("MonsterCatalog", () => {
     expect(screen.queryByRole("button", { name: "Opus" })).toBeNull();
   });
 
+  test("directly selects all new catalog sheets including both spider sizes", () => {
+    const ids = ["hobgoblin-1st-level-warrior", "ghoul", "monstrous-spider-medium", "monstrous-spider-large"];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(4);
+    render(<MonsterCatalog entries={entries} />);
+    const preview = screen.getByTestId("monster-preview");
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((entry) => entry.id === id)!;
+      expect(entry.token).toBe("unique");
+      const cell = screen.getByRole("cell", { name: entry.name });
+      fireEvent.click(cell);
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
+
   test("selects the adult red dragon by default and updates the 3D preview size across ages", () => {
     const entries = listMonsterCatalog();
     render(<MonsterCatalog entries={entries} />);

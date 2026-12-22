@@ -1,0 +1,137 @@
+{
+  "batch": "Lote 1 — Hobgoblin, Carniçal e Aranha",
+  "models": [
+    {
+      "id": "hobgoblin-capataz",
+      "name": "Hobgoblin Capataz",
+      "file": "glbs/hobgoblin-capataz.glb",
+      "size": "medium",
+      "footprint": "Médio · 1×1",
+      "targetHeight": 1.14,
+      "boardScale": 1.267,
+      "attackClip": "Sword_Shield_Slash",
+      "impactCueMs": 630,
+      "clips": {
+        "idle": "Idle_A",
+        "walk": "Walking_A",
+        "attack": "Sword_Shield_Slash",
+        "hit": "Hit_A",
+        "death": "Death_A"
+      },
+      "clipDurations": {
+        "Idle_A": 1.067,
+        "Walking_A": 1.131,
+        "Sword_Shield_Slash": 1.099,
+        "Hit_A": 0.667,
+        "Death_A": 0.864
+      },
+      "rawDimensions": {
+        "x": 2.248,
+        "y": 1.78,
+        "z": 1.304,
+        "minY": -0.0038
+      },
+      "triangles": 14636,
+      "meshes": 162,
+      "bytes": 838716,
+      "notes": "variante hobgoblin corpulenta e marcial em couro e bronze, elmo aberto com crista carmesim, espada militar e escudo hexagonal. Não é recolor do goblin sucateiro.",
+      "sha256": "aac85e058be32a9883c90a88129683f5a8809fb47fe78013b8a7c45991bce406",
+      "monsterIds": [
+        "hobgoblin-1st-level-warrior",
+        "hobgoblin"
+      ],
+      "publicUrl": "/minis/tokens/monsters/hobgoblin-capataz.glb"
+    },
+    {
+      "id": "carnical",
+      "name": "Carniçal",
+      "file": "glbs/carnical.glb",
+      "size": "medium",
+      "footprint": "Médio · 1×1",
+      "targetHeight": 0.96,
+      "boardScale": 1.067,
+      "attackClip": "Claw_Swipe",
+      "impactCueMs": 600,
+      "clips": {
+        "idle": "Idle_A",
+        "walk": "Walking_A",
+        "attack": "Claw_Swipe",
+        "hit": "Hit_A",
+        "death": "Death_A"
+      },
+      "clipDurations": {
+        "Idle_A": 1.227,
+        "Walking_A": 1.376,
+        "Claw_Swipe": 1.12,
+        "Hit_A": 0.667,
+        "Death_A": 0.84
+      },
+      "rawDimensions": {
+        "x": 2.324,
+        "y": 1.53,
+        "z": 0.483,
+        "minY": -0.0025
+      },
+      "triangles": 13108,
+      "meshes": 116,
+      "bytes": 659924,
+      "notes": "morto-vivo curvado e esguio sem gore, com costelas sutis sob pele ressecada, gola e sudário rasgados, grilhão quebrado e garras longas. Caminhada irregular e rasgada com garras.",
+      "sha256": "e15253b00520422929a514a20066151f8d5ed1f3e41fde5cd7347836621825be",
+      "monsterIds": [
+        "ghoul"
+      ],
+      "publicUrl": "/minis/tokens/monsters/carnical.glb"
+    },
+    {
+      "id": "aranha-gigante",
+      "name": "Aranha Gigante",
+      "file": "glbs/aranha-gigante.glb",
+      "size": "large",
+      "footprint": "Escalável: Médio 1×1 (batedora) ou Grande 2×2 (predadora)",
+      "targetHeight": 0.8,
+      "boardScale": 0.533,
+      "attackClip": "Attack",
+      "impactCueMs": 460,
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 1.6,
+        "Walk": 0.88,
+        "Attack": 1.05,
+        "Hit": 0.5,
+        "Death": 1.1
+      },
+      "rawDimensions": {
+        "x": 1.731,
+        "y": 0.774,
+        "z": 1.829,
+        "minY": -0.0025
+      },
+      "triangles": 12600,
+      "meshes": 105,
+      "bytes": 563840,
+      "notes": "rig aracnídeo autoral de 8 pernas em 3 segmentos, 8 olhos rubi, quelíceras e pedipalpos articulados. Marcha tetrapod alternada e bote com mordida (~460 ms), escalável entre 1×1 e 2×2.",
+      "sha256": "46d173d9de2c506b61bfc660b9bbe2abeae5b59965b36aab2a771ab8f2475013",
+      "monsterIds": [
+        "monstrous-spider-large",
+        "monstrous-spider-medium"
+      ],
+      "catalogSizes": {
+        "medium": {
+          "footprint": "1×1",
+          "targetHeight": 0.4797
+        },
+        "large": {
+          "footprint": "2×2",
+          "targetHeight": 0.7995
+        }
+      },
+      "publicUrl": "/minis/tokens/monsters/aranha-gigante.glb"
+    }
+  ]
+}

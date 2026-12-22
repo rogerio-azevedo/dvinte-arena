@@ -1,0 +1,58 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { CombatState } from "@/lib/rules/types";
+import type { AttackFx } from "@/lib/game/attack-fx";
+import { MonsterTokenShowcase } from "./MonsterTokenShowcase";
+
+vi.mock("next/dynamic", () => ({
+  default: () => ({ combat, fx }: { combat: CombatState; fx: AttackFx[] }) => {
+    const monster = combat.combatants.find((unit) => unit.team === "monsters");
+    return (
+      <div
+        data-testid="showcase-board"
+        data-actor={monster?.id}
+        data-mini={monster?.miniId}
+        data-size={monster?.size}
+        data-fx-actor={fx[0]?.actorId}
+        data-fx-kind={fx[0]?.attackKind}
+        data-fx-target={fx[0]?.targetId}
+        data-move-actor={combat.lastMove?.actorId}
+      />
+    );
+  },
+}));
+
+afterEach(cleanup);
+
+describe("MonsterTokenShowcase", () => {
+  test("switches directly between new GLBs and targets the correct animation actor", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const cases = [
+      { label: /Hobgoblin Capataz/, token: "hobgoblin-capataz", mini: "hobgoblin-1st-level-warrior", attack: "Sword_Shield_Slash", kind: "melee", size: "medium" },
+      { label: /Carniçal/, token: "carnical", mini: "ghoul", attack: "Claw_Swipe", kind: "natural", size: "medium" },
+      { label: /Aranha Gigante/, token: "aranha-gigante", mini: "monstrous-spider-large", attack: "Attack", kind: "natural", size: "large" },
+    ];
+    for (const entry of [...cases, cases[0]]) {
+      fireEvent.click(screen.getByRole("button", { name: entry.label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${entry.token}`);
+      expect(board.getAttribute("data-mini")).toBe(entry.mini);
+      expect(board.getAttribute("data-size")).toBe(entry.size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(board.getAttribute("data-fx-kind")).toBe(entry.kind);
+      expect(screen.getByRole("status").textContent).toContain(entry.attack);
+      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
+    expect(board.getAttribute("data-mini")).toBe("human-commoner-zombie");
+    fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
+    expect(board.getAttribute("data-mini")).toBe("monstrous-spider-large");
+  });
+});

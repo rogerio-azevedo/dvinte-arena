@@ -17,6 +17,9 @@ import {
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import {
   CAMPAIGN_MONSTER_TOKENS,
+  HOBGOBLIN_CAPATAZ_TOKEN,
+  CARNICAL_TOKEN,
+  ARANHA_GIGANTE_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
   KOBOLD_TOKEN,
   MORCEGO_ATROZ_TOKEN,
@@ -53,11 +56,11 @@ function inspectGlb(publicUrl: string) {
   return { nodeNames, animations };
 }
 
-describe("Integrated Buddy monster GLB registry (7 tokens)", () => {
-  test("registers all 7 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(7);
+describe("Integrated Buddy monster GLB registry (10 tokens)", () => {
+  test("registers all 10 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(10);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(7);
+    expect(new Set(ids).size).toBe(10);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -137,6 +140,38 @@ describe("Integrated Buddy monster GLB registry (7 tokens)", () => {
     expect(getMonster("ogre").reachFeet).toBe(10);
   });
 
+  test("maps the new authorial GLBs to canonical SRD IDs and preserves their sheet attributes", () => {
+    const entries = [
+      ["hobgoblin-1st-level-warrior", HOBGOBLIN_CAPATAZ_TOKEN, "medium", 0.5, "Sword_Shield_Slash", 630],
+      ["ghoul", CARNICAL_TOKEN, "medium", 1, "Claw_Swipe", 600],
+      ["monstrous-spider-medium", ARANHA_GIGANTE_TOKEN, "medium", 1, "Attack", 460],
+      ["monstrous-spider-large", ARANHA_GIGANTE_TOKEN, "large", 2, "Attack", 460],
+    ] as const;
+    for (const [id, token, size, cr, attack, cue] of entries) {
+      expect(getMonster(id).size).toBe(size);
+      expect(getMonster(id).cr).toBe(cr);
+      expect(resolveMonsterToken(id)).toBe(token);
+      expect(miniSpec(id)?.url).toBe(token.url);
+      expect(tokenStatus(id)).toBe("unique");
+      expect(isEmbeddedMonster(id)).toBe(true);
+      expect(kaykitAttackClip(id, "natural", "claw")).toBe(attack);
+      expect(token.impactCueMs).toBe(cue);
+      expect(monsterMotionClips(id).hit).toContain(token.clips.hit);
+      expect(monsterMotionClips(id).death).toContain(token.clips.death);
+    }
+    expect(resolveMonsterToken("hobgoblin")).toBe(HOBGOBLIN_CAPATAZ_TOKEN);
+    expect(resolveMonsterToken("carnical")).toBe(CARNICAL_TOKEN);
+    expect(resolveMonsterToken("aranha-gigante")).toBe(ARANHA_GIGANTE_TOKEN);
+    expect(miniSpec("monstrous-spider-medium")?.height).toBe(sizeScale("medium"));
+    expect(miniSpec("monstrous-spider-large")?.height).toBe(sizeScale("large"));
+    expect(sizeScale("medium") * miniSpec("monstrous-spider-medium")!.scale).toBeCloseTo(0.48, 2);
+    expect(sizeScale("large") * miniSpec("monstrous-spider-large")!.scale).toBeCloseTo(0.8, 2);
+    expect(baseRadius("large")).toBeGreaterThan(baseRadius("medium"));
+    // Somente os portes aprovados ganham a malha; não substituir outros modelos.
+    expect(miniSpec("monstrous-spider-huge")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("ghast")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+  });
+
   test("keeps Orc Archer (Olho-de-Breu) strictly distinct from Orc Warrior (Quebra-Ferro)", () => {
     expect(resolveMonsterToken("orc-arqueiro")).toBe(ORC_ARQUEIRO_TOKEN);
     expect(resolveMonsterToken("orc-archer")).toBe(ORC_ARQUEIRO_TOKEN);
@@ -167,7 +202,7 @@ describe("Integrated Buddy monster GLB registry (7 tokens)", () => {
     expect(baseRadius("large")).toBeGreaterThan(baseRadius("medium"));
   });
 
-  test("unmapped monsters keep Skeleton_Minion fallback and catalog reports exactly 6 SRD unique entries", () => {
+  test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
     expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-commoner-zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-warrior-skeleton")?.url).toBe(KAYKIT_GENERIC_ENEMY);

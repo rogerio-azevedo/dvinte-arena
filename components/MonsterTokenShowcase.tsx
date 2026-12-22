@@ -303,7 +303,7 @@ export function MonsterTokenShowcase() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-[0.22em] text-[#c45c26]">
-            Lote integrado no piloto · 7 GLBs autorais
+            Catálogo integrado · {CAMPAIGN_MONSTER_TOKENS.length} GLBs autorais
           </p>
           <h2 id="monster-showcase-heading" className="mt-1 text-xl font-semibold text-[#d4a054]">
             Inspeção 3D de Miniaturas Animadas
