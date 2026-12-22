@@ -3,10 +3,13 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ArenaMap } from "@/lib/rules/types";
 import { disposeObject } from "./figure";
 
-export type BoardScenePreset = "valdoria-caravan";
+import { matchesCampaignBattlePreset, type CampaignBattlePreset } from "./campaign-battle-presets";
+
+export type BoardScenePreset = "valdoria-caravan" | CampaignBattlePreset;
 const WALLS = ["7,4", "8,4", "7,5", "5,8", "10,8", "9,2"] as const;
 export const CARAVAN_ASSET_ROOT = "/campaign/valedoria/scenery";
 export function resolveBoardScenePreset(map: ArenaMap, preset?: BoardScenePreset): BoardScenePreset | undefined {
+  if (preset && preset !== "valdoria-caravan") return matchesCampaignBattlePreset(map,preset) ? preset : undefined;
   if (preset !== "valdoria-caravan" || map.width !== 16 || map.height !== 12) return undefined;
   const keys = new Set(map.walls);
   return keys.size === WALLS.length && WALLS.every(key => keys.has(key)) ? preset : undefined;

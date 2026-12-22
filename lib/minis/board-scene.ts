@@ -65,6 +65,7 @@ import {
 } from "./kaykit";
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
+import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
 import { BoardDice, type BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { BoardObstacle } from "@/lib/dice3d/throw";
 
@@ -473,7 +474,9 @@ export class BoardScene {
     if (scenery) {
       const group = new THREE.Group();
       this.boardGroup.add(group);
-      void buildCaravanScenery(group, () => !this.disposed && group.parent === this.boardGroup);
+      const alive = () => !this.disposed && group.parent === this.boardGroup;
+      if (scenery === "valdoria-caravan") void buildCaravanScenery(group, alive);
+      else void buildCampaignBattleScenery(group, scenery, alive);
     }
     const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.95 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, height), floorMaterial);

@@ -54,6 +54,7 @@ import { CampaignEndOverlay } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
 import { PartySelector } from "./PartySelector";
+import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const EMPTY_LEGACY: CharacterBuild[] = [];
@@ -340,7 +341,7 @@ export function CampaignClient() {
         <ArenaClient
           title={stage?.kind === "encounter" ? stage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
           combat={activeCombat}
-          scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : undefined}
+          scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : campaignBattlePreset(stage?.kind === "encounter" ? stage.encounter.id : undefined)}
           builds={save.party}
           stage={activeChapter.number}
           canControl={() => true}
