@@ -1,5 +1,6 @@
 "use client";
 
+import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignEquipmentCommand } from "@/lib/campaign/journey";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
@@ -25,7 +26,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#d4a054]">
         <span>Capítulo {chapter.number} · {chapter.title} · {progress.completedStageIds.length} etapas concluídas</span>
-        <span>Progresso local salvo neste navegador</span>
+        <span>{save.settings ? DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label+" · " : ""}Progresso local salvo neste navegador</span>
       </div>
       <article className="overflow-hidden rounded-3xl border border-[#d4a054]/35 bg-[#221812] shadow-xl">
         {stage.posterUrl && <img src={stage.posterUrl} alt="" className="aspect-[21/9] w-full object-cover" />}

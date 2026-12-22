@@ -94,12 +94,12 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
   const party = retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
     ? cloneParty(save.checkpoint.partySnapshot) : cloneParty(save.party);
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
-  const { combat } = buildCampaignChapterCombat({ chapter, party, attempt, encounter: stage.encounter });
+  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, attempt, encounter: stage.encounter, settings: save.settings, planOverride: retry && save.settings ? save.checkpoint?.plan : undefined });
   const now = timestamp ?? new Date().toISOString();
   const updated = { ...progress, encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt } };
   return bump(save, {
     phase: "combat", party, activeCombat: combat, lastEncounterSummary: null,
-    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), attempt, savedAt: now },
+    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(save.settings ? { plan } : {}), attempt, savedAt: now },
     chapterAttempts: { ...save.chapterAttempts, [chapter.id]: (save.chapterAttempts[chapter.id] ?? 0) + 1 },
     journeys: storeJourney(save, updated),
   }, now);
@@ -177,7 +177,7 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
 
 export type CampaignEquipmentCommand = { action: "equip"; itemId: string; slot?: EquipSlot } | { action: "unequip"; slot: EquipSlot };
 export function changeJourneyEquipment(save: CampaignSaveV1, heroId: string, command: CampaignEquipmentCommand, timestamp?: string): CampaignSaveV1 {
-  if (!hasJourneyProgress(save) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
+  if ((!hasJourneyProgress(save) && !save.settings) || save.phase === "combat" || (save.phase === "overview" && save.activeCombat && save.checkpoint)) {
     throw new Error("Edite o equipamento local apenas entre os encontros.");
   }
   const hero = save.party.find((item) => item.id === heroId);

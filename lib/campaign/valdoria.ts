@@ -29,7 +29,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
       videoUrl: VALDORIA_MEDIA.chapter01IntroVideo,
       posterUrl: VALDORIA_MEDIA.chapter01Poster,
       title: "Capítulo 1 — A caravana perdida",
-      subtitle: "Estrada da Clareira · Nível 1",
+      subtitle: "Estrada da Clareira · Desafio adaptável",
       prose: [
         "A estrada que serpenteia pela clareira ao norte de Valdória está estranhamente silenciosa. Restos de caixotes quebrados e marcas fundas de rodas levam até uma carroça tombada no meio da lama.",
         "De trás dos destroços, um grito rouco pede socorro — alguém ainda respira preso sob a lona rasgada. Antes que o grupo alcance a carroça, rosnados cortam a neblina entre as árvores.",

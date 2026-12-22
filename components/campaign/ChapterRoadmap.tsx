@@ -61,7 +61,7 @@ export function ChapterRoadmap({
               />
             )}
             <span className="absolute left-3 top-3 rounded-full bg-[#140f0c]/85 px-3 py-1 text-xs font-medium text-[#d4a054] backdrop-blur-sm">
-              Capítulo {ch1.number} · Nível {ch1.recommendedLevel}
+              Capítulo {ch1.number} · Desafio adaptável
             </span>
           </div>
 
@@ -106,11 +106,11 @@ export function ChapterRoadmap({
               ) : (
                 <button
                   type="button"
-                  disabled={!isChapterPlayable(ch1) || journeyLocked}
+                  disabled={!isChapterPlayable(ch1) || journeyLocked || Boolean(save.settings && ch1Done)}
                   onClick={() => onPlayChapter(ch1.id)}
                   className="rounded-full bg-[#c45c26] px-5 py-2 text-sm font-semibold text-white hover:bg-[#d46b2c]"
                 >
-                  {ch1Done ? "Rejogar Capítulo 1" : "Jogar Capítulo 1"}
+                  {ch1Done ? (save.settings ? "Capítulo 1 concluído" : "Rejogar Capítulo 1") : "Jogar Capítulo 1"}
                 </button>
               )}
 
@@ -144,7 +144,7 @@ export function ChapterRoadmap({
                 {ch2Done ? "Concluído" : ch2Progress ? "Em andamento" : ch2Available ? "Desbloqueado" : "Próximo capítulo · Bloqueado"}
               </span>
               <span className="text-xs text-[#b9a48a]">
-                Capítulo {ch2.number} · {ch2.location} · Nível {ch2.recommendedLevel}
+                Capítulo {ch2.number} · {ch2.location} · Desafio adaptável
               </span>
             </div>
             <h3 className="text-lg font-semibold text-[#f3e6d0]">{ch2.title}</h3>
