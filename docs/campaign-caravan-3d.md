@@ -1,0 +1,8 @@
+# Capítulo 1 — cenografia 3D da caravana
+
+O cenário é opt-in pelo componente de campanha e exige o layout exato 16×12 com as seis paredes originais. O motor continua determinando colisão, alcance, movimento e ataques. Nenhum campo de save, regra, ficha, arena ou multiplayer foi alterado. Outros mapas não recebem esta cenografia.
+
+- Veículo autoral de geometria procedural nas casas 7,4 e 8,4; roda e destroço na 7,5. Três casas restantes recebem caixa/rochas KayKit. Árvores ficam fora do tabuleiro. Os cinco modelos glTF selecionados e suas texturas/buffers/licença totalizam 52.939 bytes.
+- GLTFs carregam apenas ao montar o cenário; os obstáculos têm fallback geométrico visível enquanto carregam ou quando falham. A preparação da cena não modifica o mapa ou o raycast de casas/tokens. Modelos que chegam após a desmontagem são descartados.
+- O mouse esquerdo mantém clique de seleção e arraste de miniatura do turno; arrastar fundo além de 6 px orbita. Botão direito desloca a câmera, roda aproxima/afasta. Touch preserva tap, pan e pinch. Centralizar restaura enquadramento. O mínimo de inclinação evita que a borda de vegetação esconda toda a arena.
+- QA: 602 testes, TypeScript, lint nos arquivos alterados, build normal Next Turbopack. Teste local no Chrome: inicia campanha sintética, clique em obstáculo não move, clique célula livre move, giro do fundo não consome ação, arraste de miniatura move, zoom não consome ação, ataque direto em lobo e passagem de turno para IA funcionam. Viewport 390×844 com Centralizar e clique em célula confirmado. Direita/pinch foram testados com os handlers reais e WebGL mock; gesto físico iPhone/trackpad não validado. Teste de rede 404 simulado preserva fallback. Nenhum banco de produção usado.

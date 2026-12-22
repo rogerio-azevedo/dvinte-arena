@@ -1,0 +1,1 @@
+KayKit Medieval Hexagon Pack 1.0, Kay Lousberg, CC0. Original source https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0 commit 84fa4e91af6a88989be7c99e0891cede11f2ca38. Vendored selected 5 models and their corresponding buffer/texture files only. Wrecked cart: original DVinte procedural geometry.

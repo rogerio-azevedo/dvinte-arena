@@ -340,6 +340,7 @@ export function CampaignClient() {
         <ArenaClient
           title={stage?.kind === "encounter" ? stage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
           combat={activeCombat}
+          scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : undefined}
           builds={save.party}
           stage={activeChapter.number}
           canControl={() => true}

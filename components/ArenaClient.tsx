@@ -22,6 +22,7 @@ import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Positi
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
+import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import { ActionBar, attackChoiceAvailable, matchesAttackChoice, type AttackChoice } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
@@ -90,6 +91,7 @@ export function ArenaClient({
   shell,
   topBanner,
   accessibleTargets = false,
+  scenePreset,
   renderEndOverlay,
 }: {
   title: string;
@@ -117,6 +119,7 @@ export function ArenaClient({
   };
   topBanner?: ReactNode;
   accessibleTargets?: boolean;
+  scenePreset?: BoardScenePreset;
   renderEndOverlay?: (args: {
     combat: CombatState;
     presenting: boolean;
@@ -566,6 +569,7 @@ export function ArenaClient({
             <ArenaBoard3D
               onReady={bindBoard}
               combat={displayCombat}
+              scenePreset={scenePreset}
               selectedId={actor?.id}
               currentId={actor?.id}
               highlights={highlights}
@@ -579,6 +583,7 @@ export function ArenaClient({
               onAnimatingChange={setAnimating}
               onFxDone={handleFxDone}
             />
+            {scenePreset && <p className="pointer-events-none absolute bottom-1 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#1a120e]/85 px-2 py-1 text-[10px] text-[#e6d7be] sm:block">Arraste o fundo para girar · Direito para deslocar · Roda para zoom</p>}
             <DiceTray
               throws={view.throws}
               zone={zone}

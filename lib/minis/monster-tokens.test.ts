@@ -34,6 +34,7 @@ import {
   ORC_ARQUEIRO_TOKEN,
   ORC_GUERREIRO_TOKEN,
   WOLF_TOKEN,
+  MIMICO_CAIXOTE_TOKEN,
   SINEIRO_CORROMPIDO_TOKEN,
   GUARDIAO_DE_BRONZE_TOKEN,
   GUARDIAO_DO_ABISMO_TOKEN,
@@ -67,10 +68,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 20 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(20);
+  test("registers all 22 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(22);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(20);
+    expect(new Set(ids).size).toBe(22);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -98,6 +99,11 @@ describe("Integrated Buddy monster GLB registry", () => {
         expect(animations.has(token.attackClips.spell)).toBe(true);
         expect(token.spellReleaseMs).toBeGreaterThan(0);
         expect(token.spellReleaseMs).toBeLessThan(1000 * animations.get(token.attackClips.spell)!);
+      }
+      if (token.inspection) {
+        expect(animations.has(token.inspection.disguise)).toBe(true);
+        expect(token.inspection.revealCueMs).toBeGreaterThan(0);
+        expect(token.inspection.revealCueMs).toBeLessThan(1000 * animations.get(token.inspection.reveal)!);
       }
       if (token.projectileSocket) {
         expect(nodeNames.has(token.projectileSocket)).toBe(true);
@@ -262,6 +268,27 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(kaykitAttackClip(caster.id, "ranged-touch", undefined)).toBe("Attack");
     expect(resolveMonsterToken("ochre-jelly")).toBe(GELATINA_OCRE_TOKEN);
     expect(resolveMonsterToken("spectre")).toBe(ESPECTRO_TOKEN);
+  });
+
+  test("associates the adult mimic to its existing Large CR 4 sheet without adding a young variant", () => {
+    const tok = MIMICO_CAIXOTE_TOKEN;
+    const sheet = getMonster("mimic");
+    expect(sheet).toMatchObject({ id: "mimic", size: "large", cr: 4, hp: 52, reachFeet: 10 });
+    expect(sizeGridSquares(sheet.size)).toBe(2);
+    expect(tok.monsterIds).toEqual(["mimic"]);
+    expect(resolveMonsterToken("mimic")).toBe(tok);
+    expect(resolveMonsterToken(tok.id)).toBe(tok);
+    expect(resolveMonsterToken("mimico-caixote-jovem")).toBeUndefined();
+    expect(miniSpec("mimic")?.url).toBe(tok.url);
+    expect(miniSpec("mimic")?.height).toBe(sizeScale("large"));
+    expect(listMonsterCatalog().filter(r => r.id.includes("mimic"))).toEqual([
+      expect.objectContaining({ id: "mimic", name: "Mímico", size: "large", cr: 4, token: "unique" }),
+    ]);
+    expect(kaykitAttackClip("mimic", "natural", "slam")).toBe("Attack");
+    expect(tok.impactCueMs).toBe(638);
+    expect(monsterMotionClips("mimic").idle).toContain("Idle");
+    expect(monsterMotionClips("mimic").idle).not.toContain("Disguise");
+    expect(tok.inspection).toMatchObject({ disguise: "Disguise", reveal: "Reveal", revealCueMs: 628 });
   });
 
   test("keeps Orc Archer (Olho-de-Breu) strictly distinct from Orc Warrior (Quebra-Ferro)", () => {

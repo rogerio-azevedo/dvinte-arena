@@ -232,7 +232,7 @@ describe("CampaignClient vertical slice flow", () => {
     click("Continuar história");
     click("Concluir Capítulo 3");
     expect(screen.getByText("Capítulo 3 concluído")).toBeTruthy();
-    expect(screen.getByRole("button",{name:"Capítulo 4 bloqueado"}).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button",{name:"Jogar Capítulo 4"}).hasAttribute("disabled")).toBe(false);
     expect(getClientCampaignSnapshot().save.completedChapterIds).toEqual([FIRST_CHAPTER_ID,"ch02-moinho-abandonado","ch03-minas-de-cobre"]);
   });
 

@@ -145,4 +145,18 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("inspeciona a mordida do Mímico adulto sem iniciar o palco em disfarce", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "mimico" } });
+    fireEvent.click(screen.getByRole("button", { name: /Mímico de Caixote/ }));
+    expect(board.getAttribute("data-mini")).toBe("mimic");
+    expect(board.getAttribute("data-size")).toBe("large");
+    expect(screen.getByRole("status").textContent).toContain("(Idle)");
+    fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+    expect(board.getAttribute("data-fx-kind")).toBe("natural");
+    expect(screen.getByRole("status").textContent).toContain("638 ms");
+    expect(screen.getByText(/Disguise, Reveal \(na ficha\)/)).toBeTruthy();
+  });
+
 });
