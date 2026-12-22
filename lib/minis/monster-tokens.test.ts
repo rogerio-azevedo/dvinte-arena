@@ -34,6 +34,9 @@ import {
   ORC_ARQUEIRO_TOKEN,
   ORC_GUERREIRO_TOKEN,
   WOLF_TOKEN,
+  SINEIRO_CORROMPIDO_TOKEN,
+  GUARDIAO_DE_BRONZE_TOKEN,
+  GUARDIAO_DO_ABISMO_TOKEN,
 } from "./monster-tokens";
 
 function inspectGlb(publicUrl: string) {
@@ -64,10 +67,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 17 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(17);
+  test("registers all 20 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(20);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(17);
+    expect(new Set(ids).size).toBe(20);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -90,6 +93,11 @@ describe("Integrated Buddy monster GLB registry", () => {
         const attackDurMs = (animations.get(token.attackClips.melee) ?? 0) * 1000;
         expect(token.impactCueMs).toBeGreaterThan(0);
         expect(token.impactCueMs).toBeLessThan(attackDurMs);
+      }
+      if (token.attackClips.spell) {
+        expect(animations.has(token.attackClips.spell)).toBe(true);
+        expect(token.spellReleaseMs).toBeGreaterThan(0);
+        expect(token.spellReleaseMs).toBeLessThan(1000 * animations.get(token.attackClips.spell)!);
       }
       if (token.projectileSocket) {
         expect(nodeNames.has(token.projectileSocket)).toBe(true);
@@ -227,6 +235,33 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(resolveMonsterToken("goblin")).toBe(GOBLIN_SUCATEIRO_TOKEN);
     expect(resolveMonsterToken("kobold")).toBe(KOBOLD_TOKEN);
     expect(resolveMonsterToken("orc")).toBe(ORC_GUERREIRO_TOKEN);
+  });
+
+  test("resolves the final chapter artworks without adding SRD sheets or replacing existing entries", () => {
+    const srdCatalog = listMonsterCatalog();
+    const art = [
+      [SINEIRO_CORROMPIDO_TOKEN, "medium", 1],
+      [GUARDIAO_DE_BRONZE_TOKEN, "large", 2],
+      [GUARDIAO_DO_ABISMO_TOKEN, "huge", 3],
+    ] as const;
+    for (const [tok, size, footprint] of art) {
+      const spec = miniSpec(tok.id)!;
+      expect(tok.artOnly).toBe(true);
+      expect(tok.monsterIds).toEqual([]);
+      expect(tok.size).toBe(size);
+      expect(sizeGridSquares(tok.size)).toBe(footprint);
+      expect(srdCatalog.some(row => row.id === tok.id)).toBe(false);
+      expect(resolveMonsterToken(tok.id)).toBe(tok);
+      expect(spec.url).toBe(tok.url);
+      expect(spec.height * spec.scale).toBeCloseTo(tok.targetHeight);
+    }
+    const caster = SINEIRO_CORROMPIDO_TOKEN;
+    expect(caster.projectileSocket).toBe("Spell_Origin");
+    expect(caster.spellReleaseMs).toBe(928);
+    expect(attackVisual(caster.id, "ranged-touch", undefined)).toBe("spell");
+    expect(kaykitAttackClip(caster.id, "ranged-touch", undefined)).toBe("Attack");
+    expect(resolveMonsterToken("ochre-jelly")).toBe(GELATINA_OCRE_TOKEN);
+    expect(resolveMonsterToken("spectre")).toBe(ESPECTRO_TOKEN);
   });
 
   test("keeps Orc Archer (Olho-de-Breu) strictly distinct from Orc Warrior (Quebra-Ferro)", () => {

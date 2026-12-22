@@ -1,0 +1,131 @@
+{
+  "batch": "Lote 4 — Capítulos 11 e 12",
+  "artOnly": true,
+  "models": [
+    {
+      "id": "sineiro-corrompido",
+      "name": "Sineiro Corrompido",
+      "chapter": 11,
+      "size": "medium",
+      "footprintCells": 1,
+      "targetHeight": 1.18,
+      "attackClip": "Attack",
+      "attackStyle": "spell",
+      "releaseCueMs": 928,
+      "projectileSocket": "Spell_Origin",
+      "impactCueMs": 928,
+      "notes": "Humanoide 1×1. Cetro de bronze, cristal azul e órbitas emissivas; projétil não embutido. Spell_Origin acompanha a ponta do cetro no gesto de lançar.",
+      "file": "glbs/sineiro-corrompido.glb",
+      "footprint": "1×1",
+      "boardScale": 1.3111,
+      "artOnly": true,
+      "monsterIds": [],
+      "rawDimensions": {
+        "x": 1.074,
+        "y": 1.5625,
+        "z": 0.6772,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 1.98,
+        "Walk": 1.26,
+        "Attack": 1.58,
+        "Hit": 0.62,
+        "Death": 1.06
+      },
+      "triangles": 4948,
+      "meshes": 77,
+      "bytes": 785684,
+      "rights": "Malhas, armas, materiais e gestos de ataque autorais; rig Medium e bases de marcha/repouso/KayKit, CC0."
+    },
+    {
+      "id": "guardiao-de-bronze",
+      "name": "Guardião de Bronze",
+      "chapter": 11,
+      "size": "large",
+      "footprintCells": 2,
+      "targetHeight": 1.68,
+      "attackClip": "Attack",
+      "attackStyle": "heavy-melee",
+      "impactCueMs": 1015,
+      "notes": "Autômato 2×2 sugerido. Bronze antigo e pátina, visor âmbar e couraça de sino com marcador de badaladas; o punho de contrapeso desce no golpe.",
+      "file": "glbs/guardiao-de-bronze.glb",
+      "footprint": "2×2",
+      "boardScale": 1.12,
+      "artOnly": true,
+      "monsterIds": [],
+      "rawDimensions": {
+        "x": 0.9745,
+        "y": 1.483,
+        "z": 0.579,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 2,
+        "Walk": 1.43,
+        "Attack": 1.72,
+        "Hit": 0.64,
+        "Death": 1.31
+      },
+      "triangles": 4848,
+      "meshes": 100,
+      "bytes": 852492,
+      "rights": "Malhas, armas, materiais e gestos de ataque autorais; rig Medium e bases de marcha/repouso/KayKit, CC0."
+    },
+    {
+      "id": "guardiao-do-abismo",
+      "name": "Guardião do Abismo",
+      "chapter": 12,
+      "size": "huge",
+      "footprintCells": 3,
+      "targetHeight": 2.57,
+      "attackClip": "Attack",
+      "attackStyle": "abyss-resonance",
+      "impactCueMs": 1434,
+      "notes": "Boss 3×3 sugerido. Bronze negro rachado, coroa de ruínas e coração glacial. Os dois punhos atingem o piso e uma onda visual de ressonância abre; a animação não determina área, acerto ou dano.",
+      "file": "glbs/guardiao-do-abismo.glb",
+      "footprint": "3×3",
+      "boardScale": 1.1953,
+      "artOnly": true,
+      "monsterIds": [],
+      "rawDimensions": {
+        "x": 1.6513,
+        "y": 2.0949,
+        "z": 1.0336,
+        "minY": 0
+      },
+      "clips": {
+        "idle": "Idle",
+        "walk": "Walk",
+        "attack": "Attack",
+        "hit": "Hit",
+        "death": "Death"
+      },
+      "clipDurations": {
+        "Idle": 2.16,
+        "Walk": 1.51,
+        "Attack": 2.35,
+        "Hit": 0.71,
+        "Death": 1.65
+      },
+      "triangles": 6030,
+      "meshes": 122,
+      "bytes": 880216,
+      "rights": "Rig, malhas, materiais e clipes autorais"
+    }
+  ]
+}

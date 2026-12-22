@@ -48,6 +48,7 @@ function dummyHero(position: Position, hp = 20): Combatant {
 
 function previewMonster(token: MonsterToken, position: Position, id = "preview-monster"): Combatant {
   const ranged = token.attack === "bow";
+  const spell = token.attack === "spell";
   const monster = makeCombatant({
     id,
     name: token.displayName ?? token.label,
@@ -62,13 +63,13 @@ function previewMonster(token: MonsterToken, position: Position, id = "preview-m
     attacks: [
       {
         id: ranged ? "shortbow" : "signature",
-        name: ranged ? "Arco curto" : "Ataque",
-        kind: ranged ? "ranged" : token.attackClips.natural ? "natural" : "melee",
+        name: ranged ? "Arco curto" : spell ? "Magia (prévia)" : "Ataque",
+        kind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural ? "natural" : "melee",
         damage: "1d8",
         damageType: ranged ? "piercing" : "slashing",
         critRange: 20,
         critMultiplier: 2,
-        rangeIncrement: ranged ? 60 : 0,
+        rangeIncrement: ranged || spell ? 60 : 0,
         reachFeet: token.size === "large" ? 10 : 5,
         attackBonus: 0,
         damageBonus: 0,
@@ -151,7 +152,7 @@ function buildPreviewCombat(
   }
 
   const [baseMonsterPos, movedMonsterPos] = inspectionPositions(token);
-  const heroPos = { x: token.attack === "bow" || token.size === "huge" ? 1 : 2, y: 2 };
+  const heroPos = { x: token.attack !== "melee" || token.size === "huge" ? 1 : 2, y: 2 };
   const monsterPos = stepToggle ? movedMonsterPos : baseMonsterPos;
   const monster = previewMonster(token, monsterPos, previewMonsterId(mode, token.id));
   if (dead) {
@@ -174,7 +175,7 @@ function buildPreviewCombat(
 }
 
 function inspectionPositions(token: MonsterToken): readonly [Position, Position] {
-  if (token.attack === "bow") return [{ x: 6, y: 2 }, { x: 5, y: 3 }];
+  if (token.attack !== "melee") return [{ x: 6, y: 2 }, { x: 5, y: 3 }];
   if (token.size === "huge") return [{ x: 4, y: 1 }, { x: 3, y: 1 }];
   return [{ x: 4, y: 2 }, { x: 3, y: 2 }];
 }
@@ -233,14 +234,15 @@ export function MonsterTokenShowcase() {
     setDead(false);
     setLastMove(undefined);
     const ranged = token.attack === "bow";
+    const spell = token.attack === "spell";
     const attackClip = ranged
       ? `${token.attackClips.rangedDraw ?? ""} → ${token.attackClips.ranged ?? token.attackClips.melee}`
-      : token.attackClips.melee;
+      : spell ? token.attackClips.spell ?? token.attackClips.melee : token.attackClips.melee;
     setFx([
       {
         actorId: previewMonsterId("single", token.id),
         targetId: "preview-hero",
-        attackKind: ranged ? "ranged" : token.attackClips.natural ? "natural" : "melee",
+        attackKind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural ? "natural" : "melee",
         outcome: "hit",
         damage: 6,
         killed: false,
@@ -249,7 +251,9 @@ export function MonsterTokenShowcase() {
     setStatusNote(
       ranged
         ? `Ataque à distância (${attackClip}) + flecha saindo de ${token.projectileSocket ?? "arco"}.`
-        : `Ataque (${attackClip})${token.impactCueMs ? ` · cue de impacto ${token.impactCueMs} ms` : ""}.`,
+        : spell && token.spellReleaseMs
+          ? `Magia (${attackClip}) · lançamento em ${token.spellReleaseMs} ms pelo socket ${token.projectileSocket ?? "Spell_Origin"}.`
+          : `Ataque (${attackClip})${token.impactCueMs ? ` · cue de impacto ${token.impactCueMs} ms` : ""}.`,
     );
   }
 
@@ -317,7 +321,7 @@ export function MonsterTokenShowcase() {
           </h2>
           <p className="mt-1 hidden text-xs leading-5 text-[#b9a48a] lg:block">
             Cada modelo carrega o GLB real servido em <code className="text-[#e6d7be]">/minis/tokens/monsters/</code>,
-            preservando o porte da ficha SRD sem alterar regras de colisão ou dano.
+            preservando o porte das fichas SRD. Artes sem ficha usam um porte sugerido apenas para esta prévia.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -399,7 +403,7 @@ export function MonsterTokenShowcase() {
                     {item.footprintLabel.split("·")[0]?.trim()}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#cfb497]">{active?"✓ Em cena · ":""}{item.attack==="bow"?"Arco":"Corpo a corpo"}{(item.elevation || item.embeddedFlight) ? " · Voo" : ""}</p>
+                <p className="mt-1 text-xs text-[#cfb497]">{active?"✓ Em cena · ":""}{item.attack === "bow" ? "Arco" : item.attack === "spell" ? "Magia" : "Corpo a corpo"}{(item.elevation || item.embeddedFlight) ? " · Voo" : ""}{item.artOnly ? " · Arte de campanha" : ""}</p>
               </button>
             );
           })}
@@ -494,6 +498,12 @@ export function MonsterTokenShowcase() {
               <p>
                 <strong className="text-[#d4a054]">Nota:</strong> {token.notes}
               </p>
+              {token.spellReleaseMs && (
+                <p>
+                  <strong className="text-[#d4a054]">Saída visual:</strong>{" "}
+                  <code>{token.projectileSocket ?? "Spell_Origin"}</code> · {token.spellReleaseMs} ms
+                </p>
+              )}
             </div>
           )}
         </div>
