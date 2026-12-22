@@ -23,9 +23,9 @@ describe("adaptive campaign pilot",()=>{
       expect(validateBuild(h),h.name+" nv"+level).toEqual([]);
     }
   });
-  test("normal level one preserves current roster and four modes are monotonic",()=>{
+  test("legacy level one remains valid and four modes are monotonic",()=>{
     const party=defaultPilotParty();
-    expect(planCampaignEncounter(ch1,party,1,undefined,DEFAULT_CAMPAIGN_SETTINGS).units).toEqual(planCampaignEncounter(ch1,party).units);
+    expect(planCampaignEncounter(ch1,party).units).toHaveLength(2);
     const encounters=[{chapter:ch1,spec:ch1.encounter!},...CHAPTER02_JOURNEY.stages.flatMap(stage=>stage.kind==="encounter"?[{chapter:ch2,spec:stage.encounter}]:[])];
     for(const level of [1,3,10,20]) for(const size of [1,4,6]) for(const {chapter,spec} of encounters) {
       const party=buildPilotRoster(level).slice(0,size);

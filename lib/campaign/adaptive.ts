@@ -81,7 +81,56 @@ function options(family: Family, maxCr: number): PlannedEncounterUnit[] {
     name: cr === base.cr ? labels[family] : cr < 1 ? labels[family]+" Faminto" : labels[family]+(cr >= 13 ? " Ancestral" : cr >= 7 ? " Veterano" : " de Elite") }));
 }
 function power(unit: PlannedEncounterUnit) { return crPower(adaptiveMonster(unit).cr); }
+/** Wolves are a pack, not a set of independent elites. Optimize count first,
+ * then a single stronger leader, then remaining budget. Earlier mode results
+ * provide floors so difficulty cannot reduce modeled threat or density. */
+function adaptiveWolfPack(spec:CampaignEncounterSpec,party:CharacterBuild[],settings:CampaignSettings,legacy:PlannedEncounterUnit[]) {
+  const count=Math.max(1,party.length);
+  const cap=Math.min(spec.enemySpawns.length,count*2,6);
+  const allLevelOne=party.every(hero=>hero.level===1);
+  const base=allLevelOne?legacy.reduce((sum,u)=>sum+power(u),0):party.reduce((sum,h)=>sum+crPower(h.level),0)*.5;
+  const maxLevel=Math.max(...party.map(h=>h.level),1);
+  let previous:{units:PlannedEncounterUnit[];spent:number;budget:number}|undefined;
+  for(const [mode,d] of DIFFICULTIES.entries()) {
+    const budget=base*d.multiplier;
+    const target=Math.min(cap,count+(mode>=2?mode-1:0));
+    const pool=options("wolf",Math.min(20,maxLevel+(d.id==="nightmare"?2:1))).map(unit=>({unit,power:power(unit)}));
+    // A previously accepted roster is always feasible in a harder mode.
+    let best=previous?.units.map(u=>({...u}))??[pool[0]!.unit];
+    let spent=previous?.spent??pool[0]!.power;
+    let bestAlpha=best.length>1&&power(best[0]!)>power(best[1]!)+1e-8;
+    let bestSpread=power(best[0]!)-power(best[best.length-1]!);
+    const floor=previous?.spent??0;
+    const minCount=previous?.units.length??1;
+    function search(units:PlannedEncounterUnit[],total:number,from:number,leaderPower:number){
+      if(total>budget+1e-8)return;
+      const alpha=units.length>1&&leaderPower>power(units[1]!)+1e-8;
+      const preferred=alpha&&units.length>=Math.max(minCount,target-1);
+      const bestPreferred=bestAlpha&&best.length>=Math.max(minCount,target-1);
+      const spread=leaderPower-power(units[units.length-1]!);
+      const adequate=total>=budget*.9-1e-8, bestAdequate=spent>=budget*.9-1e-8;
+      const balanceBetter=adequate!==bestAdequate?adequate:adequate&&Math.abs(spread-bestSpread)>1e-8?spread<bestSpread:total>spent+1e-8;
+      if(units.length>=minCount&&total>=floor-1e-8&&(
+        preferred!==bestPreferred?preferred:units.length!==best.length?units.length>best.length:
+          alpha!==bestAlpha?alpha:balanceBetter
+      )){best=[...units];spent=total;bestAlpha=alpha;bestSpread=spread;}
+      if(units.length>=target)return;
+      // Helpers are sorted strongest first; the first wolf is the leader.
+      for(let i=from;i>=0;i--){const next=pool[i]!;if(total+next.power>budget+1e-8)continue;
+        units.push(next.unit);search(units,total+next.power,i,leaderPower);units.pop();}
+    }
+    for(let i=pool.length-1;i>=0;i--){const first=pool[i]!;search([first.unit],first.power,i,first.power);}
+    previous={units:best,spent,budget};
+    if(d.id===settings.difficulty){
+      const units=best.map((u,index):PlannedEncounterUnit=>({...u,
+        ...(index===0&&bestAlpha?{miniId:"lobo-alfa",name:"Lobo Alfa da Estrada"}:{name:u.name+(best.length>1?" "+(index+1):"")})}));
+      return {units,budget,spent,el:combinedEl(units.map(u=>adaptiveMonster(u).cr))};
+    }
+  }
+  throw new Error("Dificuldade inválida.");
+}
 export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuild[], settings: CampaignSettings, legacy: PlannedEncounterUnit[]) {
+  if(spec.rosterStrategy==="wolves-caravan-ch01")return adaptiveWolfPack(spec,party,settings,legacy);
   const count = Math.max(1, party.length);
   const d = DIFFICULTIES.find(item => item.id === settings.difficulty)!;
   const base = legacy.reduce((sum,unit)=>sum+power(unit),0);
@@ -91,12 +140,12 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   const ghoulLeader=spec.rosterStrategy === "undead-crypt-ghouls";
   const guardian = spec.rosterStrategy === "kobolds-copper-guardian";
   const ronda = spec.rosterStrategy === "kobolds-copper-ronda";
-  const factor = ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "wolves-caravan-ch01" ? 0.5 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
+  const factor = ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
   const allLevelOne = party.every(hero=>hero.level===1);
   const budget = (allLevelOne && !crypt ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
   if (allLevelOne && !crypt && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
-  const leader: Family = crypt ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton") : copper ? "kobold-1st-level-warrior" : spec.rosterStrategy === "wolves-caravan-ch01" ? "wolf" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
-  const helpers: Family = crypt ? "human-warrior-skeleton" : copper ? "kobold-1st-level-warrior" : leader === "wolf" ? "wolf" : "goblin-1st-level-warrior";
+  const leader: Family = crypt ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton") : copper ? "kobold-1st-level-warrior" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
+  const helpers: Family = crypt ? "human-warrior-skeleton" : copper ? "kobold-1st-level-warrior" : "goblin-1st-level-warrior";
   const cap = Math.min(spec.enemySpawns.length, count * 2, 6);
   const maxCr = Math.min(20, Math.max(...party.map(h=>h.level),1) + (d.id === "nightmare" ? 2 : 1));
   const leaders = options(leader,maxCr).filter(unit=>(!(guardian||ronda) || adaptiveMonster(unit).cr>=1) && (!ghoulLeader || budget<1 || adaptiveMonster(unit).cr>=1)).map(unit=>({unit:guardian ? {...unit,miniId:"guardiao-kobold" as const,name:"Guardião Kobold"+(unit.variantCr!>=7?" Veterano":"")} : ronda ? {...unit,name:"Contramestre Kobold"} : unit,power:power(unit)}));

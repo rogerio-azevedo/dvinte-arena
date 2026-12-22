@@ -16,7 +16,7 @@ export interface PlannedWolfUnit {
 export interface PlannedEncounterUnit {
   templateId: string;
   variantCr?: number;
-  miniId?: "guardiao-kobold";
+  miniId?: "guardiao-kobold" | "lobo-alfa";
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -44,10 +44,15 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       typeof p.difficultyLabel !== "string" || !Number.isSafeInteger(p.seed) || !Array.isArray(p.units) ||
       p.units.length < 1 || p.units.length > 6) return false;
   if (!cryptRosterAllowed(p.encounterId, p.units)) return false;
+  const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
+  if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
     if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul"].includes(u.templateId)) return false;
     if (["human-warrior-skeleton","ghoul"].includes(u.templateId) && u.variantCr === undefined) return false;
-    if (u.miniId !== undefined && (u.miniId !== "guardiao-kobold" || u.templateId !== "kobold-1st-level-warrior" || !u.variantCr || u.variantCr < 1)) return false;
+    if (u.miniId !== undefined && !(
+      (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
+      (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves")
+    )) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
     try { return adaptiveMonster(u).hp > 0; } catch { return false; }
