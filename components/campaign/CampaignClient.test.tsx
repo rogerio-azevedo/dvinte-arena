@@ -200,8 +200,40 @@ describe("CampaignClient vertical slice flow", () => {
     click("Continuar história");
     click("Concluir Capítulo 2");
     expect(screen.getByText("Capítulo 2 concluído")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Capítulo 3 bloqueado" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Jogar Capítulo 3" }).hasAttribute("disabled")).toBe(false);
     expect(getClientCampaignSnapshot().save.completedChapterIds).toEqual([FIRST_CHAPTER_ID, "ch02-moinho-abandonado"]);
+    click("Jogar Capítulo 3");
+    expect(screen.getByRole("heading",{name:"A entrada das Minas de Cobre"})).toBeTruthy();
+    click("Continuar história");
+    click("Iniciar combate");
+    click("Simular vitória");
+    click("Continuar história");
+    expect(screen.getByRole("heading",{name:"A trégua na galeria"})).toBeTruthy();
+    click(route==="accept"? /Mostrar o livro e prometer libertar os mineiros/ : /Forçar a passagem/);
+    const prior=window.localStorage.getItem(CAMPAIGN_STORAGE_KEY)!;
+    view.unmount();
+    resetCampaignStore();
+    window.localStorage.setItem(CAMPAIGN_STORAGE_KEY,prior);
+    view=render(<CampaignClient />);
+    if(route==="accept"){
+      expect(screen.getByText("Trégua negociada. Passagem segura, sem recompensa de combate.")).toBeTruthy();
+      click("Continuar história");
+    }else{
+      expect(screen.getByRole("heading",{name:"A ronda do contramestre"})).toBeTruthy();
+      click("Iniciar combate");
+      click("Simular derrota");
+      click("Recomeçar do checkpoint");
+      click("Simular vitória");
+      click("Continuar história");
+    }
+    expect(screen.getByRole("heading",{name:"O Guardião Kobold"})).toBeTruthy();
+    click("Iniciar combate");
+    click("Simular vitória");
+    click("Continuar história");
+    click("Concluir Capítulo 3");
+    expect(screen.getByText("Capítulo 3 concluído")).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Capítulo 4 bloqueado"}).hasAttribute("disabled")).toBe(true);
+    expect(getClientCampaignSnapshot().save.completedChapterIds).toEqual([FIRST_CHAPTER_ID,"ch02-moinho-abandonado","ch03-minas-de-cobre"]);
   });
 
   test("configures level 10 nightmare and locks choices, with the same plan after retry",()=>{

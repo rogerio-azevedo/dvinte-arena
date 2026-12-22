@@ -41,7 +41,10 @@ export type CampaignEncounterStrategy =
   | "wolves-caravan-ch01"
   | "goblins-mill-ambush"
   | "goblins-mill-rescue"
-  | "hobgoblin-mill-boss";
+  | "hobgoblin-mill-boss"
+  | "kobolds-copper-patrol"
+  | "kobolds-copper-ronda"
+  | "kobolds-copper-guardian";
 
 export interface CampaignEncounterSpec {
   id: string;

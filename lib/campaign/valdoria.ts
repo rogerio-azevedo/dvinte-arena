@@ -1,5 +1,6 @@
 import type { CampaignChapter, CampaignDefinition } from "./types";
 import { CHAPTER02_JOURNEY } from "./ch02";
+import { CHAPTER03_JOURNEY } from "./ch03";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -114,8 +115,8 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Galerias de Cobre de Valdória",
     recommendedLevel: 2,
     summary: "Desça às antigas minas de cobre onde ecos metálicos ressoam desde a rachadura do sino.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    status: "playable",
+    journey: CHAPTER03_JOURNEY,
   },
   {
     id: "ch04-cripta-sem-descanso",

@@ -3,6 +3,7 @@ import { equipItem, unequipItem } from "@/lib/game/inventory";
 import { rollLoot } from "@/lib/game/loot";
 import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
+import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { buildCampaignChapterCombat } from "./encounter";
 import type {
   CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
@@ -41,6 +42,8 @@ function initialJourney(chapter: CampaignChapter): CampaignJourneyProgress {
 
 export function openJourneyChapter(save: CampaignSaveV1, chapter: CampaignChapter, timestamp?: string): CampaignSaveV1 {
   if (!chapter.journey || !canAccessChapter(chapter, save.completedChapterIds)) return save;
+  const latest = latestJourney(save);
+  if (latest && (getCampaignChapter(latest.chapterId)?.number ?? 0) > chapter.number) return save;
   const existing = journeyProgress(save, chapter.id);
   const progress = existing ?? initialJourney(chapter);
   const stage = chapter.journey.stages.find((item) => item.id === progress.stageId);
@@ -94,12 +97,13 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
   const party = retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
     ? cloneParty(save.checkpoint.partySnapshot) : cloneParty(save.party);
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
-  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, attempt, encounter: stage.encounter, settings: save.settings, planOverride: retry && save.settings ? save.checkpoint?.plan : undefined });
+  const settings = save.settings ?? (chapter.number >= 3 ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
+  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, attempt, encounter: stage.encounter, settings, planOverride: retry && settings ? save.checkpoint?.plan : undefined });
   const now = timestamp ?? new Date().toISOString();
   const updated = { ...progress, encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt } };
   return bump(save, {
     phase: "combat", party, activeCombat: combat, lastEncounterSummary: null,
-    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(save.settings ? { plan } : {}), attempt, savedAt: now },
+    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(settings ? { plan } : {}), attempt, savedAt: now },
     chapterAttempts: { ...save.chapterAttempts, [chapter.id]: (save.chapterAttempts[chapter.id] ?? 0) + 1 },
     journeys: storeJourney(save, updated),
   }, now);

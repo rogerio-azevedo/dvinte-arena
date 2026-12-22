@@ -16,6 +16,7 @@ export interface PlannedWolfUnit {
 export interface PlannedEncounterUnit {
   templateId: string;
   variantCr?: number;
+  miniId?: "guardiao-kobold";
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -44,6 +45,7 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       p.units.length < 1 || p.units.length > 6) return false;
   return p.units.every(u=>{
     if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior"].includes(u.templateId)) return false;
+    if (u.miniId !== undefined && (u.miniId !== "guardiao-kobold" || u.templateId !== "kobold-1st-level-warrior" || !u.variantCr || u.variantCr < 1)) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
     try { return adaptiveMonster(u).hp > 0; } catch { return false; }
@@ -238,6 +240,13 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if (strategy.startsWith("kobolds-copper-")) {
+    const leader = strategy === "kobolds-copper-guardian" ? { templateId: "kobold-1st-level-warrior", name: "Guardião Kobold", variantCr: 1, miniId: "guardiao-kobold" as const } :
+      strategy === "kobolds-copper-ronda" ? {templateId:"kobold-1st-level-warrior",name:"Contramestre Kobold",variantCr:1} : null;
+    const n = Math.min(6, Math.max(1, count + (avg >= 3 ? 1 : 0)));
+    const helpers = Array.from({length:leader ? Math.max(0,n-1) : n}, (_,i)=>({templateId:"kobold-1st-level-warrior",name:`Kobold Lanceiro ${i+1}`}));
+    return leader ? [leader,...helpers] : helpers;
+  }
   const goblin = (i: number): PlannedEncounterUnit => ({ templateId: "goblin-1st-level-warrior", name: `Goblin Batedor ${i}` });
   if (strategy === "goblins-mill-ambush") {
     const n = Math.min(6, Math.max(1, count + (avg >= 3 ? 1 : 0)));
@@ -302,12 +311,12 @@ function buildEncounterCombatant(
     name: unit.name,
     team: "monsters",
     kind: "monster",
-    miniId: def.id,
+    miniId: unit.miniId ?? def.id,
     position,
     abilities: def.abilities,
     hp: unit.hpOverride ?? def.hp,
     bab: def.bab,
-    attacks: def.attacks.map((attack) => ({
+    attacks: (unit.miniId === "guardiao-kobold" ? def.attacks.filter(a=>a.kind==="melee") : def.attacks).map((attack) => ({
       ...attack,
       name: attack.name === "Bite" ? "Mordida" : attack.name,
     })),

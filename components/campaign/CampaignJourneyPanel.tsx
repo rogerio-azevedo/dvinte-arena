@@ -1,5 +1,6 @@
 "use client";
 
+import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignEquipmentCommand } from "@/lib/campaign/journey";
@@ -10,6 +11,10 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("copper-ronda-won")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda derrotada. O caminho está livre.</p>;
+  if (progress.events.includes("copper-ronda-retreated")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Ronda contornada pelo túnel lateral. Sem recompensa adicional.</p>;
+  if (progress.events.includes("copper-truce")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Trégua negociada. Passagem segura, sem recompensa de combate.</p>;
+  if (progress.events.includes("copper-force")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Passagem pela ronda escolhida.</p>;
   if (progress.events.includes("tome-rescued")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Missão opcional concluída: Tomé resgatado.</p>;
   if (progress.events.includes("mara-abandoned")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Busca por Tomé abandonada. A missão principal continua.</p>;
   if (progress.events.includes("mara-declined")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Pedido de Mara recusado. A missão principal continua.</p>;
@@ -26,7 +31,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#d4a054]">
         <span>Capítulo {chapter.number} · {chapter.title} · {progress.completedStageIds.length} etapas concluídas</span>
-        <span>{save.settings ? DIFFICULTIES.find(d=>d.id===save.settings?.difficulty)?.label+" · " : ""}Progresso local salvo neste navegador</span>
+        <span>{(save.settings || chapter.number >= 3) ? DIFFICULTIES.find(d=>d.id===(save.settings?.difficulty ?? "adventurer"))?.label+" · " : ""}Progresso local salvo neste navegador</span>
       </div>
       <article className="overflow-hidden rounded-3xl border border-[#d4a054]/35 bg-[#221812] shadow-xl">
         {stage.posterUrl && <img src={stage.posterUrl} alt="" className="aspect-[21/9] w-full object-cover" />}
@@ -66,17 +71,20 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
   );
 }
 
-export function CampaignJourneySummary({ chapter, progress, save, error, onOverview, onEquipment }: {
+export function CampaignJourneySummary({ chapter, progress, save, error, onOverview, onEquipment, onNext }: {
   chapter: CampaignChapter; progress: CampaignJourneyProgress; save: CampaignSaveV1; error: string | null;
-  onOverview: () => void; onEquipment: (id: string, command: CampaignEquipmentCommand) => void;
+  onOverview: () => void; onEquipment: (id: string, command: CampaignEquipmentCommand) => void; onNext: (id:string)=>void;
 }) {
+  const ending = chapter.journey?.stages.find(s=>s.id===progress.stageId && s.kind==="ending");
+  const next = getNextChapter(chapter.id);
+  const nextAvailable = canAccessChapter(next,save.completedChapterIds);
   const rewards = Object.values(progress.rewards);
   const xp = rewards.reduce((sum, reward) => sum + reward.xpEach, 0);
   return <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
     <article className="space-y-4 rounded-3xl border border-[#d4a054]/35 bg-[#221812] p-6">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#9de6b1]">Capítulo {chapter.number} concluído</p>
-      <h1 className="text-2xl font-semibold text-[#f3e6d0]">A pista das minas de cobre</h1>
-      <p className="text-sm leading-7 text-[#e6d7be]">O moinho está seguro. O livro de carga aponta para as antigas galerias de cobre. O próximo capítulo continuará essa jornada.</p>
+      <h1 className="text-2xl font-semibold text-[#f3e6d0]">{ending?.title ?? chapter.title}</h1>
+      {ending?.prose.map((line,index)=><p key={index} className="text-sm leading-7 text-[#e6d7be]">{line}</p>)}
       <p className="rounded-xl border border-[#57402a] p-3 text-[#d4a054]">Recompensas: +{xp} XP por herói, aplicados uma única vez às fichas locais.</p>
       <div className="grid gap-2 sm:grid-cols-2">
         {save.party.map((hero) => <div key={hero.id} className="rounded-xl bg-[#1a120e] p-3 text-sm text-[#e6d7be]">
@@ -88,11 +96,11 @@ export function CampaignJourneySummary({ chapter, progress, save, error, onOverv
     {error && <p role="alert" className="rounded-xl bg-[#5c2017] p-3 text-sm">{error}</p>}
     <QuestBadge progress={progress} />
     <CampaignInventory party={save.party} onChange={onEquipment} />
-    <section className="rounded-xl border border-[#57402a] p-4 text-[#d4a054]">
-      <h2 className="font-semibold">Capítulo {chapter.number + 1}: Minas de cobre</h2>
-      <p className="mt-1 text-sm text-[#b9a48a]">Próximo capítulo em desenvolvimento.</p>
-      <button type="button" disabled className="mt-2 cursor-not-allowed rounded-full border border-[#57402a] px-4 py-2 text-xs text-[#8f7b65]">Capítulo {chapter.number + 1} bloqueado</button>
-    </section>
+    {next && <section className="rounded-xl border border-[#57402a] p-4 text-[#d4a054]">
+      <h2 className="font-semibold">Capítulo {next.number}: {next.title}</h2>
+      <p className="mt-1 text-sm text-[#b9a48a]">{nextAvailable ? next.summary : "Próximo capítulo em desenvolvimento."}</p>
+      <button type="button" disabled={!nextAvailable} onClick={()=>onNext(next.id)} className={nextAvailable ? primary+" mt-2" : "mt-2 cursor-not-allowed rounded-full border border-[#57402a] px-4 py-2 text-xs text-[#8f7b65]"}>{nextAvailable ? `Jogar Capítulo ${next.number}` : `Capítulo ${next.number} bloqueado`}</button>
+    </section>}
     <button type="button" className={primary} onClick={onOverview}>Voltar ao mapa da campanha</button>
   </main>;
 }

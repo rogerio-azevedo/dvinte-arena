@@ -84,6 +84,6 @@ export const CHAPTER02_JOURNEY: CampaignJourneyDefinition = {
       defeatText: "O capataz defende a passagem. Reorganize o grupo e retome este encontro." },
     { id: "mill-ending", kind: "ending", title: "A pista das minas de cobre",
       prose: ["O livro de carga revela que a pedra foi levada às antigas galerias de cobre, além da colina.",
-        "Com o moinho seguro, o grupo pode se reorganizar antes de descer às minas. A próxima parte da jornada ainda será liberada."] },
+        "Com o moinho seguro, o grupo pode se reorganizar antes de descer às minas."] },
   ],
 };

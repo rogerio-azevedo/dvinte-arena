@@ -63,15 +63,18 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   const d = DIFFICULTIES.find(item => item.id === settings.difficulty)!;
   const base = legacy.reduce((sum,unit)=>sum+power(unit),0);
   // Calibrate to the published level-one lineup, then grow using summed SRD CR power (not average level).
-  const factor = spec.rosterStrategy === "wolves-caravan-ch01" ? 0.5 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
+  const copper = spec.rosterStrategy.startsWith("kobolds-copper-");
+  const guardian = spec.rosterStrategy === "kobolds-copper-guardian";
+  const ronda = spec.rosterStrategy === "kobolds-copper-ronda";
+  const factor = guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "wolves-caravan-ch01" ? 0.5 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
   const allLevelOne = party.every(hero=>hero.level===1);
   const budget = (allLevelOne ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
   if (allLevelOne && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
-  const leader: Family = spec.rosterStrategy === "wolves-caravan-ch01" ? "wolf" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
-  const helpers: Family = leader === "wolf" ? "wolf" : "goblin-1st-level-warrior";
+  const leader: Family = copper ? "kobold-1st-level-warrior" : spec.rosterStrategy === "wolves-caravan-ch01" ? "wolf" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
+  const helpers: Family = copper ? "kobold-1st-level-warrior" : leader === "wolf" ? "wolf" : "goblin-1st-level-warrior";
   const cap = Math.min(spec.enemySpawns.length, count * 2, 6);
   const maxCr = Math.min(20, Math.max(...party.map(h=>h.level),1) + (d.id === "nightmare" ? 2 : 1));
-  const leaders = options(leader,maxCr).map(unit=>({unit,power:power(unit)}));
+  const leaders = options(leader,maxCr).filter(unit=>!(guardian||ronda) || adaptiveMonster(unit).cr>=1).map(unit=>({unit:guardian ? {...unit,miniId:"guardiao-kobold" as const,name:"Guardião Kobold"+(unit.variantCr!>=7?" Veterano":"")} : ronda ? {...unit,name:"Contramestre Kobold"} : unit,power:power(unit)}));
   const pool = options(helpers,maxCr).map(unit=>({unit,power:power(unit)}));
   let best = [leaders[0]!.unit], spent = leaders[0]!.power;
   let bestFit = spent <= budget ? spent : -1;

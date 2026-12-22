@@ -254,7 +254,7 @@ export function CampaignClient() {
 
   if (save.phase === "chapter_complete" && activeChapter.journey && progress?.completed) {
     return <CampaignJourneySummary chapter={activeChapter} progress={progress} save={save} error={error}
-      onOverview={() => commitCampaignSave(returnToCampaignOverview(save))} onEquipment={handleJourneyEquipment} />;
+      onOverview={() => commitCampaignSave(returnToCampaignOverview(save))} onEquipment={handleJourneyEquipment} onNext={handleStartOrContinueChapter} />;
   }
 
   // Fase: Prólogo
@@ -612,7 +612,7 @@ export function CampaignClient() {
                 className="rounded-full bg-[#c45c26] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d46b2c]"
               >
                 {latest
-                  ? latest.completed ? "Ver desfecho do Capítulo 2" : "Retomar Capítulo 2"
+                  ? latest.completed ? `Ver desfecho do Capítulo ${getCampaignChapter(latest.chapterId)?.number}` : `Retomar Capítulo ${getCampaignChapter(latest.chapterId)?.number}`
                   : hasActiveCombat
                     ? `Retomar Capítulo 1 (Rodada ${save.activeCombat!.round})`
                   : ch1Completed

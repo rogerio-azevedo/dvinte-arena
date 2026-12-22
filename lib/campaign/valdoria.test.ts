@@ -29,7 +29,7 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
     expect(ch1.introScene?.videoUrl).toBe("/campaign/valedoria/ch01-intro.mp4");
   });
 
-  test("declares all 12 chapters with chapter 2 unlock after chapter 1", () => {
+  test("declares all 12 chapters with chapters 2 and 3 unlock in sequence", () => {
     expect(CAMPAIGN_VALDORIA.title).toBe("O Último Sino de Valdória");
     expect(CAMPAIGN_VALDORIA.chapters).toHaveLength(12);
     expect(CAMPAIGN_VALDORIA.chapters.map((c) => c.title)).toEqual([
@@ -47,7 +47,7 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
       "Coração do abismo",
     ]);
 
-    const [ch1, ch2, ...rest] = CAMPAIGN_VALDORIA.chapters;
+    const [ch1, ch2, ch3, ...rest] = CAMPAIGN_VALDORIA.chapters;
     expect(isChapterPlayable(ch1)).toBe(true);
     expect(ch1!.status).toBe("playable");
     expect(ch1!.recommendedLevel).toBe(1);
@@ -56,6 +56,9 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
     expect(canAccessChapter(ch2!, [])).toBe(false);
     expect(canAccessChapter(ch2!, [ch1!.id])).toBe(true);
     expect(getNextChapter(ch1!.id)?.id).toBe(ch2!.id);
+    expect(isChapterPlayable(ch3)).toBe(true);
+    expect(canAccessChapter(ch3!, [ch1!.id])).toBe(false);
+    expect(canAccessChapter(ch3!, [ch1!.id,ch2!.id])).toBe(true);
     for (const locked of rest) {
       expect(locked.status).toBe("locked");
       expect(isChapterPlayable(locked)).toBe(false);
