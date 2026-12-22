@@ -523,6 +523,146 @@ describe("attacks of opportunity", () => {
     expect(next.log.some((e) => e.type === "aoo")).toBe(false);
     expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 3, y: 5 });
   });
+
+  test("leaving a square next to a bow-only foe does not provoke", () => {
+    const state = adjacentDuel(8, "m-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.attacks = [
+      {
+        ...fighter.attacks[0]!,
+        id: "shortbow",
+        name: "Arco curto",
+        kind: "ranged",
+        rangeIncrement: 60,
+        reachFeet: 0,
+      },
+    ];
+    const next = applyAction(
+      state,
+      {
+        type: "move",
+        actorId: "m-1",
+        path: [
+          { x: 6, y: 5 },
+          { x: 7, y: 5 },
+        ],
+      },
+      { aooMode: "prompt" },
+    );
+    expect(next.pendingAoo).toBeUndefined();
+    expect(next.log.some((e) => e.type === "aoo")).toBe(false);
+    expect(next.combatants.find((c) => c.id === "m-1")!.position).toEqual({ x: 7, y: 5 });
+  });
+
+  test("a foe with a bow and a sword takes the opportunity with the sword", () => {
+    const state = adjacentDuel(8, "pc-1");
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    const sword = goblin.attacks[0]!;
+    goblin.attacks = [
+      {
+        ...sword,
+        id: "shortbow",
+        name: "Arco curto",
+        kind: "ranged",
+        rangeIncrement: 60,
+        reachFeet: 0,
+      },
+      { ...sword, id: "shortsword", name: "Espada curta" },
+    ];
+    const next = applyAction(state, {
+      type: "move",
+      actorId: "pc-1",
+      path: [
+        { x: 5, y: 5 },
+        { x: 4, y: 5 },
+      ],
+    });
+    const strike = next.log.find(
+      (entry) => (entry.type === "hit" || entry.type === "miss") && entry.actorId === "m-1",
+    );
+    expect(next.log.some((e) => e.type === "aoo")).toBe(true);
+    expect(strike?.message).toContain("Espada curta");
+    expect(strike?.message).not.toContain("Arco curto");
+  });
+});
+
+describe("flanking", () => {
+  function flankedDuel() {
+    const state = duel(4);
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 4, y: 5 };
+    goblin.position = { x: 5, y: 5 };
+    fighter.flatFooted = false;
+    goblin.flatFooted = false;
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    state.turnIndex = 0;
+    return { state, fighter, goblin };
+  }
+
+  function allyOf(fighter: ReturnType<typeof duel>["combatants"][number], position: { x: number; y: number }) {
+    return makeCombatant({
+      id: "pc-2",
+      name: "Aliado",
+      team: "party",
+      position,
+      abilities: fighter.abilities,
+      hp: 12,
+      bab: 1,
+      attacks: fighter.attacks,
+    });
+  }
+
+  test("an ally with only a bow does not grant flanking", () => {
+    const { state, fighter, goblin } = flankedDuel();
+    const ally = allyOf(fighter, { x: 6, y: 5 });
+    ally.attacks = [
+      {
+        ...fighter.attacks[0]!,
+        id: "shortbow",
+        name: "Arco curto",
+        kind: "ranged",
+        rangeIncrement: 60,
+        reachFeet: 0,
+      },
+    ];
+    ally.flatFooted = false;
+    state.combatants.push(ally);
+    expect(wouldFlank(state, fighter, fighter.position, goblin)).toBe(false);
+  });
+
+  test("an ally with a sword on the opposite side grants flanking", () => {
+    const { state, fighter, goblin } = flankedDuel();
+    const ally = allyOf(fighter, { x: 6, y: 5 });
+    ally.flatFooted = false;
+    state.combatants.push(ally);
+    expect(wouldFlank(state, fighter, fighter.position, goblin)).toBe(true);
+  });
+
+  test("two melee on opposite corners flank, and a third without an opposite partner does not", () => {
+    const { state, fighter, goblin } = flankedDuel();
+    fighter.position = { x: 4, y: 4 };
+    const ally = allyOf(fighter, { x: 6, y: 6 });
+    ally.flatFooted = false;
+    const third = makeCombatant({
+      id: "pc-3",
+      name: "Terceiro",
+      team: "party",
+      position: { x: 4, y: 6 },
+      abilities: fighter.abilities,
+      hp: 12,
+      bab: 1,
+      attacks: fighter.attacks,
+    });
+    third.flatFooted = false;
+    state.combatants.push(ally, third);
+    expect(wouldFlank(state, fighter, fighter.position, goblin)).toBe(true);
+    expect(wouldFlank(state, ally, ally.position, goblin)).toBe(true);
+    expect(wouldFlank(state, third, third.position, goblin)).toBe(false);
+  });
 });
 
 function threatenedPassDuel() {

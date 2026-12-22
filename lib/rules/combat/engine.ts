@@ -431,12 +431,16 @@ function aooMax(c: Combatant): number {
   );
 }
 
+function meleeAttack(c: Combatant): AttackProfile | undefined {
+  return c.attacks.find((attack) => !isRangedAttack(attack));
+}
+
 function canThreaten(c: Combatant): boolean {
-  return Boolean(c.attacks[0]) && !isOutOfFight(c);
+  return Boolean(meleeAttack(c)) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant): boolean {
-  if (!canAct(c) || c.aooRemaining <= 0 || !c.attacks[0]) return false;
+  if (!canAct(c) || c.aooRemaining <= 0 || !meleeAttack(c)) return false;
   const flat = c.flatFooted || hasCondition(c, "flat-footed");
   if (flat && !c.feats.includes("combat-reflexes")) return false;
   return true;
@@ -503,6 +507,8 @@ function resolveOneAoo(
   rng: Rng,
   reason: string,
 ): void {
+  const attack = meleeAttack(reactor);
+  if (!attack) return;
   const max = aooMax(reactor);
   const used = max - reactor.aooRemaining + 1;
   reactor.aooRemaining -= 1;
@@ -519,7 +525,7 @@ function resolveOneAoo(
       combatReflexes: reactor.feats.includes("combat-reflexes"),
     }),
   });
-  resolveAttack(state, reactor, mover, reactor.attacks[0], rng, { aoo: true });
+  resolveAttack(state, reactor, mover, attack, rng, { aoo: true });
 }
 
 function logDeniedAoo(
@@ -529,7 +535,7 @@ function logDeniedAoo(
   movement: boolean,
 ): void {
   for (const enemy of state.combatants) {
-    if (enemy.team === mover.team || !enemy.attacks[0]) continue;
+    if (enemy.team === mover.team || !meleeAttack(enemy)) continue;
     if (!isThreatenedBy(from, enemy.position, enemy.reachFeet)) continue;
     const max = aooMax(enemy);
     const used = Math.max(0, max - enemy.aooRemaining);
@@ -617,6 +623,7 @@ export function wouldFlank(
       ally.team === actor.team &&
       ally.id !== actor.id &&
       canAct(ally) &&
+      Boolean(meleeAttack(ally)) &&
       isFlanking(from, ally.position, target.position),
   );
 }
