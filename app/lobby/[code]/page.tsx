@@ -19,5 +19,5 @@ async function LobbyRoomLoader({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  return <LobbyRoom code={code.toUpperCase()} />;
+  return <LobbyRoom key={code} code={code.toUpperCase()} />;
 }

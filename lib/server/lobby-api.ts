@@ -18,9 +18,15 @@ export async function lobbyApi(
     });
     if (!login) throw new LobbyError("Entre novamente na sua conta.", 401);
     const url = new URL(request.url);
+    // Next can rewrite the internal URL hostname (e.g. loopback to localhost).
+    // Match the browser's exact authority. Do not accept a forwarded host.
+    const host = request.headers.get("host");
+    const site = request.headers.get("sec-fetch-site");
     if (
       request.method !== "GET" &&
-      request.headers.get("origin") !== url.origin
+      (!host ||
+        request.headers.get("origin") !== `${url.protocol}//${host}` ||
+        (site !== null && site !== "same-origin"))
     )
       throw new LobbyError("Origem inválida.", 403);
     if (url.searchParams.has("password"))

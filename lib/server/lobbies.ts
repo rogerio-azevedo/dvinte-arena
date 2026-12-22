@@ -216,7 +216,8 @@ export async function enterRoom(userId: string, data: Record<string, unknown>) {
     const { room, hash } = await readRoom(tx, eq(lobby.id, target.id), true);
     if (room.playerIds.includes(userId)) return view(tx, room, userId);
     if (room.status === "closed") throw new LobbyError("Sala encerrada.", 409);
-    check(joinLobby(room, userId));
+    const joined = joinLobby(room, userId);
+    if (!joined.ok) throw new LobbyError(joined.error, 409);
     if (hash !== null && (!verified || hash !== target.hash))
       throw new LobbyError("Informe a senha da sala.", 403);
     await tx

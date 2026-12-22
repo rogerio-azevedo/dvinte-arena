@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,30 +16,11 @@ import {
   subscribeCharacters,
 } from "@/lib/client/characters";
 import { getClass } from "@/lib/data/srd";
-import type { CharacterBuild } from "@/lib/rules/types";
-
-interface LobbyPlayer {
-  id: string;
-  name: string;
-  isHost: boolean;
-  ready: boolean;
-  character?: { name: string; classId: string; level: number };
-}
-
-interface LobbyPayload {
-  id: string;
-  code: string;
-  hostId: string;
-  playerIds: string[];
-  characterIds: Record<string, string>;
-  readyIds: string[];
-  status: string;
-  arenaId?: string;
-  startsInMs?: number;
-  maxPlayers: number;
-  you: string | null;
-  players: LobbyPlayer[];
-}
+import type { FormEvent } from "react";
+import type { LobbyView } from "@/lib/server/lobby-view";
+import type { RoomSummary } from "@/lib/server/lobby-directory";
+import { roomMessage, roomRequest, RoomRequestError } from "@/lib/client/lobby";
+import styles from "./Lobby.module.css";
 
 function classLabel(classId: string): string {
   try {
@@ -51,7 +38,7 @@ function countdownValue(deadline: number, now: number): number {
 
 export function LobbyRoom({ code }: { code: string }) {
   const router = useRouter();
-  const [lobby, setLobby] = useState<LobbyPayload | null>(null);
+  const [lobby, setLobby] = useState<LobbyView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
   const [manualCopy, setManualCopy] = useState<string | null>(null);
@@ -75,8 +62,15 @@ export function LobbyRoom({ code }: { code: string }) {
 
   const inviteText = `Bora pra arena no Dvinte! Entra no meu grupo: ${inviteUrl}`;
 
-  const receive = useCallback((body: LobbyPayload) => {
-    setLobby(body);
+  const [gate, setGate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+
+  const receive = useCallback((body: LobbyView) => {
+    setLobby((previous) =>
+      previous && previous.version > body.version ? previous : body,
+    );
+    setGate("");
     if (body.startsInMs === undefined) return;
     const received = Date.now();
     setDeadline((current) => current ?? received + body.startsInMs!);
@@ -84,51 +78,122 @@ export function LobbyRoom({ code }: { code: string }) {
   }, []);
 
   useEffect(() => {
-    void ensureCharacters();
+    void ensureCharacters().catch(() =>
+      setError("Não foi possível carregar os personagens. Atualize a página."),
+    );
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    async function join() {
-      const res = await fetch(`/api/lobby/code/${code}`, { cache: "no-store" });
-      const body = await res.json();
-      if (cancelled) return;
-      if (!res.ok) {
-        setError(body.error ?? "Não foi possível entrar nesse lobby.");
+    const controller = new AbortController();
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(15000),
+    ]);
+    async function enter() {
+      if (!/^[A-Z0-9]{4}$/.test(code))
+        throw new RoomRequestError("Código inválido.", 400);
+      const room = await roomRequest<
+        LobbyView | Pick<RoomSummary, "name" | "protected" | "status">
+      >("/code/" + code, undefined, signal);
+      if (controller.signal.aborted) return;
+      if ("id" in room) return receive(room);
+      if (room.status !== "open") {
+        setError(
+          room.status === "closed"
+            ? "Sala encerrada."
+            : room.status === "full"
+              ? "Sala cheia."
+              : "Partida em andamento.",
+        );
         return;
       }
-      receive(body);
-      setError(null);
+      if (room.protected) return setGate(room.name);
+      const joined = await roomRequest<LobbyView>("/join", { code }, signal);
+      if (!controller.signal.aborted) receive(joined);
     }
-    void join().catch(() => {
-      if (!cancelled) setError("Não foi possível entrar nesse lobby.");
+    void enter().catch((err) => {
+      if (!controller.signal.aborted) setError(roomMessage(err));
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [code, receive]);
 
-  const lobbyId = lobby?.id;
+  async function unlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const form = event.currentTarget;
+    const password = new FormData(form).get("password");
+    try {
+      receive(await roomRequest<LobbyView>("/join", { code, password }));
+      form.reset();
+      setError(null);
+    } catch (err) {
+      if (
+        err instanceof RoomRequestError &&
+        [401, 404, 409].includes(err.status)
+      )
+        setGate("");
+      setError(roomMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
+  const lobbyId = lobby?.status === "closed" ? undefined : lobby?.id;
   useEffect(() => {
     if (!lobbyId) return;
-    async function refresh() {
-      const res = await fetch(`/api/lobby/${lobbyId}`, { cache: "no-store" });
-      const body = await res.json();
-      if (body.error) return;
-      receive(body);
+    let active = true;
+    let pending = false;
+    let delay = 3000;
+    let timer: number;
+    const path = "/" + lobbyId;
+    const source =
+      typeof EventSource !== "undefined"
+        ? new EventSource("/api/lobby" + path + "/stream")
+        : null;
+    function stop() {
+      active = false;
+      source?.close();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
     }
-    const source = new EventSource(`/api/lobby/${lobbyId}/stream`);
-    source.onmessage = () => {
-      void refresh();
-    };
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, 3000);
-    return () => {
-      source.close();
-      window.clearInterval(timer);
-    };
+    async function refresh() {
+      if (!active || pending) return;
+      pending = true;
+      window.clearTimeout(timer);
+      try {
+        const data = await roomRequest<LobbyView>(path);
+        if (!active) return;
+        receive(data);
+        setOffline(false);
+        delay = 3000;
+      } catch (err) {
+        if (!active) return;
+        if (
+          err instanceof RoomRequestError &&
+          [401, 404].includes(err.status)
+        ) {
+          stop();
+          setLobby(null);
+          setError(roomMessage(err));
+          return;
+        }
+        setOffline(true);
+        delay = Math.min(delay * 2, 30000);
+      } finally {
+        pending = false;
+        if (active) timer = window.setTimeout(refresh, delay);
+      }
+    }
+    function resume() {
+      if (!document.hidden) void refresh();
+    }
+    if (source) source.onmessage = resume;
+    timer = window.setTimeout(refresh, delay);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    return stop;
   }, [lobbyId, receive]);
 
   const arenaId = lobby?.arenaId;
@@ -141,53 +206,37 @@ export function LobbyRoom({ code }: { code: string }) {
 
   useEffect(() => {
     if (deadline === null || !arenaId) return;
-    if (now >= deadline) router.push(`/arena/${arenaId}`);
+    if (now >= deadline) router.replace(`/arena/${arenaId}`);
   }, [now, deadline, arenaId, router]);
 
-  async function pickCharacter(character: CharacterBuild) {
-    if (!lobby) return;
-    const res = await fetch(`/api/lobby/${lobby.id}/character`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ characterId: character.id }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error ?? "Não foi possível escolher o personagem.");
+  async function act(
+    action: "character" | "leave" | "close" | "start" | "ready",
+    characterId?: string,
+  ) {
+    if (!lobby || busy) return;
+    if (
+      action === "close" &&
+      !window.confirm("Encerrar esta sala para todos os participantes?")
+    )
       return;
+    setBusy(true);
+    try {
+      const data = await roomRequest<LobbyView | { left: true }>(
+        `/${lobby.id}/${action}`,
+        { characterId },
+      );
+      if ("left" in data) {
+        setBusy(false);
+        router.replace("/lobby");
+        return;
+      }
+      receive(data);
+      setError(null);
+    } catch (err) {
+      setError(roomMessage(err));
+    } finally {
+      setBusy(false);
     }
-    receive(body);
-    setError(null);
-  }
-
-  async function toggleReady() {
-    if (!lobby) return;
-    const res = await fetch(`/api/lobby/${lobby.id}/ready`, { method: "POST" });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error ?? "Não foi possível marcar pronto.");
-      return;
-    }
-    receive(body);
-    setError(null);
-  }
-
-  async function start() {
-    if (!lobby) return;
-    const res = await fetch(`/api/lobby/${lobby.id}/start`, { method: "POST" });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error ?? "Não foi possível começar.");
-      return;
-    }
-    receive(body);
-    setError(null);
-  }
-
-  async function leave() {
-    if (!lobby) return;
-    await fetch(`/api/lobby/${lobby.id}/leave`, { method: "POST" });
-    router.push("/lobby");
   }
 
   async function copy(kind: "code" | "link", value: string) {
@@ -236,24 +285,84 @@ export function LobbyRoom({ code }: { code: string }) {
   const waitingReady = lobby
     ? lobby.players.filter((player) => !player.ready).length
     : 0;
-  const canStart = Boolean(lobby && lobby.players.length > 0 && waitingReady === 0);
+  const canStart = Boolean(
+    lobby && lobby.players.length > 0 && waitingReady === 0,
+  );
   const startHint =
     waitingReady === 1
       ? "Aguardando 1 jogador ficar pronto"
       : waitingReady > 1
         ? `Aguardando ${waitingReady} jogadores ficarem prontos`
         : null;
-  const countdown = deadline !== null && arenaId ? countdownValue(deadline, now) : 0;
+  const countdown =
+    deadline !== null && arenaId ? countdownValue(deadline, now) : 0;
   const slots = lobby
-    ? Array.from({ length: lobby.maxPlayers }, (_, index) => lobby.players[index] ?? null)
+    ? Array.from(
+        { length: lobby.maxPlayers },
+        (_, index) => lobby.players[index] ?? null,
+      )
     : [];
 
+  if (gate) {
+    return (
+      <main className={styles.lobby}>
+        <form
+          className={styles.card + " mx-auto max-w-md"}
+          method="post"
+          onSubmit={unlock}
+        >
+          <span className={styles.eyebrow}>🔒 Com senha · {code}</span>
+          <h1 className="mt-2 text-2xl text-[#ebbe79]">{gate}</h1>
+          <label className="my-4">
+            Senha da sala
+            <input
+              name="password"
+              type="password"
+              autoComplete="off"
+              required
+              aria-describedby="join-error"
+            />
+          </label>
+          <p role="alert" id="join-error">
+            {error}
+          </p>
+          <button className={styles.primary} disabled={busy}>
+            {busy ? "Entrando…" : "Entrar na sala"}
+          </button>
+          <Link className="mt-4 py-3 text-center underline" href="/lobby">
+            Voltar ao lobby
+          </Link>
+        </form>
+      </main>
+    );
+  }
+
+  if (lobby?.status === "closed") {
+    return (
+      <main className={styles.lobby}>
+        <h1 role="status" className="text-3xl text-[#d4a054]">
+          Sala encerrada
+        </h1>
+        <p className="mt-2">
+          {lobby.name} · {lobby.code}
+        </p>
+        <Link href="/lobby" className="mt-5 inline-block py-3 underline">
+          Voltar ao lobby
+        </Link>
+      </main>
+    );
+  }
   if (error && !lobby) {
     return (
       <main className="mx-auto max-w-lg px-6 py-16">
         <h1 className="text-3xl text-[#d4a054]">Sala indisponível</h1>
-        <p className="mt-3 text-sm text-red-400">{error}</p>
-        <Link href="/lobby" className="mt-6 inline-block text-sm text-[#d4a054] underline">
+        <p role="alert" className="mt-3 text-sm text-red-400">
+          {error}
+        </p>
+        <Link
+          href="/lobby"
+          className="mt-6 inline-block text-sm text-[#d4a054] underline"
+        >
           Voltar ao lobby
         </Link>
       </main>
@@ -265,21 +374,29 @@ export function LobbyRoom({ code }: { code: string }) {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <p className="text-sm uppercase tracking-[0.3em] text-[#c45c26]">Sala de espera</p>
+    <main className="mx-auto max-w-5xl px-5 py-8 [overflow-wrap:anywhere] [&_button]:min-h-11 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+      <p className="text-sm uppercase tracking-[0.3em] text-[#c45c26]">
+        Sala de espera · {lobby.protected ? "🔒 Com senha" : "Sem senha"}
+      </p>
+      {offline && <p role="status">Conexão interrompida. Reconectando…</p>}
       <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl text-[#d4a054]">Grupo da arena</h1>
+          <h1 className="text-3xl text-[#d4a054]">{lobby.name}</h1>
           <p className="mt-1 text-sm text-[#b9a48a]">
-            {lobby.players.length}/{lobby.maxPlayers} aventureiros · escolha o herói e marque pronto
+            {lobby.players.length}/{lobby.maxPlayers} aventureiros · escolha o
+            herói e marque pronto
           </p>
         </div>
         <button
           className="rounded-2xl border border-[#3a2a1c] bg-[#221812] px-5 py-3 text-left"
           onClick={() => copy("code", lobby.code)}
         >
-          <span className="block text-xs uppercase tracking-[0.2em] text-[#b9a48a]">Código</span>
-          <span className="text-3xl font-semibold tracking-[0.3em] text-[#f3e6d0]">{lobby.code}</span>
+          <span className="block text-xs uppercase tracking-[0.2em] text-[#b9a48a]">
+            Código
+          </span>
+          <span className="text-3xl font-semibold tracking-[0.3em] text-[#f3e6d0]">
+            {lobby.code}
+          </span>
           <span className="mt-1 block text-xs text-[#d4a054]">
             {copied === "code" ? "Copiado!" : "Clique para copiar"}
           </span>
@@ -288,7 +405,7 @@ export function LobbyRoom({ code }: { code: string }) {
 
       <div className="mt-6 flex flex-wrap gap-2">
         <a
-          className="rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-[#0c0908]"
+          className="rounded-full bg-[#11623a] px-4 py-2 text-sm font-medium text-white"
           href={`https://wa.me/?text=${encodeURIComponent(inviteText)}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -355,8 +472,12 @@ export function LobbyRoom({ code }: { code: string }) {
               key={`empty-${index}`}
               className="lobby-slot-wait rounded-2xl border border-dashed border-[#3a2a1c] bg-[#1a120e] p-5"
             >
-              <p className="text-lg text-[#b9a48a]">Aguardando aventureiro...</p>
-              <p className="mt-2 text-sm text-[#6f5d4c]">Vaga {index + 1} livre</p>
+              <p className="text-lg text-[#b9a48a]">
+                Aguardando aventureiro...
+              </p>
+              <p className="mt-2 text-sm text-[#6f5d4c]">
+                Vaga {index + 1} livre
+              </p>
             </li>
           ),
         )}
@@ -379,7 +500,8 @@ export function LobbyRoom({ code }: { code: string }) {
         ) : (
           <ul className="mt-3 grid gap-2 md:grid-cols-2">
             {characters.map((character) => {
-              const selected = lobby.characterIds[lobby.you ?? ""] === character.id;
+              const selected =
+                lobby.characterIds[lobby.you ?? ""] === character.id;
               return (
                 <li key={character.id}>
                   <button
@@ -388,10 +510,11 @@ export function LobbyRoom({ code }: { code: string }) {
                         ? "border-[#c45c26] bg-[#2a1b12] text-[#f3e6d0]"
                         : "border-[#3a2a1c] hover:border-[#c45c26]"
                     }`}
-                    onClick={() => void pickCharacter(character)}
-                    disabled={lobby.status !== "open"}
+                    onClick={() => void act("character", character.id)}
+                    disabled={busy || lobby.status !== "open"}
                   >
-                    {character.name} · {classLabel(character.classId)} {character.level}
+                    {character.name} · {classLabel(character.classId)}{" "}
+                    {character.level}
                     {selected ? " (escolhido)" : ""}
                   </button>
                 </li>
@@ -404,36 +527,51 @@ export function LobbyRoom({ code }: { code: string }) {
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button
           className="rounded-full bg-[#c45c26] px-4 py-2 text-white disabled:opacity-40"
-          onClick={() => void toggleReady()}
-          disabled={!youHaveCharacter || lobby.status !== "open"}
+          onClick={() => void act("ready")}
+          disabled={busy || !youHaveCharacter || lobby.status !== "open"}
         >
           {youReady ? "Cancelar pronto" : "Estou pronto"}
         </button>
         {lobby.hostId === lobby.you && (
           <button
             className="rounded-full bg-[#d4a054] px-4 py-2 text-[#140f0c] disabled:opacity-40"
-            onClick={() => void start()}
-            disabled={!canStart || lobby.status !== "open"}
+            onClick={() => void act("start")}
+            disabled={busy || !canStart || lobby.status !== "open"}
           >
             Começar arena
           </button>
         )}
         <button
           className="rounded-full border border-[#3a2a1c] px-4 py-2"
-          onClick={() => void leave()}
-          disabled={lobby.status !== "open"}
+          onClick={() => void act("leave")}
+          disabled={busy || lobby.status !== "open"}
         >
           Sair
         </button>
+        {lobby.hostId === lobby.you && lobby.status === "open" && (
+          <button
+            className="rounded-full border border-[#955244] px-4 py-2 text-[#ffb4a6]"
+            disabled={busy}
+            onClick={() => void act("close")}
+          >
+            Encerrar sala
+          </button>
+        )}
         {lobby.hostId === lobby.you && startHint && lobby.status === "open" && (
           <p className="text-sm text-[#b9a48a]">{startHint}</p>
         )}
       </div>
-      {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-4 text-sm text-red-400">
+          {error}
+        </p>
+      )}
 
       {countdown > 0 && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0c0908]/90">
-          <p className="text-sm uppercase tracking-[0.4em] text-[#c45c26]">A arena começa em</p>
+          <p className="text-sm uppercase tracking-[0.4em] text-[#c45c26]">
+            A arena começa em
+          </p>
           <p
             key={countdown}
             className="lobby-countdown mt-4 text-8xl font-semibold text-[#d4a054]"

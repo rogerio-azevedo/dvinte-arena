@@ -1,0 +1,87 @@
+.lobby {
+  max-width: 72rem;
+  margin: auto;
+  padding: clamp(1rem, 4vw, 3rem) clamp(1rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.lobby h2 {
+  color: #ebbe79;
+  font-size: 1.375rem;
+}
+.lobby p,
+.lobby label,
+.lobby label span {
+  color: #cfbda5;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.lobby label {
+  min-width: 0;
+  color: #f3e6d0;
+}
+.lobby [role="alert"] {
+  color: #ffb4a6;
+  margin-bottom: 0.75rem;
+}
+.eyebrow {
+  color: #ed935c;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.24em;
+}
+.card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(135deg, #291d15, #1d1510);
+  border: 1px solid #513925;
+  border-radius: 1rem;
+  padding: clamp(1rem, 2vw, 1.35rem);
+}
+.lobby :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  display: block;
+  min-height: 44px;
+  padding: 0.6rem;
+  margin-top: 0.3rem;
+  font-size: 1rem;
+  background: #140f0c;
+  border: 1px solid #75553a;
+  border-radius: 0.55rem;
+  text-overflow: ellipsis;
+}
+.lobby input[type="checkbox"] {
+  accent-color: #d4a054;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.lobby :focus-visible {
+  outline: 2px solid #ebbe79;
+  outline-offset: 3px;
+}
+.action,
+.primary {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  border: 1px solid #946a43;
+  cursor: pointer;
+}
+.lobby .primary {
+  background: #e1ad60;
+  color: #140f0c;
+  font-weight: 600;
+}
+.action:hover {
+  background: #493222;
+}
+.primary:hover {
+  background: #f1c98a;
+}
+.lobby button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
