@@ -118,6 +118,12 @@ export function combatantVisualMiniId(actor: {
     actor.name === LOBO_ALFA_TOKEN.displayName &&
     /^valdoria-ch01-wolves-enemy-[1-6]$/.test(actor.id)
   ) return LOBO_ALFA_TOKEN.id;
+  if (
+    actor.team === "monsters" &&
+    actor.miniId === "kobold-1st-level-warrior" &&
+    actor.id === "valdoria-ch03-ronda-enemy-1" &&
+    (actor.name === CONTRAMESTRE_KOBOLD_TOKEN.label || actor.name === `${CONTRAMESTRE_KOBOLD_TOKEN.label} 1`)
+  ) return CONTRAMESTRE_KOBOLD_TOKEN.id;
   return actor.miniId;
 }
 
@@ -488,6 +494,23 @@ export const GUARDIAO_KOBOLD_TOKEN: MonsterToken = {
   notes: "Variante visual opcional: elmo de vigia e lança de sílex. Não substitui a miniatura original do Kobold.",
 };
 
+export const CONTRAMESTRE_KOBOLD_TOKEN: MonsterToken = {
+  id: "contramestre-kobold",
+  label: "Contramestre Kobold",
+  url: `${MONSTER_TOKENS_DIR}/contramestre-kobold.glb`,
+  kind: "embedded",
+  size: "small",
+  footprintLabel: "Pequeno · 1×1 (aparência da campanha)",
+  scale: 0.81 / 0.72,
+  targetHeight: 0.81,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack" },
+  impactCueMs: 640,
+  monsterIds: [],
+  notes: "Oficial da Ronda das Minas de Cobre com faixa carmim, lanterna e lança de ferro. Mesma ficha e estocada da família, sem mudar o encontro.",
+};
+
 export const CAPITAO_ORC_TOKEN: MonsterToken = {
   id: "capitao-orc",
   label: "Capitão Orc",
@@ -641,6 +664,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   CUBO_GELATINOSO_TOKEN,
   GELATINA_OCRE_TOKEN,
   GUARDIAO_KOBOLD_TOKEN,
+  CONTRAMESTRE_KOBOLD_TOKEN,
   CAPITAO_ORC_TOKEN,
   ZUMBI_HUMANO_TOKEN,
   ESPECTRO_TOKEN,
