@@ -118,4 +118,46 @@ describe("CharacterSheet", () => {
     expect(await screen.findByText("Falhou")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Salvar talentos" })).toBeTruthy();
   });
+
+  test("allows editing equipment while keeping feats read-only when featsEditable is false", () => {
+    render(<CharacterSheet build={hero} editable featsEditable={false} perform={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Anel de Proteção/ }));
+    expect(screen.getByRole("button", { name: "Equipar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
+    expect(screen.getByText("Esquiva")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Editar talentos" })).toBeNull();
+  });
+
+  test("clears selected item when switching to another party hero", () => {
+    const onSelectHero = vi.fn();
+    const { rerender } = render(
+      <CharacterSheet
+        build={hero}
+        editable
+        party={[
+          { id: hero.id, name: hero.name },
+          { id: "c2", name: "Sariel" },
+        ]}
+        onSelectHero={onSelectHero}
+        perform={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Anel de Proteção/ }));
+    expect(screen.getByRole("button", { name: "Equipar" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sariel" }));
+    expect(onSelectHero).toHaveBeenCalledWith("c2");
+    rerender(
+      <CharacterSheet
+        build={{ ...hero, id: "c2", name: "Sariel", bag: [] }}
+        editable
+        party={[
+          { id: hero.id, name: hero.name },
+          { id: "c2", name: "Sariel" },
+        ]}
+        onSelectHero={onSelectHero}
+        perform={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Escolha um item para ver o que muda.")).toBeTruthy();
+  });
 });

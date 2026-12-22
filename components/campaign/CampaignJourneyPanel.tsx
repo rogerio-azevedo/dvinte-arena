@@ -3,9 +3,8 @@
 import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { getCatalogItem } from "@/lib/data/srd";
-import type { CampaignEquipmentCommand } from "@/lib/campaign/journey";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
-import { CampaignInventory } from "./CampaignInventory";
+import { CampaignInventory, type CampaignEquipmentHandler } from "./CampaignInventory";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
@@ -28,7 +27,7 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
 export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
-  onSkip: () => void; onOverview: () => void; onEquipment: (id: string, command: CampaignEquipmentCommand) => void;
+  onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler;
 }) {
   if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
     return <main>
@@ -96,7 +95,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
 
 export function CampaignJourneySummary({ chapter, progress, save, error, onOverview, onEquipment, onNext }: {
   chapter: CampaignChapter; progress: CampaignJourneyProgress; save: CampaignSaveV1; error: string | null;
-  onOverview: () => void; onEquipment: (id: string, command: CampaignEquipmentCommand) => void; onNext: (id:string)=>void;
+  onOverview: () => void; onEquipment: CampaignEquipmentHandler; onNext: (id:string)=>void;
 }) {
   const ending = chapter.journey?.stages.find(s=>s.id===progress.stageId && s.kind==="ending");
   const next = getNextChapter(chapter.id);

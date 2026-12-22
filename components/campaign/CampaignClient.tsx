@@ -239,7 +239,10 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   }
 
   function handleJourneyEquipment(heroId: string, command: CampaignEquipmentCommand) {
-    handleJourneyAction((current) => changeJourneyEquipment(current, heroId, command));
+    const next = changeJourneyEquipment(getClientCampaignSnapshot().save, heroId, command);
+    commitCampaignSave(next);
+    setError(null);
+    return next.party.find((item) => item.id === heroId);
   }
 
   if (save.phase === "chapter_scene" && stage && progress) {

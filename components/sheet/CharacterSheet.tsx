@@ -28,6 +28,7 @@ export interface SheetCombat {
 export function CharacterSheet({
   build,
   editable,
+  featsEditable = editable,
   combat,
   party,
   onSelectHero,
@@ -37,6 +38,7 @@ export function CharacterSheet({
 }: {
   build: CharacterBuild;
   editable: boolean;
+  featsEditable?: boolean;
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
   onSelectHero?: (id: string) => void;
@@ -97,7 +99,12 @@ export function CharacterSheet({
                 className={`rounded-full px-3 py-1 text-xs ${
                   hero.id === build.id ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c] text-[#b9a48a]"
                 }`}
-                onClick={() => onSelectHero?.(hero.id)}
+                onClick={() => {
+                  setSelectedSlot(null);
+                  setSelectedBagId(null);
+                  setError(null);
+                  onSelectHero?.(hero.id);
+                }}
               >
                 {hero.name}
               </button>
@@ -156,7 +163,7 @@ export function CharacterSheet({
           <FeatsPanel
             key={build.id}
             build={build}
-            editable={editable}
+            editable={featsEditable}
             busy={busy}
             onSave={(selection) =>
               save(performFeats(build.id, selection), "Não foi possível mudar os talentos.")

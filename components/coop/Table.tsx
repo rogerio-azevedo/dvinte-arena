@@ -302,6 +302,7 @@ export function Table({ id }: { id: string }) {
               state.party.some((h) => h.ownerId === state.you) && (
                 <CampaignInventory
                   party={[state.hero]}
+                  error={message || null}
                   onChange={(_, equipment) =>
                     play({ type: "equipment", equipment })
                   }
