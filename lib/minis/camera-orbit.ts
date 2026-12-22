@@ -49,3 +49,17 @@ export function zoomBy(view: CameraView, deltaY: number): CameraView {
     zoom: clamp(view.zoom * Math.exp(deltaY * ZOOM_SENSITIVITY), MIN_ZOOM, MAX_ZOOM),
   };
 }
+
+export function pinchBy(view: CameraView, ratio: number): CameraView {
+  return { ...view, zoom: clamp(view.zoom / ratio, MIN_ZOOM, MAX_ZOOM) };
+}
+
+interface Size {
+  width: number;
+  height: number;
+}
+
+export function defaultViewFor(screen: Size, map: Size): CameraView {
+  const sideways = screen.height > screen.width && map.width > map.height;
+  return sideways ? { ...DEFAULT_VIEW, yaw: -Math.PI / 2 } : { ...DEFAULT_VIEW };
+}

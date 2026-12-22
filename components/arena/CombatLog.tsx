@@ -36,13 +36,6 @@ export function CombatLog({
   builds: CharacterBuild[];
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
-  const [tab, setTab] = useState<"log" | "party">("log");
-  const endRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [combat.log.length, tab]);
-
   return (
     <FloatingPanel
       id="log"
@@ -51,6 +44,29 @@ export function CombatLog({
       defaultY={16}
       onRect={onRect}
     >
+      <CombatLogBody combat={combat} builds={builds} listClassName="max-h-[min(420px,50vh)] overflow-auto" />
+    </FloatingPanel>
+  );
+}
+
+export function CombatLogBody({
+  combat,
+  builds,
+  listClassName = "",
+}: {
+  combat: CombatState;
+  builds: CharacterBuild[];
+  listClassName?: string;
+}) {
+  const [tab, setTab] = useState<"log" | "party">("log");
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [combat.log.length, tab]);
+
+  return (
+    <>
       <div className="mb-2 flex gap-1">
         <button
           type="button"
@@ -76,7 +92,7 @@ export function CombatLog({
           ))}
         </ul>
       ) : (
-        <ol className="max-h-[min(420px,50vh)] space-y-1 overflow-auto text-xs text-[#b9a48a]">
+        <ol className={`space-y-1 text-xs text-[#b9a48a] ${listClassName}`}>
           {visibleLog(combat.log).map((entry, index) => {
             const tag = entryTag(entry);
             return (
@@ -114,6 +130,6 @@ export function CombatLog({
           <div ref={endRef} />
         </ol>
       )}
-    </FloatingPanel>
+    </>
   );
 }

@@ -328,6 +328,15 @@ export function initialSeenLog(combat: Pick<CombatState, "round" | "log">): numb
   return combat.round <= 1 ? 0 : combat.log.length;
 }
 
+export function turnPassedSinceDice(log: CombatEvent[]): boolean {
+  for (let index = log.length - 1; index >= 0; index--) {
+    const event = log[index]!;
+    if (event.type === "turn") return true;
+    if (event.dice && event.dice.length > 0) return false;
+  }
+  return false;
+}
+
 export function batchNeedsDamagePause(batch: DiceBatch): boolean {
   const attack = batch.stages.find((stage) => stage.kind === "attack");
   if (!attack) return false;

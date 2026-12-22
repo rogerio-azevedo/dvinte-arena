@@ -27,7 +27,9 @@ import {
 import {
   DEFAULT_VIEW,
   cameraDir,
+  defaultViewFor,
   orbitBy,
+  pinchBy,
   zoomBy,
   type CameraView,
 } from "./camera-orbit";
@@ -55,6 +57,26 @@ export interface TokenScreenRect {
   x: number;
   y: number;
   r: number;
+}
+
+interface ScreenPoint {
+  clientX: number;
+  clientY: number;
+}
+
+function slopFor(event: PointerEvent): number {
+  return event.pointerType === "touch" ? TAP_SLOP_PX : CLICK_SLOP_PX;
+}
+
+function midpoint(points: ScreenPoint[]): ScreenPoint {
+  return {
+    clientX: points.reduce((sum, point) => sum + point.clientX, 0) / points.length,
+    clientY: points.reduce((sum, point) => sum + point.clientY, 0) / points.length,
+  };
+}
+
+function spread([a, b]: ScreenPoint[]): number {
+  return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
 }
 
 interface Tween {
@@ -116,6 +138,8 @@ const CONDITION_PRIORITY: Condition[] = [
 
 const BASE_HEIGHT = 0.08;
 const FRAME_MARGIN = 0.97;
+const CLICK_SLOP_PX = 6;
+const TAP_SLOP_PX = 12;
 
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -162,6 +186,10 @@ export class BoardScene {
   private playCameraTarget = new THREE.Vector3();
   private cameraFocus: "play" | "attack" = "play";
   private view: CameraView = { ...DEFAULT_VIEW };
+  private viewTouched = false;
+  private pan = new THREE.Vector3();
+  private touches = new Map<number, ScreenPoint>();
+  private panning = false;
   private fitCache: {
     yaw: number;
     pitch: number;
@@ -679,22 +707,25 @@ export class BoardScene {
     const { width, height } = this.props.combat.map;
     const w = Math.max(this.mount.clientWidth, 320);
     const fallback = Math.round(Math.min(Math.max((w * height) / width + 8, 360), 760));
-    const h = Math.max(this.mount.clientHeight || fallback, 320);
+    const h = Math.max(this.mount.clientHeight || fallback, 200);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    if (!this.viewTouched) this.view = defaultViewFor({ width: w, height: h }, { width, height });
     this.applyView();
   }
 
   resetCamera(): void {
-    this.view = { ...DEFAULT_VIEW };
-    this.applyView();
+    this.viewTouched = false;
+    this.pan.set(0, 0, 0);
+    this.resize();
   }
 
   private applyView(): void {
     const { width, height } = this.props.combat.map;
     this.playCameraTarget.set(0, 0, 0);
     const distance = this.cachedFitDistance(width, height) * this.view.zoom;
+    this.playCameraTarget.copy(this.pan);
     this.playCameraBase.copy(this.playCameraTarget).addScaledVector(cameraDir(this.view), distance);
     if (this.cameraFocus === "play") {
       this.cameraTarget.copy(this.playCameraTarget);
@@ -1294,7 +1325,7 @@ export class BoardScene {
     await this.wait(400);
   }
 
-  private setPointer(event: PointerEvent): void {
+  private setPointer(event: ScreenPoint): void {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -1324,7 +1355,55 @@ export class BoardScene {
     return this.raycaster.ray.intersectPlane(this.groundPlane, point) ? point : null;
   }
 
+  private groundAt(point: ScreenPoint): THREE.Vector3 | null {
+    this.camera.updateMatrixWorld();
+    this.setPointer(point);
+    return this.groundPoint();
+  }
+
+  /** Keeps the ground under the fingers while they drag and pinch. */
+  private moveTouches(before: ScreenPoint[], after: ScreenPoint[]): void {
+    if (this.cameraFocus !== "play") return;
+    const from = this.groundAt(midpoint(before));
+    const oldSpread = spread(before);
+    const newSpread = spread(after);
+    if (oldSpread > 0 && newSpread > 0) this.view = pinchBy(this.view, newSpread / oldSpread);
+    this.viewTouched = true;
+    this.applyView();
+    const to = this.groundAt(midpoint(after));
+    if (!from || !to) return;
+    const { width, height } = this.props.combat.map;
+    this.pan.add(from.sub(to));
+    this.pan.set(
+      THREE.MathUtils.clamp(this.pan.x, -width / 2, width / 2),
+      0,
+      THREE.MathUtils.clamp(this.pan.z, -height / 2, height / 2),
+    );
+    this.applyView();
+  }
+
+  private cancelDrag(): void {
+    if (!this.drag) return;
+    const mini = this.minis.get(this.drag.id);
+    const combatant = this.props.combat.combatants.find((c) => c.id === this.drag!.id);
+    if (mini && combatant) {
+      mini.root.scale.setScalar(1);
+      mini.root.position.copy(this.cellToWorld(combatant.position));
+    }
+    this.drag = null;
+  }
+
   private onPointerDown = (event: PointerEvent): void => {
+    if (event.pointerType === "touch") {
+      this.touches.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
+      this.renderer.domElement.setPointerCapture(event.pointerId);
+      if (this.touches.size > 1) {
+        this.cancelDrag();
+        this.pointerDownAt = null;
+        this.panning = true;
+        return;
+      }
+    }
     if (event.button === 1 || event.button === 2) {
       event.preventDefault();
       this.orbit = { x: event.clientX, y: event.clientY };
@@ -1355,14 +1434,24 @@ export class BoardScene {
       this.orbit.x = event.clientX;
       this.orbit.y = event.clientY;
       this.view = orbitBy(this.view, dx, dy);
+      this.viewTouched = true;
       this.applyView();
+      return;
+    }
+    if (this.touches.has(event.pointerId) && !this.drag) {
+      const down = this.pointerDownAt;
+      if (!this.panning && down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < TAP_SLOP_PX) return;
+      this.panning = true;
+      const before = [...this.touches.values()].slice(0, 2);
+      this.touches.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY });
+      this.moveTouches(before, [...this.touches.values()].slice(0, 2));
       return;
     }
     if (!this.drag) return;
     const mini = this.minis.get(this.drag.id);
     if (!mini) return;
     const moved = Math.hypot(event.clientX - this.drag.startX, event.clientY - this.drag.startY);
-    if (!this.drag.active && moved < 6) return;
+    if (!this.drag.active && moved < slopFor(event)) return;
     this.drag.active = true;
     this.setPointer(event);
     const point = this.groundPoint();
@@ -1373,6 +1462,12 @@ export class BoardScene {
   };
 
   private onPointerUp = (event: PointerEvent): void => {
+    this.touches.delete(event.pointerId);
+    if (this.panning) {
+      this.pointerDownAt = null;
+      this.panning = this.touches.size > 0;
+      return;
+    }
     this.setPointer(event);
     const canvas = this.renderer.domElement;
     canvas.style.cursor = "";
@@ -1410,7 +1505,7 @@ export class BoardScene {
     }
     const down = this.pointerDownAt;
     this.pointerDownAt = null;
-    if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > 6) return;
+    if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > slopFor(event)) return;
     const id = this.pickMini();
     if (id) {
       this.props.onToken(id);
@@ -1420,16 +1515,10 @@ export class BoardScene {
     if (cell) this.props.onSquare(cell);
   };
 
-  private onPointerCancel = (): void => {
-    if (this.drag) {
-      const mini = this.minis.get(this.drag.id);
-      const combatant = this.props.combat.combatants.find((c) => c.id === this.drag!.id);
-      if (mini && combatant) {
-        mini.root.scale.setScalar(1);
-        mini.root.position.copy(this.cellToWorld(combatant.position));
-      }
-    }
-    this.drag = null;
+  private onPointerCancel = (event: PointerEvent): void => {
+    this.touches.delete(event.pointerId);
+    this.panning = this.touches.size > 0;
+    this.cancelDrag();
     this.orbit = null;
     this.pointerDownAt = null;
     this.renderer.domElement.style.cursor = "";
@@ -1438,6 +1527,7 @@ export class BoardScene {
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
     this.view = zoomBy(this.view, event.deltaY);
+    this.viewTouched = true;
     this.applyView();
   };
 

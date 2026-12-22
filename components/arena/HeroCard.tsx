@@ -28,3 +28,19 @@ export function HeroCard({ actor }: { actor: Combatant | null }) {
     </div>
   );
 }
+
+export function HeroLine({ hero }: { hero: Combatant }) {
+  const slots = hero.spellSlots.filter((slot) => slot.max > 0);
+  return (
+    <div className="flex items-center gap-3 px-3 pt-2 text-xs text-[#b9a48a]">
+      <p className="min-w-0 truncate text-sm font-semibold text-[#d4a054]">{hero.name}</p>
+      <p className="shrink-0 text-sm text-[#f3e6d0]">
+        PV {hero.hp}/{hero.maxHp}
+      </p>
+      <p className="shrink-0">CA {publicAc(hero)}</p>
+      {slots.length > 0 && (
+        <p className="min-w-0 truncate">Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}</p>
+      )}
+    </div>
+  );
+}

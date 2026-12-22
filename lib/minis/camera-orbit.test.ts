@@ -8,7 +8,9 @@ import {
   MIN_PITCH,
   MIN_ZOOM,
   cameraDir,
+  defaultViewFor,
   orbitBy,
+  pinchBy,
   zoomBy,
 } from "./camera-orbit";
 
@@ -58,5 +60,18 @@ describe("camera orbit", () => {
   test("zoom stays inside the allowed range", () => {
     expect(zoomBy(DEFAULT_VIEW, -10_000).zoom).toBe(MIN_ZOOM);
     expect(zoomBy(DEFAULT_VIEW, 10_000).zoom).toBe(MAX_ZOOM);
+  });
+
+  test("spreading the fingers zooms in and pinching zooms out", () => {
+    expect(pinchBy(DEFAULT_VIEW, 1.25).zoom).toBeCloseTo(0.8);
+    expect(pinchBy(DEFAULT_VIEW, 0.8).zoom).toBeCloseTo(1.25);
+    expect(pinchBy(DEFAULT_VIEW, 100).zoom).toBe(MIN_ZOOM);
+  });
+
+  test("a wide map turns sideways on a portrait screen, with the heroes at the bottom", () => {
+    const view = defaultViewFor({ width: 390, height: 560 }, { width: 16, height: 12 });
+    expect(view.yaw).toBeCloseTo(-Math.PI / 2);
+    expect(cameraDir(view).x).toBeLessThan(0);
+    expect(defaultViewFor({ width: 1280, height: 700 }, { width: 16, height: 12 })).toEqual(DEFAULT_VIEW);
   });
 });

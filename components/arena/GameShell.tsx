@@ -31,10 +31,10 @@ export function GameShell({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#0c0908] text-[#f3e6d0]">
+    <div className="fixed inset-0 z-40 flex flex-col bg-[#0c0908] text-[#f3e6d0] phone:touch-manipulation phone:select-none phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)]">
       <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#d4a054]/15 bg-[#1a120e]/90 px-3 text-sm">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href="/lobby" className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0]">
+          <Link href="/lobby" className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] phone:flex phone:h-9 phone:items-center">
             Sair
           </Link>
           <p className="truncate text-[#d4a054]">{title}</p>
@@ -46,7 +46,7 @@ export function GameShell({
           {onOpenSheet && (
             <button
               type="button"
-              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs phone:hidden"
               onClick={onOpenSheet}
             >
               Ficha
@@ -55,7 +55,7 @@ export function GameShell({
           {onResetCamera && (
             <button
               type="button"
-              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs phone:h-9"
               onClick={onResetCamera}
             >
               Centralizar
@@ -63,14 +63,14 @@ export function GameShell({
           )}
           <button
             type="button"
-            className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+            className="shrink-0 rounded-full bg-[#3a2a1c] px-3 py-1 text-xs phone:h-9"
             onClick={() => onMutedChange(!muted)}
           >
             {muted ? "Som off" : "Som on"}
           </button>
           <button
             type="button"
-            className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
+            className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs phone:hidden"
             onClick={() => {
               if (document.fullscreenElement) void document.exitFullscreen();
               else void document.documentElement.requestFullscreen().catch(() => {});

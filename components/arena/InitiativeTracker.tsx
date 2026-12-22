@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { showsHpBar } from "@/lib/game/hp-display";
 import { FloatingPanel } from "./FloatingPanel";
 import type { CombatState, Combatant } from "@/lib/rules/types";
@@ -115,5 +116,54 @@ export function InitiativeTracker({
         })}
       </ol>
     </FloatingPanel>
+  );
+}
+
+export function InitiativeStrip({
+  combat,
+  currentId,
+  hoverId,
+  onHover,
+}: {
+  combat: CombatState;
+  currentId?: string;
+  hoverId?: string;
+  onHover: (id: string | undefined) => void;
+}) {
+  const currentRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [currentId]);
+
+  return (
+    <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#d4a054]/15 px-2 py-1.5 [scrollbar-width:none]">
+      <span className="shrink-0 pr-1 text-xs text-[#b9a48a]">R{combat.round}</span>
+      {combat.initiative.map((entry) => {
+        const unit = combat.combatants.find((c) => c.id === entry.id);
+        if (!unit || gone(unit)) return null;
+        const active = currentId === unit.id;
+        return (
+          <button
+            key={entry.id}
+            ref={active ? currentRef : undefined}
+            type="button"
+            aria-current={active ? "true" : undefined}
+            className={`relative flex h-9 max-w-32 shrink-0 items-center overflow-hidden rounded-lg border px-2 text-xs ${
+              active ? "border-[#d4a054]" : hoverId === unit.id ? "border-[#f3e6d0]/60" : "border-transparent"
+            } ${unit.team === "party" ? "bg-[#1d4560]" : "bg-[#5c1f1f]"}`}
+            onClick={() => onHover(hoverId === unit.id ? undefined : unit.id)}
+          >
+            <span className="truncate">{unit.name}</span>
+            {showsHpBar(unit.team) && (
+              <span
+                className={`absolute bottom-0 left-0 h-1 ${hpColor(Math.max(0, unit.hp), unit.maxHp)}`}
+                style={{ width: `${Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100))}%` }}
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }

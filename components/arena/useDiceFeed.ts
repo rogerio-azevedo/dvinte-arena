@@ -7,6 +7,7 @@ import {
   initialSeenLog,
   playbackSteps,
   positionsBeforePlayback,
+  turnPassedSinceDice,
   type DiceBatch,
   type DiceStage,
   type PlaybackStep,
@@ -33,6 +34,9 @@ export interface DiceFeedView {
   lastMoveShown: LastMove | undefined;
   logSeen: number;
 }
+
+const DICE_READ_MS = 1500;
+const DICE_FADE_MS = 300;
 
 const EMPTY: DiceFeedView = {
   batch: null,
@@ -88,6 +92,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
   const waiters = useRef<Array<() => void>>([]);
   const mutedRef = useRef(muted);
   const abortRef = useRef<() => void>(() => {});
+  const settledAt = useRef(0);
   const lastHp = useRef<Record<string, number>>({});
   const hpShownRef = useRef<Record<string, number>>({});
 
@@ -257,6 +262,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     }
 
     playing.current = false;
+    settledAt.current = Date.now();
     positionsShownRef.current = {};
     setView((current) => {
       const hpShown = current.fx.length === 0 ? {} : hpShownRef.current;
@@ -329,6 +335,27 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
     // pump reads the latest queue through refs; listing it would restart playback every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combat.log, combat.combatants]);
+
+  const turnPassed = turnPassedSinceDice(combat.log);
+  const { batch, playing: viewPlaying } = view;
+  useEffect(() => {
+    if (!turnPassed || viewPlaying || !batch) return;
+    const delay = Math.max(0, DICE_READ_MS - (Date.now() - settledAt.current));
+    const timer = window.setTimeout(() => {
+      setView((current) => (current.batch === batch ? { ...current, fading: true } : current));
+      // Not cancelled with the effect: a move that starts mid-fade must not bring the old dice back.
+      timers.current.push(
+        window.setTimeout(() => {
+          setView((current) =>
+            current.batch === batch
+              ? { ...current, batch: null, visibleStages: [], throws: [], fading: false }
+              : current,
+          );
+        }, DICE_FADE_MS),
+      );
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [turnPassed, viewPlaying, batch]);
 
   useEffect(() => () => abortRef.current(), []);
 

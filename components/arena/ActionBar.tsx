@@ -5,8 +5,15 @@ import { formatSpeed } from "@/lib/game/labels";
 import { remainingMoveFeet } from "@/lib/rules/combat/engine";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
+import { BottomSheet } from "./BottomSheet";
 
 const FACE_SEND_MS = 180;
+
+const MODES = [
+  ["move", "Mover", "M"],
+  ["attack", "Atacar", "A"],
+  ["cast", "Magia", "G"],
+] as const;
 
 function normalizeFacing(value: number): number {
   return ((value % 360) + 360) % 360;
@@ -33,6 +40,36 @@ function readySpells(actor: Combatant | null): { id: string; remaining: number }
     .map(([id, remaining]) => ({ id, remaining }));
 }
 
+function ExtraButton({
+  label,
+  hotkey,
+  special = false,
+  phone,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  hotkey?: string;
+  special?: boolean;
+  phone: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      className={`rounded-xl px-3 text-sm ${phone ? "h-11 shrink-0" : "py-2"} ${
+        special ? "bg-[#8a2a1c] text-white" : "bg-[#3a2a1c]"
+      }`}
+      onClick={onClick}
+    >
+      {label}
+      {hotkey && !phone && <span className="text-[10px] opacity-70"> {hotkey}</span>}
+    </button>
+  );
+}
+
 export function ActionBar({
   actor,
   mode,
@@ -41,6 +78,9 @@ export function ActionBar({
   hint,
   disabled,
   hotkeysEnabled = true,
+  phone = false,
+  targets = [],
+  onTarget,
   onMode,
   onSpell,
   onAction,
@@ -53,6 +93,9 @@ export function ActionBar({
   hint: string;
   disabled: boolean;
   hotkeysEnabled?: boolean;
+  phone?: boolean;
+  targets?: { id: string; name: string }[];
+  onTarget?: (id: string) => void;
   onMode: (mode: "move" | "attack" | "cast") => void;
   onSpell: (id: string) => void;
   onAction: (action: CombatAction) => void;
@@ -130,6 +173,137 @@ export function ActionBar({
     return () => window.removeEventListener("keydown", onKey);
   }, [actor, actorFacing, disabled, hotkeysEnabled, legal, onAction, onMode, onPreviewFacing]);
 
+  const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
+  const layOnHands = legal.find((action) => action.type === "lay-on-hands");
+  const chip = { phone, disabled };
+
+  const modeButtons = MODES.map(([id, label, hotkey]) => (
+    <button
+      key={id}
+      type="button"
+      disabled={disabled}
+      className={`rounded-xl text-sm ${phone ? "h-14 font-semibold" : "px-3 py-2"} ${
+        mode === id ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c]"
+      }`}
+      onClick={() => {
+        onMode(id);
+        if (id === "cast") setSpellsOpen((value) => (phone ? true : !value));
+      }}
+    >
+      {label} {!phone && <span className="text-[10px] opacity-70">{hotkey}</span>}
+    </button>
+  ));
+  const extraButtons = actor && (
+    <>
+      {can("rage") && (
+        <ExtraButton {...chip} special label="Fúria" onClick={() => onAction({ type: "rage", actorId: actor.id })} />
+      )}
+      {can("smite") && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Destruir o Mal"
+          onClick={() => onAction({ type: "smite", actorId: actor.id })}
+        />
+      )}
+      {layOnHands && (
+        <ExtraButton {...chip} special label="Cura pelas Mãos" onClick={() => onAction(layOnHands)} />
+      )}
+      {can("stand-up") && (
+        <ExtraButton
+          {...chip}
+          special
+          label="Levantar"
+          hotkey="L"
+          onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
+        />
+      )}
+      <ExtraButton {...chip} label={phone ? "Girar ↺" : "Girar"} hotkey="Q" onClick={() => rotate(-45)} />
+      <ExtraButton {...chip} label={phone ? "Girar ↻" : "Girar"} hotkey="E" onClick={() => rotate(45)} />
+      {can("total-defense") && (
+        <ExtraButton
+          {...chip}
+          label="Defesa total"
+          hotkey="D"
+          onClick={() => onAction({ type: "total-defense", actorId: actor.id })}
+        />
+      )}
+    </>
+  );
+  const budget = actor && (
+    <div className="flex shrink-0 gap-1 text-[10px] text-[#b9a48a]">
+      <span className={remainingMoveFeet(actor) < 5 ? "opacity-40" : ""}>
+        Mov {formatSpeed(remainingMoveFeet(actor))}
+      </span>
+      <span className={actor.usedStandard ? "opacity-40" : ""}>Pad</span>
+      <span className={actor.fiveFootStepUsed ? "opacity-40" : ""}>Passo</span>
+    </div>
+  );
+  const spellList = (
+    <>
+      {spells.length === 0 && <p className="px-2 py-1 text-xs text-[#b9a48a]">Sem magias prontas.</p>}
+      {spells.map((spell) => (
+        <button
+          key={spell.id}
+          type="button"
+          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} ${
+            spellId === spell.id ? "bg-[#c45c26]" : "bg-[#3a2a1c]"
+          }`}
+          onClick={() => {
+            onSpell(spell.id);
+            if (phone) setSpellsOpen(false);
+          }}
+        >
+          {getSpell(spell.id).name} · {spell.remaining}
+        </button>
+      ))}
+    </>
+  );
+  const endTurn = () => actor && onAction({ type: "end-turn", actorId: actor.id });
+
+  if (phone) {
+    return (
+      <div className="px-2 pb-2">
+        <div className="flex min-h-8 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
+          <p>{hint}</p>
+          {budget}
+        </div>
+        <div className={disabled ? "opacity-45" : ""}>
+          <div className="mb-2 flex h-11 gap-2 overflow-x-auto [scrollbar-width:none]">
+            {targets.map((target) => (
+              <button
+                key={target.id}
+                type="button"
+                disabled={disabled}
+                className="h-11 shrink-0 rounded-xl border border-[#e08a7a]/60 bg-[#5c1f1f] px-4 text-sm text-white"
+                onClick={() => onTarget?.(target.id)}
+              >
+                {target.name}
+              </button>
+            ))}
+            {extraButtons}
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {modeButtons}
+            <button
+              type="button"
+              disabled={disabled}
+              className="h-14 rounded-xl border border-[#c45c26] text-sm font-semibold text-[#f0c36a]"
+              onClick={endTurn}
+            >
+              Encerrar
+            </button>
+          </div>
+        </div>
+        {spellsOpen && mode === "cast" && !disabled && (
+          <BottomSheet title="Magias" onClose={() => setSpellsOpen(false)}>
+            {spellList}
+          </BottomSheet>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2">
       <div
@@ -137,134 +311,23 @@ export function ActionBar({
           disabled ? "opacity-55" : ""
         }`}
       >
-        {(
-          [
-            ["move", "Mover", "M"],
-            ["attack", "Atacar", "A"],
-            ["cast", "Magia", "G"],
-          ] as const
-        ).map(([id, label, hotkey]) => (
-          <button
-            key={id}
-            type="button"
-            disabled={disabled}
-            className={`rounded-xl px-3 py-2 text-sm ${mode === id ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c]"}`}
-            onClick={() => {
-              onMode(id);
-              if (id === "cast") setSpellsOpen((value) => !value);
-            }}
-          >
-            {label} <span className="text-[10px] opacity-70">{hotkey}</span>
-          </button>
-        ))}
-        {actor && legal.some((action) => action.type === "rage") && (
-          <button
-            type="button"
-            disabled={disabled}
-            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
-            onClick={() => onAction({ type: "rage", actorId: actor.id })}
-          >
-            Fúria
-          </button>
-        )}
-        {actor && legal.some((action) => action.type === "smite") && (
-          <button
-            type="button"
-            disabled={disabled}
-            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
-            onClick={() => onAction({ type: "smite", actorId: actor.id })}
-          >
-            Destruir o Mal
-          </button>
-        )}
-        {actor && legal.some((action) => action.type === "lay-on-hands") && (
-          <button
-            type="button"
-            disabled={disabled}
-            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
-            onClick={() => {
-              const choice = legal.find((action) => action.type === "lay-on-hands");
-              if (choice) onAction(choice);
-            }}
-          >
-            Cura pelas Mãos
-          </button>
-        )}
-        {actor && legal.some((action) => action.type === "stand-up") && (
-          <button
-            type="button"
-            disabled={disabled}
-            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
-            onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
-          >
-            Levantar <span className="text-[10px] opacity-70">L</span>
-          </button>
-        )}
-        {actor && (
-          <>
-            <button
-              type="button"
-              disabled={disabled}
-              className="rounded-xl bg-[#3a2a1c] px-3 py-2 text-sm"
-              onClick={() => rotate(-45)}
-            >
-              Girar <span className="text-[10px] opacity-70">Q</span>
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              className="rounded-xl bg-[#3a2a1c] px-3 py-2 text-sm"
-              onClick={() => rotate(45)}
-            >
-              Girar <span className="text-[10px] opacity-70">E</span>
-            </button>
-          </>
-        )}
-        {actor && legal.some((action) => action.type === "total-defense") && (
-          <button
-            type="button"
-            disabled={disabled}
-            className="rounded-xl bg-[#3a2a1c] px-3 py-2 text-sm"
-            onClick={() => onAction({ type: "total-defense", actorId: actor.id })}
-          >
-            Defesa total <span className="text-[10px] opacity-70">D</span>
-          </button>
-        )}
+        {modeButtons}
+        {extraButtons}
         {actor && (
           <button
             type="button"
             disabled={disabled}
             className="rounded-xl bg-[#c45c26] px-3 py-2 text-sm text-white"
-            onClick={() => onAction({ type: "end-turn", actorId: actor.id })}
+            onClick={endTurn}
           >
             Encerrar turno
           </button>
         )}
-        {actor && (
-          <div className="flex gap-1 text-[10px] text-[#b9a48a]">
-            <span className={remainingMoveFeet(actor) < 5 ? "opacity-40" : ""}>
-              Mov {formatSpeed(remainingMoveFeet(actor))}
-            </span>
-            <span className={actor.usedStandard ? "opacity-40" : ""}>Pad</span>
-            <span className={actor.fiveFootStepUsed ? "opacity-40" : ""}>Passo</span>
-          </div>
-        )}
+        {budget}
       </div>
       {spellsOpen && mode === "cast" && (
         <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
-          {spells.length === 0 && <p className="px-2 py-1 text-xs text-[#b9a48a]">Sem magias prontas.</p>}
-          {spells.map((spell) => (
-            <button
-              key={spell.id}
-              type="button"
-              className={`block w-full rounded px-2 py-1 text-left text-sm ${
-                spellId === spell.id ? "bg-[#c45c26]" : "bg-[#3a2a1c]"
-              }`}
-              onClick={() => onSpell(spell.id)}
-            >
-              {getSpell(spell.id).name} · {spell.remaining}
-            </button>
-          ))}
+          {spellList}
         </div>
       )}
       <p className="rounded-full bg-[#1a120e]/70 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>

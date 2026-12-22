@@ -8,6 +8,7 @@ import {
   positionsBeforePlayback,
   segmentByTurn,
   stageSummary,
+  turnPassedSinceDice,
 } from "./dice-feed";
 
 function unit(id: string, name: string, team: Combatant["team"]): Combatant {
@@ -446,5 +447,20 @@ describe("initialSeenLog", () => {
 
   test("skips past history when reopening a battle already under way", () => {
     expect(initialSeenLog({ round: 5, log: events })).toBe(events.length);
+  });
+});
+
+describe("turnPassedSinceDice", () => {
+  const hit: CombatEvent = { type: "hit", actorId: "pc", dice: [{ sides: 20, value: 15 }], message: "" };
+  const turn: CombatEvent = { type: "turn", actorId: "orc", message: "" };
+
+  test("is true once the turn moves on after the last roll", () => {
+    expect(turnPassedSinceDice([hit, turn])).toBe(true);
+    expect(turnPassedSinceDice([hit, turn, { type: "move", actorId: "orc", message: "" }])).toBe(true);
+  });
+
+  test("is false while the roll belongs to the current turn", () => {
+    expect(turnPassedSinceDice([turn, hit])).toBe(false);
+    expect(turnPassedSinceDice([])).toBe(false);
   });
 });

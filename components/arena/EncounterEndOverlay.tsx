@@ -40,8 +40,8 @@ export function EncounterEndOverlay({
   );
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-      <div className="w-[min(420px,100%)] rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 p-5 shadow-2xl">
+    <div className="absolute inset-0 z-50 phone:fixed flex items-center justify-center bg-black/55 p-4">
+      <div className="max-h-full w-[min(420px,100%)] overflow-auto rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 p-5 shadow-2xl">
         <div className="mb-4">
           <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
         </div>

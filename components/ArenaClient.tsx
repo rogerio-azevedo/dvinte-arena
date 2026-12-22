@@ -22,16 +22,19 @@ import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import { ActionBar } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
-import { CombatLog } from "./arena/CombatLog";
+import { BottomSheet } from "./arena/BottomSheet";
+import { CombatLog, CombatLogBody } from "./arena/CombatLog";
 import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
 import { DiceResultCard } from "./arena/DiceResultCard";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import { GameShell } from "./arena/GameShell";
-import { HeroCard } from "./arena/HeroCard";
-import { InitiativeTracker } from "./arena/InitiativeTracker";
+import { HeroCard, HeroLine } from "./arena/HeroCard";
+import { InitiativeStrip, InitiativeTracker } from "./arena/InitiativeTracker";
+import { PhoneNav, type PhonePanel } from "./arena/PhoneNav";
 import { TurnBanner } from "./arena/TurnBanner";
 import { useDiceFeed } from "./arena/useDiceFeed";
+import { usePhone } from "./arena/usePhone";
 
 const ArenaBoard3D = dynamic(
   () => import("./ArenaBoard3D").then((mod) => mod.ArenaBoard3D),
@@ -111,6 +114,8 @@ export function ArenaClient({
   const [hoverId, setHoverId] = useState<string | undefined>();
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
+  const phone = usePhone();
+  const [phonePanel, setPhonePanel] = useState<PhonePanel | null>(null);
   const sheetAooKey = pending
     ? `${combat.round}:${combat.log.length}:${pending.moverId}:${pending.reactorId}`
     : null;
@@ -119,6 +124,7 @@ export function ArenaClient({
     setClosedForAoo(sheetAooKey);
     setSheetId(null);
   }
+  if (sheetAooKey && phonePanel) setPhonePanel(null);
   const muted = useSyncExternalStore(subscribeMuted, loadMuted, () => false);
   const [zone, setZone] = useState<DiceZoneRect | null>(null);
   const boardRef = useRef<ArenaBoardHandle | null>(null);
@@ -142,6 +148,11 @@ export function ArenaClient({
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
+  const ownHero =
+    displayActor?.team === "party" && canControl(displayActor.id)
+      ? displayActor
+      : (displayCombat.combatants.find((c) => c.team === "party" && canControl(c.id)) ?? null);
+  const phoneHeroId = phone ? ownHero?.id : undefined;
   const banner = actor
     ? actor.team === "party" && canControl(actor.id)
       ? `Sua vez — ${actor.name}`
@@ -151,10 +162,10 @@ export function ArenaClient({
   const toggleSheet = useCallback(() => {
     setSheetId((current) => {
       if (current) return null;
-      const preferred = actor?.team === "party" ? actor.id : builds[0]?.id;
+      const preferred = phoneHeroId ?? (actor?.team === "party" ? actor.id : builds[0]?.id);
       return preferred ?? null;
     });
-  }, [actor, builds]);
+  }, [actor, builds, phoneHeroId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -339,7 +350,11 @@ export function ArenaClient({
   }
 
   function handleSquare(pos: Position) {
-    if (mode !== "move") return;
+    if (mode !== "move") {
+      const occupant = phone && displayCombat.combatants.find((c) => c.position.x === pos.x && c.position.y === pos.y);
+      if (occupant) handleToken(occupant.id);
+      return;
+    }
     tryMove(pos);
   }
 
@@ -358,11 +373,21 @@ export function ArenaClient({
     else if (charge) onAction(charge);
   }
 
+  const targetIds = new Set(
+    legal
+      .filter((a) =>
+        mode === "attack"
+          ? a.type === "attack" || a.type === "charge"
+          : mode === "cast" && a.type === "cast" && a.spellId === spellId,
+      )
+      .map((a) => a.targetId),
+  );
+  const targets = combat.combatants.filter((c) => targetIds.has(c.id));
   const canMove = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
   const canAttack = legal.some((a) => a.type === "attack" || a.type === "charge");
   const turnHint = pending
     ? canReact
-      ? "Clique em Ataque de oportunidade antes que o tempo acabe"
+      ? "Escolha o ataque de oportunidade antes que o tempo acabe"
       : "Aguardando reação de ataque de oportunidade"
     : animating || view.playing
       ? "Resolvendo a ação"
@@ -374,14 +399,28 @@ export function ArenaClient({
           ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
         : actor && hasCondition(actor, "prone")
           ? "Você está caído"
+          : phone && mode === "attack"
+            ? targets.length > 0
+              ? "Toque no alvo"
+              : "Nenhum inimigo ao alcance"
+          : phone && mode === "cast"
+            ? !spellId
+              ? "Escolha a magia"
+              : targets.length > 0
+                ? `${getSpell(spellId).name}: toque no alvo`
+                : `${getSpell(spellId).name}: ninguém ao alcance`
           : mode === "attack"
             ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Clique no inimigo."
             : mode === "cast"
               ? "Azul mostra o alcance da magia. Clique no alvo."
               : canMove
-                ? "Arraste a miniatura até um quadrado verde"
+                ? phone
+                  ? "Toque em um quadrado verde"
+                  : "Arraste a miniatura até um quadrado verde"
                 : canAttack
-                  ? "Clique em Atacar e depois no inimigo"
+                  ? phone
+                    ? "Toque em Atacar"
+                    : "Clique em Atacar e depois no inimigo"
                   : "Encerre o turno quando terminar";
 
   const xpEach = useMemo(() => {
@@ -405,6 +444,31 @@ export function ArenaClient({
     ? displayCombat.combatants.find((combatant) => combatant.id === sheetBuild.id)
     : null;
 
+  const actionBar = (
+    <ActionBar
+      actor={playerTurn ? actor : null}
+      mode={mode}
+      spellId={spellId}
+      legal={legal}
+      hint={turnHint}
+      disabled={!playerTurn || animating || view.playing}
+      hotkeysEnabled={!sheetId}
+      phone={phone}
+      targets={targets}
+      onTarget={handleToken}
+      onMode={setMode}
+      onSpell={(id) => {
+        setSpellId(id);
+        const self = legal.find(
+          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id,
+        );
+        if (self && getSpell(id).target === "self") onAction(self);
+      }}
+      onAction={onAction}
+      onPreviewFacing={setPreviewFacing}
+    />
+  );
+
   return (
     <GameShell
       title={combat.map.scenarioName ?? title}
@@ -415,144 +479,153 @@ export function ArenaClient({
       onResetCamera={() => boardRef.current?.resetCamera()}
       onOpenSheet={toggleSheet}
     >
-      <div
-        ref={stageRef}
-        className="relative h-full w-full overflow-clip"
-        onScroll={(event) => {
-          event.currentTarget.scrollLeft = 0;
-          event.currentTarget.scrollTop = 0;
-        }}
-      >
-        <ArenaBoard3D
-          onReady={bindBoard}
-          combat={displayCombat}
-          selectedId={actor?.id}
-          currentId={actor?.id}
-          highlights={highlights}
-          canDragCurrent={playerTurn && mode === "move" && !animating}
-          fx={view.fx}
-          holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
-          hoverId={hoverId}
-          onSquare={handleSquare}
-          onToken={handleToken}
-          onDrop={tryMove}
-          onAnimatingChange={setAnimating}
-          onFxDone={handleFxDone}
-        />
-        <DiceTray
-          throws={view.throws}
-          zone={zone}
-          monster={monsterThrow}
-          fading={view.fading}
-          onSettled={notifySettled}
-        />
-        <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
-        <div className="pointer-events-none absolute inset-0 z-30">
-          <InitiativeTracker
-            combat={displayCombat}
-            currentId={actor?.id}
-            onHover={setHoverId}
-            onRect={rememberRect}
-          />
-          <CombatLog combat={combat} builds={builds} onRect={rememberRect} />
-          <FloatingPanel
-            id="damage"
-            title="Dano"
-            defaultX={16}
-            defaultY={280}
-            onRect={rememberRect}
+      <div className="flex h-full flex-col phone:landscape:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {phone && (
+            <InitiativeStrip combat={displayCombat} currentId={actor?.id} hoverId={hoverId} onHover={setHoverId} />
+          )}
+          <div
+            ref={stageRef}
+            className="relative min-h-0 w-full flex-1 overflow-clip"
+            onScroll={(event) => {
+              event.currentTarget.scrollLeft = 0;
+              event.currentTarget.scrollTop = 0;
+            }}
           >
-            <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
-          </FloatingPanel>
-        </div>
-        <HeroCard
-          actor={
-            playerTurn
-              ? displayActor
-              : displayActor?.team === "party"
-                ? displayActor
-                : null
-          }
-        />
-        <ActionBar
-          actor={playerTurn ? actor : null}
-          mode={mode}
-          spellId={spellId}
-          legal={legal}
-          hint={turnHint}
-          disabled={!playerTurn || animating || view.playing}
-          hotkeysEnabled={!sheetId}
-          onMode={setMode}
-          onSpell={(id) => {
-            setSpellId(id);
-            const self = legal.find(
-              (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id,
-            );
-            if (self && getSpell(id).target === "self") onAction(self);
-          }}
-          onAction={onAction}
-          onPreviewFacing={setPreviewFacing}
-        />
-        <TurnBanner text={banner} />
-        {pending && canReact && reactor && !animating && !view.playing && (
-          <AooPrompt
-            reactorName={reactor.name}
-            moverName={combat.combatants.find((c) => c.id === pending.moverId)?.name ?? "inimigo"}
-            leftMs={aooLeftMs}
-            onAttack={() =>
-              sendAoo({ type: "aoo", actorId: reactor.id, targetId: pending.moverId })
-            }
-            onDecline={() => sendAoo({ type: "decline-aoo", actorId: reactor.id })}
-          />
-        )}
-        <EncounterEndOverlay
-          combat={combat}
-          builds={builds}
-          xpEach={xpEach}
-          currentDamage={tallyDamage(combat.log, heroIds)}
-          accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
-          reward={reward}
-          onNextStage={onNextStage}
-          onAdjust={
-            combat.status === "party_won"
-              ? () => {
-                  const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
-                  if (own) setSheetId(own.id);
-                }
-              : undefined
-          }
-          presenting={presenting}
-        />
-        {sheetId && (
-          <div className="absolute inset-0 z-[70] overflow-auto bg-black/75 p-4">
-            <div className="mx-auto max-w-6xl rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4">
-              <div className="mb-3 flex justify-end">
-                <button
-                  type="button"
-                  className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs"
-                  onClick={() => setSheetId(null)}
-                >
-                  Fechar
-                </button>
-              </div>
-              {sheetBuild ? (
-                <CharacterSheet
-                  build={sheetBuild}
-                  editable={combat.status !== "active" && Boolean(canEditBuild?.(sheetBuild))}
-                  combat={
-                    sheetToken
-                      ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
-                      : null
-                  }
-                  party={builds.map((build) => ({ id: build.id, name: build.name }))}
-                  onSelectHero={setSheetId}
-                  onChanged={onBuildChange}
+            <ArenaBoard3D
+              onReady={bindBoard}
+              combat={displayCombat}
+              selectedId={actor?.id}
+              currentId={actor?.id}
+              highlights={highlights}
+              canDragCurrent={playerTurn && mode === "move" && !animating}
+              fx={view.fx}
+              holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
+              hoverId={hoverId}
+              onSquare={handleSquare}
+              onToken={handleToken}
+              onDrop={tryMove}
+              onAnimatingChange={setAnimating}
+              onFxDone={handleFxDone}
+            />
+            <DiceTray
+              throws={view.throws}
+              zone={zone}
+              monster={monsterThrow}
+              fading={view.fading}
+              onSettled={notifySettled}
+            />
+            <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
+            {!phone && (
+              <div className="pointer-events-none absolute inset-0 z-30">
+                <InitiativeTracker
+                  combat={displayCombat}
+                  currentId={actor?.id}
+                  onHover={setHoverId}
+                  onRect={rememberRect}
                 />
-              ) : (
-                <p className="text-sm text-[#b9a48a]">Herói não encontrado.</p>
-              )}
-            </div>
+                <CombatLog combat={combat} builds={builds} onRect={rememberRect} />
+                <FloatingPanel
+                  id="damage"
+                  title="Dano"
+                  defaultX={16}
+                  defaultY={280}
+                  onRect={rememberRect}
+                >
+                  <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+                </FloatingPanel>
+              </div>
+            )}
+            {!phone && (
+              <HeroCard
+                actor={
+                  playerTurn
+                    ? displayActor
+                    : displayActor?.team === "party"
+                      ? displayActor
+                      : null
+                }
+              />
+            )}
+            {!phone && actionBar}
+            <TurnBanner text={banner} />
+            {pending && canReact && reactor && !animating && !view.playing && (
+              <AooPrompt
+                reactorName={reactor.name}
+                moverName={combat.combatants.find((c) => c.id === pending.moverId)?.name ?? "inimigo"}
+                leftMs={aooLeftMs}
+                onAttack={() =>
+                  sendAoo({ type: "aoo", actorId: reactor.id, targetId: pending.moverId })
+                }
+                onDecline={() => sendAoo({ type: "decline-aoo", actorId: reactor.id })}
+              />
+            )}
+            <EncounterEndOverlay
+              combat={combat}
+              builds={builds}
+              xpEach={xpEach}
+              currentDamage={tallyDamage(combat.log, heroIds)}
+              accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
+              reward={reward}
+              onNextStage={onNextStage}
+              onAdjust={
+                combat.status === "party_won"
+                  ? () => {
+                      const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
+                      if (own) setSheetId(own.id);
+                    }
+                  : undefined
+              }
+              presenting={presenting}
+            />
+            {sheetId && (
+              <div className="absolute inset-0 z-[70] overflow-auto bg-black/75 p-4 phone:fixed phone:p-2 phone:pt-[max(0.5rem,env(safe-area-inset-top))]">
+                <div className="mx-auto max-w-6xl rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4">
+                  <div className="mb-3 flex justify-end phone:sticky phone:top-0 phone:z-10">
+                    <button
+                      type="button"
+                      className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs phone:h-11 phone:px-5 phone:text-sm"
+                      onClick={() => setSheetId(null)}
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                  {sheetBuild ? (
+                    <CharacterSheet
+                      build={sheetBuild}
+                      editable={combat.status !== "active" && Boolean(canEditBuild?.(sheetBuild))}
+                      combat={
+                        sheetToken
+                          ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
+                          : null
+                      }
+                      party={builds.map((build) => ({ id: build.id, name: build.name }))}
+                      onSelectHero={setSheetId}
+                      onChanged={onBuildChange}
+                    />
+                  ) : (
+                    <p className="text-sm text-[#b9a48a]">Herói não encontrado.</p>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
+        </div>
+        {phone && (
+          <aside className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e] landscape:w-80 landscape:justify-end landscape:overflow-auto landscape:border-l landscape:border-t-0">
+            {ownHero && <HeroLine hero={ownHero} />}
+            {actionBar}
+            <PhoneNav onOpen={setPhonePanel} onOpenSheet={toggleSheet} />
+          </aside>
+        )}
+        {phone && phonePanel && (
+          <BottomSheet title={phonePanel === "log" ? "Registro" : "Dano"} onClose={() => setPhonePanel(null)}>
+            {phonePanel === "log" ? (
+              <CombatLogBody combat={combat} builds={builds} />
+            ) : (
+              <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+            )}
+          </BottomSheet>
         )}
       </div>
     </GameShell>

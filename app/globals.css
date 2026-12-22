@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Keep in sync with components/arena/usePhone.ts. */
+@custom-variant phone {
+  @media (max-width: 767px), ((pointer: coarse) and (max-height: 500px)) {
+    @slot;
+  }
+}
+
 :root {
   --background: #140f0c;
   --foreground: #f3e6d0;

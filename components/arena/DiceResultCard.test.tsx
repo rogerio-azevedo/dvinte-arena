@@ -92,4 +92,12 @@ describe("DiceResultCard", () => {
     expect(Number.parseInt(card.style.left, 10)).toBeLessThan(300);
     expect(Number.parseInt(card.style.top, 10)).toBeGreaterThan(150);
   });
+
+  test("uma posição salva em tela maior volta para dentro da tela", () => {
+    window.localStorage.setItem("dvinte:panel:dice-result", JSON.stringify({ x: 1200, y: 900 }));
+    renderCard();
+    const card = screen.getByTestId("dice-result-card");
+    expect(Number.parseInt(card.style.left, 10)).toBeLessThan(768 - 200);
+    expect(Number.parseInt(card.style.top, 10)).toBeLessThan(568 - 100);
+  });
 });

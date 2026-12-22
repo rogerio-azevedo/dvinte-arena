@@ -7,6 +7,8 @@ import { attackBreakdownText } from "@/lib/rules/combat/log-text";
 import type { DiceZoneRect } from "@/lib/dice3d/zone";
 
 const STORAGE_KEY = "dvinte:panel:dice-result";
+/** Space kept for the card when a saved position falls outside a smaller screen. */
+const CARD_ROOM = { w: 256, h: 112 };
 
 interface CardPos {
   x: number;
@@ -88,7 +90,14 @@ export function DiceResultCard({
       className={`absolute z-30 w-[min(280px,calc(100%-24px))] cursor-move select-none transition-opacity duration-300 ${
         pos ? "" : "-translate-x-1/2"
       } ${fading ? "pointer-events-none opacity-0" : "pointer-events-auto opacity-100"}`}
-      style={pos ? { left: pos.x, top: pos.y } : { left: "50%", top: 56 }}
+      style={
+        pos
+          ? {
+              left: Math.max(8, Math.min(pos.x, zone.w - CARD_ROOM.w)),
+              top: Math.max(8, Math.min(pos.y, zone.h - CARD_ROOM.h)),
+            }
+          : { left: "50%", top: 56 }
+      }
       onPointerDown={(event) => {
         const origin = currentPos();
         drag.current = { dx: event.clientX - origin.x, dy: event.clientY - origin.y };

@@ -1,5 +1,8 @@
+import type { Viewport } from "next";
 import { Suspense } from "react";
 import { MultiplayerArena } from "@/components/MultiplayerArena";
+
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function ArenaPage({
   params,
