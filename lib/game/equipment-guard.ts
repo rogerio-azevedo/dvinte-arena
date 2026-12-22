@@ -10,6 +10,7 @@ function isPremiumGear(id: string | null | undefined): boolean {
 function legacyBuild(incoming: CharacterBuild): { ok: true; build: CharacterBuild } | { ok: false; error: string } {
   const ids = [
     incoming.weaponId,
+    incoming.secondaryWeaponId,
     incoming.armorId,
     incoming.shieldId,
     ...(incoming.bag ?? []),
@@ -20,7 +21,16 @@ function legacyBuild(incoming: CharacterBuild): { ok: true; build: CharacterBuil
   }
   return {
     ok: true,
-    build: { ...incoming, bag: undefined, gear: undefined, weaponFocusId: undefined, goldCp: undefined },
+    build: {
+      ...incoming,
+      bag: undefined,
+      gear: undefined,
+      secondaryWeaponId: undefined,
+      weaponFocusId: incoming.feats.includes("weapon-focus") ? incoming.weaponFocusId : undefined,
+      spellFocusSchool: incoming.feats.includes("spell-focus") ? incoming.spellFocusSchool : undefined,
+      skillFocusId: incoming.feats.includes("skill-focus") ? incoming.skillFocusId : undefined,
+      goldCp: undefined,
+    },
   };
 }
 
@@ -34,7 +44,14 @@ export function equipmentForSave(
     if (incoming.goldCp === undefined) {
       return { ok: false, error: "A criação precisa do dinheiro da compra." };
     }
-    const paid = { ...incoming, gear: undefined, weaponFocusId: undefined };
+    const paid = {
+      ...incoming,
+      gear: undefined,
+      secondaryWeaponId: undefined,
+      weaponFocusId: incoming.feats.includes("weapon-focus") ? incoming.weaponFocusId : undefined,
+      spellFocusSchool: incoming.feats.includes("spell-focus") ? incoming.spellFocusSchool : undefined,
+      skillFocusId: incoming.feats.includes("skill-focus") ? incoming.skillFocusId : undefined,
+    };
     const problem = validatePurchase(paid);
     if (problem) return { ok: false, error: problem };
     for (const id of [paid.weaponId, paid.armorId, paid.shieldId, ...(paid.bag ?? [])]) {
@@ -51,9 +68,12 @@ export function equipmentForSave(
       bag: existing.bag,
       gear: existing.gear,
       weaponId: existing.weaponId,
+      secondaryWeaponId: existing.secondaryWeaponId,
       armorId: existing.armorId,
       shieldId: existing.shieldId,
       weaponFocusId: existing.weaponFocusId,
+      spellFocusSchool: existing.spellFocusSchool,
+      skillFocusId: existing.skillFocusId,
       goldCp: existing.goldCp,
     },
   };

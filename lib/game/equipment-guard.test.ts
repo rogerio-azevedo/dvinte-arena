@@ -39,6 +39,22 @@ describe("equipmentForSave", () => {
     expect(result.build.bag).toEqual(kit.bag);
     expect(result.build.goldCp).toBe(kit.goldCp);
     expect(result.build.gear).toBeUndefined();
+    expect(result.build.weaponFocusId).toBeUndefined();
+  });
+
+  test("keeps the chosen weapon, school and skill on a new hero", () => {
+    const result = equipmentForSave(null, {
+      ...hero,
+      feats: ["weapon-focus", "spell-focus", "skill-focus"],
+      weaponFocusId: "quarterstaff",
+      spellFocusSchool: "evocation",
+      skillFocusId: "spellcraft",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.build.weaponFocusId).toBe("quarterstaff");
+    expect(result.build.spellFocusSchool).toBe("evocation");
+    expect(result.build.skillFocusId).toBe("spellcraft");
   });
 
   test("rejects a new hero that skips the purse", () => {
@@ -69,5 +85,21 @@ describe("equipmentForSave", () => {
     expect(result.build.bag).toEqual(["cloak-resistance-1"]);
     expect(result.build.gear).toEqual({ ring1: "ring-protection-1" });
     expect(result.build.goldCp).toBe(kit.goldCp);
+  });
+
+  test("keeps the sheathed weapon when an existing hero is saved", () => {
+    const stored = { ...hero, secondaryWeaponId: "dagger", bag: ["dagger"] };
+    const incoming = { ...hero, secondaryWeaponId: "longsword", name: "Nara Lua" };
+    const result = equipmentForSave(stored, incoming);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.build.secondaryWeaponId).toBe("dagger");
+  });
+
+  test("drops a secondary weapon offered during creation", () => {
+    const result = equipmentForSave(null, { ...hero, secondaryWeaponId: "dagger" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.build.secondaryWeaponId).toBeUndefined();
   });
 });

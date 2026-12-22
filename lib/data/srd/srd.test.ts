@@ -26,9 +26,12 @@ describe("SRD subset", () => {
         "iron-will",
       ]),
     );
-    expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.active).toBe(true);
-    expect(FEATS.find((feat) => feat.id === "great-fortitude")?.active).toBe(true);
+    expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "great-fortitude")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "toughness")?.repeatable).toBe(true);
+    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(32);
+    expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(12);
+    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(65);
   });
 
   test("has the eight basic classes", () => {

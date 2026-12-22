@@ -63,6 +63,7 @@ describe("parseSrdMonster", () => {
       undead: false,
       construct: false,
       aquatic: false,
+      spellResistance: 0,
     });
     expect(monster?.abilities).toEqual({ str: 11, dex: 13, con: 12, int: 10, wis: 9, cha: 6 });
     expect(monster?.attacks[0]).toMatchObject({
@@ -160,6 +161,15 @@ describe("parseSrdMonster", () => {
   test("a swim-only creature is aquatic and a land creature is not", () => {
     expect(parseSrdMonster({ ...goblin, speed: "Swim 30 ft. (6 squares)" })?.aquatic).toBe(true);
     expect(parseSrdMonster({ ...goblin, speed: "30 ft., swim 20 ft." })?.aquatic).toBe(false);
+  });
+
+  test("reads spell resistance from special qualities", () => {
+    const monster = parseSrdMonster({
+      ...goblin,
+      name: "Young Red Dragon",
+      special_qualities: "Immunity to fire, sleep, paralysis, spell resistance 19",
+    });
+    expect(monster?.spellResistance).toBe(19);
   });
 
   test("returns null when the row cannot fight", () => {

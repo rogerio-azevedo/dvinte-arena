@@ -36,7 +36,10 @@ describe("featSlotsFor", () => {
 describe("replaceFeats", () => {
   test("swaps a wrong feat and leaves the rest of the sheet alone", () => {
     const result = replaceFeats(wizard, { feats: ["dodge"] });
-    expect(result).toEqual({ ok: true, build: { ...wizard, feats: ["dodge"], weaponFocusId: undefined } });
+    expect(result).toEqual({
+      ok: true,
+      build: { ...wizard, feats: ["dodge"], weaponFocusId: undefined, spellFocusSchool: undefined, skillFocusId: undefined },
+    });
   });
 
   test("fills the slot earned at third level", () => {
@@ -50,6 +53,12 @@ describe("replaceFeats", () => {
     expect(replaceFeats(wizard, { feats: ["toughness", "dodge"] }).ok).toBe(false);
     expect(replaceFeats(veteran, { feats: ["dodge", "dodge"] }).ok).toBe(false);
     expect(replaceFeats(wizard, { feats: ["blessed"] }).ok).toBe(false);
+  });
+
+  test("rejects a new feat that still has no effect, but keeps one already owned", () => {
+    expect(replaceFeats(wizard, { feats: ["run"] }).ok).toBe(false);
+    const kept = { ...wizard, feats: ["run"] };
+    expect(replaceFeats(kept, { feats: ["run"] }).ok).toBe(true);
   });
 
   test("ties weapon focus to the chosen weapon", () => {
@@ -75,8 +84,13 @@ describe("replaceFeats", () => {
 
   test("rejects a feat whose prerequisites are missing", () => {
     const veteran = { ...wizard, level: 3 };
-    expect(replaceFeats(veteran, { feats: ["mobility", "toughness"] }).ok).toBe(false);
-    expect(replaceFeats(veteran, { feats: ["dodge", "mobility"] }).ok).toBe(true);
+    expect(replaceFeats(veteran, { feats: ["weapon-focus", "toughness"] }).ok).toBe(false);
+    expect(
+      replaceFeats(
+        { ...veteran, level: 2, feats: ["toughness"] },
+        { feats: ["weapon-focus"], weaponFocusId: "quarterstaff" },
+      ).ok,
+    ).toBe(true);
     const clumsy = { ...wizard, baseScores: { ...wizard.baseScores, dex: 12, int: 16 } };
     expect(replaceFeats(clumsy, { feats: ["dodge"] }).ok).toBe(false);
   });
@@ -91,5 +105,13 @@ describe("replaceFeats", () => {
       weaponId: "longsword",
     };
     expect(replaceFeats(fighter, { feats: ["toughness", "toughness", "dodge"] }).ok).toBe(true);
+  });
+
+  test("requires the school and the skill chosen with the matching feat", () => {
+    const mage = { ...wizard, feats: ["spell-focus"] };
+    expect(replaceFeats(mage, { feats: ["spell-focus"] }).ok).toBe(false);
+    expect(replaceFeats(mage, { feats: ["spell-focus"], spellFocusSchool: "evocation" }).ok).toBe(true);
+    expect(replaceFeats(wizard, { feats: ["skill-focus"] }).ok).toBe(false);
+    expect(replaceFeats(wizard, { feats: ["skill-focus"], skillFocusId: "climb" }).ok).toBe(true);
   });
 });

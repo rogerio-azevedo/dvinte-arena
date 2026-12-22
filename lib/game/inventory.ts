@@ -26,6 +26,7 @@ export function gearKeyFor(item: CatalogItem, preferred?: EquipSlot): GearKey | 
 
 export function slotFits(item: CatalogItem, slot: EquipSlot): boolean {
   if (item.slot === "ring") return slot === "ring1" || slot === "ring2";
+  if (item.slot === "weapon") return slot === "weapon" || slot === "weapon2";
   return item.slot === slot;
 }
 
@@ -89,6 +90,8 @@ export function equipItem(
     if (item.twoHanded && next.shieldId && next.shieldId !== "none") {
       next = { ...next, bag: [...(next.bag ?? []), next.shieldId], shieldId: null };
     }
+  } else if (slot === "weapon2") {
+    next.secondaryWeaponId = item.id;
   } else if (slot === "armor") {
     next.armorId = item.id;
   } else if (slot === "shield") {
@@ -112,6 +115,7 @@ function defaultSlot(build: CharacterBuild, item: CatalogItem): EquipSlot | null
 
 function displace(build: CharacterBuild, slot: EquipSlot): string | null {
   if (slot === "weapon") return build.weaponId || null;
+  if (slot === "weapon2") return build.secondaryWeaponId || null;
   if (slot === "armor") return build.armorId;
   if (slot === "shield") return build.shieldId;
   return build.gear?.[slot] ?? null;
@@ -130,6 +134,7 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
       bag: [...(build.bag ?? []), current],
       armorId: slot === "armor" ? null : build.armorId,
       shieldId: slot === "shield" ? null : build.shieldId,
+      secondaryWeaponId: slot === "weapon2" ? null : build.secondaryWeaponId,
       gear,
     },
   };
@@ -194,6 +199,7 @@ export function compareItem(build: CharacterBuild, itemId: string, preferred?: E
 
 export function equippedItem(build: CharacterBuild, slot: EquipSlot): CatalogItem | null {
   if (slot === "weapon") return getCatalogItem(build.weaponId);
+  if (slot === "weapon2") return getCatalogItem(build.secondaryWeaponId);
   if (slot === "armor") return getCatalogItem(build.armorId);
   if (slot === "shield") return getCatalogItem(build.shieldId);
   return getCatalogItem(build.gear?.[slot]);
@@ -204,6 +210,7 @@ export function ownedItemIds(build: CharacterBuild): Set<string> {
     ...(build.bag ?? []),
     ...Object.values(build.gear ?? {}),
     build.weaponId,
+    build.secondaryWeaponId,
     build.armorId,
     build.shieldId,
   ].filter((id): id is string => Boolean(id));
@@ -215,6 +222,7 @@ export const BAG_DRAG_TYPE = "text/plain";
 export function itemSlotLabel(slot: ItemSlot | EquipSlot): string {
   const labels: Record<string, string> = {
     weapon: "Arma",
+    weapon2: "Arma secundária",
     armor: "Armadura",
     shield: "Escudo",
     head: "Cabeça",

@@ -48,6 +48,10 @@ export function makeCombatant(input: {
   layOnHands?: number;
   uncannyDodge?: boolean;
   conditions?: Condition[];
+  spellResistance?: number;
+  spellFocusSchool?: string;
+  spellPenetration?: number;
+  concentration?: number;
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -108,6 +112,13 @@ export function makeCombatant(input: {
     damageReduction: input.damageReduction ?? 0,
     undead: input.undead ?? false,
     construct: input.construct ?? false,
+    spellResistance: input.spellResistance ?? 0,
+    spellFocusSchool: input.spellFocusSchool,
+    spellPenetration: input.spellPenetration ?? 0,
+    concentration: input.concentration,
+    powerAttack: 0,
+    combatExpertise: 0,
+    cleavesUsed: 0,
     aooRemaining: 1 + (input.feats?.includes("combat-reflexes") ? Math.max(0, dexMod) : 0),
     usedStandard: false,
     usedMove: false,

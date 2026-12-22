@@ -145,10 +145,13 @@ describe("expiredIdleTurn", () => {
     });
   });
 
-  test("does not end the turn while a weapon swap is still available", () => {
+  test("ends the turn even when a weapon swap is still available", () => {
     const state = idleDuel();
     const fighter = state.combatants.find((c) => c.id === "pc-1")!;
     fighter.usedStandard = true;
+    fighter.usedMove = true;
+    fighter.movedThisTurn = true;
+    fighter.movedFeet = fighter.speed;
     fighter.spareWeapons = [
       {
         itemId: "greatsword",
@@ -157,7 +160,10 @@ describe("expiredIdleTurn", () => {
       },
     ];
     expect(getLegalActions(state, "pc-1").some((action) => action.type === "swap-weapon")).toBe(true);
-    expect(expiredIdleTurn(state, 0, IDLE_END_TURN_MS)).toBeNull();
+    expect(expiredIdleTurn(state, 0, IDLE_END_TURN_MS)).toEqual({
+      type: "end-turn",
+      actorId: "pc-1",
+    });
   });
 
   test("waits, and does not skip a turn that still has actions", () => {

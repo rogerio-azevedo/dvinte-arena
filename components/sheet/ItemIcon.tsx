@@ -11,7 +11,7 @@ export function ItemIcon({ slot, magical = false }: { slot: EquipSlot | ItemSlot
 }
 
 function IconShape({ slot, color }: { slot: EquipSlot | ItemSlot; color: string }) {
-  if (slot === "weapon") {
+  if (slot === "weapon" || slot === "weapon2") {
     return <path d="M8 24 L20 6 h3 l-12 18 h-3z M18 8 l6 6" fill={color} />;
   }
   if (slot === "armor") {

@@ -2,11 +2,39 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
-import { remainingMoveFeet } from "@/lib/rules/combat/engine";
+import { remainingMoveFeet, swapCost } from "@/lib/rules/combat/engine";
 import { getCatalogItem } from "@/lib/data/srd";
 import { getSpell } from "@/lib/rules/spells/catalog";
+import { stanceCap } from "@/lib/rules/combat/feats";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
+
+export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
+
+const ATTACK_CHOICES: { id: AttackChoice; label: string }[] = [
+  { id: "normal", label: "Normal" },
+  { id: "full", label: "Total" },
+  { id: "rapid-shot", label: "Tiro Rápido" },
+  { id: "manyshot", label: "Tiro Múltiplo" },
+  { id: "whirlwind", label: "Giratório" },
+];
+
+export function attackChoiceAvailable(legal: CombatAction[], choice: AttackChoice): boolean {
+  if (choice === "normal") {
+    return legal.some((action) => (action.type === "attack" && !action.style) || action.type === "charge");
+  }
+  if (choice === "manyshot") return legal.some((action) => action.type === "attack" && action.style === "manyshot");
+  if (choice === "full") return legal.some((action) => action.type === "full-attack" && !action.style);
+  return legal.some((action) => action.type === "full-attack" && action.style === choice);
+}
+
+export function matchesAttackChoice(action: CombatAction, choice: AttackChoice, targetId?: string): boolean {
+  if (targetId && action.targetId !== targetId) return false;
+  if (choice === "normal") return (action.type === "attack" && !action.style) || action.type === "charge";
+  if (choice === "manyshot") return action.type === "attack" && action.style === "manyshot";
+  if (choice === "full") return action.type === "full-attack" && !action.style;
+  return action.type === "full-attack" && action.style === choice;
+}
 
 const FACE_SEND_MS = 180;
 
@@ -18,6 +46,21 @@ const MODES = [
 
 function normalizeFacing(value: number): number {
   return ((value % 360) + 360) % 360;
+}
+
+function swapLabel(actor: Combatant | null, action: CombatAction): string {
+  const name = getCatalogItem(action.itemId)?.name ?? action.itemId ?? "Arma";
+  if (!actor) return name;
+  const current = getCatalogItem(actor.weaponItemId)?.name ?? "arma";
+  const onGround = actor.droppedWeapons?.some((weapon) => weapon.itemId === action.itemId);
+  const verb = onGround
+    ? `pegar ${name.toLowerCase()}`
+    : action.drop
+      ? `largar ${current.toLowerCase()}`
+      : `guardar ${current.toLowerCase()}`;
+  const cost = swapCost(actor, action.itemId, Boolean(action.drop));
+  const pace = cost.stillAttacks ? "ainda ataca" : "gasta o turno";
+  return `${name} · ${verb} · ${pace}`;
 }
 
 function readySpells(actor: Combatant | null): { id: string; remaining: number }[] {
@@ -82,11 +125,15 @@ export function ActionBar({
   hotkeysEnabled = true,
   phone = false,
   targets = [],
+  attackChoice = "normal",
+  defensiveCast = false,
   onTarget,
   onMode,
   onSpell,
   onAction,
   onPreviewFacing,
+  onAttackChoice,
+  onDefensiveCast,
 }: {
   actor: Combatant | null;
   mode: "move" | "attack" | "cast";
@@ -99,11 +146,15 @@ export function ActionBar({
   hotkeysEnabled?: boolean;
   phone?: boolean;
   targets?: { id: string; name: string }[];
+  attackChoice?: AttackChoice;
+  defensiveCast?: boolean;
   onTarget?: (id: string) => void;
   onMode: (mode: "move" | "attack" | "cast") => void;
   onSpell: (id: string) => void;
   onAction: (action: CombatAction) => void;
   onPreviewFacing?: (facing: number | null) => void;
+  onAttackChoice?: (choice: AttackChoice) => void;
+  onDefensiveCast?: (value: boolean) => void;
 }) {
   const [spellsOpen, setSpellsOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -184,6 +235,84 @@ export function ActionBar({
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const items = legal.filter((action) => action.type === "use-item");
   const chip = { phone, disabled };
+  const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
+  const powerNow = actor?.powerAttack ?? 0;
+  const expertiseNow = actor?.combatExpertise ?? 0;
+  const powerMax = actor?.bab ?? 0;
+  const expertiseMax = actor ? stanceCap(actor.bab) : 0;
+  const canDefensive = legal.some((action) => action.type === "cast" && action.defensive);
+  const stanceButton = (label: string, onClick: () => void, active = false) => (
+    <button
+      type="button"
+      disabled={disabled}
+      className={`rounded-xl px-3 text-sm ${phone ? "h-11 shrink-0" : "py-2"} ${
+        active ? "bg-[#c45c26] text-white" : "bg-[#3a2a1c]"
+      }`}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+  const stanceControls = actor && (
+    <>
+      {can("power-attack") && (
+        <>
+          {stanceButton("Poder −", () =>
+            onAction({ type: "power-attack", actorId: actor.id, amount: Math.max(0, powerNow - 1) }),
+          )}
+          {stanceButton(
+            `Poderoso ${powerNow}`,
+            () =>
+              onAction({
+                type: "power-attack",
+                actorId: actor.id,
+                amount: powerNow >= powerMax ? 0 : powerNow + 1,
+              }),
+            powerNow > 0,
+          )}
+          {stanceButton("Poder +", () =>
+            onAction({ type: "power-attack", actorId: actor.id, amount: Math.min(powerMax, powerNow + 1) }),
+          )}
+        </>
+      )}
+      {can("combat-expertise") && (
+        <>
+          {stanceButton("Esp. −", () =>
+            onAction({ type: "combat-expertise", actorId: actor.id, amount: Math.max(0, expertiseNow - 1) }),
+          )}
+          {stanceButton(
+            `Especialização ${expertiseNow}`,
+            () =>
+              onAction({
+                type: "combat-expertise",
+                actorId: actor.id,
+                amount: expertiseNow >= expertiseMax ? 0 : expertiseNow + 1,
+              }),
+            expertiseNow > 0,
+          )}
+          {stanceButton("Esp. +", () =>
+            onAction({
+              type: "combat-expertise",
+              actorId: actor.id,
+              amount: Math.min(expertiseMax, expertiseNow + 1),
+            }),
+          )}
+        </>
+      )}
+    </>
+  );
+  const styleControls =
+    mode === "attack" && attackChoices.length > 1
+      ? attackChoices.map((choice) => (
+          <span key={choice.id}>
+            {stanceButton(choice.label, () => onAttackChoice?.(choice.id), attackChoice === choice.id)}
+          </span>
+        ))
+      : null;
+  const defensiveControl =
+    mode === "cast" && canDefensive
+      ? stanceButton("Na defensiva", () => onDefensiveCast?.(!defensiveCast), defensiveCast)
+      : null;
 
   const modeButtons = MODES.map(([id, label, hotkey]) => (
     <button
@@ -248,7 +377,7 @@ export function ActionBar({
     <>
       {swaps.map((action) => (
         <button
-          key={action.itemId}
+          key={`${action.itemId}:${action.drop ? "drop" : "sheathe"}`}
           type="button"
           className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
           onClick={() => {
@@ -256,7 +385,7 @@ export function ActionBar({
             setSwapOpen(false);
           }}
         >
-          {getCatalogItem(action.itemId)?.name ?? action.itemId}
+          {swapLabel(actor, action)}
         </button>
       ))}
     </>
@@ -340,6 +469,9 @@ export function ActionBar({
               </button>
             ))}
             {extraButtons}
+            {stanceControls}
+            {styleControls}
+            {defensiveControl}
           </div>
           <div className="grid grid-cols-4 gap-2">
             {modeButtons}
@@ -381,6 +513,9 @@ export function ActionBar({
       >
         {modeButtons}
         {extraButtons}
+        {stanceControls}
+        {styleControls}
+        {defensiveControl}
         {actor && (
           <button
             type="button"

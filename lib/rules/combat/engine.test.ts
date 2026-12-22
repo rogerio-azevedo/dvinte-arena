@@ -5,6 +5,7 @@ import {
   getAttackOverlay,
   getLegalActions,
   getSpellOverlay,
+  remainingMoveFeet,
   startCombat,
   wouldFlank,
 } from "./engine";
@@ -2031,23 +2032,24 @@ describe("swap-weapon and use-item", () => {
 
   test("swaps by item id and spends the move action", () => {
     const state = armed();
-    const next = applyAction(state, { type: "swap-weapon", actorId: "pc-1", itemId: "plus1-longsword" });
+    const next = applyAction(state, { type: "swap-weapon", actorId: "pc-1", itemId: "plus1-longsword", drop: true });
     const fighter = next.combatants.find((c) => c.id === "pc-1")!;
     expect(fighter.attacks[0]?.id).toBe("plus1-longsword");
-    expect(fighter.spareWeapons?.some((weapon) => weapon.itemId === "longsword")).toBe(true);
+    expect(fighter.droppedWeapons?.some((weapon) => weapon.itemId === "longsword")).toBe(true);
     expect(fighter.usedMove).toBe(true);
     expect(fighter.shieldBonus).toBe(2);
   });
 
   test("drops the shield with a two-handed weapon and restores it later", () => {
-    const swapped = applyAction(armed(), { type: "swap-weapon", actorId: "pc-1", itemId: "greatsword" });
+    const swapped = applyAction(armed(), { type: "swap-weapon", actorId: "pc-1", itemId: "greatsword", drop: true });
     const fighter = swapped.combatants.find((c) => c.id === "pc-1")!;
     expect(fighter.shieldBonus).toBe(0);
     fighter.usedMove = false;
     fighter.movedFeet = 0;
     fighter.movedThisTurn = false;
+    fighter.swapSpentMove = false;
     fighter.spellShieldBonus = 4;
-    const back = applyAction(swapped, { type: "swap-weapon", actorId: "pc-1", itemId: "longsword" });
+    const back = applyAction(swapped, { type: "swap-weapon", actorId: "pc-1", itemId: "longsword", drop: true });
     const restored = back.combatants.find((c) => c.id === "pc-1")!;
     expect(restored.shieldBonus).toBe(4);
   });
@@ -2073,6 +2075,179 @@ describe("swap-weapon and use-item", () => {
     expect(healed.consumables).toEqual([]);
     expect(healed.usedItems).toEqual(["potion-cure-light"]);
     expect(healed.usedStandard).toBe(true);
+  });
+});
+
+describe("weapon swap by the book", () => {
+  const dagger = {
+    itemId: "dagger",
+    twoHanded: false,
+    ready: true,
+    attack: {
+      id: "dagger",
+      name: "Adaga",
+      kind: "melee" as const,
+      damage: "1d4",
+      damageType: "piercing" as const,
+      critRange: 19,
+      critMultiplier: 2,
+      rangeIncrement: 0,
+      reachFeet: 5,
+      attackBonus: 4,
+      damageBonus: 0,
+      light: true,
+      finesse: true,
+    },
+  };
+
+  function archer(seed = 4, bab = 1) {
+    const state = duel(seed);
+    const hero = state.combatants.find((c) => c.id === "pc-1")!;
+    hero.bab = bab;
+    hero.weaponItemId = "longbow";
+    hero.weaponTwoHanded = true;
+    hero.attacks = [
+      {
+        ...hero.attacks[0]!,
+        id: "longbow",
+        name: "Arco longo",
+        kind: "ranged",
+        rangeIncrement: 100,
+      },
+    ];
+    hero.spareWeapons = [dagger];
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    state.turnIndex = 0;
+    hero.flatFooted = false;
+    state.combatants.find((c) => c.id === "m-1")!.flatFooted = false;
+    return state;
+  }
+
+  test("with BAB +1 the archer walks, drops the bow, draws the dagger and attacks", () => {
+    const state = archer();
+    state.combatants.find((c) => c.id === "m-1")!.position = { x: 4, y: 5 };
+    const step = getLegalActions(state, "pc-1").find(
+      (action) => action.type === "move" && action.destination?.x === 3 && action.destination.y === 5,
+    );
+    expect(step).toBeTruthy();
+    const walked = applyAction(state, step!);
+    const swapped = applyAction(walked, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    const hero = swapped.combatants.find((c) => c.id === "pc-1")!;
+    expect(hero.weaponItemId).toBe("dagger");
+    expect(hero.droppedWeapons?.[0]?.itemId).toBe("longbow");
+    expect(hero.drewWeapon).toBe(true);
+    expect(getLegalActions(swapped, "pc-1").some((action) => action.type === "attack")).toBe(true);
+    expect(getLegalActions(swapped, "pc-1").some((action) => action.type === "full-attack")).toBe(false);
+  });
+
+  test("sheathing the bow spends the turn and provokes, even if the reaction is declined", () => {
+    const state = archer(8);
+    const hero = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    hero.position = { x: 5, y: 5 };
+    goblin.position = { x: 6, y: 5 };
+    goblin.attacks[0]!.attackBonus = -40;
+    const next = applyAction(state, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: false });
+    expect(next.log.some((event) => event.type === "aoo" || event.message.includes("oportunidade"))).toBe(true);
+    const after = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.weaponItemId).toBe("dagger");
+    expect(after.spareWeapons?.some((weapon) => weapon.itemId === "longbow")).toBe(true);
+    expect(after.usedMove).toBe(true);
+    expect(after.usedStandard).toBe(true);
+    expect(getLegalActions(next, "pc-1").some((action) => action.type === "attack")).toBe(false);
+
+    const prompted = archer(8);
+    const reactor = prompted.combatants.find((c) => c.id === "pc-1")!;
+    const mover = prompted.combatants.find((c) => c.id === "m-1")!;
+    reactor.position = { x: 5, y: 5 };
+    reactor.attacks[0] = { ...dagger.attack, kind: "melee" };
+    mover.position = { x: 6, y: 5 };
+    mover.weaponItemId = "morningstar";
+    mover.spareWeapons = [{ ...dagger, ready: true }];
+    prompted.initiative = [
+      { id: "m-1", total: 20, dex: 13 },
+      { id: "pc-1", total: 1, dex: 12 },
+    ];
+    prompted.turnIndex = 0;
+    const paused = applyAction(
+      prompted,
+      { type: "swap-weapon", actorId: "m-1", itemId: "dagger", drop: false },
+      { aooMode: "prompt" },
+    );
+    expect(paused.pendingAoo?.reactorId).toBe("pc-1");
+    const declined = applyAction(paused, { type: "decline-aoo", actorId: "pc-1" }, { aooMode: "prompt" });
+    expect(declined.combatants.find((c) => c.id === "m-1")!.weaponItemId).toBe("dagger");
+  });
+
+  test("BAB 0 cannot draw for free after walking", () => {
+    const state = archer(4, 0);
+    const step = getLegalActions(state, "pc-1").find(
+      (action) => action.type === "move" && action.destination?.x === 3 && action.destination.y === 5,
+    );
+    const walked = applyAction(state, step!);
+    const swapped = applyAction(walked, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    const hero = swapped.combatants.find((c) => c.id === "pc-1")!;
+    expect(hero.weaponItemId).toBe("dagger");
+    expect(hero.usedStandard).toBe(true);
+    expect(getLegalActions(swapped, "pc-1").some((action) => action.type === "attack")).toBe(false);
+  });
+
+  test("Quick Draw draws for free and a backpack weapon provokes", () => {
+    const fast = archer();
+    fast.combatants[0]!.feats = ["quick-draw"];
+    fast.combatants.find((c) => c.id === "m-1")!.position = { x: 3, y: 5 };
+    const drawn = applyAction(fast, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    expect(remainingMoveFeet(drawn.combatants[0]!)).toBeGreaterThan(0);
+    expect(getLegalActions(drawn, "pc-1").some((action) => action.type === "attack")).toBe(true);
+
+    const packed = archer(8);
+    const hero = packed.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = packed.combatants.find((c) => c.id === "m-1")!;
+    hero.spareWeapons = [{ ...dagger, ready: false }];
+    hero.position = { x: 5, y: 5 };
+    goblin.position = { x: 6, y: 5 };
+    goblin.attacks[0]!.attackBonus = -40;
+    const next = applyAction(packed, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    expect(next.log.some((event) => event.type === "aoo" || event.message.includes("oportunidade"))).toBe(true);
+    expect(next.combatants.find((c) => c.id === "pc-1")!.weaponItemId).toBe("dagger");
+  });
+
+  test("a 5-foot step stays legal after drawing, and the dropped bow can be picked up", () => {
+    const drawn = applyAction(archer(), { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    expect(getLegalActions(drawn, "pc-1").some((action) => action.type === "five-foot-step")).toBe(true);
+    const hero = drawn.combatants.find((c) => c.id === "pc-1")!;
+    hero.usedStandard = false;
+    const picked = applyAction(drawn, { type: "swap-weapon", actorId: "pc-1", itemId: "longbow", drop: true });
+    expect(picked.combatants.find((c) => c.id === "pc-1")!.weaponItemId).toBe("longbow");
+  });
+
+  test("with the dagger in hand the archer threatens and flanks again", () => {
+    const state = archer();
+    const hero = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    hero.position = { x: 5, y: 5 };
+    goblin.position = { x: 6, y: 5 };
+    const ally = makeCombatant({
+      id: "pc-2",
+      name: "Aliado",
+      team: "party",
+      position: { x: 7, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+      hp: 12,
+      bab: 1,
+      attacks: [{ ...hero.attacks[0]!, id: "longsword", name: "Espada longa", kind: "melee", rangeIncrement: 0 }],
+    });
+    state.combatants.push(ally);
+    expect(hero.attacks[0]?.kind).toBe("ranged");
+    const swapped = applyAction(state, { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
+    const armedHero = swapped.combatants.find((c) => c.id === "pc-1")!;
+    expect(armedHero.attacks[0]?.kind).toBe("melee");
+    expect(wouldFlank(swapped, armedHero, armedHero.position, swapped.combatants.find((c) => c.id === "m-1")!)).toBe(
+      true,
+    );
   });
 });
 

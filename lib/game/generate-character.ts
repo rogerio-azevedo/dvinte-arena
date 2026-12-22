@@ -41,17 +41,17 @@ const CLASS_PRIORITY: Record<string, Ability[]> = {
 const CLASS_FEATS: Record<string, string[]> = {
   fighter: [
     "weapon-focus",
+    "power-attack",
+    "cleave",
     "weapon-specialization",
     "greater-weapon-focus",
     "greater-weapon-specialization",
     "improved-critical",
-    "power-attack",
     "toughness",
     "improved-initiative",
     "combat-reflexes",
     "dodge",
-    "point-blank-shot",
-    "combat-casting",
+    "combat-expertise",
   ],
   cleric: [
     "combat-casting",
@@ -61,32 +61,39 @@ const CLASS_FEATS: Record<string, string[]> = {
     "weapon-focus",
     "combat-reflexes",
     "power-attack",
-    "point-blank-shot",
+    "spell-focus",
   ],
   rogue: [
+    "weapon-finesse",
     "dodge",
     "improved-initiative",
     "weapon-focus",
     "toughness",
-    "point-blank-shot",
     "combat-reflexes",
-    "power-attack",
-    "combat-casting",
+    "mobility",
   ],
   wizard: [
     "combat-casting",
+    "spell-focus",
+    "spell-penetration",
     "improved-initiative",
     "toughness",
     "dodge",
-    "point-blank-shot",
-    "weapon-focus",
-    "combat-reflexes",
-    "power-attack",
+    "greater-spell-focus",
   ],
-  ranger: ["point-blank-shot", "weapon-focus", "dodge", "improved-initiative", "toughness", "combat-reflexes", "power-attack", "combat-casting"],
-  barbarian: ["power-attack", "toughness", "weapon-focus", "improved-initiative", "dodge", "combat-reflexes", "point-blank-shot", "combat-casting"],
-  paladin: ["power-attack", "weapon-focus", "toughness", "improved-initiative", "dodge", "combat-reflexes", "point-blank-shot", "combat-casting"],
-  sorcerer: ["combat-casting", "improved-initiative", "toughness", "dodge", "point-blank-shot", "weapon-focus", "combat-reflexes", "power-attack"],
+  ranger: [
+    "point-blank-shot",
+    "precise-shot",
+    "rapid-shot",
+    "weapon-focus",
+    "dodge",
+    "improved-initiative",
+    "toughness",
+    "manyshot",
+  ],
+  barbarian: ["power-attack", "cleave", "toughness", "weapon-focus", "improved-initiative", "dodge", "combat-reflexes"],
+  paladin: ["power-attack", "weapon-focus", "toughness", "improved-initiative", "dodge", "combat-reflexes", "cleave"],
+  sorcerer: ["combat-casting", "spell-focus", "spell-penetration", "improved-initiative", "toughness", "dodge"],
 };
 
 const NAMES: Record<string, string[]> = {
@@ -167,10 +174,12 @@ function assignFeats(
   const preferred = CLASS_FEATS[build.classId] ?? FEATS.map((feat) => feat.id);
   const draft = { ...build, feats: [] as string[] } as CharacterBuild;
   const eligible = (id: string, chosen: string[]) =>
-    FEATS.some((feat) => feat.id === id) && !chosen.includes(id) && !featBlockReason(draft, id, chosen);
+    FEATS.some((feat) => feat.id === id && feat.effect !== "none") &&
+    !chosen.includes(id) &&
+    !featBlockReason(draft, id, chosen);
   const activeFirst = (ids: string[]) => [
-    ...ids.filter((id) => FEATS.find((feat) => feat.id === id)?.active),
-    ...ids.filter((id) => !FEATS.find((feat) => feat.id === id)?.active),
+    ...ids.filter((id) => FEATS.find((feat) => feat.id === id)?.effect !== "none"),
+    ...ids.filter((id) => FEATS.find((feat) => feat.id === id)?.effect === "none"),
   ];
   const pool = [
     ...activeFirst(preferred.filter((id) => FEATS.some((feat) => feat.id === id))),
@@ -275,6 +284,10 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     skillRanks,
     feats,
     weaponFocusId: feats.includes("weapon-focus") ? weaponId : undefined,
+    spellFocusSchool: feats.includes("spell-focus") ? "evocation" : undefined,
+    skillFocusId: feats.includes("skill-focus")
+      ? (Object.entries(skillRanks).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "climb")
+      : undefined,
     weaponId,
     armorId: gear.armorId,
     shieldId,

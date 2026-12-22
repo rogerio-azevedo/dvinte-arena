@@ -20,7 +20,7 @@ import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Positi
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
-import { ActionBar } from "./arena/ActionBar";
+import { ActionBar, attackChoiceAvailable, matchesAttackChoice, type AttackChoice } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
 import { CombatLog, CombatLogBody } from "./arena/CombatLog";
@@ -109,6 +109,11 @@ export function ArenaClient({
   );
   const [mode, setMode] = useState<"move" | "attack" | "cast">("move");
   const [spellId, setSpellId] = useState<string | null>(null);
+  const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
+  const [defensiveCast, setDefensiveCast] = useState(false);
+  const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
+  const activeDefensiveCast =
+    defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
   const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
@@ -361,30 +366,44 @@ export function ArenaClient({
   function handleToken(id: string) {
     if (!playerTurn || !actor) return;
     if (mode === "cast" && spellId) {
-      const cast = legal.find(
-        (a) => a.type === "cast" && a.spellId === spellId && a.targetId === id,
+      const defensive = legal.find(
+        (a) => a.type === "cast" && a.spellId === spellId && a.targetId === id && a.defensive,
       );
+      const plain = legal.find(
+        (a) => a.type === "cast" && a.spellId === spellId && a.targetId === id && !a.defensive,
+      );
+      const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
       if (cast) onAction(cast);
       return;
     }
-    const attack = legal.find((a) => a.type === "attack" && a.targetId === id);
-    const charge = legal.find((a) => a.type === "charge" && a.targetId === id);
-    if (attack) onAction(attack);
-    else if (charge) onAction(charge);
+    const chosen = legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
+    const fallback =
+      activeAttackChoice === "normal"
+        ? legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
+          legal.find((a) => a.type === "charge" && a.targetId === id)
+        : null;
+    if (chosen) onAction(chosen);
+    else if (fallback) onAction(fallback);
   }
 
   const targetIds = new Set(
     legal
       .filter((a) =>
         mode === "attack"
-          ? a.type === "attack" || a.type === "charge"
-          : mode === "cast" && a.type === "cast" && a.spellId === spellId,
+          ? matchesAttackChoice(a, activeAttackChoice) ||
+            (activeAttackChoice === "normal" && (a.type === "attack" || a.type === "charge") && !a.style)
+          : mode === "cast" &&
+            a.type === "cast" &&
+            a.spellId === spellId &&
+            Boolean(a.defensive) === (activeDefensiveCast && legal.some((other) => other.type === "cast" && other.spellId === spellId && other.defensive)),
       )
       .map((a) => a.targetId),
   );
   const targets = combat.combatants.filter((c) => targetIds.has(c.id));
   const canMove = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
-  const canAttack = legal.some((a) => a.type === "attack" || a.type === "charge");
+  const canAttack = legal.some(
+    (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
+  );
   const turnHint = pending
     ? canReact
       ? "Escolha o ataque de oportunidade antes que o tempo acabe"
@@ -410,7 +429,7 @@ export function ArenaClient({
                 ? `${getSpell(spellId).name}: toque no alvo`
                 : `${getSpell(spellId).name}: ninguém ao alcance`
           : mode === "attack"
-            ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Clique no inimigo."
+            ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Escolha o estilo e clique no inimigo."
             : mode === "cast"
               ? "Azul mostra o alcance da magia. Clique no alvo."
               : canMove
@@ -456,14 +475,22 @@ export function ArenaClient({
       hotkeysEnabled={!sheetId}
       phone={phone}
       targets={targets}
+      attackChoice={activeAttackChoice}
+      defensiveCast={activeDefensiveCast}
       onTarget={handleToken}
       onMode={setMode}
+      onAttackChoice={setAttackChoice}
+      onDefensiveCast={setDefensiveCast}
       onSpell={(id) => {
         setSpellId(id);
-        const self = legal.find(
-          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id,
+        const selfDef = legal.find(
+          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && a.defensive,
         );
-        if (self && getSpell(id).target === "self") onAction(self);
+        const self = legal.find(
+          (a) => a.type === "cast" && a.spellId === id && a.targetId === actor?.id && !a.defensive,
+        );
+        const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
+        if (chosen && getSpell(id).target === "self") onAction(chosen);
       }}
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}

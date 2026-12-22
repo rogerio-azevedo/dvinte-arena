@@ -83,7 +83,17 @@ describe("generateCharacter", () => {
         for (const feat of build.feats) {
           expect(FEATS.some((item) => item.id === feat)).toBe(true);
         }
-        expect(replaceFeats(build, { feats: build.feats, weaponFocusId: build.weaponFocusId ?? build.weaponId }).ok).toBe(true);
+        expect(
+          replaceFeats(build, {
+            feats: build.feats,
+            weaponFocusId: build.weaponFocusId ?? build.weaponId,
+            spellFocusSchool: build.spellFocusSchool ?? "evocation",
+            skillFocusId: build.skillFocusId ?? "climb",
+          }).ok,
+        ).toBe(true);
+        for (const feat of build.feats) {
+          expect(FEATS.find((item) => item.id === feat)?.effect).not.toBe("none");
+        }
 
         const ranks = Object.values(build.skillRanks).reduce((sum, value) => sum + value, 0);
         expect(ranks).toBe(skillBudget(build));

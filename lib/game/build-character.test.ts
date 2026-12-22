@@ -286,6 +286,71 @@ describe("combatantFromBuild", () => {
     );
     expect(token.weaponItemId).toBe("battleaxe");
     expect(token.spareWeapons?.map((weapon) => weapon.itemId)).toEqual(["plus1-battleaxe"]);
+    expect(token.spareWeapons?.[0]?.ready).toBe(false);
     expect(token.consumables).toEqual(["potion-cure-light"]);
   });
+
+  test("carries the sheathed weapon as ready and keeps Weapon Focus on the bow", () => {
+    const token = combatantFromBuild(
+      {
+        ...fighter,
+        classId: "ranger",
+        favoredEnemy: "humanoid",
+        feats: ["weapon-focus"],
+        weaponId: "longbow",
+        secondaryWeaponId: "dagger",
+        armorId: "leather",
+        shieldId: null,
+        bag: ["dagger", "mace"],
+      },
+      { x: 1, y: 1 },
+    );
+    expect(token.weaponItemId).toBe("longbow");
+    expect(token.spareWeapons?.map((weapon) => [weapon.itemId, weapon.ready])).toEqual([
+      ["dagger", true],
+      ["mace", false],
+    ]);
+    const bow = token.attacks[0]!;
+    const dagger = token.spareWeapons?.find((weapon) => weapon.itemId === "dagger")?.attack;
+    expect(bow.attackBonus).toBe(1);
+    expect(dagger?.attackBonus).toBe(0);
+  });
 });
+
+describe("skill and finesse feats", () => {
+  test("Acrobatic adds +2 to Jump and Tumble", () => {
+    const plain = summarizeBuild(fighter);
+    const trained = summarizeBuild({ ...fighter, feats: [...fighter.feats, "acrobatic"] });
+    expect(trained.skills.find((skill) => skill.id === "jump")!.total).toBe(
+      plain.skills.find((skill) => skill.id === "jump")!.total + 2,
+    );
+    expect(trained.skills.find((skill) => skill.id === "tumble")!.total).toBe(
+      plain.skills.find((skill) => skill.id === "tumble")!.total + 2,
+    );
+  });
+
+  test("Skill Focus adds +3 to the chosen skill", () => {
+    const plain = summarizeBuild(fighter);
+    const focused = summarizeBuild({ ...fighter, feats: ["skill-focus"], skillFocusId: "climb" });
+    expect(focused.skills.find((skill) => skill.id === "climb")!.total).toBe(
+      plain.skills.find((skill) => skill.id === "climb")!.total + 3,
+    );
+  });
+
+  test("Weapon Finesse uses Dexterity on the sheet when it is higher", () => {
+    const rogue: CharacterBuild = {
+      ...fighter,
+      name: "Lidda",
+      raceId: "halfling",
+      classId: "rogue",
+      baseScores: { str: 10, dex: 16, con: 13, int: 12, wis: 10, cha: 8 },
+      feats: ["weapon-finesse"],
+      weaponId: "dagger",
+      armorId: "leather",
+      shieldId: null,
+    };
+    const summary = summarizeBuild(rogue);
+    expect(summary.attackParts?.some((part) => part.label === "Destreza")).toBe(true);
+  });
+});
+

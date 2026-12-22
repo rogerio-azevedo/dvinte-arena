@@ -1,4 +1,4 @@
-import { getCatalogItem, getClass, getRace, resolveLoadout, SKILLS } from "@/lib/data/srd";
+import { FEATS, getCatalogItem, getClass, getRace, resolveLoadout, SKILLS } from "@/lib/data/srd";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   SIZE_ATTACK_MOD,
@@ -235,6 +235,20 @@ function totalOf(parts: RollModifier[]): number {
   return parts.reduce((sum, part) => sum + part.value, 0);
 }
 
+export function skillFeatBonus(build: CharacterBuild, skillId: string): number {
+  let bonus = 0;
+  for (const id of build.feats) {
+    const feat = FEATS.find((item) => item.id === id);
+    if (!feat?.skillBonus) continue;
+    if ("skillFocus" in feat.skillBonus) {
+      if (build.skillFocusId === skillId) bonus += feat.skillBonus.amount;
+      continue;
+    }
+    if (feat.skillBonus.skills.includes(skillId)) bonus += feat.skillBonus.amount;
+  }
+  return bonus;
+}
+
 export function focusedWeaponId(build: CharacterBuild): string | null {
   if (!build.feats.includes("weapon-focus")) return null;
   if (build.weaponFocusId) return build.weaponFocusId;
@@ -318,12 +332,18 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     { label: "talento", value: build.feats.includes("improved-initiative") ? 4 : 0 },
   ];
   const ranged = loadout.weapon.kind === "ranged";
-  const abilityMod = ranged ? dexMod : abilityModifier(scores.str);
+  const strMod = abilityModifier(scores.str);
+  const finesse =
+    !ranged &&
+    build.feats.includes("weapon-finesse") &&
+    Boolean(loadout.weapon.finesse) &&
+    dexMod > strMod;
+  const abilityMod = ranged || finesse ? dexMod : strMod;
   const focus = weaponFeatAttackBonus(build, loadout.weapon.id);
   const specialization = weaponFeatDamageBonus(build, loadout.weapon.id);
   const attackParts: RollModifier[] = [
     { label: "BBA", value: bab },
-    { label: ranged ? "Destreza" : "Força", value: abilityMod },
+    { label: ranged || finesse ? "Destreza" : "Força", value: abilityMod },
     { label: "tamanho", value: SIZE_ATTACK_MOD[race.size] },
     { label: "foco", value: focus },
     { label: "aprimoramento", value: loadout.weaponAttack },
@@ -338,11 +358,13 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     const racial = race.skillMods[skill.id] ?? 0;
     const item = loadout.skills[skill.id] ?? 0;
     const penalty = loadout.armorCheck * skill.armorCheck;
+    const talent = skillFeatBonus(build, skill.id);
     const parts = [
       { label: "graduação", value: ranks },
       { label: ABILITY_LABEL[skill.ability], value: abilityModifier(scores[skill.ability]) },
       { label: "raça", value: racial },
       { label: "item", value: item },
+      { label: "talento", value: talent },
       { label: "armadura", value: penalty },
     ];
     return {
@@ -408,12 +430,18 @@ const USABLE_GOODS = new Set([
   "holy-water",
 ]);
 
+function lockedFocusBuild(build: CharacterBuild): CharacterBuild {
+  if (!build.feats.includes("weapon-focus") || build.weaponFocusId) return build;
+  return { ...build, weaponFocusId: focusedWeaponId(build) ?? build.weaponId };
+}
+
 function attackFromItem(build: CharacterBuild, itemId: string): {
   itemId: string;
   attack: AttackProfile;
   twoHanded: boolean;
 } {
-  const summary = summarizeBuild({ ...build, weaponId: itemId, shieldId: null });
+  const focused = lockedFocusBuild(build);
+  const summary = summarizeBuild({ ...focused, weaponId: itemId, shieldId: null });
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   return {
@@ -425,12 +453,15 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       kind: weapon.kind,
       damage,
       damageType: weapon.damageType,
-      critRange: weaponCritRange({ ...build, weaponId: itemId }, weapon.id, weapon.critRange),
+      critRange: weaponCritRange(focused, weapon.id, weapon.critRange),
       critMultiplier: weapon.critMultiplier,
       rangeIncrement: weapon.rangeIncrement,
       reachFeet: race.size === "large" ? 10 : 5,
-      attackBonus: summary.weaponAttack + weaponFeatAttackBonus({ ...build, weaponId: itemId }, weapon.id),
-      damageBonus: summary.weaponDamage + weaponFeatDamageBonus({ ...build, weaponId: itemId }, weapon.id),
+      attackBonus: summary.weaponAttack + weaponFeatAttackBonus(focused, weapon.id),
+      damageBonus: summary.weaponDamage + weaponFeatDamageBonus(focused, weapon.id),
+      finesse: weapon.finesse,
+      light: weapon.light,
+      twoHanded: weapon.twoHanded,
     },
   };
 }
@@ -482,6 +513,10 @@ export function combatantFromBuild(
     casterLevel: cls.caster === "none" ? 0 : build.level,
     spellcasting: cls.casting ?? "none",
     spellAbility: cls.spellAbility ?? "int",
+    spellFocusSchool: build.spellFocusSchool,
+    spellPenetration: 0,
+    concentration:
+      (build.skillRanks.concentration ?? 0) + abilityModifier(scores.con),
   });
   combatant.saves = summary.saves;
   combatant.dodge = summary.dodge;
@@ -491,9 +526,16 @@ export function combatantFromBuild(
   combatant.shieldItemId = build.shieldId;
   combatant.wornShieldBonus = summary.shieldBonus;
   combatant.spellShieldBonus = 0;
-  combatant.spareWeapons = (build.bag ?? [])
-    .filter((id) => getCatalogItem(id)?.slot === "weapon")
-    .map((id) => attackFromItem(build, id));
+  const spareWeapons: NonNullable<Combatant["spareWeapons"]> = [];
+  if (build.secondaryWeaponId) {
+    spareWeapons.push({ ...attackFromItem(build, build.secondaryWeaponId), ready: true });
+  }
+  for (const id of build.bag ?? []) {
+    if (getCatalogItem(id)?.slot !== "weapon") continue;
+    if (id === build.secondaryWeaponId) continue;
+    spareWeapons.push({ ...attackFromItem(build, id), ready: false });
+  }
+  combatant.spareWeapons = spareWeapons;
   combatant.consumables = (build.bag ?? []).filter((id) => USABLE_GOODS.has(id));
   combatant.usedItems = [];
   combatant.level = build.level;

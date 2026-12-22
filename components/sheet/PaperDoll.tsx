@@ -8,6 +8,7 @@ const RIGHT: EquipSlot[] = ["shoulders", "arms", "hands", "ring2"];
 
 function itemOn(build: CharacterBuild, slot: EquipSlot): string | null {
   if (slot === "weapon") return build.weaponId;
+  if (slot === "weapon2") return build.secondaryWeaponId ?? null;
   if (slot === "armor") return build.armorId;
   if (slot === "shield") return build.shieldId;
   return build.gear?.[slot] ?? null;
@@ -45,8 +46,9 @@ export function PaperDoll({
         shield={Boolean(build.shieldId)}
       />
       <div className="grid gap-2">{RIGHT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
-      <div className="col-span-3 grid grid-cols-3 gap-2">
+      <div className="col-span-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {slot("weapon")}
+        {slot("weapon2")}
         {slot("feet")}
         {slot("shield")}
       </div>

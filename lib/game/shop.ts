@@ -54,9 +54,12 @@ export function kitItemIds(classId: string): string[] {
   );
 }
 
-export function ownedIds(build: Pick<CharacterBuild, "weaponId" | "armorId" | "shieldId" | "bag" | "gear">): string[] {
+export function ownedIds(
+  build: Pick<CharacterBuild, "weaponId" | "secondaryWeaponId" | "armorId" | "shieldId" | "bag" | "gear">,
+): string[] {
   return [
     build.weaponId,
+    build.secondaryWeaponId,
     build.armorId,
     build.shieldId,
     ...(build.bag ?? []),

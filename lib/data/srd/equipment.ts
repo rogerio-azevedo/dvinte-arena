@@ -12,6 +12,8 @@ export interface WeaponDef {
   critMultiplier: number;
   rangeIncrement: number;
   twoHanded: boolean;
+  light?: boolean;
+  finesse?: boolean;
   /** Preço de mercado em peças de ouro. */
   price: number;
 }
@@ -41,6 +43,8 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 10,
     twoHanded: false,
+    light: true,
+    finesse: true,
     price: 2,
   },
   {
@@ -139,6 +143,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: false,
+    finesse: true,
     price: 20,
   },
   {

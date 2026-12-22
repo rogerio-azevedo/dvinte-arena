@@ -18,6 +18,7 @@ export interface MonsterDef {
   saves: { fort: number; ref: number; will: number };
   attacks: AttackProfile[];
   damageReduction: number;
+  spellResistance: number;
   undead: boolean;
   construct: boolean;
   aquatic: boolean;

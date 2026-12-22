@@ -82,6 +82,10 @@ export interface AttackProfile {
   attackBonus: number;
   damageBonus: number;
   trip?: boolean;
+  /** Arma leve ou rapieira: Acuidade com Arma pode usar Destreza. */
+  finesse?: boolean;
+  light?: boolean;
+  twoHanded?: boolean;
 }
 
 export interface SpellSlotState {
@@ -114,7 +118,11 @@ export type CombatActionType =
   | "use-item"
   | "end-turn"
   | "aoo"
-  | "decline-aoo";
+  | "decline-aoo"
+  | "power-attack"
+  | "combat-expertise";
+
+export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
 export interface CombatAction {
   type: CombatActionType;
@@ -124,8 +132,15 @@ export interface CombatAction {
   attackId?: string;
   spellId?: string;
   itemId?: string;
+  /** Na troca de arma: larga a arma atual no chão em vez de guardá-la. */
+  drop?: boolean;
   destination?: Position;
   facing?: number;
+  /** Valor da postura (Ataque Poderoso ou Especialização em Combate). */
+  amount?: number;
+  style?: AttackStyle;
+  /** Conjuração na defensiva: teste de Concentração para não provocar. */
+  defensive?: boolean;
 }
 
 export interface DieRoll {
@@ -186,7 +201,14 @@ export interface Combatant {
   attacks: AttackProfile[];
   weaponItemId?: string;
   weaponTwoHanded?: boolean;
-  spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean }[];
+  spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean; ready?: boolean }[];
+  /** Armas largadas no chão durante a luta. */
+  droppedWeapons?: {
+    itemId: string;
+    attack: AttackProfile;
+    twoHanded: boolean;
+    position: Position;
+  }[];
   shieldItemId?: string | null;
   wornShieldBonus?: number;
   spellShieldBonus?: number;
@@ -222,6 +244,15 @@ export interface Combatant {
   damageReduction: number;
   undead: boolean;
   construct: boolean;
+  /** Resistência à Magia. Ausente ou 0: sem resistência. */
+  spellResistance?: number;
+  spellFocusSchool?: string;
+  spellPenetration?: number;
+  concentration?: number;
+  powerAttack?: number;
+  combatExpertise?: number;
+  cleavesUsed?: number;
+  springTargetId?: string;
   aooRemaining: number;
   aooMovementFrom?: string[];
   usedStandard: boolean;
@@ -231,6 +262,10 @@ export interface Combatant {
   movedThisTurn: boolean;
   movedFeet: number;
   flatFooted: boolean;
+  /** Saque combinado com o deslocamento neste turno. */
+  drewWeapon?: boolean;
+  /** A troca de arma gastou a ação de movimento sem o herói ter andado. */
+  swapSpentMove?: boolean;
 }
 
 export interface ArenaMap {
@@ -286,7 +321,7 @@ export type GearKey =
   | "ring2"
   | "feet";
 
-export type EquipSlot = "weapon" | "armor" | "shield" | GearKey;
+export type EquipSlot = "weapon" | "weapon2" | "armor" | "shield" | GearKey;
 
 export interface StageReward {
   stage: number;
@@ -305,6 +340,8 @@ export interface CharacterBuild {
   skillRanks: Record<string, number>;
   feats: string[];
   weaponId: string;
+  /** Arma na bainha. Ausente nas fichas antigas. */
+  secondaryWeaponId?: string | null;
   armorId: string | null;
   shieldId: string | null;
   spells: string[];
@@ -314,6 +351,10 @@ export interface CharacterBuild {
   bag?: string[];
   gear?: Partial<Record<GearKey, string>>;
   weaponFocusId?: string;
+  /** Escola escolhida para Foco em Magia. */
+  spellFocusSchool?: string;
+  /** Perícia escolhida para Foco em Perícia. */
+  skillFocusId?: string;
   favoredEnemy?: string;
   /** Troco da criação, em peças de cobre. Ausente nas fichas antigas. */
   goldCp?: number;

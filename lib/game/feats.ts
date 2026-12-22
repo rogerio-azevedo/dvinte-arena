@@ -1,10 +1,33 @@
-import { FEATS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
+import { FEATS, SKILLS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
 import { applyLevelScores, applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
+import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { Ability, CharacterBuild } from "@/lib/rules/types";
 
 export interface FeatSelection {
   feats: string[];
   weaponFocusId?: string;
+  spellFocusSchool?: string;
+  skillFocusId?: string;
+}
+
+export const SPELL_SCHOOLS: { id: string; name: string }[] = [
+  { id: "abjuration", name: "Abjuração" },
+  { id: "conjuration", name: "Conjuração" },
+  { id: "enchantment", name: "Encantamento" },
+  { id: "evocation", name: "Evocação" },
+  { id: "illusion", name: "Ilusão" },
+  { id: "necromancy", name: "Necromancia" },
+  { id: "transmutation", name: "Transmutação" },
+];
+
+export function spellSchoolsInGame(): { id: string; name: string }[] {
+  const used = new Set(SPELLS.map((spell) => spell.school));
+  return SPELL_SCHOOLS.filter((school) => used.has(school.id));
+}
+
+/** Talentos que o herói pode marcar agora. Os sem efeito só aparecem se ele já os tiver. */
+export function selectableFeats(build: Pick<CharacterBuild, "feats">) {
+  return FEATS.filter((feat) => feat.effect !== "none" || build.feats.includes(feat.id));
 }
 
 const GENERAL_FEAT_LEVELS = [1, 3, 6, 9, 12, 15, 18];
@@ -93,7 +116,7 @@ export function replaceFeats(
   build: CharacterBuild,
   selection: FeatSelection,
 ): { ok: true; build: CharacterBuild } | { ok: false; error: string } {
-  const { feats, weaponFocusId } = selection;
+  const { feats, weaponFocusId, spellFocusSchool, skillFocusId } = selection;
   if (feats.some((id) => !FEATS.some((feat) => feat.id === id))) {
     return { ok: false, error: "Talento desconhecido." };
   }
@@ -103,6 +126,10 @@ export function replaceFeats(
     return { ok: false, error: `Escolha ${slots} talento${slots > 1 ? "s" : ""}.` };
   }
   for (const id of feats) {
+    const feat = getFeat(id);
+    if (feat.effect === "none" && !build.feats.includes(id)) {
+      return { ok: false, error: `${feat.name} ainda não tem efeito.` };
+    }
     const reason = featBlockReason(build, id, feats);
     if (reason) return { ok: false, error: reason };
   }
@@ -110,5 +137,22 @@ export function replaceFeats(
   if (focused && !focusWeaponsFor(build.classId).some((weapon) => weapon.id === weaponFocusId)) {
     return { ok: false, error: "Escolha uma arma que a classe usa para o Foco em Arma." };
   }
-  return { ok: true, build: { ...build, feats, weaponFocusId: focused ? weaponFocusId : undefined } };
+  const spellFocused = feats.includes("spell-focus");
+  if (spellFocused && !spellSchoolsInGame().some((school) => school.id === spellFocusSchool)) {
+    return { ok: false, error: "Escolha a escola do Foco em Magia." };
+  }
+  const skillFocused = feats.includes("skill-focus");
+  if (skillFocused && !SKILLS.some((skill) => skill.id === skillFocusId)) {
+    return { ok: false, error: "Escolha a perícia do Foco em Perícia." };
+  }
+  return {
+    ok: true,
+    build: {
+      ...build,
+      feats,
+      weaponFocusId: focused ? weaponFocusId : undefined,
+      spellFocusSchool: spellFocused ? spellFocusSchool : undefined,
+      skillFocusId: skillFocused ? skillFocusId : undefined,
+    },
+  };
 }

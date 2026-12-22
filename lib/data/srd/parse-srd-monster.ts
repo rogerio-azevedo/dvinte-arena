@@ -129,6 +129,11 @@ function parseDamageReduction(qualities: string): number {
   return match ? Number(match[1]) : 0;
 }
 
+function parseSpellResistance(qualities: string): number {
+  const match = qualities.match(/spell resistance\s+(\d+)/i);
+  return match ? Number(match[1]) : 0;
+}
+
 function damageDice(text: string): string {
   const match = text.match(/(\d+d\d+)/i);
   return match ? match[1] : "1d4";
@@ -220,6 +225,7 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
     saves: parseSaves(row.saves),
     attacks: [attack],
     damageReduction: parseDamageReduction(row.special_qualities),
+    spellResistance: parseSpellResistance(row.special_qualities),
     undead: type.includes("undead"),
     construct: type.includes("construct"),
     aquatic: isAquatic(row.speed),

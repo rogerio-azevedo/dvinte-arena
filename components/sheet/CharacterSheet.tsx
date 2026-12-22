@@ -171,9 +171,9 @@ export function CharacterSheet({
             editable={editable}
             busy={busy}
             equippedSlot={Boolean(selectedSlot && equippedItem(build, selectedSlot))}
-            onEquip={() => {
+            onEquip={(slot) => {
               if (!selectedBagId) return;
-              void run({ action: "equip", itemId: selectedBagId, slot: comparison?.slot ?? undefined });
+              void run({ action: "equip", itemId: selectedBagId, slot: slot ?? comparison?.slot ?? undefined });
             }}
             onUnequip={() => {
               if (!selectedSlot || selectedSlot === "weapon") return;

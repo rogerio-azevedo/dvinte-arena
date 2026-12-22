@@ -56,6 +56,26 @@ describe("equipItem", () => {
     expect(result.ok).toBe(false);
   });
 
+  test("keeps the bow in hand when a dagger is sheathed as the secondary weapon", () => {
+    const ranger = { ...fighter, classId: "ranger", weaponId: "longbow", shieldId: null, bag: ["dagger"] };
+    const sheathed = equipItem(ranger, "dagger", "weapon2");
+    expect(sheathed.ok).toBe(true);
+    if (!sheathed.ok) return;
+    expect(sheathed.build.weaponId).toBe("longbow");
+    expect(sheathed.build.secondaryWeaponId).toBe("dagger");
+    expect(sheathed.build.bag).not.toContain("dagger");
+    const removed = unequipItem(sheathed.build, "weapon2");
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    expect(removed.build.secondaryWeaponId).toBeNull();
+    expect(removed.build.bag).toContain("dagger");
+    const drawn = equipItem(ranger, "dagger");
+    expect(drawn.ok).toBe(true);
+    if (!drawn.ok) return;
+    expect(drawn.build.weaponId).toBe("dagger");
+    expect(drawn.build.secondaryWeaponId ?? null).toBeNull();
+  });
+
   test("keeps adventure goods in the bag", () => {
     const result = equipItem({ ...fighter, bag: ["torch"] }, "torch");
     expect(result.ok).toBe(false);

@@ -21,7 +21,8 @@ import {
   summarizeBuild,
   validateBuild,
 } from "@/lib/game/build-character";
-import { featBlockReason, featSlotsFor } from "@/lib/game/feats";
+import { featBlockReason, featSlotsFor, selectableFeats } from "@/lib/game/feats";
+import { FeatChoices } from "./sheet/FeatChoices";
 import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
@@ -138,6 +139,9 @@ export function CharacterWizard() {
   const [scores, setScores] = useState<AbilityScores>(emptyScores);
   const [skillRanks, setSkillRanks] = useState<Record<string, number>>({});
   const [feats, setFeats] = useState<string[]>(["toughness"]);
+  const [weaponFocusId, setWeaponFocusId] = useState("");
+  const [spellFocusSchool, setSpellFocusSchool] = useState("");
+  const [skillFocusId, setSkillFocusId] = useState("");
   const [weaponId, setWeaponId] = useState("longsword");
   const [armorId, setArmorId] = useState<string | null>("chain-shirt");
   const [shieldId, setShieldId] = useState<string | null>("heavy-steel");
@@ -211,13 +215,16 @@ export function CharacterWizard() {
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
       xp: xpForLevel(level),
       tokenId,
+      weaponFocusId: feats.includes("weapon-focus") ? weaponFocusId || undefined : undefined,
+      spellFocusSchool: feats.includes("spell-focus") ? spellFocusSchool || undefined : undefined,
+      skillFocusId: feats.includes("skill-focus") ? skillFocusId || undefined : undefined,
     };
     try {
       return summarizeBuild(build);
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy]);
+  }, [name, raceId, classId, level, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
 
   function fillSpells(nextClassId: string, nextScores: AbilityScores, nextRaceId = raceId, nextLevel = level) {
     const nextClass = CLASSES.find((item) => item.id === nextClassId);
@@ -347,6 +354,15 @@ export function CharacterWizard() {
     if (label === "Perícias" && feats.length < featSlots) {
       return `Escolha ${featSlots} talento${featSlots > 1 ? "s" : ""}.`;
     }
+    if (label === "Perícias" && feats.includes("weapon-focus") && !weaponFocusId) {
+      return "Escolha uma arma que a classe usa para o Foco em Arma.";
+    }
+    if (label === "Perícias" && feats.includes("spell-focus") && !spellFocusSchool) {
+      return "Escolha a escola do Foco em Magia.";
+    }
+    if (label === "Perícias" && feats.includes("skill-focus") && !skillFocusId) {
+      return "Escolha a perícia do Foco em Perícia.";
+    }
     if (label === "Perícias" && ranksUsed > skillBudget) return "As perícias passaram do limite de graduações.";
     if (label === "Equipamento") {
       const left = budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag }));
@@ -387,6 +403,9 @@ export function CharacterWizard() {
       tokenId,
       bag,
       goldCp: budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag })),
+      weaponFocusId: feats.includes("weapon-focus") ? weaponFocusId || undefined : undefined,
+      spellFocusSchool: feats.includes("spell-focus") ? spellFocusSchool || undefined : undefined,
+      skillFocusId: feats.includes("skill-focus") ? skillFocusId || undefined : undefined,
     };
     const errors = validateBuild(build);
     if (errors.length) {
@@ -709,7 +728,9 @@ export function CharacterWizard() {
                   onChange={(event) => setFeatQuery(event.target.value)}
                 />
                 <div className="space-y-2">
-                  {FEATS.filter((feat) => feat.name.toLowerCase().includes(featQuery.trim().toLowerCase())).map((feat) => {
+                  {selectableFeats({ feats })
+                    .filter((feat) => feat.name.toLowerCase().includes(featQuery.trim().toLowerCase()))
+                    .map((feat) => {
                     const selected = feats.includes(feat.id);
                     const draft = {
                       id: "draft",
@@ -727,6 +748,9 @@ export function CharacterWizard() {
                       shieldId,
                       spells,
                       xp: 0,
+                      weaponFocusId: weaponFocusId || undefined,
+                      spellFocusSchool: spellFocusSchool || undefined,
+                      skillFocusId: skillFocusId || undefined,
                     };
                     const blocked = !selected ? featBlockReason(draft, feat.id, feats) : null;
                     const locked = Boolean(blocked) || (!selected && feats.length >= featSlots);
@@ -755,9 +779,26 @@ export function CharacterWizard() {
                           )}
                         </div>
                         <div className="mt-1 text-xs text-[#b9a48a]">{blocked ?? feat.summary}</div>
+                        {feat.effect === "sheet" && (
+                          <div className="mt-1 text-[10px] text-[#d4a054]">vale só na ficha</div>
+                        )}
                       </button>
                     );
                   })}
+                  <div className="mt-3">
+                    <FeatChoices
+                      classId={classId}
+                      feats={feats}
+                      weaponFocusId={weaponFocusId}
+                      spellFocusSchool={spellFocusSchool}
+                      skillFocusId={skillFocusId}
+                      onChange={(next) => {
+                        if (next.weaponFocusId !== undefined) setWeaponFocusId(next.weaponFocusId);
+                        if (next.spellFocusSchool !== undefined) setSpellFocusSchool(next.spellFocusSchool);
+                        if (next.skillFocusId !== undefined) setSkillFocusId(next.skillFocusId);
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 

@@ -182,6 +182,7 @@ export function buildEncounter(input: {
       intelligence: def.intelligence,
       cr: def.cr,
       damageReduction: def.damageReduction,
+      spellResistance: def.spellResistance,
       undead: def.undead,
       construct: def.construct,
       creatureType: def.type,

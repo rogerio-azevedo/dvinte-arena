@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { FEATS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
+import { FEATS, SKILLS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
-import { featBlockReason, featSlotsFor, focusWeaponsFor, replaceFeats, type FeatSelection } from "@/lib/game/feats";
+import { featBlockReason, featSlotsFor, focusWeaponsFor, replaceFeats, selectableFeats, spellSchoolsInGame, type FeatSelection } from "@/lib/game/feats";
+import { FeatChoices } from "./FeatChoices";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export function FeatsPanel({
@@ -19,6 +20,8 @@ export function FeatsPanel({
   const slots = featSlotsFor(build.raceId, build.classId, build.level);
   const open = slots - build.feats.length;
   const focusName = WEAPONS.find((weapon) => weapon.id === focusedWeaponId(build))?.name;
+  const schoolName = spellSchoolsInGame().find((school) => school.id === build.spellFocusSchool)?.name;
+  const skillName = SKILLS.find((skill) => skill.id === build.skillFocusId)?.name;
 
   if (editing && editable) {
     return (
@@ -60,8 +63,11 @@ export function FeatsPanel({
                 <p className="text-sm text-[#f0e2c0]">
                   {feat?.name ?? id}
                   {id === "weapon-focus" && focusName ? ` (${focusName})` : ""}
+                  {id === "spell-focus" && schoolName ? ` (${schoolName})` : ""}
+                  {id === "skill-focus" && skillName ? ` (${skillName})` : ""}
                 </p>
-                {feat && !feat.active && <InactiveTag />}
+                {feat && feat.effect === "none" && <InactiveTag />}
+                {feat && feat.effect === "sheet" && <SheetTag />}
               </div>
               <p className="mt-1 text-xs text-[#b9a48a]">{feat?.summary}</p>
             </li>
@@ -92,8 +98,15 @@ function FeatsEditor({
     const current = focusedWeaponId(build) ?? getCatalogItem(build.weaponId)?.baseId ?? build.weaponId;
     return weapons.some((weapon) => weapon.id === current) ? current : "";
   });
+  const [spellFocusSchool, setSpellFocusSchool] = useState(build.spellFocusSchool ?? "");
+  const [skillFocusId, setSkillFocusId] = useState(build.skillFocusId ?? "");
   const focused = feats.includes("weapon-focus");
-  const selection: FeatSelection = focused ? { feats, weaponFocusId } : { feats };
+  const selection: FeatSelection = {
+    feats,
+    ...(focused ? { weaponFocusId } : {}),
+    ...(feats.includes("spell-focus") ? { spellFocusSchool } : {}),
+    ...(feats.includes("skill-focus") ? { skillFocusId } : {}),
+  };
   const check = replaceFeats(build, selection);
 
   function toggle(id: string) {
@@ -108,7 +121,9 @@ function FeatsEditor({
     });
   }
 
-  const visible = FEATS.filter((feat) => feat.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = selectableFeats({ feats: build.feats }).filter((feat) =>
+    feat.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
 
   return (
     <div className="grid gap-2">
@@ -141,32 +156,26 @@ function FeatsEditor({
                 {feat.name}
                 {count > 1 ? ` ×${count}` : ""}
               </span>
-              {!feat.active && <InactiveTag />}
+              {feat.effect === "none" && <InactiveTag />}
+              {feat.effect === "sheet" && <SheetTag />}
             </span>
             <span className="mt-1 block text-xs text-[#b9a48a]">{blocked ?? feat.summary}</span>
           </button>
         );
       })}
-      {focused && (
-        <label className="grid gap-1 text-sm text-[#d4a054]">
-          Arma do Foco em Arma
-          <select
-            className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-[#f3e6d0]"
-            value={weaponFocusId}
-            disabled={busy}
-            onChange={(event) => setWeaponFocusId(event.target.value)}
-          >
-            <option value="" disabled>
-              Escolha a arma
-            </option>
-            {weapons.map((weapon) => (
-              <option key={weapon.id} value={weapon.id}>
-                {weapon.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <FeatChoices
+        classId={build.classId}
+        feats={feats}
+        weaponFocusId={weaponFocusId}
+        spellFocusSchool={spellFocusSchool}
+        skillFocusId={skillFocusId}
+        disabled={busy}
+        onChange={(next) => {
+          if (next.weaponFocusId !== undefined) setWeaponFocusId(next.weaponFocusId);
+          if (next.spellFocusSchool !== undefined) setSpellFocusSchool(next.spellFocusSchool);
+          if (next.skillFocusId !== undefined) setSkillFocusId(next.skillFocusId);
+        }}
+      />
       {!check.ok && <p className="text-xs text-[#b9a48a]">{check.error}</p>}
       <div className="flex justify-end gap-2">
         <button
@@ -194,6 +203,14 @@ function InactiveTag() {
   return (
     <span className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[10px] text-[#b9a48a]">
       ainda sem efeito na arena
+    </span>
+  );
+}
+
+function SheetTag() {
+  return (
+    <span className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[10px] text-[#d4a054]">
+      vale só na ficha
     </span>
   );
 }

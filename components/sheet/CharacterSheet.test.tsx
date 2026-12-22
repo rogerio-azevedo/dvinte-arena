@@ -19,7 +19,7 @@ const hero: CharacterBuild = {
   alignment: "NB",
   baseScores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
   skillRanks: { climb: 4 },
-  feats: ["dodge", "power-attack"],
+  feats: ["dodge", "run"],
   weaponId: "longsword",
   armorId: "chainmail",
   shieldId: "heavy-steel",
@@ -37,7 +37,7 @@ describe("CharacterSheet", () => {
     render(<CharacterSheet build={hero} editable={false} perform={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
     expect(screen.getByText("Esquiva")).toBeTruthy();
-    expect(screen.getByText("Ataque Poderoso")).toBeTruthy();
+    expect(screen.getByText("Corrida")).toBeTruthy();
     expect(screen.getByText("ainda sem efeito na arena")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Perícias" }));
     expect(screen.getByText(/Escalar/)).toBeTruthy();
@@ -48,6 +48,29 @@ describe("CharacterSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /Anel de Proteção/ }));
     expect(screen.getByText(/CA \d+ → \d+/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Equipar" })).toBeTruthy();
+  });
+
+  test("equips a bag weapon in hand or as the secondary weapon", () => {
+    const perform = vi.fn().mockResolvedValue(hero);
+    render(
+      <CharacterSheet
+        build={{ ...hero, bag: [], secondaryWeaponId: "dagger" }}
+        editable
+        perform={perform}
+      />,
+    );
+    expect(screen.getByText("Adaga")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Adaga/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    expect(perform).toHaveBeenCalledWith("c1", { action: "unequip", slot: "weapon2" });
+
+    cleanup();
+    const bagPerform = vi.fn().mockResolvedValue(hero);
+    render(<CharacterSheet build={{ ...hero, bag: ["dagger"] }} editable perform={bagPerform} />);
+    fireEvent.click(screen.getByRole("button", { name: /Adaga/ }));
+    expect(screen.getByRole("button", { name: "Equipar na mão" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Equipar como secundária" }));
+    expect(bagPerform).toHaveBeenCalledWith("c1", { action: "equip", itemId: "dagger", slot: "weapon2" });
   });
 
   test("stays read-only during a fight", () => {
@@ -66,7 +89,7 @@ describe("CharacterSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Editar talentos" }));
     const save = screen.getByRole("button", { name: "Salvar talentos" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /Ataque Poderoso/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Corrida/ }));
     fireEvent.click(screen.getByRole("button", { name: /Vitalidade/ }));
     fireEvent.click(screen.getByRole("button", { name: /Foco em Arma\+1/ }));
     fireEvent.change(screen.getByLabelText("Arma do Foco em Arma"), { target: { value: "battleaxe" } });
@@ -83,7 +106,7 @@ describe("CharacterSheet", () => {
     const performFeats = vi.fn().mockRejectedValue(new Error("Falhou"));
     render(
       <CharacterSheet
-        build={{ ...hero, feats: ["dodge", "power-attack", "toughness"] }}
+        build={{ ...hero, feats: ["dodge", "run", "toughness"] }}
         editable
         perform={vi.fn()}
         performFeats={performFeats}

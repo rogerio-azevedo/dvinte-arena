@@ -82,7 +82,7 @@ export const IDLE_END_TURN_MS = 5_000;
 
 export function onlyEndTurnRemains(combat: CombatState, actorId: string): boolean {
   const legal = getLegalActions(combat, actorId);
-  return legal.length > 0 && legal.every((action) => action.type === "end-turn");
+  return legal.length > 0 && legal.every((action) => action.type === "end-turn" || action.type === "swap-weapon");
 }
 
 export function expiredIdleTurn(
