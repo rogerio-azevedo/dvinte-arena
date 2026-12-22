@@ -714,7 +714,7 @@ export class BoardScene {
       new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, metalness: 0.1 }),
     );
     base.position.y = BASE_HEIGHT / 2;
-    softenBase(base, colors.trim);
+    softenBase(base, colors.trim, 0);
     base.receiveShadow = true;
 
     const ring = new THREE.Mesh(

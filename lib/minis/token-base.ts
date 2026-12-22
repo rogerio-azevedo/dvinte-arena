@@ -4,9 +4,10 @@ import * as T from "three";
 export function softenBase(
   disc: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
   trim?: number,
+  fillOpacity = 0.3,
 ) {
   disc.material.transparent = true;
-  disc.material.opacity = 0.3;
+  disc.material.opacity = fillOpacity;
   disc.material.depthWrite = false;
   disc.castShadow = false;
   disc.renderOrder = 1;
