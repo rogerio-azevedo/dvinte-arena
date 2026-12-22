@@ -646,19 +646,18 @@ export function ArenaClient({
                 >
                   <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
                 </FloatingPanel>
-              </div>
-            )}
-            {!phone && (
-              <HeroCard
-                combat={displayCombat}
-                actor={
-                  playerTurn
-                    ? displayActor
-                    : displayActor?.team === "party"
+                <HeroCard
+                  combat={displayCombat}
+                  onRect={rememberRect}
+                  actor={
+                    playerTurn
                       ? displayActor
-                      : null
-                }
-              />
+                      : displayActor?.team === "party"
+                        ? displayActor
+                        : null
+                  }
+                />
+              </div>
             )}
             {!phone && actionBar}
             {topBanner && (

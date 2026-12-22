@@ -40,6 +40,7 @@ export function FloatingPanel({
   defaultOpen = true,
   defaultX = 16,
   defaultY = 16,
+  bottomOffset = 176,
   collapsed,
   className = "",
   children,
@@ -50,6 +51,8 @@ export function FloatingPanel({
   defaultOpen?: boolean;
   defaultX?: number;
   defaultY?: number;
+  /** Distância do rodapé quando defaultY usa ancoragem inferior (>= 9000) e o painel está aberto. */
+  bottomOffset?: number;
   collapsed?: ReactNode;
   className?: string;
   children: ReactNode;
@@ -79,6 +82,7 @@ export function FloatingPanel({
       });
     };
     report();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(report);
     observer.observe(node);
     return () => observer.disconnect();
@@ -95,7 +99,10 @@ export function FloatingPanel({
   };
 
   const left = `min(${x}px, calc(100% - ${open ? 220 : 120}px))`;
-  const top = `min(${y}px, calc(100% - 56px))`;
+  const top =
+    y >= 9000
+      ? `calc(100% - ${open ? bottomOffset : 56}px)`
+      : `min(${y}px, calc(100% - 56px))`;
 
   return (
     <div
@@ -108,7 +115,16 @@ export function FloatingPanel({
           className="flex cursor-move items-center justify-between gap-2 px-3 py-2"
           onPointerDown={(event) => {
             if ((event.target as HTMLElement).closest("button")) return;
-            drag.current = { dx: event.clientX - x, dy: event.clientY - y };
+            const node = panelRef.current;
+            const fallbackX =
+              x >= 9000 ? Math.max(8, (typeof window !== "undefined" ? window.innerWidth : 1024) - 240) : x;
+            const fallbackY =
+              y >= 9000
+                ? Math.max(8, (typeof window !== "undefined" ? window.innerHeight : 800) - bottomOffset)
+                : y;
+            const currentX = node && node.offsetParent ? node.offsetLeft : fallbackX;
+            const currentY = node && node.offsetParent ? node.offsetTop : fallbackY;
+            drag.current = { dx: event.clientX - currentX, dy: event.clientY - currentY };
             try {
               event.currentTarget.setPointerCapture(event.pointerId);
             } catch {
@@ -122,7 +138,7 @@ export function FloatingPanel({
           }}
           onPointerUp={(event) => {
             drag.current = null;
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
               event.currentTarget.releasePointerCapture(event.pointerId);
             }
           }}

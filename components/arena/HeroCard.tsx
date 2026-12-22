@@ -3,6 +3,7 @@
 import { publicAc } from "@/lib/rules/combat/engine";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
 import type { CombatState, Combatant, Hold } from "@/lib/rules/types";
+import { FloatingPanel } from "./FloatingPanel";
 
 function describeHoldForActor(
   actor: Combatant,
@@ -38,9 +39,11 @@ function describeHoldForActor(
 export function HeroCard({
   actor,
   combat,
+  onRect,
 }: {
   actor: Combatant | null;
   combat?: CombatState;
+  onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
   if (!actor || actor.team !== "party") return null;
   const attack = actor.attacks[0];
@@ -48,32 +51,45 @@ export function HeroCard({
   const holdBadge = describeHoldForActor(actor, combat);
 
   return (
-    <div className="pointer-events-none absolute bottom-24 left-4 z-30 w-60 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/75 p-3 shadow-2xl backdrop-blur-md">
-      <p className="text-sm font-semibold text-[#d4a054]">{actor.name}</p>
-      <p className="mt-1 text-xs text-[#b9a48a]">
-        PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
-      </p>
-      {holdBadge && (
-        <p
-          role="status"
-          title={holdBadge.tooltip}
-          className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
-        >
-          ⛓ {holdBadge.label}
+    <FloatingPanel
+      id="hero"
+      title={actor.name}
+      defaultX={16}
+      defaultY={9999}
+      bottomOffset={184}
+      onRect={onRect}
+      collapsed={
+        <p className="max-w-44 truncate text-xs text-[#f3e6d0]">
+          <span className="font-semibold text-[#d4a054]">{actor.name}</span> · PV {actor.hp}/{actor.maxHp}
         </p>
-      )}
-      {attack && (
-        <p className="mt-1 text-xs text-[#f3e6d0]">
-          {attack.name} · {attack.damage}
-          {attack.damageBonus ? `+${attack.damageBonus}` : ""}
+      }
+    >
+      <div className="w-52">
+        <p className="text-xs text-[#b9a48a]">
+          PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
         </p>
-      )}
-      {slots.length > 0 && (
-        <p className="mt-1 text-xs text-[#b9a48a]">
-          Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}
-        </p>
-      )}
-    </div>
+        {holdBadge && (
+          <p
+            role="status"
+            title={holdBadge.tooltip}
+            className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
+          >
+            ⛓ {holdBadge.label}
+          </p>
+        )}
+        {attack && (
+          <p className="mt-1 text-xs text-[#f3e6d0]">
+            {attack.name} · {attack.damage}
+            {attack.damageBonus ? `+${attack.damageBonus}` : ""}
+          </p>
+        )}
+        {slots.length > 0 && (
+          <p className="mt-1 text-xs text-[#b9a48a]">
+            Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}
+          </p>
+        )}
+      </div>
+    </FloatingPanel>
   );
 }
 
