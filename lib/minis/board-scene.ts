@@ -1,3 +1,4 @@
+import { combatantVisualMiniId } from "./monster-tokens";
 import {softenBase} from "@/lib/minis/token-base";
 import {socket, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
 import * as THREE from "three";
@@ -567,7 +568,7 @@ export class BoardScene {
   private createMini(combatant: Combatant): Mini {
     const radius = baseRadius(combatant.size);
     const height = sizeScale(combatant.size);
-    const spec = miniSpec(combatant.miniId);
+    const spec = miniSpec(combatantVisualMiniId(combatant));
     const visualHeight = height * (spec?.scale ?? 1);
     const elevation = spec?.elevation ?? 0;
     const root = new THREE.Group();
@@ -631,7 +632,7 @@ export class BoardScene {
 
     const mini: Mini = {
       id: combatant.id,
-      miniId: combatant.miniId,
+      miniId: combatantVisualMiniId(combatant),
       root,
       figure,
       base,
@@ -660,13 +661,14 @@ export class BoardScene {
 
   private reloadFigure(mini: Mini, combatant: Combatant): void {
     const colors = TEAM_COLORS[combatant.team];
+    mini.miniId = combatantVisualMiniId(combatant);
     while (mini.figure.children.length > 0) {
       const child = mini.figure.children[0]!;
       mini.figure.remove(child);
       disposeObject(child);
     }
     void loadFigure(
-      combatant.miniId,
+      mini.miniId,
       combatant.team,
       combatant.name.slice(0, 2).toUpperCase(),
       mini.height,
@@ -1119,12 +1121,13 @@ export class BoardScene {
     const actorCombatant = fx.actorId
       ? this.props.combat.combatants.find((c) => c.id === fx.actorId)
       : undefined;
+    const actorMiniId = actorCombatant ? combatantVisualMiniId(actorCombatant) : undefined;
     const targetPos = target.root.position.clone();
 
     if (fx.support) {
       if (fx.gesture !== false && actor) {
         if (target && actor !== target) this.faceTowards(actor, targetPos);
-        await this.playCastGesture(actor, actorCombatant?.miniId);
+        await this.playCastGesture(actor, actorMiniId);
       }
       if (fx.healed !== undefined && target) {
         this.floatText(targetPos, `+${fx.healed}`, "#4ade80", 1);
@@ -1133,15 +1136,15 @@ export class BoardScene {
     }
 
     let attackerRecovery: Promise<void> | null = null;
-    const customMonster = resolveMonsterToken(actorCombatant?.miniId);
+    const customMonster = resolveMonsterToken(actorMiniId);
 
     if (fx.gesture !== false && actor && actor !== target) {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
       const weaponId = actorCombatant ? figureWeaponId(actorCombatant) : undefined;
-      const visual = attackVisual(actorCombatant?.miniId, fx.attackKind, weaponId);
-      const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, weaponId);
+      const visual = attackVisual(actorMiniId, fx.attackKind, weaponId);
+      const clip = kaykitAttackClip(actorMiniId, fx.attackKind, weaponId);
       const drawClip = customMonster?.attackClips.rangedDraw;
       if (visual === "bow" && drawClip && clip && actor.motion?.play(drawClip, { timeScale: 1.8, restart: true })) {
         const drawMs = (actor.motion.duration(drawClip) / 1.8) * 1000;
@@ -1162,11 +1165,11 @@ export class BoardScene {
       } else if (clip && actor.motion?.play(clip, { restart: true })) {
         const clipMs = actor.motion.duration(clip) * 1000;
         if (visual === "spell") {
-          const solar = actorCombatant?.miniId?.startsWith("solar-");
+          const solar = actorMiniId?.startsWith("solar-");
           if(solar && fx.attackKind==="touch"){
             await this.wait(300);
           }else{
-            await this.playSpell(actor, actorCombatant?.miniId, targetPos, fx.outcome === "miss");
+            await this.playSpell(actor, actorMiniId, targetPos, fx.outcome === "miss");
           }
           if(solar) attackerRecovery=this.wait(Math.max(120,clipMs-300-(fx.attackKind==="touch"?0:SPELL_FLIGHT_MS))).then(()=>this.playIdle(actor));
           else this.playIdle(actor);
@@ -1193,7 +1196,7 @@ export class BoardScene {
             if (!this.disposed) this.playIdle(actor);
           });
         } else {
-          if (resolveHeroToken(actorCombatant?.miniId)?.id === "dvinte-clerigo") {
+          if (resolveHeroToken(actorMiniId)?.id === "dvinte-clerigo") {
             this.holyPulse(actor.root.position.clone().setY(actor.height * 0.65));
           }
           await this.wait(Math.max(700, clipMs));
@@ -1841,5 +1844,5 @@ function figureWeaponId(combatant: Combatant): string | undefined {
 }
 
 function figureLoadoutKey(combatant: Combatant): string {
-  return `${combatant.miniId ?? ""}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
+  return `${combatantVisualMiniId(combatant) ?? ""}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
 }

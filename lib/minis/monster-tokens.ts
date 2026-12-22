@@ -95,6 +95,32 @@ export const WOLF_TOKEN: MonsterToken = {
   notes: "Quadrúpede com bote e mordida (~0,38 s), sem deslocamento global acumulado.",
 };
 
+export const LOBO_ALFA_TOKEN: MonsterToken = {
+  ...WOLF_TOKEN,
+  id: "lobo-alfa",
+  label: "Lobo Alfa da Estrada",
+  displayName: "Lobo Alfa da Estrada",
+  url: `${MONSTER_TOKENS_DIR}/lobo-alfa.glb`,
+  footprintLabel: "Médio · 1×1 (aparência da campanha)",
+  scale: 0.87 / 0.9,
+  targetHeight: 0.87,
+  monsterIds: [],
+  notes: "Juba branca e peitoral reforçado. Variante visual exclusiva do Alfa nomeado do capítulo 1; preserva a ficha do Lobo.",
+};
+
+/** Resolve a arte de um ator nomeado sem reescrever fichas ou saves da campanha. */
+export function combatantVisualMiniId(actor: {
+  id: string; name: string; team: string; miniId?: string;
+}): string | undefined {
+  if (
+    actor.team === "monsters" &&
+    actor.miniId === "wolf" &&
+    actor.name === LOBO_ALFA_TOKEN.displayName &&
+    /^valdoria-ch01-wolves-enemy-[1-6]$/.test(actor.id)
+  ) return LOBO_ALFA_TOKEN.id;
+  return actor.miniId;
+}
+
 export const GOBLIN_SUCATEIRO_TOKEN: MonsterToken = {
   id: "goblin-sucateiro",
   label: "Goblin Sucateiro",
@@ -548,6 +574,7 @@ export const MIMICO_CAIXOTE_TOKEN: MonsterToken = {
 
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
+  LOBO_ALFA_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
   KOBOLD_TOKEN,
   ORC_GUERREIRO_TOKEN,
