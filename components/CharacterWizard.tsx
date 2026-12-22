@@ -3,24 +3,26 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ARMORS,
   CLASSES,
   FEATS,
   RACES,
-  SHIELDS,
   SKILLS,
-  WEAPONS,
 } from "@/lib/data/srd";
 import {
   POINT_BUY_BUDGET,
+  abilityScoresFor,
+  assignPreparedSlots,
   defaultSpellsForClass,
+  knownSpellBudget,
+  maxSkillRanks,
+  preparedSpellsFit,
+  skillBudgetFor,
   spellSlotsFor,
-  spellsKnownFor,
   summarizeBuild,
   validateBuild,
 } from "@/lib/game/build-character";
 import { featBlockReason, featSlotsFor } from "@/lib/game/feats";
-import { POINT_BUY_COST, abilityModifier, applyRacialScores, pointBuyTotal } from "@/lib/rules/character";
+import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
 import { ABILITIES, ABILITY_LABEL, ALIGNMENTS, formatSigned } from "@/lib/game/labels";
@@ -31,6 +33,8 @@ import {
   suggestedTokenForWeapon,
 } from "@/lib/minis/kaykit";
 import { TokenPreview } from "./TokenPreview";
+import { CharacterShop } from "./CharacterShop";
+import { budgetCp, purchaseFromKit, spentCp, ownedIds } from "@/lib/game/shop";
 
 const FAVORED_ENEMIES = [
   ["humanoid", "Humanoide"],
@@ -69,16 +73,6 @@ const TOKEN_GROUPS: { title: string; ids: string[] }[] = [
   },
 ];
 const STANDARD_ARRAY: AbilityScores = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
-const CLASS_GEAR: Record<string, { weaponId: string; armorId: string | null; shieldId: string | null }> = {
-  fighter: { weaponId: "longsword", armorId: "chainmail", shieldId: "heavy-steel" },
-  cleric: { weaponId: "mace", armorId: "chainmail", shieldId: "heavy-steel" },
-  rogue: { weaponId: "dagger", armorId: "leather", shieldId: null },
-  wizard: { weaponId: "quarterstaff", armorId: null, shieldId: null },
-  ranger: { weaponId: "longbow", armorId: "leather", shieldId: null },
-  barbarian: { weaponId: "battleaxe", armorId: "breastplate", shieldId: null },
-  paladin: { weaponId: "longsword", armorId: "chainmail", shieldId: "heavy-steel" },
-  sorcerer: { weaponId: "quarterstaff", armorId: null, shieldId: null },
-};
 
 const emptyScores: AbilityScores = {
   str: 8,
@@ -98,14 +92,36 @@ function skillSpent(ranks: Record<string, number>): number {
   return Object.values(ranks).reduce((sum, value) => sum + value, 0);
 }
 
+function newCharacterId(): string {
+  return `pc_${Date.now().toString(36)}`;
+}
+
+const CLASS_PRIMARY: Record<string, Ability> = {
+  fighter: "str",
+  cleric: "wis",
+  rogue: "dex",
+  wizard: "int",
+  ranger: "dex",
+  barbarian: "str",
+  paladin: "str",
+  sorcerer: "cha",
+};
+
+function levelScoresFor(classId: string, level: number): CharacterBuild["levelScores"] {
+  const increases = abilityIncreasesAt(level);
+  if (increases <= 0) return undefined;
+  return { [CLASS_PRIMARY[classId] ?? "str"]: increases };
+}
+
 function clampSkills(
   ranks: Record<string, number>,
   classId: string,
+  level: number,
 ): Record<string, number> {
   const cls = CLASSES.find((item) => item.id === classId)!;
   const next: Record<string, number> = {};
   for (const [skillId, value] of Object.entries(ranks)) {
-    const max = cls.classSkills.includes(skillId) ? 4 : 2;
+    const max = maxSkillRanks(level, cls.classSkills.includes(skillId));
     if (value > 0) next[skillId] = Math.min(value, max);
   }
   return next;
@@ -117,13 +133,15 @@ export function CharacterWizard() {
   const [name, setName] = useState("");
   const [raceId, setRaceId] = useState("human");
   const [classId, setClassId] = useState("fighter");
+  const [level, setLevel] = useState(1);
   const [alignment, setAlignment] = useState<Alignment>("NB");
   const [scores, setScores] = useState<AbilityScores>(emptyScores);
   const [skillRanks, setSkillRanks] = useState<Record<string, number>>({});
   const [feats, setFeats] = useState<string[]>(["toughness"]);
   const [weaponId, setWeaponId] = useState("longsword");
-  const [armorId, setArmorId] = useState<string | null>("chainmail");
+  const [armorId, setArmorId] = useState<string | null>("chain-shirt");
   const [shieldId, setShieldId] = useState<string | null>("heavy-steel");
+  const [bag, setBag] = useState<string[]>([]);
   const [spells, setSpells] = useState<string[]>([]);
   const [spellsTouched, setSpellsTouched] = useState(false);
   const [favoredEnemy, setFavoredEnemy] = useState("humanoid");
@@ -139,23 +157,38 @@ export function CharacterWizard() {
   const remaining = POINT_BUY_BUDGET - spent;
   const race = RACES.find((item) => item.id === raceId)!;
   const cls = CLASSES.find((item) => item.id === classId)!;
-  const featSlots = featSlotsFor(raceId, classId, 1);
-  const skillBudget =
-    Math.max(1, cls.skillPoints + Math.floor((scores.int - 10) / 2)) * 4 +
-    race.extraSkillPoints;
+  const featSlots = featSlotsFor(raceId, classId, level);
+  const levelScores = levelScoresFor(classId, level);
+  const skillScores = abilityScoresFor({
+    id: "draft",
+    name: "Prévia",
+    raceId,
+    classId,
+    level,
+    alignment,
+    baseScores: scores,
+    skillRanks,
+    feats,
+    weaponId,
+    armorId,
+    shieldId,
+    spells,
+    xp: 0,
+    levelScores,
+  });
+  const skillBudget = skillBudgetFor(raceId, classId, level, skillScores.int);
   const ranksUsed = skillSpent(skillRanks);
   const ranksLeft = skillBudget - ranksUsed;
   const steps = cls.casting
     ? ["Identidade", "Atributos", "Perícias", "Equipamento", "Magias", "Token"]
     : ["Identidade", "Atributos", "Perícias", "Equipamento", "Token"];
   const stepName = steps[Math.min(step, steps.length - 1)] ?? "Identidade";
-  const finalScores = applyRacialScores(scores, race.abilityMods);
-  const spellScore = finalScores[cls.spellAbility ?? "int"];
+  const spellScore = skillScores[cls.spellAbility ?? "int"];
   const spellBudget =
     cls.casting === "spontaneous"
-      ? spellsKnownFor(classId, 1)
+      ? knownSpellBudget(classId, level)
       : cls.casting
-        ? spellSlotsFor(classId, 1, spellScore)
+        ? spellSlotsFor(classId, level, spellScore)
         : [];
   const allowedAlignments = alignmentsFor(classId);
 
@@ -165,9 +198,10 @@ export function CharacterWizard() {
       name: name || "Prévia",
       raceId,
       classId,
-      level: 1,
+      level,
       alignment,
       baseScores: scores,
+      levelScores: levelScoresFor(classId, level),
       skillRanks,
       feats,
       weaponId,
@@ -175,7 +209,7 @@ export function CharacterWizard() {
       shieldId,
       spells,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
-      xp: 0,
+      xp: xpForLevel(level),
       tokenId,
     };
     try {
@@ -183,34 +217,65 @@ export function CharacterWizard() {
     } catch {
       return null;
     }
-  }, [name, raceId, classId, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy]);
+  }, [name, raceId, classId, level, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy]);
 
-  function fillSpells(nextClassId: string, nextScores: AbilityScores, nextRaceId = raceId) {
+  function fillSpells(nextClassId: string, nextScores: AbilityScores, nextRaceId = raceId, nextLevel = level) {
     const nextClass = CLASSES.find((item) => item.id === nextClassId);
     const nextRace = RACES.find((item) => item.id === nextRaceId);
     if (!nextClass?.casting || !nextRace) {
       setSpells([]);
       return;
     }
-    const score = applyRacialScores(nextScores, nextRace.abilityMods)[nextClass.spellAbility ?? "int"];
-    setSpells(defaultSpellsForClass(nextClassId, 1, score));
+    const score = abilityScoresFor({
+      id: "draft",
+      name: "Prévia",
+      raceId: nextRaceId,
+      classId: nextClassId,
+      level: nextLevel,
+      alignment,
+      baseScores: nextScores,
+      skillRanks,
+      feats,
+      weaponId,
+      armorId,
+      shieldId,
+      spells,
+      xp: 0,
+      levelScores: levelScoresFor(nextClassId, nextLevel),
+    })[nextClass.spellAbility ?? "int"];
+    setSpells(defaultSpellsForClass(nextClassId, nextLevel, score));
+  }
+
+  function applyLevel(next: number) {
+    setLevel(next);
+    const gear = purchaseFromKit(classId, next);
+    setWeaponId(gear.weaponId);
+    setArmorId(gear.armorId);
+    setShieldId(gear.shieldId);
+    setBag(gear.bag);
+    setSkillRanks((current) => clampSkills(current, classId, next));
+    setFeats((current) => current.slice(0, featSlotsFor(raceId, classId, next)));
+    setSpellsTouched(false);
+    fillSpells(classId, scores, raceId, next);
   }
 
   function applyRace(next: string) {
     setRaceId(next);
-    setFeats((current) => current.slice(0, featSlotsFor(next, classId, 1)));
+    setFeats((current) => current.slice(0, featSlotsFor(next, classId, level)));
+    setSkillRanks((current) => clampSkills(current, classId, level));
     setSpellsTouched(false);
     fillSpells(classId, scores, next);
   }
 
   function applyClass(next: string) {
     setClassId(next);
-    const gear = CLASS_GEAR[next] ?? CLASS_GEAR.fighter;
+    const gear = purchaseFromKit(next, level);
     setWeaponId(gear.weaponId);
     setArmorId(gear.armorId);
     setShieldId(gear.shieldId);
-    setSkillRanks((current) => clampSkills(current, next));
-    setFeats((current) => current.slice(0, featSlotsFor(raceId, next, 1)));
+    setBag(gear.bag);
+    setSkillRanks((current) => clampSkills(current, next, level));
+    setFeats((current) => current.slice(0, featSlotsFor(raceId, next, level)));
     if (!tokenTouched) setTokenId(suggestedTokenForWeapon(gear.weaponId, next));
     const nextClass = CLASSES.find((item) => item.id === next)!;
     const allowed = alignmentsFor(next);
@@ -249,7 +314,7 @@ export function CharacterWizard() {
 
   function changeSkill(skillId: string, delta: number) {
     const classSkill = cls.classSkills.includes(skillId);
-    const max = classSkill ? 4 : 2;
+    const max = maxSkillRanks(level, classSkill);
     const current = skillRanks[skillId] ?? 0;
     const next = current + delta;
     if (next < 0 || next > max) return;
@@ -260,18 +325,19 @@ export function CharacterWizard() {
 
   function spellProblem(): string | null {
     if (!cls.casting) return null;
-    const counts = spellBudget.map(() => 0);
-    for (const id of spells) {
-      const spell = SPELLS.find((item) => item.id === id);
-      if (!spell) return "Há uma magia desconhecida.";
-      if (spell.level < counts.length) counts[spell.level] += 1;
+    if (cls.casting === "spontaneous") {
+      const counts = spellBudget.map(() => 0);
+      for (const id of spells) {
+        const spell = SPELLS.find((item) => item.id === id);
+        if (!spell) return "Há uma magia desconhecida.";
+        if (spell.level < counts.length) counts[spell.level] += 1;
+      }
+      if (counts.some((count, spellLevel) => count !== (spellBudget[spellLevel] ?? 0))) {
+        return "Escolha as magias conhecidas de cada nível.";
+      }
+      return null;
     }
-    if (counts.some((count, level) => count !== (spellBudget[level] ?? 0))) {
-      return cls.casting === "spontaneous"
-        ? "Escolha as magias conhecidas de cada nível."
-        : "Preencha cada espaço de magia do dia.";
-    }
-    return null;
+    return preparedSpellsFit(spells, spellBudget) ? null : "Preencha cada espaço de magia do dia.";
   }
 
   function stepError(index: number): string | null {
@@ -282,6 +348,10 @@ export function CharacterWizard() {
       return `Escolha ${featSlots} talento${featSlots > 1 ? "s" : ""}.`;
     }
     if (label === "Perícias" && ranksUsed > skillBudget) return "As perícias passaram do limite de graduações.";
+    if (label === "Equipamento") {
+      const left = budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag }));
+      if (left < 0) return "A compra passou do dinheiro disponível.";
+    }
     if (label === "Magias") return spellProblem();
     return null;
   }
@@ -298,13 +368,14 @@ export function CharacterWizard() {
 
   async function save() {
     const build: CharacterBuild = {
-      id: `pc_${Date.now().toString(36)}`,
+      id: newCharacterId(),
       name: name.trim(),
       raceId,
       classId,
-      level: 1,
+      level,
       alignment,
       baseScores: scores,
+      levelScores,
       skillRanks,
       feats,
       weaponId,
@@ -312,12 +383,18 @@ export function CharacterWizard() {
       shieldId,
       spells,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
-      xp: 0,
+      xp: xpForLevel(level),
       tokenId,
+      bag,
+      goldCp: budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag })),
     };
     const errors = validateBuild(build);
     if (errors.length) {
       setError(errors[0]);
+      return;
+    }
+    if ((build.goldCp ?? 0) < 0) {
+      setError("A compra passou do dinheiro disponível.");
       return;
     }
     try {
@@ -386,6 +463,20 @@ export function CharacterWizard() {
                 placeholder="Ex.: Lyra Ventoforte"
                 onChange={(e) => setName(e.target.value)}
               />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Nível
+              <select
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2"
+                value={level}
+                onChange={(e) => applyLevel(Number(e.target.value))}
+              >
+                {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
             </label>
             <div>
               <p className="mb-2 text-sm text-[#d4a054]">Raça</p>
@@ -625,7 +716,8 @@ export function CharacterWizard() {
                       name: name || "Prévia",
                       raceId,
                       classId,
-                      level: 1,
+                      level,
+                      levelScores,
                       alignment,
                       baseScores: scores,
                       skillRanks,
@@ -704,7 +796,7 @@ export function CharacterWizard() {
                   {visibleSkills.map((skill) => {
                     const classSkill = cls.classSkills.includes(skill.id);
                     const ranks = skillRanks[skill.id] ?? 0;
-                    const max = classSkill ? 4 : 2;
+                    const max = maxSkillRanks(level, classSkill);
                     const abilityScore = preview?.scores[skill.ability] ?? scores[skill.ability];
                     const total = ranks + abilityModifier(abilityScore);
                     return (
@@ -754,90 +846,22 @@ export function CharacterWizard() {
         )}
 
         {stepName === "Equipamento" && (
-          <div className="mt-6 grid gap-6">
-            <div>
-              <p className="mb-2 text-sm text-[#d4a054]">Arma</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {WEAPONS.filter(
-                  (weapon) =>
-                    cls.weaponProficiency === "martial" || weapon.proficiency === "simple",
-                ).map((weapon) => (
-                  <button
-                    key={weapon.id}
-                    type="button"
-                    className={`rounded-xl border px-3 py-3 text-left ${
-                      weaponId === weapon.id
-                        ? "border-[#c45c26] bg-[#2a1c14]"
-                        : "border-[#3a2a1c] bg-[#140f0c]"
-                    }`}
-                    onClick={() => {
-                      setWeaponId(weapon.id);
-                      if (weapon.twoHanded) setShieldId(null);
-                      if (!tokenTouched) setTokenId(suggestedTokenForWeapon(weapon.id, classId));
-                    }}
-                  >
-                    <div className="text-sm text-[#f0e2c0]">{weapon.name}</div>
-                    <div className="mt-1 text-xs text-[#b9a48a]">
-                      {weapon.damageMedium} · {weapon.kind === "ranged" ? "distância" : "corpo a corpo"}
-                      {weapon.twoHanded ? " · duas mãos" : ""}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 text-sm text-[#d4a054]">Armadura</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {ARMORS.filter((armor) => {
-                  if (cls.armorProficiency === "none") return armor.id === "none";
-                  if (cls.armorProficiency === "light") return armor.kind === "light";
-                  if (cls.armorProficiency === "medium") return armor.kind !== "heavy";
-                  return true;
-                }).map((armor) => (
-                  <button
-                    key={armor.id}
-                    type="button"
-                    className={`rounded-xl border px-3 py-3 text-left ${
-                      (armorId ?? "none") === armor.id
-                        ? "border-[#c45c26] bg-[#2a1c14]"
-                        : "border-[#3a2a1c] bg-[#140f0c]"
-                    }`}
-                    onClick={() => setArmorId(armor.id === "none" ? null : armor.id)}
-                  >
-                    <div className="text-sm text-[#f0e2c0]">{armor.name}</div>
-                    <div className="mt-1 text-xs text-[#b9a48a]">
-                      +{armor.armorBonus} CA
-                      {armor.maxDex !== null ? ` · Des máx. +${armor.maxDex}` : ""}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {cls.shield && WEAPONS.find((weapon) => weapon.id === weaponId)?.twoHanded && (
-              <p className="text-sm text-[#b9a48a]">A arma ocupa as duas mãos, então não há espaço para escudo.</p>
-            )}
-            {cls.shield && !WEAPONS.find((weapon) => weapon.id === weaponId)?.twoHanded && (
-              <div>
-                <p className="mb-2 text-sm text-[#d4a054]">Escudo</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {SHIELDS.map((shield) => (
-                    <button
-                      key={shield.id}
-                      type="button"
-                      className={`rounded-xl border px-3 py-3 text-left ${
-                        (shieldId ?? "none") === shield.id
-                          ? "border-[#c45c26] bg-[#2a1c14]"
-                          : "border-[#3a2a1c] bg-[#140f0c]"
-                      }`}
-                      onClick={() => setShieldId(shield.id === "none" ? null : shield.id)}
-                    >
-                      <div className="text-sm text-[#f0e2c0]">{shield.name}</div>
-                      <div className="mt-1 text-xs text-[#b9a48a]">+{shield.armorBonus} CA</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+          <div className="mt-6">
+            <CharacterShop
+              classId={classId}
+              level={level}
+              weaponId={weaponId}
+              armorId={armorId}
+              shieldId={shieldId}
+              bag={bag}
+              onChange={(next) => {
+                setWeaponId(next.weaponId);
+                setArmorId(next.armorId);
+                setShieldId(next.shieldId);
+                setBag(next.bag);
+                if (!tokenTouched) setTokenId(suggestedTokenForWeapon(next.weaponId, classId));
+              }}
+            />
           </div>
         )}
 
@@ -848,16 +872,20 @@ export function CharacterWizard() {
                 ? "Escolha as magias conhecidas. Cada conjuração gasta um espaço daquele nível."
                 : "Preencha os espaços do dia. A mesma magia pode ocupar mais de um espaço."}
             </p>
-            {spellBudget.map((count, level) => {
+            {spellBudget.map((count, slotLevel) => {
               if (!count) return null;
-              const options = SPELLS.filter(
-                (spell) => spell.level === level && spell.classes.includes(classId as "wizard" | "sorcerer" | "cleric"),
-              );
-              const chosen = spells.filter((id) => getSpell(id).level === level);
+              const options = SPELLS.filter((spell) => {
+                if (!spell.classes.includes(classId as "wizard" | "sorcerer" | "cleric")) return false;
+                return cls.casting === "spontaneous" ? spell.level === slotLevel : spell.level <= slotLevel;
+              });
+              const assigned = cls.casting === "prepared" ? assignPreparedSlots(spells, spellBudget) : null;
+              const chosen = assigned
+                ? assigned[slotLevel] ?? []
+                : spells.filter((id) => getSpell(id).level === slotLevel);
               return (
                 <div key={level}>
                   <p className="mb-2 text-sm text-[#d4a054]">
-                    {level === 0 ? "Truques" : `${level}º nível`} · {chosen.length}/{count}
+                    {slotLevel === 0 ? "Truques" : `${slotLevel}º nível`} · {chosen.length}/{count}
                   </p>
                   <div className="grid gap-2">
                     {options.map((spell) => {
@@ -1000,7 +1028,7 @@ export function CharacterWizard() {
           <div className="mt-3 space-y-3 text-[#b9a48a]">
             <p className="text-base text-[#f3e6d0]">{name.trim() || "Sem nome"}</p>
             <p>
-              {preview.race.name} {preview.cls.name} 1 ·{" "}
+              {preview.race.name} {preview.cls.name} {level} ·{" "}
               {ALIGNMENTS.find((item) => item.id === alignment)?.label}
             </p>
             <ul className="grid grid-cols-2 gap-2">

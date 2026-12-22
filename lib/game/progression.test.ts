@@ -45,4 +45,18 @@ describe("awardXp", () => {
     expect(next.bag).toEqual(["quarterstaff", "cloak-resistance-1"]);
     expect(next.xp).toBe(300);
   });
+
+  test("removes items used in the fight when the stage is won", () => {
+    const stored = { ...build, bag: ["potion-cure-light", "torch"] };
+    const next = mergeProgress(stored, 100, ["backpack"], ["potion-cure-light"]);
+    expect(next.bag).toEqual(["torch", "backpack"]);
+  });
+
+  test("a level 10 hero can reach 11 and never drops a level", () => {
+    const veteran = { ...build, level: 10, xp: 45000 };
+    const up = mergeProgress(veteran, 10000, []);
+    expect(up.level).toBe(11);
+    const same = mergeProgress(veteran, 10, []);
+    expect(same.level).toBe(10);
+  });
 });

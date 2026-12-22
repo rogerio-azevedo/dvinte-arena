@@ -20,6 +20,7 @@ export function gearKeyFor(item: CatalogItem, preferred?: EquipSlot): GearKey | 
     if (preferred === "ring1" || preferred === "ring2") return preferred;
     return "ring1";
   }
+  if (item.slot === "goods") return null;
   return item.slot;
 }
 
@@ -67,6 +68,7 @@ export function equipItem(
   if (!bag.includes(itemId)) return { ok: false, error: "O item não está na mochila." };
   const item = getCatalogItem(itemId);
   if (!item) return { ok: false, error: "Item desconhecido." };
+  if (item.slot === "goods") return { ok: false, error: "Esse item fica na mochila." };
   const blocked = proficiencyError(build, item);
   if (blocked) return { ok: false, error: blocked };
   const slot = preferred && slotFits(item, preferred) ? preferred : defaultSlot(build, item);
@@ -104,6 +106,7 @@ function defaultSlot(build: CharacterBuild, item: CatalogItem): EquipSlot | null
     return "ring1";
   }
   if (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") return item.slot;
+  if (item.slot === "goods") return null;
   return item.slot;
 }
 

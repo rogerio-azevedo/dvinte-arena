@@ -110,6 +110,8 @@ export type CombatActionType =
   | "stabilize"
   | "stand-up"
   | "face"
+  | "swap-weapon"
+  | "use-item"
   | "end-turn"
   | "aoo"
   | "decline-aoo";
@@ -121,6 +123,7 @@ export interface CombatAction {
   targetId?: string;
   attackId?: string;
   spellId?: string;
+  itemId?: string;
   destination?: Position;
   facing?: number;
 }
@@ -181,6 +184,15 @@ export interface Combatant {
   saves: { fort: number; ref: number; will: number };
   speed: number;
   attacks: AttackProfile[];
+  weaponItemId?: string;
+  weaponTwoHanded?: boolean;
+  spareWeapons?: { itemId: string; attack: AttackProfile; twoHanded: boolean }[];
+  shieldItemId?: string | null;
+  wornShieldBonus?: number;
+  spellShieldBonus?: number;
+  consumables?: string[];
+  usedItems?: string[];
+  burning?: number;
   position: Position;
   /** Direção visual em graus. 0 olha para +Y do mapa. */
   facing?: number;
@@ -303,4 +315,8 @@ export interface CharacterBuild {
   gear?: Partial<Record<GearKey, string>>;
   weaponFocusId?: string;
   favoredEnemy?: string;
+  /** Troco da criação, em peças de cobre. Ausente nas fichas antigas. */
+  goldCp?: number;
+  /** Aumentos de atributo ganhos nos níveis 4, 8, 12, 16 e 20. */
+  levelScores?: Partial<AbilityScores>;
 }

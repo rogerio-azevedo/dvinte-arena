@@ -1,6 +1,7 @@
 import {
   abilityModifier,
   armorClass,
+  iterativePenalties,
   SIZE_ATTACK_MOD,
 } from "../character";
 import { applyDamage, canAct, hasCondition, heal, isOutOfFight, addCondition, removeCondition } from "../conditions";
@@ -393,6 +394,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
       actor.rageRounds -= 1;
       if (actor.rageRounds <= 0) endRage(state, actor);
       if (!canAct(actor)) {
+        advanceTurn(state, rng, false);
+        guard += 1;
+        continue;
+      }
+    }
+    if ((actor.burning ?? 0) > 0) {
+      const burned = hurt(state, actor, 1);
+      actor.burning = 0;
+      log(state, {
+        type: "damage",
+        actorId: actor.id,
+        dealt: burned,
+        message: `${actor.name} sofre 1 de dano de fogo.`,
+      });
+      checkEnd(state);
+      if (state.status !== "active" || !canAct(actor)) {
         advanceTurn(state, rng, false);
         guard += 1;
         continue;
@@ -833,6 +850,21 @@ function resolveAttack(
   checkEnd(state);
 }
 
+function resolveFullAttack(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  attack: AttackProfile,
+  rng: Rng,
+): void {
+  for (const penalty of iterativePenalties(actor.bab)) {
+    if (target.hp <= -10) break;
+    resolveAttack(state, actor, target, { ...attack, attackBonus: attack.attackBonus + penalty }, rng, {
+      skipProvoke: true,
+    });
+  }
+}
+
 function spellAvailable(actor: Combatant, spellId: string): boolean {
   let spell;
   try {
@@ -843,7 +875,7 @@ function spellAvailable(actor: Combatant, spellId: string): boolean {
   if (actor.spellcasting === "spontaneous") {
     return (
       actor.spells.some((entry) => entry.id === spellId) &&
-      actor.spellSlots.some((slot) => slot.level === spell.level && slot.remaining > 0)
+      actor.spellSlots.some((slot) => slot.level >= spell.level && slot.remaining > 0)
     );
   }
   return actor.spells.some((entry) => entry.id === spellId && entry.remaining > 0);
@@ -853,7 +885,9 @@ function spendSpell(actor: Combatant, spellId: string): boolean {
   const spell = getSpell(spellId);
   if (actor.spellcasting === "spontaneous") {
     if (!actor.spells.some((entry) => entry.id === spellId)) return false;
-    const slot = actor.spellSlots.find((entry) => entry.level === spell.level && entry.remaining > 0);
+    const slot = actor.spellSlots
+      .filter((entry) => entry.level >= spell.level && entry.remaining > 0)
+      .sort((a, b) => a.level - b.level)[0];
     if (!slot) return false;
     slot.remaining -= 1;
     return true;
@@ -987,7 +1021,9 @@ function resolveSpell(
   } else if (
     spell.id === "cure-light-wounds" ||
     spell.id === "cure-minor-wounds" ||
-    spell.id === "cure-moderate-wounds"
+    spell.id === "cure-moderate-wounds" ||
+    spell.id === "cure-serious-wounds" ||
+    spell.id === "cure-critical-wounds"
   ) {
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
     const cl = Math.max(1, actor.casterLevel);
@@ -1001,6 +1037,14 @@ function resolveSpell(
       const rolled = rollDice(rng, "2d8");
       healDice = diceFromRolls(8, rolled.rolls);
       amount = rolled.total + Math.min(10, cl);
+    } else if (spell.id === "cure-serious-wounds") {
+      const rolled = rollDice(rng, "3d8");
+      healDice = diceFromRolls(8, rolled.rolls);
+      amount = rolled.total + Math.min(15, cl);
+    } else if (spell.id === "cure-critical-wounds") {
+      const rolled = rollDice(rng, "4d8");
+      healDice = diceFromRolls(8, rolled.rolls);
+      amount = rolled.total + Math.min(20, cl);
     }
     heal(target, amount);
     log(state, {
@@ -1017,7 +1061,8 @@ function resolveSpell(
     target.armorBonus = Math.max(target.armorBonus, 4);
     log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Armadura Arcana.` });
   } else if (spell.id === "shield") {
-    actor.shieldBonus = Math.max(actor.shieldBonus, 4);
+    actor.spellShieldBonus = Math.max(actor.spellShieldBonus ?? 0, 4);
+    refreshShield(actor);
     log(state, { type: "buff", actorId: actor.id, targetId: actor.id, message: `${actor.name} ergue Escudo Arcano.` });
   } else if (spell.id === "bless") {
     for (const ally of state.combatants.filter((c) => c.team === actor.team)) {
@@ -1145,6 +1190,51 @@ function resolveSpell(
       });
       if (hd <= 0) break;
     }
+  } else if (
+    spell.id === "fireball" ||
+    spell.id === "ice-storm" ||
+    spell.id === "cone-of-cold" ||
+    spell.id === "flame-strike"
+  ) {
+    const focus = state.combatants.find((c) => c.id === action.targetId);
+    if (!focus) throw new Error("Alvo inválido");
+    const cl = Math.max(1, actor.casterLevel);
+    for (const enemy of areaVictims(state, actor, focus, spell)) {
+      const dice: DieRoll[] = [];
+      let dmg = 0;
+      let source = "fogo";
+      if (spell.id === "ice-storm") {
+        const blunt = rollDice(rng, "3d6");
+        const cold = rollDice(rng, "2d6");
+        dice.push(...diceFromRolls(6, blunt.rolls), ...diceFromRolls(6, cold.rolls));
+        dmg = blunt.total + cold.total;
+        source = "gelo";
+      } else {
+        const count =
+          spell.id === "fireball" ? Math.min(10, cl) : Math.min(15, cl);
+        for (let i = 0; i < count; i++) {
+          const rolled = rollDice(rng, "1d6");
+          dice.push(...diceFromRolls(6, rolled.rolls));
+          dmg += rolled.total;
+        }
+        source = spell.id === "cone-of-cold" ? "frio" : "fogo";
+        if (spell.save === "ref" && spellSave(state, actor, enemy, spell.level, "ref", rng)) {
+          dmg = Math.floor(dmg / 2);
+        }
+      }
+      const dealt = hurt(state, enemy, dmg);
+      log(state, {
+        type: "damage",
+        actorId: actor.id,
+        targetId: enemy.id,
+        attackKind: "ranged-touch",
+        dice,
+        bonus: dmg - sumDice(dice),
+        total: dmg,
+        dealt,
+        message: damageText({ name: enemy.name, amount: dmg, source, hp: listedHp(enemy) }),
+      });
+    }
   } else if (spell.id === "burning-hands" || spell.id === "color-spray") {
     const focus = state.combatants.find((c) => c.id === action.targetId);
     if (!focus) throw new Error("Alvo inválido");
@@ -1264,6 +1354,145 @@ function reachableMoves(state: CombatState, actor: Combatant, maxFeet: number): 
   return actions;
 }
 
+function refreshShield(actor: Combatant): void {
+  const worn = actor.weaponTwoHanded ? 0 : (actor.wornShieldBonus ?? 0);
+  actor.shieldBonus = Math.max(worn, actor.spellShieldBonus ?? 0);
+}
+
+function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undefined): void {
+  const spare = actor.spareWeapons ?? [];
+  const index = spare.findIndex((weapon) => weapon.itemId === itemId);
+  if (index < 0 || !itemId) throw new Error("Arma inválida");
+  const next = spare[index]!;
+  const current = {
+    itemId: actor.weaponItemId ?? actor.attacks[0]?.id ?? "",
+    attack: actor.attacks[0]!,
+    twoHanded: actor.weaponTwoHanded ?? false,
+  };
+  actor.attacks = [next.attack, ...actor.attacks.slice(1)];
+  actor.weaponItemId = next.itemId;
+  actor.weaponTwoHanded = next.twoHanded;
+  actor.spareWeapons = [...spare.slice(0, index), ...spare.slice(index + 1), current];
+  refreshShield(actor);
+  actor.movedFeet = actor.speed * 2;
+  actor.usedMove = true;
+  actor.movedThisTurn = true;
+  log(state, {
+    type: "swap",
+    actorId: actor.id,
+    message: `${actor.name} troca para ${next.attack.name}.`,
+  });
+}
+
+function consumeItem(actor: Combatant, itemId: string): void {
+  const bag = actor.consumables ?? [];
+  const index = bag.indexOf(itemId);
+  if (index < 0) throw new Error("Item inválido");
+  actor.consumables = [...bag.slice(0, index), ...bag.slice(index + 1)];
+  actor.usedItems = [...(actor.usedItems ?? []), itemId];
+}
+
+function holyWaterHits(target: Combatant): boolean {
+  if (target.undead) return true;
+  const type = (target.creatureType ?? "").toLowerCase();
+  return type.includes("outsider") && type.includes("evil");
+}
+
+function resolveItem(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+  const itemId = action.itemId;
+  if (!itemId) throw new Error("Item inválido");
+  consumeItem(actor, itemId);
+  if (itemId.startsWith("potion-cure-")) {
+    const rolled =
+      itemId === "potion-cure-serious"
+        ? rollDice(rng, "3d8")
+        : itemId === "potion-cure-moderate"
+          ? rollDice(rng, "2d8")
+          : rollDice(rng, "1d8");
+    const dice = diceFromRolls(8, rolled.rolls);
+    const bonus = itemId === "potion-cure-serious" ? 5 : itemId === "potion-cure-moderate" ? 3 : 1;
+    const amount = rolled.total + bonus;
+    heal(actor, amount);
+    log(state, {
+      type: "heal",
+      actorId: actor.id,
+      targetId: actor.id,
+      dice,
+      bonus,
+      total: amount,
+      message: healText({ name: actor.name, amount, hp: listedHp(actor) }),
+    });
+    return;
+  }
+  const target = state.combatants.find((combatant) => combatant.id === action.targetId);
+  if (!target) throw new Error("Alvo inválido");
+  faceToward(actor, target.position);
+  const attack: AttackProfile = {
+    id: itemId,
+    name: itemId === "holy-water" ? "Água benta" : "Fogo alquímico",
+    kind: "ranged-touch",
+    damage: itemId === "holy-water" ? "2d4" : "1d6",
+    damageType: itemId === "holy-water" ? "piercing" : "fire",
+    critRange: 20,
+    critMultiplier: 2,
+    rangeIncrement: 10,
+    reachFeet: 5,
+    attackBonus: actor.bab + abilityModifier(actor.abilities.dex) + SIZE_ATTACK_MOD[actor.size],
+    damageBonus: 0,
+  };
+  const d20 = rollD20(rng);
+  const total = d20 + attack.attackBonus;
+  const ac = combatantAc(target, actor, "touch", 0);
+  const hits = d20 !== 1 && (d20 === 20 || total >= ac);
+  log(state, {
+    type: hits ? "hit" : "miss",
+    actorId: actor.id,
+    targetId: target.id,
+    attackKind: "ranged-touch",
+    dice: [{ sides: 20, value: d20 }],
+    bonus: attack.attackBonus,
+    dc: ac,
+    total,
+    message: `${actor.name} arremessa ${attack.name} em ${target.name}: ${total} contra CA ${ac} → ${hits ? "acerto" : "erro"}.`,
+  });
+  if (!hits) return;
+  if (itemId === "holy-water") {
+    if (!holyWaterHits(target)) {
+      log(state, {
+        type: "miss",
+        actorId: actor.id,
+        targetId: target.id,
+        message: `${target.name} não é afetado pela água benta.`,
+      });
+      return;
+    }
+    const rolled = rollDice(rng, "2d4");
+    const dice = diceFromRolls(4, rolled.rolls);
+    const dealt = hurt(state, target, rolled.total);
+    log(state, {
+      type: "damage",
+      actorId: actor.id,
+      targetId: target.id,
+      dice,
+      dealt,
+      message: damageText({ name: target.name, amount: dealt, hp: listedHp(target) }),
+    });
+    return;
+  }
+  const rolled = rollDice(rng, "1d6");
+  const dice = diceFromRolls(6, rolled.rolls);
+  const dealt = hurt(state, target, rolled.total);
+  target.burning = 1;
+  log(state, {
+    type: "damage",
+    actorId: actor.id,
+    targetId: target.id,
+    dice,
+    dealt,
+    message: damageText({ name: target.name, amount: dealt, hp: listedHp(target) }),
+  });
+}
+
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
   if (state.pendingAoo) {
@@ -1329,7 +1558,23 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
     }
   }
+  if (canSpendMoveAction(actor) && !disabledOnly) {
+    for (const spare of actor.spareWeapons ?? []) {
+      actions.push({ type: "swap-weapon", actorId: actor.id, itemId: spare.itemId });
+    }
+  }
   if (canStandard) {
+    for (const itemId of actor.consumables ?? []) {
+      if (itemId.startsWith("potion-")) {
+        actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: actor.id });
+        continue;
+      }
+      for (const enemy of enemies) {
+        if (distanceFeet(actor.position, enemy.position) > 50) continue;
+        if (!sees(state, actor.position, enemy.position)) continue;
+        actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: enemy.id });
+      }
+    }
     if (!disabledOnly) {
       actions.push({ type: "total-defense", actorId: actor.id });
     }
@@ -1389,17 +1634,26 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  if (!actor.usedStandard && !actor.usedMove && !actor.usedFullRound && (actor.movedFeet ?? 0) === 0 && actor.bab >= 6) {
+  if (
+    !actor.usedStandard &&
+    !actor.usedMove &&
+    !actor.usedFullRound &&
+    (actor.movedFeet ?? 0) === 0 &&
+    iterativePenalties(actor.bab).length > 1
+  ) {
     for (const enemy of enemies) {
       const attack = actor.attacks[0];
-      if (distanceFeet(actor.position, enemy.position) <= attack.reachFeet) {
-        actions.push({
-          type: "full-attack",
-          actorId: actor.id,
-          targetId: enemy.id,
-          attackId: attack.id,
-        });
-      }
+      if (!attack) continue;
+      const ranged = isRangedAttack(attack);
+      const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
+      if (distanceFeet(actor.position, enemy.position) > reach) continue;
+      if (ranged && !sees(state, actor.position, enemy.position)) continue;
+      actions.push({
+        type: "full-attack",
+        actorId: actor.id,
+        targetId: enemy.id,
+        attackId: attack.id,
+      });
     }
   }
 
@@ -1732,11 +1986,7 @@ function finishInterruptedAction(
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
-    resolveAttack(state, actor, target, attack, rng, { skipProvoke: true });
-    if (actor.bab >= 6 && target.hp > -10) {
-      const second = { ...attack, attackBonus: attack.attackBonus - 5 };
-      resolveAttack(state, actor, target, second, rng, { skipProvoke: true });
-    }
+    resolveFullAttack(state, actor, target, attack, rng);
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
@@ -1753,6 +2003,9 @@ function finishInterruptedAction(
     actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
+    actor.usedStandard = true;
+  } else if (action.type === "use-item") {
+    resolveItem(state, actor, action, rng);
     actor.usedStandard = true;
   } else if (action.type === "stand-up") {
     if (canAct(actor) && actor.hp > 0) {
@@ -1987,11 +2240,7 @@ export function applyAction(
     const target = next.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
-    resolveAttack(next, actor, target, attack, rng, { skipProvoke: true });
-    if (actor.bab >= 6 && target.hp > -10) {
-      const second = { ...attack, attackBonus: attack.attackBonus - 5 };
-      resolveAttack(next, actor, target, second, rng, { skipProvoke: true });
-    }
+    resolveFullAttack(next, actor, target, attack, rng);
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
@@ -2062,6 +2311,25 @@ export function applyAction(
       resolveSpell(next, actor, action, rng, { skipProvoke: true });
       actor.usedStandard = true;
     }
+  } else if (action.type === "swap-weapon") {
+    swapWeapon(next, actor, action.itemId);
+  } else if (action.type === "use-item") {
+    if (threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "uso de item", {
+        aooMode,
+        interrupted: action,
+        remainingPath: [],
+        moveOpts: {},
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) {
+        resolveItem(next, actor, action, rng);
+        actor.usedStandard = true;
+      }
+    } else {
+      resolveItem(next, actor, action, rng);
+      actor.usedStandard = true;
+    }
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -2081,6 +2349,7 @@ export function applyAction(
     action.type === "total-defense" ||
     action.type === "withdraw" ||
     action.type === "cast" ||
+    action.type === "use-item" ||
     action.type === "stabilize";
   if (!paused && hasCondition(actor, "disabled") && strenuous) {
     const hpBefore = actor.hp;
@@ -2106,6 +2375,7 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.targetId ?? "") !== (b.targetId ?? "")) return false;
   if ((a.attackId ?? "") !== (b.attackId ?? "")) return false;
   if ((a.spellId ?? "") !== (b.spellId ?? "")) return false;
+  if ((a.itemId ?? "") !== (b.itemId ?? "")) return false;
   if (a.destination && b.destination) {
     return a.destination.x === b.destination.x && a.destination.y === b.destination.y;
   }

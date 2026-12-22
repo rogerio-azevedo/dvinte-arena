@@ -44,12 +44,13 @@ export async function getCharactersByIds(ids: string[]): Promise<CharacterBuild[
 export async function upsertCharacter(
   userId: string,
   build: CharacterBuild,
+  options: { legacy?: boolean } = {},
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
   const [existing] = await db.select().from(character).where(eq(character.id, build.id));
   if (existing && !ownsCharacter(existing.ownerId, userId)) {
     return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
   }
-  const guarded = equipmentForSave(existing ? toBuild(existing) : null, build);
+  const guarded = equipmentForSave(existing ? toBuild(existing) : null, build, options);
   if (!guarded.ok) return { ok: false, error: guarded.error, status: 400 };
   const errors = validateBuild(guarded.build);
   if (errors.length) return { ok: false, error: errors[0], status: 400 };
@@ -101,7 +102,7 @@ export async function importCharacters(
   for (const build of builds) {
     const [existing] = await db.select().from(character).where(eq(character.id, build.id));
     if (existing) continue;
-    const result = await upsertCharacter(userId, build);
+    const result = await upsertCharacter(userId, build, { legacy: true });
     if (result.ok) imported += 1;
   }
   return imported;

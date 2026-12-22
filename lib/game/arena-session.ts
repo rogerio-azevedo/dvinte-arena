@@ -104,5 +104,15 @@ export function settleVictory(
 ): CharacterBuild[] {
   if (combat.status !== "party_won") return builds;
   const monsters = combat.combatants.filter((c) => c.team === "monsters");
-  return awardXp(builds, monsters);
+  const each = awardXp(builds, monsters);
+  return each.map((build, index) => {
+    const used = combat.combatants.find((combatant) => combatant.id === builds[index]?.id)?.usedItems ?? [];
+    if (used.length === 0) return build;
+    const bag = [...(build.bag ?? [])];
+    for (const id of used) {
+      const at = bag.indexOf(id);
+      if (at >= 0) bag.splice(at, 1);
+    }
+    return { ...build, bag };
+  });
 }

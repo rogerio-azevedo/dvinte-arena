@@ -8,6 +8,7 @@ import { generateCharacter } from "@/lib/game/generate-character";
 import { upsertCharacter } from "@/lib/client/characters";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ALIGNMENT_LABEL } from "@/lib/game/labels";
+import { formatCp } from "@/lib/game/shop";
 
 export function QuickCharacter() {
   const router = useRouter();
@@ -109,7 +110,7 @@ export function QuickCharacter() {
               value={level}
               onChange={(e) => setLevel(Number(e.target.value))}
             >
-              {[1, 2, 3].map((value) => (
+              {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -163,6 +164,7 @@ export function QuickCharacter() {
                 {preview.armor.id !== "none" ? ` · ${preview.armor.name}` : ""}
                 {preview.shield.id !== "none" ? ` · ${preview.shield.name}` : ""}
               </li>
+              {build.goldCp !== undefined && <li>Ouro restante {formatCp(build.goldCp)}</li>}
             </ul>
             <div>
               <p className="text-[#d4a054]">Talentos</p>

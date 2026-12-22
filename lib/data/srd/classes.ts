@@ -24,6 +24,108 @@ export interface ClassDef {
   startingGold: number;
 }
 
+function table(rows: number[][]): Record<number, number[]> {
+  return Object.fromEntries(rows.map((row, index) => [index + 1, row]));
+}
+
+const WIZARD_SPELLS = table([
+  [3, 1],
+  [4, 2],
+  [4, 2, 1],
+  [4, 3, 2],
+  [4, 3, 2, 1],
+  [4, 3, 3, 2],
+  [4, 4, 3, 2, 1],
+  [4, 4, 3, 3, 2],
+  [4, 4, 4, 3, 2, 1],
+  [4, 4, 4, 3, 3, 2],
+  [4, 4, 4, 4, 3, 2, 1],
+  [4, 4, 4, 4, 3, 3, 2],
+  [4, 4, 4, 4, 4, 3, 2, 1],
+  [4, 4, 4, 4, 4, 3, 3, 2],
+  [4, 4, 4, 4, 4, 4, 3, 2, 1],
+  [4, 4, 4, 4, 4, 4, 3, 3, 2],
+  [4, 4, 4, 4, 4, 4, 4, 3, 2, 1],
+  [4, 4, 4, 4, 4, 4, 4, 3, 3, 2],
+  [4, 4, 4, 4, 4, 4, 4, 4, 3, 3],
+  [4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+]);
+
+/** Tabela 3-6 sem o espaço extra de domínio, como no restante do jogo. */
+const CLERIC_SPELLS = table([
+  [3, 1],
+  [4, 2],
+  [4, 2, 1],
+  [5, 3, 2],
+  [5, 3, 2, 1],
+  [5, 3, 3, 2],
+  [6, 4, 3, 2, 1],
+  [6, 4, 3, 3, 2],
+  [6, 4, 4, 3, 2, 1],
+  [6, 4, 4, 3, 3, 2],
+  [6, 5, 4, 4, 3, 2, 1],
+  [6, 5, 4, 4, 3, 3, 2],
+  [6, 5, 5, 4, 4, 3, 2, 1],
+  [6, 5, 5, 4, 4, 3, 3, 2],
+  [6, 5, 5, 5, 4, 4, 3, 2, 1],
+  [6, 5, 5, 5, 4, 4, 3, 3, 2],
+  [6, 5, 5, 5, 5, 4, 4, 3, 2, 1],
+  [6, 5, 5, 5, 5, 4, 4, 3, 3, 2],
+  [6, 5, 5, 5, 5, 5, 4, 4, 3, 3],
+  [6, 5, 5, 5, 5, 5, 4, 4, 4, 4],
+]);
+
+const SORCERER_SPELLS = table([
+  [5, 3],
+  [6, 4],
+  [6, 5],
+  [6, 6, 3],
+  [6, 6, 4],
+  [6, 6, 5, 3],
+  [6, 6, 6, 4],
+  [6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 6, 6, 6, 6, 5, 3],
+  [6, 6, 6, 6, 6, 6, 6, 6, 6, 4],
+  [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+]);
+
+const SORCERER_KNOWN = table([
+  [4, 2],
+  [5, 2],
+  [5, 3],
+  [6, 3, 1],
+  [6, 4, 2],
+  [7, 4, 2, 1],
+  [7, 5, 3, 2],
+  [8, 5, 3, 2, 1],
+  [8, 5, 4, 3, 2],
+  [9, 5, 4, 3, 2, 1],
+  [9, 5, 5, 4, 3, 2],
+  [9, 5, 5, 4, 3, 2, 1],
+  [9, 5, 5, 4, 4, 3, 2],
+  [9, 5, 5, 4, 4, 3, 2, 1],
+  [9, 5, 5, 4, 4, 4, 3, 2],
+  [9, 5, 5, 4, 4, 4, 3, 2, 1],
+  [9, 5, 5, 4, 4, 4, 3, 3, 2],
+  [9, 5, 5, 4, 4, 4, 3, 3, 2, 1],
+  [9, 5, 5, 4, 4, 4, 3, 3, 3, 2],
+  [9, 5, 5, 4, 4, 4, 3, 3, 3, 3],
+]);
+
+const NO_SNEAK = Array.from({ length: 20 }, () => 0);
+const ROGUE_SNEAK = Array.from({ length: 20 }, (_, index) => Math.ceil((index + 1) / 2));
+const FIGHTER_BONUS_FEATS = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
+const WIZARD_BONUS_FEATS = [5, 10, 15, 20];
+
 export const CLASSES: ClassDef[] = [
   {
     id: "fighter",
@@ -38,8 +140,8 @@ export const CLASSES: ClassDef[] = [
     weaponProficiency: "martial",
     armorProficiency: "heavy",
     shield: true,
-    bonusFeatLevels: [1, 2],
-    sneakAttack: [0, 0, 0],
+    bonusFeatLevels: FIGHTER_BONUS_FEATS,
+    sneakAttack: NO_SNEAK,
     caster: "none",
     spellsPerDay: {},
     startingGold: 150,
@@ -58,16 +160,12 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "heavy",
     shield: true,
     bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    sneakAttack: NO_SNEAK,
     caster: "divine",
     casting: "prepared",
     spellAbility: "wis",
-    spellsPerDay: {
-      1: [3, 1],
-      2: [4, 2],
-      3: [4, 2, 1],
-    },
-    startingGold: 120,
+    spellsPerDay: CLERIC_SPELLS,
+    startingGold: 125,
   },
   {
     id: "rogue",
@@ -83,10 +181,10 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "light",
     shield: false,
     bonusFeatLevels: [],
-    sneakAttack: [1, 1, 2],
+    sneakAttack: ROGUE_SNEAK,
     caster: "none",
     spellsPerDay: {},
-    startingGold: 100,
+    startingGold: 125,
   },
   {
     id: "wizard",
@@ -101,17 +199,13 @@ export const CLASSES: ClassDef[] = [
     weaponProficiency: "simple",
     armorProficiency: "none",
     shield: false,
-    bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    bonusFeatLevels: WIZARD_BONUS_FEATS,
+    sneakAttack: NO_SNEAK,
     caster: "arcane",
     casting: "prepared",
     spellAbility: "int",
-    spellsPerDay: {
-      1: [3, 1],
-      2: [4, 2],
-      3: [4, 2, 1],
-    },
-    startingGold: 80,
+    spellsPerDay: WIZARD_SPELLS,
+    startingGold: 75,
   },
   {
     id: "ranger",
@@ -139,7 +233,7 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "light",
     shield: true,
     bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    sneakAttack: NO_SNEAK,
     caster: "none",
     spellsPerDay: {},
     startingGold: 150,
@@ -158,7 +252,7 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "medium",
     shield: true,
     bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    sneakAttack: NO_SNEAK,
     caster: "none",
     spellsPerDay: {},
     startingGold: 100,
@@ -177,7 +271,7 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "heavy",
     shield: true,
     bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    sneakAttack: NO_SNEAK,
     caster: "none",
     spellsPerDay: {},
     startingGold: 150,
@@ -196,23 +290,26 @@ export const CLASSES: ClassDef[] = [
     armorProficiency: "none",
     shield: false,
     bonusFeatLevels: [],
-    sneakAttack: [0, 0, 0],
+    sneakAttack: NO_SNEAK,
     caster: "arcane",
     casting: "spontaneous",
     spellAbility: "cha",
-    spellsPerDay: {
-      1: [5, 3],
-      2: [6, 4],
-      3: [6, 5],
-    },
-    spellsKnown: {
-      1: [4, 2],
-      2: [5, 2],
-      3: [5, 3],
-    },
+    spellsPerDay: SORCERER_SPELLS,
+    spellsKnown: SORCERER_KNOWN,
     startingGold: 75,
   },
 ];
+
+/** Livro do Mestre, Tabela 5-1. O 1º nível usa o dinheiro da classe. */
+export const WEALTH_BY_LEVEL: number[] = [
+  0, 0, 900, 2700, 5400, 9000, 13000, 19000, 27000, 36000, 49000, 66000, 88000, 110000, 150000, 200000,
+  260000, 340000, 440000, 580000, 760000,
+];
+
+export function wealthForLevel(classId: string, level: number): number {
+  if (level <= 1) return getClass(classId).startingGold;
+  return WEALTH_BY_LEVEL[Math.min(20, level)] ?? WEALTH_BY_LEVEL[20]!;
+}
 
 export function getClass(id: string): ClassDef {
   const cls = CLASSES.find((item) => item.id === id);

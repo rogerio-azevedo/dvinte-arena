@@ -24,7 +24,7 @@ async function main() {
   const store = JSON.parse(raw) as { characters?: CharacterBuild[] };
   let imported = 0;
   for (const build of store.characters ?? []) {
-    const result = await upsertCharacter(owner.id, build);
+    const result = await upsertCharacter(owner.id, build, { legacy: true });
     if (result.ok) imported += 1;
   }
   console.log(`Importados ${imported} personagens para ${email}.`);

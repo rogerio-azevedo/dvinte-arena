@@ -1,10 +1,10 @@
 export { RACES, getRace } from "./races";
-export { CLASSES, SKILLS, getClass } from "./classes";
+export { CLASSES, SKILLS, WEALTH_BY_LEVEL, getClass, wealthForLevel } from "./classes";
 export { FEATS, getFeat } from "./feats";
 export type { FeatDef, FeatPrereq } from "./feats";
 export { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon } from "./equipment";
 export { MAGIC_ITEMS, isMagicItemId } from "./magic-items";
-export { getCatalogItem, listCatalogItems, resolveLoadout } from "./items";
+export { GOODS, getCatalogItem, listCatalogItems, resolveLoadout } from "./items";
 export type { CatalogItem, ItemBonus, ItemSlot, Loadout } from "./items";
 export { MONSTERS, getMonster, isArenaMonsterId } from "./monsters";
 export { listMonsterCatalog, tokenStatus } from "./catalog";

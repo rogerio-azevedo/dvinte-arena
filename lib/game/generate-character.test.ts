@@ -1,31 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { ARMORS, CLASSES, FEATS, SHIELDS, SKILLS, WEAPONS, getClass, getRace } from "@/lib/data/srd";
-import { abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
-import { validateBuild } from "./build-character";
-import { replaceFeats } from "./feats";
+import { applyLevelScores, applyRacialScores, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
+import { skillBudgetFor, validateBuild } from "./build-character";
+import { featSlotsFor, replaceFeats } from "./feats";
 import { generateCharacter } from "./generate-character";
 
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
 const ALIGNMENTS = ["LB", "NB", "CB", "LN", "N", "CN", "LM", "NM", "CM"];
 
-function featSlots(raceId: string, classId: string, level: number): number {
-  const race = getRace(raceId);
-  const cls = getClass(classId);
-  const general = 1 + (level >= 3 ? 1 : 0);
-  const human = race.bonusFeat ? 1 : 0;
-  const classBonus = cls.bonusFeatLevels.filter((slot) => slot <= level).length;
-  return general + human + classBonus;
-}
-
 function skillBudget(build: ReturnType<typeof generateCharacter>): number {
   const race = getRace(build.raceId);
-  const cls = getClass(build.classId);
-  const intMod = abilityModifier(build.baseScores.int);
-  const perLevel = Math.max(1, cls.skillPoints + intMod);
-  const first = perLevel * 4 + race.extraSkillPoints;
-  if (build.level === 1) return first;
-  const laterHuman = race.id === "human" ? build.level - 1 : 0;
-  return first + perLevel * (build.level - 1) + laterHuman;
+  const intScore = applyLevelScores(applyRacialScores(build.baseScores, race.abilityMods), build.levelScores).int;
+  return skillBudgetFor(build.raceId, build.classId, build.level, intScore);
 }
 
 describe("generateCharacter", () => {
@@ -92,7 +78,7 @@ describe("generateCharacter", () => {
         }
         if (weapon?.twoHanded) expect(build.shieldId ?? null).toBeNull();
 
-        expect(build.feats).toHaveLength(featSlots(race.id, cls.id, level));
+        expect(build.feats).toHaveLength(featSlotsFor(race.id, cls.id, level));
         expect(new Set(build.feats).size).toBe(build.feats.length);
         for (const feat of build.feats) {
           expect(FEATS.some((item) => item.id === feat)).toBe(true);
@@ -126,8 +112,32 @@ describe("generateCharacter", () => {
     expect(wizard.armorId === null || wizard.armorId === "none").toBe(true);
   });
 
-  test("rejects levels outside the MVP range", () => {
-    expect(() => generateCharacter({ level: 0, seed: 1 })).toThrow(/níveis 1 a 3/i);
-    expect(() => generateCharacter({ level: 4, seed: 1 })).toThrow(/níveis 1 a 3/i);
+  test("keeps generated gear inside the budget the server checks", async () => {
+    const { equipmentForSave } = await import("./equipment-guard");
+    for (const classId of CLASSES.map((item) => item.id)) {
+      for (const level of [1, 2, 3]) {
+        for (let seed = 1; seed <= 40; seed += 1) {
+          const build = generateCharacter({ classId, level, seed });
+          const saved = equipmentForSave(null, build);
+          expect(saved.ok, `${classId} ${level} ${seed}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("rejects levels outside 1 to 20", () => {
+    expect(() => generateCharacter({ level: 0, seed: 1 })).toThrow(/1 e 20/i);
+    expect(() => generateCharacter({ level: 21, seed: 1 })).toThrow(/1 e 20/i);
+  });
+
+  test("builds a valid hero of every class from level 1 to 20", () => {
+    for (const classId of CLASSES.map((item) => item.id)) {
+      for (let level = 1; level <= 20; level += 1) {
+        const build = generateCharacter({ classId, level, seed: level * 31 });
+        expect(validateBuild(build), `${classId} ${level}`).toEqual([]);
+        expect(build.level).toBe(level);
+        expect(build.feats).toHaveLength(featSlotsFor(build.raceId, classId, level));
+      }
+    }
   });
 });

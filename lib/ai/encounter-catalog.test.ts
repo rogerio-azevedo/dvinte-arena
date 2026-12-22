@@ -74,4 +74,12 @@ describe("catalog encounters", () => {
     expect(ids.size).toBeGreaterThan(4);
     expect([...ids].every((id) => !getMonster(id).aquatic)).toBe(true);
   });
+
+  test("encounters stay valid from level 1 to 20", () => {
+    for (let level = 1; level <= 20; level += 1) {
+      const encounter = buildEncounter({ partyLevels: [level], stage: 1, seed: level * 7 });
+      expect(encounter.monsters.length).toBeGreaterThan(0);
+      expect(encounter.monsters.every((monster) => monster.attacks.length > 0 && monster.hp > 0)).toBe(true);
+    }
+  });
 });

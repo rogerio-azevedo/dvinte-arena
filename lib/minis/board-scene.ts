@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
+import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import type { CombatState, Combatant, Condition, HighlightSquare, Position } from "@/lib/rules/types";
@@ -104,6 +105,7 @@ interface Mini {
   flashMaterials: THREE.MeshStandardMaterial[];
   motion?: FigureMotion;
   posedDeath: boolean;
+  loadoutKey: string;
 }
 
 const CONDITION_LABELS: Partial<Record<Condition, string>> = {
@@ -503,6 +505,11 @@ export class BoardScene {
       if (!busyWith) {
         mini.root.position.copy(this.cellToWorld(combatant.position));
       }
+      const loadoutKey = figureLoadoutKey(combatant);
+      if (mini.loadoutKey !== loadoutKey) {
+        mini.loadoutKey = loadoutKey;
+        this.reloadFigure(mini, combatant);
+      }
       this.refreshMini(mini, combatant, currentId === combatant.id, selectedId === combatant.id);
     }
     this.primed = true;
@@ -587,15 +594,27 @@ export class BoardScene {
       flash: 0,
       flashMaterials: [],
       posedDeath: false,
+      loadoutKey: figureLoadoutKey(combatant),
     };
 
+    this.reloadFigure(mini, combatant);
+    return mini;
+  }
+
+  private reloadFigure(mini: Mini, combatant: Combatant): void {
+    const colors = TEAM_COLORS[combatant.team];
+    while (mini.figure.children.length > 0) {
+      const child = mini.figure.children[0]!;
+      mini.figure.remove(child);
+      disposeObject(child);
+    }
     void loadFigure(
       combatant.miniId,
       combatant.team,
       combatant.name.slice(0, 2).toUpperCase(),
-      height,
+      mini.height,
       {
-        weaponId: combatant.attacks[0]?.id,
+        weaponId: figureWeaponId(combatant),
         shield: combatant.shieldBonus > 0,
       },
     ).then((loaded) => {
@@ -604,7 +623,7 @@ export class BoardScene {
         return;
       }
       mini.motion = loaded.userData.motion as FigureMotion | undefined;
-      figure.add(loaded);
+      mini.figure.add(loaded);
       loaded.traverse((child) => {
         child.userData.combatantId = combatant.id;
       });
@@ -627,8 +646,6 @@ export class BoardScene {
         mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
       });
     });
-
-    return mini;
   }
 
   private refreshMini(mini: Mini, combatant: Combatant, isCurrent: boolean, isSelected: boolean): void {
@@ -975,7 +992,7 @@ export class BoardScene {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
       const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
-      const weaponId = actorCombatant?.attacks[0]?.id;
+      const weaponId = actorCombatant ? figureWeaponId(actorCombatant) : undefined;
       const visual = attackVisual(actorCombatant?.miniId, fx.attackKind, weaponId);
       const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, weaponId);
       if (clip && actor.motion?.play(clip)) {
@@ -1534,4 +1551,13 @@ export class BoardScene {
   private onContextMenu = (event: Event): void => {
     event.preventDefault();
   };
+}
+
+function figureWeaponId(combatant: Combatant): string | undefined {
+  const id = combatant.weaponItemId ?? combatant.attacks[0]?.id;
+  return getCatalogItem(id)?.baseId ?? id;
+}
+
+function figureLoadoutKey(combatant: Combatant): string {
+  return `${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
 }

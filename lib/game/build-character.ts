@@ -3,6 +3,7 @@ import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   SIZE_ATTACK_MOD,
   abilityModifier,
+  applyLevelScores,
   applyRacialScores,
   armoredSpeed,
   baseAttackBonus,
@@ -32,10 +33,38 @@ const BONUS_SPELLS = [
   [1],
   [1, 1],
   [1, 1, 1],
-  [1, 2, 1, 1],
-  [2, 2, 1, 1, 1],
-  [2, 2, 2, 1, 1, 1],
+  [1, 1, 1, 1],
+  [2, 1, 1, 1, 1],
+  [2, 2, 1, 1, 1, 1],
+  [2, 2, 2, 1, 1, 1, 1],
+  [2, 2, 2, 2, 1, 1, 1, 1],
+  [3, 2, 2, 2, 2, 1, 1, 1, 1],
+  [3, 3, 2, 2, 2, 2, 1, 1, 1],
+  [3, 3, 3, 2, 2, 2, 2, 1, 1],
+  [3, 3, 3, 3, 2, 2, 2, 2, 1],
+  [4, 3, 3, 3, 3, 2, 2, 2, 2],
+  [4, 4, 3, 3, 3, 3, 2, 2, 2],
 ];
+
+export function abilityScoresFor(build: CharacterBuild): AbilityScores {
+  const race = getRace(build.raceId);
+  return applyLevelScores(applyRacialScores(build.baseScores, race.abilityMods), build.levelScores);
+}
+
+export function skillBudgetFor(raceId: string, classId: string, level: number, intScore: number): number {
+  const race = getRace(raceId);
+  const cls = getClass(classId);
+  const perLevel = Math.max(1, cls.skillPoints + abilityModifier(intScore));
+  const first = perLevel * 4 + race.extraSkillPoints;
+  if (level <= 1) return first;
+  const laterHuman = race.id === "human" ? level - 1 : 0;
+  return first + perLevel * (level - 1) + laterHuman;
+}
+
+export function maxSkillRanks(level: number, classSkill: boolean): number {
+  const max = level + 3;
+  return classSkill ? max : Math.floor(max / 2);
+}
 
 export function spellSlotsFor(classId: string, level: number, abilityScore: number): number[] {
   const cls = getClass(classId);
@@ -81,13 +110,12 @@ export function validateBuild(build: CharacterBuild): string[] {
   } catch (error) {
     errors.push(error instanceof Error ? error.message : "Escolha inválida");
   }
-  if (build.level < 1 || build.level > 3) errors.push("O MVP cobre níveis 1 a 3.");
+  if (build.level < 1 || build.level > 20) errors.push("O nível deve ficar entre 1 e 20.");
   if (build.tokenId && !isHeroTokenId(build.tokenId)) {
     errors.push("Escolha um token válido.");
   }
   try {
     const cls = getClass(build.classId);
-    const race = getRace(build.raceId);
     if (cls.id === "paladin" && build.alignment !== "LB") {
       errors.push("Paladino precisa ser Leal e Bom.");
     }
@@ -98,27 +126,37 @@ export function validateBuild(build: CharacterBuild): string[] {
       errors.push("Escolha o Inimigo Predileto.");
     }
     if (cls.casting && cls.spellAbility) {
-      const score = applyRacialScores(build.baseScores, race.abilityMods)[cls.spellAbility];
+      const score = abilityScoresFor(build)[cls.spellAbility];
       const expected =
         cls.casting === "spontaneous"
-          ? spellsKnownFor(cls.id, build.level)
+          ? knownSpellBudget(cls.id, build.level)
           : spellSlotsFor(cls.id, build.level, score);
-      const counts = expected.map(() => 0);
       const seen = new Set<string>();
+      let foreign = false;
       for (const id of build.spells) {
         const spell = SPELLS.find((item) => item.id === id);
         if (!spell || !spell.classes.includes(cls.id as SpellList)) {
           errors.push("Há uma magia fora da lista da classe.");
+          foreign = true;
           break;
         }
         if (cls.casting === "spontaneous" && seen.has(id)) {
           errors.push("O feiticeiro não repete magia conhecida.");
+          foreign = true;
           break;
         }
         seen.add(id);
-        if (spell.level < counts.length) counts[spell.level] += 1;
       }
-      if (counts.some((count, level) => count !== (expected[level] ?? 0))) {
+      if (!foreign && cls.casting === "spontaneous") {
+        const counts = expected.map(() => 0);
+        for (const id of build.spells) {
+          const spell = SPELLS.find((item) => item.id === id);
+          if (spell && spell.level < counts.length) counts[spell.level] += 1;
+        }
+        if (counts.some((count, level) => count !== (expected[level] ?? 0))) {
+          errors.push("Preencha cada espaço de magia do dia.");
+        }
+      } else if (!foreign && !preparedSpellsFit(build.spells, expected)) {
         errors.push("Preencha cada espaço de magia do dia.");
       }
     } else if (build.spells.length > 0 && cls.caster === "none") {
@@ -203,11 +241,33 @@ export function focusedWeaponId(build: CharacterBuild): string | null {
   return getCatalogItem(build.weaponId)?.baseId ?? build.weaponId;
 }
 
+function weaponMatchesFocus(build: CharacterBuild, weaponId: string): boolean {
+  const focus = focusedWeaponId(build) ?? (build.feats.includes("improved-critical") ? getCatalogItem(build.weaponId)?.baseId ?? build.weaponId : null);
+  if (!focus) return false;
+  const base = getCatalogItem(weaponId)?.baseId ?? weaponId;
+  return focus === weaponId || focus === base;
+}
+
+export function weaponFeatAttackBonus(build: CharacterBuild, weaponId: string): number {
+  if (!weaponMatchesFocus(build, weaponId) || !build.feats.includes("weapon-focus")) return 0;
+  return 1 + (build.feats.includes("greater-weapon-focus") ? 1 : 0);
+}
+
+export function weaponFeatDamageBonus(build: CharacterBuild, weaponId: string): number {
+  if (!weaponMatchesFocus(build, weaponId) || !build.feats.includes("weapon-specialization")) return 0;
+  return 2 + (build.feats.includes("greater-weapon-specialization") ? 2 : 0);
+}
+
+export function weaponCritRange(build: CharacterBuild, weaponId: string, critRange: number): number {
+  if (!build.feats.includes("improved-critical") || !weaponMatchesFocus(build, weaponId)) return critRange;
+  return 2 * critRange - 21;
+}
+
 export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const race = getRace(build.raceId);
   const cls = getClass(build.classId);
   const loadout = resolveLoadout(build);
-  const scores = addScores(applyRacialScores(build.baseScores, race.abilityMods), loadout.abilities);
+  const scores = addScores(abilityScoresFor(build), loadout.abilities);
   const bab = baseAttackBonus(cls.bab, build.level);
   const dodge = build.feats.includes("dodge") ? 1 : 0;
   const dexMod = abilityModifier(scores.dex);
@@ -259,7 +319,8 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   ];
   const ranged = loadout.weapon.kind === "ranged";
   const abilityMod = ranged ? dexMod : abilityModifier(scores.str);
-  const focus = focusedWeaponId(build) === loadout.weapon.id ? 1 : 0;
+  const focus = weaponFeatAttackBonus(build, loadout.weapon.id);
+  const specialization = weaponFeatDamageBonus(build, loadout.weapon.id);
   const attackParts: RollModifier[] = [
     { label: "BBA", value: bab },
     { label: ranged ? "Destreza" : "Força", value: abilityMod },
@@ -269,6 +330,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   ];
   const damageParts: RollModifier[] = [
     { label: ranged ? "Destreza" : "Força", value: ranged ? 0 : abilityModifier(scores.str) },
+    { label: "especialização", value: specialization },
     { label: "aprimoramento", value: loadout.weaponDamage },
   ];
   const skills: SkillLine[] = SKILLS.map((skill) => {
@@ -338,27 +400,49 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   };
 }
 
+const USABLE_GOODS = new Set([
+  "potion-cure-light",
+  "potion-cure-moderate",
+  "potion-cure-serious",
+  "alchemists-fire",
+  "holy-water",
+]);
+
+function attackFromItem(build: CharacterBuild, itemId: string): {
+  itemId: string;
+  attack: AttackProfile;
+  twoHanded: boolean;
+} {
+  const summary = summarizeBuild({ ...build, weaponId: itemId, shieldId: null });
+  const { race, weapon } = summary;
+  const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
+  return {
+    itemId,
+    twoHanded: weapon.twoHanded,
+    attack: {
+      id: itemId,
+      name: summary.weaponLabel,
+      kind: weapon.kind,
+      damage,
+      damageType: weapon.damageType,
+      critRange: weaponCritRange({ ...build, weaponId: itemId }, weapon.id, weapon.critRange),
+      critMultiplier: weapon.critMultiplier,
+      rangeIncrement: weapon.rangeIncrement,
+      reachFeet: race.size === "large" ? 10 : 5,
+      attackBonus: summary.weaponAttack + weaponFeatAttackBonus({ ...build, weaponId: itemId }, weapon.id),
+      damageBonus: summary.weaponDamage + weaponFeatDamageBonus({ ...build, weaponId: itemId }, weapon.id),
+    },
+  };
+}
+
 export function combatantFromBuild(
   build: CharacterBuild,
   position: Position,
 ): Combatant {
   const summary = summarizeBuild(build);
   const { race, cls, scores, weapon, armor, bab, hp } = summary;
-  const damage =
-    race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
-  const attack: AttackProfile = {
-    id: weapon.id,
-    name: summary.weaponLabel,
-    kind: weapon.kind,
-    damage,
-    damageType: weapon.damageType,
-    critRange: weapon.critRange,
-    critMultiplier: weapon.critMultiplier,
-    rangeIncrement: weapon.rangeIncrement,
-    reachFeet: race.size === "large" ? 10 : 5,
-    attackBonus: summary.weaponAttack + (focusedWeaponId(build) === weapon.id ? 1 : 0),
-    damageBonus: summary.weaponDamage,
-  };
+  const held = attackFromItem(build, build.weaponId);
+  const attack = held.attack;
   const sneak = cls.sneakAttack[build.level - 1] ?? 0;
   const feats = [...build.feats];
   if (cls.id === "ranger" && build.level >= 2 && !feats.includes("point-blank-shot")) {
@@ -402,6 +486,16 @@ export function combatantFromBuild(
   combatant.saves = summary.saves;
   combatant.dodge = summary.dodge;
   combatant.deflection = summary.deflection;
+  combatant.weaponItemId = build.weaponId;
+  combatant.weaponTwoHanded = weapon.twoHanded;
+  combatant.shieldItemId = build.shieldId;
+  combatant.wornShieldBonus = summary.shieldBonus;
+  combatant.spellShieldBonus = 0;
+  combatant.spareWeapons = (build.bag ?? [])
+    .filter((id) => getCatalogItem(id)?.slot === "weapon")
+    .map((id) => attackFromItem(build, id));
+  combatant.consumables = (build.bag ?? []).filter((id) => USABLE_GOODS.has(id));
+  combatant.usedItems = [];
   combatant.level = build.level;
   combatant.favoredEnemy = build.favoredEnemy;
   if (cls.id === "barbarian") combatant.rageRemaining = 1;
@@ -440,6 +534,12 @@ const PREFERRED_SPELLS = [
   "shield-of-faith",
   "inflict-light-wounds",
   "cure-moderate-wounds",
+  "fireball",
+  "cure-serious-wounds",
+  "ice-storm",
+  "cure-critical-wounds",
+  "cone-of-cold",
+  "flame-strike",
   "disrupt-undead",
 ];
 
@@ -449,23 +549,88 @@ export function spellsKnownFor(classId: string, level: number): number[] {
   return [];
 }
 
+export function knownSpellBudget(classId: string, level: number): number[] {
+  return spellsKnownFor(classId, level).map((count, spellLevel) => {
+    const available = SPELLS.filter(
+      (spell) => spell.level === spellLevel && spell.classes.includes(classId as SpellList),
+    ).length;
+    return Math.min(count, available);
+  });
+}
+
+export function preparedSpellsFit(spellIds: string[], slots: number[]): boolean {
+  const remaining = [...slots];
+  const total = remaining.reduce((sum, count) => sum + count, 0);
+  if (spellIds.length !== total) return false;
+  const parsed = spellIds
+    .map((id) => SPELLS.find((spell) => spell.id === id))
+    .filter((spell): spell is (typeof SPELLS)[number] => Boolean(spell))
+    .sort((a, b) => b.level - a.level);
+  if (parsed.length !== spellIds.length) return false;
+  for (const spell of parsed) {
+    let placed = false;
+    for (let slot = spell.level; slot < remaining.length; slot += 1) {
+      if ((remaining[slot] ?? 0) > 0) {
+        remaining[slot] -= 1;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) return false;
+  }
+  return remaining.every((count) => count === 0);
+}
+
+export function assignPreparedSlots(spellIds: string[], slots: number[]): string[][] {
+  const buckets = slots.map(() => [] as string[]);
+  const remaining = [...slots];
+  const parsed = spellIds
+    .map((id) => ({ id, spell: SPELLS.find((item) => item.id === id) }))
+    .filter((item): item is { id: string; spell: (typeof SPELLS)[number] } => Boolean(item.spell))
+    .sort((a, b) => b.spell.level - a.spell.level);
+  for (const item of parsed) {
+    for (let slot = item.spell.level; slot < remaining.length; slot += 1) {
+      if ((remaining[slot] ?? 0) > 0) {
+        buckets[slot]!.push(item.id);
+        remaining[slot] -= 1;
+        break;
+      }
+    }
+  }
+  return buckets;
+}
+
 export function defaultSpellsForClass(classId: string, level: number, abilityScore = 12): string[] {
   const cls = getClass(classId);
   if (!cls.casting) return [];
-  const counts =
-    cls.casting === "spontaneous" ? spellsKnownFor(classId, level) : spellSlotsFor(classId, level, abilityScore);
   const available = SPELLS.filter((spell) => spell.classes.includes(classId as SpellList)).sort(
     (a, b) => PREFERRED_SPELLS.indexOf(a.id) - PREFERRED_SPELLS.indexOf(b.id),
   );
-  const chosen: string[] = [];
-  for (let spellLevel = 0; spellLevel < counts.length; spellLevel += 1) {
-    const options = available.filter((spell) => spell.level === spellLevel);
-    const count = counts[spellLevel] ?? 0;
-    if (options.length === 0 || count <= 0) continue;
-    if (cls.casting === "spontaneous") {
+  if (cls.casting === "spontaneous") {
+    const counts = knownSpellBudget(classId, level);
+    const chosen: string[] = [];
+    for (let spellLevel = 0; spellLevel < counts.length; spellLevel += 1) {
+      const options = available.filter((spell) => spell.level === spellLevel);
+      const count = counts[spellLevel] ?? 0;
       for (let i = 0; i < count && i < options.length; i += 1) chosen.push(options[i]!.id);
-    } else {
-      for (let i = 0; i < count; i += 1) chosen.push(options[i % options.length]!.id);
+    }
+    return chosen;
+  }
+  const slots = spellSlotsFor(classId, level, abilityScore);
+  const chosen: string[] = [];
+  const remaining = [...slots];
+  for (let slot = 0; slot < remaining.length; slot += 1) {
+    const exact = available.filter((spell) => spell.level === slot);
+    while ((remaining[slot] ?? 0) > 0 && exact.length > 0) {
+      chosen.push(exact[chosen.filter((id) => exact.some((spell) => spell.id === id)).length % exact.length]!.id);
+      remaining[slot] -= 1;
+    }
+  }
+  for (let slot = remaining.length - 1; slot >= 0; slot -= 1) {
+    const lower = available.filter((spell) => spell.level <= slot).sort((a, b) => b.level - a.level);
+    while ((remaining[slot] ?? 0) > 0 && lower.length > 0) {
+      chosen.push(lower[0]!.id);
+      remaining[slot] -= 1;
     }
   }
   return chosen;
@@ -474,22 +639,36 @@ export function defaultSpellsForClass(classId: string, level: number, abilitySco
 export function normalizeSpells(build: CharacterBuild): string[] {
   const cls = getClass(build.classId);
   if (!cls.casting || !cls.spellAbility) return [];
-  const race = getRace(build.raceId);
-  const score = applyRacialScores(build.baseScores, race.abilityMods)[cls.spellAbility];
-  const expected =
-    cls.casting === "spontaneous"
-      ? spellsKnownFor(cls.id, build.level)
-      : spellSlotsFor(cls.id, build.level, score);
-  const chosen: string[][] = expected.map(() => []);
+  const score = abilityScoresFor(build)[cls.spellAbility];
+  if (cls.casting === "spontaneous") {
+    const expected = knownSpellBudget(cls.id, build.level);
+    const chosen: string[][] = expected.map(() => []);
+    const take = (id: string) => {
+      const spell = SPELLS.find((item) => item.id === id);
+      if (!spell || !spell.classes.includes(cls.id as SpellList) || spell.level >= chosen.length) return;
+      const bucket = chosen[spell.level]!;
+      if (bucket.length >= (expected[spell.level] ?? 0) || bucket.includes(id)) return;
+      bucket.push(id);
+    };
+    for (const id of build.spells) take(id);
+    for (const id of defaultSpellsForClass(cls.id, build.level, score)) take(id);
+    return chosen.flat();
+  }
+  const slots = spellSlotsFor(cls.id, build.level, score);
+  const remaining = [...slots];
+  const chosen: string[] = [];
   const take = (id: string) => {
     const spell = SPELLS.find((item) => item.id === id);
-    if (!spell || !spell.classes.includes(cls.id as SpellList) || spell.level >= chosen.length) return;
-    const bucket = chosen[spell.level]!;
-    if (bucket.length >= (expected[spell.level] ?? 0)) return;
-    if (cls.casting === "spontaneous" && bucket.includes(id)) return;
-    bucket.push(id);
+    if (!spell || !spell.classes.includes(cls.id as SpellList)) return;
+    for (let slot = spell.level; slot < remaining.length; slot += 1) {
+      if ((remaining[slot] ?? 0) > 0) {
+        remaining[slot] -= 1;
+        chosen.push(id);
+        return;
+      }
+    }
   };
   for (const id of build.spells) take(id);
   for (const id of defaultSpellsForClass(cls.id, build.level, score)) take(id);
-  return chosen.flat();
+  return chosen;
 }

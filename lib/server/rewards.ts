@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { arena, arenaParticipant, character } from "@/lib/db/schema";
 import { rollLoot } from "@/lib/game/loot";
-import { partyXpGain } from "@/lib/game/progression";
+import { mergeProgress, partyXpGain } from "@/lib/game/progression";
 import type { CharacterBuild, StageReward } from "@/lib/rules/types";
 import { writeAward } from "./progress";
 
@@ -59,14 +59,18 @@ export async function grantArenaReward(
     for (const [index, build] of fresh.entries()) {
       const loot = rollLoot({ build, stage: row.stage, seed: row.seed, index });
       items[build.id] = loot;
+      const usedItems = row.combat.combatants.find((combatant) => combatant.id === build.id)?.usedItems ?? [];
       const next = await writeAward(tx, {
         characterId: build.id,
         xpGain: xpEach,
         loot,
+        usedItems,
         stage: row.stage,
         arenaId,
       });
-      const saved = next ?? { ...build, xp: build.xp + xpEach, bag: [...(build.bag ?? []), ...loot] };
+      const saved =
+        next ??
+        mergeProgress(build, xpEach, loot, usedItems);
       awarded.push({ ...saved, ownerId: build.ownerId });
       if (build.ownerId) {
         await tx

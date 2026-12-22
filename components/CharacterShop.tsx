@@ -1,0 +1,180 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { getCatalogItem, type CatalogItem } from "@/lib/data/srd";
+import { budgetCp, formatCp, ownedIds, priceCp, shopItems, spentCp } from "@/lib/game/shop";
+
+type Tab = "weapon" | "armor" | "shield" | "magic" | "goods";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "weapon", label: "Armas" },
+  { id: "armor", label: "Armaduras" },
+  { id: "shield", label: "Escudos" },
+  { id: "magic", label: "Mágicos" },
+  { id: "goods", label: "Aventura" },
+];
+
+function tabOf(item: CatalogItem): Tab {
+  if (item.slot === "goods") return "goods";
+  if (item.magical || item.id.startsWith("plus") || item.id.startsWith("mw-")) return "magic";
+  if (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") return item.slot;
+  return "magic";
+}
+
+export function CharacterShop({
+  classId,
+  level,
+  weaponId,
+  armorId,
+  shieldId,
+  bag,
+  onChange,
+}: {
+  classId: string;
+  level: number;
+  weaponId: string;
+  armorId: string | null;
+  shieldId: string | null;
+  bag: string[];
+  onChange: (next: { weaponId: string; armorId: string | null; shieldId: string | null; bag: string[] }) => void;
+}) {
+  const [tab, setTab] = useState<Tab>("weapon");
+  const budget = budgetCp(classId, level);
+  const owned = ownedIds({ weaponId, armorId, shieldId, bag });
+  const spent = spentCp(owned);
+  const left = budget - spent;
+  const items = useMemo(() => shopItems(classId).filter((item) => tabOf(item) === tab), [classId, tab]);
+
+  function buy(item: CatalogItem) {
+    if (priceCp(item.id) > left) return;
+    if (item.slot === "weapon" && weaponId) {
+      const nextShield = item.twoHanded ? null : shieldId;
+      const stored = [weaponId, ...(item.twoHanded && shieldId ? [shieldId] : [])];
+      onChange({ weaponId: item.id, armorId, shieldId: nextShield, bag: [...bag, ...stored] });
+      return;
+    }
+    if (item.slot === "armor" && !armorId) {
+      onChange({ weaponId, armorId: item.id, shieldId, bag });
+      return;
+    }
+    if (item.slot === "shield") {
+      const weapon = getCatalogItem(weaponId);
+      if (weapon?.twoHanded || shieldId) {
+        onChange({ weaponId, armorId, shieldId, bag: [...bag, item.id] });
+        return;
+      }
+      onChange({ weaponId, armorId, shieldId: item.id, bag });
+      return;
+    }
+    onChange({ weaponId, armorId, shieldId, bag: [...bag, item.id] });
+  }
+
+  function sell(itemId: string, where: "weapon" | "armor" | "shield" | "bag") {
+    if (where === "weapon") return;
+    if (where === "armor") onChange({ weaponId, armorId: null, shieldId, bag });
+    else if (where === "shield") onChange({ weaponId, armorId, shieldId: null, bag });
+    else {
+      const index = bag.indexOf(itemId);
+      onChange({ weaponId, armorId, shieldId, bag: [...bag.slice(0, index), ...bag.slice(index + 1)] });
+    }
+  }
+
+  function equip(itemId: string) {
+    const item = getCatalogItem(itemId);
+    if (!item) return;
+    const nextBag = bag.filter((id, index) => index !== bag.indexOf(itemId));
+    if (item.slot === "weapon") {
+      onChange({ weaponId: item.id, armorId, shieldId: item.twoHanded ? null : shieldId, bag: [...nextBag, weaponId, ...(item.twoHanded && shieldId ? [shieldId] : [])] });
+    } else if (item.slot === "armor") {
+      onChange({ weaponId, armorId: item.id, shieldId, bag: armorId ? [...nextBag, armorId] : nextBag });
+    } else if (item.slot === "shield") {
+      const weapon = getCatalogItem(weaponId);
+      if (weapon?.twoHanded) return;
+      onChange({ weaponId, armorId, shieldId: item.id, bag: shieldId ? [...nextBag, shieldId] : nextBag });
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-[#b9a48a]">Dinheiro</span>
+          <strong className={left < 0 ? "text-red-400" : "text-[#f3e6d0]"}>{formatCp(left)}</strong>
+        </div>
+        <p className="mt-1 text-xs text-[#b9a48a]">
+          Orçamento {formatCp(budget)} · gasto {formatCp(spent)}
+        </p>
+      </div>
+
+      <div>
+        <p className="mb-2 text-sm text-[#d4a054]">Com você</p>
+        <ul className="space-y-2">
+          {[
+            { id: weaponId, where: "weapon" as const, label: "Na mão" },
+            ...(armorId ? [{ id: armorId, where: "armor" as const, label: "Vestida" }] : []),
+            ...(shieldId ? [{ id: shieldId, where: "shield" as const, label: "No braço" }] : []),
+            ...bag.map((id) => ({ id, where: "bag" as const, label: "Mochila" })),
+          ].map((row, index) => {
+            const item = getCatalogItem(row.id);
+            return (
+              <li key={`${row.id}-${index}`} className="flex items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2">
+                <div>
+                  <div className="text-sm text-[#f0e2c0]">{item?.name ?? row.id}</div>
+                  <div className="text-xs text-[#b9a48a]">
+                    {row.label} · {formatCp(priceCp(row.id))}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {row.where === "bag" && item && (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") && (
+                    <button type="button" className="text-xs text-[#d4a054]" onClick={() => equip(row.id)}>
+                      Equipar
+                    </button>
+                  )}
+                  {row.where !== "weapon" && (
+                    <button type="button" className="text-xs text-[#c45c26]" onClick={() => sell(row.id, row.where)}>
+                      Devolver
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`rounded-full px-3 py-1 text-xs ${tab === item.id ? "bg-[#c45c26] text-white" : "border border-[#3a2a1c] text-[#b9a48a]"}`}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid max-h-[28rem] gap-2 overflow-auto sm:grid-cols-2">
+        {items.map((item) => {
+          const cost = priceCp(item.id);
+          return (
+            <button
+              key={item.id}
+              type="button"
+              disabled={cost > left}
+              className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3 text-left disabled:opacity-40"
+              onClick={() => buy(item)}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm text-[#f0e2c0]">{item.name}</span>
+                <span className="text-xs text-[#d4a054]">{formatCp(cost)}</span>
+              </div>
+              <div className="mt-1 text-xs text-[#b9a48a]">{item.summary}</div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

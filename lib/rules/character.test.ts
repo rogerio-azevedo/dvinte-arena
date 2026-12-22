@@ -5,8 +5,11 @@ import {
   armorClass,
   baseAttackBonus,
   baseSave,
+  iterativePenalties,
+  levelFromXp,
   POINT_BUY_COST,
   pointBuyTotal,
+  xpForLevel,
 } from "./character";
 
 describe("abilityModifier", () => {
@@ -139,5 +142,25 @@ describe("armorClass", () => {
         maxDex: null,
       }),
     ).toBe(11);
+  });
+});
+
+describe("levelFromXp", () => {
+  test("follows the PHB table through level 20", () => {
+    expect(levelFromXp(0)).toBe(1);
+    expect(levelFromXp(1000)).toBe(2);
+    expect(levelFromXp(3000)).toBe(3);
+    expect(levelFromXp(xpForLevel(10))).toBe(10);
+    expect(levelFromXp(xpForLevel(20))).toBe(20);
+    expect(levelFromXp(999999)).toBe(20);
+  });
+});
+
+describe("iterativePenalties", () => {
+  test("adds one attack at +6, +11 and +16", () => {
+    expect(iterativePenalties(5)).toEqual([0]);
+    expect(iterativePenalties(6)).toEqual([0, -5]);
+    expect(iterativePenalties(11)).toEqual([0, -5, -10]);
+    expect(iterativePenalties(16)).toEqual([0, -5, -10, -15]);
   });
 });

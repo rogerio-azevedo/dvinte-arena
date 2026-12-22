@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import { remainingMoveFeet } from "@/lib/rules/combat/engine";
+import { getCatalogItem } from "@/lib/data/srd";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
@@ -105,6 +106,8 @@ export function ActionBar({
   onPreviewFacing?: (facing: number | null) => void;
 }) {
   const [spellsOpen, setSpellsOpen] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
+  const [itemsOpen, setItemsOpen] = useState(false);
   const spells = readySpells(actor);
   const pendingFacing = useRef<number | null>(null);
   const faceTimer = useRef<number | null>(null);
@@ -178,6 +181,8 @@ export function ActionBar({
 
   const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
+  const swaps = legal.filter((action) => action.type === "swap-weapon");
+  const items = legal.filter((action) => action.type === "use-item");
   const chip = { phone, disabled };
 
   const modeButtons = MODES.map(([id, label, hotkey]) => (
@@ -231,6 +236,52 @@ export function ActionBar({
           onClick={() => onAction({ type: "total-defense", actorId: actor.id })}
         />
       )}
+      {swaps.length > 0 && (
+        <ExtraButton {...chip} label="Trocar arma" onClick={() => setSwapOpen((value) => !value)} />
+      )}
+      {items.length > 0 && (
+        <ExtraButton {...chip} label="Itens" onClick={() => setItemsOpen((value) => !value)} />
+      )}
+    </>
+  );
+  const swapList = (
+    <>
+      {swaps.map((action) => (
+        <button
+          key={action.itemId}
+          type="button"
+          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
+          onClick={() => {
+            onAction(action);
+            setSwapOpen(false);
+          }}
+        >
+          {getCatalogItem(action.itemId)?.name ?? action.itemId}
+        </button>
+      ))}
+    </>
+  );
+  const itemChoices = items.filter(
+    (action, index, list) => list.findIndex((other) => other.itemId === action.itemId && other.targetId === action.targetId) === index,
+  );
+  const itemList = (
+    <>
+      {itemChoices.map((action) => (
+        <button
+          key={`${action.itemId}:${action.targetId}`}
+          type="button"
+          className={`block w-full rounded text-left text-sm ${phone ? "mb-2 min-h-12 px-4" : "px-2 py-1"} bg-[#3a2a1c]`}
+          onClick={() => {
+            onAction(action);
+            setItemsOpen(false);
+          }}
+        >
+          {getCatalogItem(action.itemId)?.name ?? action.itemId}
+          {action.targetId && action.targetId !== actor?.id
+            ? ` · ${targets.find((target) => target.id === action.targetId)?.name ?? action.targetId}`
+            : ""}
+        </button>
+      ))}
     </>
   );
   const budget = actor && (
@@ -307,6 +358,16 @@ export function ActionBar({
             {spellList}
           </BottomSheet>
         )}
+        {swapOpen && !disabled && (
+          <BottomSheet title="Trocar arma" onClose={() => setSwapOpen(false)}>
+            {swapList}
+          </BottomSheet>
+        )}
+        {itemsOpen && !disabled && (
+          <BottomSheet title="Itens" onClose={() => setItemsOpen(false)}>
+            {itemList}
+          </BottomSheet>
+        )}
       </div>
     );
   }
@@ -335,6 +396,16 @@ export function ActionBar({
       {spellsOpen && mode === "cast" && (
         <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
           {spellList}
+        </div>
+      )}
+      {swapOpen && (
+        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
+          {swapList}
+        </div>
+      )}
+      {itemsOpen && (
+        <div className="pointer-events-auto w-64 rounded-2xl border border-[#d4a054]/20 bg-[#1a120e]/90 p-2 shadow-2xl">
+          {itemList}
         </div>
       )}
       <p className="rounded-full bg-[#1a120e]/70 px-3 py-1 text-xs text-[#b9a48a]">{hint}</p>

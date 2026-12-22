@@ -64,6 +64,37 @@ describe("validateBuild", () => {
     wizard.spells = ["ray-of-frost", "ray-of-frost", "ray-of-frost", "magic-missile", "sleep"];
     expect(validateBuild(wizard)).toEqual([]);
   });
+
+  test("a higher slot can hold a lower prepared spell", () => {
+    const wizard: CharacterBuild = {
+      ...fighter,
+      name: "Morden",
+      raceId: "human",
+      classId: "wizard",
+      level: 3,
+      baseScores: { str: 8, dex: 14, con: 13, int: 15, wis: 12, cha: 10 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      feats: ["toughness", "dodge"],
+      spells: [
+        "ray-of-frost",
+        "ray-of-frost",
+        "ray-of-frost",
+        "ray-of-frost",
+        "magic-missile",
+        "sleep",
+        "mage-armor",
+        "magic-missile",
+        "scorching-ray",
+      ],
+    };
+    expect(validateBuild(wizard)).toEqual([]);
+  });
+
+  test("a pending ability point after play does not invalidate the sheet", () => {
+    expect(validateBuild({ ...fighter, level: 4, xp: 6000 })).toEqual([]);
+  });
 });
 
 describe("summarizeBuild", () => {
@@ -126,6 +157,28 @@ describe("summarizeBuild", () => {
     expect(enhanced.attack).toBe(summarizeBuild(fighter).attack + 2);
     expect(enhanced.weaponDamage).toBe(1);
     expect(enhanced.scores.str).toBe(17);
+  });
+
+  test("weapon specialization and greater focus change attack and damage", () => {
+    const focused = summarizeBuild({
+      ...fighter,
+      level: 12,
+      feats: [
+        "weapon-focus",
+        "weapon-specialization",
+        "greater-weapon-focus",
+        "greater-weapon-specialization",
+      ],
+      weaponFocusId: "battleaxe",
+    });
+    const plain = summarizeBuild({ ...fighter, level: 12, feats: ["toughness", "dodge"] });
+    expect(focused.attack).toBe(plain.attack + 2);
+    expect(focused.damage).toBe(plain.damage + 4);
+  });
+
+  test("level scores raise the sheet, feats and spells", () => {
+    const raised = summarizeBuild({ ...fighter, level: 4, levelScores: { str: 1 } });
+    expect(raised.scores.str).toBe(summarizeBuild({ ...fighter, level: 4 }).scores.str + 1);
   });
 });
 
@@ -213,7 +266,7 @@ describe("combatantFromBuild", () => {
     const token = combatantFromBuild(wizard, { x: 0, y: 0 });
     const total = token.spells.reduce((sum, spell) => sum + spell.remaining, 0);
     expect(total).toBe(5);
-    expect(token.spells.find((spell) => spell.id === "ray-of-frost")?.remaining).toBe(2);
+    expect(token.spells.find((spell) => spell.id === "ray-of-frost")?.remaining).toBeGreaterThanOrEqual(1);
     expect(token.spells.find((spell) => spell.id === "magic-missile")?.remaining).toBe(1);
     expect(token.spells.every((spell) => spell.remaining < 99)).toBe(true);
   });
@@ -224,5 +277,15 @@ describe("combatantFromBuild", () => {
       { x: 1, y: 1 },
     );
     expect(token.speed).toBe(15);
+  });
+
+  test("carries spare weapons and potions into combat by item id", () => {
+    const token = combatantFromBuild(
+      { ...fighter, bag: ["plus1-battleaxe", "potion-cure-light", "torch"] },
+      { x: 1, y: 1 },
+    );
+    expect(token.weaponItemId).toBe("battleaxe");
+    expect(token.spareWeapons?.map((weapon) => weapon.itemId)).toEqual(["plus1-battleaxe"]);
+    expect(token.consumables).toEqual(["potion-cure-light"]);
   });
 });

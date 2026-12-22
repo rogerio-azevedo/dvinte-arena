@@ -7,6 +7,7 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
+import { formatCp } from "@/lib/game/shop";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -84,6 +85,7 @@ export function CharacterSheet({
           <p className="text-sm text-[#f3e6d0]">
             PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
             {build.xp.toLocaleString("pt-BR")}
+            {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
           </p>
         </header>
         {party && party.length > 1 && (

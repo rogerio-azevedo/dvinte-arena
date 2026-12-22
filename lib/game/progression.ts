@@ -23,15 +23,25 @@ export function awardXp(
   return builds.map((build) => mergeProgress(build, each, []));
 }
 
-export function mergeProgress(stored: CharacterBuild, xpGain: number, loot: string[]): CharacterBuild {
+export function mergeProgress(
+  stored: CharacterBuild,
+  xpGain: number,
+  loot: string[],
+  usedItems: string[] = [],
+): CharacterBuild {
   const xp = stored.xp + xpGain;
-  const level = Math.min(3, Math.max(stored.level, levelFromXp(xp)));
+  const level = Math.min(20, Math.max(stored.level, levelFromXp(xp)));
+  const bag = [...(stored.bag ?? [])];
+  for (const id of usedItems) {
+    const index = bag.indexOf(id);
+    if (index >= 0) bag.splice(index, 1);
+  }
   return {
     ...stored,
     xp,
     level,
     spells: level > stored.level ? normalizeSpells({ ...stored, level }) : stored.spells,
-    bag: [...(stored.bag ?? []), ...loot],
+    bag: [...bag, ...loot],
   };
 }
 

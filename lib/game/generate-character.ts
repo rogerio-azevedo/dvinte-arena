@@ -7,13 +7,14 @@ import {
   SKILLS,
   WEAPONS,
   getClass,
-  getRace,
 } from "@/lib/data/srd";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { createRng, type Rng } from "@/lib/rules/dice";
-import { xpForLevel } from "@/lib/rules/character";
+import { abilityIncreasesAt, applyLevelScores, applyRacialScores, xpForLevel } from "@/lib/rules/character";
 import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
-import { defaultSpellsForClass } from "./build-character";
+import { defaultSpellsForClass, skillBudgetFor } from "./build-character";
+import { budgetCp, priceCp, purchaseFromKit } from "./shop";
+
 import { featBlockReason, featSlotsFor } from "./feats";
 
 export interface GenerateCharacterInput {
@@ -40,6 +41,10 @@ const CLASS_PRIORITY: Record<string, Ability[]> = {
 const CLASS_FEATS: Record<string, string[]> = {
   fighter: [
     "weapon-focus",
+    "weapon-specialization",
+    "greater-weapon-focus",
+    "greater-weapon-specialization",
+    "improved-critical",
     "power-attack",
     "toughness",
     "improved-initiative",
@@ -107,16 +112,6 @@ function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
   return next;
 }
 
-function skillBudget(raceId: string, classId: string, level: number, intScore: number): number {
-  const race = getRace(raceId);
-  const cls = getClass(classId);
-  const perLevel = Math.max(1, cls.skillPoints + Math.floor((intScore - 10) / 2));
-  const first = perLevel * 4 + race.extraSkillPoints;
-  if (level === 1) return first;
-  const laterHuman = race.id === "human" ? level - 1 : 0;
-  return first + perLevel * (level - 1) + laterHuman;
-}
-
 function assignScores(classId: string) {
   const priority = CLASS_PRIORITY[classId] ?? CLASS_PRIORITY.fighter;
   const scores = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
@@ -135,7 +130,7 @@ function assignSkills(
 ): Record<string, number> {
   const cls = getClass(classId);
   const ranks: Record<string, number> = {};
-  let remaining = skillBudget(raceId, classId, level, intScore);
+  let remaining = skillBudgetFor(raceId, classId, level, intScore);
   const classMax = level + 3;
   const crossMax = Math.floor((level + 3) / 2);
   const classSkills = shuffle(rng, cls.classSkills);
@@ -166,7 +161,7 @@ function assignSkills(
 
 function assignFeats(
   rng: Rng,
-  build: Pick<CharacterBuild, "raceId" | "classId" | "level" | "baseScores" | "skillRanks">,
+  build: Pick<CharacterBuild, "raceId" | "classId" | "level" | "baseScores" | "skillRanks" | "levelScores">,
 ): string[] {
   const slots = featSlotsFor(build.raceId, build.classId, build.level);
   const preferred = CLASS_FEATS[build.classId] ?? FEATS.map((feat) => feat.id);
@@ -194,32 +189,41 @@ function assignFeats(
   return chosen;
 }
 
-function assignGear(rng: Rng, classId: string) {
+function assignGear(rng: Rng, classId: string, level: number) {
   const cls = getClass(classId);
-  const weapons = WEAPONS.filter(
-    (weapon) => cls.weaponProficiency === "martial" || weapon.proficiency === "simple",
-  );
+  const budget = budgetCp(classId, level);
+  const forcedWeapon = classId === "ranger" ? WEAPONS.find((weapon) => weapon.id === "longbow") : undefined;
+  const weapons = forcedWeapon
+    ? [forcedWeapon]
+    : WEAPONS.filter(
+        (weapon) =>
+          (cls.weaponProficiency === "martial" || weapon.proficiency === "simple") && priceCp(weapon.id) <= budget,
+      );
   const armors = ARMORS.filter((armor) => {
     if (cls.armorProficiency === "none") return armor.id === "none";
     if (armor.id === "none") return false;
     if (cls.armorProficiency === "light") return armor.kind === "light";
     if (cls.armorProficiency === "medium") return armor.kind !== "heavy";
-    return true;
+    return priceCp(armor.id) <= budget;
   });
-  const weapon = pick(rng, weapons);
-  const armor = pick(rng, armors);
-  const shields = SHIELDS.filter((shield) => shield.id !== "none");
-  const shieldId = cls.shield && !weapon.twoHanded ? pick(rng, shields).id : null;
-  return {
-    weaponId: weapon.id,
-    armorId: armor.id === "none" ? null : armor.id,
-    shieldId,
-  };
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const weapon = pick(rng, weapons.length ? weapons : WEAPONS.filter((item) => item.proficiency === "simple"));
+    const affordableArmors = armors.filter((armor) => armor.id === "none" || priceCp(armor.id) + priceCp(weapon.id) <= budget);
+    const armor = affordableArmors.length ? pick(rng, affordableArmors) : ARMORS[0]!;
+    const shields = SHIELDS.filter((shield) => shield.id !== "none" && priceCp(shield.id) + priceCp(weapon.id) + (armor.id === "none" ? 0 : priceCp(armor.id)) <= budget);
+    const shieldId = classId === "ranger" ? null : cls.shield && !weapon.twoHanded && shields.length ? pick(rng, shields).id : null;
+    const armorId = armor.id === "none" ? null : armor.id;
+    const spent = priceCp(weapon.id) + (armorId ? priceCp(armorId) : 0) + (shieldId ? priceCp(shieldId) : 0);
+    if (spent <= budget) {
+      return { weaponId: weapon.id, armorId, shieldId, bag: [] as string[], goldCp: budget - spent };
+    }
+  }
+  return purchaseFromKit(classId, level);
 }
 
 export function generateCharacter(input: GenerateCharacterInput): CharacterBuild {
-  if (input.level < 1 || input.level > 3) {
-    throw new Error("O MVP cobre níveis 1 a 3.");
+  if (input.level < 1 || input.level > 20) {
+    throw new Error("O nível deve ficar entre 1 e 20.");
   }
   const seed = input.seed ?? Date.now();
   const rng = createRng(seed);
@@ -227,24 +231,36 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
   const cls = getClass(classId);
   const race = pick(rng, RACES);
   const baseScores = assignScores(classId);
-  const gear = assignGear(rng, classId);
+  const primary = (CLASS_PRIORITY[classId] ?? CLASS_PRIORITY.fighter)[0]!;
+  const increases = abilityIncreasesAt(input.level);
+  const levelScores = increases > 0 ? { [primary]: increases } : undefined;
+  const gear = assignGear(rng, classId, input.level);
   const alignments = ALIGNMENTS.filter((alignment) => {
     if (classId === "paladin") return alignment === "LB";
     if (classId === "barbarian") return !alignment.startsWith("L");
     return true;
   });
   const spellScore = cls.spellAbility
-    ? baseScores[cls.spellAbility] + (race.abilityMods[cls.spellAbility] ?? 0)
+    ? applyLevelScores(applyRacialScores(baseScores, race.abilityMods), levelScores)[cls.spellAbility]
     : 10;
-  const weaponId = classId === "ranger" ? "longbow" : gear.weaponId;
-  const shieldId = classId === "ranger" ? null : gear.shieldId;
-  const skillRanks = assignSkills(rng, race.id, classId, input.level, baseScores.int);
+  const weaponId = gear.weaponId;
+  const shieldId = gear.shieldId;
+  const bag = gear.bag ?? [];
+  const spent =
+    priceCp(weaponId) +
+    (gear.armorId ? priceCp(gear.armorId) : 0) +
+    (shieldId ? priceCp(shieldId) : 0) +
+    bag.reduce((sum, id) => sum + priceCp(id), 0);
+  const goldCp = Math.max(0, budgetCp(classId, input.level) - spent);
+  const intScore = applyLevelScores(applyRacialScores(baseScores, race.abilityMods), levelScores).int;
+  const skillRanks = assignSkills(rng, race.id, classId, input.level, intScore);
   const feats = assignFeats(rng, {
     raceId: race.id,
     classId,
     level: input.level,
     baseScores,
     skillRanks,
+    levelScores,
   });
 
   return {
@@ -255,6 +271,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     level: input.level,
     alignment: pick(rng, alignments),
     baseScores,
+    levelScores,
     skillRanks,
     feats,
     weaponFocusId: feats.includes("weapon-focus") ? weaponId : undefined,
@@ -265,5 +282,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     favoredEnemy: classId === "ranger" ? "humanoid" : undefined,
     xp: xpForLevel(input.level),
     tokenId: defaultTokenForClass(classId),
+    bag,
+    goldCp,
   };
 }

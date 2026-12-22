@@ -127,13 +127,37 @@ export function applyRacialScores(
   };
 }
 
+export function applyLevelScores(
+  scores: AbilityScores,
+  levelScores?: Partial<AbilityScores>,
+): AbilityScores {
+  if (!levelScores) return scores;
+  return applyRacialScores(scores, levelScores);
+}
+
+export function abilityIncreasesAt(level: number): number {
+  return Math.floor(Math.max(0, level) / 4);
+}
+
+/** Penalidades do ataque total: 0, −5, −10 e −15 conforme o BBA. */
+export function iterativePenalties(bab: number): number[] {
+  const penalties = [0];
+  if (bab >= 6) penalties.push(-5);
+  if (bab >= 11) penalties.push(-10);
+  if (bab >= 16) penalties.push(-15);
+  return penalties;
+}
+
 export function xpForLevel(level: number): number {
   if (level <= 1) return 0;
   return (level * (level - 1) * 1000) / 2;
 }
 
 export function levelFromXp(xp: number): number {
-  if (xp >= 3000) return 3;
-  if (xp >= 1000) return 2;
-  return 1;
+  let level = 1;
+  for (let next = 2; next <= 20; next += 1) {
+    if (xp >= xpForLevel(next)) level = next;
+    else break;
+  }
+  return level;
 }

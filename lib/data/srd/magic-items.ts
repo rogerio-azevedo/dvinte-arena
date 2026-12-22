@@ -2,37 +2,8 @@ import type { Ability } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS } from "./equipment";
 import type { CatalogItem, ItemBonus } from "./items";
 
-const WEAPON_COST: Record<string, number> = {
-  dagger: 2,
-  mace: 5,
-  quarterstaff: 0,
-  shortspear: 1,
-  longsword: 15,
-  greatsword: 50,
-  battleaxe: 10,
-  rapier: 20,
-  shortbow: 30,
-  longbow: 75,
-  "light-crossbow": 35,
-};
-
-const ARMOR_COST: Record<string, number> = {
-  padded: 5,
-  leather: 10,
-  "studded-leather": 25,
-  "chain-shirt": 100,
-  chainmail: 150,
-  breastplate: 200,
-  "banded-mail": 250,
-  "half-plate": 600,
-  "full-plate": 1500,
-};
-
-const SHIELD_COST: Record<string, number> = {
-  buckler: 15,
-  "light-wooden": 3,
-  "heavy-steel": 20,
-};
+const WEAPON_MAGIC = [0, 2000, 8000, 18000, 32000, 50000];
+const ARMOR_MAGIC = [0, 1000, 4000, 9000, 16000, 25000];
 
 function enhancement(amount: number): ItemBonus {
   return { kind: "enhancement", amount };
@@ -147,45 +118,93 @@ const WONDROUS: CatalogItem[] = [
   },
 ];
 
-function plusOneGear(): CatalogItem[] {
+function enhancedGear(): CatalogItem[] {
+  const items: CatalogItem[] = [];
+  for (let plus = 1; plus <= 5; plus += 1) {
+    for (const weapon of WEAPONS) {
+      items.push({
+        id: `plus${plus}-${weapon.id}`,
+        name: `${weapon.name} +${plus}`,
+        slot: "weapon",
+        summary: `Aprimoramento +${plus} em ataque e dano. Dano ${weapon.damageMedium}.`,
+        price: weapon.price + 300 + WEAPON_MAGIC[plus]!,
+        magical: true,
+        twoHanded: weapon.twoHanded,
+        proficiency: weapon.proficiency,
+        baseId: weapon.id,
+        bonuses: [enhancement(plus)],
+      });
+    }
+    for (const armor of ARMORS.filter((item) => item.id !== "none")) {
+      items.push({
+        id: `plus${plus}-${armor.id}`,
+        name: `${armor.name} +${plus}`,
+        slot: "armor",
+        summary: `Bônus de armadura +${armor.armorBonus + plus}.`,
+        price: armor.price + 150 + ARMOR_MAGIC[plus]!,
+        magical: true,
+        armorKind: armor.kind,
+        baseId: armor.id,
+        bonuses: [enhancement(plus)],
+      });
+    }
+    for (const shield of SHIELDS.filter((item) => item.id !== "none")) {
+      items.push({
+        id: `plus${plus}-${shield.id}`,
+        name: `${shield.name} +${plus}`,
+        slot: "shield",
+        summary: `Bônus de escudo +${shield.armorBonus + plus}.`,
+        price: shield.price + 150 + ARMOR_MAGIC[plus]!,
+        magical: true,
+        armorKind: shield.kind,
+        baseId: shield.id,
+        bonuses: [enhancement(plus)],
+      });
+    }
+  }
+  return items;
+}
+
+function masterworkGear(): CatalogItem[] {
   const weapons = WEAPONS.map((weapon) => ({
-    id: `plus1-${weapon.id}`,
-    name: `${weapon.name} +1`,
+    id: `mw-${weapon.id}`,
+    name: `${weapon.name} obra-prima`,
     slot: "weapon" as const,
-    summary: `Aprimoramento +1 em ataque e dano. Dano ${weapon.damageMedium}.`,
-    price: 2000 + (WEAPON_COST[weapon.id] ?? 0),
-    magical: true,
+    summary: `Obra-prima: +1 de aprimoramento no ataque. Dano ${weapon.damageMedium}.`,
+    price: weapon.price + 300,
+    magical: false,
     twoHanded: weapon.twoHanded,
     proficiency: weapon.proficiency,
     baseId: weapon.id,
-    bonuses: [enhancement(1)],
+    bonuses: [{ kind: "masterwork" as const, amount: 1 }],
   }));
   const armors = ARMORS.filter((armor) => armor.id !== "none").map((armor) => ({
-    id: `plus1-${armor.id}`,
-    name: `${armor.name} +1`,
+    id: `mw-${armor.id}`,
+    name: `${armor.name} obra-prima`,
     slot: "armor" as const,
-    summary: `Bônus de armadura +${armor.armorBonus + 1}.`,
-    price: 1000 + (ARMOR_COST[armor.id] ?? 0),
-    magical: true,
+    summary: `Obra-prima: penalidade de armadura reduzida em 1. +${armor.armorBonus} de armadura.`,
+    price: armor.price + 150,
+    magical: false,
     armorKind: armor.kind,
     baseId: armor.id,
-    bonuses: [enhancement(1)],
+    bonuses: [{ kind: "masterwork" as const, amount: 1 }],
   }));
   const shields = SHIELDS.filter((shield) => shield.id !== "none").map((shield) => ({
-    id: `plus1-${shield.id}`,
-    name: `${shield.name} +1`,
+    id: `mw-${shield.id}`,
+    name: `${shield.name} obra-prima`,
     slot: "shield" as const,
-    summary: `Bônus de escudo +${shield.armorBonus + 1}.`,
-    price: 1000 + (SHIELD_COST[shield.id] ?? 0),
-    magical: true,
+    summary: `Obra-prima: penalidade reduzida em 1. +${shield.armorBonus} de escudo.`,
+    price: shield.price + 150,
+    magical: false,
     armorKind: shield.kind,
     baseId: shield.id,
-    bonuses: [enhancement(1)],
+    bonuses: [{ kind: "masterwork" as const, amount: 1 }],
   }));
   return [...weapons, ...armors, ...shields];
 }
 
-export const MAGIC_ITEMS: CatalogItem[] = [...WONDROUS, ...plusOneGear()];
+export const MASTERWORK_ITEMS: CatalogItem[] = masterworkGear();
+export const MAGIC_ITEMS: CatalogItem[] = [...WONDROUS, ...enhancedGear()];
 
 export function isMagicItemId(id: string | null | undefined): boolean {
   if (!id) return false;

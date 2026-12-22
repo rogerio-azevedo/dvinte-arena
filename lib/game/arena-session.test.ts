@@ -145,6 +145,21 @@ describe("expiredIdleTurn", () => {
     });
   });
 
+  test("does not end the turn while a weapon swap is still available", () => {
+    const state = idleDuel();
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.usedStandard = true;
+    fighter.spareWeapons = [
+      {
+        itemId: "greatsword",
+        twoHanded: true,
+        attack: { ...fighter.attacks[0]!, id: "greatsword", name: "Espada larga" },
+      },
+    ];
+    expect(getLegalActions(state, "pc-1").some((action) => action.type === "swap-weapon")).toBe(true);
+    expect(expiredIdleTurn(state, 0, IDLE_END_TURN_MS)).toBeNull();
+  });
+
   test("waits, and does not skip a turn that still has actions", () => {
     const spent = spentTurn(idleDuel());
     expect(expiredIdleTurn(spent, 0, IDLE_END_TURN_MS - 1)).toBeNull();

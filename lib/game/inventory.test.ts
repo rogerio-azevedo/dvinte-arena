@@ -56,6 +56,13 @@ describe("equipItem", () => {
     expect(result.ok).toBe(false);
   });
 
+  test("keeps adventure goods in the bag", () => {
+    const result = equipItem({ ...fighter, bag: ["torch"] }, "torch");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/mochila/);
+  });
+
   test("refuses gear the class cannot use", () => {
     const wizard = { ...fighter, classId: "wizard", bag: ["longsword"] };
     const result = equipItem(wizard, "longsword");

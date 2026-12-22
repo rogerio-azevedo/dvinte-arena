@@ -1996,3 +1996,140 @@ describe("headless simulation", () => {
     );
   });
 });
+
+describe("swap-weapon and use-item", () => {
+  function armed(seed = 4) {
+    const state = duel(seed);
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.shieldBonus = 2;
+    fighter.wornShieldBonus = 2;
+    fighter.spellShieldBonus = 0;
+    fighter.weaponItemId = "longsword";
+    fighter.weaponTwoHanded = false;
+    fighter.spareWeapons = [
+      {
+        itemId: "plus1-longsword",
+        twoHanded: false,
+        attack: { ...fighter.attacks[0]!, id: "plus1-longsword", name: "Espada longa +1", attackBonus: 1 },
+      },
+      {
+        itemId: "greatsword",
+        twoHanded: true,
+        attack: { ...fighter.attacks[0]!, id: "greatsword", name: "Espada larga", damage: "2d6" },
+      },
+    ];
+    fighter.consumables = ["potion-cure-light"];
+    fighter.usedItems = [];
+    fighter.hp = 6;
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    state.turnIndex = 0;
+    return state;
+  }
+
+  test("swaps by item id and spends the move action", () => {
+    const state = armed();
+    const next = applyAction(state, { type: "swap-weapon", actorId: "pc-1", itemId: "plus1-longsword" });
+    const fighter = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(fighter.attacks[0]?.id).toBe("plus1-longsword");
+    expect(fighter.spareWeapons?.some((weapon) => weapon.itemId === "longsword")).toBe(true);
+    expect(fighter.usedMove).toBe(true);
+    expect(fighter.shieldBonus).toBe(2);
+  });
+
+  test("drops the shield with a two-handed weapon and restores it later", () => {
+    const swapped = applyAction(armed(), { type: "swap-weapon", actorId: "pc-1", itemId: "greatsword" });
+    const fighter = swapped.combatants.find((c) => c.id === "pc-1")!;
+    expect(fighter.shieldBonus).toBe(0);
+    fighter.usedMove = false;
+    fighter.movedFeet = 0;
+    fighter.movedThisTurn = false;
+    fighter.spellShieldBonus = 4;
+    const back = applyAction(swapped, { type: "swap-weapon", actorId: "pc-1", itemId: "longsword" });
+    const restored = back.combatants.find((c) => c.id === "pc-1")!;
+    expect(restored.shieldBonus).toBe(4);
+  });
+
+  test("finishes a potion after the opportunity attack is declined", () => {
+    const state = armed(8);
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 5, y: 5 };
+    goblin.position = { x: 6, y: 5 };
+    fighter.flatFooted = false;
+    goblin.flatFooted = false;
+    goblin.attacks[0]!.attackBonus = -40;
+    const next = applyAction(state, {
+      type: "use-item",
+      actorId: "pc-1",
+      itemId: "potion-cure-light",
+      targetId: "pc-1",
+    });
+    expect(next.log.some((event) => event.type === "aoo" || event.message.includes("oportunidade"))).toBe(true);
+    const healed = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(healed.hp).toBeGreaterThan(6);
+    expect(healed.consumables).toEqual([]);
+    expect(healed.usedItems).toEqual(["potion-cure-light"]);
+    expect(healed.usedStandard).toBe(true);
+  });
+});
+
+describe("full attack and higher slots", () => {
+  test("BAB 11 makes three melee attacks and a ranger can full-attack at range", () => {
+    const state = duel(3);
+    state.turnIndex = state.initiative.findIndex((entry) => entry.id === "pc-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.bab = 11;
+    fighter.attacks[0]!.attackBonus = 20;
+    goblin.hp = 40;
+    goblin.maxHp = 40;
+    goblin.position = { x: 3, y: 5 };
+    expect(getLegalActions(state, "pc-1").some((action) => action.type === "full-attack")).toBe(true);
+    const next = applyAction(state, {
+      type: "full-attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    expect(next.log.filter((event) => event.type === "hit" || event.type === "miss").length).toBe(3);
+
+    const ranged = duel(5);
+    ranged.turnIndex = ranged.initiative.findIndex((entry) => entry.id === "pc-1");
+    const archer = ranged.combatants.find((c) => c.id === "pc-1")!;
+    archer.bab = 6;
+    archer.attacks[0] = {
+      ...archer.attacks[0]!,
+      id: "longbow",
+      name: "Arco longo",
+      kind: "ranged",
+      rangeIncrement: 100,
+      reachFeet: 5,
+    };
+    expect(getLegalActions(ranged, "pc-1").some((action) => action.type === "full-attack")).toBe(true);
+  });
+
+  test("a spontaneous caster can spend a higher slot on a lower spell", () => {
+    const state = duel(2);
+    state.turnIndex = state.initiative.findIndex((entry) => entry.id === "pc-1");
+    const wiz = state.combatants.find((c) => c.id === "pc-1")!;
+    wiz.spellcasting = "spontaneous";
+    wiz.casterLevel = 5;
+    wiz.spells = [{ id: "magic-missile", remaining: 1 }];
+    wiz.spellSlots = [
+      { level: 1, remaining: 0, max: 1 },
+      { level: 2, remaining: 1, max: 1 },
+    ];
+    wiz.spellAbility = "cha";
+    const next = applyAction(state, {
+      type: "cast",
+      actorId: "pc-1",
+      spellId: "magic-missile",
+      targetId: "m-1",
+    });
+    const done = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(done.spellSlots.find((slot) => slot.level === 2)?.remaining).toBe(0);
+  });
+});

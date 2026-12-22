@@ -1,5 +1,5 @@
 import { FEATS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
-import { applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
+import { applyLevelScores, applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
 import type { Ability, CharacterBuild } from "@/lib/rules/types";
 
 export interface FeatSelection {
@@ -7,12 +7,13 @@ export interface FeatSelection {
   weaponFocusId?: string;
 }
 
+const GENERAL_FEAT_LEVELS = [1, 3, 6, 9, 12, 15, 18];
+
 export function featSlotsFor(raceId: string, classId: string, level: number): number {
   const race = getRace(raceId);
   const cls = getClass(classId);
   return (
-    1 +
-    (level >= 3 ? 1 : 0) +
+    GENERAL_FEAT_LEVELS.filter((slot) => slot <= level).length +
     (race.bonusFeat ? 1 : 0) +
     cls.bonusFeatLevels.filter((slot) => slot <= level).length
   );
@@ -34,7 +35,7 @@ export function featBlockReason(
   if (!prereq) return null;
   const race = getRace(build.raceId);
   const cls = getClass(build.classId);
-  const scores = applyRacialScores(build.baseScores, race.abilityMods);
+  const scores = applyLevelScores(applyRacialScores(build.baseScores, race.abilityMods), build.levelScores);
   if (prereq.abilities) {
     for (const [ability, minimum] of Object.entries(prereq.abilities) as [Ability, number][]) {
       if (scores[ability] < minimum) return `Requer ${abilityLabel(ability)} ${minimum}.`;

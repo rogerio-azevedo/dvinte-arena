@@ -13,6 +13,7 @@ export async function writeAward(
     characterId: string;
     xpGain: number;
     loot: string[];
+    usedItems?: string[];
     stage: number;
     arenaId?: string;
     ownerId?: string;
@@ -34,7 +35,7 @@ export async function writeAward(
   ) {
     return current;
   }
-  const next = mergeProgress(current, input.xpGain, input.loot);
+  const next = mergeProgress(current, input.xpGain, input.loot, input.usedItems ?? []);
   const updated = await tx
     .update(character)
     .set({
@@ -67,6 +68,7 @@ export async function persistProgress(input: {
     characterId: string;
     xpGain: number;
     loot: string[];
+    usedItems?: string[];
     expectedXp?: number;
     expectedLevel?: number;
   }[];

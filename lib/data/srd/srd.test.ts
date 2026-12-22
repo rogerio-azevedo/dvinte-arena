@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { CLASSES, FEATS, MONSTERS, RACES, WEAPONS } from "./index";
 import { SPELLS } from "@/lib/rules/spells/catalog";
-import { combinedEl, crPower, encounterXp } from "./xp";
+import { combinedEl, crPower, encounterXp, xpForCr } from "./xp";
 
 describe("SRD subset", () => {
   test("has the 7 PHB races", () => {
@@ -71,5 +71,17 @@ describe("SRD subset", () => {
 
   test("encounter XP is split by party size", () => {
     expect(encounterXp([1, 1], 1, 2)).toBe(encounterXp([1], 1, 1));
+  });
+
+  test("XP awards follow DMG table 2-6", () => {
+    expect(xpForCr(1, 1)).toBe(300);
+    expect(xpForCr(1, 4)).toBe(300);
+    expect(xpForCr(3, 5)).toBe(750);
+    expect(xpForCr(6, 10)).toBe(750);
+    expect(xpForCr(10, 10)).toBe(3000);
+    expect(xpForCr(1, 10)).toBe(0);
+    expect(xpForCr(11, 1)).toBe(0);
+    expect(xpForCr(20, 20)).toBe(6000);
+    expect(xpForCr(0.5, 1)).toBe(150);
   });
 });

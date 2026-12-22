@@ -44,6 +44,7 @@ export async function POST(request: Request) {
       characterId: entry.stored.id,
       xpGain: xpEach,
       loot: entry.loot,
+      usedItems: body.combat!.combatants.find((combatant) => combatant.id === entry.stored.id)?.usedItems ?? [],
       expectedXp: entry.requested.xp,
       expectedLevel: entry.requested.level,
     }));

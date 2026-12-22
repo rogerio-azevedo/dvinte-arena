@@ -12,6 +12,8 @@ export interface WeaponDef {
   critMultiplier: number;
   rangeIncrement: number;
   twoHanded: boolean;
+  /** Preço de mercado em peças de ouro. */
+  price: number;
 }
 
 export interface ArmorDef {
@@ -22,6 +24,8 @@ export interface ArmorDef {
   maxDex: number | null;
   checkPenalty: number;
   spellFailure: number;
+  /** Preço de mercado em peças de ouro. */
+  price: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -37,6 +41,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 10,
     twoHanded: false,
+    price: 2,
   },
   {
     id: "mace",
@@ -50,6 +55,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: false,
+    price: 12,
   },
   {
     id: "quarterstaff",
@@ -63,6 +69,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: true,
+    price: 0,
   },
   {
     id: "shortspear",
@@ -76,6 +83,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 20,
     twoHanded: false,
+    price: 1,
   },
   {
     id: "longsword",
@@ -89,6 +97,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: false,
+    price: 15,
   },
   {
     id: "greatsword",
@@ -102,6 +111,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: true,
+    price: 50,
   },
   {
     id: "battleaxe",
@@ -115,6 +125,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 3,
     rangeIncrement: 0,
     twoHanded: false,
+    price: 10,
   },
   {
     id: "rapier",
@@ -128,6 +139,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 0,
     twoHanded: false,
+    price: 20,
   },
   {
     id: "longbow",
@@ -141,6 +153,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 3,
     rangeIncrement: 100,
     twoHanded: true,
+    price: 75,
   },
   {
     id: "shortbow",
@@ -154,6 +167,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 3,
     rangeIncrement: 60,
     twoHanded: true,
+    price: 30,
   },
   {
     id: "light-crossbow",
@@ -167,27 +181,28 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 80,
     twoHanded: true,
+    price: 35,
   },
 ];
 
 export const ARMORS: ArmorDef[] = [
-  { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0 },
-  { id: "padded", name: "Acolchoada", kind: "light", armorBonus: 1, maxDex: 8, checkPenalty: 0, spellFailure: 5 },
-  { id: "leather", name: "Couro", kind: "light", armorBonus: 2, maxDex: 6, checkPenalty: 0, spellFailure: 10 },
-  { id: "studded-leather", name: "Couro batido", kind: "light", armorBonus: 3, maxDex: 5, checkPenalty: -1, spellFailure: 15 },
-  { id: "chain-shirt", name: "Camisão de malha", kind: "light", armorBonus: 4, maxDex: 4, checkPenalty: -2, spellFailure: 20 },
-  { id: "chainmail", name: "Cota de malha", kind: "medium", armorBonus: 5, maxDex: 2, checkPenalty: -5, spellFailure: 30 },
-  { id: "breastplate", name: "Peitoral de aço", kind: "medium", armorBonus: 5, maxDex: 3, checkPenalty: -4, spellFailure: 25 },
-  { id: "banded-mail", name: "Cota de talas", kind: "heavy", armorBonus: 6, maxDex: 1, checkPenalty: -6, spellFailure: 35 },
-  { id: "half-plate", name: "Meia-armadura", kind: "heavy", armorBonus: 7, maxDex: 0, checkPenalty: -7, spellFailure: 40 },
-  { id: "full-plate", name: "Armadura completa", kind: "heavy", armorBonus: 8, maxDex: 1, checkPenalty: -6, spellFailure: 35 },
+  { id: "none", name: "Sem armadura", kind: "light", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0, price: 0 },
+  { id: "padded", name: "Acolchoada", kind: "light", armorBonus: 1, maxDex: 8, checkPenalty: 0, spellFailure: 5, price: 5 },
+  { id: "leather", name: "Couro", kind: "light", armorBonus: 2, maxDex: 6, checkPenalty: 0, spellFailure: 10, price: 10 },
+  { id: "studded-leather", name: "Couro batido", kind: "light", armorBonus: 3, maxDex: 5, checkPenalty: -1, spellFailure: 15, price: 25 },
+  { id: "chain-shirt", name: "Camisão de malha", kind: "light", armorBonus: 4, maxDex: 4, checkPenalty: -2, spellFailure: 20, price: 100 },
+  { id: "chainmail", name: "Cota de malha", kind: "medium", armorBonus: 5, maxDex: 2, checkPenalty: -5, spellFailure: 30, price: 150 },
+  { id: "breastplate", name: "Peitoral de aço", kind: "medium", armorBonus: 5, maxDex: 3, checkPenalty: -4, spellFailure: 25, price: 200 },
+  { id: "banded-mail", name: "Loriga segmentada", kind: "heavy", armorBonus: 6, maxDex: 1, checkPenalty: -6, spellFailure: 35, price: 250 },
+  { id: "half-plate", name: "Meia-armadura", kind: "heavy", armorBonus: 7, maxDex: 0, checkPenalty: -7, spellFailure: 40, price: 600 },
+  { id: "full-plate", name: "Armadura completa", kind: "heavy", armorBonus: 8, maxDex: 1, checkPenalty: -6, spellFailure: 35, price: 1500 },
 ];
 
 export const SHIELDS: ArmorDef[] = [
-  { id: "none", name: "Sem escudo", kind: "shield", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0 },
-  { id: "buckler", name: "Broquel", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5 },
-  { id: "light-wooden", name: "Escudo leve de madeira", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5 },
-  { id: "heavy-steel", name: "Escudo pesado de aço", kind: "shield", armorBonus: 2, maxDex: null, checkPenalty: -2, spellFailure: 15 },
+  { id: "none", name: "Sem escudo", kind: "shield", armorBonus: 0, maxDex: null, checkPenalty: 0, spellFailure: 0, price: 0 },
+  { id: "buckler", name: "Broquel", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5, price: 15 },
+  { id: "light-wooden", name: "Escudo leve de madeira", kind: "shield", armorBonus: 1, maxDex: null, checkPenalty: -1, spellFailure: 5, price: 3 },
+  { id: "heavy-steel", name: "Escudo pesado de aço", kind: "shield", armorBonus: 2, maxDex: null, checkPenalty: -2, spellFailure: 15, price: 20 },
 ];
 
 export function getWeapon(id: string): WeaponDef {

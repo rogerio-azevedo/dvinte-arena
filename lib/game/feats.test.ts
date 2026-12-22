@@ -28,6 +28,8 @@ describe("featSlotsFor", () => {
     expect(featSlotsFor("human", "fighter", 1)).toBe(3);
     expect(featSlotsFor("human", "fighter", 2)).toBe(4);
     expect(featSlotsFor("human", "fighter", 3)).toBe(5);
+    expect(featSlotsFor("gnome", "wizard", 5)).toBe(3);
+    expect(featSlotsFor("human", "fighter", 20)).toBe(19);
   });
 });
 
