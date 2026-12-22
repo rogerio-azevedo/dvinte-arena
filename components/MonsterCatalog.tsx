@@ -8,6 +8,7 @@ import { CODEX_DRAGON, OPUS_DRAGON, RED_DRAGON_MONSTER_IDS } from "@/lib/minis/k
 import { sizeSpec } from "@/lib/minis/manifest";
 import { abilityModifier, SIZE_AC_MOD } from "@/lib/rules/character";
 import { MonsterTokenPreview } from "./MonsterTokenPreview";
+import { MonsterTokenShowcase } from "./MonsterTokenShowcase";
 
 const DragonComparison = dynamic(() => import("./DragonComparison"));
 
@@ -286,6 +287,7 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
         </section>
       ) : null}
 
+      <MonsterTokenShowcase />
       <div className="mt-6 grid gap-3 md:grid-cols-4">
         <input
           value={query}

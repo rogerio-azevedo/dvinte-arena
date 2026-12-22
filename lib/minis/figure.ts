@@ -8,6 +8,7 @@ import {
   isKaykitFigure,
   kaykitLoadout,
   kaykitWeaponUrl,
+  monsterMotionClips,
 } from "./kaykit";
 import { miniSpec } from "./manifest";
 
@@ -15,6 +16,9 @@ export interface FigureMotion {
   mixer: THREE.AnimationMixer;
   clips: string[];
   play(name: string, options?: { timeScale?: number; restart?: boolean }): boolean;
+  playFirst(names: readonly string[], options?: { timeScale?: number; restart?: boolean }): string | null;
+  snapToEnd(name: string): boolean;
+  snapFirstToEnd(names: readonly string[]): string | null;
   duration(name: string): number;
 }
 
@@ -59,7 +63,16 @@ function loadKaykitClips(): Promise<Map<string, THREE.AnimationClip>> {
   return clipCache;
 }
 
-function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<string, THREE.AnimationClip>): void {
+function isLoopingClip(name: string): boolean {
+  return name.startsWith("Idle") || name.startsWith("Walk") || name.startsWith("Running");
+}
+
+function attachMotion(
+  figure: THREE.Group,
+  model: THREE.Object3D,
+  clips: Map<string, THREE.AnimationClip>,
+  preferredIdle: readonly string[] = ["Idle_A", "Idle"],
+): void {
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map<string, THREE.AnimationAction>();
   for (const [name, clip] of clips) actions.set(name, mixer.clipAction(clip));
@@ -76,7 +89,7 @@ function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<str
       if (active === next && next.isRunning() && !options?.restart) return true;
       active?.fadeOut(0.08);
       next.reset().setEffectiveWeight(1);
-      const once = !name.startsWith("Idle") && !name.startsWith("Walking") && !name.startsWith("Running");
+      const once = !isLoopingClip(name);
       next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
       next.clampWhenFinished = once;
       const defaultScale = name.startsWith("Walking") ? 1.6 : 1;
@@ -86,9 +99,37 @@ function attachMotion(figure: THREE.Group, model: THREE.Object3D, clips: Map<str
       figure.userData.clip = name;
       return true;
     },
+    playFirst(names, options) {
+      for (const name of names) {
+        if (motion.play(name, options)) return name;
+      }
+      return null;
+    },
+    snapToEnd(name) {
+      const next = actions.get(name);
+      if (!next) return false;
+      mixer.stopAllAction();
+      next.reset();
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+      next.setEffectiveWeight(1);
+      next.setEffectiveTimeScale(1);
+      next.time = next.getClip().duration;
+      next.play();
+      active = next;
+      figure.userData.clip = name;
+      mixer.update(0);
+      return true;
+    },
+    snapFirstToEnd(names) {
+      for (const name of names) {
+        if (motion.snapToEnd(name)) return name;
+      }
+      return null;
+    },
   };
   figure.userData.motion = motion;
-  if (!motion.play("Idle_A") && !motion.play("Idle")) {
+  if (!motion.playFirst(preferredIdle)) {
     const first = motion.clips[0];
     if (first) motion.play(first);
   }
@@ -151,12 +192,21 @@ export function createPawn(team: Team, initials: string): THREE.Group {
   return group;
 }
 
-export function normalizeModel(model: THREE.Object3D, targetHeight: number): THREE.Group {
+export function normalizeModel(
+  model: THREE.Object3D,
+  targetHeight: number,
+  facingOffsetRad = 0,
+): THREE.Group {
   const wrapper = new THREE.Group();
+  if (facingOffsetRad !== 0) {
+    model.rotation.y += facingOffsetRad;
+  }
+  model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
   const scale = size.y > 0 ? targetHeight / size.y : 1;
   model.scale.setScalar(scale);
+  model.updateMatrixWorld(true);
   const scaled = new THREE.Box3().setFromObject(model);
   const center = scaled.getCenter(new THREE.Vector3());
   model.position.x -= center.x;
@@ -184,11 +234,14 @@ export async function loadFigure(
     const template = await loadGltf(spec.url);
     if (template) {
       const model = SkeletonUtils.clone(template.scene);
-      const figure = normalizeModel(model, height * spec.scale);
+      const figure = normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0);
       figure.userData.placeholder = false;
+      figure.userData.url = spec.url;
+      figure.userData.elevation = spec.elevation ?? 0;
       if (isEmbeddedFigure(miniId)) {
         const clips = new Map(template.animations.map((clip) => [clip.name, clip]));
-        attachMotion(figure, model, clips);
+        const preferredIdle = monsterMotionClips(miniId).idle;
+        attachMotion(figure, model, clips, preferredIdle);
       } else if (isKaykitFigure(miniId)) {
         await attachLoadout(model, miniId!, gear);
         attachMotion(figure, model, await loadKaykitClips());
@@ -199,6 +252,7 @@ export async function loadFigure(
   const pawn = createPawn(team, initials);
   pawn.scale.setScalar(height / 0.85);
   pawn.userData.placeholder = true;
+  pawn.userData.elevation = 0;
   return pawn;
 }
 

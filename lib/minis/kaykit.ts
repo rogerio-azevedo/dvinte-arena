@@ -1,11 +1,13 @@
 import { isArenaMonsterId } from "@/lib/data/srd/monsters";
 import type { AttackKind } from "@/lib/rules/types";
+import { CAMPAIGN_MONSTER_TOKENS, MONSTER_TOKENS_DIR, type MonsterToken } from "./monster-tokens";
+
+export { CAMPAIGN_MONSTER_TOKENS, MONSTER_TOKENS_DIR, type MonsterToken } from "./monster-tokens";
 
 const ADVENTURERS = "/minis/KayKit_Adventurers_2.0_FREE";
 const SKELETONS = "/minis/KayKit_Skeletons_1.1_FREE";
 const ANIMATIONS = "/minis/KayKit_Character_Animations_1.1/Animations/gltf/Rig_Medium";
 const HERO_TOKENS_DIR = "/minis/tokens/heroes";
-const MONSTER_TOKENS_DIR = "/minis/tokens/monsters";
 
 export type HeroTokenKind = "kaykit" | "embedded";
 export type HeroAttackVisual = "melee" | "bow" | "spell";
@@ -20,26 +22,6 @@ export interface HeroToken {
   height: number;
   spellReleaseMs?: number;
   spellClip?: string;
-}
-
-export interface MonsterToken {
-  id: string;
-  label: string;
-  url: string;
-  kind: "embedded";
-  scale: number;
-  attack: HeroAttackVisual;
-  attackClips: {
-    melee: string;
-    natural?: string;
-    claw?: string;
-    tail?: string;
-    ranged?: string;
-    spell?: string;
-  };
-  breathReleaseMs?: number;
-  breathVisual?: "fire" | "arcane";
-  monsterIds: readonly string[];
 }
 
 export const RED_DRAGON_MONSTER_IDS = [
@@ -62,8 +44,17 @@ const redDragon: MonsterToken = {
   label: "Dragão vermelho",
   url: `${MONSTER_TOKENS_DIR}/dragao-vermelho.glb`,
   kind: "embedded",
+  size: "large",
+  footprintLabel: "Escala dinâmica por idade",
   scale: 1.08,
+  targetHeight: 1.62,
   attack: "melee",
+  clips: {
+    idle: "Idle_A",
+    walk: "Walking_A",
+    hit: "Hit_A",
+    death: "Death_A",
+  },
   attackClips: {
     melee: "Dragon_Bite",
     natural: "Dragon_Bite",
@@ -97,7 +88,12 @@ export const OPUS_DRAGON: MonsterToken = {
   monsterIds: [],
 };
 
-export const MONSTER_TOKENS: MonsterToken[] = [redDragon, CODEX_DRAGON, OPUS_DRAGON];
+export const MONSTER_TOKENS: MonsterToken[] = [
+  redDragon,
+  CODEX_DRAGON,
+  OPUS_DRAGON,
+  ...CAMPAIGN_MONSTER_TOKENS,
+];
 
 export const KAYKIT_HEROES = {
   fighter: `${ADVENTURERS}/Characters/gltf/Knight.glb`,
@@ -380,7 +376,11 @@ export function kaykitAttackClip(
       return customMonster.attackClips.spell ?? customMonster.attackClips.melee;
     }
     if (attackKind === "ranged") {
-      return customMonster.attackClips.ranged ?? customMonster.attackClips.spell ?? customMonster.attackClips.melee;
+      return (
+        customMonster.attackClips.ranged ??
+        customMonster.attackClips.spell ??
+        customMonster.attackClips.melee
+      );
     }
     if (weaponId && /claw|garra/i.test(weaponId) && customMonster.attackClips.claw) {
       return customMonster.attackClips.claw;
@@ -422,6 +422,12 @@ export function attackVisual(
   attackKind: AttackKind | undefined,
   weaponId: string | undefined,
 ): HeroAttackVisual {
+  const customMonster = resolveMonsterToken(miniId);
+  if (customMonster) {
+    if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
+    if (attackKind === "ranged" || customMonster.attack === "bow") return "bow";
+    return customMonster.attack;
+  }
   if (weaponId === "shortbow" || weaponId === "longbow" || weaponId === "light-crossbow") return "bow";
   if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
   if (attackKind === "ranged") {
@@ -430,4 +436,29 @@ export function attackVisual(
     return "bow";
   }
   return "melee";
+}
+
+export function monsterMotionClips(miniId: string | undefined): {
+  idle: string[];
+  walk: string[];
+  hit: string[];
+  death: string[];
+  walkTimeScale?: number;
+} {
+  const custom = resolveMonsterToken(miniId);
+  if (custom) {
+    return {
+      idle: [custom.clips.idle, "Idle_A", "Idle"],
+      walk: [custom.clips.walk, "Walking_A", "Walk"],
+      hit: custom.clips.hit ? [custom.clips.hit] : [],
+      death: custom.clips.death ? [custom.clips.death] : [],
+      walkTimeScale: custom.walkTimeScale,
+    };
+  }
+  return {
+    idle: ["Idle_A", "Idle"],
+    walk: ["Walking_A", "Walk"],
+    hit: ["Hit_A", "Hit"],
+    death: ["Death_A", "Death"],
+  };
 }

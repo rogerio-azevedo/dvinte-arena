@@ -13,6 +13,8 @@ export interface MiniSpec {
   url: string;
   scale: number;
   height: number;
+  elevation?: number;
+  facingOffsetRad?: number;
 }
 
 export interface SizeSpec {
@@ -146,6 +148,8 @@ function monsterMiniSpec(monsterId: string, size: Size): MiniSpec {
       url: custom.url,
       scale: custom.scale,
       height: sizeScale(size),
+      elevation: custom.elevation,
+      facingOffsetRad: custom.facingOffsetRad,
     };
   }
   return { url: KAYKIT_GENERIC_ENEMY, scale: 1, height: sizeScale(size) };
@@ -159,10 +163,19 @@ export const MINI_MANIFEST: Record<string, MiniSpec> = {
       .map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
   ),
   ...Object.fromEntries(
-    MONSTER_TOKENS.map((token) => [
-      token.id,
-      { url: token.url, scale: token.scale, height: sizeScale("large") },
-    ]),
+    MONSTER_TOKENS.flatMap((token) => {
+      const spec: MiniSpec = {
+        url: token.url,
+        scale: token.scale,
+        height: sizeScale(token.size),
+        elevation: token.elevation,
+        facingOffsetRad: token.facingOffsetRad,
+      };
+      return [
+        [token.id, spec] as const,
+        ...token.monsterIds.map((id) => [id, spec] as const),
+      ];
+    }),
   ),
   ...Object.fromEntries(
     MONSTERS.map((monster) => [monster.id, monsterMiniSpec(monster.id, monster.size)]),

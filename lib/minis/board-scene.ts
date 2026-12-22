@@ -56,10 +56,11 @@ import {
   KAYKIT_ARROW_URL,
   attackVisual,
   kaykitAttackClip,
+  monsterMotionClips,
   resolveHeroToken,
   resolveMonsterToken,
 } from "./kaykit";
-import { baseRadius, sizeScale } from "./manifest";
+import { baseRadius, miniSpec, sizeScale } from "./manifest";
 
 export interface BoardSceneProps {
   combat: CombatState;
@@ -113,6 +114,7 @@ interface Tween {
 
 interface Mini {
   id: string;
+  miniId?: string;
   root: THREE.Group;
   figure: THREE.Group;
   base: THREE.Mesh;
@@ -122,6 +124,8 @@ interface Mini {
   status: THREE.Sprite;
   radius: number;
   height: number;
+  visualHeight: number;
+  elevation: number;
   ringKey: string;
   statusKey: string;
   fallen: boolean;
@@ -545,6 +549,9 @@ export class BoardScene {
   private createMini(combatant: Combatant): Mini {
     const radius = baseRadius(combatant.size);
     const height = sizeScale(combatant.size);
+    const spec = miniSpec(combatant.miniId);
+    const visualHeight = height * (spec?.scale ?? 1);
+    const elevation = spec?.elevation ?? 0;
     const root = new THREE.Group();
     root.userData.combatantId = combatant.id;
     const colors = TEAM_COLORS[combatant.team];
@@ -590,13 +597,13 @@ export class BoardScene {
 
     const figure = new THREE.Group();
     figure.rotation.order = "YXZ";
-    figure.position.y = BASE_HEIGHT;
+    figure.position.y = BASE_HEIGHT + elevation;
 
     const status = new THREE.Sprite(
       new THREE.SpriteMaterial({ transparent: true, depthTest: false }),
     );
     status.scale.set(1.3, showsHpNumbers(combatant.team) ? 0.57 : 0.28, 1);
-    status.position.y = BASE_HEIGHT + height + 0.3;
+    status.position.y = BASE_HEIGHT + elevation + visualHeight + 0.3;
     status.renderOrder = 5;
 
     root.add(base, ring, turnRing, facingMark, figure, status);
@@ -606,6 +613,7 @@ export class BoardScene {
 
     const mini: Mini = {
       id: combatant.id,
+      miniId: combatant.miniId,
       root,
       figure,
       base,
@@ -615,6 +623,8 @@ export class BoardScene {
       status,
       radius,
       height,
+      visualHeight,
+      elevation,
       ringKey: "",
       statusKey: "",
       fallen: false,
@@ -652,6 +662,24 @@ export class BoardScene {
         return;
       }
       mini.motion = loaded.userData.motion as FigureMotion | undefined;
+      mini.elevation = loaded.userData.placeholder ? 0 : ((loaded.userData.elevation as number) ?? 0);
+      if (!mini.fallen) {
+        mini.figure.position.y = BASE_HEIGHT + mini.elevation;
+      } else if (mini.motion) {
+        const deathClip = this.snapDeath(mini);
+        if (deathClip) {
+          mini.posedDeath = true;
+          mini.figure.rotation.x = 0;
+          // O próprio clipe Death de criaturas voadoras já desce o root até a base no chão.
+          mini.figure.position.y = BASE_HEIGHT + mini.elevation;
+          mini.figure.position.z = 0;
+        } else {
+          mini.posedDeath = false;
+          mini.figure.rotation.x = -Math.PI / 2;
+          mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
+          mini.figure.position.z = mini.radius * 0.3;
+        }
+      }
       mini.figure.add(loaded);
       loaded.traverse((child) => {
         child.userData.combatantId = combatant.id;
@@ -739,7 +767,7 @@ export class BoardScene {
         mini.figure.position.z = mini.radius * 0.3;
       } else if (!mini.fallen) {
         mini.figure.rotation.x = prone ? -Math.PI / 2.4 : 0;
-        mini.figure.position.y = BASE_HEIGHT;
+        mini.figure.position.y = BASE_HEIGHT + (prone ? 0 : mini.elevation);
         mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
       }
       this.applyFacing(mini, combatant.facing ?? 0);
@@ -961,6 +989,31 @@ export class BoardScene {
     this.renderer.render(this.scene, this.camera);
   };
 
+  private playIdle(mini: Mini): void {
+    const clips = monsterMotionClips(mini.miniId);
+    mini.motion?.playFirst(clips.idle);
+  }
+
+  private playWalk(mini: Mini): void {
+    const clips = monsterMotionClips(mini.miniId);
+    mini.motion?.playFirst(clips.walk, { timeScale: clips.walkTimeScale });
+  }
+
+  private playHit(mini: Mini): string | null {
+    const clips = monsterMotionClips(mini.miniId);
+    return mini.motion?.playFirst(clips.hit, { restart: true }) ?? null;
+  }
+
+  private playDeath(mini: Mini): string | null {
+    const clips = monsterMotionClips(mini.miniId);
+    return mini.motion?.playFirst(clips.death, { restart: true }) ?? null;
+  }
+
+  private snapDeath(mini: Mini): string | null {
+    const clips = monsterMotionClips(mini.miniId);
+    return mini.motion?.snapFirstToEnd(clips.death) ?? null;
+  }
+
   private startMove(id: string, path: Position[], tag?: string): void {
     const mini = this.minis.get(id);
     if (!mini || path.length < 2) return;
@@ -970,7 +1023,7 @@ export class BoardScene {
     }
     mini.root.position.copy(this.cellToWorld(path[0]));
     this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag) };
-    mini.motion?.play("Walking_A");
+    this.playWalk(mini);
     this.reportAnimating();
   }
 
@@ -997,7 +1050,7 @@ export class BoardScene {
     mini.root.position.lerpVectors(from, to, walking ? t : easeInOut(t));
     mini.root.position.y = walking ? 0 : Math.sin(t * Math.PI) * 0.12;
     if (t >= 1) {
-      mini.motion?.play("Idle_A");
+      this.playIdle(mini);
       mini.root.position.copy(to);
       this.moving = null;
       this.syncMinis();
@@ -1058,6 +1111,9 @@ export class BoardScene {
       return;
     }
 
+    let attackerRecovery: Promise<void> | null = null;
+    const customMonster = resolveMonsterToken(actorCombatant?.miniId);
+
     if (fx.gesture !== false && actor && actor !== target) {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
@@ -1065,22 +1121,53 @@ export class BoardScene {
       const weaponId = actorCombatant ? figureWeaponId(actorCombatant) : undefined;
       const visual = attackVisual(actorCombatant?.miniId, fx.attackKind, weaponId);
       const clip = kaykitAttackClip(actorCombatant?.miniId, fx.attackKind, weaponId);
-      if (clip && actor.motion?.play(clip)) {
+      const drawClip = customMonster?.attackClips.rangedDraw;
+      if (visual === "bow" && drawClip && clip && actor.motion?.play(drawClip, { timeScale: 1.8, restart: true })) {
+        const drawMs = (actor.motion.duration(drawClip) / 1.8) * 1000;
+        await this.wait(Math.max(320, Math.min(680, drawMs)));
+        actor.motion.play(clip, { restart: true });
+        const releaseMs = customMonster.projectileReleaseMs ?? 280;
+        const clipMs = actor.motion.duration(clip) * 1000;
+        await this.wait(releaseMs);
+        await this.playProjectile(
+          actor,
+          actorPos,
+          targetPos,
+          fx.outcome === "miss",
+          customMonster.projectileSocket,
+        );
+        await this.wait(Math.max(120, clipMs - releaseMs));
+        this.playIdle(actor);
+      } else if (clip && actor.motion?.play(clip, { restart: true })) {
         const clipMs = actor.motion.duration(clip) * 1000;
         if (visual === "spell") {
           await this.playSpell(actor, actorCombatant?.miniId, targetPos, fx.outcome === "miss");
+          this.playIdle(actor);
         } else if (ranged || visual === "bow") {
-          const releaseAt = Math.max(280, clipMs * 0.72);
+          const releaseAt = customMonster?.projectileReleaseMs ?? Math.max(280, clipMs * 0.72);
           await this.wait(releaseAt);
-          await this.playProjectile(actor, actorPos, targetPos, fx.outcome === "miss");
+          await this.playProjectile(
+            actor,
+            actorPos,
+            targetPos,
+            fx.outcome === "miss",
+            customMonster?.projectileSocket,
+          );
           await this.wait(Math.max(120, clipMs - releaseAt));
+          this.playIdle(actor);
+        } else if (customMonster?.impactCueMs && customMonster.impactCueMs < clipMs) {
+          const cueMs = customMonster.impactCueMs;
+          await this.wait(cueMs);
+          attackerRecovery = this.wait(Math.max(120, clipMs - cueMs)).then(() => {
+            if (!this.disposed) this.playIdle(actor);
+          });
         } else {
           if (resolveHeroToken(actorCombatant?.miniId)?.id === "dvinte-clerigo") {
             this.holyPulse(actor.root.position.clone().setY(actor.height * 0.65));
           }
           await this.wait(Math.max(700, clipMs));
+          this.playIdle(actor);
         }
-        actor.motion.play("Idle_A");
       } else if (ranged) {
         await this.playRanged(actor, actorPos, targetPos, visual, fx.outcome === "miss");
       } else {
@@ -1090,10 +1177,13 @@ export class BoardScene {
 
     if (fx.outcome === "miss") {
       this.floatText(targetPos, "Errou", "#c9b8a0", 0.9);
-      if (targetReactionClip(target.fallen, fx.outcome) === "none") return;
+      if (targetReactionClip(target.fallen, fx.outcome) === "none") {
+        await attackerRecovery;
+        return;
+      }
       if (target.motion?.play("Dodge_Backward")) {
         await this.wait(Math.max(400, target.motion.duration("Dodge_Backward") * 1000));
-        target.motion.play("Idle_A");
+        this.playIdle(target);
       } else if (!this.reducedMotion) {
         const side = new THREE.Vector3(1, 0, 0);
         if (actor) side.subVectors(targetPos, actor.root.position).setY(0).normalize().cross(new THREE.Vector3(0, 1, 0));
@@ -1104,19 +1194,25 @@ export class BoardScene {
         });
         target.root.position.copy(start);
       }
+      await attackerRecovery;
       return;
     }
 
     target.flash = 1;
     const crit = fx.outcome === "crit";
     if (crit) this.shake = 1;
+    else if (customMonster?.heavyImpactShake) this.shake = Math.max(this.shake, customMonster.heavyImpactShake);
     if (fx.damage !== undefined) {
       this.floatText(targetPos, `${crit ? "Crítico! " : ""}-${fx.damage}`, crit ? "#f0c36a" : "#ff6b5a", crit ? 1.3 : 1);
     }
-    if (targetReactionClip(target.fallen, fx.outcome) === "none") return;
-    if (target.motion?.play("Hit_A") && !(fx.killed && targetCombatant)) {
-      await this.wait(Math.max(400, target.motion.duration("Hit_A") * 1000));
-      target.motion.play("Idle_A");
+    if (targetReactionClip(target.fallen, fx.outcome) === "none") {
+      await attackerRecovery;
+      return;
+    }
+    const hitClip = !(fx.killed && targetCombatant) ? this.playHit(target) : null;
+    if (hitClip) {
+      await this.wait(Math.max(360, (target.motion?.duration(hitClip) ?? 0.4) * 1000));
+      this.playIdle(target);
     } else if (!this.reducedMotion) {
       const start = target.root.position.clone();
       await this.tween(crit ? 420 : 300, (t) => {
@@ -1131,15 +1227,16 @@ export class BoardScene {
     if (fx.killed && targetCombatant && !target.fallen) {
       await this.fall(target);
     }
+    await attackerRecovery;
   }
 
   private standUp(mini: Mini): void {
     mini.fallen = false;
     mini.posedDeath = false;
     mini.figure.rotation.x = 0;
-    mini.figure.position.y = BASE_HEIGHT;
+    mini.figure.position.y = BASE_HEIGHT + mini.elevation;
     mini.figure.position.z = 0;
-    mini.motion?.play("Idle_A");
+    this.playIdle(mini);
   }
 
   private async playMelee(
@@ -1225,7 +1322,7 @@ export class BoardScene {
     });
     this.fxGroup.remove(charge.group);
     disposeFx(charge.group);
-    if (played) actor.motion?.play("Idle_A");
+    if (played) this.playIdle(actor);
   }
 
   private async playSpell(
@@ -1304,16 +1401,36 @@ export class BoardScene {
     }
   }
 
+  private projectileOrigin(actor: Mini, actorPos: THREE.Vector3, dir: THREE.Vector3, socketName?: string): THREE.Vector3 {
+    if (socketName) {
+      const node = actor.figure.getObjectByName(socketName);
+      if (node) {
+        actor.root.updateMatrixWorld(true);
+        const world = new THREE.Vector3();
+        node.getWorldPosition(world);
+        return world;
+      }
+    }
+    return actorPos
+      .clone()
+      .addScaledVector(dir, actor.radius)
+      .setY(BASE_HEIGHT + actor.elevation + actor.visualHeight * 0.7);
+  }
+
   private async playProjectile(
     actor: Mini,
     actorPos: THREE.Vector3,
     targetPos: THREE.Vector3,
     miss: boolean,
+    socketName?: string,
   ): Promise<void> {
     const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
-    const from = actorPos.clone().addScaledVector(dir, actor.radius).setY(actor.height * 0.7);
+    const from = this.projectileOrigin(actor, actorPos, dir, socketName);
     const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.5);
     const loaded = await loadKaykitProp(KAYKIT_ARROW_URL);
+    if (loaded) {
+      loaded.scale.setScalar(0.48);
+    }
     const projectile =
       loaded ??
       new THREE.Mesh(
@@ -1346,7 +1463,7 @@ export class BoardScene {
       const next = from.clone().lerp(to, Math.min(1, t + 0.05));
       next.y += Math.sin(Math.min(1, t + 0.05) * Math.PI) * 0.45;
       projectile.lookAt(next);
-      projectile.rotateX(Math.PI / 2);
+      if (!loaded) projectile.rotateX(Math.PI / 2);
       trail.forEach((bead, i) => {
         const k = Math.max(0, t - (i + 1) * 0.06);
         bead.position.lerpVectors(from, to, k);
@@ -1439,15 +1556,19 @@ export class BoardScene {
   private async fall(mini: Mini): Promise<void> {
     mini.fallen = true;
     mini.turnRing.visible = false;
-    if (mini.motion?.play("Death_A")) {
+    const deathClip = this.playDeath(mini);
+    if (deathClip) {
       mini.posedDeath = true;
-      await this.wait(Math.max(500, mini.motion.duration("Death_A") * 1000));
+      const durationMs = Math.max(500, (mini.motion?.duration(deathClip) ?? 0.6) * 1000);
+      await this.wait(durationMs);
       return;
     }
+    const startY = mini.figure.position.y;
+    const endY = BASE_HEIGHT + mini.radius * 0.6;
     await this.tween(500, (t) => {
       const k = easeOut(t);
       mini.figure.rotation.x = (-Math.PI / 2) * k;
-      mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6 * k;
+      mini.figure.position.y = startY + (endY - startY) * k;
       mini.figure.position.z = mini.radius * 0.3 * k;
     });
     mini.figure.rotation.x = -Math.PI / 2;
@@ -1671,5 +1792,5 @@ function figureWeaponId(combatant: Combatant): string | undefined {
 }
 
 function figureLoadoutKey(combatant: Combatant): string {
-  return `${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
+  return `${combatant.miniId ?? ""}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
 }

@@ -2,21 +2,19 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { CLASSES, MONSTERS } from "@/lib/data/srd";
-import { RED_DRAGON_MONSTER_IDS } from "./kaykit";
+import { KAYKIT_GENERIC_ENEMY, resolveMonsterToken } from "./kaykit";
 import { baseRadius, miniSpec, sizeGridSquares, sizeScale } from "./manifest";
 
 describe("mini manifest", () => {
-  test("living red dragons use the dedicated animated dragon token and scale by sheet size", () => {
-    const redIds = new Set<string>(RED_DRAGON_MONSTER_IDS);
+  test("mapped monsters (red dragons and campaign GLBs) use their animated token and scale by sheet size", () => {
     for (const monster of MONSTERS) {
       const spec = miniSpec(monster.id);
-      if (redIds.has(monster.id)) {
-        expect(spec?.url).toBe("/minis/tokens/monsters/dragao-vermelho.glb");
+      const custom = resolveMonsterToken(monster.id);
+      if (custom) {
+        expect(spec?.url).toBe(custom.url);
         expect(spec?.height).toBe(sizeScale(monster.size));
       } else {
-        expect(spec?.url).toBe(
-          "/minis/KayKit_Skeletons_1.1_FREE/characters/gltf/Skeleton_Minion.glb",
-        );
+        expect(spec?.url).toBe(KAYKIT_GENERIC_ENEMY);
       }
     }
     expect(miniSpec("red-dragon-wyrmling")?.height).toBe(sizeScale("medium"));
@@ -24,6 +22,8 @@ describe("mini manifest", () => {
     expect(miniSpec("red-dragon-adult")?.height).toBe(sizeScale("huge"));
     expect(miniSpec("red-dragon-ancient")?.height).toBe(sizeScale("gargantuan"));
     expect(miniSpec("red-dragon-great-wyrm")?.height).toBe(sizeScale("colossal"));
+    expect(miniSpec("wolf")?.url).toBe("/minis/tokens/monsters/lobo.glb");
+    expect(miniSpec("orc-arqueiro")?.url).toBe("/minis/tokens/monsters/orc-arqueiro.glb");
   });
 
   test("player classes use the default hero tokens", () => {

@@ -11,6 +11,11 @@ export function GameShell({
   onMutedChange,
   onResetCamera,
   onOpenSheet,
+  exitHref = "/lobby",
+  exitLabel = "Sair",
+  onExit,
+  stageLabel,
+  badge,
   children,
 }: {
   title: string;
@@ -20,6 +25,11 @@ export function GameShell({
   onMutedChange: (muted: boolean) => void;
   onResetCamera?: () => void;
   onOpenSheet?: () => void;
+  exitHref?: string;
+  exitLabel?: string;
+  onExit?: () => void;
+  stageLabel?: string;
+  badge?: string;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -34,13 +44,28 @@ export function GameShell({
     <div className="fixed inset-0 z-40 flex flex-col bg-[#0c0908] text-[#f3e6d0] phone:touch-manipulation phone:select-none phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)]">
       <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#d4a054]/15 bg-[#1a120e]/90 px-3 text-sm">
         <div className="flex min-w-0 items-center gap-3">
-          <Link href="/lobby" className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] phone:flex phone:h-9 phone:items-center">
-            Sair
-          </Link>
+          {onExit ? (
+            <button
+              type="button"
+              onClick={onExit}
+              className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] phone:flex phone:h-9 phone:items-center"
+            >
+              {exitLabel}
+            </button>
+          ) : (
+            <Link href={exitHref} className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0] phone:flex phone:h-9 phone:items-center">
+              {exitLabel}
+            </Link>
+          )}
           <p className="truncate text-[#d4a054]">{title}</p>
+          {badge && (
+            <span className="hidden shrink-0 rounded-full border border-[#d4a054]/30 bg-[#2a1d15] px-2.5 py-0.5 text-[11px] text-[#d4a054] md:inline-block">
+              {badge}
+            </span>
+          )}
         </div>
         <p className="hidden text-xs text-[#b9a48a] sm:block">
-          Etapa {stage} · Rodada {round}
+          {stageLabel ?? `Etapa ${stage}`} · Rodada {round}
         </p>
         <div className="flex items-center gap-2">
           {onOpenSheet && (

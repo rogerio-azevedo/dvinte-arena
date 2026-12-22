@@ -11,7 +11,7 @@ import {
   fireBreathImpact,
   fireBreathJet,
 } from "@/lib/minis/fx/fire-breath";
-import { resolveMonsterToken } from "@/lib/minis/kaykit";
+import { monsterMotionClips, resolveMonsterToken } from "@/lib/minis/kaykit";
 import { baseRadius, sizeGridSquares, sizeScale, sizeSpec } from "@/lib/minis/manifest";
 import type { Size } from "@/lib/rules/types";
 
@@ -19,16 +19,26 @@ const BASE_HEIGHT = 0.08;
 
 const CLIP_LABELS: Record<string, string> = {
   Idle_A: "Parado",
+  Idle: "Parado",
   Idle_B: "Rugido",
   Walking_A: "Andar",
+  Walk: "Andar",
   Running_A: "Investida",
+  Attack: "Ataque",
+  Spear_Thrust: "Estocada",
+  Axe_Heavy_Chop: "Golpe de Machado",
+  Ranged_Bow_Draw: "Puxar Arco",
+  Ranged_Bow_Release: "Disparo",
+  Club_Heavy_Smash: "Golpe de Clava",
   Dragon_Bite: "Mordida",
   Dragon_Claw: "Garras",
   Dragon_Tail_Slap: "Cauda",
   Dragon_Breath: "Sopro de Fogo",
   Hit_A: "Dano",
+  Hit: "Dano",
   Dodge_Backward: "Esquiva",
   Death_A: "Morte",
+  Death: "Morte",
   Melee_1H_Attack_Slice_Horizontal: "Corte 1M",
   Melee_1H_Attack_Stab: "Estocada",
 };
@@ -49,7 +59,7 @@ function clipLabel(name: string): string {
 }
 
 function isLoopingClip(name: string): boolean {
-  return name.startsWith("Idle") || name.startsWith("Walking") || name.startsWith("Running");
+  return name.startsWith("Idle") || name.startsWith("Walk") || name.startsWith("Running");
 }
 
 function buildTacticalGrid(gridExtent: number, monsterSquares: number): THREE.Group {
@@ -406,7 +416,7 @@ export function MonsterTokenPreview({
           disposeObject(loaded);
           return;
         }
-        loaded.position.y = BASE_HEIGHT;
+        loaded.position.y = BASE_HEIGHT + (monsterTok?.elevation ?? 0);
         monsterFigure = loaded;
         monsterRoot.add(loaded);
         const motion = loaded.userData.motion as FigureMotion | undefined;
@@ -417,7 +427,9 @@ export function MonsterTokenPreview({
         const order = monsterTok ? DRAGON_CLIP_ORDER : GENERIC_CLIP_ORDER;
         const list = order.filter((clip) => available.includes(clip));
         setClips(list.length > 0 ? list : available.slice(0, 8));
-        setActiveClip(available.includes("Idle_A") ? "Idle_A" : (available[0] ?? "Idle_A"));
+        const idleClips = monsterMotionClips(monsterId).idle;
+        const initialIdle = idleClips.find((clip) => available.includes(clip)) ?? available[0] ?? "Idle_A";
+        setActiveClip(initialIdle);
 
         const box = new THREE.Box3().setFromObject(monsterRoot);
         const dim = box.getSize(new THREE.Vector3());
@@ -465,7 +477,10 @@ export function MonsterTokenPreview({
         motion?.mixer.update(dt);
         if (idleAfter > 0) {
           idleAfter -= dt;
-          if (idleAfter <= 0 && motion?.play("Idle_A")) setActiveClip("Idle_A");
+          if (idleAfter <= 0) {
+            const played = motion?.playFirst(monsterMotionClips(monsterId).idle);
+            if (played) setActiveClip(played);
+          }
         }
       }
       if (refFigure) {

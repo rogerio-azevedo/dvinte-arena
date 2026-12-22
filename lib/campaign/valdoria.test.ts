@@ -1,0 +1,96 @@
+import { describe, expect, test } from "vitest";
+import { validateBuild } from "@/lib/game/build-character";
+import { MAX_STAGE } from "@/lib/game/progression";
+import { buildPilotRoster, cloneCharacterForCampaign, defaultPilotParty } from "./party";
+import {
+  CAMPAIGN_VALDORIA,
+  FIRST_CHAPTER_ID,
+  VALDORIA_MEDIA,
+  getCampaignChapter,
+  getNextChapter,
+  isChapterPlayable,
+} from "./valdoria";
+
+describe("CAMPAIGN_VALDORIA declarative model", () => {
+  test("preserves arena MAX_STAGE = 8 untouched", () => {
+    expect(MAX_STAGE).toBe(8);
+  });
+
+  test("declares exact public media contract paths", () => {
+    expect(VALDORIA_MEDIA.cover).toBe("/campaign/valedoria/cover.webp");
+    expect(VALDORIA_MEDIA.chapter01Poster).toBe("/campaign/valedoria/ch01-poster.webp");
+    expect(VALDORIA_MEDIA.prologueVideo).toBe("/campaign/valedoria/prologue.mp4");
+    expect(VALDORIA_MEDIA.chapter01IntroVideo).toBe("/campaign/valedoria/ch01-intro.mp4");
+    expect(CAMPAIGN_VALDORIA.coverUrl).toBe("/campaign/valedoria/cover.webp");
+    expect(CAMPAIGN_VALDORIA.prologue.videoUrl).toBe("/campaign/valedoria/prologue.mp4");
+    const ch1 = getCampaignChapter(FIRST_CHAPTER_ID)!;
+    expect(ch1.posterUrl).toBe("/campaign/valedoria/ch01-poster.webp");
+    expect(ch1.introScene?.videoUrl).toBe("/campaign/valedoria/ch01-intro.mp4");
+  });
+
+  test("declares all 12 chapters with only chapter 1 playable", () => {
+    expect(CAMPAIGN_VALDORIA.title).toBe("O Último Sino de Valdória");
+    expect(CAMPAIGN_VALDORIA.chapters).toHaveLength(12);
+    expect(CAMPAIGN_VALDORIA.chapters.map((c) => c.title)).toEqual([
+      "A caravana perdida",
+      "Moinho abandonado",
+      "Minas de cobre",
+      "Cripta sem descanso",
+      "Ponte dos exilados",
+      "Floresta esquecida",
+      "Desfiladeiro",
+      "Torre de Racha-Pedra",
+      "Passagem inundada",
+      "Cidade sitiada",
+      "Último sineiro",
+      "Coração do abismo",
+    ]);
+
+    const [ch1, ch2, ...rest] = CAMPAIGN_VALDORIA.chapters;
+    expect(isChapterPlayable(ch1)).toBe(true);
+    expect(ch1!.status).toBe("playable");
+    expect(ch1!.recommendedLevel).toBe(1);
+    expect(ch2!.status).toBe("locked");
+    expect(isChapterPlayable(ch2)).toBe(false);
+    expect(getNextChapter(ch1!.id)?.id).toBe(ch2!.id);
+    for (const locked of rest) {
+      expect(locked.status).toBe("locked");
+      expect(isChapterPlayable(locked)).toBe(false);
+    }
+  });
+
+  test("contains core Valdória lore and chapter 1 survivor clue", () => {
+    const prologueText = CAMPAIGN_VALDORIA.prologue.prose.join(" ").toLowerCase();
+    expect(prologueText).toContain("trezentos anos");
+    expect(prologueText).toContain("sino de bronze");
+    expect(prologueText).toContain("13º toque");
+
+    const ch1 = getCampaignChapter(FIRST_CHAPTER_ID)!;
+    const victoryText = [
+      ch1.victoryResolution?.survivorQuote ?? "",
+      ...(ch1.victoryResolution?.prose ?? []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    expect(victoryText).toContain("moinho abandonado");
+    expect(victoryText).toContain("pedra");
+    expect(ch1.victoryResolution?.nextChapterId).toBe("ch02-moinho-abandonado");
+  });
+
+  test("pilot roster builds are valid D&D 3.5 level 1 heroes and clones stay isolated", () => {
+    const roster = buildPilotRoster();
+    expect(roster).toHaveLength(6);
+    for (const hero of roster) {
+      expect(hero.level).toBe(1);
+      expect(validateBuild(hero)).toEqual([]);
+    }
+    const party = defaultPilotParty();
+    expect(party).toHaveLength(4);
+
+    const original = { ...party[0]!, id: "global-hero-1", bag: ["potion-cure-light"] };
+    const clone = cloneCharacterForCampaign(original);
+    expect(clone.id).toBe("valdoria-copy-global-hero-1");
+    clone.bag?.push("alchemists-fire");
+    expect(original.bag).toEqual(["potion-cure-light"]);
+  });
+});

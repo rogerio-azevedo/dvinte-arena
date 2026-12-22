@@ -1,0 +1,327 @@
+import { getMonster } from "@/lib/data/srd";
+import { combatantFromBuild } from "@/lib/game/build-character";
+import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import { startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
+import type { CharacterBuild, CombatState, Combatant, Position } from "@/lib/rules/types";
+import type { CampaignChapter, CampaignEncounterSpec } from "./types";
+
+export interface PlannedWolfUnit {
+  templateId: "wolf" | "dire-wolf";
+  name: string;
+  hpOverride?: number;
+  naturalArmorOverride?: number;
+}
+
+export interface CampaignEncounterPlan {
+  encounterId: string;
+  title: string;
+  objective: string;
+  units: PlannedWolfUnit[];
+  summaryLabel: string;
+  difficultyLabel: string;
+  seed: number;
+}
+
+export interface LayoutValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+function posKey(pos: Position): string {
+  return `${pos.x},${pos.y}`;
+}
+
+function inBounds(pos: Position, width: number, height: number): boolean {
+  return (
+    Number.isInteger(pos.x) &&
+    Number.isInteger(pos.y) &&
+    pos.x >= 0 &&
+    pos.x < width &&
+    pos.y >= 0 &&
+    pos.y < height
+  );
+}
+
+function reachableCells(start: Position, width: number, height: number, walls: Set<string>): Set<string> {
+  const visited = new Set<string>();
+  const queue: Position[] = [start];
+  visited.add(posKey(start));
+  const dirs = [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const dir of dirs) {
+      const next = { x: current.x + dir.x, y: current.y + dir.y };
+      const key = posKey(next);
+      if (!inBounds(next, width, height) || walls.has(key) || visited.has(key)) continue;
+      visited.add(key);
+      queue.push(next);
+    }
+  }
+  return visited;
+}
+
+export function validateEncounterLayout(spec: CampaignEncounterSpec): LayoutValidationResult {
+  const errors: string[] = [];
+  const { width, height, walls } = spec.map;
+  const wallSet = new Set(walls);
+
+  for (const wall of walls) {
+    const [x, y] = wall.split(",").map(Number);
+    if (!inBounds({ x, y }, width, height)) {
+      errors.push(`Obstáculo fora do mapa: ${wall}`);
+    }
+  }
+
+  const occupied = new Set<string>();
+  const checkSpawns = (label: string, spawns: Position[]) => {
+    if (spawns.length === 0) {
+      errors.push(`Lista de spawns vazia para ${label}`);
+      return;
+    }
+    for (const pos of spawns) {
+      const key = posKey(pos);
+      if (!inBounds(pos, width, height)) {
+        errors.push(`Spawn fora do mapa (${label}): ${key}`);
+      }
+      if (wallSet.has(key)) {
+        errors.push(`Spawn sobre obstáculo (${label}): ${key}`);
+      }
+      if (occupied.has(key)) {
+        errors.push(`Spawn duplicado ou sobreposto (${label}): ${key}`);
+      }
+      occupied.add(key);
+    }
+  };
+
+  checkSpawns("grupo", spec.partySpawns);
+  checkSpawns("inimigos", spec.enemySpawns);
+
+  if (errors.length === 0 && spec.partySpawns[0]) {
+    const reachable = reachableCells(spec.partySpawns[0], width, height, wallSet);
+    for (const pos of [...spec.partySpawns, ...spec.enemySpawns]) {
+      if (!reachable.has(posKey(pos))) {
+        errors.push(`Spawn isolado sem caminho livre: ${posKey(pos)}`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Calcula deterministicamente a matilha de lobos do Capítulo 1 de acordo com
+ * o tamanho e o nível médio do grupo, mantendo o encontro justo no nível 1.
+ */
+export function planChapter01Wolves(party: CharacterBuild[]): PlannedWolfUnit[] {
+  const clamped = party.slice(0, MAX_PARTY_SIZE);
+  const count = Math.max(1, clamped.length);
+  const avgLevel = Math.max(
+    1,
+    Math.round(clamped.reduce((sum, hero) => sum + Math.max(1, hero.level), 0) / count),
+  );
+
+  // Grupo de nível 3+ recebe reforço temático sem perder o foco na matilha da estrada.
+  if (avgLevel >= 3) {
+    const pack: PlannedWolfUnit[] = [
+      { templateId: "dire-wolf", name: "Lobo Atroz da Matilha" },
+      { templateId: "wolf", name: "Lobo Caçador 1" },
+    ];
+    if (count >= 3) pack.push({ templateId: "wolf", name: "Lobo Caçador 2" });
+    if (count >= 5) pack.push({ templateId: "wolf", name: "Lobo Batedor 3" });
+    return pack;
+  }
+
+  // Nível 2: matilha completa de lobos SRD
+  if (avgLevel === 2) {
+    if (count === 1) return [{ templateId: "wolf", name: "Lobo da Estrada" }];
+    if (count <= 3) {
+      return [
+        { templateId: "wolf", name: "Lobo Alfa da Estrada" },
+        { templateId: "wolf", name: "Lobo Batedor" },
+      ];
+    }
+    return [
+      { templateId: "wolf", name: "Lobo Alfa da Estrada" },
+      { templateId: "wolf", name: "Lobo Caçador" },
+      { templateId: "wolf", name: "Lobo Batedor" },
+    ];
+  }
+
+  // Nível 1 (padrão do Capítulo 1: "A caravana perdida")
+  if (count === 1) {
+    return [
+      {
+        templateId: "wolf",
+        name: "Lobo Faminto",
+        hpOverride: 9,
+        naturalArmorOverride: 1,
+      },
+    ];
+  }
+
+  if (count === 2) {
+    return [
+      { templateId: "wolf", name: "Lobo da Estrada" },
+      {
+        templateId: "wolf",
+        name: "Lobo Faminto",
+        hpOverride: 8,
+        naturalArmorOverride: 1,
+      },
+    ];
+  }
+
+  if (count <= 4) {
+    return [
+      { templateId: "wolf", name: "Lobo Alfa da Estrada" },
+      { templateId: "wolf", name: "Lobo Batedor" },
+    ];
+  }
+
+  return [
+    { templateId: "wolf", name: "Lobo Alfa da Estrada" },
+    { templateId: "wolf", name: "Lobo Caçador" },
+    { templateId: "wolf", name: "Lobo Batedor" },
+  ];
+}
+
+export function deterministicEncounterSeed(
+  baseSeed: number,
+  party: CharacterBuild[],
+  attempt = 1,
+): number {
+  let hash = baseSeed >>> 0;
+  for (const hero of party) {
+    const token = `${hero.id}:${hero.classId}:${hero.level}`;
+    for (let i = 0; i < token.length; i += 1) {
+      hash = (Math.imul(hash, 31) + token.charCodeAt(i)) >>> 0;
+    }
+  }
+  hash = (Math.imul(hash, 17) + Math.max(1, attempt)) >>> 0;
+  return (hash % 89999) + 10000;
+}
+
+export function planCampaignEncounter(
+  chapter: CampaignChapter,
+  party: CharacterBuild[],
+  attempt = 1,
+): CampaignEncounterPlan {
+  const spec = chapter.encounter;
+  if (!spec) {
+    throw new Error(`Capítulo ${chapter.id} não possui encontro jogável.`);
+  }
+  const units = planChapter01Wolves(party).slice(0, spec.enemySpawns.length);
+  const wolfCount = units.length;
+  const summaryLabel =
+    wolfCount === 1
+      ? `1 ${units[0]!.name}`
+      : `${wolfCount} lobos (${units.map((unit) => unit.name).join(", ")})`;
+  const difficultyLabel =
+    party.length <= 2
+      ? "Equilibrado para grupo reduzido"
+      : party.length <= 4
+        ? "Equilibrado para grupo padrão"
+        : "Matilha reforçada para grupo numeroso";
+
+  return {
+    encounterId: spec.id,
+    title: spec.title,
+    objective: spec.objective,
+    units,
+    summaryLabel,
+    difficultyLabel,
+    seed: deterministicEncounterSeed(spec.baseSeed, party, attempt),
+  };
+}
+
+function buildWolfCombatant(
+  unit: PlannedWolfUnit,
+  index: number,
+  position: Position,
+  encounterId: string,
+): Combatant {
+  const def = getMonster(unit.templateId);
+  const combatant = makeCombatant({
+    id: `${encounterId}-enemy-${index + 1}`,
+    name: unit.name,
+    team: "monsters",
+    kind: "monster",
+    miniId: def.id,
+    position,
+    abilities: def.abilities,
+    hp: unit.hpOverride ?? def.hp,
+    bab: def.bab,
+    attacks: def.attacks.map((attack) => ({
+      ...attack,
+      name: attack.name === "Bite" ? "Mordida" : attack.name,
+    })),
+    size: def.size,
+    armorBonus: def.armorBonus,
+    shieldBonus: def.shieldBonus,
+    naturalArmor: unit.naturalArmorOverride ?? def.naturalArmor,
+    speed: def.speed,
+    reachFeet: def.reachFeet || 5,
+    intelligence: def.intelligence,
+    cr: def.cr,
+    damageReduction: def.damageReduction,
+    spellResistance: def.spellResistance,
+    undead: def.undead,
+    construct: def.construct,
+    creatureType: def.type,
+  });
+  combatant.saves = { ...def.saves };
+  combatant.facing = 270;
+  return combatant;
+}
+
+export function buildCampaignChapterCombat(input: {
+  chapter: CampaignChapter;
+  party: CharacterBuild[];
+  attempt?: number;
+}): { combat: CombatState; plan: CampaignEncounterPlan } {
+  const spec = input.chapter.encounter;
+  if (!spec) {
+    throw new Error(`Capítulo ${input.chapter.id} está bloqueado ou sem encontro.`);
+  }
+  if (input.party.length === 0) {
+    throw new Error("Selecione ao menos um personagem para iniciar o capítulo.");
+  }
+  const layout = validateEncounterLayout(spec);
+  if (!layout.valid) {
+    throw new Error(`Layout inválido para ${spec.id}: ${layout.errors.join("; ")}`);
+  }
+
+  const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
+  const plan = planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1);
+
+  const partyCombatants = chosenParty.map((build, index) => {
+    const hero = combatantFromBuild(build, spec.partySpawns[index]!);
+    hero.facing = 90;
+    return hero;
+  });
+
+  const monsters = plan.units.map((unit, index) =>
+    buildWolfCombatant(unit, index, spec.enemySpawns[index]!, spec.id),
+  );
+
+  const combat = startCombat({
+    seed: plan.seed,
+    party: partyCombatants,
+    monsters,
+    map: {
+      width: spec.map.width,
+      height: spec.map.height,
+      walls: [...spec.map.walls],
+      background: spec.map.background,
+      scenarioName: spec.map.scenarioName,
+    },
+  });
+
+  return { combat, plan };
+}

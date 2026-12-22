@@ -18,6 +18,21 @@ export default function Home() {
       </section>
       <section className="grid gap-4 md:grid-cols-2">
         <Link
+          href="/campaign"
+          className="rounded-2xl border border-[#c45c26]/70 bg-gradient-to-br from-[#2a1b13] to-[#221812] p-6 hover:border-[#d4a054] md:col-span-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold text-[#d4a054]">Modo História</h2>
+            <span className="rounded-full bg-[#c45c26]/20 px-3 py-0.5 text-xs font-medium text-[#f09b6c]">
+              Piloto Local · O Último Sino de Valdória
+            </span>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-[#e6d7be]">
+            Viva a campanha original de Valdória: assista ao prólogo do 13º toque, monte seu grupo
+            e jogue o Capítulo 1 — A caravana perdida — em hotseat local isolado.
+          </p>
+        </Link>
+        <Link
           href="/characters/quick"
           className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-6 hover:border-[#c45c26]"
         >
