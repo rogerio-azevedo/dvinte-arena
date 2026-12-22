@@ -27,6 +27,8 @@ const CLIP_LABELS: Record<string, string> = {
   Attack: "Ataque",
   Spear_Thrust: "Estocada",
   Axe_Heavy_Chop: "Golpe de Machado",
+  Sword_Shield_Slash: "Corte de Espada",
+  Claw_Swipe: "Golpe de Garras",
   Ranged_Bow_Draw: "Puxar Arco",
   Ranged_Bow_Release: "Disparo",
   Club_Heavy_Smash: "Golpe de Clava",

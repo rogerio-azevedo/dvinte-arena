@@ -1,0 +1,10 @@
+{
+  "name": "dvinte-bestiario-3d-batch1",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx scripts/build-batch1.ts",
+    "validate": "tsx scripts/validate-glbs.ts"
+  }
+}

@@ -23,3 +23,7 @@ O Kobold usa `Idle_A`, `Walking_A`, `Hit_A` e `Death_A` além da estocada. Lobo 
 Geometria, materiais e equipamentos destes monstros feitos para o DVinte. Rig e clipes de base derivados de [KayKit Skeletons 1.1](https://kaylousberg.com/game-assets/characters-skeletons) e [KayKit Character Animations 1.1](https://kaylousberg.com/game-assets/character-animations), por Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). O golpe pesado do orc e o do ogro foram adaptados para suas armas.
 
 O kobold reaproveita o rig e clipes-base do KayKit com malha e equipamento originais. Lobo e Morcego Atroz têm malhas, articulações e animações originais.
+
+## Lote 1 — três modelos adicionais
+
+Ver [fontes, originais GLB, escala, clipes e créditos](batch1/README.md) e [manifesto](batch1/batch1-manifest.json). Hobgoblin, Carniçal e Aranha (Média/Grande) são registrados nas fichas SRD existentes, sem alteração de regras.
