@@ -43,15 +43,17 @@ describe("kaykitLoadout", () => {
     expect(kaykitLoadout("dvinte-guerreiro", "longsword", true)).toBeNull();
   });
 
-  test("monsters carry the skeleton blade and shield", () => {
-    expect(kaykitLoadout("goblin", "spear", false)).toEqual({
+  test("generic monsters carry the skeleton blade and shield while embedded monsters keep their own weapons", () => {
+    expect(kaykitLoadout("troll", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("wolf", "bite", false)).toEqual({
+    expect(kaykitLoadout("human-warrior-skeleton", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
+    expect(kaykitLoadout("goblin", "spear", false)).toBeNull();
+    expect(kaykitLoadout("wolf", "bite", false)).toBeNull();
   });
 });
 
@@ -78,9 +80,14 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("dvinte-mago", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
   });
 
-  test("gives the generic skeleton a one-handed slash", () => {
-    expect(kaykitAttackClip("goblin", "melee", "spear")).toBe("Melee_1H_Attack_Slice_Horizontal");
-    expect(kaykitAttackClip("wolf", "natural", "bite")).toBe("Melee_1H_Attack_Slice_Horizontal");
+  test("gives embedded monsters their real attack clip and generic skeletons a one-handed slash", () => {
+    expect(kaykitAttackClip("goblin", "melee", "spear")).toBe("Attack");
+    expect(kaykitAttackClip("wolf", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("kobold", "melee", "spear")).toBe("Spear_Thrust");
+    expect(kaykitAttackClip("orc", "melee", "falchion")).toBe("Axe_Heavy_Chop");
+    expect(kaykitAttackClip("orc-arqueiro", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
+    expect(kaykitAttackClip("ogre", "melee", "greatclub")).toBe("Club_Heavy_Smash");
+    expect(kaykitAttackClip("troll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 

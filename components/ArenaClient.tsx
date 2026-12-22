@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
 import { currentActor, getAttackOverlay, getLegalActions, getSpellOverlay } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
@@ -87,6 +87,10 @@ export function ArenaClient({
   trades = [],
   you = null,
   onTradeCommand,
+  shell,
+  topBanner,
+  accessibleTargets = false,
+  renderEndOverlay,
 }: {
   title: string;
   combat: CombatState;
@@ -104,6 +108,21 @@ export function ArenaClient({
   trades?: ArenaTrade[];
   you?: string | null;
   onTradeCommand?: (command: TradeCommand) => void | Promise<void>;
+  shell?: {
+    exitHref?: string;
+    exitLabel?: string;
+    onExit?: () => void;
+    stageLabel?: string;
+    badge?: string;
+  };
+  topBanner?: ReactNode;
+  accessibleTargets?: boolean;
+  renderEndOverlay?: (args: {
+    combat: CombatState;
+    presenting: boolean;
+    currentDamage: DamageTally;
+    accumulatedDamage: DamageTally;
+  }) => ReactNode;
 }) {
   const actor = combat.status === "active" ? currentActor(combat) : null;
   const pending = combat.pendingAoo;
@@ -525,6 +544,11 @@ export function ArenaClient({
       onMutedChange={writeMuted}
       onResetCamera={() => boardRef.current?.resetCamera()}
       onOpenSheet={toggleSheet}
+      exitHref={shell?.exitHref}
+      exitLabel={shell?.exitLabel}
+      onExit={shell?.onExit}
+      stageLabel={shell?.stageLabel}
+      badge={shell?.badge}
     >
       <div className="flex h-full flex-col phone:landscape:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -597,6 +621,33 @@ export function ArenaClient({
               />
             )}
             {!phone && actionBar}
+            {!phone &&
+              accessibleTargets &&
+              playerTurn &&
+              !presenting &&
+              (mode === "attack" || mode === "cast") &&
+              targets.length > 0 && (
+                <div
+                  aria-label="Alvos ao alcance"
+                  className="pointer-events-auto absolute inset-x-0 bottom-24 z-40 flex flex-wrap items-center justify-center gap-2 px-4"
+                >
+                  {targets.map((target) => (
+                    <button
+                      key={target.id}
+                      type="button"
+                      onClick={() => handleToken(target.id)}
+                      className="rounded-full border border-[#e08a7a]/70 bg-[#5c1f1f]/95 px-3.5 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-[#7a2929]"
+                    >
+                      {mode === "cast" ? "Alvo" : "Atacar"}: {target.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            {topBanner && (
+              <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-4">
+                {topBanner}
+              </div>
+            )}
             <TurnBanner text={banner} />
             {pending && canReact && reactor && !animating && !view.playing && (
               <AooPrompt
@@ -609,26 +660,35 @@ export function ArenaClient({
                 onDecline={() => sendAoo({ type: "decline-aoo", actorId: reactor.id })}
               />
             )}
-            <EncounterEndOverlay
-              combat={combat}
-              builds={builds}
-              xpEach={xpEach}
-              currentDamage={tallyDamage(combat.log, heroIds)}
-              accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
-              reward={reward}
-              onNextStage={onNextStage}
-              onAdjust={
-                combat.status === "party_won"
-                  ? () => {
-                      const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
-                      if (own) setSheetId(own.id);
-                    }
-                  : undefined
-              }
-              onTrade={canTrade ? () => setTradeOpen(true) : undefined}
-              tradeNotice={canTrade ? tradeNotice : null}
-              presenting={presenting}
-            />
+            {renderEndOverlay ? (
+              renderEndOverlay({
+                combat,
+                presenting,
+                currentDamage: tallyDamage(combat.log, heroIds),
+                accumulatedDamage: mergeTally(damageHistory, tallyDamage(combat.log, heroIds)),
+              })
+            ) : (
+              <EncounterEndOverlay
+                combat={combat}
+                builds={builds}
+                xpEach={xpEach}
+                currentDamage={tallyDamage(combat.log, heroIds)}
+                accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
+                reward={reward}
+                onNextStage={onNextStage}
+                onAdjust={
+                  combat.status === "party_won"
+                    ? () => {
+                        const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
+                        if (own) setSheetId(own.id);
+                      }
+                    : undefined
+                }
+                onTrade={canTrade ? () => setTradeOpen(true) : undefined}
+                tradeNotice={canTrade ? tradeNotice : null}
+                presenting={presenting}
+              />
+            )}
             {tradeOpen && canTrade && you && onTradeCommand && (
               <TradePanel
                 builds={builds}

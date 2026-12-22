@@ -36,10 +36,17 @@ describe("SRD monster catalog", () => {
     expect(getMonster("zombie").name).toBe("Zumbi humano");
   });
 
-  test("lists every monster with skeleton token status", () => {
+  test("lists integrated custom tokens as unique and unmapped monsters as generic skeleton", () => {
     const catalog = listMonsterCatalog();
     expect(catalog.length).toBeGreaterThan(400);
-    expect(catalog.every((entry) => entry.token === "generic")).toBe(true);
+    expect(catalog.every((entry) => entry.token !== "missing")).toBe(true);
+    expect(catalog.find((entry) => entry.id === "wolf")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "goblin-1st-level-warrior")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "kobold-1st-level-warrior")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "orc-1st-level-warrior")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "dire-bat")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "ogre")?.token).toBe("unique");
+    expect(catalog.find((entry) => entry.id === "troll")?.token).toBe("generic");
     expect(new Set(catalog.map((entry) => entry.id)).size).toBe(catalog.length);
     expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(catalog.some((entry) => entry.cr >= 8)).toBe(true);

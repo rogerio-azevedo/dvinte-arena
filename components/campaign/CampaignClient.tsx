@@ -1,0 +1,605 @@
+"use client";
+
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ArenaClient } from "@/components/ArenaClient";
+import { stepMonsterAction } from "@/lib/ai/tactics";
+import { loadLegacyCharacters } from "@/lib/client/characters";
+import { planCampaignEncounter } from "@/lib/campaign/encounter";
+import {
+  buildPilotRoster,
+  cloneCharacterForCampaign,
+  createCampaignPilotHero,
+} from "@/lib/campaign/party";
+import {
+  beginPrologue,
+  commitCampaignSave,
+  completePrologue,
+  finishChapterScreen,
+  getClientCampaignSnapshot,
+  getServerCampaignSnapshot,
+  openChapterIntro,
+  resetCampaignStore,
+  restartChapterFromCheckpoint,
+  resumeCampaignProgress,
+  returnToCampaignOverview,
+  setCampaignParty,
+  startChapterCombat,
+  subscribeCampaignStore,
+  updateActiveCombat,
+} from "@/lib/campaign/storage";
+import { CAMPAIGN_SAVE_VERSION } from "@/lib/campaign/types";
+import {
+  CAMPAIGN_VALDORIA,
+  FIRST_CHAPTER_ID,
+  getCampaignChapter,
+  getNextChapter,
+} from "@/lib/campaign/valdoria";
+import { applyPlayerAction } from "@/lib/game/arena-session";
+import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import { currentActor } from "@/lib/rules/combat/engine";
+import { canAct, isOutOfFight } from "@/lib/rules/conditions";
+import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import { CampaignEndOverlay } from "./CampaignEndOverlay";
+import { ChapterRoadmap } from "./ChapterRoadmap";
+import { PartySelector } from "./PartySelector";
+import { StoryVideoPlayer } from "./StoryVideoPlayer";
+
+const EMPTY_LEGACY: CharacterBuild[] = [];
+let cachedLegacyRaw: string | null | undefined;
+let cachedLegacyList: CharacterBuild[] = EMPTY_LEGACY;
+
+function getLegacyCharactersSnapshot(): CharacterBuild[] {
+  if (typeof window === "undefined") return EMPTY_LEGACY;
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem("dvinte.characters");
+  } catch {
+    return EMPTY_LEGACY;
+  }
+  if (raw === cachedLegacyRaw) return cachedLegacyList;
+  cachedLegacyRaw = raw;
+  cachedLegacyList = loadLegacyCharacters();
+  return cachedLegacyList;
+}
+
+function subscribeLegacyStorage(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === "dvinte.characters") {
+      cachedLegacyRaw = undefined;
+      onStoreChange();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+function monstersActing(combat: CombatState | null): boolean {
+  if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
+  const actor = currentActor(combat);
+  return actor.team === "monsters" && canAct(actor);
+}
+
+export function CampaignClient() {
+  const snapshot = useSyncExternalStore(
+    subscribeCampaignStore,
+    getClientCampaignSnapshot,
+    getServerCampaignSnapshot,
+  );
+  const legacyRoster = useSyncExternalStore(
+    subscribeLegacyStorage,
+    getLegacyCharactersSnapshot,
+    () => EMPTY_LEGACY,
+  );
+
+  const save = snapshot.save;
+  const [extraHeroes, setExtraHeroes] = useState<CharacterBuild[]>([]);
+  const [heroSeedCounter, setHeroSeedCounter] = useState(1);
+  const [error, setError] = useState<string | null>(null);
+  const [presenting, setPresenting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  const baseRoster = useMemo(() => buildPilotRoster(), []);
+  const roster = useMemo(() => {
+    const byId = new Map<string, CharacterBuild>();
+    for (const hero of baseRoster) byId.set(hero.id, hero);
+    for (const hero of extraHeroes) byId.set(hero.id, hero);
+    for (const hero of save.party) {
+      if (!byId.has(hero.id)) byId.set(hero.id, hero);
+    }
+    return [...byId.values()];
+  }, [baseRoster, extraHeroes, save.party]);
+
+  const activeChapter =
+    getCampaignChapter(save.activeChapterId) ?? getCampaignChapter(FIRST_CHAPTER_ID)!;
+  const firstChapter = getCampaignChapter(FIRST_CHAPTER_ID)!;
+  const nextChapter = getNextChapter(activeChapter.id);
+
+  const encounterPreview = useMemo(() => {
+    const nextAttempt = (save.chapterAttempts[firstChapter.id] ?? 0) + 1;
+    return planCampaignEncounter(firstChapter, save.party, nextAttempt);
+  }, [firstChapter, save.party, save.chapterAttempts]);
+
+  const activeCombat = save.phase === "combat" ? save.activeCombat : null;
+  const busy = monstersActing(activeCombat);
+
+  useEffect(() => {
+    if (!activeCombat || !monstersActing(activeCombat) || presenting) return;
+    const timer = window.setTimeout(() => {
+      const latest = getClientCampaignSnapshot().save;
+      if (latest.phase !== "combat" || !latest.activeCombat || !monstersActing(latest.activeCombat)) {
+        return;
+      }
+      const nextCombat = stepMonsterAction(latest.activeCombat, { aooMode: "prompt" });
+      commitCampaignSave(updateActiveCombat(latest, nextCombat));
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [activeCombat, presenting]);
+
+  function handleAction(action: CombatAction) {
+    const latest = getClientCampaignSnapshot().save;
+    const combat = latest.activeCombat;
+    if (latest.phase !== "combat" || !combat) return;
+    const reacting = action.type === "aoo" || action.type === "decline-aoo";
+    if (monstersActing(combat) && !reacting) return;
+    try {
+      const nextCombat = applyPlayerAction(combat, action, { autoMonsters: false });
+      commitCampaignSave(updateActiveCombat(latest, nextCombat));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ação ilegal");
+    }
+  }
+
+  function handleGenerateHero(classId: string) {
+    const nextCounter = heroSeedCounter + 1;
+    setHeroSeedCounter(nextCounter);
+    const created = createCampaignPilotHero(classId, 700 + nextCounter * 37);
+    setExtraHeroes((current) => [...current, created]);
+    if (save.party.length < MAX_PARTY_SIZE) {
+      commitCampaignSave(setCampaignParty(save, [...save.party, created]));
+    }
+  }
+
+  function handleImportLegacyHero(hero: CharacterBuild) {
+    if (save.party.length >= MAX_PARTY_SIZE) return;
+    const cloned = cloneCharacterForCampaign(hero);
+    if (save.party.some((existing) => existing.id === cloned.id)) return;
+    setExtraHeroes((current) =>
+      current.some((existing) => existing.id === cloned.id) ? current : [...current, cloned],
+    );
+    commitCampaignSave(setCampaignParty(save, [...save.party, cloned]));
+  }
+
+  function handleStartOrContinueChapter(chapterId: string) {
+    setError(null);
+    if (!save.prologueCompleted) {
+      commitCampaignSave(beginPrologue(save));
+      return;
+    }
+    commitCampaignSave(openChapterIntro(save, chapterId));
+  }
+
+  function handleStartCombat(chapterId: string) {
+    try {
+      setError(null);
+      setPresenting(false);
+      commitCampaignSave(startChapterCombat(save, chapterId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível iniciar o capítulo.");
+    }
+  }
+
+  function handleRestartCheckpoint() {
+    setError(null);
+    setPresenting(false);
+    commitCampaignSave(restartChapterFromCheckpoint(save));
+  }
+
+  function handleResetPilot() {
+    setConfirmReset(false);
+    setError(null);
+    setPresenting(false);
+    setExtraHeroes([]);
+    resetCampaignStore();
+  }
+
+  // Fase: Prólogo
+  if (save.phase === "prologue") {
+    return (
+      <StoryVideoPlayer
+        media={CAMPAIGN_VALDORIA.prologue}
+        skipLabel="Pular prólogo"
+        primaryActionLabel="Continuar para o Capítulo 1"
+        onSkip={() => commitCampaignSave(completePrologue(save))}
+        onPrimaryAction={() => commitCampaignSave(completePrologue(save))}
+        onBack={() => commitCampaignSave(returnToCampaignOverview(save))}
+      />
+    );
+  }
+
+  // Fase: Introdução do Capítulo 1
+  if (save.phase === "chapter_intro" && activeChapter.introScene && activeChapter.encounter) {
+    const alreadyDone = save.completedChapterIds.includes(activeChapter.id);
+    return (
+      <StoryVideoPlayer
+        media={activeChapter.introScene}
+        skipLabel="Pular introdução"
+        primaryActionLabel={alreadyDone ? "Rejogar combate (Capítulo 1)" : "Iniciar combate"}
+        onSkip={() => handleStartCombat(activeChapter.id)}
+        onPrimaryAction={() => handleStartCombat(activeChapter.id)}
+        onBack={() => commitCampaignSave(returnToCampaignOverview(save))}
+        metaSlot={
+          <div className="space-y-3 rounded-2xl border border-[#d4a054]/25 bg-[#1a120e] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs uppercase tracking-[0.22em] text-[#c45c26]">
+                Briefing tático · Piloto Local
+              </p>
+              <button
+                type="button"
+                onClick={() => commitCampaignSave(beginPrologue(save))}
+                className="text-xs text-[#d4a054] underline decoration-[#d4a054]/50 hover:text-[#f3e6d0]"
+              >
+                Rever prólogo
+              </button>
+            </div>
+            <p className="text-sm text-[#f3e6d0]">
+              <strong className="text-[#d4a054]">Objetivo:</strong> {activeChapter.encounter.objective}
+            </p>
+            <div className="grid gap-3 text-xs text-[#b9a48a] sm:grid-cols-2">
+              <div className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
+                <p className="font-medium text-[#d4a054]">Grupo selecionado ({save.party.length})</p>
+                <p className="mt-1 text-[#f3e6d0]">
+                  {save.party.map((hero) => `${hero.name} (nv ${hero.level})`).join(" · ")}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
+                <p className="font-medium text-[#d4a054]">Ameaça estimada</p>
+                <p className="mt-1 text-[#f3e6d0]">{encounterPreview.summaryLabel}</p>
+                <p className="mt-0.5">{encounterPreview.difficultyLabel}</p>
+              </div>
+            </div>
+            {alreadyDone && (
+              <p className="rounded-lg border border-[#d4a054]/30 bg-[#241911] px-3 py-2 text-xs text-[#d4a054]">
+                Capítulo 1 já concluído neste piloto. Você pode rejogar o combate a partir do checkpoint,
+                sem gerar recompensas duplicadas.
+              </p>
+            )}
+            {error && <p className="text-xs text-[#e08a7a]">{error}</p>}
+          </div>
+        }
+      />
+    );
+  }
+
+  // Fase: Combate Tático do Capítulo 1
+  if (save.phase === "combat" && activeCombat) {
+    const monsters = activeCombat.combatants.filter((c) => c.team === "monsters");
+    const aliveMonsters = monsters.filter((m) => !isOutOfFight(m)).length;
+
+    return (
+      <>
+        {error && (
+          <div className="fixed bottom-28 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-[#e08a7a]/50 bg-[#2a1210]/95 px-4 py-1.5 text-xs text-[#f3d4ce] shadow-xl">
+            {error}
+          </div>
+        )}
+        <ArenaClient
+          title={activeChapter.encounter?.title ?? activeChapter.title}
+          combat={activeCombat}
+          builds={save.party}
+          stage={activeChapter.number}
+          canControl={() => true}
+          busy={busy}
+          onAction={handleAction}
+          canEditBuild={() => false}
+          onPresentingChange={setPresenting}
+          accessibleTargets
+          shell={{
+            exitLabel: "Campanha",
+            onExit: () => commitCampaignSave(returnToCampaignOverview(save)),
+            stageLabel: `Cap. ${activeChapter.number} · ${activeChapter.title}`,
+            badge: "Modo História · Piloto Local",
+          }}
+          topBanner={
+            <div className="rounded-full border border-[#d4a054]/30 bg-[#1a120e]/85 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-lg backdrop-blur-sm">
+              <span className="font-semibold text-[#d4a054]">Objetivo:</span> Derrote os lobos e
+              resgate o sobrevivente ·{" "}
+              <span className="text-[#e6d7be]">
+                {aliveMonsters}/{monsters.length} restantes
+              </span>
+            </div>
+          }
+          renderEndOverlay={({ combat, presenting: isPresenting, currentDamage, accumulatedDamage }) => (
+            <CampaignEndOverlay
+              chapter={activeChapter}
+              save={save}
+              combat={combat}
+              builds={save.party}
+              currentDamage={currentDamage}
+              accumulatedDamage={accumulatedDamage}
+              presenting={isPresenting}
+              onCompleteChapter={() => commitCampaignSave(finishChapterScreen(save))}
+              onRestartCheckpoint={handleRestartCheckpoint}
+              onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
+            />
+          )}
+        />
+      </>
+    );
+  }
+
+  // Fase: Encerramento do Capítulo 1 + Próximo Capítulo Bloqueado
+  if (save.phase === "chapter_complete" && activeChapter.victoryResolution) {
+    const resolution = activeChapter.victoryResolution;
+    const reward = save.claimedRewards[activeChapter.id];
+    const rewardNewlyGranted = save.lastEncounterSummary?.rewardNewlyGranted ?? false;
+
+    return (
+      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-10 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d4a054]/30 bg-[#221812] px-4 py-3 text-xs text-[#d4a054]">
+          <span>Modo História · Piloto Local (schema v{CAMPAIGN_SAVE_VERSION})</span>
+          <span>Progresso isolado · Fichas globais intactas</span>
+        </div>
+
+        <article className="overflow-hidden rounded-2xl border border-[#d4a054]/35 bg-[#221812] shadow-2xl">
+          {activeChapter.posterUrl && (
+            <div className="relative aspect-[21/9] w-full bg-[#120d0a]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeChapter.posterUrl}
+                alt={`Conclusão do Capítulo ${activeChapter.number}: ${activeChapter.title}`}
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#221812] via-[#221812]/35 to-transparent" />
+              <div className="absolute bottom-4 left-5 right-5">
+                <p className="text-xs uppercase tracking-[0.24em] text-[#9de6b1]">
+                  Capítulo {activeChapter.number} concluído
+                </p>
+                <h1 className="mt-1 text-2xl font-semibold text-[#f3e6d0] sm:text-3xl">
+                  {resolution.headline}
+                </h1>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-5 p-6">
+            <div className="space-y-3 rounded-xl border border-[#d4a054]/25 bg-[#1a120e] p-4">
+              <p className="text-xs uppercase tracking-[0.2em] text-[#c45c26]">
+                {resolution.survivorName} · {resolution.survivorRole}
+              </p>
+              <blockquote className="border-l-2 border-[#d4a054] pl-3 text-base italic leading-7 text-[#f3e6d0]">
+                {resolution.survivorQuote}
+              </blockquote>
+            </div>
+
+            <div className="space-y-3 text-sm leading-7 text-[#e6d7be] sm:text-base">
+              {resolution.prose.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+            </div>
+
+            {reward && (
+              <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-[#d4a054]">{reward.milestoneTitle}</p>
+                  <span className="rounded-full bg-[#3a2a1c] px-2.5 py-0.5 text-[11px] text-[#e6d7be]">
+                    {rewardNewlyGranted
+                      ? "Marco registrado uma única vez"
+                      : "Já registrado anteriormente (sem duplicação)"}
+                  </span>
+                </div>
+                <p className="mt-2 text-[#f3e6d0]">
+                  +{reward.storyXpEach} XP narrativo (isolado do piloto) ·{" "}
+                  {reward.clueItems.join(" · ")}
+                </p>
+                <p className="mt-1 text-[#8f7b65]">
+                  Personagens globais da Arena e do Lobby não recebem XP nem itens deste piloto.
+                </p>
+              </div>
+            )}
+          </div>
+        </article>
+
+        {/* Próximo capítulo bloqueado (Capítulo 2) */}
+        {nextChapter && (
+          <section
+            aria-label="Próximo capítulo bloqueado"
+            className="rounded-2xl border border-[#d4a054]/40 bg-[#1a120e] p-6"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-2">
+                <span className="inline-block rounded-full bg-[#3a2a1c] px-3 py-1 text-xs font-medium text-[#d4a054]">
+                  Próximo capítulo · Bloqueado no piloto
+                </span>
+                <h2 className="text-xl font-semibold text-[#f3e6d0]">
+                  Capítulo {nextChapter.number}: {nextChapter.title}
+                </h2>
+                <p className="text-sm leading-6 text-[#b9a48a]">{nextChapter.summary}</p>
+                <p className="text-xs text-[#d4a054]">Pista atual: {resolution.nextHook}</p>
+                {nextChapter.lockReason && (
+                  <p className="text-xs text-[#8f7b65]">{nextChapter.lockReason}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="shrink-0 cursor-not-allowed rounded-full border border-[#3a2a1c] bg-[#140f0c] px-5 py-2.5 text-sm text-[#8f7b65]"
+              >
+                Capítulo {nextChapter.number} bloqueado
+              </button>
+            </div>
+          </section>
+        )}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => commitCampaignSave(returnToCampaignOverview(save))}
+            className="rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
+          >
+            Voltar ao mapa da campanha
+          </button>
+          <button
+            type="button"
+            onClick={handleRestartCheckpoint}
+            className="rounded-full border border-[#d4a054]/40 bg-[#221812] px-5 py-2.5 text-sm text-[#d4a054] hover:border-[#d4a054]"
+          >
+            Rejogar Capítulo 1 (sem recompensas duplicadas)
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  // Fase: Visão geral / Hub da campanha
+  const hasActiveCombat = Boolean(save.activeCombat && save.activeCombat.status === "active");
+  const ch1Completed = save.completedChapterIds.includes(FIRST_CHAPTER_ID);
+
+  return (
+    <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
+      {/* Banner explícito de Modo Piloto Local */}
+      <aside
+        aria-label="Aviso de modo piloto local"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#d4a054]/30 bg-[#1f1611] px-4 py-3 text-xs text-[#e6d7be]"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-[#c45c26]/25 px-2.5 py-0.5 font-semibold text-[#f09b6c]">
+            Piloto Local · Hotseat
+          </span>
+          <span>
+            Progresso salvo localmente neste navegador (schema v{CAMPAIGN_SAVE_VERSION} · rev{" "}
+            {save.revision}). Não altera XP, ouro ou inventário de personagens globais.
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-xs text-[#b9a48a] hover:border-[#c45c26] hover:text-[#f3e6d0]"
+            >
+              Reiniciar piloto
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-[#e08a7a]">Apagar save deste piloto?</span>
+              <button
+                type="button"
+                onClick={handleResetPilot}
+                className="rounded-full bg-[#8a2a1c] px-3 py-1 text-xs font-medium text-white"
+              >
+                Confirmar
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="rounded-full bg-[#3a2a1c] px-3 py-1 text-xs text-[#f3e6d0]"
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {snapshot.warning && (
+        <p
+          role="status"
+          className="rounded-xl border border-[#d4a054]/30 bg-[#2a1d14] px-4 py-2.5 text-xs text-[#f0c36a]"
+        >
+          {snapshot.warning}
+        </p>
+      )}
+
+      {/* Capa e Título da Campanha */}
+      <section className="overflow-hidden rounded-3xl border border-[#d4a054]/30 bg-[#1a120e] shadow-2xl">
+        <div className="grid gap-0 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="relative min-h-[240px] bg-[#0e0a08] sm:min-h-[320px]">
+            {!coverFailed ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={CAMPAIGN_VALDORIA.coverUrl}
+                alt={`Capa da campanha ${CAMPAIGN_VALDORIA.title}`}
+                onError={() => setCoverFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full min-h-[240px] items-center justify-center bg-gradient-to-br from-[#2a1b12] to-[#120c09] p-6 text-center text-sm text-[#d4a054]">
+                O Último Sino de Valdória
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1a120e] via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#1a120e]" />
+          </div>
+
+          <div className="flex flex-col justify-between gap-6 p-6 sm:p-8">
+            <div className="space-y-3">
+              <p className="text-xs uppercase tracking-[0.28em] text-[#c45c26]">
+                {CAMPAIGN_VALDORIA.subtitle}
+              </p>
+              <h1 className="text-3xl font-semibold leading-tight text-[#f3e6d0] sm:text-4xl">
+                {CAMPAIGN_VALDORIA.title}
+              </h1>
+              <p className="text-base font-medium text-[#d4a054]">{CAMPAIGN_VALDORIA.tagline}</p>
+              <div className="space-y-2.5 pt-1 text-sm leading-6 text-[#b9a48a]">
+                {CAMPAIGN_VALDORIA.loreSummary.map((paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => commitCampaignSave(resumeCampaignProgress(save))}
+                className="rounded-full bg-[#c45c26] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d46b2c]"
+              >
+                {hasActiveCombat
+                  ? `Retomar Capítulo 1 (Rodada ${save.activeCombat!.round})`
+                  : ch1Completed
+                    ? "Ver desfecho do Capítulo 1"
+                    : save.prologueCompleted
+                      ? "Continuar para o Capítulo 1"
+                      : "Iniciar Campanha (Prólogo)"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => commitCampaignSave(beginPrologue(save))}
+                className="rounded-full border border-[#d4a054]/40 bg-[#221812] px-5 py-3 text-sm text-[#d4a054] hover:border-[#d4a054]"
+              >
+                {save.prologueCompleted ? "Rever prólogo" : "Assistir prólogo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Seleção de Grupo */}
+      <PartySelector
+        roster={roster}
+        legacyRoster={legacyRoster}
+        selectedParty={save.party}
+        encounterPreview={{
+          summaryLabel: encounterPreview.summaryLabel,
+          difficultyLabel: encounterPreview.difficultyLabel,
+        }}
+        onChangeParty={(party) => commitCampaignSave(setCampaignParty(save, party))}
+        onGenerateHero={handleGenerateHero}
+        onImportLegacyHero={handleImportLegacyHero}
+      />
+
+      {/* Mapa Declarativo dos 12 Capítulos */}
+      <ChapterRoadmap
+        chapters={CAMPAIGN_VALDORIA.chapters}
+        save={save}
+        onPlayChapter={handleStartOrContinueChapter}
+        onResumeCombat={() => commitCampaignSave(resumeCampaignProgress(save))}
+        onViewCompletion={() => commitCampaignSave(finishChapterScreen(save))}
+      />
+    </main>
+  );
+}

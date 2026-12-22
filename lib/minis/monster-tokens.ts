@@ -1,0 +1,266 @@
+import type { Size } from "@/lib/rules/types";
+
+export const MONSTER_TOKENS_DIR = "/minis/tokens/monsters";
+
+export type MonsterAttackVisual = "melee" | "bow" | "spell";
+
+export interface MonsterTokenClips {
+  idle: string;
+  walk: string;
+  hit?: string;
+  death?: string;
+}
+
+export interface MonsterAttackClips {
+  melee: string;
+  natural?: string;
+  claw?: string;
+  tail?: string;
+  ranged?: string;
+  rangedDraw?: string;
+  spell?: string;
+}
+
+/**
+ * Registro declarativo de miniaturas próprias de monstros (GLB autocontido).
+ * Estrutura compatível com o registro paralelo de dragões da branch `main`
+ * para facilitar conciliação futura sem sobrescrever tokens existentes.
+ */
+export interface MonsterToken {
+  id: string;
+  label: string;
+  displayName?: string;
+  url: string;
+  kind: "embedded";
+  size: Size;
+  footprintLabel: string;
+  /** Multiplicador sobre sizeScale(size) para normalização visual no tabuleiro. */
+  scale: number;
+  /** Altura visual aproximada no tabuleiro (1 casa = 1,0 unidade). */
+  targetHeight: number;
+  /** Elevação visual acima da base no chão (ex.: voo), sem alterar colisão ou alcance. */
+  elevation?: number;
+  facingOffsetRad?: number;
+  attack: MonsterAttackVisual;
+  clips: MonsterTokenClips;
+  attackClips: MonsterAttackClips;
+  /** Instante do impacto/mordida em milissegundos dentro do clipe de ataque. */
+  impactCueMs?: number;
+  walkTimeScale?: number;
+  /** Nó/socket 3D de saída do projétil no GLB (ex.: arco). */
+  projectileSocket?: string;
+  projectileReleaseMs?: number;
+  heavyImpactShake?: number;
+  breathReleaseMs?: number;
+  breathVisual?: "fire" | "arcane";
+  /** IDs canônicos e aliases SRD resolvidos para este token. */
+  monsterIds: readonly string[];
+  notes?: string;
+}
+
+export const WOLF_TOKEN: MonsterToken = {
+  id: "lobo-cinzento",
+  label: "Lobo Cinzento",
+  displayName: "Lobo Cinzento",
+  url: `${MONSTER_TOKENS_DIR}/lobo.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1 (quadrúpede)",
+  scale: 0.78,
+  targetHeight: 0.702,
+  attack: "melee",
+  clips: {
+    idle: "Idle",
+    walk: "Walk",
+    hit: "Hit",
+    death: "Death",
+  },
+  attackClips: {
+    melee: "Attack",
+    natural: "Attack",
+  },
+  impactCueMs: 380,
+  walkTimeScale: 1.15,
+  monsterIds: ["wolf"],
+  notes: "Quadrúpede com bote e mordida (~0,38 s), sem deslocamento global acumulado.",
+};
+
+export const GOBLIN_SUCATEIRO_TOKEN: MonsterToken = {
+  id: "goblin-sucateiro",
+  label: "Goblin Sucateiro",
+  displayName: "Goblin Sucateiro",
+  url: `${MONSTER_TOKENS_DIR}/goblin-sucateiro.glb`,
+  kind: "embedded",
+  size: "small",
+  footprintLabel: "Pequeno · 1×1",
+  scale: 1.0,
+  targetHeight: 0.75,
+  attack: "melee",
+  clips: {
+    idle: "Idle",
+    walk: "Walk",
+    hit: "Hit",
+    // GLB atual não inclui clipe Death; queda usa fallback controlado de tombamento no tabuleiro.
+  },
+  attackClips: {
+    melee: "Attack",
+  },
+  impactCueMs: 460,
+  walkTimeScale: 1.25,
+  monsterIds: ["goblin-1st-level-warrior", "goblin"],
+  notes: "Facão de sucata; sem clipe Death dedicado (usa fallback suave de queda no tabuleiro).",
+};
+
+export const KOBOLD_TOKEN: MonsterToken = {
+  id: "kobold-escama-de-cobre",
+  label: "Kobold Escama de Cobre",
+  displayName: "Kobold Escama de Cobre",
+  url: `${MONSTER_TOKENS_DIR}/kobold.glb`,
+  kind: "embedded",
+  size: "small",
+  footprintLabel: "Pequeno · 1×1",
+  scale: 1.12,
+  targetHeight: 0.84,
+  attack: "melee",
+  clips: {
+    idle: "Idle_A",
+    walk: "Walking_A",
+    hit: "Hit_A",
+    death: "Death_A",
+  },
+  attackClips: {
+    melee: "Spear_Thrust",
+  },
+  impactCueMs: 640,
+  walkTimeScale: 1.5,
+  monsterIds: ["kobold-1st-level-warrior", "kobold"],
+  notes: "Estocada com lança de sílex (Spear_Thrust).",
+};
+
+export const ORC_GUERREIRO_TOKEN: MonsterToken = {
+  id: "orc-guerreiro",
+  label: "Orc Guerreiro (Quebra-Ferro)",
+  displayName: "Quebra-Ferro · Orc Guerreiro",
+  url: `${MONSTER_TOKENS_DIR}/orc-guerreiro.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.17,
+  targetHeight: 1.053,
+  attack: "melee",
+  clips: {
+    idle: "Idle_A",
+    walk: "Walking_A",
+    hit: "Hit_A",
+    death: "Death_A",
+  },
+  attackClips: {
+    melee: "Axe_Heavy_Chop",
+  },
+  impactCueMs: 720,
+  walkTimeScale: 1.45,
+  monsterIds: ["orc-1st-level-warrior", "orc"],
+  notes: "Normalizado para 1,053 unidades; golpe pesado de machado (Axe_Heavy_Chop). Distinto do arqueiro.",
+};
+
+/**
+ * Olho-de-Breu: token dedicado de Orc Arqueiro.
+ * NUNCA compartilha os IDs `orc` ou `orc-1st-level-warrior` com o Orc Guerreiro.
+ */
+export const ORC_ARQUEIRO_TOKEN: MonsterToken = {
+  id: "orc-arqueiro",
+  label: "Orc Arqueiro (Olho-de-Breu)",
+  displayName: "Olho-de-Breu · Orc Arqueiro",
+  url: `${MONSTER_TOKENS_DIR}/orc-arqueiro.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1 (à distância)",
+  scale: 1.15,
+  targetHeight: 1.035,
+  attack: "bow",
+  clips: {
+    idle: "Idle_A",
+    walk: "Walking_A",
+    hit: "Hit_A",
+    death: "Death_A",
+  },
+  attackClips: {
+    melee: "Ranged_Bow_Release",
+    rangedDraw: "Ranged_Bow_Draw",
+    ranged: "Ranged_Bow_Release",
+  },
+  projectileSocket: "Arco_de_osso",
+  projectileReleaseMs: 260,
+  walkTimeScale: 1.45,
+  monsterIds: ["orc-archer"],
+  notes:
+    "ID/estilo dedicado (orc-arqueiro / orc-archer), distinto de orc-1st-level-warrior. Puxada e soltura de arco com flecha real saindo do socket Arco_de_osso até o alvo.",
+};
+
+export const MORCEGO_ATROZ_TOKEN: MonsterToken = {
+  id: "morcego-atroz",
+  label: "Morcego Atroz",
+  displayName: "Morcego Atroz",
+  url: `${MONSTER_TOKENS_DIR}/morcego-atroz.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2 (voo visual)",
+  // Raw bbox X=2.169, Y=0.625 -> scale 0.42 sobre height 1.35 produz envergadura ~1.97 (2×2)
+  scale: 0.42,
+  targetHeight: 0.567,
+  elevation: 0.48,
+  attack: "melee",
+  clips: {
+    idle: "Idle",
+    walk: "Walk",
+    hit: "Hit",
+    death: "Death",
+  },
+  attackClips: {
+    melee: "Attack",
+    natural: "Attack",
+  },
+  impactCueMs: 550,
+  walkTimeScale: 1.1,
+  monsterIds: ["dire-bat"],
+  notes:
+    "Separação visual entre voo (elevação 0,48) e base no chão sem alterar colisão, alcance ou regras; mergulho com cue ~0,55 s.",
+};
+
+export const OGRO_RACHA_PEDRA_TOKEN: MonsterToken = {
+  id: "ogro-racha-pedra",
+  label: "Ogro Racha-Pedra",
+  displayName: "Racha-Pedra · Ogro",
+  url: `${MONSTER_TOKENS_DIR}/ogro-racha-pedra.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  // README: normalizar ogro para 1,755 (~1,67× o orc de 1,053) -> 1.755 / 1.35 = 1.30
+  scale: 1.3,
+  targetHeight: 1.755,
+  attack: "melee",
+  clips: {
+    idle: "Idle_A",
+    walk: "Walking_A",
+    hit: "Hit_A",
+    death: "Death_A",
+  },
+  attackClips: {
+    melee: "Club_Heavy_Smash",
+  },
+  impactCueMs: 950,
+  heavyImpactShake: 0.45,
+  walkTimeScale: 1.2,
+  monsterIds: ["ogre"],
+  notes: "Normalizado para 1,755 unidades (~1,67× o Orc Guerreiro), porte 2×2 e golpe pesado Club_Heavy_Smash.",
+};
+
+export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
+  WOLF_TOKEN,
+  GOBLIN_SUCATEIRO_TOKEN,
+  KOBOLD_TOKEN,
+  ORC_GUERREIRO_TOKEN,
+  ORC_ARQUEIRO_TOKEN,
+  MORCEGO_ATROZ_TOKEN,
+  OGRO_RACHA_PEDRA_TOKEN,
+];

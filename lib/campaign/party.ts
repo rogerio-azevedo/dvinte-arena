@@ -1,0 +1,106 @@
+import { generateCharacter } from "@/lib/game/generate-character";
+import { validateBuild } from "@/lib/game/build-character";
+import type { CharacterBuild } from "@/lib/rules/types";
+
+interface PresetHeroSeed {
+  id: string;
+  name: string;
+  classId: string;
+  seed: number;
+  defaultSelected: boolean;
+}
+
+const PILOT_PRESET_SEEDS: PresetHeroSeed[] = [
+  { id: "valdoria-hero-aldric", name: "Aldric", classId: "fighter", seed: 101, defaultSelected: true },
+  { id: "valdoria-hero-helena", name: "Helena", classId: "cleric", seed: 202, defaultSelected: true },
+  { id: "valdoria-hero-milo", name: "Milo", classId: "rogue", seed: 303, defaultSelected: true },
+  { id: "valdoria-hero-lirael", name: "Lirael", classId: "wizard", seed: 404, defaultSelected: true },
+  { id: "valdoria-hero-theren", name: "Theren", classId: "ranger", seed: 505, defaultSelected: false },
+  { id: "valdoria-hero-grom", name: "Grom", classId: "barbarian", seed: 606, defaultSelected: false },
+];
+
+export const PILOT_CLASS_OPTIONS = [
+  { id: "fighter", label: "Guerreiro" },
+  { id: "cleric", label: "Clérigo" },
+  { id: "rogue", label: "Ladino" },
+  { id: "wizard", label: "Mago" },
+  { id: "ranger", label: "Patrulheiro" },
+  { id: "barbarian", label: "Bárbaro" },
+  { id: "paladin", label: "Paladino" },
+  { id: "sorcerer", label: "Feiticeiro" },
+] as const;
+
+export function buildPilotRoster(): CharacterBuild[] {
+  return PILOT_PRESET_SEEDS.map((preset) => {
+    const generated = generateCharacter({
+      level: 1,
+      classId: preset.classId,
+      seed: preset.seed,
+    });
+    return {
+      ...generated,
+      id: preset.id,
+      name: preset.name,
+    };
+  });
+}
+
+export function defaultPilotParty(): CharacterBuild[] {
+  const defaultIds = new Set(
+    PILOT_PRESET_SEEDS.filter((preset) => preset.defaultSelected).map((preset) => preset.id),
+  );
+  return buildPilotRoster().filter((hero) => defaultIds.has(hero.id));
+}
+
+export function createCampaignPilotHero(classId: string, seed: number): CharacterBuild {
+  const generated = generateCharacter({ level: 1, classId, seed });
+  return {
+    ...generated,
+    id: `valdoria-custom-${classId}-${seed}`,
+  };
+}
+
+/**
+ * Clona uma ficha local existente para uso isolado na campanha,
+ * garantindo novo ID de campanha e nunca alterando a ficha original.
+ */
+export function cloneCharacterForCampaign(build: CharacterBuild): CharacterBuild {
+  const clone: CharacterBuild = {
+    ...build,
+    id: build.id.startsWith("valdoria-") ? build.id : `valdoria-copy-${build.id}`,
+    baseScores: { ...build.baseScores },
+    skillRanks: { ...build.skillRanks },
+    feats: [...build.feats],
+    spells: [...build.spells],
+    bag: build.bag ? [...build.bag] : [],
+    gear: build.gear ? { ...build.gear } : undefined,
+    levelScores: build.levelScores ? { ...build.levelScores } : undefined,
+  };
+  return clone;
+}
+
+export function isValidCampaignHero(candidate: unknown): candidate is CharacterBuild {
+  if (!candidate || typeof candidate !== "object") return false;
+  const record = candidate as Partial<CharacterBuild>;
+  if (
+    typeof record.id !== "string" ||
+    !record.id.trim() ||
+    typeof record.name !== "string" ||
+    !record.name.trim() ||
+    typeof record.raceId !== "string" ||
+    typeof record.classId !== "string" ||
+    typeof record.level !== "number" ||
+    typeof record.weaponId !== "string" ||
+    !record.baseScores ||
+    typeof record.baseScores !== "object" ||
+    !Array.isArray(record.feats) ||
+    !Array.isArray(record.spells)
+  ) {
+    return false;
+  }
+  try {
+    return validateBuild(record as CharacterBuild).length === 0;
+  } catch {
+    return false;
+  }
+}

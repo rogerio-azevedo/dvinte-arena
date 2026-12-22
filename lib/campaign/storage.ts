@@ -1,0 +1,644 @@
+import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+import { buildCampaignChapterCombat } from "./encounter";
+import { defaultPilotParty, isValidCampaignHero } from "./party";
+import {
+  CAMPAIGN_SAVE_VERSION,
+  CAMPAIGN_STORAGE_KEY,
+  type CampaignCheckpoint,
+  type CampaignPhase,
+  type CampaignRewardLedgerEntry,
+  type CampaignSaveLoadResult,
+  type CampaignSaveV1,
+} from "./types";
+import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID, getCampaignChapter, isChapterPlayable } from "./valdoria";
+
+const VALID_PHASES: ReadonlySet<CampaignPhase> = new Set([
+  "overview",
+  "prologue",
+  "chapter_intro",
+  "combat",
+  "chapter_complete",
+]);
+
+const KNOWN_CHAPTER_IDS = new Set(CAMPAIGN_VALDORIA.chapters.map((chapter) => chapter.id));
+
+function nowIso(timestamp?: string): string {
+  return timestamp ?? new Date().toISOString();
+}
+
+function cloneBuild(build: CharacterBuild): CharacterBuild {
+  return {
+    ...build,
+    baseScores: { ...build.baseScores },
+    skillRanks: { ...build.skillRanks },
+    feats: [...build.feats],
+    spells: [...build.spells],
+    bag: build.bag ? [...build.bag] : [],
+    gear: build.gear ? { ...build.gear } : undefined,
+    levelScores: build.levelScores ? { ...build.levelScores } : undefined,
+  };
+}
+
+function cloneParty(party: CharacterBuild[]): CharacterBuild[] {
+  return party.slice(0, MAX_PARTY_SIZE).map(cloneBuild);
+}
+
+function isValidCombatState(candidate: unknown): candidate is CombatState {
+  if (!candidate || typeof candidate !== "object") return false;
+  const c = candidate as Partial<CombatState>;
+  return (
+    typeof c.seed === "number" &&
+    typeof c.rngState === "number" &&
+    typeof c.round === "number" &&
+    typeof c.turnIndex === "number" &&
+    Array.isArray(c.initiative) &&
+    Array.isArray(c.combatants) &&
+    c.combatants.length > 0 &&
+    Boolean(c.map && typeof c.map.width === "number" && typeof c.map.height === "number") &&
+    Array.isArray(c.log) &&
+    (c.status === "active" || c.status === "party_won" || c.status === "party_lost")
+  );
+}
+
+function isValidRewardEntry(candidate: unknown): candidate is CampaignRewardLedgerEntry {
+  if (!candidate || typeof candidate !== "object") return false;
+  const entry = candidate as Partial<CampaignRewardLedgerEntry>;
+  return (
+    typeof entry.chapterId === "string" &&
+    KNOWN_CHAPTER_IDS.has(entry.chapterId) &&
+    typeof entry.grantedAt === "string" &&
+    typeof entry.storyXpEach === "number" &&
+    entry.storyXpEach >= 0 &&
+    typeof entry.milestoneTitle === "string" &&
+    Array.isArray(entry.clueItems) &&
+    entry.clueItems.every((item) => typeof item === "string")
+  );
+}
+
+function isValidCheckpoint(candidate: unknown): candidate is CampaignCheckpoint {
+  if (!candidate || typeof candidate !== "object") return false;
+  const cp = candidate as Partial<CampaignCheckpoint>;
+  return (
+    typeof cp.chapterId === "string" &&
+    KNOWN_CHAPTER_IDS.has(cp.chapterId) &&
+    typeof cp.attempt === "number" &&
+    cp.attempt >= 1 &&
+    typeof cp.savedAt === "string" &&
+    Array.isArray(cp.partySnapshot) &&
+    cp.partySnapshot.length > 0 &&
+    cp.partySnapshot.every(isValidCampaignHero)
+  );
+}
+
+export function createInitialCampaignSave(
+  party: CharacterBuild[] = defaultPilotParty(),
+  timestamp?: string,
+): CampaignSaveV1 {
+  const safeParty = party.length > 0 ? cloneParty(party) : defaultPilotParty();
+  return {
+    schemaVersion: CAMPAIGN_SAVE_VERSION,
+    mode: "local-pilot",
+    campaignId: "valdoria",
+    revision: 1,
+    updatedAt: nowIso(timestamp),
+    phase: "overview",
+    activeChapterId: FIRST_CHAPTER_ID,
+    prologueCompleted: false,
+    party: safeParty,
+    completedChapterIds: [],
+    claimedRewards: {},
+    checkpoint: null,
+    activeCombat: null,
+    chapterAttempts: {},
+    lastEncounterSummary: null,
+  };
+}
+
+export function parseCampaignSave(
+  raw: unknown,
+  fallbackParty: CharacterBuild[] = defaultPilotParty(),
+): CampaignSaveLoadResult {
+  if (raw === null || raw === undefined || raw === "") {
+    return { save: createInitialCampaignSave(fallbackParty), source: "fresh" };
+  }
+
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        save: createInitialCampaignSave(fallbackParty),
+        source: "recovered",
+        warning: "Save local da campanha estava corrompido e foi reiniciado com segurança.",
+      };
+    }
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return {
+      save: createInitialCampaignSave(fallbackParty),
+      source: "recovered",
+      warning: "Formato inválido no save local da campanha; estado inicial restaurado.",
+    };
+  }
+
+  const data = parsed as Partial<CampaignSaveV1>;
+  if (
+    data.schemaVersion !== CAMPAIGN_SAVE_VERSION ||
+    data.campaignId !== "valdoria" ||
+    data.mode !== "local-pilot"
+  ) {
+    return {
+      save: createInitialCampaignSave(fallbackParty),
+      source: "recovered",
+      warning: "Versão de save local incompatível com o piloto atual; progresso reiniciado.",
+    };
+  }
+
+  const party =
+    Array.isArray(data.party) && data.party.length > 0
+      ? data.party.filter(isValidCampaignHero).slice(0, MAX_PARTY_SIZE)
+      : [];
+  const safeParty = party.length > 0 ? cloneParty(party) : cloneParty(fallbackParty);
+
+  const activeChapterId =
+    typeof data.activeChapterId === "string" && KNOWN_CHAPTER_IDS.has(data.activeChapterId)
+      ? data.activeChapterId
+      : FIRST_CHAPTER_ID;
+
+  const completedChapterIds = Array.isArray(data.completedChapterIds)
+    ? [...new Set(data.completedChapterIds.filter((id): id is string => typeof id === "string" && KNOWN_CHAPTER_IDS.has(id)))]
+    : [];
+
+  const claimedRewards: Record<string, CampaignRewardLedgerEntry> = {};
+  if (data.claimedRewards && typeof data.claimedRewards === "object") {
+    for (const [key, entry] of Object.entries(data.claimedRewards)) {
+      if (KNOWN_CHAPTER_IDS.has(key) && isValidRewardEntry(entry) && entry.chapterId === key) {
+        claimedRewards[key] = { ...entry, clueItems: [...entry.clueItems] };
+      }
+    }
+  }
+
+  const checkpoint = isValidCheckpoint(data.checkpoint)
+    ? {
+        ...data.checkpoint,
+        partySnapshot: cloneParty(data.checkpoint.partySnapshot),
+      }
+    : null;
+
+  const activeCombat = isValidCombatState(data.activeCombat) ? data.activeCombat : null;
+
+  const chapterAttempts: Record<string, number> = {};
+  if (data.chapterAttempts && typeof data.chapterAttempts === "object") {
+    for (const [key, value] of Object.entries(data.chapterAttempts)) {
+      if (KNOWN_CHAPTER_IDS.has(key) && typeof value === "number" && Number.isFinite(value) && value >= 0) {
+        chapterAttempts[key] = Math.floor(value);
+      }
+    }
+  }
+
+  let phase: CampaignPhase =
+    typeof data.phase === "string" && VALID_PHASES.has(data.phase as CampaignPhase)
+      ? (data.phase as CampaignPhase)
+      : "overview";
+
+  let warning: string | undefined;
+  if (phase === "combat" && !activeCombat) {
+    phase = "chapter_intro";
+    warning = "Combate em andamento não pôde ser restaurado; retomando a entrada do Capítulo 1.";
+  }
+  if (phase === "chapter_complete" && !completedChapterIds.includes(activeChapterId)) {
+    phase = "overview";
+  }
+
+  const lastEncounterSummary =
+    data.lastEncounterSummary &&
+    typeof data.lastEncounterSummary === "object" &&
+    typeof data.lastEncounterSummary.chapterId === "string" &&
+    KNOWN_CHAPTER_IDS.has(data.lastEncounterSummary.chapterId) &&
+    (data.lastEncounterSummary.status === "party_won" ||
+      data.lastEncounterSummary.status === "party_lost") &&
+    typeof data.lastEncounterSummary.rounds === "number" &&
+    Array.isArray(data.lastEncounterSummary.defeatedEnemies) &&
+    typeof data.lastEncounterSummary.rewardNewlyGranted === "boolean"
+      ? {
+          ...data.lastEncounterSummary,
+          defeatedEnemies: data.lastEncounterSummary.defeatedEnemies.filter(
+            (name): name is string => typeof name === "string",
+          ),
+        }
+      : null;
+
+  return {
+    save: {
+      schemaVersion: CAMPAIGN_SAVE_VERSION,
+      mode: "local-pilot",
+      campaignId: "valdoria",
+      revision: typeof data.revision === "number" && data.revision >= 1 ? Math.floor(data.revision) : 1,
+      updatedAt: typeof data.updatedAt === "string" ? data.updatedAt : nowIso(),
+      phase,
+      activeChapterId,
+      prologueCompleted: Boolean(data.prologueCompleted),
+      party: safeParty,
+      completedChapterIds,
+      claimedRewards,
+      checkpoint,
+      activeCombat,
+      chapterAttempts,
+      lastEncounterSummary,
+    },
+    source: warning ? "recovered" : "restored",
+    warning,
+  };
+}
+
+function bump(save: CampaignSaveV1, patch: Partial<CampaignSaveV1>, timestamp?: string): CampaignSaveV1 {
+  return {
+    ...save,
+    ...patch,
+    revision: save.revision + 1,
+    updatedAt: nowIso(timestamp),
+  };
+}
+
+export function setCampaignParty(
+  save: CampaignSaveV1,
+  party: CharacterBuild[],
+  timestamp?: string,
+): CampaignSaveV1 {
+  const valid = party.filter(isValidCampaignHero).slice(0, MAX_PARTY_SIZE);
+  if (valid.length === 0) return save;
+  return bump(save, { party: cloneParty(valid) }, timestamp);
+}
+
+export function beginPrologue(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  return bump(
+    save,
+    {
+      phase: "prologue",
+      activeChapterId: FIRST_CHAPTER_ID,
+    },
+    timestamp,
+  );
+}
+
+export function completePrologue(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  return bump(
+    save,
+    {
+      prologueCompleted: true,
+      phase: "chapter_intro",
+      activeChapterId: FIRST_CHAPTER_ID,
+    },
+    timestamp,
+  );
+}
+
+export function openChapterIntro(
+  save: CampaignSaveV1,
+  chapterId = FIRST_CHAPTER_ID,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const chapter = getCampaignChapter(chapterId);
+  if (!isChapterPlayable(chapter)) {
+    return save;
+  }
+  return bump(
+    save,
+    {
+      activeChapterId: chapter!.id,
+      phase: "chapter_intro",
+    },
+    timestamp,
+  );
+}
+
+export function startChapterCombat(
+  save: CampaignSaveV1,
+  chapterId = save.activeChapterId,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const chapter = getCampaignChapter(chapterId);
+  if (!isChapterPlayable(chapter)) {
+    throw new Error(`Capítulo ${chapterId} está bloqueado neste piloto.`);
+  }
+  const safeParty = save.party.length > 0 ? cloneParty(save.party) : defaultPilotParty();
+  const attempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
+  const { combat } = buildCampaignChapterCombat({
+    chapter: chapter!,
+    party: safeParty,
+    attempt,
+  });
+  const savedAt = nowIso(timestamp);
+
+  return bump(
+    save,
+    {
+      activeChapterId: chapter!.id,
+      prologueCompleted: true,
+      phase: "combat",
+      party: safeParty,
+      checkpoint: {
+        chapterId: chapter!.id,
+        partySnapshot: cloneParty(safeParty),
+        attempt,
+        savedAt,
+      },
+      activeCombat: combat,
+      chapterAttempts: {
+        ...save.chapterAttempts,
+        [chapter!.id]: attempt,
+      },
+      lastEncounterSummary: null,
+    },
+    savedAt,
+  );
+}
+
+/**
+ * Registra conclusão vitoriosa de forma estritamente idempotente:
+ * a recompensa de marco da campanha só é concedida uma única vez por capítulo.
+ */
+export function recordChapterVictory(
+  save: CampaignSaveV1,
+  chapterId: string,
+  combat: CombatState,
+  timestamp?: string,
+): CampaignSaveV1 {
+  if (combat.status !== "party_won") return save;
+  const chapter = getCampaignChapter(chapterId);
+  if (!chapter?.encounter) return save;
+
+  const alreadyClaimed = Boolean(save.claimedRewards[chapterId]);
+  const completedChapterIds = save.completedChapterIds.includes(chapterId)
+    ? save.completedChapterIds
+    : [...save.completedChapterIds, chapterId];
+
+  const claimedRewards: Record<string, CampaignRewardLedgerEntry> = alreadyClaimed
+    ? save.claimedRewards
+    : {
+        ...save.claimedRewards,
+        [chapterId]: {
+          chapterId,
+          grantedAt: nowIso(timestamp),
+          storyXpEach: chapter.encounter.pilotRewards.storyXpEach,
+          milestoneTitle: chapter.encounter.pilotRewards.milestoneTitle,
+          clueItems: [...chapter.encounter.pilotRewards.clueItems],
+        },
+      };
+
+  const defeatedEnemies = combat.combatants
+    .filter((c) => c.team === "monsters")
+    .map((m) => m.name);
+
+  return bump(
+    save,
+    {
+      activeCombat: combat,
+      completedChapterIds,
+      claimedRewards,
+      lastEncounterSummary: {
+        chapterId,
+        status: "party_won",
+        rounds: combat.round,
+        defeatedEnemies,
+        rewardNewlyGranted: !alreadyClaimed,
+      },
+    },
+    timestamp,
+  );
+}
+
+export function updateActiveCombat(
+  save: CampaignSaveV1,
+  combat: CombatState,
+  timestamp?: string,
+): CampaignSaveV1 {
+  if (combat.status === "party_won") {
+    if (
+      save.activeCombat?.status === "party_won" &&
+      save.lastEncounterSummary?.chapterId === save.activeChapterId &&
+      save.lastEncounterSummary.status === "party_won"
+    ) {
+      return save;
+    }
+    return recordChapterVictory(save, save.activeChapterId, combat, timestamp);
+  }
+  if (combat.status === "party_lost") {
+    const defeatedEnemies = combat.combatants
+      .filter((c) => c.team === "monsters" && (c.hp <= 0 || c.conditions.includes("dead")))
+      .map((m) => m.name);
+    return bump(
+      save,
+      {
+        activeCombat: combat,
+        lastEncounterSummary: {
+          chapterId: save.activeChapterId,
+          status: "party_lost",
+          rounds: combat.round,
+          defeatedEnemies,
+          rewardNewlyGranted: false,
+        },
+      },
+      timestamp,
+    );
+  }
+  return bump(save, { activeCombat: combat }, timestamp);
+}
+
+export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (!save.completedChapterIds.includes(save.activeChapterId)) {
+    return save;
+  }
+  return bump(
+    save,
+    {
+      phase: "chapter_complete",
+    },
+    timestamp,
+  );
+}
+
+/**
+ * Reinicia a partir do checkpoint do capítulo (usado após derrota ou repetição),
+ * restaurando a party do checkpoint sem conceder nem duplicar recompensas.
+ */
+export function restartChapterFromCheckpoint(
+  save: CampaignSaveV1,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const chapterId = save.checkpoint?.chapterId ?? save.activeChapterId;
+  const chapter = getCampaignChapter(chapterId);
+  if (!isChapterPlayable(chapter)) {
+    return save;
+  }
+  const restoredParty = save.checkpoint?.partySnapshot
+    ? cloneParty(save.checkpoint.partySnapshot)
+    : cloneParty(save.party);
+  const nextAttempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
+  const { combat } = buildCampaignChapterCombat({
+    chapter: chapter!,
+    party: restoredParty,
+    attempt: nextAttempt,
+  });
+  const savedAt = nowIso(timestamp);
+
+  return bump(
+    save,
+    {
+      activeChapterId: chapter!.id,
+      phase: "combat",
+      party: restoredParty,
+      checkpoint: {
+        chapterId: chapter!.id,
+        partySnapshot: cloneParty(restoredParty),
+        attempt: nextAttempt,
+        savedAt,
+      },
+      activeCombat: combat,
+      chapterAttempts: {
+        ...save.chapterAttempts,
+        [chapter!.id]: nextAttempt,
+      },
+      lastEncounterSummary: null,
+    },
+    savedAt,
+  );
+}
+
+export function returnToCampaignOverview(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  return bump(save, { phase: "overview" }, timestamp);
+}
+
+export function resumeCampaignProgress(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (save.activeCombat && save.activeCombat.status === "active") {
+    return bump(save, { phase: "combat" }, timestamp);
+  }
+  if (save.completedChapterIds.includes(FIRST_CHAPTER_ID)) {
+    return bump(save, { phase: "chapter_complete", activeChapterId: FIRST_CHAPTER_ID }, timestamp);
+  }
+  if (!save.prologueCompleted) {
+    return beginPrologue(save, timestamp);
+  }
+  return openChapterIntro(save, FIRST_CHAPTER_ID, timestamp);
+}
+
+export function loadCampaignSaveFromStorage(
+  storage: Pick<Storage, "getItem"> | null | undefined,
+): CampaignSaveLoadResult {
+  if (!storage) {
+    return { save: createInitialCampaignSave(), source: "fresh" };
+  }
+  try {
+    const raw = storage.getItem(CAMPAIGN_STORAGE_KEY);
+    return parseCampaignSave(raw);
+  } catch {
+    return {
+      save: createInitialCampaignSave(),
+      source: "recovered",
+      warning: "Não foi possível ler o armazenamento local; iniciando piloto limpo.",
+    };
+  }
+}
+
+export function persistCampaignSaveToStorage(
+  storage: Pick<Storage, "setItem"> | null | undefined,
+  save: CampaignSaveV1,
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCampaignSaveFromStorage(
+  storage: Pick<Storage, "removeItem"> | null | undefined,
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(CAMPAIGN_STORAGE_KEY);
+  } catch {
+    // Ignora falha de storage em modo restrito.
+  }
+}
+
+const CAMPAIGN_STORE_EVENT = "dvinte-campaign-pilot-change";
+const SERVER_SNAPSHOT: CampaignSaveLoadResult = {
+  save: createInitialCampaignSave(undefined, "2026-01-01T00:00:00.000Z"),
+  source: "fresh",
+};
+
+let cachedRaw: string | null | undefined;
+let cachedSnapshot: CampaignSaveLoadResult = SERVER_SNAPSHOT;
+
+function emitCampaignStoreChange() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(CAMPAIGN_STORE_EVENT));
+  }
+}
+
+export function getServerCampaignSnapshot(): CampaignSaveLoadResult {
+  return SERVER_SNAPSHOT;
+}
+
+export function getClientCampaignSnapshot(): CampaignSaveLoadResult {
+  if (typeof window === "undefined") return SERVER_SNAPSHOT;
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+  } catch {
+    return cachedSnapshot;
+  }
+  if (raw === cachedRaw) return cachedSnapshot;
+  cachedRaw = raw;
+  cachedSnapshot = parseCampaignSave(raw);
+  return cachedSnapshot;
+}
+
+export function subscribeCampaignStore(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === CAMPAIGN_STORAGE_KEY) {
+      cachedRaw = undefined;
+      onStoreChange();
+    }
+  };
+  window.addEventListener(CAMPAIGN_STORE_EVENT, onStoreChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(CAMPAIGN_STORE_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function commitCampaignSave(next: CampaignSaveV1): CampaignSaveV1 {
+  if (typeof window !== "undefined") {
+    const serialized = JSON.stringify(next);
+    try {
+      window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, serialized);
+      cachedRaw = serialized;
+    } catch {
+      cachedRaw = undefined;
+    }
+    cachedSnapshot = { save: next, source: "restored" };
+    emitCampaignStoreChange();
+  }
+  return next;
+}
+
+export function resetCampaignStore(): CampaignSaveV1 {
+  const fresh = createInitialCampaignSave();
+  if (typeof window !== "undefined") {
+    clearCampaignSaveFromStorage(window.localStorage);
+    cachedRaw = null;
+    cachedSnapshot = { save: fresh, source: "fresh" };
+    emitCampaignStoreChange();
+  }
+  return fresh;
+}
+

@@ -1,14 +1,20 @@
 import { describe, expect, test } from "vitest";
 import { CLASSES, MONSTERS } from "@/lib/data/srd";
+import { KAYKIT_GENERIC_ENEMY, resolveMonsterToken } from "./kaykit";
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
 
 describe("mini manifest", () => {
-  test("every monster uses the generic KayKit skeleton", () => {
+  test("mapped monsters resolve to their custom GLB and unmapped monsters use the generic KayKit skeleton", () => {
     for (const monster of MONSTERS) {
-      expect(miniSpec(monster.id)?.url).toBe(
-        "/minis/KayKit_Skeletons_1.1_FREE/characters/gltf/Skeleton_Minion.glb",
-      );
+      const custom = resolveMonsterToken(monster.id);
+      if (custom) {
+        expect(miniSpec(monster.id)?.url).toBe(custom.url);
+      } else {
+        expect(miniSpec(monster.id)?.url).toBe(KAYKIT_GENERIC_ENEMY);
+      }
     }
+    expect(miniSpec("wolf")?.url).toBe("/minis/tokens/monsters/lobo.glb");
+    expect(miniSpec("orc-arqueiro")?.url).toBe("/minis/tokens/monsters/orc-arqueiro.glb");
   });
 
   test("player classes use the default hero tokens", () => {

@@ -33,6 +33,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               DVinte Arena
             </Link>
             <div className="flex flex-wrap items-center gap-4 text-sm text-[#b9a48a]">
+              <Link href="/campaign" className="font-medium text-[#d4a054] hover:text-[#f3e6d0]">
+                Modo História
+              </Link>
               <Link href="/characters">Personagens</Link>
               <Link href="/monsters">Monstros</Link>
               <Link href="/characters/new">Novo herói</Link>

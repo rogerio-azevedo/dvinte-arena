@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { MonsterCatalogEntry, TokenStatus } from "@/lib/data/srd/catalog";
+import { MonsterTokenShowcase } from "./MonsterTokenShowcase";
 
 const TOKEN_LABEL: Record<TokenStatus, string> = {
   unique: "Próprio animado",
@@ -51,6 +52,7 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
       <p className="mt-3 text-sm text-[#d4a054]">
         {entries.length} monstros · {unique} próprios · {generic} genéricos · {missing} sem modelo
       </p>
+      <MonsterTokenShowcase />
       <div className="mt-6 grid gap-3 md:grid-cols-4">
         <input
           value={query}

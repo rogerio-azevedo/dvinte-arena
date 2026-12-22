@@ -231,3 +231,107 @@ test("when closing in, a monster moves into a square that can attack", () => {
   const dest = action.destination!;
   expect(Math.max(Math.abs(dest.x - 8), Math.abs(dest.y - 5))).toBe(1);
 });
+
+test("low-intelligence monsters ignore dying, stable, and dead heroes and advance on living ones", () => {
+  for (const intelligence of [0, 2]) {
+    for (const downedState of [
+      { hp: -3, conditions: ["dying", "unconscious"] as const },
+      { hp: -3, conditions: ["stable", "unconscious"] as const },
+      { hp: -12, conditions: ["dead"] as const },
+    ]) {
+      const state = monsterTurn({ x: 5, y: 5 }, { x: 6, y: 5 });
+      const monster = state.combatants.find((c) => c.id === "m-1")!;
+      monster.intelligence = intelligence;
+      monster.abilities.int = intelligence;
+      const fallen = state.combatants.find((c) => c.id === "pc-1")!;
+      fallen.hp = downedState.hp;
+      fallen.conditions = [...downedState.conditions];
+      const survivor = makeCombatant({
+        id: "pc-2",
+        name: "Mira",
+        team: "party",
+        position: { x: 9, y: 7 },
+        abilities: fallen.abilities,
+        hp: 12,
+        bab: 1,
+        attacks: [club],
+      });
+      survivor.flatFooted = false;
+      state.combatants.push(survivor);
+      state.initiative.push({ id: "pc-2", total: 2, dex: 12 });
+
+      const action = chooseMonsterAction(state);
+      expect(action.targetId).not.toBe("pc-1");
+      expect(["move", "charge"]).toContain(action.type);
+      if (action.type === "charge") expect(action.targetId).toBe("pc-2");
+      expect(action.destination).toBeTruthy();
+      const before = Math.hypot(9 - 5, 7 - 5);
+      const after = Math.hypot(9 - action.destination!.x, 7 - action.destination!.y);
+      expect(after).toBeLessThan(before);
+    }
+  }
+});
+
+test("caster monsters do not target dying or dead heroes with offensive spells", () => {
+  const state = monsterTurn({ x: 5, y: 5 }, { x: 6, y: 5 });
+  const caster = state.combatants.find((c) => c.id === "m-1")!;
+  caster.spells = [
+    { id: "magic-missile", remaining: 2 },
+    { id: "sleep", remaining: 1 },
+  ];
+  caster.casterLevel = 1;
+  caster.spellSlots = [{ level: 1, remaining: 2, max: 2 }];
+  const fallen = state.combatants.find((c) => c.id === "pc-1")!;
+  fallen.hp = -2;
+  fallen.conditions = ["dying", "unconscious"];
+  const survivor = makeCombatant({
+    id: "pc-2",
+    name: "Mira",
+    team: "party",
+    position: { x: 10, y: 5 },
+    abilities: fallen.abilities,
+    hp: 10,
+    bab: 1,
+    attacks: [club],
+  });
+  survivor.flatFooted = false;
+  state.combatants.push(survivor);
+  state.initiative.push({ id: "pc-2", total: 2, dex: 12 });
+
+  const action = chooseMonsterAction(state);
+  expect(action.type).toBe("cast");
+  expect(action.targetId).toBe("pc-2");
+});
+
+test("low-intelligence monsters prefer awake heroes over sleeping ones, but can finish a lone sleeping hero", () => {
+  const state = monsterTurn({ x: 5, y: 5 }, { x: 6, y: 5 });
+  const wolf = state.combatants.find((c) => c.id === "m-1")!;
+  wolf.intelligence = 2;
+  wolf.abilities.int = 2;
+  const sleeper = state.combatants.find((c) => c.id === "pc-1")!;
+  sleeper.hp = 10;
+  sleeper.conditions = ["sleeping", "unconscious"];
+  const awake = makeCombatant({
+    id: "pc-2",
+    name: "Mira",
+    team: "party",
+    position: { x: 8, y: 6 },
+    abilities: sleeper.abilities,
+    hp: 10,
+    bab: 1,
+    attacks: [club],
+  });
+  awake.flatFooted = false;
+  state.combatants.push(awake);
+  state.initiative.push({ id: "pc-2", total: 2, dex: 12 });
+
+  const towardAwake = chooseMonsterAction(state);
+  expect(towardAwake.targetId).not.toBe("pc-1");
+  expect(towardAwake.type).toBe("move");
+
+  awake.hp = -3;
+  awake.conditions = ["dying", "unconscious"];
+  const finishSleeper = chooseMonsterAction(state);
+  expect(finishSleeper.type).toBe("attack");
+  expect(finishSleeper.targetId).toBe("pc-1");
+});
