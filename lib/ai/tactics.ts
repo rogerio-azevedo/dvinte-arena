@@ -3,7 +3,6 @@ import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
 import {
   applyAction,
-  canChargeFrom,
   currentActor,
   getLegalActions,
   publicAc,
@@ -25,7 +24,26 @@ import {
   tripAttackerBonus,
   tripDefenderBonus,
 } from "@/lib/rules/combat/maneuvers";
-import { distanceFeet, pathCostFeet } from "@/lib/rules/grid";
+import { distanceFeet, keyOf, neighbors } from "@/lib/rules/grid";
+import {
+  canMeleeReach,
+  climbFallDamageDice,
+  climbModifier,
+  combatCoverBonus,
+  combatDistanceFeet,
+  edgesFrom,
+  elevationAt,
+  evaluateWalkStep,
+  findEdge,
+  hasCombatLineOfSight,
+  hasTerrain,
+  higherGroundMeleeBonus,
+  isCombatThreatenedBy,
+  occupiedTerrainKeys,
+  parseCellKey,
+  terrainDistanceFeet,
+  terrainPathCostFeet,
+} from "@/lib/rules/terrain";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type {
   AiDifficulty,
@@ -112,6 +130,7 @@ function estimateHitProbability(
   const dexMod = abilityModifier(effectiveAbilityScore(actor, "dex"));
   const ability = ranged ? dexMod : hasFeat(actor, "weapon-finesse") && attack.finesse && dexMod > strMod ? dexMod : strMod;
   const flank = !ranged && wouldFlank(state, actor, actor.position, target) ? 2 : 0;
+  const higherGround = higherGroundMeleeBonus(state.map, actor.position, target.position, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const bonus =
     actor.bab +
@@ -119,9 +138,14 @@ function estimateHitProbability(
     SIZE_ATTACK_MOD[actor.size] +
     attack.attackBonus +
     flank +
+    higherGround +
     charge +
     (opts.penalty ?? 0);
-  const ac = publicAc(target, state);
+  const cover = hasTerrain(state.map)
+    ? combatCoverBonus(state, actor, target, { melee: !ranged })
+    : 0;
+  if (cover >= 99) return 0;
+  const ac = publicAc(target, state) + cover;
   const needed = ac - bonus;
   const hitsOn = Math.max(1, Math.min(19, 21 - needed));
   return hitsOn / 20;
@@ -212,9 +236,198 @@ function actionTieBreakKey(action: CombatAction): string {
     action.escapeMethod ?? "",
     action.grabIntent ?? "",
     action.style ?? "",
+    action.edgeId ?? "",
+    action.accelerated ? "accel" : "",
     dest,
     seq,
   ].join("#");
+}
+
+interface TerrainApproachGuide {
+  /** Distância caminhável real (em passos) de cada célula até um quadrado que ameaça o alvo. */
+  distToThreaten: Map<string, number>;
+  /** Distância caminhável real até uma saída de descida do alvo (fallback quando o alvo é inalcançável por melee). */
+  distToGuardExit: Map<string, number>;
+  /** Verdadeiro se existe rota caminhável até ameaçar o alvo a partir da posição atual. */
+  reachableFromCurrent: boolean;
+}
+
+function buildReverseWalkDistances(
+  state: CombatState,
+  actor: Combatant,
+  goals: { x: number; y: number }[],
+): Map<string, number> {
+  const dist = new Map<string, number>();
+  if (goals.length === 0) return dist;
+  const occupied = occupiedTerrainKeys(state, actor.id);
+  const grid = { width: state.map.width, height: state.map.height };
+  const queue: { x: number; y: number; d: number }[] = [];
+  for (const goal of goals) {
+    const k = keyOf(goal);
+    if (dist.has(k)) continue;
+    dist.set(k, 0);
+    queue.push({ x: goal.x, y: goal.y, d: 0 });
+  }
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    for (const prev of neighbors(curr, grid)) {
+      const pk = keyOf(prev);
+      if (dist.has(pk)) continue;
+      // Verifica se o ator pode caminhar de `prev` até `curr` (incluindo rampas/escadas caminháveis).
+      const step = evaluateWalkStep(state.map, prev, curr, actor.size, occupied);
+      if (!step.ok) continue;
+      const nextD = curr.d + 1;
+      dist.set(pk, nextD);
+      queue.push({ x: prev.x, y: prev.y, d: nextD });
+    }
+  }
+  return dist;
+}
+
+function buildTerrainApproachGuide(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  reach: number,
+): TerrainApproachGuide {
+  const occupied = occupiedTerrainKeys(state, actor.id);
+  const threatenGoals: { x: number; y: number }[] = [];
+  for (let y = 0; y < state.map.height; y++) {
+    for (let x = 0; x < state.map.width; x++) {
+      const pos = { x, y };
+      const k = keyOf(pos);
+      if (k !== keyOf(actor.position) && occupied.has(k)) continue;
+      if (canMeleeReach(state, pos, actor.size, reach, target.position, target.size)) {
+        threatenGoals.push(pos);
+      }
+    }
+  }
+  const distToThreaten = buildReverseWalkDistances(state, actor, threatenGoals);
+  const reachableFromCurrent = distToThreaten.has(keyOf(actor.position));
+
+  const exitGoals: { x: number; y: number }[] = [];
+  if (!reachableFromCurrent) {
+    for (const edge of edgesFrom(state.map, target.position)) {
+      const exitPos = parseCellKey(edge.to, state.map);
+      if (exitPos) exitGoals.push(exitPos);
+    }
+  }
+  const distToGuardExit = buildReverseWalkDistances(state, actor, exitGoals);
+  return { distToThreaten, distToGuardExit, reachableFromCurrent };
+}
+
+function hasRangedOption(actor: Combatant): boolean {
+  return actor.attacks.some((a) => a.kind === "ranged" || a.kind === "ranged-touch");
+}
+
+function scoreClimbAction(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  enemies: Combatant[],
+  focus: Combatant | undefined,
+  reach: number,
+  difficulty: AiDifficulty,
+  guides: Map<string, TerrainApproachGuide>,
+): ScoredAction {
+  const reasons: string[] = ["escalar"];
+  if (!hasTerrain(state.map) || !action.edgeId || !focus) {
+    return { action, score: 0, reasons: ["semAlvo"] };
+  }
+  const edge = findEdge(state.map, action.edgeId);
+  if (!edge || edge.mode !== "climb") return { action, score: 0, reasons: ["arestaInvalida"] };
+  const to = parseCellKey(edge.to, state.map);
+  if (!to) return { action, score: 0, reasons: ["destinoInvalido"] };
+
+  const from = actor.position;
+  const fromElev = elevationAt(state.map, from);
+  const toElev = elevationAt(state.map, to);
+  const mod = climbModifier(actor) + (action.accelerated ? -5 : 0);
+  const dc = edge.dc ?? 5;
+  const pSuccess = Math.max(0.05, Math.min(0.95, (21 - (dc - mod)) / 20));
+  const rangedActor = hasRangedOption(actor);
+
+  const canHitNow = enemies.some((e) =>
+    canMeleeReach(state, from, actor.size, reach, e.position, e.size),
+  );
+  const canHitAtDest = enemies.some((e) =>
+    canMeleeReach(state, to, actor.size, reach, e.position, e.size),
+  );
+  const focusElev = elevationAt(state.map, focus.position);
+  const distBefore = terrainDistanceFeet(state.map, from, actor.size, focus.position, focus.size);
+  const distAfter = terrainDistanceFeet(state.map, to, actor.size, focus.position, focus.size);
+  const guide = guides.get(focus.id);
+  const walkBefore = guide?.distToThreaten.get(keyOf(from)) ?? Number.POSITIVE_INFINITY;
+  const walkAfter = guide?.distToThreaten.get(keyOf(to)) ?? Number.POSITIVE_INFINITY;
+
+  const gainsReach = !canHitNow && canHitAtDest;
+  const gainsHighGroundMelee =
+    canHitAtDest && toElev > focusElev && toElev > fromElev && !actor.usedStandard;
+  const gainsRangedVantage =
+    rangedActor &&
+    toElev > fromElev &&
+    !canHitNow &&
+    enemies.some(
+      (e) =>
+        hasCombatLineOfSight(state, to, e.position, actor.size, e.size) &&
+        (!hasCombatLineOfSight(state, from, e.position, actor.size, e.size) ||
+          combatCoverBonus(state, { ...actor, position: to }, e) <
+            combatCoverBonus(state, actor, e)),
+    );
+  const closesIn = distAfter < distBefore || walkAfter < walkBefore;
+  const descendsTowardEnemy = toElev < fromElev && !canHitNow && closesIn;
+
+  // Nunca escalar sem ganho tático real (evita ciclos sobe-desce).
+  if (!gainsReach && !gainsHighGroundMelee && !gainsRangedVantage && !descendsTowardEnemy && !closesIn) {
+    return { action, score: -4, reasons: ["escaladaSemGanho"] };
+  }
+
+  let value = 0;
+  if (gainsReach) {
+    value += 25;
+    reasons.push("alcancaAlvo");
+  }
+  if (gainsHighGroundMelee) {
+    value += difficulty === "explorer" ? 5 : 11;
+    reasons.push("terrenoElevado");
+  }
+  if (gainsRangedVantage) {
+    value += 14;
+    reasons.push("visaoElevada");
+  }
+  if (descendsTowardEnemy) {
+    value += 16;
+    reasons.push("desceParaPerseguir");
+  } else if (closesIn && !canHitNow) {
+    value += 10;
+    reasons.push("aproximaEscalando");
+  }
+
+  // Se já tem ataque corpo a corpo em terreno igual/superior, não abandona ataque para escalar à toa.
+  if (canHitNow && !gainsHighGroundMelee) {
+    value -= 12;
+  }
+
+  // Risco de AoO na origem e risco de queda em descida >= 10 pés.
+  const threatenedAtOrigin = enemies.some((e) =>
+    isCombatThreatenedBy(state, from, actor.size, e.position, e.size, e.reachFeet),
+  );
+  if (threatenedAtOrigin) {
+    value -= 8;
+    reasons.push("riscoAoO");
+  }
+  const fallDice = fromElev > toElev ? climbFallDamageDice(fromElev - toElev) : 0;
+  if (fallDice > 0) {
+    value -= fallDice * 6 * (1 - pSuccess);
+    reasons.push("riscoQueda");
+  }
+  if (action.accelerated) {
+    value -= 2.5;
+    reasons.push("acelerada");
+  }
+
+  const score = value * pSuccess;
+  return { action, score, reasons };
 }
 
 function scoreAttackHitValue(
@@ -304,6 +517,7 @@ function scoreAction(
   actor: Combatant,
   action: CombatAction,
   difficulty: AiDifficulty,
+  guides: Map<string, TerrainApproachGuide>,
 ): ScoredAction {
   const level = cunning(actor);
   const profile = resolveProfile(actor);
@@ -311,20 +525,30 @@ function scoreAction(
   const enemies = livingEnemies(state, actor);
   const reach = effectiveReach(actor);
   const reasons: string[] = [];
+  const terrain = hasTerrain(state.map);
+  const rangedActor = hasRangedOption(actor);
 
-  const weakest = [...enemies].sort(
+  // Em mapas verticais, criaturas melee sem ataque à distância priorizam inimigos alcançáveis
+  // por caminho caminhável (ex.: via rampa) em vez de travarem sob uma torre inacessível.
+  const reachableEnemies =
+    terrain && !rangedActor
+      ? enemies.filter((e) => guides.get(e.id)?.reachableFromCurrent)
+      : enemies;
+  const focusPool = reachableEnemies.length > 0 ? reachableEnemies : enemies;
+
+  const weakest = [...focusPool].sort(
     (a, b) =>
       a.hp / Math.max(1, a.maxHp) - b.hp / Math.max(1, b.maxHp) ||
       a.hp - b.hp ||
       a.id.localeCompare(b.id),
   )[0];
   const minDist = enemies.reduce(
-    (best, enemy) => Math.min(best, distanceFeet(actor.position, enemy.position)),
+    (best, enemy) => Math.min(best, combatDistanceFeet(state, actor, enemy)),
     Number.POSITIVE_INFINITY,
   );
-  const closest = [...enemies].sort(
+  const closest = [...focusPool].sort(
     (a, b) =>
-      distanceFeet(actor.position, a.position) - distanceFeet(actor.position, b.position) ||
+      combatDistanceFeet(state, actor, a) - combatDistanceFeet(state, actor, b) ||
       a.hp - b.hp ||
       a.id.localeCompare(b.id),
   )[0];
@@ -335,6 +559,10 @@ function scoreAction(
 
   if (action.type === "stand-up") {
     return { action, score: 54, reasons: ["levantar"] };
+  }
+
+  if (action.type === "climb") {
+    return scoreClimbAction(state, actor, action, enemies, focus, reach, difficulty, guides);
   }
 
   // Priorizar escape quando o próprio monstro está preso como vítima.
@@ -536,11 +764,11 @@ function scoreAction(
     });
     let score = 30 + evalAtk.value;
     if (level === "smart" && weakest && target.id === weakest.id) score += 10 * weights.focus;
-    if (level !== "smart" && distanceFeet(actor.position, target.position) <= minDist) score += 8;
+    if (level !== "smart" && combatDistanceFeet(state, actor, target) <= minDist) score += 8;
     if (action.type === "charge") score += profile === "brute" ? 6 : 4;
     if (
       (level === "animal" || level === "mindless") &&
-      distanceFeet(actor.position, target.position) <= reach
+      combatDistanceFeet(state, actor, target) <= reach
     ) {
       score += 6;
     }
@@ -563,21 +791,24 @@ function scoreAction(
     if (actor.usedStandard && (actor.extraStandardRemaining ?? 0) <= 0) {
       return { action, score: 0, reasons: ["semPadrao"] };
     }
-    const before = distanceFeet(actor.position, focus.position);
-    const after = distanceFeet(action.destination, focus.position);
-    const setup =
-      (level === "simple" || level === "smart") &&
-      !canChargeFrom(state, actor, actor.position, focus) &&
-      canChargeFrom(state, actor, action.destination, focus);
+    const before = combatDistanceFeet(state, actor, focus);
+    const after = terrainDistanceFeet(state.map, action.destination, actor.size, focus.position, focus.size);
     const flank =
       (level === "smart" || (profile === "pack" && difficulty !== "explorer")) &&
       wouldFlank(state, actor, action.destination, focus);
-    if (after >= before && !setup && !flank) return { action, score: 3, reasons: ["ajusteNeutro"] };
-    let score = after <= reach ? 26 : 4;
-    if (setup) {
-      score += 30;
-      reasons.push("preparaInvestida");
+    if (terrain) {
+      const guide = guides.get(focus.id);
+      if (guide && !guide.reachableFromCurrent) {
+        const guardCur = guide.distToGuardExit.get(keyOf(actor.position));
+        const guardDest = guide.distToGuardExit.get(keyOf(action.destination));
+        if (guardDest === undefined || (guardCur !== undefined && guardDest >= guardCur)) {
+          return { action, score: 0, reasons: ["mantemGuarda"] };
+        }
+      }
+      if (after >= before && !flank) return { action, score: 0, reasons: ["ajusteNeutro"] };
     }
+    if (after >= before && !flank) return { action, score: 3, reasons: ["ajusteNeutro"] };
+    let score = after <= reach ? 26 : 4;
     if (flank) {
       score += 15 * weights.flank;
       reasons.push("buscaFlanco");
@@ -588,8 +819,8 @@ function scoreAction(
   if (action.type === "withdraw" && action.destination && focus) {
     if (level === "mindless") return { action, score: 0, reasons: ["semMente"] };
     const fleeing = actor.hp < actor.maxHp / 3;
-    const before = distanceFeet(actor.position, focus.position);
-    const after = distanceFeet(action.destination, focus.position);
+    const before = combatDistanceFeet(state, actor, focus);
+    const after = terrainDistanceFeet(state.map, action.destination, actor.size, focus.position, focus.size);
     if (!fleeing || after <= before) return { action, score: 0, reasons: ["naoRecua"] };
     return { action, score: 22 + (level === "animal" ? 4 : 0), reasons: ["retirada"] };
   }
@@ -598,9 +829,61 @@ function scoreAction(
     if (actor.usedStandard && (actor.extraStandardRemaining ?? 0) <= 0) {
       return { action, score: 0, reasons: ["semPadrao"] };
     }
+    const cost = action.path
+      ? terrainPathCostFeet(state.map, action.path, actor.size, actor.diagonalsMoved ?? 0)
+      : 0;
+    if (terrain) {
+      const guide = guides.get(focus.id);
+      const canHitAtDest = canMeleeReach(
+        state,
+        action.destination,
+        actor.size,
+        reach,
+        focus.position,
+        focus.size,
+      );
+      const curSteps = guide?.distToThreaten.get(keyOf(actor.position));
+      const destSteps = guide?.distToThreaten.get(keyOf(action.destination));
+      let score: number;
+      if (canHitAtDest) {
+        score = 22 - cost / 100;
+        const elevBonus = higherGroundMeleeBonus(state.map, action.destination, focus.position, "melee");
+        if (elevBonus > 0 && difficulty !== "explorer") {
+          score += 5;
+          reasons.push("moveTerrenoElevado");
+        }
+      } else if (destSteps !== undefined) {
+        // Segue a distância real caminhável (incluindo rampas e desvios), evitando travar sob desnível.
+        score = 16 - destSteps * 1.4 - cost / 100;
+        if (curSteps !== undefined && destSteps < curSteps) {
+          score += 4;
+          reasons.push("rotaCaminhavel");
+        }
+      } else {
+        // Alvo inalcançável por melee: pressiona/cerca a saída de descida sem entrar em ciclo.
+        const guardCur = guide?.distToGuardExit.get(keyOf(actor.position));
+        const guardDest = guide?.distToGuardExit.get(keyOf(action.destination));
+        if (guardDest !== undefined && (guardCur === undefined || guardDest < guardCur)) {
+          score = 10 - guardDest - cost / 100;
+          reasons.push("cercaSaida");
+        } else {
+          score = 0;
+          reasons.push("aguardaSaida");
+        }
+      }
+      if (level === "animal" || level === "mindless") score += score > 0 ? 4 : 0;
+      if (
+        canHitAtDest &&
+        (level === "smart" || (profile === "pack" && difficulty !== "explorer")) &&
+        wouldFlank(state, actor, action.destination, focus)
+      ) {
+        score += (profile === "pack" ? 12 : 15) * weights.flank;
+        reasons.push("moveFlanco");
+      }
+      return { action, score, reasons };
+    }
     const after = distanceFeet(action.destination, focus.position);
     const inReach = after <= reach;
-    const cost = action.path ? pathCostFeet(action.path) : 0;
     let score = (inReach ? 22 : 12 - after / 5) - cost / 100;
     if (level === "animal" || level === "mindless") score += 4;
     if (
@@ -633,8 +916,15 @@ export function evaluateMonsterActions(
     return { chosen: fallback, candidates: [{ action: fallback, score: 1, reasons: ["vazio"] }] };
   }
   const difficulty = options.difficulty ?? state.aiDifficulty ?? "adventurer";
+  const guides = new Map<string, TerrainApproachGuide>();
+  if (hasTerrain(state.map)) {
+    const reach = effectiveReach(actor);
+    for (const enemy of livingEnemies(state, actor)) {
+      guides.set(enemy.id, buildTerrainApproachGuide(state, actor, enemy, reach));
+    }
+  }
   const scored = legal
-    .map((action) => scoreAction(state, actor, action, difficulty))
+    .map((action) => scoreAction(state, actor, action, difficulty, guides))
     .sort(
       (a, b) =>
         b.score - a.score ||

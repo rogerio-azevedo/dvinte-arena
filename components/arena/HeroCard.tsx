@@ -1,7 +1,9 @@
 "use client";
 
 import { publicAc } from "@/lib/rules/combat/engine";
+import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
+import { elevationAt, hasTerrain } from "@/lib/rules/terrain";
 import type { CombatState, Combatant, Hold } from "@/lib/rules/types";
 import { FloatingPanel } from "./FloatingPanel";
 
@@ -49,6 +51,7 @@ export function HeroCard({
   const attack = actor.attacks[0];
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(actor, combat);
+  const elevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
 
   return (
     <FloatingPanel
@@ -68,6 +71,14 @@ export function HeroCard({
         <p className="text-xs text-[#b9a48a]">
           PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
         </p>
+        {elevationFeet > 0 && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-[#f0c36a]/50 bg-[#4a2e12]/90 px-2 py-1 text-[11px] font-medium text-[#fde68a]"
+          >
+            ▲ Elevado ({formatMeters(elevationFeet)}) · +1 corpo a corpo
+          </p>
+        )}
         {holdBadge && (
           <p
             role="status"

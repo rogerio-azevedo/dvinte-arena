@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyAction, canChargeFrom, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { chooseMonsterAction, stepMonsterAction } from "./tactics";
 import type { ArenaMap, AttackProfile } from "@/lib/rules/types";
@@ -199,7 +199,7 @@ test("a mindless monster takes the short path and a cunning one seeks the flank"
   expect(ghoul.destination).toEqual({ x: 4, y: 5 });
 });
 
-test("only a creature smart enough to plan uses a step to line up a charge", () => {
+test("when a wall blocks a charge, monsters move around it instead of taking an illegal step-charge combo", () => {
   function battle(intelligence: number) {
     const state = monsterTurn({ x: 5, y: 5 }, { x: 9, y: 5 });
     const actor = state.combatants.find((c) => c.id === "m-1")!;
@@ -209,17 +209,14 @@ test("only a creature smart enough to plan uses a step to line up a charge", () 
     return { state, actor, enemy: state.combatants.find((c) => c.id === "pc-1")! };
   }
 
-  const zombie = battle(0);
-  const direct = chooseMonsterAction(zombie.state);
-  expect(direct.type).toBe("move");
-  expect(
-    Math.max(Math.abs(direct.destination!.x - 9), Math.abs(direct.destination!.y - 5)),
-  ).toBe(1);
-
-  const trog = battle(6);
-  const setup = chooseMonsterAction(trog.state);
-  expect(setup.type).toBe("five-foot-step");
-  expect(canChargeFrom(trog.state, trog.actor, setup.destination!, trog.enemy)).toBe(true);
+  for (const intelligence of [0, 6]) {
+    const scenario = battle(intelligence);
+    const chosen = chooseMonsterAction(scenario.state);
+    expect(chosen.type).toBe("move");
+    expect(
+      Math.max(Math.abs(chosen.destination!.x - 9), Math.abs(chosen.destination!.y - 5)),
+    ).toBe(1);
+  }
 });
 
 test("when closing in, a monster moves into a square that can attack", () => {

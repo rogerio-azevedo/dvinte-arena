@@ -1,5 +1,6 @@
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
+import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
@@ -77,6 +78,7 @@ function isValidCombatState(candidate: unknown): candidate is CombatState {
   ) {
     return false;
   }
+  if (validateTerrainLayout(c.map).length > 0) return false;
   return validateCombatHolds(c).length === 0;
 }
 

@@ -7,17 +7,48 @@ import {
 import { applyDamage, canAct, hasCondition, heal, isOutOfFight, addCondition, removeCondition } from "../conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice, type Rng } from "../dice";
 import {
-  coverBonus,
+  countPathDiagonals,
   distanceFeet,
-  hasLineOfSight,
   inBounds,
-  isFlanking,
-  isThreatenedBy,
   keyOf,
   linePath,
   pathCostFeet,
-  reachablePaths,
 } from "../grid";
+import {
+  buildMoveRouteOption,
+  computeReachableMoveRoutes,
+  type CellRoutePair,
+  type MoveAooTrigger,
+  type MoveRouteOption,
+  type MoveSquarePreview,
+  type MovementThreatSpec,
+} from "./movement-preview";
+import {
+  canMeleeReach,
+  canOccupyAnchor,
+  canUseClimbEdge,
+  climbModifier,
+  climbMovementCostFeet,
+  combatCoverBonus,
+  combatDistanceFeet,
+  edgesFrom,
+  elevationAt,
+  findEdge,
+  footprintSupported,
+  hasCombatLineOfSight,
+  hasTerrain,
+  higherGroundMeleeBonus,
+  isCombatFlanking,
+  isCombatThreatenedBy,
+  isValidWalkPath,
+  occupiedTerrainKeys,
+  parseCellKey,
+  resolveClimbFall,
+  surfaceAt,
+  terrainDistanceFeet,
+  terrainPathCostFeet,
+  validateTerrainLayout,
+} from "../terrain";
 import { getSpell } from "../spells/catalog";
 import {
   canSpringAttack,
@@ -98,6 +129,7 @@ import type {
   GrappleIntent,
   Hold,
   Position,
+  RollModifier,
 } from "../types";
 
 export interface ApplyActionOptions {
@@ -136,13 +168,7 @@ function isTargetableEnemy(c: Combatant): boolean {
 }
 
 function occupiedKeys(state: CombatState, exceptId?: string): Set<string> {
-  const keys = new Set(state.map.walls);
-  for (const c of state.combatants) {
-    if (c.id === exceptId) continue;
-    if (hasCondition(c, "dead") || c.hp <= -10) continue;
-    keys.add(keyOf(c.position));
-  }
-  return keys;
+  return occupiedTerrainKeys(state, exceptId);
 }
 
 function log(state: CombatState, event: CombatEvent): void {
@@ -270,6 +296,9 @@ function hasStandardAction(actor: Combatant): boolean {
 }
 
 function spendStandardAction(actor: Combatant): void {
+  if (!actor.springTargetId && ((actor.movedFeet ?? 0) > 0 || actor.movedThisTurn)) {
+    actor.moveLockedAfterStandard = true;
+  }
   if (!actor.usedStandard && !actor.usedFullRound) {
     actor.usedStandard = true;
     return;
@@ -288,6 +317,9 @@ function resetTurnFlags(c: Combatant): void {
   c.fiveFootStepUsed = false;
   c.movedThisTurn = false;
   c.movedFeet = 0;
+  c.diagonalsMoved = 0;
+  c.moveLockedAfterStandard = false;
+  c.standardSpentByMove = false;
   c.extraStandardRemaining = c.extraStandardPerRound ?? 0;
   c.aooRemaining =
     1 +
@@ -374,6 +406,10 @@ export function startCombat(input: {
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
 }): CombatState {
+  const terrainErrors = validateTerrainLayout(input.map);
+  if (terrainErrors.length > 0) {
+    throw new Error(`TerrainLayout inválido: ${terrainErrors[0]}`);
+  }
   const rng = createRng(input.seed);
   const rulesVersion = input.rulesVersion ?? DEFAULT_NEW_COMBAT_RULES;
   const state: CombatState = {
@@ -643,7 +679,7 @@ function listAooReactors(
       enemy.team !== mover.team &&
       canMakeAoo(enemy, state) &&
       (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
-      isThreatenedBy(from, enemy.position, enemy.reachFeet),
+      isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, enemy.reachFeet),
   );
 }
 
@@ -687,7 +723,7 @@ function logDeniedAoo(
   for (const enemy of state.combatants) {
     if (enemy.team === mover.team || !meleeAttack(enemy, state)) continue;
     if (isGloballyGrappled(state, enemy.id)) continue;
-    if (!isThreatenedBy(from, enemy.position, enemy.reachFeet)) continue;
+    if (!isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, enemy.reachFeet)) continue;
     const max = aooMax(enemy);
     const used = Math.max(0, max - enemy.aooRemaining);
     const flat = enemy.flatFooted || hasCondition(enemy, "flat-footed");
@@ -736,7 +772,7 @@ function provokeAoo(
             c.id === opts.onlyReactorId &&
             c.team !== mover.team &&
             canMakeAoo(c, state) &&
-            isThreatenedBy(from, c.position, c.reachFeet),
+            isCombatThreatenedBy(state, from, mover.size, c.position, c.size, c.reachFeet),
         )
       : listAooReactors(state, mover, from, movement));
 
@@ -788,7 +824,17 @@ export function wouldFlank(
       ally.id !== actor.id &&
       canAct(ally) &&
       canThreaten(ally, state) &&
-      isFlanking(from, ally.position, target.position),
+      isCombatFlanking(
+        state,
+        from,
+        actor.size,
+        actor.reachFeet,
+        ally.position,
+        ally.size,
+        ally.reachFeet,
+        target.position,
+        target.size,
+      ),
   );
 }
 
@@ -874,8 +920,14 @@ function tryPostHitGrabOrAdhesive(
   // MVP: não empilhar múltiplos agarradores na mesma vítima antes de testes de grupo.
   if (holdsOnTarget(state, target.id).length > 0) return;
 
-  const walls = wallsOf(state.map);
-  if (!hasLineOfSight(attacker.position, target.position, walls, state.map)) return;
+  if (!hasCombatLineOfSight(state, attacker.position, target.position, attacker.size, target.size)) return;
+  if (
+    hasTerrain(state.map) &&
+    (elevationAt(state.map, attacker.position) !== elevationAt(state.map, target.position) ||
+      !footprintSupported(state.map, attacker.position, target.size))
+  ) {
+    return;
+  }
 
   // 1. Adesivo (ex.: Mímico) — prende automaticamente ao acertar pancada.
   const adhesive = findAdhesiveAbility(attacker, attack.id, target);
@@ -1012,11 +1064,8 @@ function resolveAttack(
   } = {},
 ): void {
   if (!isTargetableEnemy(target)) return;
-  const walls = wallsOf(state.map);
-  const occupied = state.combatants
-    .filter((c) => c.id !== attacker.id && c.id !== target.id && !hasCondition(c, "dead"))
-    .map((c) => c.position);
-  const cover = coverBonus(attacker.position, target.position, occupied, walls);
+  const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const cover = combatCoverBonus(state, attacker, target, { melee: !ranged });
   if (cover >= 99) {
     log(state, {
       type: "miss",
@@ -1027,8 +1076,7 @@ function resolveAttack(
     return;
   }
   faceToward(attacker, target.position);
-  const dist = distanceFeet(attacker.position, target.position);
-  const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const dist = combatDistanceFeet(state, attacker, target);
   if (!ranged && dist > attack.reachFeet) {
     log(state, {
       type: "miss",
@@ -1053,7 +1101,7 @@ function resolveAttack(
       (e) =>
         e.team !== attacker.team &&
         canThreaten(e, state) &&
-        isThreatenedBy(attacker.position, e.position, e.reachFeet),
+        isCombatThreatenedBy(state, attacker.position, attacker.size, e.position, e.size, e.reachFeet),
     );
     if (threatened && !opts.aoo && !opts.skipProvoke) {
       provokeAoo(state, attacker, attacker.position, rng, "ataque à distância em combate corpo a corpo", {
@@ -1071,6 +1119,7 @@ function resolveAttack(
   const chosen = finesseAbility(attacker, attack, strMod, dexMod);
   const ability = chosen.value;
   const flank = !ranged ? flankingBonus(state, attacker, target) : 0;
+  const higherGround = higherGroundMeleeBonus(state.map, attacker.position, target.position, attack.kind);
   const charge = opts.charge ? 2 : 0;
   const bless = attacker.feats.includes("blessed") ? 1 : 0;
   const pointBlank = attack.kind === "ranged" && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
@@ -1090,6 +1139,7 @@ function resolveAttack(
     sizeMod +
     attack.attackBonus +
     flank +
+    higherGround +
     charge +
     bless +
     pointBlank +
@@ -1110,6 +1160,7 @@ function resolveAttack(
     charge,
     bless,
   });
+  if (higherGround) modifiers.push({ label: "terreno elevado", value: higherGround });
   if (pointBlank) modifiers.push({ label: "Tiro certeiro", value: 1 });
   if (favored) modifiers.push({ label: "Inimigo predileto", value: 2 });
   if (smite) modifiers.push({ label: "Destruir o Mal", value: smite });
@@ -1357,7 +1408,7 @@ function engagedInMelee(state: CombatState, attacker: Combatant, target: Combata
       other.team !== target.team &&
       !hasCondition(other, "dead") &&
       other.hp > -10 &&
-      distanceFeet(other.position, target.position) <= 5,
+      combatDistanceFeet(state, other, target) <= 5,
   );
 }
 
@@ -1378,7 +1429,7 @@ function tryCleave(
         enemy.id !== fallen.id &&
         !hasCondition(enemy, "dead") &&
         enemy.hp > 0 &&
-        distanceFeet(attacker.position, enemy.position) <= attack.reachFeet,
+        canMeleeReach(state, attacker.position, attacker.size, attack.reachFeet, enemy.position, enemy.size),
     )
     .sort((a, b) => a.hp - b.hp)[0];
   if (!next) return;
@@ -1418,19 +1469,23 @@ function resolveNaturalFullAttack(
     usedSlots.add(step.slotId);
 
     let target = state.combatants.find((c) => c.id === step.targetId);
-    if (!target || !isTargetableEnemy(target) || distanceFeet(actor.position, target.position) > attack.reachFeet) {
+    if (
+      !target ||
+      !isTargetableEnemy(target) ||
+      !canMeleeReach(state, actor.position, actor.size, attack.reachFeet, target.position, target.size)
+    ) {
       // Se o primeiro alvo caiu, escolhe determinísticamente outro alvo legal alcançável para os slots remanescentes.
       target = state.combatants
         .filter(
           (enemy) =>
             enemy.team !== actor.team &&
             isTargetableEnemy(enemy) &&
-            distanceFeet(actor.position, enemy.position) <= attack.reachFeet &&
+            canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size) &&
             canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed,
         )
         .sort(
           (a, b) =>
-            distanceFeet(actor.position, a.position) - distanceFeet(actor.position, b.position) ||
+            combatDistanceFeet(state, actor, a) - combatDistanceFeet(state, actor, b) ||
             a.hp - b.hp ||
             a.id.localeCompare(b.id),
         )[0];
@@ -1443,6 +1498,38 @@ function resolveNaturalFullAttack(
       grabIntent: step.grabIntent ?? action.grabIntent,
     });
   }
+}
+
+function validateCustomMoveAction(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+): CombatAction | undefined {
+  if (action.type !== "move" || !action.path || action.path.length < 2) return undefined;
+  const tacticsV2 = isTacticsV2(state);
+  if (tacticsV2 && holdsForCombatant(state, actor.id).length > 0) return undefined;
+  if (hasCondition(actor, "prone") || hasCondition(actor, "disabled") || actor.usedFullRound) {
+    return undefined;
+  }
+  const remaining = remainingMoveFeet(actor);
+  if (remaining < 5) return undefined;
+  const first = action.path[0]!;
+  const last = action.path[action.path.length - 1]!;
+  if (first.x !== actor.position.x || first.y !== actor.position.y) return undefined;
+  if (action.destination && (action.destination.x !== last.x || action.destination.y !== last.y)) {
+    return undefined;
+  }
+  if (last.x === actor.position.x && last.y === actor.position.y) return undefined;
+  if (!isValidWalkPath(state, actor, action.path)) return undefined;
+  const maxStep = Math.min(remaining, actor.speed);
+  const cost = walkPathCost(state, actor, action.path);
+  if (cost <= 0 || cost > maxStep) return undefined;
+  return {
+    type: "move",
+    actorId: actor.id,
+    path: action.path.map((p) => ({ x: p.x, y: p.y })),
+    destination: { x: last.x, y: last.y },
+  };
 }
 
 function validateCustomNaturalSequence(
@@ -1473,7 +1560,7 @@ function validateCustomNaturalSequence(
     const attack = actor.attacks.find((a) => a.id === step.attackId);
     const target = state.combatants.find((c) => c.id === step.targetId);
     if (!attack || !target || target.team === actor.team || !isTargetableEnemy(target)) return false;
-    if (distanceFeet(actor.position, target.position) > attack.reachFeet) return false;
+    if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, target.position, target.size)) return false;
     if (!canUseAttackInGrappleState(state, actor, attack, target.id).allowed) return false;
   }
   return seen.size > 0;
@@ -1497,7 +1584,7 @@ function resolveFullAttack(
       (enemy) =>
         enemy.team !== actor.team &&
         isTargetableEnemy(enemy) &&
-        distanceFeet(actor.position, enemy.position) <= attack.reachFeet &&
+        canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size) &&
         (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
     );
     for (const foe of foes) {
@@ -1889,7 +1976,7 @@ function resolveManyshot(
     if (foeDown(target)) break;
     const rolled = rollDice(rng, attack.damage);
     const pointBlank =
-      distanceFeet(actor.position, target.position) <= 30 && hasFeat(actor, "point-blank-shot") ? 1 : 0;
+      combatDistanceFeet(state, actor, target) <= 30 && hasFeat(actor, "point-blank-shot") ? 1 : 0;
     const damage = Math.max(1, rolled.total + attack.damageBonus + pointBlank);
     const dealt = hurt(state, target, damage);
     log(state, {
@@ -2011,7 +2098,19 @@ function areaVictims(state: CombatState, actor: Combatant, focus: Combatant, spe
   return state.combatants.filter((enemy) => {
     if (enemy.team === actor.team || enemy.hp <= 0 || hasCondition(enemy, "dead")) return false;
     if (spell.shape === "burst") {
-      return distanceFeet(focus.position, enemy.position) <= (spell.radiusFeet ?? 10);
+      if (combatDistanceFeet(state, focus, enemy) > (spell.radiusFeet ?? 10)) return false;
+      if (
+        hasTerrain(state.map) &&
+        !hasCombatLineOfSight(state, focus.position, enemy.position, focus.size, enemy.size)
+      ) {
+        return false;
+      }
+      return true;
+    }
+    if (hasTerrain(state.map)) {
+      if (combatDistanceFeet(state, actor, enemy) > spell.rangeFeet) return false;
+      if (!hasCombatLineOfSight(state, actor.position, enemy.position, actor.size, enemy.size)) return false;
+      return inCone(actor.position, focus.position, enemy.position, spell.rangeFeet);
     }
     return inCone(actor.position, focus.position, enemy.position, spell.rangeFeet);
   });
@@ -2060,7 +2159,7 @@ function resolveSpell(
     (e) =>
       e.team !== actor.team &&
       canThreaten(e, state) &&
-      isThreatenedBy(actor.position, e.position, e.reachFeet),
+      isCombatThreatenedBy(state, actor.position, actor.size, e.position, e.size, e.reachFeet),
   );
   if (threatened && action.defensive && !opts.skipProvoke) {
     const dc = 15 + spell.level;
@@ -2418,19 +2517,39 @@ function rangedReachFeet(attack: AttackProfile): number {
   return Math.max(maxRange, attack.rangeIncrement * 10);
 }
 
-function sees(state: CombatState, from: Position, to: Position): boolean {
-  return hasLineOfSight(from, to, wallsOf(state.map), state.map);
+function sees(
+  state: CombatState,
+  from: Position,
+  to: Position,
+  fromSize: Combatant["size"] = "medium",
+  toSize: Combatant["size"] = "medium",
+): boolean {
+  return hasCombatLineOfSight(state, from, to, fromSize, toSize);
 }
 
-function squaresWithin(state: CombatState, origin: Position, feet: number, needSight: boolean): Position[] {
+function squaresWithin(
+  state: CombatState,
+  origin: Position,
+  feet: number,
+  needSight: boolean,
+  originSize: Combatant["size"] = "medium",
+  melee = false,
+): Position[] {
   const squares: Position[] = [];
+  const walls = wallsOf(state.map);
+  const terrain = hasTerrain(state.map);
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       const pos = { x, y };
       if (pos.x === origin.x && pos.y === origin.y) continue;
-      if (wallsOf(state.map).has(keyOf(pos))) continue;
-      if (distanceFeet(origin, pos) > feet) continue;
-      if (needSight && !sees(state, origin, pos)) continue;
+      if (walls.has(keyOf(pos))) continue;
+      if (terrain && surfaceAt(state.map, pos).support !== "walkable") continue;
+      if (melee) {
+        if (!canMeleeReach(state, origin, originSize, feet, pos, "medium")) continue;
+      } else {
+        if (terrainDistanceFeet(state.map, origin, originSize, pos, "medium") > feet) continue;
+        if (needSight && !sees(state, origin, pos, originSize, "medium")) continue;
+      }
       squares.push(pos);
     }
   }
@@ -2450,38 +2569,314 @@ export function remainingMoveFeet(actor: Combatant): number {
   const moved = actor.movedFeet ?? 0;
   if (actor.usedStandard) {
     if (actor.springTargetId) return springMoveLeft(actor);
-    return moved > 0 ? 0 : actor.speed;
+    if (actor.moveLockedAfterStandard) return 0;
+    if (actor.standardSpentByMove) return Math.max(0, actor.speed * 2 - moved);
+    return Math.max(0, actor.speed - moved);
   }
   return Math.max(0, actor.speed * 2 - moved);
+}
+
+/** Pés restantes na ação de movimento atual sem consumir a ação padrão. */
+export function moveActionRemainingFeet(actor: Combatant): number {
+  const total = remainingMoveFeet(actor);
+  if (total <= 0) return 0;
+  if (actor.usedStandard) return total;
+  return Math.max(0, actor.speed - (actor.movedFeet ?? 0));
 }
 
 function syncMoveFlag(actor: Combatant): void {
   actor.usedMove = remainingMoveFeet(actor) < 5;
 }
 
-function spendWalk(actor: Combatant, path: Position[] | undefined): void {
-  actor.movedFeet = (actor.movedFeet ?? 0) + (path ? pathCostFeet(path) : 0);
+function walkPathCost(
+  state: CombatState,
+  actor: Combatant,
+  path: Position[] | undefined,
+  startingDiagonals = actor.diagonalsMoved ?? 0,
+): number {
+  if (!path || path.length < 2) return 0;
+  return terrainPathCostFeet(state.map, path, actor.size, startingDiagonals);
+}
+
+function spendWalk(state: CombatState, actor: Combatant, path: Position[] | undefined): void {
+  const cost = walkPathCost(state, actor, path);
+  actor.movedFeet = (actor.movedFeet ?? 0) + cost;
+  if (path && path.length >= 2) {
+    actor.diagonalsMoved = (actor.diagonalsMoved ?? 0) + countPathDiagonals(path);
+  }
+  actor.movedThisTurn = true;
+  if (!actor.usedStandard && actor.movedFeet > actor.speed) {
+    actor.usedStandard = true;
+    actor.standardSpentByMove = true;
+  }
+  syncMoveFlag(actor);
+}
+
+function canAffordClimbMove(actor: Combatant, costFeet: number): boolean {
+  if (costFeet > actor.speed) return false;
+  return remainingMoveFeet(actor) >= costFeet;
+}
+
+function spendClimbMoveAction(actor: Combatant, costFeet: number): void {
+  const prevMoved = actor.movedFeet ?? 0;
+  const nextMoved = prevMoved + costFeet;
+  if (!actor.usedStandard && prevMoved < actor.speed && nextMoved <= actor.speed) {
+    actor.movedFeet = actor.speed;
+  } else if (!actor.usedStandard) {
+    actor.usedStandard = true;
+    actor.standardSpentByMove = true;
+    actor.movedFeet = actor.speed * 2;
+  } else {
+    actor.movedFeet = Math.max(actor.standardSpentByMove ? actor.speed * 2 : actor.speed, nextMoved);
+  }
   actor.movedThisTurn = true;
   syncMoveFlag(actor);
 }
 
-function reachableMoves(state: CombatState, actor: Combatant, maxFeet: number): CombatAction[] {
+function resolveClimb(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  if (!hasTerrain(state.map)) throw new Error("Escalar exige mapa com terrainLayout");
+  const layout = state.map.terrainLayout;
+  if (!action.edgeId) throw new Error("Aresta de escalada não informada");
+  if (action.expectedRevision !== layout.revision) {
+    throw new Error("Revisão de terreno divergente");
+  }
+  const edge = findEdge(state.map, action.edgeId);
+  if (!edge || edge.mode !== "climb") throw new Error("Aresta de escalada inválida");
+  if (edge.from !== keyOf(actor.position)) throw new Error("Ator não está na origem da aresta");
+  if (!canUseClimbEdge(actor, edge)) throw new Error("Ator não pode escalar esta aresta");
+  const to = parseCellKey(edge.to, state.map);
+  if (!to || !canOccupyAnchor(state, actor, to)) {
+    throw new Error("Destino de escalada ocupado ou sem suporte");
+  }
+
+  const accelerated = Boolean(action.accelerated);
+  const costFeet = climbMovementCostFeet(edge, actor, accelerated);
+  if (!canAffordClimbMove(actor, costFeet)) {
+    throw new Error("Deslocamento insuficiente para escalar");
+  }
+
+  const from = { ...actor.position };
+  const fromElev = elevationAt(state.map, from);
+  const toElev = elevationAt(state.map, to);
+  const baseMod = climbModifier(actor);
+  const accelPenalty = accelerated ? -5 : 0;
+  const bonus = baseMod + accelPenalty;
+  const dc = edge.dc ?? 5;
+  const roll = rollD20(rng);
+  const total = roll + bonus;
+  const modifiers: RollModifier[] = [{ label: "Escalar", value: baseMod }];
+  if (accelPenalty) modifiers.push({ label: "acelerada", value: accelPenalty });
+
+  spendClimbMoveAction(actor, costFeet);
+  faceToward(actor, to);
+
+  const verb = toElev > fromElev ? "sobe" : toElev < fromElev ? "desce" : "escala";
+  const accelLabel = accelerated ? " (acelerada −5)" : "";
+
+  if (total >= dc) {
+    actor.position = { ...to };
+    state.lastMove = { actorId: actor.id, path: [from, { ...to }], tag: "climb" };
+    log(state, {
+      type: "climb",
+      actorId: actor.id,
+      dice: [{ sides: 20, value: roll }],
+      bonus,
+      dc,
+      total,
+      path: [from, { ...to }],
+      tag: "climb",
+      modifiers,
+      message: `${actor.name} ${verb} com sucesso${accelLabel} (Escalar ${total} vs CD ${dc}, nível ${formatMeters(toElev)}).`,
+    });
+    return;
+  }
+
+  const margin = dc - total;
+  if (margin < 5) {
+    log(state, {
+      type: "climb-fail",
+      actorId: actor.id,
+      dice: [{ sides: 20, value: roll }],
+      bonus,
+      dc,
+      total,
+      modifiers,
+      message: `${actor.name} falha ao escalar${accelLabel} (${total} vs CD ${dc}) e permanece em ${formatMeters(fromElev)}.`,
+    });
+    return;
+  }
+
+  const fall = resolveClimbFall(state.map, edge);
+  const fellDown = fall.destination.x !== from.x || fall.destination.y !== from.y;
+  if (fellDown) {
+    actor.position = { ...fall.destination };
+    state.lastMove = { actorId: actor.id, path: [from, { ...fall.destination }], tag: "fall" };
+  }
+  log(state, {
+    type: "climb-fail",
+    actorId: actor.id,
+    dice: [{ sides: 20, value: roll }],
+    bonus,
+    dc,
+    total,
+    ...(fellDown ? { path: [from, { ...fall.destination }], tag: "fall" } : {}),
+    modifiers,
+    message: fellDown
+      ? `${actor.name} falha por 5 ou mais ao escalar${accelLabel} (${total} vs CD ${dc}) e cai de ${formatMeters(fromElev)} para ${formatMeters(toElev)}.`
+      : `${actor.name} falha por 5 ou mais ao escalar${accelLabel} (${total} vs CD ${dc}) e escorrega de volta à origem (${formatMeters(fromElev)}).`,
+  });
+
+  if (fall.diceCount > 0) {
+    const rolled = rollDice(rng, `${fall.diceCount}d6`);
+    const dice = diceFromRolls(6, rolled.rolls);
+    const dealt = hurt(state, actor, rolled.total);
+    addCondition(actor, "prone");
+    log(state, {
+      type: "fall",
+      actorId: actor.id,
+      dice,
+      total: rolled.total,
+      dealt,
+      message: `${actor.name} sofre ${dealt} de dano de queda (${fall.diceCount}d6 de ${formatMeters(fall.fallHeightFeet)}) e cai no chão.`,
+    });
+  }
+}
+
+export type { MoveAooTrigger, MoveRouteOption, MoveSquarePreview };
+
+function movementThreatsFor(state: CombatState, actor: Combatant): MovementThreatSpec[] {
+  const specs: MovementThreatSpec[] = [];
+  for (const enemy of state.combatants) {
+    if (enemy.team === actor.team) continue;
+    if (!canThreaten(enemy, state)) continue;
+    specs.push({
+      id: enemy.id,
+      name: enemy.name,
+      position: enemy.position,
+      size: enemy.size,
+      reachFeet: enemy.reachFeet,
+      canReact: canMakeAoo(enemy, state) && !alreadyTookMovementAoo(enemy, actor.id),
+      springExempt: enemy.id === actor.springTargetId,
+    });
+  }
+  return specs;
+}
+
+function reachableMoves(
+  state: CombatState,
+  actor: Combatant,
+  maxFeet: number,
+  startingDiagonals = actor.diagonalsMoved ?? 0,
+  opts: { avoidAoo?: boolean; firstStepSafe?: boolean } = {},
+): CombatAction[] {
   const actions: CombatAction[] = [];
-  const blocked = occupiedKeys(state, actor.id);
-  const grid = { width: state.map.width, height: state.map.height };
-  const paths = reachablePaths(actor.position, grid, blocked, maxFeet);
+  const threats = opts.avoidAoo === false ? [] : movementThreatsFor(state, actor);
+  const routes = computeReachableMoveRoutes(state, actor, maxFeet, threats, {
+    startingDiagonals,
+    avoidAoo: opts.avoidAoo !== false,
+    firstStepSafe: opts.firstStepSafe,
+  });
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       if (x === actor.position.x && y === actor.position.y) continue;
       const dest = { x, y };
-      if (blocked.has(keyOf(dest))) continue;
-      const path = paths.get(keyOf(dest));
-      if (path) {
-        actions.push({ type: "move", actorId: actor.id, path, destination: dest });
+      const pair = routes.get(keyOf(dest));
+      if (pair) {
+        actions.push({ type: "move", actorId: actor.id, path: pair.safe, destination: dest });
       }
     }
   }
   return actions;
+}
+
+export interface MoveRouteIndex {
+  actorId: string;
+  routes: Map<string, CellRoutePair>;
+  threats: MovementThreatSpec[];
+}
+
+export function getMoveRouteIndex(state: CombatState, actorId: string): MoveRouteIndex | null {
+  const actor = overlayActor(state, actorId);
+  if (!actor) return null;
+  if (hasCondition(actor, "prone") || hasCondition(actor, "disabled") || actor.usedFullRound) {
+    return null;
+  }
+  if (isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0) return null;
+  const remaining = remainingMoveFeet(actor);
+  if (remaining < 5) return null;
+  const threats = movementThreatsFor(state, actor);
+  const routes = computeReachableMoveRoutes(
+    state,
+    actor,
+    Math.min(remaining, actor.speed),
+    threats,
+    { startingDiagonals: actor.diagonalsMoved ?? 0, avoidAoo: true },
+  );
+  return { actorId: actor.id, routes, threats };
+}
+
+export function previewMoveTo(
+  state: CombatState,
+  actorId: string,
+  destination: Position,
+  opts: {
+    mode?: "move" | "step";
+    preferDirect?: boolean;
+    routeIndex?: MoveRouteIndex | null;
+    legal?: CombatAction[];
+  } = {},
+): MoveSquarePreview | null {
+  const actor = overlayActor(state, actorId);
+  if (!actor) return null;
+  const mode = opts.mode ?? "move";
+  if (mode === "step") {
+    const legal = opts.legal ?? getLegalActions(state, actor.id);
+    const step = legal.find(
+      (a) =>
+        a.type === "five-foot-step" &&
+        a.destination?.x === destination.x &&
+        a.destination?.y === destination.y &&
+        a.path &&
+        a.path.length === 2,
+    );
+    if (!step?.path) return null;
+    const option = buildMoveRouteOption(state, actor, step.path, [], "step");
+    return {
+      mode: "step",
+      destination: { ...destination },
+      active: option,
+      safe: option,
+      directAlternative: null,
+      usingDirect: false,
+    };
+  }
+
+  const index = opts.routeIndex !== undefined ? opts.routeIndex : getMoveRouteIndex(state, actor.id);
+  if (!index || index.actorId !== actor.id) return null;
+  const pair = index.routes.get(keyOf(destination));
+  if (!pair) return null;
+
+  const safe = buildMoveRouteOption(state, actor, pair.safe, index.threats, "move");
+  const direct = buildMoveRouteOption(state, actor, pair.direct, index.threats, "move");
+  const hasDirectShortcut =
+    direct.distanceFeet < safe.distanceFeet && direct.aooCount > safe.aooCount;
+  const directAlternative = hasDirectShortcut ? direct : null;
+  const usingDirect = Boolean(opts.preferDirect && directAlternative);
+  const active = usingDirect && directAlternative ? directAlternative : safe;
+
+  return {
+    mode: "move",
+    destination: { ...destination },
+    active,
+    safe,
+    directAlternative,
+    usingDirect,
+  };
 }
 
 function refreshShield(actor: Combatant): void {
@@ -2503,7 +2898,7 @@ export type SwapCost = {
   stillAttacks: boolean;
 };
 
-function findSwapTarget(actor: Combatant, itemId: string | undefined): SwapTarget | null {
+function findSwapTarget(actor: Combatant, itemId: string | undefined, map?: ArenaMap): SwapTarget | null {
   if (!itemId) return null;
   const spare = actor.spareWeapons ?? [];
   const spareIndex = spare.findIndex((weapon) => weapon.itemId === itemId);
@@ -2512,7 +2907,11 @@ function findSwapTarget(actor: Combatant, itemId: string | undefined): SwapTarge
   }
   const dropped = actor.droppedWeapons ?? [];
   const dropIndex = dropped.findIndex(
-    (weapon) => weapon.itemId === itemId && distanceFeet(actor.position, weapon.position) <= 5,
+    (weapon) =>
+      weapon.itemId === itemId &&
+      (map
+        ? terrainDistanceFeet(map, actor.position, actor.size, weapon.position, "medium") <= 5
+        : distanceFeet(actor.position, weapon.position) <= 5),
   );
   if (dropIndex >= 0) return { source: "ground", ready: false, index: dropIndex };
   return null;
@@ -2520,7 +2919,7 @@ function findSwapTarget(actor: Combatant, itemId: string | undefined): SwapTarge
 
 function swapMoveOpen(actor: Combatant): boolean {
   return (
-    !actor.usedMove &&
+    (!actor.usedMove || actor.fiveFootStepUsed) &&
     !actor.usedFullRound &&
     (actor.movedFeet ?? 0) === 0 &&
     !actor.movedThisTurn &&
@@ -2535,8 +2934,8 @@ function canPaySwapMoves(actor: Combatant, moves: number): boolean {
   return swapMoveOpen(actor) && !actor.usedStandard;
 }
 
-export function swapCost(actor: Combatant, itemId: string | undefined, drop = false): SwapCost {
-  const target = findSwapTarget(actor, itemId);
+export function swapCost(actor: Combatant, itemId: string | undefined, drop = false, map?: ArenaMap): SwapCost {
+  const target = findSwapTarget(actor, itemId, map);
   const denied = { allowed: false, moves: 0, provokes: false, spendsTurn: false, stillAttacks: false };
   if (!target) return denied;
 
@@ -2582,7 +2981,7 @@ function paySwapCost(actor: Combatant, cost: SwapCost, drewFreeAfterMove: boolea
 }
 
 function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undefined, drop: boolean): void {
-  const target = findSwapTarget(actor, itemId);
+  const target = findSwapTarget(actor, itemId, state.map);
   if (!target || !itemId) throw new Error("Arma inválida");
   const current = {
     itemId: actor.weaponItemId ?? actor.attacks[0]?.id ?? "",
@@ -2629,9 +3028,9 @@ function swapWeapon(state: CombatState, actor: Combatant, itemId: string | undef
 
 function resolveSwap(state: CombatState, actor: Combatant, action: CombatAction): void {
   const drop = Boolean(action.drop);
-  const cost = swapCost(actor, action.itemId, drop);
+  const cost = swapCost(actor, action.itemId, drop, state.map);
   if (!cost.allowed) throw new Error("Arma inválida");
-  const target = findSwapTarget(actor, action.itemId);
+  const target = findSwapTarget(actor, action.itemId, state.map);
   const walked = (actor.movedFeet ?? 0) > 0 || Boolean(actor.movedThisTurn);
   const drewFreeAfterMove =
     Boolean(target?.ready) &&
@@ -2803,7 +3202,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     movedFeet === 0 &&
     !actor.movedThisTurn
   ) {
-    const steps = reachableMoves(state, actor, 5).filter(
+    const steps = reachableMoves(state, actor, 5, 0, { avoidAoo: false }).filter(
       (a) => a.path && a.path.length === 2,
     );
     for (const step of steps) {
@@ -2815,9 +3214,45 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (!hasActiveHold && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
     actions.push(...reachableMoves(state, actor, Math.min(remaining, actor.speed)));
     if (!actor.usedStandard && movedFeet === 0) {
-      const withdrawPath = reachableMoves(state, actor, actor.speed * 2);
+      const withdrawPath = reachableMoves(state, actor, actor.speed * 2, 0, {
+        avoidAoo: true,
+        firstStepSafe: true,
+      });
       for (const move of withdrawPath) {
         actions.push({ ...move, type: "withdraw" });
+      }
+    }
+    if (hasTerrain(state.map) && !actor.fiveFootStepUsed && !actor.swapSpentMove) {
+      const revision = state.map.terrainLayout.revision;
+      for (const edge of edgesFrom(state.map, actor.position)) {
+        if (edge.mode !== "climb") continue;
+        if (!canUseClimbEdge(actor, edge)) continue;
+        const to = parseCellKey(edge.to, state.map);
+        if (!to || !canOccupyAnchor(state, actor, to)) continue;
+        const normalCost = climbMovementCostFeet(edge, actor, false);
+        if (canAffordClimbMove(actor, normalCost)) {
+          actions.push({
+            type: "climb",
+            actorId: actor.id,
+            edgeId: edge.id,
+            accelerated: false,
+            destination: to,
+            expectedRevision: revision,
+          });
+        }
+        if ((actor.climbSpeed ?? 0) <= 0) {
+          const accelCost = climbMovementCostFeet(edge, actor, true);
+          if (accelCost < normalCost && canAffordClimbMove(actor, accelCost)) {
+            actions.push({
+              type: "climb",
+              actorId: actor.id,
+              edgeId: edge.id,
+              accelerated: true,
+              destination: to,
+              expectedRevision: revision,
+            });
+          }
+        }
       }
     }
   }
@@ -2845,7 +3280,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
     for (const ally of allies) {
       if (ally.hp >= ally.maxHp) continue;
-      if (distanceFeet(actor.position, ally.position) > 5) continue;
+      if (combatDistanceFeet(state, actor, ally) > 5) continue;
       actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
     }
   }
@@ -2853,12 +3288,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     const swapIds = [
       ...(actor.spareWeapons ?? []).map((weapon) => weapon.itemId),
       ...(actor.droppedWeapons ?? [])
-        .filter((weapon) => distanceFeet(actor.position, weapon.position) <= 5)
+        .filter((weapon) => terrainDistanceFeet(state.map, actor.position, actor.size, weapon.position, "medium") <= 5)
         .map((weapon) => weapon.itemId),
     ];
     for (const itemId of swapIds) {
       for (const drop of [true, false]) {
-        if (!swapCost(actor, itemId, drop).allowed) continue;
+        if (!swapCost(actor, itemId, drop, state.map).allowed) continue;
         actions.push({ type: "swap-weapon", actorId: actor.id, itemId, drop });
       }
     }
@@ -2943,8 +3378,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           continue;
         }
         for (const enemy of enemies) {
-          if (distanceFeet(actor.position, enemy.position) > 50) continue;
-          if (!sees(state, actor.position, enemy.position)) continue;
+          if (combatDistanceFeet(state, actor, enemy) > 50) continue;
+          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
           actions.push({ type: "use-item", actorId: actor.id, itemId, targetId: enemy.id });
         }
       }
@@ -2955,9 +3390,16 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     for (const attack of actor.attacks) {
       for (const enemy of enemies) {
         const ranged = isRangedAttack(attack);
-        const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
-        if (distanceFeet(actor.position, enemy.position) > reach) continue;
-        if (ranged && !sees(state, actor.position, enemy.position)) continue;
+        if (ranged) {
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
+        } else {
+          if (
+            !canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)
+          ) {
+            continue;
+          }
+        }
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
         }
@@ -2983,7 +3425,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           !globallyGrappled &&
           ranged &&
           hasFeat(actor, "manyshot") &&
-          distanceFeet(actor.position, enemy.position) <= 30
+          combatDistanceFeet(state, actor, enemy) <= 30
         ) {
           actions.push({
             type: "attack",
@@ -3013,8 +3455,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         } else if (def.target === "ally") {
           for (const ally of allies) {
             if (
-              distanceFeet(actor.position, ally.position) <= def.rangeFeet &&
-              sees(state, actor.position, ally.position)
+              combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+              sees(state, actor.position, ally.position, actor.size, ally.size)
             ) {
               actions.push({
                 type: "cast",
@@ -3028,8 +3470,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         } else {
           for (const enemy of enemies) {
             if (
-              distanceFeet(actor.position, enemy.position) <= def.rangeFeet &&
-              sees(state, actor.position, enemy.position)
+              combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+              sees(state, actor.position, enemy.position, actor.size, enemy.size)
             ) {
               actions.push({
                 type: "cast",
@@ -3047,7 +3489,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       !hasActiveHold &&
       !prone &&
       !actor.movedThisTurn &&
-      (!actor.usedMove || actor.fiveFootStepUsed) &&
+      !actor.usedMove &&
+      !actor.fiveFootStepUsed &&
       !disabledOnly
     ) {
       for (const attack of actor.attacks.filter((a) => a.kind === "melee" || a.kind === "natural")) {
@@ -3068,8 +3511,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       } else if (def.target === "ally") {
         for (const ally of allies) {
           if (
-            distanceFeet(actor.position, ally.position) <= def.rangeFeet &&
-            sees(state, actor.position, ally.position)
+            combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+            sees(state, actor.position, ally.position, actor.size, ally.size)
           ) {
             actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
           }
@@ -3077,8 +3520,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       } else {
         for (const enemy of enemies) {
           if (
-            distanceFeet(actor.position, enemy.position) <= def.rangeFeet &&
-            sees(state, actor.position, enemy.position)
+            combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+            sees(state, actor.position, enemy.position, actor.size, enemy.size)
           ) {
             actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
           }
@@ -3112,7 +3555,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           const steps: FullAttackSequenceStep[] = [];
           let hasMemberGrab = false;
           for (const { slot, attack } of slotAttacks) {
-            if (distanceFeet(actor.position, enemy.position) > attack.reachFeet) continue;
+            if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
             if (!canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) continue;
             if (!globallyGrappled && findImprovedGrabAbility(actor, attack.id, enemy)?.effect.memberHoldAllowed) {
               hasMemberGrab = true;
@@ -3149,8 +3592,8 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
               if (enemyA.id === enemyB.id) continue;
               const first = slotAttacks[0]!;
               const second = slotAttacks[1]!;
-              if (distanceFeet(actor.position, enemyA.position) > first.attack.reachFeet) continue;
-              if (distanceFeet(actor.position, enemyB.position) > second.attack.reachFeet) continue;
+              if (!canMeleeReach(state, actor.position, actor.size, first.attack.reachFeet, enemyA.position, enemyA.size)) continue;
+              if (!canMeleeReach(state, actor.position, actor.size, second.attack.reachFeet, enemyB.position, enemyB.size)) continue;
               if (!canUseAttackInGrappleState(state, actor, first.attack, enemyA.id).allowed) continue;
               if (!canUseAttackInGrappleState(state, actor, second.attack, enemyB.id).allowed) continue;
               const firstGrab = findImprovedGrabAbility(actor, first.attack.id, enemyA);
@@ -3176,7 +3619,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
               for (const extra of slotAttacks.slice(2)) {
                 const candidate = [enemyA, enemyB].find(
                   (e) =>
-                    distanceFeet(actor.position, e.position) <= extra.attack.reachFeet &&
+                    canMeleeReach(state, actor.position, actor.size, extra.attack.reachFeet, e.position, e.size) &&
                     canUseAttackInGrappleState(state, actor, extra.attack, e.id).allowed,
                 );
                 if (candidate) {
@@ -3203,9 +3646,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const attack = actor.attacks[0];
         if (!attack) continue;
         const ranged = isRangedAttack(attack);
-        const reach = ranged ? rangedReachFeet(attack) : attack.reachFeet;
-        if (distanceFeet(actor.position, enemy.position) > reach) continue;
-        if (ranged && !sees(state, actor.position, enemy.position)) continue;
+        if (ranged) {
+          if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
+          if (!sees(state, actor.position, enemy.position, actor.size, enemy.size)) continue;
+        } else {
+          if (!canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
+        }
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
         }
@@ -3242,7 +3688,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   if (actor.team === "party") {
     for (const ally of allies) {
-      if (hasCondition(ally, "dying") && distanceFeet(actor.position, ally.position) <= 5) {
+      if (hasCondition(ally, "dying") && combatDistanceFeet(state, actor, ally) <= 5) {
         actions.push({ type: "stabilize", actorId: actor.id, targetId: ally.id });
       }
     }
@@ -3257,23 +3703,32 @@ function chargeAction(
   enemy: Combatant,
   attack: Combatant["attacks"][number],
 ): CombatAction | null {
-  if (distanceFeet(actor.position, enemy.position) <= attack.reachFeet) return null;
+  if (canMeleeReach(state, actor.position, actor.size, attack.reachFeet, enemy.position, enemy.size)) {
+    return null;
+  }
   const blocked = occupiedKeys(state, actor.id);
   const grid = { width: state.map.width, height: state.map.height };
+  const terrain = hasTerrain(state.map);
   const squares: { dest: Position; path: Position[]; cost: number; open: boolean }[] = [];
   for (let y = 0; y < state.map.height; y++) {
     for (let x = 0; x < state.map.width; x++) {
       const dest = { x, y };
       if (dest.x === actor.position.x && dest.y === actor.position.y) continue;
       if (!inBounds(dest, grid)) continue;
-      if (distanceFeet(dest, enemy.position) > attack.reachFeet) continue;
+      if (!canMeleeReach(state, dest, actor.size, attack.reachFeet, enemy.position, enemy.size)) continue;
       const path = linePath(actor.position, dest);
       if (!path || path.length < 2) continue;
-      const cost = pathCostFeet(path);
-      const clear = path.every(
-        (step, index) => index === 0 || !blocked.has(keyOf(step)),
-      );
-      squares.push({ dest, path, cost, open: clear && !blocked.has(keyOf(dest)) });
+      if (terrain) {
+        if (!isValidWalkPath(state, actor, path)) continue;
+        const cost = terrainPathCostFeet(state.map, path, actor.size);
+        squares.push({ dest, path, cost, open: true });
+      } else {
+        const cost = pathCostFeet(path);
+        const clear = path.every(
+          (step, index) => index === 0 || !blocked.has(keyOf(step)),
+        );
+        squares.push({ dest, path, cost, open: clear && !blocked.has(keyOf(dest)) });
+      }
     }
   }
   if (squares.length === 0) return null;
@@ -3324,7 +3779,7 @@ export function getAttackOverlay(
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
     const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
-    for (const pos of squaresWithin(state, actor.position, reach, rangedAttack)) {
+    for (const pos of squaresWithin(state, actor.position, reach, rangedAttack, actor.size, !rangedAttack)) {
       const key = keyOf(pos);
       if (rangedAttack) {
         if (rangedKeys.has(key)) continue;
@@ -3342,7 +3797,8 @@ export function getAttackOverlay(
     !hasHold &&
     !hasCondition(actor, "prone") &&
     !actor.movedThisTurn &&
-    (!actor.usedMove || actor.fiveFootStepUsed) &&
+    !actor.usedMove &&
+    !actor.fiveFootStepUsed &&
     !hasCondition(actor, "disabled");
   if (canCharge) {
     const seen = new Set<string>();
@@ -3378,11 +3834,11 @@ export function getSpellOverlay(state: CombatState, actorId: string, spellId: st
   }
   if (isTacticsV2(state) && !canCastInGrappleState(state, actor, spell).allowed) return [];
   if (spell.target === "self" || spell.rangeFeet <= 0) return [];
-  return squaresWithin(state, actor.position, spell.rangeFeet, true);
+  return squaresWithin(state, actor.position, spell.rangeFeet, true, actor.size);
 }
 
-function walkedMessage(actor: Combatant, traversed: Position[], opts: MoveOpts): string {
-  const feet = pathCostFeet(traversed);
+function walkedMessage(state: CombatState, actor: Combatant, traversed: Position[], opts: MoveOpts): string {
+  const feet = walkPathCost(state, actor, traversed);
   if (opts.step) return stepText(actor.name);
   if (opts.charge) return `${actor.name} avança ${formatMeters(feet)} na investida.`;
   if (opts.withdraw) return `${actor.name} conclui a retirada após ${formatMeters(feet)}.`;
@@ -3408,7 +3864,7 @@ function logWalkedPath(
     actorId: actor.id,
     path: traversed.map((step) => ({ ...step })),
     tag,
-    message: walkedMessage(actor, traversed, opts),
+    message: walkedMessage(state, actor, traversed, opts),
   });
 }
 
@@ -3426,7 +3882,10 @@ function executeMove(
   },
 ): ProvokeResult {
   if (!context.resume) {
-    const cost = pathCostFeet(path);
+    if (hasTerrain(state.map) && !isValidWalkPath(state, actor, path)) {
+      throw new Error("Caminho inválido no terreno");
+    }
+    const cost = walkPathCost(state, actor, path, opts.step ? 0 : actor.diagonalsMoved ?? 0);
     const max = opts.step
       ? 5
       : opts.withdraw || opts.charge
@@ -3466,8 +3925,8 @@ function executeMove(
           e.team !== actor.team &&
           e.id !== actor.springTargetId &&
           canThreaten(e, state) &&
-          isThreatenedBy(from, e.position, e.reachFeet) &&
-          !isThreatenedBy(to, e.position, e.reachFeet),
+          isCombatThreatenedBy(state, from, actor.size, e.position, e.size, e.reachFeet) &&
+          !isCombatThreatenedBy(state, to, actor.size, e.position, e.size, e.reachFeet),
       );
       if (leavesThreat) {
         const result = provokeAoo(state, actor, from, rng, "saiu de quadrado ameaçado", {
@@ -3514,16 +3973,22 @@ function spendStandUp(actor: Combatant): void {
   actor.usedMove = true;
 }
 
-function spendInterruptedMove(actor: Combatant, action: CombatAction, traversed?: Position[]): void {
+function spendInterruptedMove(state: CombatState, actor: Combatant, action: CombatAction, traversed?: Position[]): void {
   if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
     return;
   }
+  if (action.type === "climb") {
+    const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+    const cost = edge ? climbMovementCostFeet(edge, actor, Boolean(action.accelerated)) : actor.speed;
+    spendClimbMoveAction(actor, cost);
+    return;
+  }
   if (action.type === "withdraw") {
     actor.usedMove = true;
     actor.usedStandard = true;
-    actor.movedFeet = (actor.movedFeet ?? 0) + (traversed ? pathCostFeet(traversed) : action.path ? pathCostFeet(action.path) : 0);
+    actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, traversed ?? action.path);
     actor.movedThisTurn = true;
     return;
   }
@@ -3531,11 +3996,11 @@ function spendInterruptedMove(actor: Combatant, action: CombatAction, traversed?
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
-    actor.movedFeet = (actor.movedFeet ?? 0) + (traversed ? pathCostFeet(traversed) : action.path ? pathCostFeet(action.path) : 0);
+    actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, traversed ?? action.path);
     actor.movedThisTurn = true;
     return;
   }
-  spendWalk(actor, traversed ?? action.path);
+  spendWalk(state, actor, traversed ?? action.path);
   if ((actor.movedFeet ?? 0) < actor.speed) {
     actor.movedFeet = actor.speed;
   }
@@ -3548,7 +4013,7 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
     (enemy) =>
       enemy.team !== actor.team &&
       canThreaten(enemy, state) &&
-      isThreatenedBy(actor.position, enemy.position, enemy.reachFeet),
+      isCombatThreatenedBy(state, actor.position, actor.size, enemy.position, enemy.size, enemy.reachFeet),
   );
 }
 
@@ -3560,14 +4025,20 @@ function finishInterruptedAction(
   initiatorHpBefore?: number,
 ): void {
   if (action.type === "move") {
-    spendWalk(actor, action.path);
+    spendWalk(state, actor, action.path);
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
+  } else if (action.type === "climb") {
+    if (canAct(actor) && actor.hp > 0 && !hasCondition(actor, "prone")) {
+      resolveClimb(state, actor, action, rng);
+    } else {
+      spendInterruptedMove(state, actor, action);
+    }
   } else if (action.type === "withdraw") {
     actor.usedMove = true;
     actor.usedStandard = true;
-    actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
+    actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
   } else if (action.type === "attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
@@ -3605,7 +4076,7 @@ function finishInterruptedAction(
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
-    actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
+    actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(state, actor, action.path);
   } else if (action.type === "grapple-start") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -3650,7 +4121,9 @@ function resumeAfterAoo(
       remainingPath: pending.remainingPath,
       remainingReactorIds: pending.remainingReactorIds,
       moveOpts: pending.moveOpts,
-      movement: pending.reason === "saiu de quadrado ameaçado",
+      movement:
+        pending.reason === "saiu de quadrado ameaçado" ||
+        pending.reason === "escalada em área ameaçada",
       initiatorHpBefore: pending.initiatorHpBefore,
     });
     if (result === "paused") return;
@@ -3660,7 +4133,7 @@ function resumeAfterAoo(
     }
     if (result === "prone") {
       state.pendingAoo = undefined;
-      spendInterruptedMove(mover, pending.interrupted, state.lastMove?.path);
+      spendInterruptedMove(state, mover, pending.interrupted, state.lastMove?.path);
       return;
     }
   } else {
@@ -3670,8 +4143,8 @@ function resumeAfterAoo(
   if (state.pendingAoo) state.pendingAoo = undefined;
   if (!canAct(mover) && mover.hp <= 0) return;
   if (state.status !== "active") return;
-  if (hasCondition(mover, "prone") && pending.remainingPath.length > 1) {
-    spendInterruptedMove(mover, pending.interrupted, pending.remainingPath.slice(0, 1));
+  if (hasCondition(mover, "prone") && (pending.remainingPath.length > 1 || pending.interrupted.type === "climb")) {
+    spendInterruptedMove(state, mover, pending.interrupted, pending.remainingPath.slice(0, 1));
     return;
   }
 
@@ -3682,7 +4155,7 @@ function resumeAfterAoo(
       resume: true,
     });
     if (moveResult === "prone") {
-      spendInterruptedMove(mover, pending.interrupted, state.lastMove?.path);
+      spendInterruptedMove(state, mover, pending.interrupted, state.lastMove?.path);
       return;
     }
     if (moveResult !== "ok") return;
@@ -3763,8 +4236,13 @@ export function applyAction(
     next.rngState = rng.state();
     return next;
   }
-  const legal = getLegalActions(next, actor.id);
+  const customMove =
+    action.type === "move" && action.path && action.path.length >= 2
+      ? validateCustomMoveAction(next, actor, action)
+      : undefined;
+  const legal = customMove ? [] : getLegalActions(next, actor.id);
   const match =
+    customMove ??
     legal.find((candidate) => actionsEqual(candidate, action)) ??
     (validateCustomNaturalSequence(next, actor, action) ? action : undefined);
   if (!match && action.type !== "end-turn") {
@@ -3782,8 +4260,8 @@ export function applyAction(
       aooMode,
       interrupted: chosen,
     });
-    if (result === "ok") spendWalk(actor, chosen.path);
-    else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
+    if (result === "ok") spendWalk(next, actor, chosen.path);
+    else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
   } else if (action.type === "five-foot-step" && chosen.path) {
     const result = executeMove(next, actor, chosen.path, rng, { step: true }, {
@@ -3793,8 +4271,28 @@ export function applyAction(
     if (result === "ok") {
       actor.fiveFootStepUsed = true;
       actor.usedMove = true;
-    } else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
+    } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
+  } else if (action.type === "climb") {
+    const threatened = threatenedByEnemy(next, actor);
+    if (threatened) {
+      const result = provokeAoo(next, actor, actor.position, rng, "escalada em área ameaçada", {
+        aooMode,
+        interrupted: chosen,
+        remainingPath: [],
+        moveOpts: {},
+        movement: true,
+      });
+      if (result === "paused") {
+        paused = true;
+      } else if (result === "ok" && canAct(actor) && !hasCondition(actor, "prone")) {
+        resolveClimb(next, actor, chosen, rng);
+      } else if (result === "prone") {
+        spendInterruptedMove(next, actor, chosen);
+      }
+    } else {
+      resolveClimb(next, actor, chosen, rng);
+    }
   } else if (action.type === "withdraw" && chosen.path) {
     addCondition(actor, "withdrawing");
     const result = executeMove(next, actor, chosen.path, rng, { withdraw: true }, {
@@ -3804,8 +4302,8 @@ export function applyAction(
     if (result === "ok") {
       actor.usedMove = true;
       actor.usedStandard = true;
-      actor.movedFeet = (actor.movedFeet ?? 0) + pathCostFeet(chosen.path);
-    } else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
+      actor.movedFeet = (actor.movedFeet ?? 0) + walkPathCost(next, actor, chosen.path);
+    } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
   } else if (action.type === "stand-up") {
     const threatened = threatenedByEnemy(next, actor);
@@ -3883,7 +4381,11 @@ export function applyAction(
     if (!target) throw new Error("Alvo inválido");
     const provokes = !hasFeat(actor, "improved-grapple");
     const hpBefore = actor.hp;
-    if (provokes && canMakeAoo(target, next) && isThreatenedBy(actor.position, target.position, target.reachFeet)) {
+    if (
+      provokes &&
+      canMakeAoo(target, next) &&
+      isCombatThreatenedBy(next, actor.position, actor.size, target.position, target.size, target.reachFeet)
+    ) {
       const result = provokeAoo(next, actor, actor.position, rng, "tentativa de agarrar", {
         aooMode,
         interrupted: chosen,
@@ -3928,7 +4430,7 @@ export function applyAction(
     if (result === "ok") {
       finishInterruptedAction(next, actor, action, rng);
     } else if (result === "prone") {
-      spendInterruptedMove(actor, chosen, next.lastMove?.path);
+      spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     }
     paused = result === "paused";
   } else if (action.type === "total-defense") {
@@ -4037,7 +4539,7 @@ export function applyAction(
       spendStandardAction(actor);
     }
   } else if (action.type === "swap-weapon") {
-    const cost = swapCost(actor, action.itemId, Boolean(action.drop));
+    const cost = swapCost(actor, action.itemId, Boolean(action.drop), next.map);
     if (cost.provokes && threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, action.drop ? "pegar arma" : "guardar arma", {
         aooMode,
@@ -4131,6 +4633,9 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.holdId ?? "") !== (b.holdId ?? "")) return false;
   if ((a.escapeMethod ?? "") !== (b.escapeMethod ?? "")) return false;
   if ((a.grabIntent ?? "") !== (b.grabIntent ?? "")) return false;
+  if ((a.edgeId ?? "") !== (b.edgeId ?? "")) return false;
+  if (Boolean(a.accelerated) !== Boolean(b.accelerated)) return false;
+  if ((a.expectedRevision ?? "") !== (b.expectedRevision ?? "")) return false;
   if (!sequenceEqual(a.sequence, b.sequence)) return false;
   if (Boolean(a.drop) !== Boolean(b.drop)) return false;
   if ((a.style ?? "") !== (b.style ?? "")) return false;

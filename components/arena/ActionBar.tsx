@@ -2,7 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
-import { remainingMoveFeet, swapCost } from "@/lib/rules/combat/engine";
+import {
+  moveActionRemainingFeet,
+  remainingMoveFeet,
+  swapCost,
+  type MoveSquarePreview,
+} from "@/lib/rules/combat/engine";
+import { MovePreviewHud } from "./MovePreviewHud";
 import { getCatalogItem } from "@/lib/data/srd";
 import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
 import { stanceCap } from "@/lib/rules/combat/feats";
@@ -137,7 +143,7 @@ function UrgentButton({
   label: string;
   hotkey?: string;
   title?: string;
-  accent?: "crimson" | "neutral";
+  accent?: "crimson" | "neutral" | "amber";
   phone: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -152,7 +158,9 @@ function UrgentButton({
       } ${
         accent === "crimson"
           ? "border border-[#e08a7a]/45 bg-[#8a2a1c] text-white hover:bg-[#a23424]"
-          : "border border-[#d4a054]/25 bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
+          : accent === "amber"
+            ? "border border-[#f0c36a]/65 bg-[#92400e] text-[#fff7ed] hover:bg-[#b45309]"
+            : "border border-[#d4a054]/25 bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
       }`}
       onClick={onClick}
     >
@@ -227,6 +235,8 @@ function StanceStepper({
   );
 }
 
+export type ActionMode = "move" | "step" | "attack" | "cast";
+
 export function ActionBar({
   actor,
   mode,
@@ -242,6 +252,8 @@ export function ActionBar({
   combatantNames,
   attackChoice = "normal",
   defensiveCast = false,
+  climbLabel,
+  onOpenClimb,
   onTarget,
   onMode,
   onSpell,
@@ -249,9 +261,13 @@ export function ActionBar({
   onPreviewFacing,
   onAttackChoice,
   onDefensiveCast,
+  movePreview = null,
+  showRouteToggle = false,
+  preferDirectRoute = false,
+  onToggleDirectRoute,
 }: {
   actor: Combatant | null;
-  mode: "move" | "attack" | "cast";
+  mode: ActionMode;
   spellId: string | null;
   legal: CombatAction[];
   hint: string;
@@ -267,13 +283,19 @@ export function ActionBar({
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
   defensiveCast?: boolean;
+  climbLabel?: string;
+  onOpenClimb?: () => void;
   onTarget?: (id: string) => void;
-  onMode: (mode: "move" | "attack" | "cast") => void;
+  onMode: (mode: ActionMode) => void;
   onSpell: (id: string) => void;
   onAction: (action: CombatAction) => void;
   onPreviewFacing?: (facing: number | null) => void;
   onAttackChoice?: (choice: AttackChoice) => void;
   onDefensiveCast?: (value: boolean) => void;
+  movePreview?: MoveSquarePreview | null;
+  showRouteToggle?: boolean;
+  preferDirectRoute?: boolean;
+  onToggleDirectRoute?: () => void;
 }) {
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
@@ -311,7 +333,9 @@ export function ActionBar({
   const grappleReleases = legal.filter((action) => action.type === "grapple-release");
   const grappleStarts = legal.filter((action) => action.type === "grapple-start");
   const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
-  const canMoveLegal = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
+  const isActorProne = Boolean(actor?.conditions.includes("prone"));
+  const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb");
+  const canStepLegal = legal.some((a) => a.type === "five-foot-step");
   const canCastLegal = legal.some((a) => a.type === "cast");
   const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
   const powerNow = actor?.powerAttack ?? 0;
@@ -407,6 +431,10 @@ export function ActionBar({
         setDrawerState(null);
         onMode("move");
       }
+      if (key === "p" && canStepLegal) {
+        setDrawerState(null);
+        onMode("step");
+      }
       if (key === "a") {
         setDrawerState(null);
         onMode("attack");
@@ -429,6 +457,10 @@ export function ActionBar({
       if (key === "l" && legal.some((action) => action.type === "stand-up")) {
         setDrawerState(null);
         onAction({ type: "stand-up", actorId: actor.id });
+      }
+      if (key === "u" && legal.some((action) => action.type === "climb") && onOpenClimb) {
+        setDrawerState(null);
+        onOpenClimb();
       }
       if (key === "s") {
         const escape = legal.find((action) => action.type === "grapple-escape");
@@ -463,6 +495,7 @@ export function ActionBar({
     actorFacing,
     activeDrawer,
     canCastLegal,
+    canStepLegal,
     disabled,
     hasMagic,
     hasTactics,
@@ -471,12 +504,30 @@ export function ActionBar({
     legal,
     onAction,
     onMode,
+    onOpenClimb,
     onPreviewFacing,
     spells.length,
   ]);
 
+  const climbActions = legal.filter((action) => action.type === "climb");
+
   const urgentItems = actor
     ? [
+        climbActions.length > 0 && onOpenClimb && (
+          <UrgentButton
+            key="climb"
+            phone={phone}
+            disabled={disabled}
+            accent="amber"
+            label={`▲ ${climbLabel ?? "Subir / Descer"}`}
+            hotkey="U"
+            title="Ação de movimento · Escalar obstáculo ou patamar adjacente (teste de Escalar)"
+            onClick={() => {
+              setDrawerState(null);
+              onOpenClimb();
+            }}
+          />
+        ),
         escapeGrapple && (
           <UrgentButton
             key="escape-grapple"
@@ -843,16 +894,18 @@ export function ActionBar({
   const modeButtons = visibleModes.map(([id, label, hotkey]) => {
     const outOfSpells = id === "cast" && spells.length === 0;
     const modeBlocked =
-      (isActorGrappled && ((id === "move" && !canMoveLegal) || (id === "cast" && !canCastLegal))) ||
+      (isActorGrappled && ((id === "move" && !canWalkLegal) || (id === "cast" && !canCastLegal))) ||
       outOfSpells;
     const blockedReason =
-      isActorGrappled && id === "move" && !canMoveLegal
+      isActorGrappled && id === "move" && !canWalkLegal
         ? "Bloqueado: agarrado (use Soltar-se antes de se mover)"
         : isActorGrappled && id === "cast" && !canCastLegal
           ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
           : outOfSpells
             ? "Sem magias prontas neste combate"
-            : undefined;
+            : id === "move"
+              ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
+              : undefined;
     const active = mode === id && !modeBlocked;
     return (
       <button
@@ -885,6 +938,45 @@ export function ActionBar({
       </button>
     );
   });
+
+  const stepBlockedReason = isActorGrappled
+    ? "Bloqueado: agarrado"
+    : isActorProne
+      ? "Indisponível enquanto estiver caído"
+      : actor?.fiveFootStepUsed
+        ? "Passo de ajuste já utilizado neste turno"
+        : (actor?.movedFeet ?? 0) > 0 || actor?.movedThisTurn
+          ? "Indisponível: não pode dar Passo de ajuste após se mover no turno"
+          : "Indisponível neste turno";
+
+  const stepButton = actor && (
+    <button
+      type="button"
+      disabled={disabled || !canStepLegal}
+      aria-pressed={mode === "step" && canStepLegal}
+      title={
+        canStepLegal
+          ? "Passo de ajuste de 1,5 m · não provoca ataque de oportunidade e preserva Ataque Total, mas impede outro deslocamento neste turno (P)"
+          : stepBlockedReason
+      }
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        !canStepLegal
+          ? "cursor-not-allowed border-transparent bg-[#2a1f16] text-[#8d7a64] opacity-50"
+          : mode === "step"
+            ? "border-[#7de4f0]/60 bg-[#236f7d] text-white"
+            : "border-[#7de4f0]/25 bg-[#243235] text-[#d6f5f9] hover:bg-[#2c4449]"
+      }`}
+      onClick={() => {
+        setDrawer(null);
+        onMode(mode === "step" ? "move" : "step");
+      }}
+    >
+      Passo 1,5 m
+      {!phone && <span className="ml-1 text-[10px] opacity-75">P</span>}
+    </button>
+  );
 
   const rotateControl = actor && (
     <div
@@ -1039,13 +1131,46 @@ export function ActionBar({
       </div>
     ) : null;
 
+  const routeToggleChip =
+    mode === "move" && showRouteToggle && onToggleDirectRoute ? (
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={preferDirectRoute}
+        title={
+          preferDirectRoute
+            ? "Modo rota direta: prefere o menor percurso mesmo provocando ataque de oportunidade. Clique para voltar à rota segura."
+            : "Modo rota segura: sugere desvios sem ataque de oportunidade. Clique (ou segure Shift) para usar atalho direto arriscado."
+        }
+        className={`shrink-0 rounded-full border px-3 text-xs font-medium shadow-lg transition-colors ${
+          phone ? "h-9" : "py-1.5"
+        } ${
+          preferDirectRoute
+            ? "border-[#e07a72]/70 bg-[#6e2418]/95 text-[#ffd0c7]"
+            : "border-[#9fd67f]/35 bg-[#221812]/95 text-[#d8efc9] hover:bg-[#3a2a1c]"
+        }`}
+        onClick={onToggleDirectRoute}
+      >
+        {preferDirectRoute ? "Rota: Direta (arriscada)" : "Rota: Segura"}
+      </button>
+    ) : null;
+
+  const totalMoveFeet = actor ? remainingMoveFeet(actor) : 0;
+  const primaryMoveFeet = actor ? moveActionRemainingFeet(actor) : 0;
   const budget = actor && (
     <div className="flex shrink-0 gap-1.5 text-[10px] text-[#b9a48a]">
-      <span className={remainingMoveFeet(actor) < 5 ? "opacity-40" : ""}>
-        Mov {formatSpeed(remainingMoveFeet(actor))}
+      <span
+        className={totalMoveFeet < 5 ? "opacity-40" : ""}
+        title={
+          !actor.usedStandard && totalMoveFeet > primaryMoveFeet
+            ? `Ação de movimento: ${formatSpeed(primaryMoveFeet)} restantes · até ${formatSpeed(totalMoveFeet)} usando a ação padrão como 2º movimento`
+            : `Deslocamento restante: ${formatSpeed(totalMoveFeet)}`
+        }
+      >
+        Mov {formatSpeed(totalMoveFeet)}
       </span>
       <span className={actor.usedStandard ? "opacity-40" : ""}>Pad</span>
-      <span className={actor.fiveFootStepUsed ? "opacity-40" : ""}>Passo</span>
+      <span className={!canStepLegal ? "opacity-40" : ""}>Passo</span>
     </div>
   );
 
@@ -1057,12 +1182,17 @@ export function ActionBar({
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
     const hasContextualRow = Boolean(
-      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons,
+      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons || routeToggleChip,
     );
     const hasUtilityRow = Boolean(actor);
 
     return (
       <div className="px-2 pb-2">
+        {movePreview && !disabled && (
+          <div className="mb-1.5 flex justify-center">
+            <MovePreviewHud preview={movePreview} phone onToggleDirect={onToggleDirectRoute} />
+          </div>
+        )}
         <div className="flex min-h-7 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
           {result ?? (
             <>
@@ -1079,6 +1209,7 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
+              {routeToggleChip}
               {activeSpellChip}
               {showPhoneTargets &&
                 targets.map((target) => (
@@ -1098,6 +1229,7 @@ export function ActionBar({
 
           {hasUtilityRow && (
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              {stepButton}
               {tacticsButton}
               {swapButton}
               {itemsButton}
@@ -1172,7 +1304,7 @@ export function ActionBar({
     targets.length > 0;
 
   const hasDesktopContextStrip = Boolean(
-    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets,
+    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets || routeToggleChip,
   );
 
   return (
@@ -1180,6 +1312,10 @@ export function ActionBar({
       ref={containerRef}
       className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4"
     >
+      {movePreview && !disabled && !desktopPopoverBody && (
+        <MovePreviewHud preview={movePreview} onToggleDirect={onToggleDirectRoute} />
+      )}
+
       {desktopPopoverBody && desktopPopoverTitle && (
         <section
           role="dialog"
@@ -1208,6 +1344,7 @@ export function ActionBar({
       {hasDesktopContextStrip && (
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
+          {routeToggleChip}
           {activeSpellChip}
           {styleButtons}
           {showDesktopTargets && (
@@ -1233,7 +1370,9 @@ export function ActionBar({
           disabled ? "opacity-55" : ""
         }`}
       >
-        {modeButtons}
+        {modeButtons[0]}
+        {stepButton}
+        {modeButtons.slice(1)}
         {tacticsButton}
         {swapButton}
         {itemsButton}

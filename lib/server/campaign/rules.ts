@@ -30,6 +30,7 @@ import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
+import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatAction } from "@/lib/rules/types";
 
 export class CampaignError extends Error {
@@ -151,6 +152,8 @@ export function restore(
           (cp.stageId === stage.id &&
             cp.encounterId === cp.plan.encounterId)) &&
         cp.plan.seed === combat.seed &&
+        combat.map &&
+        validateTerrainLayout(combat.map).length === 0 &&
         ["active", "party_won", "party_lost"].includes(combat.status) &&
         Array.isArray(combat.combatants) &&
         combat.combatants.filter((c) => c.team === "party").length ===

@@ -3,7 +3,14 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
-import { currentActor, getAttackOverlay, getLegalActions, getSpellOverlay } from "@/lib/rules/combat/engine";
+import {
+  currentActor,
+  getAttackOverlay,
+  getLegalActions,
+  getMoveRouteIndex,
+  getSpellOverlay,
+  previewMoveTo,
+} from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
@@ -22,6 +29,7 @@ import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Positi
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
+import type { BoardPathPreview } from "@/lib/minis/board-scene";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import {
   ActionBar,
@@ -29,10 +37,12 @@ import {
   attackChoiceAvailable,
   matchesAttackChoice,
   readySpells,
+  type ActionMode,
   type AttackChoice,
 } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { BottomSheet } from "./arena/BottomSheet";
+import { ClimbPrompt, groupClimbActions } from "./arena/ClimbPrompt";
 import { CombatLog, CombatLogBody } from "./arena/CombatLog";
 import { DamageMeter } from "./arena/DamageMeter";
 import { FloatingPanel } from "./arena/FloatingPanel";
@@ -140,14 +150,19 @@ export function ArenaClient({
     () => (playerTurn && actor ? getLegalActions(combat, actor.id) : []),
     [playerTurn, actor, combat],
   );
-  const [mode, setMode] = useState<"move" | "attack" | "cast">("move");
+  const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [defensiveCast, setDefensiveCast] = useState(false);
   const hasMagic = actorHasMagic(actor);
+  const canStep = legal.some((a) => a.type === "five-foot-step");
   const actorReadySpells = useMemo(() => readySpells(actor), [actor]);
-  const effectiveMode: "move" | "attack" | "cast" =
-    mode === "cast" && !hasMagic ? "move" : mode;
+  const effectiveMode: ActionMode =
+    mode === "cast" && !hasMagic
+      ? "move"
+      : mode === "step" && !canStep
+        ? "move"
+        : mode;
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
@@ -160,7 +175,12 @@ export function ArenaClient({
   const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
+  const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
+  const [shiftDirect, setShiftDirect] = useState(false);
+  const [directRouteActorId, setDirectRouteActorId] = useState<string | null>(null);
+  const preferDirectRoute = Boolean(actor && directRouteActorId === actor.id);
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
+  const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
   const phone = usePhone();
@@ -232,6 +252,24 @@ export function ArenaClient({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSheet]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Shift") setShiftDirect(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Shift") setShiftDirect(false);
+    };
+    const onBlur = () => setShiftDirect(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
 
   const presenting = animating || view.playing;
   const heroIds = builds.map((build) => build.id);
@@ -356,10 +394,31 @@ export function ArenaClient({
     if (effectiveMode === "move") {
       paint(
         legal
-          .filter((a) => a.type === "move" || a.type === "five-foot-step")
+          .filter((a) => a.type === "move")
           .map((a) => a.destination)
           .filter((p): p is Position => Boolean(p)),
         "move",
+        into,
+        1,
+        ranks,
+      );
+      paint(
+        legal
+          .filter((a) => a.type === "climb")
+          .map((a) => a.destination)
+          .filter((p): p is Position => Boolean(p)),
+        "climb",
+        into,
+        2,
+        ranks,
+      );
+    } else if (effectiveMode === "step") {
+      paint(
+        legal
+          .filter((a) => a.type === "five-foot-step")
+          .map((a) => a.destination)
+          .filter((p): p is Position => Boolean(p)),
+        "step",
         into,
         1,
         ranks,
@@ -375,23 +434,116 @@ export function ArenaClient({
     return [...into.values()];
   }, [playerTurn, actor, effectiveMode, effectiveSpellId, legal, combat]);
 
+  const climbGroups = useMemo(
+    () => (playerTurn && actor ? groupClimbActions(combat, legal) : []),
+    [playerTurn, actor, combat, legal],
+  );
+  const activeClimbEdgeId =
+    climbPromptEdgeId && climbGroups.some((g) => g.edgeId === climbPromptEdgeId)
+      ? climbPromptEdgeId
+      : null;
+  const climbButtonLabel = useMemo(() => {
+    if (climbGroups.length === 0) return undefined;
+    const allUp = climbGroups.every((g) => g.toElev > g.fromElev);
+    const allDown = climbGroups.every((g) => g.toElev < g.fromElev);
+    return allUp ? "Subir" : allDown ? "Descer" : "Subir / Descer";
+  }, [climbGroups]);
+
+  const routeIndex = useMemo(
+    () => (playerTurn && actor ? getMoveRouteIndex(combat, actor.id) : null),
+    [playerTurn, actor, combat],
+  );
+  const hasAnyDirectAlternative = useMemo(() => {
+    if (!routeIndex) return false;
+    for (const pair of routeIndex.routes.values()) {
+      if (pair.direct.length !== pair.safe.length) return true;
+      for (let i = 0; i < pair.direct.length; i++) {
+        if (pair.direct[i]!.x !== pair.safe[i]!.x || pair.direct[i]!.y !== pair.safe[i]!.y) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [routeIndex]);
+  const useDirectRoute = shiftDirect || preferDirectRoute;
+
+  const movePreview = useMemo(() => {
+    if (!playerTurn || !actor || presenting || !hoveredSquare) return null;
+    if (effectiveMode !== "move" && effectiveMode !== "step") return null;
+    return previewMoveTo(combat, actor.id, hoveredSquare, {
+      mode: effectiveMode,
+      preferDirect: useDirectRoute,
+      routeIndex,
+      legal,
+    });
+  }, [playerTurn, actor, presenting, hoveredSquare, effectiveMode, combat, useDirectRoute, routeIndex, legal]);
+
+  const boardPathPreview = useMemo<BoardPathPreview | null>(() => {
+    if (!movePreview) return null;
+    return {
+      path: movePreview.active.path,
+      aooFrom: movePreview.active.aooTriggers.map((trigger) => trigger.from),
+      tone:
+        movePreview.mode === "step"
+          ? "step"
+          : movePreview.active.aooCount > 0
+            ? "risk"
+            : "move",
+    };
+  }, [movePreview]);
+
   function tryMove(pos: Position): boolean {
-    if (!playerTurn) return false;
-    const step = legal.find(
+    if (!playerTurn || !actor) return false;
+    if (effectiveMode === "step") {
+      const step = legal.find(
+        (a) =>
+          a.type === "five-foot-step" &&
+          a.destination?.x === pos.x &&
+          a.destination?.y === pos.y,
+      );
+      if (step) {
+        setClimbPromptEdgeId(null);
+        setHoveredSquare(null);
+        onAction(step);
+        return true;
+      }
+      return false;
+    }
+    const climbMatch = legal.find(
       (a) =>
-        a.type === "five-foot-step" &&
+        a.type === "climb" &&
+        a.edgeId &&
         a.destination?.x === pos.x &&
         a.destination?.y === pos.y,
     );
+    if (climbMatch?.edgeId) {
+      setClimbPromptEdgeId(climbMatch.edgeId);
+      return false;
+    }
+    const planned = previewMoveTo(combat, actor.id, pos, {
+      mode: "move",
+      preferDirect: useDirectRoute,
+      routeIndex,
+      legal,
+    });
+    if (planned) {
+      setClimbPromptEdgeId(null);
+      setHoveredSquare(null);
+      onAction({
+        type: "move",
+        actorId: actor.id,
+        destination: pos,
+        path: planned.active.path,
+      });
+      return true;
+    }
     const move = legal.find(
       (a) =>
         a.type === "move" && a.destination?.x === pos.x && a.destination?.y === pos.y,
     );
-    if (step) {
-      onAction(step);
-      return true;
-    }
     if (move) {
+      setClimbPromptEdgeId(null);
+      setHoveredSquare(null);
       onAction(move);
       return true;
     }
@@ -399,7 +551,7 @@ export function ArenaClient({
   }
 
   function handleSquare(pos: Position) {
-    if (effectiveMode !== "move") {
+    if (effectiveMode !== "move" && effectiveMode !== "step") {
       const occupant = phone && displayCombat.combatants.find((c) => c.position.x === pos.x && c.position.y === pos.y);
       if (occupant) handleToken(occupant.id);
       return;
@@ -446,7 +598,7 @@ export function ArenaClient({
       .map((a) => a.targetId),
   );
   const targets = combat.combatants.filter((c) => targetIds.has(c.id));
-  const canMove = legal.some((a) => a.type === "move" || a.type === "five-foot-step");
+  const canWalk = legal.some((a) => a.type === "move");
   const canAttack = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
   );
@@ -484,6 +636,10 @@ export function ArenaClient({
               : targets.length > 0
                 ? `${getSpell(effectiveSpellId).name}: toque no alvo`
                 : `${getSpell(effectiveSpellId).name}: ninguém ao alcance`
+          : effectiveMode === "step"
+            ? phone
+              ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
+              : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
           : effectiveMode === "attack"
             ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
             : effectiveMode === "cast"
@@ -492,10 +648,18 @@ export function ArenaClient({
                 : targets.length > 0
                   ? `${getSpell(effectiveSpellId).name}: clique no alvo destacado em azul.`
                   : `${getSpell(effectiveSpellId).name}: nenhum alvo ao alcance.`
-              : canMove
+              : climbGroups.length > 0
                 ? phone
-                  ? "Toque em um quadrado verde"
-                  : "Arraste a miniatura até um quadrado verde"
+                  ? "Verde: andar/rampa · âmbar: Subir/Descer"
+                  : "Verde: andar/rampa · âmbar: Subir/Descer (Escalar). Clique no obstáculo ou no botão Subir."
+              : canWalk
+                ? phone
+                  ? "Toque em um quadrado verde (1,5 m por vez ou destino)"
+                  : "Clique ou arraste para andar (1,5 m por vez ou destino) · use Passo 1,5 m (P) para ajuste sem AoO"
+                : canStep
+                  ? phone
+                    ? "Toque em Passo 1,5 m para ajustar sem provocar"
+                    : "Use Passo 1,5 m (P) para se ajustar sem provocar ataque de oportunidade"
                 : canAttack
                   ? phone
                     ? "Toque em Atacar"
@@ -557,6 +721,12 @@ export function ArenaClient({
       combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
       defensiveCast={activeDefensiveCast}
+      climbLabel={climbButtonLabel}
+      onOpenClimb={
+        climbGroups.length > 0
+          ? () => setClimbPromptEdgeId(climbGroups[0]!.edgeId)
+          : undefined
+      }
       onTarget={handleToken}
       onMode={setMode}
       onAttackChoice={setAttackChoice}
@@ -574,6 +744,14 @@ export function ArenaClient({
       }}
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}
+      movePreview={movePreview}
+      showRouteToggle={hasAnyDirectAlternative}
+      preferDirectRoute={useDirectRoute}
+      onToggleDirectRoute={() =>
+        setDirectRouteActorId((current) =>
+          actor && current === actor.id ? null : (actor?.id ?? null),
+        )
+      }
     />
   );
 
@@ -612,12 +790,14 @@ export function ArenaClient({
               selectedId={actor?.id}
               currentId={actor?.id}
               highlights={highlights}
-              canDragCurrent={playerTurn && effectiveMode === "move" && !animating}
+              pathPreview={boardPathPreview}
+              canDragCurrent={playerTurn && (effectiveMode === "move" || effectiveMode === "step") && !animating}
               fx={view.fx}
               dice={boardDice}
               holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
               hoverId={hoverId}
               onSquare={handleSquare}
+              onHoverSquare={setHoveredSquare}
               onToken={handleToken}
               onDrop={tryMove}
               onAnimatingChange={setAnimating}
@@ -666,6 +846,21 @@ export function ArenaClient({
               </div>
             )}
             <TurnBanner text={banner} />
+            {actor && activeClimbEdgeId && playerTurn && !presenting && (
+              <ClimbPrompt
+                actor={actor}
+                combat={combat}
+                groups={climbGroups}
+                selectedEdgeId={activeClimbEdgeId}
+                phone={phone}
+                onSelectEdge={setClimbPromptEdgeId}
+                onConfirm={(climbAction) => {
+                  setClimbPromptEdgeId(null);
+                  onAction(climbAction);
+                }}
+                onCancel={() => setClimbPromptEdgeId(null)}
+              />
+            )}
             {pending && canReact && reactor && !animating && !view.playing && (
               <AooPrompt
                 reactorName={reactor.name}

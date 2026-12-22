@@ -7,8 +7,18 @@ import { hasCondition } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
 import { awardXp } from "./progression";
+import {
+  VERTICAL_ARENA_ENEMY_SPAWNS,
+  VERTICAL_ARENA_MAP,
+  VERTICAL_ARENA_PARTY_SPAWNS,
+} from "./arena-vertical-map";
 
-export type TacticalScenarioId = "wolf-pack" | "ochre-jelly" | "otyugh-controller" | "mimic-adhesive";
+export type TacticalScenarioId =
+  | "vertical-arena"
+  | "wolf-pack"
+  | "ochre-jelly"
+  | "otyugh-controller"
+  | "mimic-adhesive";
 
 export interface TacticalScenarioInfo {
   id: TacticalScenarioId;
@@ -18,6 +28,12 @@ export interface TacticalScenarioInfo {
 }
 
 export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
+  {
+    id: "vertical-arena",
+    title: "Arena Vertical (Caixotes, Patamar e Rampa)",
+    subtitle: "Caixotes 1,2 m (Escalar CD 5), patamar 1,5 m com rampa caminhável e torre 3 m · +1 corpo a corpo elevado",
+    monsterIds: ["wolf", "wolf", "goblin"],
+  },
   {
     id: "wolf-pack",
     title: "Matilha de Lobos",
@@ -53,19 +69,24 @@ export function startTacticalScenarioCombat(input: {
 }): { combat: CombatState; title: string } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
-  const partyPositions = [
-    { x: 5, y: 5 },
-    { x: 5, y: 7 },
-    { x: 4, y: 4 },
-    { x: 4, y: 8 },
-    { x: 3, y: 5 },
-    { x: 3, y: 7 },
-  ];
-  const enemyPositions = [
-    { x: 7, y: 6 },
-    { x: 8, y: 4 },
-    { x: 8, y: 8 },
-  ];
+  const isVertical = scenario.id === "vertical-arena";
+  const partyPositions = isVertical
+    ? VERTICAL_ARENA_PARTY_SPAWNS
+    : [
+        { x: 5, y: 5 },
+        { x: 5, y: 7 },
+        { x: 4, y: 4 },
+        { x: 4, y: 8 },
+        { x: 3, y: 5 },
+        { x: 3, y: 7 },
+      ];
+  const enemyPositions = isVertical
+    ? VERTICAL_ARENA_ENEMY_SPAWNS
+    : [
+        { x: 7, y: 6 },
+        { x: 8, y: 4 },
+        { x: 8, y: 8 },
+      ];
   const party = input.builds.map((build, index) =>
     combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
   );
@@ -113,12 +134,14 @@ export function startTacticalScenarioCombat(input: {
     monsters,
     rulesVersion: "tactics-v2",
     aiDifficulty: input.difficulty ?? "heroic",
-    map: {
-      width: 14,
-      height: 11,
-      walls: ["6,2", "6,8"],
-      scenarioName: scenario.title,
-    },
+    map: isVertical
+      ? structuredClone(VERTICAL_ARENA_MAP)
+      : {
+          width: 14,
+          height: 11,
+          walls: ["6,2", "6,8"],
+          scenarioName: scenario.title,
+        },
   });
   if (
     input.autoMonsters !== false &&

@@ -216,7 +216,7 @@ export function LocalArena() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-[#d4a054]">
-                Cenários táticos (regras v2 · Agarrar e Multi-membro)
+                Cenários táticos (regras v2 · Verticalidade, Agarrar e Multi-membro)
               </h2>
               <p className="mt-1 text-xs text-[#b9a48a]">
                 Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.

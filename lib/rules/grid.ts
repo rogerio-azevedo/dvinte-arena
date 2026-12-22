@@ -152,10 +152,21 @@ export function linePath(from: Position, to: Position): Position[] | null {
   return points;
 }
 
-export function pathCostFeet(path: Position[]): number {
+export function countPathDiagonals(path: Position[]): number {
+  if (path.length < 2) return 0;
+  let diagonals = 0;
+  for (let i = 1; i < path.length; i++) {
+    const dx = Math.abs(path[i]!.x - path[i - 1]!.x);
+    const dy = Math.abs(path[i]!.y - path[i - 1]!.y);
+    if (dx === 1 && dy === 1) diagonals += 1;
+  }
+  return diagonals;
+}
+
+export function pathCostFeet(path: Position[], startingDiagonals = 0): number {
   if (path.length < 2) return 0;
   let total = 0;
-  let diagonals = 0;
+  let diagonals = startingDiagonals;
   for (let i = 1; i < path.length; i++) {
     const dx = Math.abs(path[i].x - path[i - 1].x);
     const dy = Math.abs(path[i].y - path[i - 1].y);
@@ -178,30 +189,12 @@ export function findPath(
   grid: GridSize,
   blocked: Set<string>,
   maxFeet: number,
+  startingDiagonals = 0,
 ): Position[] | null {
   if (start.x === goal.x && start.y === goal.y) return [start];
-  const queue: { pos: Position; path: Position[]; cost: number }[] = [
-    { pos: start, path: [start], cost: 0 },
-  ];
-  const seen = new Set<string>([keyOf(start)]);
-
-  while (queue.length > 0) {
-    queue.sort((a, b) => a.cost - b.cost);
-    const current = queue.shift();
-    if (!current) break;
-    for (const next of neighbors(current.pos, grid)) {
-      const k = keyOf(next);
-      if (blocked.has(k)) continue;
-      const stepPath = [...current.path, next];
-      const cost = pathCostFeet(stepPath);
-      if (cost > maxFeet) continue;
-      if (next.x === goal.x && next.y === goal.y) return stepPath;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      queue.push({ pos: next, path: stepPath, cost });
-    }
-  }
-  return null;
+  const goalKey = keyOf(goal);
+  if (blocked.has(goalKey)) return null;
+  return reachablePaths(start, grid, blocked, maxFeet, startingDiagonals).get(goalKey) ?? null;
 }
 
 export function reachablePaths(
@@ -209,28 +202,110 @@ export function reachablePaths(
   grid: GridSize,
   blocked: Set<string>,
   maxFeet: number,
+  startingDiagonals = 0,
 ): Map<string, Position[]> {
-  const found = new Map<string, Position[]>();
-  const queue: { pos: Position; path: Position[]; cost: number }[] = [
-    { pos: start, path: [start], cost: 0 },
+  const startKey = keyOf(start);
+  const startParity = (startingDiagonals % 2) as 0 | 1;
+  interface Node {
+    pos: Position;
+    key: string;
+    parity: 0 | 1;
+    cost: number;
+    path: Position[];
+    lex: string;
+  }
+
+  const bestState = new Map<string, { cost: number; steps: number; lex: string }>();
+  const bestCell = new Map<string, { cost: number; steps: number; lex: string; path: Position[] }>();
+  const queue: Node[] = [
+    {
+      pos: start,
+      key: startKey,
+      parity: startParity,
+      cost: 0,
+      path: [{ ...start }],
+      lex: startKey,
+    },
   ];
-  const seen = new Set<string>([keyOf(start)]);
+  bestState.set(`${startKey}:${startParity}`, { cost: 0, steps: 1, lex: startKey });
 
   while (queue.length > 0) {
-    queue.sort((a, b) => a.cost - b.cost);
-    const current = queue.shift();
-    if (!current) break;
-    for (const next of neighbors(current.pos, grid)) {
-      const k = keyOf(next);
-      if (blocked.has(k)) continue;
-      const stepPath = [...current.path, next];
-      const cost = pathCostFeet(stepPath);
-      if (cost > maxFeet) continue;
-      if (!found.has(k)) found.set(k, stepPath);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      queue.push({ pos: next, path: stepPath, cost });
+    queue.sort(
+      (a, b) =>
+        a.cost - b.cost ||
+        a.path.length - b.path.length ||
+        a.lex.localeCompare(b.lex),
+    );
+    const current = queue.shift()!;
+    const currentStateKey = `${current.key}:${current.parity}`;
+    const recorded = bestState.get(currentStateKey);
+    if (
+      recorded &&
+      (current.cost > recorded.cost ||
+        (current.cost === recorded.cost && current.path.length > recorded.steps) ||
+        (current.cost === recorded.cost &&
+          current.path.length === recorded.steps &&
+          current.lex > recorded.lex))
+    ) {
+      continue;
     }
+
+    for (const next of neighbors(current.pos, grid)) {
+      const nextKey = keyOf(next);
+      if (blocked.has(nextKey)) continue;
+      const isDiag = next.x !== current.pos.x && next.y !== current.pos.y;
+      const stepCost = isDiag ? (current.parity === 0 ? 5 : 10) : 5;
+      const nextCost = current.cost + stepCost;
+      if (nextCost > maxFeet) continue;
+
+      const nextParity: 0 | 1 = isDiag ? (current.parity === 0 ? 1 : 0) : current.parity;
+      const nextPath = [...current.path, next];
+      const nextLex = `${current.lex}>${nextKey}`;
+      const stateKey = `${nextKey}:${nextParity}`;
+      const prevState = bestState.get(stateKey);
+      const betterForState =
+        !prevState ||
+        nextCost < prevState.cost ||
+        (nextCost === prevState.cost && nextPath.length < prevState.steps) ||
+        (nextCost === prevState.cost &&
+          nextPath.length === prevState.steps &&
+          nextLex < prevState.lex);
+      if (!betterForState) continue;
+
+      bestState.set(stateKey, { cost: nextCost, steps: nextPath.length, lex: nextLex });
+      queue.push({
+        pos: next,
+        key: nextKey,
+        parity: nextParity,
+        cost: nextCost,
+        path: nextPath,
+        lex: nextLex,
+      });
+
+      if (nextKey !== startKey) {
+        const prevCell = bestCell.get(nextKey);
+        const betterForCell =
+          !prevCell ||
+          nextCost < prevCell.cost ||
+          (nextCost === prevCell.cost && nextPath.length < prevCell.steps) ||
+          (nextCost === prevCell.cost &&
+            nextPath.length === prevCell.steps &&
+            nextLex < prevCell.lex);
+        if (betterForCell) {
+          bestCell.set(nextKey, {
+            cost: nextCost,
+            steps: nextPath.length,
+            lex: nextLex,
+            path: nextPath,
+          });
+        }
+      }
+    }
+  }
+
+  const found = new Map<string, Position[]>();
+  for (const [k, entry] of bestCell) {
+    found.set(k, entry.path);
   }
   return found;
 }

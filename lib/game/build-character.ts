@@ -489,6 +489,7 @@ export function combatantFromBuild(
     max,
   }));
   const escapeArtistSkill = summary.skills.find((s) => s.id === "escape-artist");
+  const climbSkill = summary.skills.find((s) => s.id === "climb");
   const loadout = resolveLoadout(build);
   const combatant = makeCombatant({
     id: build.id,
@@ -520,6 +521,7 @@ export function combatantFromBuild(
     concentration:
       (build.skillRanks.concentration ?? 0) + abilityModifier(scores.con),
     escapeArtist: escapeArtistSkill?.total,
+    climb: climbSkill?.total,
     armorCheckPenalty: loadout.armorCheck,
     tripStabilityBonus: race.id === "dwarf" ? 4 : 0,
   });

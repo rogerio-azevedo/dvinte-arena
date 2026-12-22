@@ -195,6 +195,106 @@ describe("action economy", () => {
     expect(moves.every((action) => action.path && pathCostFeet(action.path) <= 20)).toBe(true);
     expect(moves.some((action) => action.path && pathCostFeet(action.path) > 20)).toBe(false);
   });
+
+  test("after attacking first, hero can walk 5 ft square by square until speed is exhausted", () => {
+    let state = partyTurn(5);
+    const pc = currentActor(state);
+    pc.speed = 15;
+    pc.position = { x: 5, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+    goblin.hp = 40;
+    goblin.maxHp = 40;
+    goblin.aooRemaining = 0;
+    state = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    state = moveTo(state, { x: 4, y: 5 });
+    expect(remainingMoveFeet(state.combatants.find((c) => c.id === "pc-1")!)).toBe(10);
+    state = moveTo(state, { x: 3, y: 5 });
+    expect(remainingMoveFeet(state.combatants.find((c) => c.id === "pc-1")!)).toBe(5);
+    state = moveTo(state, { x: 2, y: 5 });
+    expect(remainingMoveFeet(state.combatants.find((c) => c.id === "pc-1")!)).toBe(0);
+    expect(getLegalActions(state, "pc-1").some((a) => a.type === "move")).toBe(false);
+  });
+
+  test("walking diagonally 1 square at a time alternates 5 / 10 / 5 / 10 ft across clicks", () => {
+    let state = partyTurn(3);
+    const pc = currentActor(state);
+    pc.speed = 20;
+    pc.position = { x: 1, y: 1 };
+    state.combatants.find((c) => c.id === "m-1")!.position = { x: 9, y: 9 };
+
+    state = moveTo(state, { x: 2, y: 2 }); // 1st diag: 5 ft
+    expect(state.combatants.find((c) => c.id === "pc-1")!.movedFeet).toBe(5);
+    expect(state.combatants.find((c) => c.id === "pc-1")!.diagonalsMoved).toBe(1);
+
+    state = moveTo(state, { x: 3, y: 3 }); // 2nd diag: 10 ft -> 15 ft
+    expect(state.combatants.find((c) => c.id === "pc-1")!.movedFeet).toBe(15);
+    expect(state.combatants.find((c) => c.id === "pc-1")!.diagonalsMoved).toBe(2);
+
+    state = moveTo(state, { x: 4, y: 4 }); // 3rd diag: 5 ft -> 20 ft (still within 1st move)
+    const after3 = state.combatants.find((c) => c.id === "pc-1")!;
+    expect(after3.movedFeet).toBe(20);
+    expect(after3.usedStandard).toBe(false);
+
+    // 4th diag costs 10 ft -> crosses speed (30 ft total) and consumes Standard Action
+    state = moveTo(state, { x: 5, y: 5 });
+    const after4 = state.combatants.find((c) => c.id === "pc-1")!;
+    expect(after4.movedFeet).toBe(30);
+    expect(after4.usedStandard).toBe(true);
+    expect(remainingMoveFeet(after4)).toBe(10);
+  });
+
+  test("crossing speed in stepped movement consumes standard action and allows double-move remainder", () => {
+    let state = partyTurn(3);
+    const pc = currentActor(state);
+    pc.speed = 15;
+    pc.position = { x: 1, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+
+    state = moveTo(state, { x: 3, y: 5 }); // 10 ft
+    expect(state.combatants.find((c) => c.id === "pc-1")!.usedStandard).toBe(false);
+
+    state = moveTo(state, { x: 5, y: 5 }); // +10 ft = 20 ft > 15 ft -> double move
+    const after = state.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.usedStandard).toBe(true);
+    expect(after.standardSpentByMove).toBe(true);
+    expect(remainingMoveFeet(after)).toBe(10);
+    // Cannot attack after spending standard action to double-move
+    expect(getLegalActions(state, "pc-1").some((a) => a.type === "attack")).toBe(false);
+    // Can still finish walking the remaining 10 ft step by step
+    state = moveTo(state, { x: 5, y: 4 });
+    expect(remainingMoveFeet(state.combatants.find((c) => c.id === "pc-1")!)).toBe(5);
+  });
+
+  test("custom valid move path is executed verbatim while blocked paths are ignored", () => {
+    const state = partyTurn(3);
+    const pc = currentActor(state);
+    pc.speed = 30;
+    pc.position = { x: 2, y: 5 };
+    state.combatants.find((c) => c.id === "m-1")!.position = { x: 9, y: 5 };
+
+    const customPath = [
+      { x: 2, y: 5 },
+      { x: 2, y: 4 },
+      { x: 3, y: 4 },
+      { x: 4, y: 5 },
+    ];
+    const next = applyAction(state, {
+      type: "move",
+      actorId: "pc-1",
+      destination: { x: 4, y: 5 },
+      path: customPath,
+    });
+    const moveEvent = next.log.find((e) => e.type === "move" && e.actorId === "pc-1");
+    expect(moveEvent?.path).toEqual(customPath);
+    expect(next.combatants.find((c) => c.id === "pc-1")!.movedFeet).toBe(15);
+  });
 });
 
 describe("attack", () => {
@@ -982,14 +1082,15 @@ describe("charge", () => {
     expect(next.combatants.find((c) => c.id === "pc-1")!.position).toEqual(charge!.destination);
   });
 
-  test("a five-foot step can be followed by a charge, and a normal move cannot", () => {
+  test("neither a five-foot step nor a normal move can be followed by a charge", () => {
     const state = chargeDuel({ x: 8, y: 5 });
     const step = getLegalActions(state, "pc-1").find(
       (a) => a.type === "five-foot-step" && a.destination?.x === 5 && a.destination?.y === 4,
     );
     expect(step).toBeTruthy();
     const afterStep = applyAction(state, step!);
-    expect(getLegalActions(afterStep, "pc-1").some((a) => a.type === "charge")).toBe(true);
+    expect(getLegalActions(afterStep, "pc-1").some((a) => a.type === "charge")).toBe(false);
+    expect(getAttackOverlay(afterStep, "pc-1").charge).toHaveLength(0);
     const move = getLegalActions(state, "pc-1").find(
       (a) => a.type === "move" && a.destination?.x === 5 && a.destination?.y === 4,
     );
@@ -1284,7 +1385,7 @@ describe("combat log", () => {
     );
     const next = applyAction(state, move!);
     const event = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
-    expect(event?.message).toBe("Thorin anda 4,5 m (2 quadrados, máximo 9 m).");
+    expect(event?.message).toBe("Thorin anda 3 m (2 quadrados, máximo 9 m).");
   });
 
   test("a five-foot step says it does not provoke", () => {
@@ -2292,13 +2393,32 @@ describe("weapon swap by the book", () => {
     expect(next.combatants.find((c) => c.id === "pc-1")!.weaponItemId).toBe("dagger");
   });
 
-  test("a 5-foot step stays legal after drawing, and the dropped bow can be picked up", () => {
+  test("a 5-foot step stays legal after drawing, and drawing after a 5-foot step still leaves the standard action", () => {
     const drawn = applyAction(archer(), { type: "swap-weapon", actorId: "pc-1", itemId: "dagger", drop: true });
     expect(getLegalActions(drawn, "pc-1").some((action) => action.type === "five-foot-step")).toBe(true);
     const hero = drawn.combatants.find((c) => c.id === "pc-1")!;
     hero.usedStandard = false;
     const picked = applyAction(drawn, { type: "swap-weapon", actorId: "pc-1", itemId: "longbow", drop: true });
     expect(picked.combatants.find((c) => c.id === "pc-1")!.weaponItemId).toBe("longbow");
+
+    // Reverse order (D&D 3.5 RAW): 5-foot step does not spend the move action, so drawing a weapon still preserves standard action
+    const start = archer();
+    start.combatants.find((c) => c.id === "m-1")!.position = { x: 4, y: 5 };
+    const step = getLegalActions(start, "pc-1").find(
+      (action) => action.type === "five-foot-step" && action.destination?.x === 3 && action.destination.y === 5,
+    );
+    expect(step).toBeTruthy();
+    const afterStep = applyAction(start, step!);
+    const afterSwap = applyAction(afterStep, {
+      type: "swap-weapon",
+      actorId: "pc-1",
+      itemId: "dagger",
+      drop: true,
+    });
+    const steppedHero = afterSwap.combatants.find((c) => c.id === "pc-1")!;
+    expect(steppedHero.weaponItemId).toBe("dagger");
+    expect(steppedHero.usedStandard).toBe(false);
+    expect(getLegalActions(afterSwap, "pc-1").some((action) => action.type === "attack")).toBe(true);
   });
 
   test("with the dagger in hand the archer threatens and flanks again", () => {

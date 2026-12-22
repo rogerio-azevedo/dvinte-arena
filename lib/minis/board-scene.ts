@@ -67,10 +67,23 @@ import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
 import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
 import { addCampaignGround } from "./campaign-ground";
+import {
+  buildTerrainGeometry,
+  rampSlopeAt,
+  surfaceWorldY,
+  terrainDiceObstacles,
+  terrainLayoutKey,
+} from "./terrain-scene";
 import { BoardDice, type BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { BoardObstacle } from "@/lib/dice3d/throw";
 
 export type { BoardDiceState };
+
+export interface BoardPathPreview {
+  path: Position[];
+  aooFrom: Position[];
+  tone: "move" | "step" | "risk";
+}
 
 export interface BoardSceneProps {
   combat: CombatState;
@@ -79,12 +92,14 @@ export interface BoardSceneProps {
   selectedId?: string;
   currentId?: string;
   highlights: HighlightSquare[];
+  pathPreview?: BoardPathPreview | null;
   canDragCurrent: boolean;
   fx: AttackFx[];
   dice?: BoardDiceState;
   holdFalls?: boolean;
   hoverId?: string;
   onSquare: (pos: Position) => void;
+  onHoverSquare?: (pos: Position | null) => void;
   onToken: (id: string) => void;
   onDrop: (pos: Position) => boolean;
   onAnimatingChange?: (animating: boolean) => void;
@@ -220,12 +235,16 @@ export class BoardScene {
   private minis = new Map<string, Mini>();
   private boardGroup = new THREE.Group();
   private highlightGroup = new THREE.Group();
+  private previewGroup = new THREE.Group();
   private holdGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
   private boardDice: BoardDice;
   private cellMeshes: THREE.Mesh[] = [];
+  private terrainOccluders: THREE.Mesh[] = [];
   private mapKey = "";
   private highlightKey = "";
+  private previewKey = "";
+  private hoveredCellKey: string | null = null;
   private holdKey = "";
   private tweens: Tween[] = [];
   private frame = 0;
@@ -252,7 +271,7 @@ export class BoardScene {
     distance: number;
   } | null = null;
   private shake = 0;
-  private moving: { id: string; path: Position[]; index: number; started: number; stepMs: number } | null = null;
+  private moving: { id: string; path: Position[]; index: number; started: number; stepMs: number; tag?: string } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
   private primed = false;
@@ -289,7 +308,7 @@ export class BoardScene {
       anisotropy: Math.min(8, Math.max(1, this.renderer.capabilities.getMaxAnisotropy())),
       reducedMotion: this.reducedMotion,
     });
-    this.scene.add(this.boardGroup, this.highlightGroup, this.holdGroup, this.fxGroup, this.boardDice.group);
+    this.scene.add(this.boardGroup, this.highlightGroup, this.previewGroup, this.holdGroup, this.fxGroup, this.boardDice.group);
 
     this.scene.add(new THREE.AmbientLight(0xf3e9dc, 0.75));
     this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a2a1c, 0.5));
@@ -311,6 +330,7 @@ export class BoardScene {
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerCancel);
+    canvas.addEventListener("pointerleave", this.onPointerLeave);
     canvas.addEventListener("wheel", this.onWheel, { passive: false });
     canvas.addEventListener("contextmenu", this.onContextMenu);
 
@@ -328,7 +348,7 @@ export class BoardScene {
     this.props = props;
     const { combat } = props;
 
-    const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}`;
+    const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}|${terrainLayoutKey(combat.map)}`;
     if (mapKey !== this.mapKey) {
       this.mapKey = mapKey;
       this.boardDice.clear();
@@ -339,6 +359,14 @@ export class BoardScene {
     if (highlightKey !== this.highlightKey) {
       this.highlightKey = highlightKey;
       this.syncHighlights();
+    }
+    const preview = this.props.pathPreview;
+    const previewKey = preview
+      ? `${mapKey}|${preview.tone}|${preview.path.map((p) => `${p.x},${p.y}`).join(">")}|${preview.aooFrom.map((p) => `${p.x},${p.y}`).join(";")}`
+      : "";
+    if (previewKey !== this.previewKey) {
+      this.previewKey = previewKey;
+      this.syncPathPreview();
     }
 
     const incomingMove =
@@ -368,7 +396,7 @@ export class BoardScene {
     const rects: TokenScreenRect[] = [];
     for (const mini of this.minis.values()) {
       const world = mini.root.position.clone();
-      world.y = mini.height * 0.45;
+      world.y += mini.height * 0.45;
       const projected = world.project(this.camera);
       const x = ((projected.x + 1) / 2) * width;
       const y = ((1 - projected.y) / 2) * height;
@@ -392,6 +420,7 @@ export class BoardScene {
     canvas.removeEventListener("pointermove", this.onPointerMove);
     canvas.removeEventListener("pointerup", this.onPointerUp);
     canvas.removeEventListener("pointercancel", this.onPointerCancel);
+    canvas.removeEventListener("pointerleave", this.onPointerLeave);
     canvas.removeEventListener("wheel", this.onWheel);
     canvas.removeEventListener("contextmenu", this.onContextMenu);
     for (const tween of this.tweens) tween.resolve();
@@ -400,6 +429,7 @@ export class BoardScene {
     this.minis.clear();
     disposeObject(this.boardGroup);
     disposeObject(this.highlightGroup);
+    disposeObject(this.previewGroup);
     disposeObject(this.holdGroup);
     disposeObject(this.fxGroup);
     this.boardDice.dispose();
@@ -423,10 +453,11 @@ export class BoardScene {
         kind: "wall",
       });
     }
+    obstacles.push(...terrainDiceObstacles(this.props.combat.map));
     for (const combatant of this.props.combat.combatants) {
       const world = this.cellToWorld(combatant.position);
       const radius = baseRadius(combatant.size);
-      const height = isGone(combatant) ? 0.45 : sizeScale(combatant.size);
+      const height = world.y + (isGone(combatant) ? 0.45 : sizeScale(combatant.size));
       obstacles.push({
         x: world.x,
         z: world.z,
@@ -450,7 +481,11 @@ export class BoardScene {
 
   private cellToWorld(pos: Position): THREE.Vector3 {
     const { width, height } = this.props.combat.map;
-    return new THREE.Vector3(pos.x + 0.5 - width / 2, 0, pos.y + 0.5 - height / 2);
+    return new THREE.Vector3(
+      pos.x + 0.5 - width / 2,
+      surfaceWorldY(this.props.combat.map, pos),
+      pos.y + 0.5 - height / 2,
+    );
   }
 
   private worldToCell(point: THREE.Vector3): Position {
@@ -469,6 +504,7 @@ export class BoardScene {
     disposeObject(this.boardGroup);
     this.boardGroup.clear();
     this.cellMeshes = [];
+    this.terrainOccluders = [];
     const { width, height, walls, background } = this.props.combat.map;
 
     const scenery = this.sceneryPreset();
@@ -523,11 +559,20 @@ export class BoardScene {
           new THREE.MeshBasicMaterial({ visible: false }),
         );
         cell.rotation.x = -Math.PI / 2;
-        cell.position.copy(this.cellToWorld({ x, y })).setY(0.005);
+        const pos = this.cellToWorld({ x, y });
+        cell.position.set(pos.x, pos.y + 0.006, pos.z);
         cell.userData.cell = { x, y };
         this.cellMeshes.push(cell);
         this.boardGroup.add(cell);
       }
+    }
+
+    if (this.props.combat.map.terrainLayout) {
+      const terrainGroup = new THREE.Group();
+      this.boardGroup.add(terrainGroup);
+      const alive = () => !this.disposed && terrainGroup.parent === this.boardGroup;
+      const built = buildTerrainGeometry(terrainGroup, this.props.combat.map, alive);
+      this.terrainOccluders = built.occluders;
     }
 
     // Walls remain the sole source of logical obstacles; scenery provides the corresponding visuals.
@@ -563,31 +608,176 @@ export class BoardScene {
     this.highlightGroup.clear();
     const colors = {
       move: { fill: 0x4f8a3c, edge: 0x9fd67f },
+      step: { fill: 0x267a8a, edge: 0x7de4f0 },
       melee: { fill: 0x8a3030, edge: 0xe07a72 },
       charge: { fill: 0xa8842a, edge: 0xf0d080 },
       ranged: { fill: 0x2a4f86, edge: 0x7eb0e0 },
+      climb: { fill: 0xd97706, edge: 0xfde68a },
     };
     for (const spot of this.props.highlights) {
       const tone = colors[spot.tone];
+      const world = this.cellToWorld(spot);
+      const ramp = rampSlopeAt(this.props.combat.map, spot);
+      const holder = new THREE.Group();
+      holder.position.set(world.x, world.y + 0.015, world.z);
+      if (ramp) {
+        holder.rotation.order = "YXZ";
+        holder.rotation.y = Math.atan2(-ramp.dz, ramp.dx);
+        holder.rotation.z = ramp.angle;
+      }
+
       const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(0.92, 0.92),
         new THREE.MeshBasicMaterial({
           color: tone.fill,
           transparent: true,
-          opacity: 0.5,
+          opacity: spot.tone === "climb" || spot.tone === "step" ? 0.58 : 0.5,
           depthWrite: false,
         }),
       );
       plane.rotation.x = -Math.PI / 2;
-      plane.position.copy(this.cellToWorld(spot)).setY(0.015);
-      this.highlightGroup.add(plane);
+      holder.add(plane);
       const line = new THREE.LineSegments(
         new THREE.EdgesGeometry(plane.geometry),
         new THREE.LineBasicMaterial({ color: tone.edge }),
       );
       line.rotation.x = -Math.PI / 2;
-      line.position.copy(this.cellToWorld(spot)).setY(0.017);
-      this.highlightGroup.add(line);
+      line.position.y = 0.002;
+      holder.add(line);
+
+      // Marcador geométrico extra em Passo de ajuste (anel interno para não depender apenas de cor).
+      if (spot.tone === "step") {
+        const ring = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-0.26, 0.006, -0.26),
+            new THREE.Vector3(0.26, 0.006, -0.26),
+            new THREE.Vector3(0.26, 0.006, 0.26),
+            new THREE.Vector3(-0.26, 0.006, 0.26),
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xd8f8fc }),
+        );
+        holder.add(ring);
+      }
+
+      // Marcador geométrico extra em alvos de escalada (não depender apenas de cor).
+      if (spot.tone === "climb") {
+        const diamond = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(0, 0.006, -0.32),
+            new THREE.Vector3(0.32, 0.006, 0),
+            new THREE.Vector3(0, 0.006, 0.32),
+            new THREE.Vector3(-0.32, 0.006, 0),
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xfff3c4 }),
+        );
+        holder.add(diamond);
+      }
+
+      this.highlightGroup.add(holder);
+    }
+  }
+
+  private syncPathPreview(): void {
+    disposeObject(this.previewGroup);
+    this.previewGroup.clear();
+    const preview = this.props.pathPreview;
+    if (!preview || preview.path.length < 2) return;
+
+    const palette =
+      preview.tone === "step"
+        ? { line: 0x7de4f0, marker: 0xd8f8fc }
+        : preview.tone === "risk"
+          ? { line: 0xf97316, marker: 0xffd0c7 }
+          : { line: 0xb8f28a, marker: 0xe9ffd2 };
+
+    const points = preview.path.map((cell) => {
+      const world = this.cellToWorld(cell);
+      world.y += 0.085;
+      return world;
+    });
+
+    const curvePath = new THREE.CurvePath<THREE.Vector3>();
+    for (let i = 1; i < points.length; i++) {
+      curvePath.add(new THREE.LineCurve3(points[i - 1]!, points[i]!));
+    }
+    const tubularSegments = Math.max(8, (points.length - 1) * 8);
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(curvePath, tubularSegments, 0.048, 6, false),
+      new THREE.MeshBasicMaterial({
+        color: palette.line,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      }),
+    );
+    this.previewGroup.add(tube);
+
+    // Marcadores discretos nos passos intermediários (mostra cada casa percorrida).
+    for (let i = 1; i < points.length - 1; i++) {
+      const dot = new THREE.Mesh(
+        new THREE.CircleGeometry(0.11, 14),
+        new THREE.MeshBasicMaterial({
+          color: palette.marker,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+        }),
+      );
+      dot.rotation.x = -Math.PI / 2;
+      dot.position.copy(points[i]!);
+      dot.position.y += 0.005;
+      this.previewGroup.add(dot);
+    }
+
+    // Anel nítido no destino final.
+    const destPoint = points[points.length - 1]!;
+    const destRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.24, 0.36, 24),
+      new THREE.MeshBasicMaterial({
+        color: palette.marker,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    destRing.rotation.x = -Math.PI / 2;
+    destRing.position.copy(destPoint);
+    destRing.position.y += 0.006;
+    this.previewGroup.add(destRing);
+
+    // Marcadores vermelhos de alerta exatamente nas casas de saída que provocam AoO.
+    const seenAoo = new Set<string>();
+    for (const cell of preview.aooFrom) {
+      const k = `${cell.x},${cell.y}`;
+      if (seenAoo.has(k)) continue;
+      seenAoo.add(k);
+      const world = this.cellToWorld(cell);
+      const y = world.y + 0.095;
+      const aooRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.26, 0.36, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xef4444,
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      aooRing.rotation.x = -Math.PI / 2;
+      aooRing.position.set(world.x, y, world.z);
+      this.previewGroup.add(aooRing);
+
+      const cross = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(world.x - 0.18, y + 0.005, world.z - 0.18),
+          new THREE.Vector3(world.x + 0.18, y + 0.005, world.z + 0.18),
+          new THREE.Vector3(world.x + 0.18, y + 0.005, world.z - 0.18),
+          new THREE.Vector3(world.x - 0.18, y + 0.005, world.z + 0.18),
+        ]),
+        new THREE.LineBasicMaterial({ color: 0xfecaca }),
+      );
+      this.previewGroup.add(cross);
     }
   }
 
@@ -665,8 +855,8 @@ export class BoardScene {
       const aMini = this.minis.get(hold.grapplerId);
       const bMini = this.minis.get(hold.targetId);
       if (!aMini || !bMini) continue;
-      const start = aMini.root.position.clone().setY(0.35);
-      const end = bMini.root.position.clone().setY(0.35);
+      const start = aMini.root.position.clone().setY(aMini.root.position.y + 0.35);
+      const end = bMini.root.position.clone().setY(bMini.root.position.y + 0.35);
       const dir = end.clone().sub(start);
       const length = dir.length();
       const color = hold.mode === "adhesive" ? 0xf59e0b : hold.mode === "member" ? 0xf97316 : 0xe05a47;
@@ -694,7 +884,11 @@ export class BoardScene {
         }),
       );
       victimRing.rotation.x = Math.PI / 2;
-      victimRing.position.set(bMini.root.position.x, BASE_HEIGHT + 0.05, bMini.root.position.z);
+      victimRing.position.set(
+        bMini.root.position.x,
+        bMini.root.position.y + BASE_HEIGHT + 0.05,
+        bMini.root.position.z,
+      );
       this.holdGroup.add(victimRing);
     }
   }
@@ -1180,7 +1374,7 @@ export class BoardScene {
       return;
     }
     mini.root.position.copy(this.cellToWorld(path[0]));
-    this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag) };
+    this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag), tag };
     this.playWalk(mini);
     this.reportAnimating();
   }
@@ -1205,8 +1399,15 @@ export class BoardScene {
     const t = Math.min(1, elapsed / move.stepMs);
     const walking = Boolean(mini.motion);
     if (walking) this.faceTowards(mini, to);
-    mini.root.position.lerpVectors(from, to, walking ? t : easeInOut(t));
-    mini.root.position.y = walking ? 0 : Math.sin(t * Math.PI) * 0.12;
+    const k = move.tag === "climb" ? easeInOut(t) : walking ? t : easeInOut(t);
+    mini.root.position.lerpVectors(from, to, k);
+    if (move.tag === "climb") {
+      mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.22;
+    } else if (move.tag === "fall") {
+      mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, t * t);
+    } else {
+      mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + (walking ? 0 : Math.sin(t * Math.PI) * 0.12);
+    }
     if (t >= 1) {
       this.playIdle(mini);
       mini.root.position.copy(to);
@@ -1332,7 +1533,7 @@ export class BoardScene {
           });
         } else {
           if (resolveHeroToken(actorMiniId)?.id === "dvinte-clerigo") {
-            this.holyPulse(actor.root.position.clone().setY(actor.height * 0.65));
+            this.holyPulse(actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.65));
           }
           await this.wait(Math.max(700, clipMs));
           this.playIdle(actor);
@@ -1427,14 +1628,14 @@ export class BoardScene {
     await this.tween(crit ? 260 : 200, (t) => {
       const k = easeOut(t);
       actor.root.position.lerpVectors(actorPos, peak, k);
-      actor.root.position.y = Math.sin(t * Math.PI) * hop;
+      actor.root.position.y = actorPos.y + Math.sin(t * Math.PI) * hop;
       actor.figure.rotation.x = -0.25 + 0.5 * k;
     });
     this.slashArc(peak.clone().addScaledVector(dir, actor.radius + 0.15), dir, crit);
     await this.tween(220, (t) => {
       const k = easeInOut(t);
       actor.root.position.lerpVectors(peak, actorPos, k);
-      actor.root.position.y = Math.sin(t * Math.PI) * hop * 0.5;
+      actor.root.position.y = actorPos.y + Math.sin(t * Math.PI) * hop * 0.5;
       actor.figure.rotation.x = 0.25 * (1 - k);
     });
     actor.root.position.copy(actorPos);
@@ -1469,12 +1670,12 @@ export class BoardScene {
       node.getWorldPosition(world);
       return world;
     }
-    return actor.root.position.clone().setY(actor.height * 0.75);
+    return actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.75);
   }
 
   private missTarget(targetPos: THREE.Vector3, from: THREE.Vector3): THREE.Vector3 {
     const side = targetPos.clone().sub(from).setY(0).normalize().cross(new THREE.Vector3(0, 1, 0));
-    return targetPos.clone().addScaledVector(side, 0.55).setY(0.55);
+    return targetPos.clone().addScaledVector(side, 0.55).setY(targetPos.y + 0.55);
   }
 
   private async playCastGesture(actor: Mini, miniId: string | undefined): Promise<void> {
@@ -1502,7 +1703,7 @@ export class BoardScene {
   ): Promise<void> {
     const monsterTok = resolveMonsterToken(miniId);
     const origin = () => miniId?.startsWith("solar-")
-      ? socket(actor.figure, "Spell_Origin", actor.root.position.clone().setY(actor.height * 0.75)).from
+      ? socket(actor.figure, "Spell_Origin", actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.75)).from
       : this.spellOrigin(actor, monsterTok?.spellReleaseMs ? monsterTok.projectileSocket : undefined);
     if (monsterTok?.breathVisual === "fire") {
       await this.playFireBreath(actor, monsterTok.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS, targetPos, miss);
@@ -1510,7 +1711,7 @@ export class BoardScene {
     }
     const releaseMs = monsterTok?.spellReleaseMs ?? resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
     if (resolveHeroToken(miniId)?.id === "dvinte-clerigo") {
-      this.holyPulse(actor.root.position.clone().setY(actor.height * 0.7));
+      this.holyPulse(actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.7));
     }
     const charge = arcaneCharge();
     this.fxGroup.add(charge.group);
@@ -1523,7 +1724,7 @@ export class BoardScene {
     this.fxGroup.remove(charge.group);
     disposeFx(charge.group);
 
-    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.55);
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(targetPos.y + 0.55);
     const flight = arcaneFlight(from, to);
     this.fxGroup.add(flight.group);
     await this.tween(SPELL_FLIGHT_MS, (t) => flight.update(t));
@@ -1559,7 +1760,7 @@ export class BoardScene {
     this.fxGroup.remove(charge.group);
     disposeFx(charge.group);
 
-    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.55);
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(targetPos.y + 0.55);
     const jet = fireBreathJet(from, to, scaleFactor);
     this.fxGroup.add(jet.group);
     await this.tween(FIRE_BREATH_DURATION_MS, (t) => jet.update(t, this.spellOrigin(actor)));
@@ -1588,7 +1789,7 @@ export class BoardScene {
     return actorPos
       .clone()
       .addScaledVector(dir, actor.radius)
-      .setY(BASE_HEIGHT + actor.elevation + actor.visualHeight * 0.7);
+      .setY(actorPos.y + BASE_HEIGHT + actor.elevation + actor.visualHeight * 0.7);
   }
 
   private async playProjectile(
@@ -1600,7 +1801,7 @@ export class BoardScene {
   ): Promise<void> {
     const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
     const from = this.projectileOrigin(actor, actorPos, dir, socketName);
-    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(0.5);
+    const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(targetPos.y + 0.5);
     const loaded = await loadKaykitProp(KAYKIT_ARROW_URL);
     if (loaded) {
       loaded.scale.setScalar(0.48);
@@ -1686,7 +1887,7 @@ export class BoardScene {
         depthWrite: false,
       }),
     );
-    arc.position.copy(center).setY(0.55);
+    arc.position.copy(center).setY(center.y + 0.55);
     arc.lookAt(center.clone().add(dir));
     arc.rotation.z = Math.PI * 0.55;
     this.fxGroup.add(arc);
@@ -1706,8 +1907,9 @@ export class BoardScene {
     );
     const canvas = map.image as HTMLCanvasElement;
     const size = floatSpriteScale(canvas.width, canvas.height, scale);
+    const baseFloatY = at.y + 1.2;
     sprite.scale.set(size.width, size.height, 1);
-    sprite.position.copy(at).setY(1.2);
+    sprite.position.copy(at).setY(baseFloatY);
     sprite.renderOrder = 10;
     this.fxGroup.add(sprite);
     const duration = this.reducedMotion ? 900 : 1000;
@@ -1715,7 +1917,7 @@ export class BoardScene {
     const step = () => {
       if (this.disposed) return;
       const t = Math.min(1, (performance.now() - start) / duration);
-      sprite.position.y = 1.2 + t * 0.7;
+      sprite.position.y = baseFloatY + t * 0.7;
       (sprite.material as THREE.SpriteMaterial).opacity = 1 - t * t;
       if (t < 1) requestAnimationFrame(step);
       else {
@@ -1768,8 +1970,27 @@ export class BoardScene {
   }
 
   private pickCell(): Position | null {
-    const hits = this.raycaster.intersectObjects(this.cellMeshes, false);
-    if (hits.length > 0) return hits[0].object.userData.cell as Position;
+    const targets =
+      this.terrainOccluders.length > 0
+        ? [...this.cellMeshes, ...this.terrainOccluders]
+        : this.cellMeshes;
+    const hits = this.raycaster.intersectObjects(targets, false);
+    if (hits.length === 0) return null;
+    const first = hits[0]!.object;
+    if (first.userData.cell) return first.userData.cell as Position;
+    if (first.userData.terrainOccluder) {
+      const surfaceCell = first.userData.surfaceCell as Position | undefined;
+      if (
+        surfaceCell &&
+        this.props.highlights.some(
+          (h) => h.tone === "climb" && h.x === surfaceCell.x && h.y === surfaceCell.y,
+        )
+      ) {
+        return surfaceCell;
+      }
+      // Clique na lateral sólida de um bloco não atravessa para selecionar célula escondida atrás.
+      return null;
+    }
     return null;
   }
 
@@ -1853,16 +2074,26 @@ export class BoardScene {
     }
   };
 
+  private reportHoverCell(cell: Position | null): void {
+    const nextKey = cell ? `${cell.x},${cell.y}` : null;
+    if (nextKey === this.hoveredCellKey) return;
+    this.hoveredCellKey = nextKey;
+    this.props.onHoverSquare?.(cell ? { x: cell.x, y: cell.y } : null);
+  }
+
   private onPointerMove = (event: PointerEvent): void => {
     if(this.mousePan){
+      this.reportHoverCell(null);
       this.moveTouches([this.mousePan],[event]);
       this.mousePan = event; return;
     }
     if(this.sceneryPreset() && event.pointerType === "mouse" && !this.drag && !this.orbit && (event.buttons & 1) && this.pointerDownAt && Math.hypot(event.clientX-this.pointerDownAt.x,event.clientY-this.pointerDownAt.y) >= CLICK_SLOP_PX){
       this.orbit = this.pointerDownAt; this.pointerDownAt=null;
+      this.reportHoverCell(null);
       this.renderer.domElement.style.cursor = "grabbing";
     }
     if (this.orbit) {
+      this.reportHoverCell(null);
       const dx = event.clientX - this.orbit.x;
       const dy = event.clientY - this.orbit.y;
       this.orbit.x = event.clientX;
@@ -1874,6 +2105,7 @@ export class BoardScene {
       return;
     }
     if (this.touches.has(event.pointerId) && !this.drag) {
+      this.reportHoverCell(null);
       const down = this.pointerDownAt;
       if (!this.panning && down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < TAP_SLOP_PX) return;
       this.panning = true;
@@ -1882,16 +2114,31 @@ export class BoardScene {
       this.moveTouches(before, [...this.touches.values()].slice(0, 2));
       return;
     }
-    if (!this.drag) return;
+    if (!this.drag) {
+      if (event.pointerType === "mouse" && this.props.onHoverSquare) {
+        this.setPointer(event);
+        this.reportHoverCell(this.pickCell());
+      }
+      return;
+    }
     const mini = this.minis.get(this.drag.id);
     if (!mini) return;
     const moved = Math.hypot(event.clientX - this.drag.startX, event.clientY - this.drag.startY);
     if (!this.drag.active && moved < slopFor(event)) return;
     this.drag.active = true;
     this.setPointer(event);
+    const picked = this.pickCell();
     const point = this.groundPoint();
-    if (!point) return;
-    mini.root.position.set(point.x, 0.35, point.z);
+    if (!point && !picked) return;
+    const hoverCell = picked ?? this.worldToCell(point!);
+    this.reportHoverCell(hoverCell);
+    const liftY = surfaceWorldY(this.props.combat.map, hoverCell) + 0.35;
+    if (picked) {
+      const world = this.cellToWorld(picked);
+      mini.root.position.set(world.x, liftY, world.z);
+    } else {
+      mini.root.position.set(point!.x, liftY, point!.z);
+    }
     mini.root.scale.setScalar(1.08);
     this.renderer.domElement.style.cursor = "grabbing";
   };
@@ -1929,7 +2176,7 @@ export class BoardScene {
               mini.root.position.lerpVectors(from, to, easeOut(t));
             });
           } else {
-            mini.root.position.y = 0;
+            mini.root.position.y = surfaceWorldY(this.props.combat.map, cell);
           }
           this.pointerDownAt = null;
           return;
@@ -1951,10 +2198,15 @@ export class BoardScene {
     if (cell) this.props.onSquare(cell);
   };
 
+  private onPointerLeave = (): void => {
+    this.reportHoverCell(null);
+  };
+
   private onPointerCancel = (event: PointerEvent): void => {
     this.touches.delete(event.pointerId);
     this.panning = this.touches.size > 0;
     this.cancelDrag();
+    this.reportHoverCell(null);
     this.orbit = null;
     this.mousePan = null;
     this.pointerDownAt = null;

@@ -59,6 +59,9 @@ export function makeCombatant(input: {
   grappleBonus?: number;
   tripStabilityBonus?: number;
   escapeArtist?: number;
+  climb?: number;
+  climbSpeed?: number;
+  canClimb?: boolean;
   armorCheckPenalty?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
@@ -133,6 +136,9 @@ export function makeCombatant(input: {
     grappleBonus: input.grappleBonus ?? 0,
     tripStabilityBonus: input.tripStabilityBonus ?? 0,
     escapeArtist: input.escapeArtist,
+    climb: input.climb,
+    climbSpeed: input.climbSpeed,
+    canClimb: input.canClimb,
     armorCheckPenalty: input.armorCheckPenalty ?? 0,
     incorporeal: input.incorporeal ?? false,
     extraStandardPerRound: input.extraStandardPerRound ?? 0,
@@ -147,6 +153,9 @@ export function makeCombatant(input: {
     fiveFootStepUsed: false,
     movedThisTurn: false,
     movedFeet: 0,
+    diagonalsMoved: 0,
+    moveLockedAfterStandard: false,
+    standardSpentByMove: false,
     flatFooted: true,
   };
 }

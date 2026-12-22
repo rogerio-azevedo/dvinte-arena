@@ -7,6 +7,14 @@ import {
 import { hasCondition, isOutOfFight } from "../conditions";
 import { rollD20, type Rng } from "../dice";
 import { distanceFeet, hasLineOfSight, inBounds, keyOf, neighbors } from "../grid";
+import {
+  canMeleeReach,
+  canOccupyAnchor,
+  elevationAt,
+  footprintSupported,
+  hasTerrain,
+  occupiedTerrainKeys,
+} from "../terrain";
 import type { SpellDef } from "../spells/catalog";
 import type {
   Ability,
@@ -303,17 +311,22 @@ export function findLegalExitSquare(
   preferred?: Position,
 ): Position | null {
   const grid = { width: state.map.width, height: state.map.height };
+  const mover = state.combatants.find((c) => c.id === moverId);
+  const moverSize = mover?.size ?? "medium";
+  const terrain = hasTerrain(state.map);
+  const anchorElev = terrain ? elevationAt(state.map, anchor) : 0;
   const walls = new Set(state.map.walls);
-  const blocked = new Set<string>(walls);
-  for (const c of state.combatants) {
-    if (c.id === moverId) continue;
-    if (hasCondition(c, "dead") || c.hp <= -10) continue;
-    blocked.add(keyOf(c.position));
-  }
+  const blocked = occupiedTerrainKeys(state, moverId);
 
   const isFree = (pos: Position | undefined): pos is Position => {
     if (!pos) return false;
     if (!inBounds(pos, grid)) return false;
+    if (terrain) {
+      return (
+        elevationAt(state.map, pos) === anchorElev &&
+        canOccupyAnchor(state, { id: moverId, size: moverSize }, pos, blocked)
+      );
+    }
     if (blocked.has(keyOf(pos))) return false;
     return true;
   };
@@ -333,7 +346,10 @@ export function findLegalExitSquare(
         if (visited.has(key)) continue;
         visited.add(key);
         if (walls.has(key)) continue;
-        if (!blocked.has(key)) {
+        if (terrain && (!footprintSupported(state.map, next, moverSize) || elevationAt(state.map, next) !== anchorElev)) {
+          continue;
+        }
+        if (isFree(next)) {
           candidates.push(next);
         } else {
           queue.push(next);
@@ -360,6 +376,17 @@ export function hasLegalExitForPair(
 ): boolean {
   // Ao mover moverId de preferred para anchor, preferred fica livre (salvo parede/fora do mapa).
   const grid = { width: state.map.width, height: state.map.height };
+  const mover = state.combatants.find((c) => c.id === moverId);
+  const moverSize = mover?.size ?? "medium";
+  if (hasTerrain(state.map)) {
+    if (
+      elevationAt(state.map, preferred) === elevationAt(state.map, anchor) &&
+      canOccupyAnchor(state, { id: moverId, size: moverSize }, preferred)
+    ) {
+      return true;
+    }
+    return findLegalExitSquare(state, moverId, anchor, preferred) !== null;
+  }
   const walls = new Set(state.map.walls);
   if (inBounds(preferred, grid) && !walls.has(keyOf(preferred))) {
     const occupiedByOther = state.combatants.some(
@@ -518,13 +545,34 @@ export function canStartBasicGrapple(
   if (sizeDifference(target.size, actor.size) > 1) {
     return { allowed: false, reason: "Alvo grande demais (2+ categorias acima)." };
   }
-  if (distanceFeet(actor.position, target.position) > actor.reachFeet) {
-    return { allowed: false, reason: "Alvo fora de alcance." };
-  }
-  const walls = new Set(state.map.walls);
-  const grid = { width: state.map.width, height: state.map.height };
-  if (!hasLineOfSight(actor.position, target.position, walls, grid)) {
-    return { allowed: false, reason: "Sem linha de efeito livre até o alvo." };
+  if (hasTerrain(state.map)) {
+    if (
+      !canMeleeReach(
+        state,
+        actor.position,
+        actor.size,
+        actor.reachFeet,
+        target.position,
+        target.size,
+      )
+    ) {
+      return { allowed: false, reason: "Alvo fora de alcance ou sem linha de efeito livre." };
+    }
+    if (
+      elevationAt(state.map, actor.position) !== elevationAt(state.map, target.position) ||
+      !footprintSupported(state.map, target.position, actor.size)
+    ) {
+      return { allowed: false, reason: "Agarrar básico exige mesma elevação e suporte válido." };
+    }
+  } else {
+    if (distanceFeet(actor.position, target.position) > actor.reachFeet) {
+      return { allowed: false, reason: "Alvo fora de alcance." };
+    }
+    const walls = new Set(state.map.walls);
+    const grid = { width: state.map.width, height: state.map.height };
+    if (!hasLineOfSight(actor.position, target.position, walls, grid)) {
+      return { allowed: false, reason: "Sem linha de efeito livre até o alvo." };
+    }
   }
   if (!hasLegalExitForPair(state, actor.id, target.position, actor.position)) {
     return { allowed: false, reason: "Sem espaço de saída legal." };

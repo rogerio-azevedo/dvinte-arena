@@ -16,6 +16,11 @@ interface CardPos {
 }
 
 function outcomeLabel(stage: DiceStage): string | null {
+  if (stage.kind === "skill") {
+    if (stage.outcome === "success") return "SUCESSO";
+    if (stage.outcome === "fail") return "FALHA";
+    return null;
+  }
   if (stage.kind !== "attack") return null;
   if (stage.outcome === "crit") return "CRÍTICO";
   if (stage.outcome === "hit") return "ACERTO";
@@ -24,13 +29,14 @@ function outcomeLabel(stage: DiceStage): string | null {
 }
 
 function resultBadge(stages: DiceStage[]): string | null {
-  const attack = stages.find((stage) => stage.kind === "attack");
+  const attack = stages.find((stage) => stage.kind === "attack" || stage.kind === "skill");
   return attack ? outcomeLabel(attack) : stages[0]?.kind === "heal" ? "CURA" : null;
 }
 
 function badgeColor(badge: string): string {
   if (badge === "CRÍTICO") return "crit-glow text-[#f0c36a]";
-  return badge === "ERRO" ? "text-[#e08a7a]" : "text-[#d4a054]";
+  if (badge === "SUCESSO") return "text-[#86efac]";
+  return badge === "ERRO" || badge === "FALHA" ? "text-[#e08a7a]" : "text-[#d4a054]";
 }
 
 /** Phone version: two lines docked in the action panel, so the board stays clear. */
@@ -165,12 +171,14 @@ export function DiceResultCard({
         <p className="text-sm text-[#f3e6d0] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{stages[0]?.label ?? batch.actorName}</p>
         {stages.map((stage) => {
           const breakdown =
-            stage.kind === "attack"
+            stage.kind === "attack" || stage.kind === "skill"
               ? attackBreakdownText({ modifiers: stage.modifiers, cover: stage.cover, ac: stage.dc })
               : "";
           return (
             <p key={`${stage.kind}-${stage.total}`} className="mt-1 text-xs text-[#f3e6d0]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              {stage.kind === "attack" || stage.kind === "confirm" ? stageSummary(stage) : `${stage.label}: ${stageSummary(stage)}`}
+              {stage.kind === "attack" || stage.kind === "confirm" || stage.kind === "skill"
+                ? stageSummary(stage)
+                : `${stage.label}: ${stageSummary(stage)}`}
               {breakdown ? <span className="mt-1 block">{breakdown}</span> : null}
             </p>
           );

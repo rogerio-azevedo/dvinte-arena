@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CampaignRequest } from "./store";
 
 const token = z.string().regex(/^[a-zA-Z0-9_:-]{1,128}$/);
+const revisionToken = z.string().regex(/^[a-zA-Z0-9_.:-]{1,128}$/);
 const alias = z
   .string()
   .trim()
@@ -36,6 +37,7 @@ const action = z.strictObject({
   type: z.enum([
     "move",
     "five-foot-step",
+    "climb",
     "attack",
     "full-attack",
     "charge",
@@ -77,6 +79,9 @@ const action = z.strictObject({
   escapeMethod: z.enum(["grapple", "escape-artist", "strength"]).optional(),
   grabIntent: z.enum(["normal", "member", "off"]).optional(),
   sequence: z.array(sequenceStep).max(16).optional(),
+  edgeId: revisionToken.optional(),
+  accelerated: z.boolean().optional(),
+  expectedRevision: revisionToken.optional(),
 });
 export const createInput = z.strictObject({
   key,

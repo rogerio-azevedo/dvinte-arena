@@ -205,9 +205,62 @@ export interface PreparedSpell {
   remaining: number;
 }
 
+export type TerrainSurfaceKind =
+  | "ground"
+  | "crate-top"
+  | "ledge"
+  | "stairs"
+  | "ramp";
+
+export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb";
+
+export interface TerrainSurface {
+  /** Coordenada "x,y". */
+  cell: string;
+  /** Elevação discreta em pés inteiros (>= 0). */
+  elevationFeet: number;
+  kind: TerrainSurfaceKind;
+  support: "walkable" | "blocked";
+  /** Pegada máxima suportada em quadrados por lado (ex.: 1 para caixa 1×1). */
+  maxFootprint?: number;
+}
+
+export interface TerrainEdge {
+  id: string;
+  /** Coordenada de origem "x,y". */
+  from: string;
+  /** Coordenada de destino "x,y". */
+  to: string;
+  mode: TerrainEdgeMode;
+  /** Distância geométrica da travessia em pés antes do multiplicador de escalada. */
+  traverseFeet: number;
+  /** CD do teste de Escalar (obrigatório quando mode === "climb"). */
+  dc?: number;
+  /** Tamanhos explicitamente permitidos na travessia (opcional). */
+  allowedSizes?: Size[];
+  /** Reservado para V2: paredes altas exigem 2 mãos livres. Padrão false em obstáculos baixos V0/V1. */
+  requiresFreeHands?: boolean;
+}
+
+export interface TerrainSolid {
+  /** Coordenada "x,y". */
+  cell: string;
+  bottomFeet: number;
+  topFeet: number;
+}
+
+export interface TerrainLayout {
+  version: 1;
+  revision: string;
+  surfaces: TerrainSurface[];
+  transitions: TerrainEdge[];
+  solids: TerrainSolid[];
+}
+
 export type CombatActionType =
   | "move"
   | "five-foot-step"
+  | "climb"
   | "attack"
   | "full-attack"
   | "charge"
@@ -260,6 +313,12 @@ export interface CombatAction {
   grabIntent?: GrappleIntent;
   /** Sequência ordenada de ataques naturais por membro (Fase C). */
   sequence?: FullAttackSequenceStep[];
+  /** Identificador da aresta em ações de escalada (climb). */
+  edgeId?: string;
+  /** Escalada acelerada (metade do deslocamento terrestre, −5 no teste). */
+  accelerated?: boolean;
+  /** Revisão esperada do TerrainLayout para autoridade/concorrência. */
+  expectedRevision?: string;
 }
 
 export interface DieRoll {
@@ -272,7 +331,7 @@ export interface RollModifier {
   value: number;
 }
 
-export type SquareTone = "move" | "melee" | "charge" | "ranged";
+export type SquareTone = "move" | "step" | "melee" | "charge" | "ranged" | "climb";
 
 export interface HighlightSquare extends Position {
   tone: SquareTone;
@@ -396,6 +455,12 @@ export interface Combatant {
   fiveFootStepUsed: boolean;
   movedThisTurn: boolean;
   movedFeet: number;
+  /** Diagonais já percorridas no turno (para alternar 5 / 10 pés entre movimentos em etapas). */
+  diagonalsMoved?: number;
+  /** Bloqueia o restante do movimento quando uma ação padrão foi feita após já andar (sem Ataque em Movimento). */
+  moveLockedAfterStandard?: boolean;
+  /** A ação padrão foi consumida como segundo movimento (movimento duplo). */
+  standardSpentByMove?: boolean;
   flatFooted: boolean;
   /** Saque combinado com o deslocamento neste turno. */
   drewWeapon?: boolean;
@@ -415,6 +480,12 @@ export interface Combatant {
   tripStabilityBonus?: number;
   /** Modificador real de Arte da Fuga (graduação + DES + penalidade de armadura + talentos). */
   escapeArtist?: number;
+  /** Modificador real de Escalar da ficha (graduação + FOR base + raça + item + talento + penalidade armadura/escudo). */
+  climb?: number;
+  /** Deslocamento de escalada natural em pés (ex.: aranha, choker — V2). */
+  climbSpeed?: number;
+  /** Substituição explícita de capacidade de escalar arestas verticais (default: PCs/humanoides/climbSpeed). */
+  canClimb?: boolean;
   /** Penalidade de armadura e escudo ativa. */
   armorCheckPenalty?: number;
   /** Criatura incorpórea: imune a agarrar/derrubar físicos comuns. */
@@ -432,6 +503,8 @@ export interface ArenaMap {
   walls: string[];
   background?: string;
   scenarioName?: string;
+  /** Geometria vertical opt-in versionada. Ausente em mapas planos legados. */
+  terrainLayout?: TerrainLayout;
 }
 
 export type AooMode = "auto" | "prompt";

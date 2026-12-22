@@ -395,4 +395,64 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     expect(castBtn.hasAttribute("disabled")).toBe(true);
     expect(castBtn.getAttribute("title")).toMatch(/Sem magias prontas/i);
   });
+
+  test("exposes Passo 1,5 m as a distinct mode with P hotkey and disables it after walking", () => {
+    const onMode = vi.fn();
+    const fighter = makeCombatant({
+      id: "pc-ulka",
+      name: "Ulka",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 31,
+      bab: 3,
+      attacks: [greatsword],
+    });
+    const combat = startCombat({ seed: 6, party: [fighter], monsters: [makeGoblin("m-1", "Kobold", 8, 5)], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-ulka")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    const { rerender } = render(
+      <ActionBar
+        actor={actor}
+        mode="move"
+        spellId={null}
+        legal={legal}
+        hint="Clique ou arraste"
+        disabled={false}
+        onMode={onMode}
+        onSpell={() => {}}
+        onAction={() => {}}
+      />,
+    );
+
+    const stepBtn = screen.getByRole("button", { name: /Passo 1,5 m/i });
+    expect(stepBtn.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(stepBtn);
+    expect(onMode).toHaveBeenCalledWith("step");
+
+    onMode.mockClear();
+    fireEvent.keyDown(window, { key: "p" });
+    expect(onMode).toHaveBeenCalledWith("step");
+
+    // After walking normally, five-foot-step disappears from legal actions and button is disabled
+    const movedActor = { ...actor, movedFeet: 5, movedThisTurn: true };
+    const legalAfterMove = legal.filter((a) => a.type !== "five-foot-step");
+    rerender(
+      <ActionBar
+        actor={movedActor}
+        mode="move"
+        spellId={null}
+        legal={legalAfterMove}
+        hint="Clique ou arraste"
+        disabled={false}
+        onMode={onMode}
+        onSpell={() => {}}
+        onAction={() => {}}
+      />,
+    );
+    const disabledStepBtn = screen.getByRole("button", { name: /Passo 1,5 m/i });
+    expect(disabledStepBtn.hasAttribute("disabled")).toBe(true);
+    expect(disabledStepBtn.getAttribute("title")).toMatch(/após se mover/i);
+  });
 });

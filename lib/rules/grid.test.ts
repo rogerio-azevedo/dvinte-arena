@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
   chebyshevSquares,
+  countPathDiagonals,
   coverBonus,
   distanceFeet,
   hasLineOfSight,
   isFlanking,
   findPath,
   linePath,
+  pathCostFeet,
   reachablePaths,
   threatenedSquares,
 } from "./grid";
@@ -112,6 +114,22 @@ describe("reachablePaths", () => {
       { x: 3, y: 2 },
     ]);
     expect(found.has("4,2")).toBe(false);
+  });
+
+  test("continues alternating 5/10 ft diagonal cost when startingDiagonals is odd", () => {
+    const step = [
+      { x: 2, y: 2 },
+      { x: 3, y: 3 },
+    ];
+    expect(countPathDiagonals(step)).toBe(1);
+    expect(pathCostFeet(step, 0)).toBe(5);
+    expect(pathCostFeet(step, 1)).toBe(10);
+    expect(pathCostFeet(step, 2)).toBe(5);
+
+    const grid = { width: 6, height: 6 };
+    const with5Left = reachablePaths({ x: 2, y: 2 }, grid, new Set(), 5, 1);
+    expect(with5Left.has("3,2")).toBe(true);
+    expect(with5Left.has("3,3")).toBe(false);
   });
 });
 

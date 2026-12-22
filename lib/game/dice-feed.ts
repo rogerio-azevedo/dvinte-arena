@@ -1,8 +1,8 @@
 import type { CombatEvent, CombatState, Combatant, DieRoll, Position, RollModifier } from "@/lib/rules/types";
 import { buildAttackFx, type AttackFx } from "./attack-fx";
 
-export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal";
-export type DiceOutcome = "hit" | "miss" | "crit";
+export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal" | "skill";
+export type DiceOutcome = "hit" | "miss" | "crit" | "success" | "fail";
 
 export interface DiceStage {
   kind: DiceStageKind;
@@ -58,7 +58,8 @@ export function stageSummary(stage: DiceStage): string {
   const rolled = formatDice(stage.dice);
   const bonus =
     stage.bonus === 0 ? "" : stage.bonus > 0 ? ` + ${stage.bonus}` : ` − ${Math.abs(stage.bonus)}`;
-  const vs = stage.dc !== undefined ? ` vs CA ${stage.dc}` : "";
+  const vsLabel = stage.kind === "skill" ? "CD" : "CA";
+  const vs = stage.dc !== undefined ? ` vs ${vsLabel} ${stage.dc}` : "";
   return `${rolled}${bonus} = ${stage.total}${vs}`.trim();
 }
 
@@ -167,6 +168,36 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         support: true,
         attackKind: "touch",
       };
+      flushBatch();
+      continue;
+    }
+
+    if ((event.type === "climb" || event.type === "climb-fail") && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      batch.stages.push({
+        kind: "skill",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: event.type === "climb" ? "success" : "fail",
+        label: `${batch.actorName} · Escalar`,
+        modifiers: event.modifiers,
+      });
+      const next = events[index + 1];
+      if (next?.type !== "fall") flushBatch();
+      continue;
+    }
+
+    if (event.type === "fall" && event.dice && event.dice.length > 0) {
+      if (!open) startBatch(event);
+      open!.stages.push({
+        kind: "damage",
+        dice: event.dice,
+        bonus: 0,
+        total: event.total ?? sumDice(event.dice),
+        label: "Dano de queda",
+      });
       flushBatch();
       continue;
     }
@@ -303,6 +334,13 @@ export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): P
       steps.push({ kind: "move", actorId: event.actorId, path: event.path, tag: event.tag });
       continue;
     }
+    if ((event.type === "climb" || event.type === "climb-fail") && event.actorId && event.path && event.path.length > 1) {
+      // Primeiro rola o d20 de Escalar (e eventual queda); só depois anima a subida/descida no 3D.
+      chunk.push(event);
+      flush();
+      steps.push({ kind: "move", actorId: event.actorId, path: event.path, tag: event.tag ?? "climb" });
+      continue;
+    }
     chunk.push(event);
   }
   flush();
@@ -316,7 +354,14 @@ export function positionsBeforePlayback(
   const held: Record<string, Position> = {};
   const seen = new Set<string>();
   for (const event of events) {
-    if (event.type !== "move" || !event.actorId || !event.path || event.path.length < 2) continue;
+    if (
+      (event.type !== "move" && event.type !== "climb" && event.type !== "climb-fail") ||
+      !event.actorId ||
+      !event.path ||
+      event.path.length < 2
+    ) {
+      continue;
+    }
     if (seen.has(event.actorId)) continue;
     seen.add(event.actorId);
     held[event.actorId] = { ...event.path[0]! };

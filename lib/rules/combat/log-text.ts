@@ -193,6 +193,8 @@ export function logTag(type: string): string | null {
     return "Agarrar";
   }
   if (type === "constrict") return "Constrição";
+  if (type === "climb" || type === "climb-fail") return "Escalar";
+  if (type === "fall") return "Queda";
   return null;
 }
 
