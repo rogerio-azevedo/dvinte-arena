@@ -63,9 +63,12 @@ import {
   resolveMonsterToken,
 } from "./kaykit";
 import { baseRadius, miniSpec, sizeScale } from "./manifest";
+import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
 
 export interface BoardSceneProps {
   combat: CombatState;
+  /** Visual only: never persisted and never determines collision or legality. */
+  scenePreset?: BoardScenePreset;
   selectedId?: string;
   currentId?: string;
   highlights: HighlightSquare[];
@@ -242,6 +245,7 @@ export class BoardScene {
   private animatingFlag = false;
   private drag: { id: string; startX: number; startY: number; active: boolean } | null = null;
   private orbit: { x: number; y: number } | null = null;
+  private mousePan: ScreenPoint | null = null;
   private pointerDownAt: { x: number; y: number } | null = null;
   private resizeObserver: ResizeObserver;
   private textureLoader = new THREE.TextureLoader();
@@ -306,7 +310,7 @@ export class BoardScene {
     this.props = props;
     const { combat } = props;
 
-    const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}`;
+    const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}`;
     if (mapKey !== this.mapKey) {
       this.mapKey = mapKey;
       this.buildBoard();
@@ -395,18 +399,29 @@ export class BoardScene {
     };
   }
 
+  private sceneryPreset(): BoardScenePreset | undefined {
+    return resolveBoardScenePreset(this.props.combat.map,this.props.scenePreset);
+  }
+
   private buildBoard(): void {
     disposeObject(this.boardGroup);
     this.boardGroup.clear();
     this.cellMeshes = [];
     const { width, height, walls, background } = this.props.combat.map;
 
+    const scenery = this.sceneryPreset();
+    if (scenery) {
+      const group = new THREE.Group();
+      this.boardGroup.add(group);
+      void buildCaravanScenery(group, () => !this.disposed && group.parent === this.boardGroup);
+    }
     const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.95 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, height), floorMaterial);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.boardGroup.add(floor);
-    if (background) {
+    if (!scenery) this.boardGroup.add(floor);
+    else { floor.geometry.dispose(); floorMaterial.dispose(); }
+    if (background && !scenery) {
       this.textureLoader.load(background, (texture) => {
         if (this.disposed) {
           texture.dispose();
@@ -450,7 +465,8 @@ export class BoardScene {
       }
     }
 
-    const wallSet = new Set(walls);
+    // Walls remain the sole source of logical obstacles; scenery provides the corresponding visuals.
+    const wallSet = new Set(scenery ? [] : walls);
     for (const key of wallSet) {
       const [x, y] = key.split(",").map(Number);
       const wall = new THREE.Mesh(
@@ -817,7 +833,10 @@ export class BoardScene {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (!this.viewTouched) this.view = defaultViewFor({ width: w, height: h }, { width, height });
+    if (!this.viewTouched) {
+      this.view = defaultViewFor({ width: w, height: h }, { width, height });
+      if (this.sceneryPreset()) this.view = { ...this.view, yaw: this.view.yaw + Math.PI / 7, pitch: Math.PI * .325 };
+    }
     this.applyView();
   }
 
@@ -1672,7 +1691,8 @@ export class BoardScene {
     }
     if (event.button === 1 || event.button === 2) {
       event.preventDefault();
-      this.orbit = { x: event.clientX, y: event.clientY };
+      if(this.sceneryPreset() && event.button === 2) this.mousePan = event;
+      else this.orbit = { x: event.clientX, y: event.clientY };
       this.renderer.domElement.setPointerCapture(event.pointerId);
       this.renderer.domElement.style.cursor = "grabbing";
       return;
@@ -1690,16 +1710,27 @@ export class BoardScene {
     ) {
       this.drag = { id, startX: event.clientX, startY: event.clientY, active: false };
       this.renderer.domElement.setPointerCapture(event.pointerId);
+    } else if(this.sceneryPreset() && event.pointerType === "mouse") {
+      this.renderer.domElement.setPointerCapture(event.pointerId);
     }
   };
 
   private onPointerMove = (event: PointerEvent): void => {
+    if(this.mousePan){
+      this.moveTouches([this.mousePan],[event]);
+      this.mousePan = event; return;
+    }
+    if(this.sceneryPreset() && event.pointerType === "mouse" && !this.drag && !this.orbit && (event.buttons & 1) && this.pointerDownAt && Math.hypot(event.clientX-this.pointerDownAt.x,event.clientY-this.pointerDownAt.y) >= CLICK_SLOP_PX){
+      this.orbit = this.pointerDownAt; this.pointerDownAt=null;
+      this.renderer.domElement.style.cursor = "grabbing";
+    }
     if (this.orbit) {
       const dx = event.clientX - this.orbit.x;
       const dy = event.clientY - this.orbit.y;
       this.orbit.x = event.clientX;
       this.orbit.y = event.clientY;
       this.view = orbitBy(this.view, dx, dy);
+      if(this.sceneryPreset()) this.view.pitch = Math.max(Math.PI*.255,this.view.pitch);
       this.viewTouched = true;
       this.applyView();
       return;
@@ -1737,8 +1768,8 @@ export class BoardScene {
     this.setPointer(event);
     const canvas = this.renderer.domElement;
     canvas.style.cursor = "";
-    if (this.orbit) {
-      this.orbit = null;
+    if (this.orbit || this.mousePan) {
+      this.orbit = null; this.mousePan=null; this.pointerDownAt=null;
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       return;
     }
@@ -1771,6 +1802,7 @@ export class BoardScene {
     }
     const down = this.pointerDownAt;
     this.pointerDownAt = null;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > slopFor(event)) return;
     const id = this.pickMini();
     if (id) {
@@ -1786,6 +1818,7 @@ export class BoardScene {
     this.panning = this.touches.size > 0;
     this.cancelDrag();
     this.orbit = null;
+    this.mousePan = null;
     this.pointerDownAt = null;
     this.renderer.domElement.style.cursor = "";
   };
