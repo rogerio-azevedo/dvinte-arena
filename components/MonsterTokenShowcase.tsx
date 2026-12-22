@@ -150,10 +150,8 @@ function buildPreviewCombat(
     };
   }
 
-  const ranged = token.attack === "bow";
-  const heroPos = ranged ? { x: 1, y: 2 } : { x: 2, y: 2 };
-  const baseMonsterPos = ranged ? { x: 6, y: 2 } : { x: 4, y: 2 };
-  const movedMonsterPos = ranged ? { x: 5, y: 3 } : { x: 3, y: 2 };
+  const [baseMonsterPos, movedMonsterPos] = inspectionPositions(token);
+  const heroPos = { x: token.attack === "bow" || token.size === "huge" ? 1 : 2, y: 2 };
   const monsterPos = stepToggle ? movedMonsterPos : baseMonsterPos;
   const monster = previewMonster(token, monsterPos, previewMonsterId(mode, token.id));
   if (dead) {
@@ -173,6 +171,12 @@ function buildPreviewCombat(
     status: "active",
     actionLog: [],
   };
+}
+
+function inspectionPositions(token: MonsterToken): readonly [Position, Position] {
+  if (token.attack === "bow") return [{ x: 6, y: 2 }, { x: 5, y: 3 }];
+  if (token.size === "huge") return [{ x: 4, y: 1 }, { x: 3, y: 1 }];
+  return [{ x: 4, y: 2 }, { x: 3, y: 2 }];
 }
 
 export function MonsterTokenShowcase() {
@@ -207,15 +211,14 @@ export function MonsterTokenShowcase() {
     setLastMove(undefined);
     setFx([]);
     const found = CAMPAIGN_MONSTER_TOKENS.find((item) => item.id === nextId);
-    setStatusNote(`Carregado: ${found?.displayName ?? nextId} (${found?.clips.idle ?? "Idle"}).`);
+    setStatusNote(`Carregado: ${found?.displayName ?? found?.label ?? nextId} (${found?.clips.idle ?? "Idle"}).`);
   }
 
   function triggerMove() {
     if (mode !== "single") setMode("single");
     setDead(false);
-    const ranged = token.attack === "bow";
-    const from = stepToggle ? (ranged ? { x: 5, y: 3 } : { x: 3, y: 2 }) : (ranged ? { x: 6, y: 2 } : { x: 4, y: 2 });
-    const to = stepToggle ? (ranged ? { x: 6, y: 2 } : { x: 4, y: 2 }) : (ranged ? { x: 5, y: 3 } : { x: 3, y: 2 });
+    const [start, moved] = inspectionPositions(token);
+    const [from, to] = stepToggle ? [moved, start] : [start, moved];
     setStepToggle((current) => !current);
     setLastMove({
       actorId: previewMonsterId("single", token.id),
@@ -396,7 +399,7 @@ export function MonsterTokenShowcase() {
                     {item.footprintLabel.split("·")[0]?.trim()}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[#cfb497]">{active?"✓ Em cena · ":""}{item.attack==="bow"?"Arco":"Corpo a corpo"}{item.elevation?" · Voo":""}</p>
+                <p className="mt-1 text-xs text-[#cfb497]">{active?"✓ Em cena · ":""}{item.attack==="bow"?"Arco":"Corpo a corpo"}{(item.elevation || item.embeddedFlight) ? " · Voo" : ""}</p>
               </button>
             );
           })}

@@ -40,6 +40,10 @@ export interface MonsterToken {
   targetHeight: number;
   /** Elevação visual acima da base no chão (ex.: voo), sem alterar colisão ou alcance. */
   elevation?: number;
+  /** Voo já embutido no clipe Walk, sem elevar a figura inteira. */
+  embeddedFlight?: boolean;
+  /** Modelos com superfície animada precisam de bounds pela pose real e ordem de mistura. */
+  alphaLayers?: Readonly<Record<string, number>>;
   facingOffsetRad?: number;
   attack: MonsterAttackVisual;
   clips: MonsterTokenClips;
@@ -313,6 +317,75 @@ export const ARANHA_GIGANTE_TOKEN: MonsterToken = {
   notes: "Rig de oito pernas, marcha tetrapod e bote. O bestiário mantém os portes Médio e Grande distintos, com a mesma malha.",
 };
 
+const OOZE_CLIPS = { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" };
+const OOZE_ATTACK_CLIPS = { melee: "Attack", natural: "Attack" };
+
+export const GARGULA_TOKEN: MonsterToken = {
+  id: "gargula",
+  label: "Gárgula",
+  url: `${MONSTER_TOKENS_DIR}/gargula.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.06 / 0.9,
+  targetHeight: 1.06,
+  embeddedFlight: true,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack", claw: "Attack" },
+  impactCueMs: 834,
+  monsterIds: ["gargoyle"],
+  notes: "Voo articulado em Walk e mergulho com garras em Attack, sem elevação adicional.",
+};
+
+export const CUBO_GELATINOSO_TOKEN: MonsterToken = {
+  id: "cubo-gelatinoso",
+  label: "Cubo Gelatinoso",
+  url: `${MONSTER_TOKENS_DIR}/cubo-gelatinoso.glb`,
+  kind: "embedded",
+  size: "huge",
+  footprintLabel: "Enorme · 3×3 (ficha vigente neste jogo)",
+  // Mantém os 1,64 u na arte Grande e usa 2,35 u no porte Enorme da ficha importada.
+  scale: 1.64 / 1.5,
+  targetHeight: 2.35,
+  alphaLayers: {
+    CubeSkin: 2,
+    "Língua de gel translúcida": 3,
+    BrilhoSuperior: 4,
+    BrilhoQuina: 4,
+    BrilhoLateral: 4,
+  },
+  attack: "melee",
+  clips: OOZE_CLIPS,
+  attackClips: OOZE_ATTACK_CLIPS,
+  impactCueMs: 678,
+  monsterIds: ["gelatinous-cube"],
+  notes: "Gel verde translúcido, ondulação e pseudópode. A ficha vigente mantém porte Enorme/3×3; o cubo base do SRD 3.5 é Grande/2×2.",
+};
+
+export const GELATINA_OCRE_TOKEN: MonsterToken = {
+  id: "gelatina-ocre",
+  label: "Gelatina Ocre",
+  url: `${MONSTER_TOKENS_DIR}/gelatina-ocre.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  scale: 0.78 / 1.5,
+  targetHeight: 0.78,
+  alphaLayers: {
+    "Borda de resina": 1,
+    JellySkin: 2,
+    "Camada baixa da crista": 3,
+    "Onda rasteira de geleia": 4,
+  },
+  attack: "melee",
+  clips: OOZE_CLIPS,
+  attackClips: OOZE_ATTACK_CLIPS,
+  impactCueMs: 742,
+  monsterIds: ["ochre-jelly"],
+  notes: "Gel âmbar assimétrico e rasteiro, com uma onda baixa de pseudópode no ataque.",
+};
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
@@ -324,4 +397,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   HOBGOBLIN_CAPATAZ_TOKEN,
   CARNICAL_TOKEN,
   ARANHA_GIGANTE_TOKEN,
+  GARGULA_TOKEN,
+  CUBO_GELATINOSO_TOKEN,
+  GELATINA_OCRE_TOKEN,
 ];

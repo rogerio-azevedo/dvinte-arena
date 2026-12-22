@@ -196,27 +196,34 @@ export function normalizeModel(
   model: THREE.Object3D,
   targetHeight: number,
   facingOffsetRad = 0,
+  alphaLayers?: Readonly<Record<string, number>>,
 ): THREE.Group {
   const wrapper = new THREE.Group();
   if (facingOffsetRad !== 0) {
     model.rotation.y += facingOffsetRad;
   }
   model.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(model);
+  // O limite aproximado inclui extremos inativos de morph targets.
+  const box = new THREE.Box3().setFromObject(model, Boolean(alphaLayers));
   const size = box.getSize(new THREE.Vector3());
   const scale = size.y > 0 ? targetHeight / size.y : 1;
   model.scale.setScalar(scale);
   model.updateMatrixWorld(true);
-  const scaled = new THREE.Box3().setFromObject(model);
+  const scaled = new THREE.Box3().setFromObject(model, Boolean(alphaLayers));
   const center = scaled.getCenter(new THREE.Vector3());
   model.position.x -= center.x;
   model.position.z -= center.z;
   model.position.y -= scaled.min.y;
   model.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
-    }
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    // No glTF, o nome original (inclusive espaços) vem em userData.name.
+    const authoredName = typeof mesh.userData.name === "string" ? mesh.userData.name : mesh.name;
+    const order = alphaLayers?.[authoredName];
+    if (order !== undefined) mesh.renderOrder = order;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    mesh.castShadow = !alphaLayers || !materials.some((material) => material.transparent);
+    mesh.receiveShadow = true;
   });
   wrapper.add(model);
   return wrapper;
@@ -234,7 +241,7 @@ export async function loadFigure(
     const template = await loadGltf(spec.url);
     if (template) {
       const model = SkeletonUtils.clone(template.scene);
-      const figure = normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0);
+      const figure = normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0, spec.alphaLayers);
       figure.userData.placeholder = false;
       figure.userData.url = spec.url;
       figure.userData.elevation = spec.elevation ?? 0;
