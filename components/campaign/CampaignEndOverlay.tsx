@@ -132,7 +132,7 @@ export function CampaignEndOverlay({
               </span>
             </div>
             <p className="mt-1.5 text-[#f3e6d0]">
-              +{rewardEntry.storyXpEach} XP de história por herói (somente neste piloto)
+              +{rewardEntry.appliedXpEach ?? rewardEntry.storyXpEach} XP {rewardEntry.appliedXpEach !== undefined ? "aplicado por herói nas fichas locais" : "de história por herói (somente neste piloto)"}
             </p>
             {rewardEntry.clueItems.map((clue) => (
               <p key={clue} className="mt-1 text-[#d4a054]">

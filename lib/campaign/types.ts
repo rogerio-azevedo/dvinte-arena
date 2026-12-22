@@ -32,6 +32,7 @@ export interface CampaignMapSpec {
 
 export interface CampaignPilotRewards {
   storyXpEach: number;
+  appliedXpEach?: number;
   milestoneTitle: string;
   clueItems: string[];
 }
@@ -154,6 +155,7 @@ export interface CampaignRewardLedgerEntry {
   chapterId: string;
   grantedAt: string;
   storyXpEach: number;
+  appliedXpEach?: number;
   milestoneTitle: string;
   clueItems: string[];
 }
@@ -161,6 +163,7 @@ export interface CampaignRewardLedgerEntry {
 export interface CampaignCheckpoint {
   chapterId: string;
   partySnapshot: CharacterBuild[];
+  plan?: import("./encounter").CampaignEncounterPlan;
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
   encounterId?: string;
@@ -192,6 +195,8 @@ export interface CampaignSaveV1 {
   claimedRewards: Record<string, CampaignRewardLedgerEntry>;
   /** Extensão retrocompatível do save v1; ausência significa nenhum capítulo encadeado iniciado. */
   journeys?: Record<string, CampaignJourneyProgress>;
+  settings?: CampaignSettings;
+  setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;
   activeCombat: CombatState | null;
   chapterAttempts: Record<string, number>;
@@ -203,3 +208,6 @@ export interface CampaignSaveLoadResult {
   source: "fresh" | "restored" | "recovered";
   warning?: string;
 }
+
+export type CampaignDifficulty = "explorer" | "adventurer" | "heroic" | "nightmare";
+export interface CampaignSettings { version: 1; difficulty: CampaignDifficulty; startingLevel: number; }

@@ -134,12 +134,9 @@ describe("CampaignClient vertical slice flow", () => {
     expect(screen.getByRole("heading", { name: /Capítulo 2: Moinho abandonado/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Jogar Capítulo 2" }).hasAttribute("disabled")).toBe(false);
 
-    // Repetição após vitória não gera recompensas duplicadas
-    fireEvent.click(
-      screen.getByRole("button", { name: /Rejogar Capítulo 1 \(sem recompensas duplicadas\)/i }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Simular vitória" }));
-    expect(screen.getByText(/Repetição · sem recompensas duplicadas/i)).toBeTruthy();
+    // Nova campanha preserva a progressão e não tem replay após vitória.
+    expect(screen.queryByRole("button", { name: /Rejogar Capítulo 1/i })).toBeNull();
+    expect(getClientCampaignSnapshot().save.settings?.difficulty).toBe("adventurer");
   });
 
   test("defeat offers restarting from checkpoint without granting rewards", () => {
@@ -205,6 +202,26 @@ describe("CampaignClient vertical slice flow", () => {
     expect(screen.getByText("Capítulo 2 concluído")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Capítulo 3 bloqueado" }).hasAttribute("disabled")).toBe(true);
     expect(getClientCampaignSnapshot().save.completedChapterIds).toEqual([FIRST_CHAPTER_ID, "ch02-moinho-abandonado"]);
+  });
+
+  test("configures level 10 nightmare and locks choices, with the same plan after retry",()=>{
+    render(<CampaignClient />);
+    fireEvent.change(screen.getByLabelText("Nível inicial"),{target:{value:"10"}});
+    fireEvent.click(screen.getByRole("button",{name:/Pesadelo/}));
+    expect(getClientCampaignSnapshot().save.party.every(h=>h.level===10)).toBe(true);
+    fireEvent.click(screen.getByRole("button",{name:/Iniciar Campanha/i}));
+    fireEvent.click(screen.getAllByRole("button",{name:"Pular prólogo"})[0]!);
+    fireEvent.click(screen.getAllByRole("button",{name:"Pular introdução"})[0]!);
+    const active = getClientCampaignSnapshot().save;
+    expect(active.settings?.difficulty).toBe("nightmare");
+    expect(active.checkpoint?.plan?.adaptive?.difficulty).toBe("nightmare");
+    expect(active.activeCombat!.combatants.some(c=>c.team==="monsters"&&c.cr>3)).toBe(true);
+    fireEvent.click(screen.getByRole("button",{name:"Simular derrota"}));
+    fireEvent.click(screen.getByRole("button",{name:"Recomeçar do checkpoint"}));
+    expect(getClientCampaignSnapshot().save.checkpoint?.plan).toEqual(active.checkpoint?.plan);
+    fireEvent.click(screen.getByRole("button",{name:/Campanha/}));
+    expect(screen.getByLabelText("Nível inicial").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button",{name:/Pesadelo/}).hasAttribute("disabled")).toBe(true);
   });
 
 });

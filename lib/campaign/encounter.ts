@@ -1,10 +1,10 @@
-import { getMonster } from "@/lib/data/srd";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CharacterBuild, CombatState, Combatant, Position } from "@/lib/rules/types";
-import type { CampaignChapter, CampaignEncounterSpec } from "./types";
+import { adaptiveMonster, adaptiveRoster, DIFFICULTIES } from "./adaptive";
+import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
 export interface PlannedWolfUnit {
   templateId: "wolf" | "dire-wolf";
@@ -15,6 +15,7 @@ export interface PlannedWolfUnit {
 
 export interface PlannedEncounterUnit {
   templateId: string;
+  variantCr?: number;
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -28,6 +29,25 @@ export interface CampaignEncounterPlan {
   summaryLabel: string;
   difficultyLabel: string;
   seed: number;
+  adaptive?: { version: 1; difficulty: CampaignSettings["difficulty"]; budget: number; spent: number; el: number };
+}
+
+/** Checkpoint plan schema v1: validates a saved roster before using it on retry. */
+export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan {
+  if (!raw || typeof raw !== "object") return false;
+  const p = raw as Partial<CampaignEncounterPlan>;
+  if (!p.adaptive || p.adaptive.version !== 1 || !DIFFICULTIES.some(d=>d.id===p.adaptive?.difficulty) ||
+      !Number.isFinite(p.adaptive.budget) || p.adaptive.budget <= 0 || !Number.isFinite(p.adaptive.spent) ||
+      p.adaptive.spent <= 0 || !Number.isFinite(p.adaptive.el) || typeof p.encounterId !== "string" ||
+      typeof p.title !== "string" || typeof p.objective !== "string" || typeof p.summaryLabel !== "string" ||
+      typeof p.difficultyLabel !== "string" || !Number.isSafeInteger(p.seed) || !Array.isArray(p.units) ||
+      p.units.length < 1 || p.units.length > 6) return false;
+  return p.units.every(u=>{
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior"].includes(u.templateId)) return false;
+    if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
+    if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
+    try { return adaptiveMonster(u).hp > 0; } catch { return false; }
+  });
 }
 
 export interface LayoutValidationResult {
@@ -236,13 +256,16 @@ export function planCampaignEncounter(
   party: CharacterBuild[],
   attempt = 1,
   encounterOverride?: CampaignEncounterSpec,
+  settings?: CampaignSettings,
 ): CampaignEncounterPlan {
   const spec = encounterOverride ?? chapter.encounter;
   if (!spec) {
     throw new Error(`Capítulo ${chapter.id} não possui encontro jogável.`);
   }
   const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
-  const units = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
+  const legacy = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
+  const adaptive = settings ? adaptiveRoster(spec, party, settings, legacy) : undefined;
+  const units = adaptive?.units ?? legacy;
   const count = units.length;
   const summaryLabel =
     count === 1
@@ -261,7 +284,8 @@ export function planCampaignEncounter(
     objective: spec.objective,
     units,
     summaryLabel,
-    difficultyLabel,
+    difficultyLabel: adaptive && settings ? `${DIFFICULTIES.find(d=>d.id===settings.difficulty)?.label} · NE estimado ${adaptive.el}` : difficultyLabel,
+    ...(adaptive && settings ? { adaptive: {version:1, difficulty:settings.difficulty, budget:adaptive.budget, spent:adaptive.spent, el:adaptive.el} as const } : {}),
     seed: deterministicEncounterSeed(spec.baseSeed, party, attempt),
   };
 }
@@ -272,7 +296,7 @@ function buildEncounterCombatant(
   position: Position,
   encounterId: string,
 ): Combatant {
-  const def = getMonster(unit.templateId);
+  const def = adaptiveMonster(unit);
   const combatant = makeCombatant({
     id: `${encounterId}-enemy-${index + 1}`,
     name: unit.name,
@@ -311,6 +335,8 @@ export function buildCampaignChapterCombat(input: {
   party: CharacterBuild[];
   attempt?: number;
   encounter?: CampaignEncounterSpec;
+  settings?: CampaignSettings;
+  planOverride?: CampaignEncounterPlan;
 }): { combat: CombatState; plan: CampaignEncounterPlan } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
@@ -325,7 +351,8 @@ export function buildCampaignChapterCombat(input: {
   }
 
   const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
-  const plan = planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec);
+  const plan = input.planOverride ?? planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec, input.settings);
+  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length) throw new Error("Plano de encontro inválido.");
 
   const partyCombatants = chosenParty.map((build, index) => {
     const hero = combatantFromBuild(build, spec.partySpawns[index]!);

@@ -30,10 +30,10 @@ export const PILOT_CLASS_OPTIONS = [
   { id: "sorcerer", label: "Feiticeiro" },
 ] as const;
 
-export function buildPilotRoster(): CharacterBuild[] {
+export function buildPilotRoster(level = 1): CharacterBuild[] {
   return PILOT_PRESET_SEEDS.map((preset) => {
     const generated = generateCharacter({
-      level: 1,
+      level,
       classId: preset.classId,
       seed: preset.seed,
     });
@@ -52,8 +52,8 @@ export function defaultPilotParty(): CharacterBuild[] {
   return buildPilotRoster().filter((hero) => defaultIds.has(hero.id));
 }
 
-export function createCampaignPilotHero(classId: string, seed: number): CharacterBuild {
-  const generated = generateCharacter({ level: 1, classId, seed });
+export function createCampaignPilotHero(classId: string, seed: number, level = 1): CharacterBuild {
+  const generated = generateCharacter({ level, classId, seed });
   return {
     ...generated,
     id: `valdoria-custom-${classId}-${seed}`,

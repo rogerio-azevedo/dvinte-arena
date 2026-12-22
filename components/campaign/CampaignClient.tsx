@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { loadLegacyCharacters } from "@/lib/client/characters";
+import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
 import { planCampaignEncounter } from "@/lib/campaign/encounter";
 import {
   advanceJourneyEncounter, advanceJourneyScene, changeJourneyEquipment, chooseJourneyOption,
@@ -17,6 +18,9 @@ import {
 } from "@/lib/campaign/party";
 import {
   beginPrologue,
+  campaignSetupLocked,
+  configureCampaign,
+  prepareNewCampaign,
   commitCampaignSave,
   completePrologue,
   finishChapterScreen,
@@ -45,6 +49,7 @@ import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct, isOutOfFight } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
@@ -107,7 +112,9 @@ export function CampaignClient() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
-  const baseRoster = useMemo(() => buildPilotRoster(), []);
+  const settings = save.settings ?? DEFAULT_CAMPAIGN_SETTINGS;
+  const setupLocked = campaignSetupLocked(save);
+  const baseRoster = useMemo(() => buildPilotRoster(settings.startingLevel), [settings.startingLevel]);
   const roster = useMemo(() => {
     const byId = new Map<string, CharacterBuild>();
     for (const hero of baseRoster) byId.set(hero.id, hero);
@@ -126,12 +133,13 @@ export function CampaignClient() {
   const progress = journeyProgress(save);
   const latest = latestJourney(save);
   const journeyLocked = hasJourneyProgress(save);
+  const partyLocked = journeyLocked || Boolean(save.settings && setupLocked);
   const nextAvailable = canAccessChapter(nextChapter, save.completedChapterIds);
 
   const encounterPreview = useMemo(() => {
     const nextAttempt = (save.chapterAttempts[firstChapter.id] ?? 0) + 1;
-    return planCampaignEncounter(firstChapter, save.party, nextAttempt);
-  }, [firstChapter, save.party, save.chapterAttempts]);
+    return planCampaignEncounter(firstChapter, save.party, nextAttempt, undefined, save.settings ?? (!setupLocked ? settings : undefined));
+  }, [firstChapter, save.party, save.chapterAttempts, save.settings, setupLocked, settings]);
 
   const activeCombat = save.phase === "combat" ? save.activeCombat : null;
   const busy = monstersActing(activeCombat);
@@ -165,10 +173,10 @@ export function CampaignClient() {
   }
 
   function handleGenerateHero(classId: string) {
-    if (journeyLocked) return;
+    if (partyLocked) return;
     const nextCounter = heroSeedCounter + 1;
     setHeroSeedCounter(nextCounter);
-    const created = createCampaignPilotHero(classId, 700 + nextCounter * 37);
+    const created = createCampaignPilotHero(classId, 700 + nextCounter * 37, settings.startingLevel);
     setExtraHeroes((current) => [...current, created]);
     if (save.party.length < MAX_PARTY_SIZE) {
       commitCampaignSave(setCampaignParty(save, [...save.party, created]));
@@ -176,7 +184,7 @@ export function CampaignClient() {
   }
 
   function handleImportLegacyHero(hero: CharacterBuild) {
-    if (journeyLocked) return;
+    if (partyLocked) return;
     if (save.party.length >= MAX_PARTY_SIZE) return;
     const cloned = cloneCharacterForCampaign(hero);
     if (save.party.some((existing) => existing.id === cloned.id)) return;
@@ -189,10 +197,10 @@ export function CampaignClient() {
   function handleStartOrContinueChapter(chapterId: string) {
     setError(null);
     if (!save.prologueCompleted) {
-      commitCampaignSave(beginPrologue(save));
+      commitCampaignSave(beginPrologue(prepareNewCampaign(save)));
       return;
     }
-    commitCampaignSave(openChapterIntro(save, chapterId));
+    commitCampaignSave(openChapterIntro(prepareNewCampaign(save), chapterId));
   }
 
   function handleStartCombat(chapterId: string) {
@@ -282,7 +290,7 @@ export function CampaignClient() {
               </p>
               <button
                 type="button"
-                onClick={() => commitCampaignSave(beginPrologue(save))}
+                onClick={() => commitCampaignSave(beginPrologue(prepareNewCampaign(save)))}
                 className="text-xs text-[#d4a054] underline decoration-[#d4a054]/50 hover:text-[#f3e6d0]"
               >
                 Rever prólogo
@@ -436,7 +444,7 @@ export function CampaignClient() {
                   </span>
                 </div>
                 <p className="mt-2 text-[#f3e6d0]">
-                  +{reward.storyXpEach} XP narrativo (isolado do piloto) ·{" "}
+                  +{reward.appliedXpEach ?? reward.storyXpEach} XP {reward.appliedXpEach !== undefined ? "aplicado às fichas locais" : "narrativo (isolado do piloto)"} ·{" "}
                   {reward.clueItems.join(" · ")}
                 </p>
                 <p className="mt-1 text-[#8f7b65]">
@@ -447,6 +455,7 @@ export function CampaignClient() {
           </div>
         </article>
 
+        {save.settings && <CampaignInventory party={save.party} onChange={handleJourneyEquipment} />}
         {/* Próximo capítulo bloqueado (Capítulo 2) */}
         {nextChapter && (
           <section
@@ -487,13 +496,13 @@ export function CampaignClient() {
           >
             Voltar ao mapa da campanha
           </button>
-          <button
+          {!save.settings && <button
             type="button"
             onClick={handleRestartCheckpoint}
             className="rounded-full border border-[#d4a054]/40 bg-[#221812] px-5 py-2.5 text-sm text-[#d4a054] hover:border-[#d4a054]"
           >
             Rejogar Capítulo 1 (sem recompensas duplicadas)
-          </button>
+          </button>}
         </div>
       </main>
     );
@@ -599,7 +608,7 @@ export function CampaignClient() {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => commitCampaignSave(resumeCampaignProgress(save))}
+                onClick={() => commitCampaignSave(resumeCampaignProgress(prepareNewCampaign(save)))}
                 className="rounded-full bg-[#c45c26] px-6 py-3 text-sm font-semibold text-white hover:bg-[#d46b2c]"
               >
                 {latest
@@ -615,8 +624,8 @@ export function CampaignClient() {
 
               <button
                 type="button"
-                disabled={journeyLocked}
-                onClick={() => commitCampaignSave(beginPrologue(save))}
+                disabled={journeyLocked || Boolean(save.settings && save.checkpoint)}
+                onClick={() => commitCampaignSave(beginPrologue(prepareNewCampaign(save)))}
                 className="rounded-full border border-[#d4a054]/40 bg-[#221812] px-5 py-3 text-sm text-[#d4a054] hover:border-[#d4a054]"
               >
                 {save.prologueCompleted ? "Rever prólogo" : "Assistir prólogo"}
@@ -628,7 +637,10 @@ export function CampaignClient() {
 
       {/* Seleção de Grupo */}
       <PartySelector
-        locked={journeyLocked}
+        locked={partyLocked}
+        settings={settings}
+        setupLocked={setupLocked}
+        onSettings={value=>handleJourneyAction(current=>configureCampaign(current,value))}
         roster={roster}
         legacyRoster={legacyRoster}
         selectedParty={save.party}
@@ -646,7 +658,7 @@ export function CampaignClient() {
         chapters={CAMPAIGN_VALDORIA.chapters}
         save={save}
         onPlayChapter={handleStartOrContinueChapter}
-        onResumeCombat={() => commitCampaignSave(resumeCampaignProgress(save))}
+        onResumeCombat={() => commitCampaignSave(resumeCampaignProgress(prepareNewCampaign(save)))}
         onViewCompletion={() => commitCampaignSave(finishChapterScreen(save))}
       />
     </main>

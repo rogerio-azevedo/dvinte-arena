@@ -3,12 +3,17 @@
 import { useState } from "react";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import type { CampaignSettings } from "@/lib/campaign/types";
 import { PILOT_CLASS_OPTIONS } from "@/lib/campaign/party";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export function PartySelector({
   roster,
   locked = false,
+  settings,
+  setupLocked,
+  onSettings,
   legacyRoster,
   selectedParty,
   encounterPreview,
@@ -18,6 +23,9 @@ export function PartySelector({
 }: {
   roster: CharacterBuild[];
   locked?: boolean;
+  settings: CampaignSettings;
+  setupLocked: boolean;
+  onSettings: (settings: CampaignSettings) => void;
   legacyRoster: CharacterBuild[];
   selectedParty: CharacterBuild[];
   encounterPreview: {
@@ -55,7 +63,7 @@ export function PartySelector({
           </h2>
           <p className="mt-1 text-sm text-[#b9a48a]">
             Escolha de 1 a {MAX_PARTY_SIZE} heróis para jogar em hotseat local. As fichas ficam isoladas
-            nesta campanha e não alteram XP nem inventário global. {locked && "Grupo fixado após iniciar o Capítulo 2 para preservar a progressão."}
+            nesta campanha e não alteram XP nem inventário global. {locked && "Grupo fixado para preservar a progressão."}
           </p>
         </div>
 
@@ -66,6 +74,22 @@ export function PartySelector({
         </div>
       </div>
 
+      <div className="space-y-3 rounded-xl border border-[#57402a] p-4">
+        <h3 className="font-semibold text-[#d4a054]">Configuração da campanha</h3>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {DIFFICULTIES.map(d => <button key={d.id} type="button" disabled={setupLocked} aria-pressed={settings.difficulty===d.id}
+            onClick={()=>onSettings({...settings,difficulty:d.id})} className="rounded-xl border border-[#57402a] bg-[#140f0c] p-3 text-left text-xs text-[#e6d7be] aria-pressed:border-[#c45c26] aria-pressed:bg-[#2b1c14] disabled:opacity-75">
+            <span className="block text-sm font-semibold">{d.label}</span><span className="mt-1 block text-[#b9a48a]">{d.description}</span>
+          </button>)}
+        </div>
+        <label className="flex flex-wrap items-center gap-2 text-sm text-[#e6d7be]">Nível dos heróis gerados
+          <select aria-label="Nível inicial" disabled={setupLocked} value={settings.startingLevel} onChange={e=>onSettings({...settings,startingLevel:Number(e.target.value)})}
+            className="rounded border border-[#57402a] bg-[#140f0c] p-2">{Array.from({length:20},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select>
+        </label>
+        <p className="text-xs text-[#b9a48a]">As fichas copiadas mantêm seu nível real. As forças dos inimigos são estimadas pelo grupo completo; dificuldades e níveis iniciais ficam fixos após iniciar.</p>
+        {Math.max(...selectedParty.map(h=>h.level))-Math.min(...selectedParty.map(h=>h.level))>=3&&<p className="text-xs text-[#e2aa62]">Atenção: grupo com níveis muito diferentes. Heróis de nível baixo podem enfrentar inimigos fortes.</p>}
+        {setupLocked&&<p className="text-xs text-[#d4a054]">Configuração bloqueada nesta campanha. Reiniciar o piloto inicia uma campanha nova.</p>}
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {roster.map((hero) => {
           const summary = summarizeBuild(hero);
@@ -110,7 +134,7 @@ export function PartySelector({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-[#3a2a1c] pt-4">
         <label htmlFor="pilot-new-class" className="text-xs text-[#b9a48a]">
-          Adicionar herói piloto (nível 1):
+          Adicionar herói piloto (nível {settings.startingLevel}):
         </label>
         <select
           id="pilot-new-class"
@@ -131,7 +155,7 @@ export function PartySelector({
           onClick={() => onGenerateHero(newClassId)}
           className="rounded-full border border-[#d4a054]/40 bg-[#2a1d15] px-4 py-1.5 text-xs font-medium text-[#d4a054] hover:border-[#d4a054]"
         >
-          + Gerar herói nível 1
+          + Gerar herói nível {settings.startingLevel}
         </button>
       </div>
 
