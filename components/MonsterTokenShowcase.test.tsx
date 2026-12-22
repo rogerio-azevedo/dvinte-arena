@@ -117,4 +117,32 @@ describe("MonsterTokenShowcase", () => {
     expect(screen.queryByRole("button", { name: /Kobold Escama de Cobre/ })).toBeNull();
   });
 
+  test("shows the three final artwork IDs distinctly, including the staff's visual spell cue", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, kind, cue] of [
+      [/Sineiro Corrompido/, "sineiro-corrompido", "medium", "ranged-touch", 928],
+      [/Guardião de Bronze/, "guardiao-de-bronze", "large", "natural", 1015],
+      [/Guardião do Abismo/, "guardiao-do-abismo", "huge", "natural", 1434],
+      [/Sineiro Corrompido/, "sineiro-corrompido", "medium", "ranged-touch", 928],
+    ] as const) {
+      const card = screen.getByRole("button", { name: label });
+      expect(card.textContent).toContain("Arte de campanha");
+      fireEvent.click(card);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-kind")).toBe(kind);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      if (kind === "ranged-touch") expect(screen.getByRole("status").textContent).toContain("Spell_Origin");
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+  });
+
 });

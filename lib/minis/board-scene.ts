@@ -1305,8 +1305,8 @@ export class BoardScene {
     await this.playProjectile(actor, actorPos, targetPos, miss);
   }
 
-  private spellOrigin(actor: Mini): THREE.Vector3 {
-    const node = actor.figure.getObjectByName("Spell_Origin");
+  private spellOrigin(actor: Mini, nodeName = "Spell_Origin"): THREE.Vector3 {
+    const node = actor.figure.getObjectByName(nodeName);
     if (node) {
       const world = new THREE.Vector3();
       node.getWorldPosition(world);
@@ -1343,15 +1343,15 @@ export class BoardScene {
     targetPos: THREE.Vector3,
     miss: boolean,
   ): Promise<void> {
+    const monsterTok = resolveMonsterToken(miniId);
     const origin = () => miniId?.startsWith("solar-")
       ? socket(actor.figure, "Spell_Origin", actor.root.position.clone().setY(actor.height * 0.75)).from
-      : this.spellOrigin(actor);
-    const monsterTok = resolveMonsterToken(miniId);
+      : this.spellOrigin(actor, monsterTok?.spellReleaseMs ? monsterTok.projectileSocket : undefined);
     if (monsterTok?.breathVisual === "fire") {
       await this.playFireBreath(actor, monsterTok.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS, targetPos, miss);
       return;
     }
-    const releaseMs = resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
+    const releaseMs = monsterTok?.spellReleaseMs ?? resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
     if (resolveHeroToken(miniId)?.id === "dvinte-clerigo") {
       this.holyPulse(actor.root.position.clone().setY(actor.height * 0.7));
     }

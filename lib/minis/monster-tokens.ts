@@ -51,12 +51,16 @@ export interface MonsterToken {
   /** Instante do impacto/mordida em milissegundos dentro do clipe de ataque. */
   impactCueMs?: number;
   walkTimeScale?: number;
-  /** Nó/socket 3D de saída do projétil no GLB (ex.: arco). */
+  /** Nó/socket 3D de saída do projétil no GLB (ex.: arco ou cajado). */
   projectileSocket?: string;
   projectileReleaseMs?: number;
+  /** Instante de saída da magia visual da miniatura (não é o impacto no alvo). */
+  spellReleaseMs?: number;
   heavyImpactShake?: number;
   breathReleaseMs?: number;
   breathVisual?: "fire" | "arcane";
+  /** Arte de campanha avulsa, sem ficha SRD nem porte de regras associado. */
+  artOnly?: true;
   /** IDs canônicos e aliases SRD resolvidos para este token. */
   monsterIds: readonly string[];
   notes?: string;
@@ -464,6 +468,63 @@ export const ESPECTRO_TOKEN: MonsterToken = {
   notes: "Manto translúcido, levitação sobre a base e animação de toque. A elevação visual não muda o porte ou as regras SRD.",
 };
 
+const BATCH4_CLIPS = { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" };
+
+export const SINEIRO_CORROMPIDO_TOKEN: MonsterToken = {
+  id: "sineiro-corrompido",
+  label: "Sineiro Corrompido",
+  url: `${MONSTER_TOKENS_DIR}/sineiro-corrompido.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1 sugerido",
+  scale: 1.18 / 0.9,
+  targetHeight: 1.18,
+  attack: "spell",
+  clips: BATCH4_CLIPS,
+  attackClips: { melee: "Attack", spell: "Attack" },
+  projectileSocket: "Spell_Origin",
+  spellReleaseMs: 928,
+  artOnly: true,
+  monsterIds: [],
+  notes: "Arte autoral da campanha (Cap. 11). Cetro de bronze e cristal glacial, com saída visual da magia em 928 ms. Sem ficha SRD.",
+};
+
+export const GUARDIAO_DE_BRONZE_TOKEN: MonsterToken = {
+  id: "guardiao-de-bronze",
+  label: "Guardião de Bronze",
+  url: `${MONSTER_TOKENS_DIR}/guardiao-de-bronze.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2 sugerido",
+  scale: 1.68 / 1.5,
+  targetHeight: 1.68,
+  attack: "melee",
+  clips: BATCH4_CLIPS,
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 1015,
+  artOnly: true,
+  monsterIds: [],
+  notes: "Arte autoral da campanha (Cap. 11). Autômato de bronze com couraça de sino e pancada de punho blindado. Sem ficha SRD.",
+};
+
+export const GUARDIAO_DO_ABISMO_TOKEN: MonsterToken = {
+  id: "guardiao-do-abismo",
+  label: "Guardião do Abismo",
+  url: `${MONSTER_TOKENS_DIR}/guardiao-do-abismo.glb`,
+  kind: "embedded",
+  size: "huge",
+  footprintLabel: "Enorme · 3×3 sugerido",
+  scale: 2.57 / 2.15,
+  targetHeight: 2.57,
+  attack: "melee",
+  clips: BATCH4_CLIPS,
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 1434,
+  artOnly: true,
+  monsterIds: [],
+  notes: "Arte autoral da campanha (Cap. 12). Ataque com onda de ressonância apenas visual; não define área, acerto ou dano. Sem ficha SRD.",
+};
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
@@ -482,4 +543,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   CAPITAO_ORC_TOKEN,
   ZUMBI_HUMANO_TOKEN,
   ESPECTRO_TOKEN,
+  SINEIRO_CORROMPIDO_TOKEN,
+  GUARDIAO_DE_BRONZE_TOKEN,
+  GUARDIAO_DO_ABISMO_TOKEN,
 ];
