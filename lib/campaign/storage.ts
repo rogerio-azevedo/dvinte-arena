@@ -3,6 +3,10 @@ import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { buildCampaignChapterCombat } from "./encounter";
 import { defaultPilotParty, isValidCampaignHero } from "./party";
 import {
+  finishJourney, hasJourneyProgress, journeyProgress, latestJourney, openJourneyChapter,
+  parseJourneys, retryJourneyEncounter, startJourneyEncounter, updateJourneyCombat,
+} from "./journey";
+import {
   CAMPAIGN_SAVE_VERSION,
   CAMPAIGN_STORAGE_KEY,
   type CampaignCheckpoint,
@@ -11,12 +15,13 @@ import {
   type CampaignSaveLoadResult,
   type CampaignSaveV1,
 } from "./types";
-import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID, getCampaignChapter, isChapterPlayable } from "./valdoria";
+import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID, getCampaignChapter, canAccessChapter } from "./valdoria";
 
 const VALID_PHASES: ReadonlySet<CampaignPhase> = new Set([
   "overview",
   "prologue",
   "chapter_intro",
+  "chapter_scene",
   "combat",
   "chapter_complete",
 ]);
@@ -163,7 +168,7 @@ export function parseCampaignSave(
       : [];
   const safeParty = party.length > 0 ? cloneParty(party) : cloneParty(fallbackParty);
 
-  const activeChapterId =
+  let activeChapterId =
     typeof data.activeChapterId === "string" && KNOWN_CHAPTER_IDS.has(data.activeChapterId)
       ? data.activeChapterId
       : FIRST_CHAPTER_ID;
@@ -181,14 +186,14 @@ export function parseCampaignSave(
     }
   }
 
-  const checkpoint = isValidCheckpoint(data.checkpoint)
+  let checkpoint = isValidCheckpoint(data.checkpoint)
     ? {
         ...data.checkpoint,
         partySnapshot: cloneParty(data.checkpoint.partySnapshot),
       }
     : null;
 
-  const activeCombat = isValidCombatState(data.activeCombat) ? data.activeCombat : null;
+  let activeCombat = isValidCombatState(data.activeCombat) ? data.activeCombat : null;
 
   const chapterAttempts: Record<string, number> = {};
   if (data.chapterAttempts && typeof data.chapterAttempts === "object") {
@@ -204,7 +209,40 @@ export function parseCampaignSave(
       ? (data.phase as CampaignPhase)
       : "overview";
 
+  const journeys = parseJourneys(data.journeys);
   let warning: string | undefined;
+  const activeChapter = getCampaignChapter(activeChapterId);
+  if (activeChapter?.journey) {
+    const progress = journeys?.[activeChapterId];
+    const stage = activeChapter.journey.stages.find((item) => item.id === progress?.stageId);
+    if (!progress || !stage || !canAccessChapter(activeChapter, completedChapterIds)) {
+      activeChapterId = FIRST_CHAPTER_ID;
+      phase = "overview";
+      activeCombat = null;
+      checkpoint = null;
+      warning = "O capítulo encadeado não pôde ser restaurado; progresso anterior preservado.";
+    } else {
+      const validCombat = stage.kind === "encounter" && checkpoint?.stageId === stage.id &&
+        checkpoint?.encounterId === stage.encounter.id && checkpoint?.chapterId === activeChapterId &&
+        activeCombat && activeCombat.combatants.some((unit) => unit.team === "monsters" && unit.id.startsWith(stage.encounter.id + "-enemy-"));
+      if (!validCombat) {
+        activeCombat = null;
+        checkpoint = null;
+        if (phase === "combat") {
+          phase = "chapter_scene";
+          warning = "Combate não pôde ser restaurado; retomando o encontro atual.";
+        }
+        if (stage.kind === "encounter" && progress.rewards[stage.encounter.id]) {
+          progress.stageId = stage.nextStageId;
+          progress.completedStageIds = [...new Set([...progress.completedStageIds, stage.id])];
+          phase = "chapter_scene";
+        }
+      }
+      if (phase === "chapter_intro") phase = "chapter_scene";
+    }
+  } else if (phase === "chapter_scene") {
+    phase = "overview";
+  }
   if (phase === "combat" && !activeCombat) {
     phase = "chapter_intro";
     warning = "Combate em andamento não pôde ser restaurado; retomando a entrada do Capítulo 1.";
@@ -244,6 +282,7 @@ export function parseCampaignSave(
       party: safeParty,
       completedChapterIds,
       claimedRewards,
+      ...(journeys ? { journeys } : {}),
       checkpoint,
       activeCombat,
       chapterAttempts,
@@ -268,12 +307,14 @@ export function setCampaignParty(
   party: CharacterBuild[],
   timestamp?: string,
 ): CampaignSaveV1 {
+  if (hasJourneyProgress(save)) return save;
   const valid = party.filter(isValidCampaignHero).slice(0, MAX_PARTY_SIZE);
   if (valid.length === 0) return save;
   return bump(save, { party: cloneParty(valid) }, timestamp);
 }
 
 export function beginPrologue(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasJourneyProgress(save)) return save;
   return bump(
     save,
     {
@@ -285,6 +326,7 @@ export function beginPrologue(save: CampaignSaveV1, timestamp?: string): Campaig
 }
 
 export function completePrologue(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (hasJourneyProgress(save)) return save;
   return bump(
     save,
     {
@@ -302,9 +344,9 @@ export function openChapterIntro(
   timestamp?: string,
 ): CampaignSaveV1 {
   const chapter = getCampaignChapter(chapterId);
-  if (!isChapterPlayable(chapter)) {
-    return save;
-  }
+  if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
+  if (chapter.journey) return openJourneyChapter(save, chapter, timestamp);
+  if (hasJourneyProgress(save)) return save;
   return bump(
     save,
     {
@@ -321,9 +363,14 @@ export function startChapterCombat(
   timestamp?: string,
 ): CampaignSaveV1 {
   const chapter = getCampaignChapter(chapterId);
-  if (!isChapterPlayable(chapter)) {
+  if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) {
     throw new Error(`Capítulo ${chapterId} está bloqueado neste piloto.`);
   }
+  if (chapter.journey) {
+    if (save.activeChapterId !== chapter.id) throw new Error("Abra primeiro o capítulo.");
+    return startJourneyEncounter(save, timestamp);
+  }
+  if (hasJourneyProgress(save)) return save;
   const safeParty = save.party.length > 0 ? cloneParty(save.party) : defaultPilotParty();
   const attempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
   const { combat } = buildCampaignChapterCombat({
@@ -369,6 +416,8 @@ export function recordChapterVictory(
 ): CampaignSaveV1 {
   if (combat.status !== "party_won") return save;
   const chapter = getCampaignChapter(chapterId);
+  if (chapter?.journey) return updateJourneyCombat(save, combat, timestamp);
+  if (hasJourneyProgress(save)) return save;
   if (!chapter?.encounter) return save;
 
   const alreadyClaimed = Boolean(save.claimedRewards[chapterId]);
@@ -416,6 +465,7 @@ export function updateActiveCombat(
   combat: CombatState,
   timestamp?: string,
 ): CampaignSaveV1 {
+  if (journeyProgress(save)) return updateJourneyCombat(save, combat, timestamp);
   if (combat.status === "party_won") {
     if (
       save.activeCombat?.status === "party_won" &&
@@ -449,6 +499,7 @@ export function updateActiveCombat(
 }
 
 export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  if (journeyProgress(save)) return finishJourney(save, timestamp);
   if (!save.completedChapterIds.includes(save.activeChapterId)) {
     return save;
   }
@@ -469,11 +520,11 @@ export function restartChapterFromCheckpoint(
   save: CampaignSaveV1,
   timestamp?: string,
 ): CampaignSaveV1 {
+  if (journeyProgress(save)) return retryJourneyEncounter(save, timestamp);
+  if (hasJourneyProgress(save)) return save;
   const chapterId = save.checkpoint?.chapterId ?? save.activeChapterId;
   const chapter = getCampaignChapter(chapterId);
-  if (!isChapterPlayable(chapter)) {
-    return save;
-  }
+  if (!chapter || !canAccessChapter(chapter, save.completedChapterIds)) return save;
   const restoredParty = save.checkpoint?.partySnapshot
     ? cloneParty(save.checkpoint.partySnapshot)
     : cloneParty(save.party);
@@ -513,6 +564,11 @@ export function returnToCampaignOverview(save: CampaignSaveV1, timestamp?: strin
 }
 
 export function resumeCampaignProgress(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
+  const latest = latestJourney(save);
+  if (latest) {
+    const chapter = getCampaignChapter(latest.chapterId);
+    if (chapter && canAccessChapter(chapter, save.completedChapterIds)) return openJourneyChapter(save, chapter, timestamp);
+  }
   if (save.activeCombat && save.activeCombat.status === "active") {
     return bump(save, { phase: "combat" }, timestamp);
   }

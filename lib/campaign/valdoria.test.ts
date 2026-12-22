@@ -9,6 +9,7 @@ import {
   getCampaignChapter,
   getNextChapter,
   isChapterPlayable,
+  canAccessChapter,
 } from "./valdoria";
 
 describe("CAMPAIGN_VALDORIA declarative model", () => {
@@ -28,7 +29,7 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
     expect(ch1.introScene?.videoUrl).toBe("/campaign/valedoria/ch01-intro.mp4");
   });
 
-  test("declares all 12 chapters with only chapter 1 playable", () => {
+  test("declares all 12 chapters with chapter 2 unlock after chapter 1", () => {
     expect(CAMPAIGN_VALDORIA.title).toBe("O Último Sino de Valdória");
     expect(CAMPAIGN_VALDORIA.chapters).toHaveLength(12);
     expect(CAMPAIGN_VALDORIA.chapters.map((c) => c.title)).toEqual([
@@ -50,8 +51,10 @@ describe("CAMPAIGN_VALDORIA declarative model", () => {
     expect(isChapterPlayable(ch1)).toBe(true);
     expect(ch1!.status).toBe("playable");
     expect(ch1!.recommendedLevel).toBe(1);
-    expect(ch2!.status).toBe("locked");
-    expect(isChapterPlayable(ch2)).toBe(false);
+    expect(ch2!.status).toBe("playable");
+    expect(isChapterPlayable(ch2)).toBe(true);
+    expect(canAccessChapter(ch2!, [])).toBe(false);
+    expect(canAccessChapter(ch2!, [ch1!.id])).toBe(true);
     expect(getNextChapter(ch1!.id)?.id).toBe(ch2!.id);
     for (const locked of rest) {
       expect(locked.status).toBe("locked");

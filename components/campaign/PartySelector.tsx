@@ -8,6 +8,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 
 export function PartySelector({
   roster,
+  locked = false,
   legacyRoster,
   selectedParty,
   encounterPreview,
@@ -16,6 +17,7 @@ export function PartySelector({
   onImportLegacyHero,
 }: {
   roster: CharacterBuild[];
+  locked?: boolean;
   legacyRoster: CharacterBuild[];
   selectedParty: CharacterBuild[];
   encounterPreview: {
@@ -30,6 +32,7 @@ export function PartySelector({
   const selectedIds = new Set(selectedParty.map((hero) => hero.id));
 
   function toggleHero(hero: CharacterBuild) {
+    if (locked) return;
     if (selectedIds.has(hero.id)) {
       if (selectedParty.length <= 1) return;
       onChangeParty(selectedParty.filter((item) => item.id !== hero.id));
@@ -52,7 +55,7 @@ export function PartySelector({
           </h2>
           <p className="mt-1 text-sm text-[#b9a48a]">
             Escolha de 1 a {MAX_PARTY_SIZE} heróis para jogar em hotseat local. As fichas ficam isoladas
-            nesta campanha e não alteram XP nem inventário global.
+            nesta campanha e não alteram XP nem inventário global. {locked && "Grupo fixado após iniciar o Capítulo 2 para preservar a progressão."}
           </p>
         </div>
 
@@ -82,7 +85,7 @@ export function PartySelector({
               <input
                 type="checkbox"
                 checked={active}
-                disabled={disableUncheck || disableCheck}
+                disabled={locked || disableUncheck || disableCheck}
                 onChange={() => toggleHero(hero)}
                 className="mt-1 h-4 w-4 accent-[#c45c26]"
               />
@@ -111,6 +114,7 @@ export function PartySelector({
         </label>
         <select
           id="pilot-new-class"
+          disabled={locked}
           value={newClassId}
           onChange={(event) => setNewClassId(event.target.value)}
           className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-sm text-[#f3e6d0]"
@@ -123,6 +127,7 @@ export function PartySelector({
         </select>
         <button
           type="button"
+          disabled={locked}
           onClick={() => onGenerateHero(newClassId)}
           className="rounded-full border border-[#d4a054]/40 bg-[#2a1d15] px-4 py-1.5 text-xs font-medium text-[#d4a054] hover:border-[#d4a054]"
         >
@@ -141,7 +146,7 @@ export function PartySelector({
               <button
                 key={hero.id}
                 type="button"
-                disabled={selectedParty.length >= MAX_PARTY_SIZE}
+                disabled={locked || selectedParty.length >= MAX_PARTY_SIZE}
                 onClick={() => onImportLegacyHero(hero)}
                 className="rounded-full border border-[#3a2a1c] bg-[#1a120e] px-3 py-1 text-xs text-[#f3e6d0] hover:border-[#c45c26] disabled:opacity-40"
               >

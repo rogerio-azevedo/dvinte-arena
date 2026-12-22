@@ -2,7 +2,9 @@
 
 import { DamageMeter } from "@/components/arena/DamageMeter";
 import { shouldShowEncounterEnd } from "@/components/arena/EncounterEndOverlay";
-import type { CampaignChapter, CampaignSaveV1 } from "@/lib/campaign/types";
+import type { CampaignChapter, CampaignEncounterStage, CampaignSaveV1 } from "@/lib/campaign/types";
+import { getCatalogItem } from "@/lib/data/srd";
+import { journeyProgress } from "@/lib/campaign/journey";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 
@@ -14,6 +16,8 @@ export function CampaignEndOverlay({
   currentDamage,
   accumulatedDamage,
   presenting,
+  encounterStage,
+  onSkipOptional,
   onCompleteChapter,
   onRestartCheckpoint,
   onReturnOverview,
@@ -25,6 +29,8 @@ export function CampaignEndOverlay({
   currentDamage: DamageTally;
   accumulatedDamage: DamageTally;
   presenting: boolean;
+  encounterStage?: CampaignEncounterStage;
+  onSkipOptional?: () => void;
   onCompleteChapter: () => void;
   onRestartCheckpoint: () => void;
   onReturnOverview: () => void;
@@ -37,13 +43,15 @@ export function CampaignEndOverlay({
   );
   const rewardEntry = save.claimedRewards[chapter.id];
   const rewardNewlyGranted = save.lastEncounterSummary?.rewardNewlyGranted ?? false;
-  const attempts = save.chapterAttempts[chapter.id] ?? 1;
+  const progress = journeyProgress(save);
+  const encounterReward = encounterStage && progress?.rewards[encounterStage.encounter.id];
+  const attempts = encounterStage ? (progress?.encounterAttempts[encounterStage.encounter.id] ?? 1) : (save.chapterAttempts[chapter.id] ?? 1);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={won ? "Vitória do capítulo" : "Derrota no capítulo"}
+      aria-label={won ? (encounterStage ? "Vitória do encontro" : "Vitória do capítulo") : (encounterStage ? "Derrota no encontro" : "Derrota no capítulo")}
       className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-4 phone:fixed"
     >
       <div className="max-h-full w-[min(520px,100%)] overflow-auto rounded-2xl border border-[#d4a054]/35 bg-[#1a120e]/95 p-5 shadow-2xl sm:p-6">
@@ -58,11 +66,11 @@ export function CampaignEndOverlay({
 
         <h2 className="text-2xl font-semibold text-[#d4a054]">
           {won
-            ? (chapter.victoryResolution?.headline ?? "Vitória do grupo")
-            : (chapter.defeatResolution?.headline ?? "O grupo caiu")}
+            ? (encounterStage?.victoryText ?? chapter.victoryResolution?.headline ?? "Vitória do grupo")
+            : (encounterStage?.title ?? chapter.defeatResolution?.headline ?? "O grupo caiu")}
         </h2>
 
-        {won && chapter.victoryResolution && (
+        {won && !encounterStage && chapter.victoryResolution && (
           <div className="mt-4 space-y-3 rounded-xl border border-[#d4a054]/25 bg-[#221812] p-4">
             <p className="text-xs uppercase tracking-[0.2em] text-[#c45c26]">
               Sobrevivente resgatado · {chapter.victoryResolution.survivorName}
@@ -78,7 +86,7 @@ export function CampaignEndOverlay({
 
         {!won && (
           <div className="mt-4 space-y-2 rounded-xl border border-[#8a2a1c]/50 bg-[#241310] p-4 text-sm text-[#e6d7be]">
-            {(chapter.defeatResolution?.prose ?? []).map((line, index) => (
+            {(encounterStage ? [encounterStage.defeatText] : chapter.defeatResolution?.prose ?? []).map((line, index) => (
               <p key={index} className="leading-6">
                 {line}
               </p>
@@ -107,7 +115,7 @@ export function CampaignEndOverlay({
           </div>
         )}
 
-        {won && rewardEntry && (
+        {won && !encounterStage && rewardEntry && (
           <div className="mt-4 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold text-[#d4a054]">{rewardEntry.milestoneTitle}</span>
@@ -137,6 +145,16 @@ export function CampaignEndOverlay({
           </div>
         )}
 
+        {won && encounterReward && (
+          <div className="mt-4 space-y-2 rounded-xl border border-[#d4a054]/30 bg-[#140f0c] p-4 text-sm text-[#e6d7be]">
+            <p className="font-semibold text-[#9de6b1]">+{encounterReward.xpEach} XP por herói desta campanha</p>
+            <p className="text-xs text-[#b9a48a]">{rewardNewlyGranted ? "Recompensa registrada uma única vez" : "Recompensa já registrada; sem duplicação"}</p>
+            {builds.map((hero) => (
+              <p key={hero.id} className="text-xs">{hero.name}: {(encounterReward.itemsByHero[hero.id] ?? []).map((id) => getCatalogItem(id)?.name ?? id).join(" · ") || "Sem saque adicional"}</p>
+            ))}
+          </div>
+        )}
+
         <div className="mt-4">
           <DamageMeter
             builds={builds}
@@ -152,7 +170,7 @@ export function CampaignEndOverlay({
               onClick={onCompleteChapter}
               className="rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
             >
-              Concluir Capítulo {chapter.number}
+              {encounterStage ? "Continuar história" : `Concluir Capítulo ${chapter.number}`}
             </button>
           ) : (
             <button
@@ -162,6 +180,9 @@ export function CampaignEndOverlay({
             >
               Recomeçar do checkpoint
             </button>
+          )}
+          {!won && encounterStage?.optional && onSkipOptional && (
+            <button type="button" onClick={onSkipOptional} className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]">Abandonar missão opcional</button>
           )}
           <button
             type="button"

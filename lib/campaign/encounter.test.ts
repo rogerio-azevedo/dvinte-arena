@@ -77,7 +77,7 @@ describe("Campaign Chapter 1 encounter builder", () => {
   });
 
   test("refuses to start a locked chapter", () => {
-    const ch2 = getCampaignChapter("ch02-moinho-abandonado")!;
+    const ch2 = getCampaignChapter("ch03-minas-de-cobre")!;
     expect(() =>
       buildCampaignChapterCombat({ chapter: ch2, party: defaultPilotParty(), attempt: 1 }),
     ).toThrow(/bloqueado/i);
