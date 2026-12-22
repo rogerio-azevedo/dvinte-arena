@@ -1,0 +1,17 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,34,&H00F5F5F5,&H00F5F5F5,&H00101010,&H60000000,-1,0,0,0,100,100,0,0,1,2.6,1.8,2,80,80,42,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:06.18,Default,,0,0,0,,Por trezentos anos,\No sino manteve Valdória em paz.
+Dialogue: 0,0:00:08.88,0:00:12.55,Default,,0,0,0,,Doze badaladas, um juramento antigo...
+Dialogue: 0,0:00:12.95,0:00:15.80,Default,,0,0,0,,e o vale dormia protegido.
+Dialogue: 0,0:00:17.00,0:00:22.25,Default,,0,0,0,,Mas naquela noite, ele tocou\Numa décima terceira vez.
+Dialogue: 0,0:00:24.77,0:00:26.95,Default,,0,0,0,,O bronze se partiu.
+Dialogue: 0,0:00:27.35,0:00:34.15,Default,,0,0,0,,E, nas profundezas da cidade,\Nalgo que dormia voltou a respirar.

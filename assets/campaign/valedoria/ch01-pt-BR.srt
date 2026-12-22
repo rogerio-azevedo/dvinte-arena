@@ -1,0 +1,9 @@
+1
+00:00:01,930 --> 00:00:05,940
+A primeira caravana jamais chegou
+a Valdória.
+
+2
+00:00:09,980 --> 00:00:15,600
+Há vida entre os destroços...
+mas os lobos cercaram a estrada.
