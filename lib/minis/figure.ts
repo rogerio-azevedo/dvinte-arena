@@ -260,6 +260,22 @@ export function statusHpLabel(hp: number, maxHp: number): string {
   return `${Math.max(0, hp)}/${maxHp}`;
 }
 
+export const STATUS_PLATE_MIN_WIDTH = 256;
+const STATUS_PLATE_PAD = 16;
+const STATUS_PLATE_BASE_SCALE = 1.3;
+
+export function tokenStatusLabel(name: string): string {
+  return name;
+}
+
+export function statusPlateWidth(textWidth: number): number {
+  return Math.max(STATUS_PLATE_MIN_WIDTH, Math.ceil(textWidth + STATUS_PLATE_PAD * 2));
+}
+
+export function statusSpriteWidth(canvasWidth: number): number {
+  return canvasWidth * (STATUS_PLATE_BASE_SCALE / STATUS_PLATE_MIN_WIDTH);
+}
+
 export function statusTexture(combatant: {
   name: string;
   hp: number;
@@ -268,31 +284,35 @@ export function statusTexture(combatant: {
 }): THREE.CanvasTexture {
   const party = showsHpNumbers(combatant.team);
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = party ? 112 : 56;
   const ctx = canvas.getContext("2d")!;
+  const label = tokenStatusLabel(combatant.name);
+  ctx.font = "bold 34px Arial";
+  canvas.width = statusPlateWidth(ctx.measureText(label).width);
+  canvas.height = party ? 112 : 56;
+  const cx = canvas.width / 2;
   ctx.font = "bold 34px Arial";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = 6;
   ctx.strokeStyle = "rgba(0,0,0,0.9)";
-  const label = combatant.name.length > 14 ? `${combatant.name.slice(0, 13)}…` : combatant.name;
-  ctx.strokeText(label, 128, 26);
+  ctx.strokeText(label, cx, 26);
   ctx.fillStyle = combatant.team === "party" ? "#cfe8f7" : "#f7d2cb";
-  ctx.fillText(label, 128, 26);
+  ctx.fillText(label, cx, 26);
   if (party) {
+    const barW = 200;
+    const barX = (canvas.width - barW) / 2;
     ctx.fillStyle = "#1f2937";
-    ctx.fillRect(28, 54, 200, 42);
+    ctx.fillRect(barX, 54, barW, 42);
     const ratio = combatant.maxHp > 0 ? Math.max(0, combatant.hp) / combatant.maxHp : 0;
     ctx.fillStyle = healthColor(combatant.hp, combatant.maxHp);
-    ctx.fillRect(31, 57, 194 * Math.min(1, ratio), 36);
+    ctx.fillRect(barX + 3, 57, (barW - 6) * Math.min(1, ratio), 36);
     ctx.font = "bold 26px Arial";
     ctx.lineWidth = 5;
     ctx.strokeStyle = "rgba(0,0,0,0.85)";
     const hp = statusHpLabel(combatant.hp, combatant.maxHp);
-    ctx.strokeText(hp, 128, 75);
+    ctx.strokeText(hp, cx, 75);
     ctx.fillStyle = "#111827";
-    ctx.fillText(hp, 128, 75);
+    ctx.fillText(hp, cx, 75);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

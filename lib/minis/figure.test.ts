@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { healthColor, showsHpNumbers, statusHpLabel } from "./figure";
+import {
+  healthColor,
+  showsHpNumbers,
+  statusHpLabel,
+  statusPlateWidth,
+  statusSpriteWidth,
+  tokenStatusLabel,
+} from "./figure";
 
 describe("token health", () => {
   test("party tokens show current and maximum hit points", () => {
@@ -9,6 +16,18 @@ describe("token health", () => {
 
   test("monster tokens show only the name", () => {
     expect(showsHpNumbers("monsters")).toBe(false);
+  });
+
+  test("token nameplate keeps the full combatant name", () => {
+    expect(tokenStatusLabel("Centopeia monstruosa minúscula 2")).toBe(
+      "Centopeia monstruosa minúscula 2",
+    );
+  });
+
+  test("long names widen the nameplate instead of clipping", () => {
+    expect(statusPlateWidth(180)).toBe(256);
+    expect(statusPlateWidth(400)).toBe(432);
+    expect(statusSpriteWidth(512)).toBeCloseTo(2.6);
   });
 
   test("the bar uses the same green, yellow and red limits as the old site", () => {

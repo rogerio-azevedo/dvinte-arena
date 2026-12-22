@@ -13,6 +13,7 @@ import {
   loadKaykitProp,
   ringTexture,
   showsHpNumbers,
+  statusSpriteWidth,
   statusTexture,
   textTexture,
   type FigureMotion,
@@ -687,13 +688,19 @@ export class BoardScene {
 
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
-    const statusKey = `${combatant.hp}|${combatant.maxHp}|${showAc ? publicAc(combatant) : ""}`;
+    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showAc ? publicAc(combatant) : ""}`;
     if (statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();
       material.map = statusTexture(combatant);
       material.needsUpdate = true;
+      const canvas = material.map.image as HTMLCanvasElement;
+      mini.status.scale.set(
+        statusSpriteWidth(canvas.width),
+        showsHpNumbers(combatant.team) ? 0.57 : 0.28,
+        1,
+      );
     }
 
     const holdFalls = Boolean(this.props.holdFalls) || pendingAttack;

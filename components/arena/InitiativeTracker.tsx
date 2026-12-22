@@ -5,16 +5,16 @@ import { showsHpBar } from "@/lib/game/hp-display";
 import { FloatingPanel } from "./FloatingPanel";
 import type { CombatState, Combatant } from "@/lib/rules/types";
 
-const CONDITION_SHORT: Record<string, string> = {
-  dying: "Mor",
-  disabled: "Deb",
-  prone: "Caí",
-  sleeping: "Son",
-  dazed: "Atu",
-  fatigued: "Fad",
-  raging: "Fúr",
-  entangled: "Enr",
-  "total-defense": "Def",
+const CONDITION_LABEL: Record<string, string> = {
+  dying: "Morrendo",
+  disabled: "Debilitado",
+  prone: "Caído",
+  sleeping: "Dormindo",
+  dazed: "Aturdido",
+  fatigued: "Fatigado",
+  raging: "Fúria",
+  entangled: "Enredado",
+  "total-defense": "Defesa total",
 };
 
 function hpColor(hp: number, maxHp: number): string {
@@ -103,7 +103,7 @@ export function InitiativeTracker({
                 )}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {unit.conditions
-                    .filter((condition) => CONDITION_SHORT[condition])
+                    .filter((condition) => CONDITION_LABEL[condition])
                     .map((condition) => (
                       <span
                         key={condition}
@@ -113,7 +113,7 @@ export function InitiativeTracker({
                             : "bg-[#3a2a1c] text-[#b9a48a]"
                         }`}
                       >
-                        {CONDITION_SHORT[condition]}
+                        {CONDITION_LABEL[condition]}
                       </span>
                     ))}
                 </div>
