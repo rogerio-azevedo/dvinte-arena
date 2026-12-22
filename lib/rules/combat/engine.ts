@@ -57,7 +57,7 @@ type MoveOpts = {
   charge?: boolean;
   chargeTargetName?: string;
 };
-type ProvokeResult = "ok" | "paused" | "stopped";
+type ProvokeResult = "ok" | "paused" | "stopped" | "prone";
 
 function cloneState(state: CombatState): CombatState {
   return structuredClone(state);
@@ -148,12 +148,57 @@ function combatantAc(
   return ac + chargingPenalty + prone + ragePenalty + (cover >= 99 ? 0 : cover);
 }
 
+function normalizeFacing(value: number): number {
+  return ((value % 360) + 360) % 360;
+}
+
+function facingToward(from: Position, to: Position): number {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (dx === 0 && dy === 0) return 0;
+  return normalizeFacing((Math.atan2(dx, dy) * 180) / Math.PI);
+}
+
+function faceToward(actor: Combatant, target: Position): void {
+  if (actor.position.x === target.x && actor.position.y === target.y) return;
+  actor.facing = facingToward(actor.position, target);
+}
+
+function teamCenter(combatants: Combatant[], team: Combatant["team"]): Position | null {
+  const members = combatants.filter((c) => c.team === team);
+  if (members.length === 0) return null;
+  return {
+    x: members.reduce((sum, c) => sum + c.position.x, 0) / members.length,
+    y: members.reduce((sum, c) => sum + c.position.y, 0) / members.length,
+  };
+}
+
+function assignInitialFacing(combatants: Combatant[]): void {
+  const party = teamCenter(combatants, "party");
+  const monsters = teamCenter(combatants, "monsters");
+  for (const combatant of combatants) {
+    const lookAt = combatant.team === "party" ? monsters : party;
+    combatant.facing = lookAt ? facingToward(combatant.position, lookAt) : 0;
+  }
+}
+
+function canSpendMoveAction(actor: Combatant): boolean {
+  return (
+    !actor.usedMove &&
+    !actor.usedFullRound &&
+    !actor.fiveFootStepUsed &&
+    (actor.movedFeet ?? 0) === 0 &&
+    !actor.movedThisTurn
+  );
+}
+
 function resetTurnFlags(c: Combatant): void {
   c.usedStandard = false;
   c.usedMove = false;
   c.usedFullRound = false;
   c.fiveFootStepUsed = false;
   c.movedThisTurn = false;
+  c.movedFeet = 0;
   c.aooRemaining =
     1 +
     (c.feats.includes("combat-reflexes")
@@ -230,6 +275,7 @@ export function startCombat(input: {
     c.flatFooted = true;
     resetTurnFlags(c);
   }
+  assignInitialFacing(state.combatants);
   rollInitiative(state, rng);
   state.rngState = rng.state();
   skipInactive(state, rng);
@@ -289,7 +335,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
   let guard = 0;
   while (state.status === "active" && guard < 50) {
     const actor = currentActor(state);
-    if (hasCondition(actor, "dead") || actor.hp <= -10) {
+    if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
       advanceTurn(state, rng, false);
       guard += 1;
       continue;
@@ -419,10 +465,11 @@ function noteDown(state: CombatState, target: Combatant, hpBefore: number): void
   }
 }
 
-function hurt(state: CombatState, target: Combatant, amount: number): void {
+function hurt(state: CombatState, target: Combatant, amount: number): number {
   const hpBefore = target.hp;
-  applyDamage(target, amount);
+  const dealt = applyDamage(target, amount);
   noteDown(state, target, hpBefore);
+  return dealt;
 }
 
 function alreadyTookMovementAoo(reactor: Combatant, moverId: string): boolean {
@@ -518,6 +565,7 @@ function provokeAoo(
   },
 ): ProvokeResult {
   const movement = Boolean(opts.movement);
+  const wasProne = hasCondition(mover, "prone");
   if (!opts.remainingReactorIds) logDeniedAoo(state, mover, from, movement);
   const reactors =
     opts.remainingReactorIds?.map((id) => state.combatants.find((c) => c.id === id)).filter(
@@ -553,6 +601,7 @@ function provokeAoo(
     resolveOneAoo(state, reactor, mover, rng, reason);
     if (!canAct(mover) && mover.hp <= 0) return "stopped";
     if (state.status !== "active") return "stopped";
+    if (!wasProne && hasCondition(mover, "prone")) return "prone";
   }
   return "ok";
 }
@@ -598,6 +647,7 @@ function resolveAttack(
     });
     return;
   }
+  faceToward(attacker, target.position);
   const dist = distanceFeet(attacker.position, target.position);
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
   if (!ranged && dist > attack.reachFeet) {
@@ -738,7 +788,7 @@ function resolveAttack(
     });
   }
 
-  hurt(state, target, damage);
+  const dealt = hurt(state, target, damage);
   log(state, {
     type: "damage",
     actorId: attacker.id,
@@ -746,10 +796,11 @@ function resolveAttack(
     dice: damageDice,
     bonus: damage - sumDice(damageDice),
     total: damage,
+    dealt,
     message: damageText({ name: target.name, amount: damage, hp: listedHp(target) }),
   });
 
-  if (attack.trip && target.hp > 0) {
+  if (attack.trip && target.hp > 0 && !hasCondition(target, "prone")) {
     const trip = rollD20(rng) + attacker.bab + strMod + SIZE_ATTACK_MOD[attacker.size];
     const defend =
       rollD20(rng) +
@@ -871,6 +922,8 @@ function resolveSpell(
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const spell = getSpell(action.spellId);
+  const spellTarget = state.combatants.find((c) => c.id === action.targetId);
+  if (spellTarget) faceToward(actor, spellTarget.position);
   const threatened = state.combatants.some(
     (e) =>
       e.team !== actor.team &&
@@ -907,7 +960,7 @@ function resolveSpell(
       missileDice.push(...diceFromRolls(4, rolled.rolls));
       damage += rolled.total;
     }
-    hurt(state, target, damage);
+    const dealt = hurt(state, target, damage);
     log(state, {
       type: "damage",
       actorId: actor.id,
@@ -916,6 +969,7 @@ function resolveSpell(
       dice: missileDice,
       bonus: damage - sumDice(missileDice),
       total: damage,
+      dealt,
       message: damageText({
         name: target.name,
         amount: damage,
@@ -1051,6 +1105,10 @@ function resolveSpell(
         const dealt = before - target.hp;
         const giveBack = Math.ceil(dealt / 2);
         if (giveBack > 0) heal(target, giveBack);
+        const event = [...state.log]
+          .reverse()
+          .find((entry) => entry.type === "damage" && entry.actorId === actor.id && entry.targetId === target.id);
+        if (event) event.dealt = Math.max(0, before - target.hp);
       }
     }
   } else if (spell.id === "sleep") {
@@ -1094,7 +1152,7 @@ function resolveSpell(
           dmg += rolled.total;
         }
         if (spellSave(state, actor, enemy, spell.level, "ref", rng)) dmg = Math.floor(dmg / 2);
-        hurt(state, enemy, dmg);
+        const dealt = hurt(state, enemy, dmg);
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -1103,6 +1161,7 @@ function resolveSpell(
           dice: fireDice,
           bonus: dmg - sumDice(fireDice),
           total: dmg,
+          dealt,
           message: damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) }),
         });
       } else {
@@ -1162,6 +1221,23 @@ function overlayActor(state: CombatState, actorId: string): Combatant | null {
   return actor;
 }
 
+export function remainingMoveFeet(actor: Combatant): number {
+  if (actor.usedFullRound || actor.fiveFootStepUsed) return 0;
+  const moved = actor.movedFeet ?? 0;
+  if (actor.usedStandard) return moved > 0 ? 0 : actor.speed;
+  return Math.max(0, actor.speed * 2 - moved);
+}
+
+function syncMoveFlag(actor: Combatant): void {
+  actor.usedMove = remainingMoveFeet(actor) < 5;
+}
+
+function spendWalk(actor: Combatant, path: Position[] | undefined): void {
+  actor.movedFeet = (actor.movedFeet ?? 0) + (path ? pathCostFeet(path) : 0);
+  actor.movedThisTurn = true;
+  syncMoveFlag(actor);
+}
+
 function reachableMoves(state: CombatState, actor: Combatant, maxFeet: number): CombatAction[] {
   const actions: CombatAction[] = [];
   const blocked = occupiedKeys(state, actor.id);
@@ -1201,12 +1277,17 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
 
   const actions: CombatAction[] = [{ type: "end-turn", actorId: actor.id }];
   const enemies = state.combatants.filter(
-    (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10,
+    (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0),
   );
   const allies = state.combatants.filter((c) => c.team === actor.team && !hasCondition(c, "dead"));
   const disabledOnly = hasCondition(actor, "disabled");
 
-  if (!actor.usedMove && !actor.usedFullRound && !actor.fiveFootStepUsed) {
+  const movedFeet = actor.movedFeet ?? 0;
+  const prone = hasCondition(actor, "prone");
+  if (prone && canSpendMoveAction(actor) && !disabledOnly) {
+    actions.push({ type: "stand-up", actorId: actor.id });
+  }
+  if (!prone && !actor.usedMove && !actor.usedFullRound && !actor.fiveFootStepUsed && movedFeet === 0 && !actor.movedThisTurn) {
     const steps = reachableMoves(state, actor, 5).filter(
       (a) => a.path && a.path.length === 2,
     );
@@ -1215,9 +1296,10 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  if (!actor.usedMove && !actor.usedFullRound && !disabledOnly) {
-    actions.push(...reachableMoves(state, actor, actor.speed));
-    if (!actor.usedStandard) {
+  const remaining = remainingMoveFeet(actor);
+  if (!prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
+    actions.push(...reachableMoves(state, actor, Math.min(remaining, actor.speed)));
+    if (!actor.usedStandard && movedFeet === 0) {
       const withdrawPath = reachableMoves(state, actor, actor.speed * 2);
       for (const move of withdrawPath) {
         actions.push({ ...move, type: "withdraw" });
@@ -1259,6 +1341,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
     if (
+      !prone &&
       !actor.movedThisTurn &&
       (!actor.usedMove || actor.fiveFootStepUsed) &&
       !disabledOnly
@@ -1299,7 +1382,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  if (!actor.usedStandard && !actor.usedMove && !actor.usedFullRound && actor.bab >= 6) {
+  if (!actor.usedStandard && !actor.usedMove && !actor.usedFullRound && (actor.movedFeet ?? 0) === 0 && actor.bab >= 6) {
     for (const enemy of enemies) {
       const attack = actor.attacks[0];
       if (distanceFeet(actor.position, enemy.position) <= attack.reachFeet) {
@@ -1407,11 +1490,14 @@ export function getAttackOverlay(
   }
   const charge: Position[] = [];
   const canCharge =
-    !actor.movedThisTurn && (!actor.usedMove || actor.fiveFootStepUsed) && !hasCondition(actor, "disabled");
+    !hasCondition(actor, "prone") &&
+    !actor.movedThisTurn &&
+    (!actor.usedMove || actor.fiveFootStepUsed) &&
+    !hasCondition(actor, "disabled");
   if (canCharge) {
     const seen = new Set<string>();
     const enemies = state.combatants.filter(
-      (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10,
+      (c) => c.team !== actor.team && !hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0),
     );
     for (const attack of actor.attacks) {
       if (attack.kind !== "melee" && attack.kind !== "natural") continue;
@@ -1463,13 +1549,14 @@ function logWalkedPath(
   traversed: Position[],
   opts: MoveOpts,
 ): void {
-  state.lastMove = { actorId: actor.id, path: traversed };
+  const tag = opts.step ? "five-foot-step" : opts.charge ? "charge" : opts.withdraw ? "withdraw" : undefined;
+  state.lastMove = { actorId: actor.id, path: traversed, tag };
   if (traversed.length < 2) return;
   log(state, {
     type: "move",
     actorId: actor.id,
     path: traversed.map((step) => ({ ...step })),
-    tag: opts.step ? "five-foot-step" : opts.charge ? "charge" : opts.withdraw ? "withdraw" : undefined,
+    tag,
     message: walkedMessage(actor, traversed, opts),
   });
 }
@@ -1489,7 +1576,11 @@ function executeMove(
 ): ProvokeResult {
   if (!context.resume) {
     const cost = pathCostFeet(path);
-    const max = opts.step ? 5 : opts.withdraw || opts.charge ? actor.speed * (opts.charge ? 2 : 2) : actor.speed;
+    const max = opts.step
+      ? 5
+      : opts.withdraw || opts.charge
+        ? actor.speed * 2
+        : Math.min(remainingMoveFeet(actor), actor.speed);
     if (opts.charge && cost < 10) throw new Error("Investida exige pelo menos 3 metros");
     if (cost > max) throw new Error("Movimento além do deslocamento");
     if (opts.charge) {
@@ -1543,14 +1634,61 @@ function executeMove(
         logWalkedPath(state, actor, traversed, opts);
         return "stopped";
       }
+      if (hasCondition(actor, "prone")) {
+        logWalkedPath(state, actor, traversed, opts);
+        return "prone";
+      }
     }
     skipLeaveCheck = false;
+    actor.facing = facingToward(from, to);
     actor.position = { ...to };
     traversed.push({ ...to });
+    if (hasCondition(actor, "prone")) {
+      logWalkedPath(state, actor, traversed, opts);
+      return "prone";
+    }
   }
   actor.movedThisTurn = !opts.step;
+  if (traversed.length >= 2) {
+    actor.facing = facingToward(traversed[traversed.length - 2], traversed[traversed.length - 1]);
+  }
   logWalkedPath(state, actor, traversed, opts);
   return "ok";
+}
+
+function spendStandUp(actor: Combatant): void {
+  actor.movedFeet = (actor.movedFeet ?? 0) + actor.speed;
+  actor.movedThisTurn = true;
+  actor.usedMove = true;
+}
+
+function spendInterruptedMove(actor: Combatant, action: CombatAction, traversed?: Position[]): void {
+  if (action.type === "five-foot-step") {
+    actor.fiveFootStepUsed = true;
+    actor.usedMove = true;
+    return;
+  }
+  if (action.type === "withdraw") {
+    actor.usedMove = true;
+    actor.usedStandard = true;
+    actor.movedFeet = (actor.movedFeet ?? 0) + (traversed ? pathCostFeet(traversed) : action.path ? pathCostFeet(action.path) : 0);
+    actor.movedThisTurn = true;
+    return;
+  }
+  if (action.type === "charge") {
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    actor.movedFeet = (actor.movedFeet ?? 0) + (traversed ? pathCostFeet(traversed) : action.path ? pathCostFeet(action.path) : 0);
+    actor.movedThisTurn = true;
+    return;
+  }
+  spendWalk(actor, traversed ?? action.path);
+  if ((actor.movedFeet ?? 0) < actor.speed) {
+    actor.movedFeet = actor.speed;
+  }
+  actor.movedThisTurn = true;
+  actor.usedMove = true;
 }
 
 function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
@@ -1569,13 +1707,14 @@ function finishInterruptedAction(
   rng: Rng,
 ): void {
   if (action.type === "move") {
-    actor.usedMove = true;
+    spendWalk(actor, action.path);
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
   } else if (action.type === "withdraw") {
     actor.usedMove = true;
     actor.usedStandard = true;
+    actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
   } else if (action.type === "attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
@@ -1604,10 +1743,18 @@ function finishInterruptedAction(
     actor.usedFullRound = true;
     actor.usedStandard = true;
     actor.usedMove = true;
+    actor.movedFeet = (actor.movedFeet ?? 0) + (action.path ? pathCostFeet(action.path) : 0);
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
     actor.usedStandard = true;
+  } else if (action.type === "stand-up") {
+    if (canAct(actor) && actor.hp > 0) {
+      removeCondition(actor, "prone");
+      log(state, { type: "stand-up", actorId: actor.id, message: `${actor.name} se levanta.` });
+    }
+    spendStandUp(actor);
   }
+  syncMoveFlag(actor);
 }
 
 function resumeAfterAoo(
@@ -1637,6 +1784,11 @@ function resumeAfterAoo(
       state.pendingAoo = undefined;
       return;
     }
+    if (result === "prone") {
+      state.pendingAoo = undefined;
+      spendInterruptedMove(mover, pending.interrupted, state.lastMove?.path);
+      return;
+    }
   } else {
     state.pendingAoo = undefined;
   }
@@ -1644,6 +1796,10 @@ function resumeAfterAoo(
   if (state.pendingAoo) state.pendingAoo = undefined;
   if (!canAct(mover) && mover.hp <= 0) return;
   if (state.status !== "active") return;
+  if (hasCondition(mover, "prone") && pending.remainingPath.length > 1) {
+    spendInterruptedMove(mover, pending.interrupted, pending.remainingPath.slice(0, 1));
+    return;
+  }
 
   if (pending.remainingPath.length > 1) {
     const moveResult = executeMove(state, mover, pending.remainingPath, rng, pending.moveOpts, {
@@ -1651,6 +1807,10 @@ function resumeAfterAoo(
       interrupted: pending.interrupted,
       resume: true,
     });
+    if (moveResult === "prone") {
+      spendInterruptedMove(mover, pending.interrupted, state.lastMove?.path);
+      return;
+    }
     if (moveResult !== "ok") return;
   }
 
@@ -1717,6 +1877,18 @@ export function applyAction(
 
   const actor = currentActor(next);
   if (action.actorId !== actor.id) throw new Error("Não é o turno deste combatente");
+  if (action.type === "face") {
+    if (typeof action.facing !== "number" || !Number.isFinite(action.facing)) {
+      throw new Error("Direção inválida");
+    }
+    if (!canAct(actor) && !hasCondition(actor, "disabled")) {
+      throw new Error("Ação ilegal: face");
+    }
+    actor.facing = normalizeFacing(action.facing);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    return next;
+  }
   const legal = getLegalActions(next, actor.id);
   const match = legal.find((candidate) => actionsEqual(candidate, action));
   if (!match && action.type !== "end-turn") {
@@ -1734,7 +1906,8 @@ export function applyAction(
       aooMode,
       interrupted: chosen,
     });
-    if (result === "ok") actor.usedMove = true;
+    if (result === "ok") spendWalk(actor, chosen.path);
+    else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
     paused = result === "paused";
   } else if (action.type === "five-foot-step" && chosen.path) {
     const result = executeMove(next, actor, chosen.path, rng, { step: true }, {
@@ -1744,7 +1917,7 @@ export function applyAction(
     if (result === "ok") {
       actor.fiveFootStepUsed = true;
       actor.usedMove = true;
-    }
+    } else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
     paused = result === "paused";
   } else if (action.type === "withdraw" && chosen.path) {
     addCondition(actor, "withdrawing");
@@ -1755,8 +1928,31 @@ export function applyAction(
     if (result === "ok") {
       actor.usedMove = true;
       actor.usedStandard = true;
-    }
+      actor.movedFeet = (actor.movedFeet ?? 0) + pathCostFeet(chosen.path);
+    } else if (result === "prone") spendInterruptedMove(actor, chosen, next.lastMove?.path);
     paused = result === "paused";
+  } else if (action.type === "stand-up") {
+    const threatened = threatenedByEnemy(next, actor);
+    if (threatened) {
+      const result = provokeAoo(next, actor, actor.position, rng, "levantar", {
+        aooMode,
+        interrupted: action,
+        remainingPath: [],
+        moveOpts: {},
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) {
+        removeCondition(actor, "prone");
+        spendStandUp(actor);
+        log(next, { type: "stand-up", actorId: actor.id, message: `${actor.name} se levanta.` });
+      } else if (result === "prone" || result === "stopped") {
+        spendStandUp(actor);
+      }
+    } else {
+      removeCondition(actor, "prone");
+      spendStandUp(actor);
+      log(next, { type: "stand-up", actorId: actor.id, message: `${actor.name} se levanta.` });
+    }
   } else if (action.type === "attack") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
@@ -1807,6 +2003,8 @@ export function applyAction(
     );
     if (result === "ok") {
       finishInterruptedAction(next, actor, action, rng);
+    } else if (result === "prone") {
+      spendInterruptedMove(actor, chosen, next.lastMove?.path);
     }
     paused = result === "paused";
   } else if (action.type === "total-defense") {
@@ -1867,6 +2065,8 @@ export function applyAction(
     actor.usedStandard = true;
   }
 
+  if (!paused) syncMoveFlag(actor);
+
   const strenuous =
     action.type === "attack" ||
     action.type === "full-attack" ||
@@ -1907,6 +2107,9 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
       a.path.length === b.path.length &&
       a.path.every((p, i) => p.x === b.path![i].x && p.y === b.path![i].y)
     );
+  }
+  if (a.facing !== undefined || b.facing !== undefined) {
+    return a.facing === b.facing;
   }
   return true;
 }

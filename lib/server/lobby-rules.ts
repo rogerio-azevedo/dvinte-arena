@@ -1,6 +1,7 @@
+import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import type { LobbyRecord } from "./models";
 
-export const MAX_LOBBY_PLAYERS = 3;
+export const MAX_LOBBY_PLAYERS = MAX_PARTY_SIZE;
 export const LOBBY_COUNTDOWN_MS = 3500;
 
 export type LobbyRuleResult = { ok: true } | { ok: false; error: string; status: number };

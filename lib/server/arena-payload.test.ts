@@ -13,6 +13,7 @@ const record = {
   combat: { log: [] },
   log: [],
   version: 4,
+  damageHistory: { "pc-1": 18 },
   updatedAt: new Date(),
 } as unknown as ArenaRecord;
 
@@ -25,6 +26,10 @@ describe("arenaPayload", () => {
       version: 4,
       you: "user_1",
     });
+  });
+
+  test("includes the damage accumulated in earlier stages", () => {
+    expect(arenaPayload(record, "user_1").damageHistory).toEqual({ "pc-1": 18 });
   });
 });
 

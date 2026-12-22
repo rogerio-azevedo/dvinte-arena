@@ -240,14 +240,3 @@ export const SKILLS = [
   { id: "disable-device", name: "Operar Mecanismo", ability: "int", armorCheck: 0 },
   { id: "ride", name: "Cavalgar", ability: "dex", armorCheck: 0 },
 ] as const;
-
-export const FEATS = [
-  { id: "power-attack", name: "Ataque Poderoso", summary: "Troca ataque por dano.", active: false },
-  { id: "dodge", name: "Esquiva", summary: "+1 CA de esquiva.", active: true },
-  { id: "improved-initiative", name: "Iniciativa Aprimorada", summary: "+4 iniciativa.", active: true },
-  { id: "toughness", name: "Vitalidade", summary: "+3 PV.", active: true },
-  { id: "weapon-focus", name: "Foco em Arma", summary: "+1 ataque com a arma escolhida.", active: true },
-  { id: "combat-reflexes", name: "Reflexos de Combate", summary: "Ataques de oportunidade extras.", active: true },
-  { id: "point-blank-shot", name: "Tiro Certeiro", summary: "+1 ataque e dano a até 9 m.", active: false },
-  { id: "combat-casting", name: "Magia em Combate", summary: "+4 Concentração em combate.", active: false },
-] as const;

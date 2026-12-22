@@ -108,6 +108,8 @@ export type CombatActionType =
   | "smite"
   | "lay-on-hands"
   | "stabilize"
+  | "stand-up"
+  | "face"
   | "end-turn"
   | "aoo"
   | "decline-aoo";
@@ -120,6 +122,7 @@ export interface CombatAction {
   attackId?: string;
   spellId?: string;
   destination?: Position;
+  facing?: number;
 }
 
 export interface DieRoll {
@@ -152,6 +155,7 @@ export interface CombatEvent {
   tag?: string;
   modifiers?: RollModifier[];
   cover?: number;
+  dealt?: number;
 }
 
 export interface Combatant {
@@ -178,6 +182,8 @@ export interface Combatant {
   speed: number;
   attacks: AttackProfile[];
   position: Position;
+  /** Direção visual em graus. 0 olha para +Y do mapa. */
+  facing?: number;
   conditions: Condition[];
   feats: string[];
   sneakAttackDice: number;
@@ -211,6 +217,7 @@ export interface Combatant {
   usedFullRound: boolean;
   fiveFootStepUsed: boolean;
   movedThisTurn: boolean;
+  movedFeet: number;
   flatFooted: boolean;
 }
 
@@ -239,6 +246,7 @@ export interface PendingAoo {
 export interface LastMove {
   actorId: string;
   path: Position[];
+  tag?: string;
 }
 
 export interface CombatState {

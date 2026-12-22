@@ -91,15 +91,15 @@ export function hitPoints(input: {
   hitDie: number;
   level: number;
   conMod: number;
-  toughness?: boolean;
+  toughness?: boolean | number;
 }): number {
   const first = input.hitDie + input.conMod;
   const later =
     input.level > 1
       ? (input.level - 1) * (Math.floor(input.hitDie / 2) + 1 + input.conMod)
       : 0;
-  const toughness = input.toughness ? 3 : 0;
-  return Math.max(1, first + later + toughness);
+  const times = typeof input.toughness === "number" ? input.toughness : input.toughness ? 1 : 0;
+  return Math.max(1, first + later + times * 3);
 }
 
 export function armoredSpeed(

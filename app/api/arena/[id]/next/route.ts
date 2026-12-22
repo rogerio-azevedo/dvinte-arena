@@ -1,4 +1,5 @@
 import { startArenaCombat } from "@/lib/game/arena-session";
+import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { loadArena, saveArena } from "@/lib/server/arenas";
@@ -25,6 +26,13 @@ export async function POST(
   if (found.stage >= MAX_STAGE) {
     return Response.json(arenaPayload(found, user.id, "A arena terminou"));
   }
+  found.damageHistory = mergeTally(
+    found.damageHistory,
+    tallyDamage(
+      found.combat.log,
+      found.builds.map((build) => build.id),
+    ),
+  );
   found.stage += 1;
   found.seed = (found.seed + 17) % 100000;
   const started = startArenaCombat({

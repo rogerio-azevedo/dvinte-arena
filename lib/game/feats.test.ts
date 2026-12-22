@@ -51,21 +51,43 @@ describe("replaceFeats", () => {
   });
 
   test("ties weapon focus to the chosen weapon", () => {
-    const result = replaceFeats(wizard, { feats: ["weapon-focus"], weaponFocusId: "dagger" });
+    const adept = { ...wizard, level: 2 };
+    const result = replaceFeats(adept, { feats: ["weapon-focus"], weaponFocusId: "dagger" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(focusedWeaponId(result.build)).toBe("dagger");
   });
 
   test("requires a weapon the class can use for weapon focus", () => {
-    expect(replaceFeats(wizard, { feats: ["weapon-focus"] }).ok).toBe(false);
-    expect(replaceFeats(wizard, { feats: ["weapon-focus"], weaponFocusId: "longsword" }).ok).toBe(false);
+    const adept = { ...wizard, level: 2 };
+    expect(replaceFeats(adept, { feats: ["weapon-focus"] }).ok).toBe(false);
+    expect(replaceFeats(adept, { feats: ["weapon-focus"], weaponFocusId: "longsword" }).ok).toBe(false);
     expect(focusWeaponsFor("wizard").every((weapon) => weapon.proficiency === "simple")).toBe(true);
   });
 
   test("clears the focused weapon when the feat leaves", () => {
-    const focused = { ...wizard, feats: ["weapon-focus"], weaponFocusId: "dagger" };
+    const focused = { ...wizard, level: 2, feats: ["weapon-focus"], weaponFocusId: "dagger" };
     const result = replaceFeats(focused, { feats: ["dodge"] });
     expect(result.ok && result.build.weaponFocusId).toBeUndefined();
+  });
+
+  test("rejects a feat whose prerequisites are missing", () => {
+    const veteran = { ...wizard, level: 3 };
+    expect(replaceFeats(veteran, { feats: ["mobility", "toughness"] }).ok).toBe(false);
+    expect(replaceFeats(veteran, { feats: ["dodge", "mobility"] }).ok).toBe(true);
+    const clumsy = { ...wizard, baseScores: { ...wizard.baseScores, dex: 12, int: 16 } };
+    expect(replaceFeats(clumsy, { feats: ["dodge"] }).ok).toBe(false);
+  });
+
+  test("lets Vitalidade fill more than one slot", () => {
+    const fighter: CharacterBuild = {
+      ...wizard,
+      name: "Bruenor",
+      raceId: "human",
+      classId: "fighter",
+      baseScores: { str: 15, dex: 13, con: 14, int: 10, wis: 12, cha: 8 },
+      weaponId: "longsword",
+    };
+    expect(replaceFeats(fighter, { feats: ["toughness", "toughness", "dodge"] }).ok).toBe(true);
   });
 });

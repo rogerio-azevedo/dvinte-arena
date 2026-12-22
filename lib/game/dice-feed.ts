@@ -33,7 +33,7 @@ export interface TurnSegment {
 }
 
 export type PlaybackStep =
-  | { kind: "move"; actorId: string; path: Position[] }
+  | { kind: "move"; actorId: string; path: Position[]; tag?: string }
   | { kind: "batch"; batch: DiceBatch };
 
 function nameOf(combatants: Combatant[], id: string | undefined, fallback: string): string {
@@ -300,7 +300,7 @@ export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): P
   for (const event of events) {
     if (event.type === "move" && event.actorId && event.path && event.path.length > 1) {
       flush();
-      steps.push({ kind: "move", actorId: event.actorId, path: event.path });
+      steps.push({ kind: "move", actorId: event.actorId, path: event.path, tag: event.tag });
       continue;
     }
     chunk.push(event);

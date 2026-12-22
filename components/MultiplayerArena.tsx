@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isNewerArenaVersion } from "@/lib/game/arena-sync";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { ArenaClient } from "./ArenaClient";
+import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 interface ArenaPayload {
@@ -15,6 +16,7 @@ interface ArenaPayload {
   version: number;
   you: string | null;
   reward?: StageReward | null;
+  damageHistory?: DamageTally;
 }
 
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
@@ -124,6 +126,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         combat={data.combat}
         builds={data.builds}
         stage={data.stage}
+        damageHistory={data.damageHistory ?? {}}
         canControl={(actorId) => {
           const token = data.combat.combatants.find((c) => c.id === actorId);
           return Boolean(token && token.ownerId === data.you);

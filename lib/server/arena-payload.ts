@@ -13,6 +13,7 @@ export function arenaPayload(
     combat: record.combat,
     version: record.version,
     reward: record.reward,
+    damageHistory: record.damageHistory,
     you,
   };
 }

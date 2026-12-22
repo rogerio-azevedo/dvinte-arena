@@ -1,5 +1,7 @@
 export { RACES, getRace } from "./races";
-export { CLASSES, FEATS, SKILLS, getClass } from "./classes";
+export { CLASSES, SKILLS, getClass } from "./classes";
+export { FEATS, getFeat } from "./feats";
+export type { FeatDef, FeatPrereq } from "./feats";
 export { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon } from "./equipment";
 export { MAGIC_ITEMS, isMagicItemId } from "./magic-items";
 export { getCatalogItem, listCatalogItems, resolveLoadout } from "./items";

@@ -2,11 +2,18 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
 import { currentActor, getAttackOverlay, getLegalActions, getSpellOverlay } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
 import { encounterXp } from "@/lib/data/srd";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
 import { shouldHoldFalls } from "@/lib/game/board-anim";
+import {
+  heldDamageLog,
+  mergeTally,
+  tallyDamage,
+  type DamageTally,
+} from "@/lib/game/damage-meter";
 import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward } from "@/lib/rules/types";
@@ -16,6 +23,8 @@ import type { ArenaBoardHandle } from "./ArenaBoard3D";
 import { ActionBar } from "./arena/ActionBar";
 import { AooPrompt } from "./arena/AooPrompt";
 import { CombatLog } from "./arena/CombatLog";
+import { DamageMeter } from "./arena/DamageMeter";
+import { FloatingPanel } from "./arena/FloatingPanel";
 import { DiceResultCard } from "./arena/DiceResultCard";
 import { EncounterEndOverlay } from "./arena/EncounterEndOverlay";
 import { GameShell } from "./arena/GameShell";
@@ -60,6 +69,7 @@ export function ArenaClient({
   combat,
   builds,
   stage,
+  damageHistory = {},
   canControl,
   busy,
   onAction,
@@ -73,6 +83,7 @@ export function ArenaClient({
   combat: CombatState;
   builds: CharacterBuild[];
   stage: number;
+  damageHistory?: DamageTally;
   canControl: (actorId: string) => boolean;
   busy?: boolean;
   onAction: (action: CombatAction) => void | Promise<void>;
@@ -98,6 +109,7 @@ export function ArenaClient({
   const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
+  const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const sheetAooKey = pending
     ? `${combat.round}:${combat.log.length}:${pending.moverId}:${pending.reactorId}`
@@ -118,8 +130,15 @@ export function ArenaClient({
       ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
       ...view.positionsShown,
     };
-    return withDisplayedPositions(withDisplayedHp(combat, view.hpShown), positions, view.lastMoveShown);
-  }, [combat, view.hpShown, view.positionsShown, view.lastMoveShown, view.logSeen]);
+    const shown = withDisplayedPositions(withDisplayedHp(combat, view.hpShown), positions, view.lastMoveShown);
+    if (previewFacing === null || !actor) return shown;
+    return {
+      ...shown,
+      combatants: shown.combatants.map((combatant) =>
+        combatant.id === actor.id ? { ...combatant, facing: previewFacing } : combatant,
+      ),
+    };
+  }, [combat, view.hpShown, view.positionsShown, view.lastMoveShown, view.logSeen, previewFacing, actor]);
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
@@ -155,6 +174,18 @@ export function ArenaClient({
   }, [toggleSheet]);
 
   const presenting = animating || view.playing;
+  const heroIds = builds.map((build) => build.id);
+  const [heldLog, setHeldLog] = useState(combat.log);
+  const nextHeldLog = heldDamageLog(
+    heldLog,
+    combat.log,
+    shouldHoldFalls(presenting, combat.log.length, view.logSeen),
+  );
+  if (nextHeldLog !== heldLog) {
+    setHeldLog(nextHeldLog);
+  }
+  const currentDamage = tallyDamage(nextHeldLog, heroIds);
+  const accumulatedDamage = mergeTally(damageHistory, currentDamage);
   useEffect(() => {
     onPresentingChange?.(presenting);
   }, [presenting, onPresentingChange]);
@@ -237,6 +268,18 @@ export function ArenaClient({
       window.clearTimeout(timer);
     };
   }, [aooKey, animating, view.playing, canReact, reactorId, sendAoo]);
+
+  const idleActorId = actor?.id;
+  const idleReady = Boolean(
+    playerTurn && idleActorId && !presenting && onlyEndTurnRemains(combat, idleActorId),
+  );
+  useEffect(() => {
+    if (!idleReady || !idleActorId) return;
+    const timer = window.setTimeout(() => {
+      void Promise.resolve(onActionRef.current({ type: "end-turn", actorId: idleActorId }));
+    }, IDLE_END_TURN_MS);
+    return () => window.clearTimeout(timer);
+  }, [idleReady, idleActorId, combat]);
 
   const highlights = useMemo(() => {
     if (!playerTurn || !actor) return [];
@@ -329,6 +372,8 @@ export function ArenaClient({
           : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : actor && hasCondition(actor, "disabled")
           ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
+        : actor && hasCondition(actor, "prone")
+          ? "Você está caído"
           : mode === "attack"
             ? "Vermelho é o corpo a corpo, amarelo a investida e azul o arco. Clique no inimigo."
             : mode === "cast"
@@ -410,6 +455,15 @@ export function ArenaClient({
             onRect={rememberRect}
           />
           <CombatLog combat={combat} builds={builds} onRect={rememberRect} />
+          <FloatingPanel
+            id="damage"
+            title="Dano"
+            defaultX={16}
+            defaultY={280}
+            onRect={rememberRect}
+          >
+            <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+          </FloatingPanel>
         </div>
         <HeroCard
           actor={
@@ -437,6 +491,7 @@ export function ArenaClient({
             if (self && getSpell(id).target === "self") onAction(self);
           }}
           onAction={onAction}
+          onPreviewFacing={setPreviewFacing}
         />
         <TurnBanner text={banner} />
         {pending && canReact && reactor && !animating && !view.playing && (
@@ -454,6 +509,8 @@ export function ArenaClient({
           combat={combat}
           builds={builds}
           xpEach={xpEach}
+          currentDamage={tallyDamage(combat.log, heroIds)}
+          accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
           reward={reward}
           onNextStage={onNextStage}
           onAdjust={

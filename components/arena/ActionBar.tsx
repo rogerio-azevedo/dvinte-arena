@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { formatSpeed } from "@/lib/game/labels";
+import { remainingMoveFeet } from "@/lib/rules/combat/engine";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
+
+const FACE_SEND_MS = 180;
+
+function normalizeFacing(value: number): number {
+  return ((value % 360) + 360) % 360;
+}
 
 function readySpells(actor: Combatant | null): { id: string; remaining: number }[] {
   if (!actor) return [];
@@ -36,6 +44,7 @@ export function ActionBar({
   onMode,
   onSpell,
   onAction,
+  onPreviewFacing,
 }: {
   actor: Combatant | null;
   mode: "move" | "attack" | "cast";
@@ -47,10 +56,44 @@ export function ActionBar({
   onMode: (mode: "move" | "attack" | "cast") => void;
   onSpell: (id: string) => void;
   onAction: (action: CombatAction) => void;
+  onPreviewFacing?: (facing: number | null) => void;
 }) {
   const [spellsOpen, setSpellsOpen] = useState(false);
   const spells = readySpells(actor);
+  const pendingFacing = useRef<number | null>(null);
+  const faceTimer = useRef<number | null>(null);
+  const actorId = actor?.id;
+  const actorFacing = actor?.facing ?? 0;
 
+  useEffect(() => {
+    pendingFacing.current = null;
+    if (faceTimer.current !== null) {
+      window.clearTimeout(faceTimer.current);
+      faceTimer.current = null;
+    }
+    onPreviewFacing?.(null);
+  }, [actorId, onPreviewFacing]);
+
+  useEffect(() => {
+    return () => {
+      if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+    };
+  }, []);
+
+  function rotate(delta: number) {
+    if (!actor || disabled) return;
+    const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
+    pendingFacing.current = next;
+    onPreviewFacing?.(next);
+    if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+    faceTimer.current = window.setTimeout(() => {
+      const facing = pendingFacing.current;
+      pendingFacing.current = null;
+      faceTimer.current = null;
+      if (facing === null) return;
+      onAction({ type: "face", actorId: actor.id, facing });
+    }, FACE_SEND_MS);
+  }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!hotkeysEnabled || disabled || !actor) return;
@@ -64,11 +107,28 @@ export function ActionBar({
       if (key === "d" && legal.some((action) => action.type === "total-defense")) {
         onAction({ type: "total-defense", actorId: actor.id });
       }
+      if (key === "l" && legal.some((action) => action.type === "stand-up")) {
+        onAction({ type: "stand-up", actorId: actor.id });
+      }
+      if (key === "q" || key === "e") {
+        const delta = key === "q" ? -45 : 45;
+        const next = normalizeFacing((pendingFacing.current ?? actorFacing) + delta);
+        pendingFacing.current = next;
+        onPreviewFacing?.(next);
+        if (faceTimer.current !== null) window.clearTimeout(faceTimer.current);
+        faceTimer.current = window.setTimeout(() => {
+          const facing = pendingFacing.current;
+          pendingFacing.current = null;
+          faceTimer.current = null;
+          if (facing === null) return;
+          onAction({ type: "face", actorId: actor.id, facing });
+        }, FACE_SEND_MS);
+      }
       if (key === "enter") onAction({ type: "end-turn", actorId: actor.id });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actor, disabled, hotkeysEnabled, legal, onAction, onMode]);
+  }, [actor, actorFacing, disabled, hotkeysEnabled, legal, onAction, onMode, onPreviewFacing]);
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2">
@@ -130,6 +190,36 @@ export function ActionBar({
             Cura pelas Mãos
           </button>
         )}
+        {actor && legal.some((action) => action.type === "stand-up") && (
+          <button
+            type="button"
+            disabled={disabled}
+            className="rounded-xl bg-[#8a2a1c] px-3 py-2 text-sm text-white"
+            onClick={() => onAction({ type: "stand-up", actorId: actor.id })}
+          >
+            Levantar <span className="text-[10px] opacity-70">L</span>
+          </button>
+        )}
+        {actor && (
+          <>
+            <button
+              type="button"
+              disabled={disabled}
+              className="rounded-xl bg-[#3a2a1c] px-3 py-2 text-sm"
+              onClick={() => rotate(-45)}
+            >
+              Girar <span className="text-[10px] opacity-70">Q</span>
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              className="rounded-xl bg-[#3a2a1c] px-3 py-2 text-sm"
+              onClick={() => rotate(45)}
+            >
+              Girar <span className="text-[10px] opacity-70">E</span>
+            </button>
+          </>
+        )}
         {actor && legal.some((action) => action.type === "total-defense") && (
           <button
             type="button"
@@ -152,7 +242,9 @@ export function ActionBar({
         )}
         {actor && (
           <div className="flex gap-1 text-[10px] text-[#b9a48a]">
-            <span className={actor.usedMove ? "opacity-40" : ""}>Mov</span>
+            <span className={remainingMoveFeet(actor) < 5 ? "opacity-40" : ""}>
+              Mov {formatSpeed(remainingMoveFeet(actor))}
+            </span>
             <span className={actor.usedStandard ? "opacity-40" : ""}>Pad</span>
             <span className={actor.fiveFootStepUsed ? "opacity-40" : ""}>Passo</span>
           </div>

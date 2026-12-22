@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { ARMORS, CLASSES, FEATS, SHIELDS, SKILLS, WEAPONS, getClass, getRace } from "@/lib/data/srd";
 import { abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { validateBuild } from "./build-character";
+import { replaceFeats } from "./feats";
 import { generateCharacter } from "./generate-character";
 
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8];
@@ -96,6 +97,7 @@ describe("generateCharacter", () => {
         for (const feat of build.feats) {
           expect(FEATS.some((item) => item.id === feat)).toBe(true);
         }
+        expect(replaceFeats(build, { feats: build.feats, weaponFocusId: build.weaponFocusId ?? build.weaponId }).ok).toBe(true);
 
         const ranks = Object.values(build.skillRanks).reduce((sum, value) => sum + value, 0);
         expect(ranks).toBe(skillBudget(build));

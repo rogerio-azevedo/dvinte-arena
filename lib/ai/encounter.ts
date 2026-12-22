@@ -144,7 +144,10 @@ function spawnPositions(count: number, map: ArenaMap): Position[] {
 }
 
 export function partyStartPositions(count: number): Position[] {
-  return Array.from({ length: count }, (_, i) => ({ x: 1, y: 2 + i * 2 }));
+  return Array.from({ length: count }, (_, i) => ({
+    x: 1 + Math.floor(i / 5),
+    y: 2 + (i % 5) * 2,
+  }));
 }
 
 export function buildEncounter(input: {

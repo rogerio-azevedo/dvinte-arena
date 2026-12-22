@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FEATS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
-import { featSlotsFor, focusWeaponsFor, replaceFeats, type FeatSelection } from "@/lib/game/feats";
+import { featBlockReason, featSlotsFor, focusWeaponsFor, replaceFeats, type FeatSelection } from "@/lib/game/feats";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export function FeatsPanel({
@@ -87,6 +87,7 @@ function FeatsEditor({
 }) {
   const weapons = focusWeaponsFor(build.classId);
   const [feats, setFeats] = useState(build.feats);
+  const [query, setQuery] = useState("");
   const [weaponFocusId, setWeaponFocusId] = useState(() => {
     const current = focusedWeaponId(build) ?? getCatalogItem(build.weaponId)?.baseId ?? build.weaponId;
     return weapons.some((weapon) => weapon.id === current) ? current : "";
@@ -97,34 +98,52 @@ function FeatsEditor({
 
   function toggle(id: string) {
     setFeats((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
+      const count = current.filter((item) => item === id).length;
+      if (id === "toughness" && count > 0 && current.length < slots) return [...current, id];
+      if (count > 0) {
+        const index = current.lastIndexOf(id);
+        return current.filter((_, itemIndex) => itemIndex !== index);
+      }
       return current.length < slots ? [...current, id] : current;
     });
   }
+
+  const visible = FEATS.filter((feat) => feat.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
     <div className="grid gap-2">
       <p className="text-xs text-[#b9a48a]">
         {feats.length} de {slots} escolhidos. Para trocar, desmarque um talento e marque outro.
       </p>
-      {FEATS.map((feat) => {
+      <input
+        className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
+        placeholder="Buscar talento"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {visible.map((feat) => {
         const selected = feats.includes(feat.id);
+        const blocked = !selected ? featBlockReason(build, feat.id, feats) : null;
+        const count = feats.filter((item) => item === feat.id).length;
         return (
           <button
             key={feat.id}
             type="button"
             aria-pressed={selected}
-            disabled={busy || (!selected && feats.length >= slots)}
+            disabled={busy || Boolean(blocked) || (!selected && feats.length >= slots)}
             className={`w-full rounded-xl border px-3 py-3 text-left ${
               selected ? "border-[#c45c26] bg-[#2a1c14]" : "border-[#3a2a1c] bg-[#140f0c]"
             } disabled:opacity-40`}
             onClick={() => toggle(feat.id)}
           >
             <span className="flex items-center justify-between gap-2">
-              <span className="text-sm text-[#f0e2c0]">{feat.name}</span>
+              <span className="text-sm text-[#f0e2c0]">
+                {feat.name}
+                {count > 1 ? ` ×${count}` : ""}
+              </span>
               {!feat.active && <InactiveTag />}
             </span>
-            <span className="mt-1 block text-xs text-[#b9a48a]">{feat.summary}</span>
+            <span className="mt-1 block text-xs text-[#b9a48a]">{blocked ?? feat.summary}</span>
           </button>
         );
       })}

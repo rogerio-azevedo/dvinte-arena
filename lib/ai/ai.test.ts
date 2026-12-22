@@ -55,6 +55,20 @@ describe("buildEncounter", () => {
     expect(again.map.background).toBe(first.map.background);
     expect(other.map.background).not.toBe(first.map.background);
   });
+
+  test("six heroes get unique start squares inside the map and off walls", () => {
+    const spots = partyStartPositions(6);
+    const keys = spots.map((spot) => `${spot.x},${spot.y}`);
+    expect(new Set(keys).size).toBe(6);
+    for (const spot of spots) {
+      expect(spot.x).toBeGreaterThanOrEqual(0);
+      expect(spot.y).toBeGreaterThanOrEqual(0);
+      expect(spot.x).toBeLessThan(16);
+      expect(spot.y).toBeLessThan(12);
+      expect(["7,5", "7,6", "8,5", "8,6"]).not.toContain(`${spot.x},${spot.y}`);
+    }
+    expect(spots[5]).toEqual({ x: 2, y: 2 });
+  });
 });
 
 describe("monster tactics", () => {

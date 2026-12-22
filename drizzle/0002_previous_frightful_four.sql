@@ -1,0 +1,1 @@
+ALTER TABLE "arena" ADD COLUMN "damage_history" jsonb DEFAULT '{}'::jsonb NOT NULL;

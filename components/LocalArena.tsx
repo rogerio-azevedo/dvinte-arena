@@ -11,9 +11,10 @@ import {
 } from "@/lib/client/characters";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { applyPlayerAction, startArenaCombat } from "@/lib/game/arena-session";
+import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
-import { MAX_STAGE } from "@/lib/game/progression";
+import { MAX_PARTY_SIZE, MAX_STAGE } from "@/lib/game/progression";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 function monstersActing(combat: CombatState | null): boolean {
@@ -34,6 +35,7 @@ export function LocalArena() {
   const [title, setTitle] = useState("");
   const [combat, setCombat] = useState<CombatState | null>(null);
   const [reward, setReward] = useState<StageReward | null>(null);
+  const [damageHistory, setDamageHistory] = useState<DamageTally>({});
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
   const busy = monstersActing(combat);
@@ -46,7 +48,7 @@ export function LocalArena() {
   function toggle(id: string) {
     setSelected((current) => {
       if (current.includes(id)) return current.filter((item) => item !== id);
-      if (current.length >= 3) return current;
+      if (current.length >= MAX_PARTY_SIZE) return current;
       return [...current, id];
     });
   }
@@ -70,6 +72,7 @@ export function LocalArena() {
     const party = roster.filter((c) => selected.includes(c.id));
     if (party.length === 0) return;
     setBuilds(party);
+    setDamageHistory({});
     start(1, party);
   }
 
@@ -132,7 +135,16 @@ export function LocalArena() {
   }, [builds, combat, stage]);
 
   function nextStage() {
-    if (!reward || stage >= MAX_STAGE) return;
+    if (!reward || !combat || stage >= MAX_STAGE) return;
+    setDamageHistory((history) =>
+      mergeTally(
+        history,
+        tallyDamage(
+          combat.log,
+          builds.map((build) => build.id),
+        ),
+      ),
+    );
     start(stage + 1, builds);
   }
 
@@ -141,7 +153,7 @@ export function LocalArena() {
       <main className="mx-auto max-w-3xl px-6 py-10">
         <h1 className="text-3xl text-[#d4a054]">Arena local</h1>
         <p className="mt-2 text-[#b9a48a]">
-          Escolha até três personagens. Todos jogam no mesmo navegador, em hotseat.
+          Escolha até seis personagens. Todos jogam no mesmo navegador, em hotseat.
         </p>
         <ul className="mt-6 space-y-2">
           {roster.map((character) => (
@@ -179,6 +191,7 @@ export function LocalArena() {
         combat={combat}
         builds={builds}
         stage={stage}
+        damageHistory={damageHistory}
         canControl={() => true}
         busy={busy}
         onAction={handleAction}

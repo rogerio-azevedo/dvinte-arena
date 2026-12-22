@@ -1,4 +1,4 @@
-import { applyPlayerAction, expiredAooDecline, expiredDisabledTurn } from "@/lib/game/arena-session";
+import { applyPlayerAction, expiredAooDecline, expiredDisabledTurn, expiredIdleTurn } from "@/lib/game/arena-session";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
@@ -11,9 +11,12 @@ export async function GET(
   const { id } = await context.params;
   let found = await loadArena(id);
   if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
-  const decline = expiredAooDecline(found.combat, found.updatedAt.getTime(), Date.now());
-  const skip = decline ? null : expiredDisabledTurn(found.combat, found.updatedAt.getTime(), Date.now());
-  const expired = decline ?? skip;
+  const since = found.updatedAt.getTime();
+  const now = Date.now();
+  const decline = expiredAooDecline(found.combat, since, now);
+  const skip = decline ? null : expiredDisabledTurn(found.combat, since, now);
+  const idle = decline || skip ? null : expiredIdleTurn(found.combat, since, now);
+  const expired = decline ?? skip ?? idle;
   if (expired) {
     found.combat = applyPlayerAction(found.combat, expired);
     found.log.push(expired);

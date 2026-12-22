@@ -1,11 +1,34 @@
 import { describe, expect, test } from "vitest";
-import { CLASSES, MONSTERS, RACES, WEAPONS } from "./index";
+import { CLASSES, FEATS, MONSTERS, RACES, WEAPONS } from "./index";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 import { combinedEl, crPower, encounterXp } from "./xp";
 
 describe("SRD subset", () => {
   test("has the 7 PHB races", () => {
     expect(RACES).toHaveLength(7);
+  });
+
+  test("lists the Player's Handbook feats and keeps the original ids", () => {
+    expect(FEATS).toHaveLength(109);
+    expect(new Set(FEATS.map((feat) => feat.id)).size).toBe(109);
+    expect(FEATS.map((feat) => feat.id)).toEqual(
+      expect.arrayContaining([
+        "power-attack",
+        "dodge",
+        "improved-initiative",
+        "toughness",
+        "weapon-focus",
+        "combat-reflexes",
+        "point-blank-shot",
+        "combat-casting",
+        "great-fortitude",
+        "lightning-reflexes",
+        "iron-will",
+      ]),
+    );
+    expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.active).toBe(true);
+    expect(FEATS.find((feat) => feat.id === "great-fortitude")?.active).toBe(true);
+    expect(FEATS.find((feat) => feat.id === "toughness")?.repeatable).toBe(true);
   });
 
   test("has the eight basic classes", () => {

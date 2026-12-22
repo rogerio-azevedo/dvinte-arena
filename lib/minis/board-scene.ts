@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { MOVE_STEP_MS } from "@/lib/game/move-animation";
+import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
 import { publicAc } from "@/lib/rules/combat/engine";
@@ -71,6 +71,7 @@ interface Mini {
   base: THREE.Mesh;
   ring: THREE.Mesh;
   turnRing: THREE.Mesh;
+  facingMark: THREE.Mesh;
   status: THREE.Sprite;
   radius: number;
   height: number;
@@ -171,7 +172,7 @@ export class BoardScene {
     distance: number;
   } | null = null;
   private shake = 0;
-  private moving: { id: string; path: Position[]; index: number; started: number } | null = null;
+  private moving: { id: string; path: Position[]; index: number; started: number; stepMs: number } | null = null;
   private fxQueue: AttackFx[] = [];
   private fxRunning = false;
   private primed = false;
@@ -260,7 +261,7 @@ export class BoardScene {
         : null;
     this.syncMinis(incomingMove?.actorId);
     if (incomingMove) {
-      this.startMove(incomingMove.actorId, incomingMove.path);
+      this.startMove(incomingMove.actorId, incomingMove.path, incomingMove.tag);
     }
     if (previous.hoverId !== props.hoverId) {
       this.syncMinis();
@@ -513,7 +514,20 @@ export class BoardScene {
     turnRing.position.y = 0.02;
     turnRing.visible = false;
 
+    const facingMark = new THREE.Mesh(
+      new THREE.ConeGeometry(radius * 0.2, radius * 0.38, 3),
+      new THREE.MeshStandardMaterial({
+        color: colors.trim,
+        emissive: colors.trim,
+        emissiveIntensity: 0.4,
+        roughness: 0.45,
+      }),
+    );
+    facingMark.rotation.x = Math.PI / 2;
+    facingMark.position.set(0, BASE_HEIGHT + 0.03, radius * 0.78);
+
     const figure = new THREE.Group();
+    figure.rotation.order = "YXZ";
     figure.position.y = BASE_HEIGHT;
 
     const status = new THREE.Sprite(
@@ -523,7 +537,7 @@ export class BoardScene {
     status.position.y = BASE_HEIGHT + height + 0.3;
     status.renderOrder = 5;
 
-    root.add(base, ring, turnRing, figure, status);
+    root.add(base, ring, turnRing, facingMark, figure, status);
     root.traverse((child) => {
       child.userData.combatantId = combatant.id;
     });
@@ -535,6 +549,7 @@ export class BoardScene {
       base,
       ring,
       turnRing,
+      facingMark,
       status,
       radius,
       height,
@@ -633,7 +648,7 @@ export class BoardScene {
     } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
       this.standUp(mini);
     }
-    const prone = combatant.conditions.includes("prone") && !mini.fallen;
+    const prone = combatant.conditions.includes("prone") && !mini.fallen && !holdFalls;
     if (!this.fxRunning) {
       if (mini.fallen && !mini.posedDeath) {
         mini.figure.rotation.x = -Math.PI / 2;
@@ -644,7 +659,20 @@ export class BoardScene {
         mini.figure.position.y = BASE_HEIGHT;
         mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
       }
+      this.applyFacing(mini, combatant.facing ?? 0);
     }
+  }
+
+  private applyFacing(mini: Mini, facing: number): void {
+    const yaw = (facing * Math.PI) / 180;
+    mini.figure.rotation.y = yaw;
+    mini.facingMark.rotation.x = Math.PI / 2;
+    mini.facingMark.rotation.y = yaw;
+    mini.facingMark.position.set(
+      Math.sin(yaw) * mini.radius * 0.78,
+      BASE_HEIGHT + 0.03,
+      Math.cos(yaw) * mini.radius * 0.78,
+    );
   }
 
   private resize(): void {
@@ -815,7 +843,7 @@ export class BoardScene {
     this.renderer.render(this.scene, this.camera);
   };
 
-  private startMove(id: string, path: Position[]): void {
+  private startMove(id: string, path: Position[], tag?: string): void {
     const mini = this.minis.get(id);
     if (!mini || path.length < 2) return;
     if (this.reducedMotion) {
@@ -823,7 +851,7 @@ export class BoardScene {
       return;
     }
     mini.root.position.copy(this.cellToWorld(path[0]));
-    this.moving = { id, path, index: 1, started: performance.now() };
+    this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag) };
     mini.motion?.play("Walking_A");
     this.reportAnimating();
   }
@@ -838,14 +866,14 @@ export class BoardScene {
       return;
     }
     let elapsed = now - move.started;
-    while (elapsed >= MOVE_STEP_MS && move.index < move.path.length - 1) {
+    while (elapsed >= move.stepMs && move.index < move.path.length - 1) {
       move.index += 1;
-      move.started += MOVE_STEP_MS;
-      elapsed -= MOVE_STEP_MS;
+      move.started += move.stepMs;
+      elapsed -= move.stepMs;
     }
     const from = this.cellToWorld(move.path[move.index - 1]);
     const to = this.cellToWorld(move.path[move.index]);
-    const t = Math.min(1, elapsed / MOVE_STEP_MS);
+    const t = Math.min(1, elapsed / move.stepMs);
     const walking = Boolean(mini.motion);
     if (walking) this.faceTowards(mini, to);
     mini.root.position.lerpVectors(from, to, walking ? t : easeInOut(t));
@@ -873,7 +901,7 @@ export class BoardScene {
     this.reportAnimating();
     while (this.fxQueue.length > 0 && !this.disposed) {
       if (this.moving) {
-        await this.wait(MOVE_STEP_MS);
+        await this.wait(this.moving.stepMs);
         continue;
       }
       const fx = this.fxQueue.shift()!;
@@ -888,7 +916,7 @@ export class BoardScene {
   private faceTowards(mini: Mini, target: THREE.Vector3): void {
     const dx = target.x - mini.root.position.x;
     const dz = target.z - mini.root.position.z;
-    mini.figure.rotation.y = Math.atan2(dx, dz);
+    this.applyFacing(mini, (Math.atan2(dx, dz) * 180) / Math.PI);
   }
 
   private async playFx(fx: AttackFx): Promise<void> {

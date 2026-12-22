@@ -134,7 +134,7 @@ function damageDice(text: string): string {
   return match ? match[1] : "1d4";
 }
 
-function parseAttack(attackText: string, reachFeet: number): AttackProfile | null {
+function parseAttack(attackText: string, reachFeet: number, canTrip: boolean): AttackProfile | null {
   const source = attackText && attackText !== "—" ? attackText : "";
   if (!source) return null;
   const first = source.split(/\s+or\s+/i)[0]?.split(/\s+and\s+/i)[0]?.trim() ?? "";
@@ -165,7 +165,7 @@ function parseAttack(attackText: string, reachFeet: number): AttackProfile | nul
     reachFeet: ranged ? 0 : reachFeet,
     attackBonus: 0,
     damageBonus: 0,
-    trip: /bite/i.test(name) ? true : undefined,
+    trip: canTrip ? true : undefined,
   };
 }
 
@@ -195,8 +195,9 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
   if (cr === null || !abilities || hp === null || !size) return null;
 
   const reachFeet = parseReach(row.reach);
+  const canTrip = /\btrip\b/i.test(row.special_attacks);
   const attack =
-    parseAttack(row.attack, reachFeet) ?? parseAttack(row.full_attack, reachFeet);
+    parseAttack(row.attack, reachFeet, canTrip) ?? parseAttack(row.full_attack, reachFeet, canTrip);
   if (!attack) return null;
 
   const armor = parseArmor(row.armor_class);

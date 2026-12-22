@@ -4,6 +4,7 @@ import type { CharacterBuild, Combatant } from "@/lib/rules/types";
 import { normalizeSpells } from "./build-character";
 
 export const MAX_STAGE = 8;
+export const MAX_PARTY_SIZE = 6;
 
 export function partyXpGain(levels: number[], monsterCrs: number[]): number {
   const party = Math.max(1, levels.length);

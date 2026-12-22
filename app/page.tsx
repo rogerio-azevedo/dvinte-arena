@@ -8,7 +8,7 @@ export default function Home() {
           Dungeons & Dragons 3.5
         </p>
         <h1 className="max-w-3xl text-4xl font-semibold leading-tight text-[#f3e6d0] md:text-5xl">
-          Três aventureiros. Um tabuleiro. A arena decide o resto.
+          Seis aventureiros. Um tabuleiro. A arena decide o resto.
         </h1>
         <p className="max-w-2xl text-lg leading-8 text-[#b9a48a]">
           Gere um herói na partida rápida ou monte a ficha no wizard, entre na
@@ -59,7 +59,7 @@ export default function Home() {
         >
           <h2 className="text-xl text-[#d4a054]">Lobby cooperativo</h2>
           <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
-            Até três jogadores, cada um dono do próprio token, com estado no servidor.
+            Até seis jogadores, cada um dono do próprio token, com estado no servidor.
           </p>
         </Link>
       </section>

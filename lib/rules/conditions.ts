@@ -19,7 +19,8 @@ export function isOutOfFight(c: Combatant): boolean {
     hasCondition(c, "stable") ||
     hasCondition(c, "unconscious") ||
     hasCondition(c, "sleeping") ||
-    c.hp <= -10
+    c.hp <= -10 ||
+    (c.kind === "monster" && c.hp <= 0)
   );
 }
 
@@ -27,25 +28,26 @@ export function canAct(c: Combatant): boolean {
   return !isOutOfFight(c) && !hasCondition(c, "dazed");
 }
 
-export function applyDamage(c: Combatant, amount: number): void {
-  if (hasCondition(c, "dead")) return;
+export function applyDamage(c: Combatant, amount: number): number {
+  if (hasCondition(c, "dead")) return 0;
   const dealt = Math.max(0, amount - c.damageReduction);
   c.hp -= dealt;
-  if (c.hp <= -10) {
+  if (c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
     c.conditions = ["dead"];
-    return;
+    return dealt;
   }
   if (c.hp < 0) {
     removeCondition(c, "disabled");
     removeCondition(c, "stable");
     addCondition(c, "dying");
     addCondition(c, "unconscious");
-    return;
+    return dealt;
   }
   if (c.hp === 0) {
     removeCondition(c, "dying");
     addCondition(c, "disabled");
   }
+  return dealt;
 }
 
 export function heal(c: Combatant, amount: number): void {
@@ -56,7 +58,7 @@ export function heal(c: Combatant, amount: number): void {
     removeCondition(c, "stable");
     removeCondition(c, "disabled");
     removeCondition(c, "unconscious");
-  } else if (c.hp === 0) {
+  } else if (c.hp === 0 && c.kind !== "monster") {
     removeCondition(c, "dying");
     addCondition(c, "disabled");
     removeCondition(c, "unconscious");

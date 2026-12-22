@@ -1,6 +1,6 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
-import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
@@ -75,6 +75,26 @@ export function expiredDisabledTurn(
   if (nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
   const actor = currentActor(combat);
   if (actor.team !== "party" || !hasCondition(actor, "disabled")) return null;
+  return { type: "end-turn", actorId: actor.id };
+}
+
+export const IDLE_END_TURN_MS = 5_000;
+
+export function onlyEndTurnRemains(combat: CombatState, actorId: string): boolean {
+  const legal = getLegalActions(combat, actorId);
+  return legal.length > 0 && legal.every((action) => action.type === "end-turn");
+}
+
+export function expiredIdleTurn(
+  combat: CombatState,
+  pendingSinceMs: number,
+  nowMs: number,
+): CombatAction | null {
+  if (combat.status !== "active" || combat.pendingAoo) return null;
+  if (nowMs - pendingSinceMs < IDLE_END_TURN_MS) return null;
+  const actor = currentActor(combat);
+  if (actor.team !== "party") return null;
+  if (!onlyEndTurnRemains(combat, actor.id)) return null;
   return { type: "end-turn", actorId: actor.id };
 }
 

@@ -97,6 +97,38 @@ describe("parseSrdMonster", () => {
       speed: 50,
     });
     expect(monster?.attacks[0]).toMatchObject({ name: "Bite", kind: "natural", damage: "1d6" });
+    expect(monster?.attacks[0]?.trip).toBeUndefined();
+  });
+
+  test("a wolf with Trip can trip, and a bite without Trip cannot", () => {
+    const wolf = parseSrdMonster({
+      ...goblin,
+      name: "Wolf",
+      size: "Medium",
+      type: "Animal",
+      hit_dice: "2d8+4 (13 hp)",
+      speed: "50 ft. (10 squares)",
+      armor_class: "14 (+2 Dex, +2 natural), touch 12, flat-footed 12",
+      base_attack: "+1",
+      attack: "Bite +3 melee (1d6+1)",
+      full_attack: "Bite +3 melee (1d6+1)",
+      special_attacks: "Trip",
+      saves: "Fort +5, Ref +5, Will +1",
+      abilities: "Str 13, Dex 15, Con 15, Int 2, Wis 12, Cha 6",
+      challenge_rating: "1",
+    });
+    const skeleton = parseSrdMonster({
+      ...goblin,
+      name: "Wolf Skeleton",
+      size: "Medium",
+      type: "Undead",
+      hit_dice: "2d12 (13 hp)",
+      attack: "Bite +2 melee (1d6+1)",
+      full_attack: "Bite +2 melee (1d6+1)",
+      special_attacks: "-",
+    });
+    expect(wolf?.attacks[0]?.trip).toBe(true);
+    expect(skeleton?.attacks[0]?.trip).toBeUndefined();
   });
 
   test("marks skeletons as undead and keeps damage reduction", () => {

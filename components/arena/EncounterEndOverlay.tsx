@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { getCatalogItem } from "@/lib/data/srd";
+import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatState, StageReward } from "@/lib/rules/types";
+import { DamageMeter } from "./DamageMeter";
 
 export function shouldShowEncounterEnd(
   status: CombatState["status"],
@@ -15,6 +17,8 @@ export function EncounterEndOverlay({
   combat,
   builds,
   xpEach,
+  currentDamage = {},
+  accumulatedDamage = {},
   reward = null,
   onNextStage,
   onAdjust,
@@ -23,6 +27,8 @@ export function EncounterEndOverlay({
   combat: CombatState;
   builds: CharacterBuild[];
   xpEach: number;
+  currentDamage?: DamageTally;
+  accumulatedDamage?: DamageTally;
   reward?: StageReward | null;
   onNextStage?: () => void;
   onAdjust?: () => void;
@@ -36,6 +42,9 @@ export function EncounterEndOverlay({
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
       <div className="w-[min(420px,100%)] rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/95 p-5 shadow-2xl">
+        <div className="mb-4">
+          <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+        </div>
         <p className="text-xl text-[#d4a054]">
           {combat.status === "party_won" ? "Vitória do grupo" : "O grupo caiu"}
         </p>

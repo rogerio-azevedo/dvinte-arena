@@ -15,6 +15,13 @@
       "when": 1797892492392,
       "tag": "0001_arena_reward",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797897948471,
+      "tag": "0002_previous_frightful_four",
+      "breakpoints": true
     }
   ]
 }

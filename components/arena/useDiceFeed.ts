@@ -245,9 +245,9 @@ export function useDiceFeed(combat: CombatState, muted: boolean) {
           ...current,
           playing: true,
           positionsShown: positionsShownRef.current,
-          lastMoveShown: { actorId: step.actorId, path: step.path },
+          lastMoveShown: { actorId: step.actorId, path: step.path, tag: step.tag },
         }));
-        await wait(moveAnimationMs(step.path));
+        await wait(moveAnimationMs(step.path, step.tag));
         if (token !== generation.current) return;
         continue;
       }

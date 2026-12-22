@@ -6,6 +6,7 @@ import {
   getLegalActions,
   getSpellOverlay,
   startCombat,
+  wouldFlank,
 } from "./engine";
 import { makeCombatant } from "./factory";
 import { distanceFeet, linePath, pathCostFeet } from "../grid";
@@ -88,20 +89,110 @@ describe("startCombat", () => {
   });
 });
 
+function partyTurn(seed = 3) {
+  let state = duel(seed);
+  const actor = currentActor(state);
+  if (actor.team !== "party") {
+    state = applyAction(state, { type: "end-turn", actorId: actor.id });
+  }
+  return state;
+}
+
+function moveTo(state: ReturnType<typeof duel>, dest: { x: number; y: number }) {
+  const pc = currentActor(state);
+  const move = getLegalActions(state, pc.id).find(
+    (action) => action.type === "move" && action.destination?.x === dest.x && action.destination.y === dest.y,
+  );
+  expect(move).toBeTruthy();
+  return applyAction(state, move!);
+}
+
 describe("action economy", () => {
   test("move then attack is legal; two standard actions are not", () => {
-    let state = duel(3);
-    const actor = currentActor(state);
-    if (actor.team !== "party") {
-      state = applyAction(state, { type: "end-turn", actorId: actor.id });
-    }
+    let state = partyTurn(3);
     const pc = currentActor(state);
-    const moves = getLegalActions(state, pc.id).filter((a) => a.type === "move");
-    expect(moves.length).toBeGreaterThan(0);
-    state = applyAction(state, moves[0]);
+    state = moveTo(state, { x: pc.position.x + 1, y: pc.position.y });
     const afterMove = getLegalActions(state, pc.id);
-    expect(afterMove.some((a) => a.type === "move")).toBe(false);
-    expect(afterMove.some((a) => a.type === "end-turn")).toBe(true);
+    expect(afterMove.some((a) => a.type === "move")).toBe(true);
+    expect(afterMove.some((a) => a.type === "attack" || a.type === "end-turn")).toBe(true);
+  });
+
+  test("a hero can walk 5 ft three times and still attack", () => {
+    let state = partyTurn(3);
+    const pc = currentActor(state);
+    pc.speed = 30;
+    pc.position = { x: 2, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+    state = moveTo(state, { x: 3, y: 5 });
+    state = moveTo(state, { x: 4, y: 5 });
+    state = moveTo(state, { x: 5, y: 5 });
+    const after = getLegalActions(state, pc.id);
+    expect(after.some((action) => action.type === "attack" && action.targetId === "m-1")).toBe(true);
+    expect(state.combatants.find((c) => c.id === "pc-1")!.movedFeet).toBe(15);
+  });
+
+  test("after attacking first, leftover speed can still be walked", () => {
+    let state = partyTurn(5);
+    const pc = currentActor(state);
+    pc.speed = 30;
+    pc.position = { x: 5, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+    goblin.hp = 40;
+    goblin.maxHp = 40;
+    pc.attacks[0]!.attackBonus = 20;
+    state = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const moves = getLegalActions(state, "pc-1").filter((action) => action.type === "move");
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((action) => action.path && pathCostFeet(action.path) <= 30)).toBe(true);
+  });
+
+  test("walking then attacking spends the rest of that move", () => {
+    let state = partyTurn(5);
+    const pc = currentActor(state);
+    pc.speed = 30;
+    pc.position = { x: 4, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+    goblin.hp = 40;
+    goblin.maxHp = 40;
+    pc.attacks[0]!.attackBonus = 20;
+    state = moveTo(state, { x: 5, y: 5 });
+    state = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    expect(getLegalActions(state, "pc-1").some((action) => action.type === "move")).toBe(false);
+  });
+
+  test("speed 20 cannot walk farther than 20 ft in one move action after attacking", () => {
+    let state = partyTurn(5);
+    const pc = currentActor(state);
+    pc.speed = 20;
+    pc.position = { x: 5, y: 5 };
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.position = { x: 6, y: 5 };
+    goblin.hp = 40;
+    goblin.maxHp = 40;
+    pc.attacks[0]!.attackBonus = 20;
+    state = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const moves = getLegalActions(state, "pc-1").filter((action) => action.type === "move");
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((action) => action.path && pathCostFeet(action.path) <= 20)).toBe(true);
+    expect(moves.some((action) => action.path && pathCostFeet(action.path) > 20)).toBe(false);
   });
 });
 
@@ -445,8 +536,53 @@ function threatenedPassDuel() {
   return state;
 }
 
+describe("monster death", () => {
+  test("a monster dropped to 0 hit points dies and is skipped on its turn", () => {
+    const state = adjacentDuel(5, "pc-1");
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.hp = 1;
+    goblin.maxHp = 1;
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.attacks[0]!.attackBonus = 20;
+    fighter.attacks[0]!.damage = "1d4";
+    fighter.attacks[0]!.damageBonus = 4;
+    const backup = makeCombatant({
+      id: "m-2",
+      name: "Goblin 2",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 11, y: 11 },
+      abilities: goblin.abilities,
+      hp: 5,
+      bab: 1,
+      attacks: goblin.attacks,
+    });
+    state.combatants.push(backup);
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 10, dex: 13 },
+      { id: "m-2", total: 1, dex: 13 },
+    ];
+    const next = applyAction(state, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const fallen = next.combatants.find((c) => c.id === "m-1")!;
+    expect(fallen.hp).toBeLessThanOrEqual(0);
+    expect(fallen.conditions).toContain("dead");
+    expect(next.log.some((entry) => entry.type === "down" && entry.message === "Goblin morreu.")).toBe(
+      true,
+    );
+    expect(getLegalActions(next, "pc-1").some((action) => action.targetId === "m-1")).toBe(false);
+    const afterTurn = applyAction(next, { type: "end-turn", actorId: "pc-1" });
+    expect(currentActor(afterTurn).id).toBe("m-2");
+  });
+});
+
 describe("dying", () => {
-  test("dropping to -1 sets dying, -10 sets dead", () => {
+  test("a monster that drops to 0 or below dies", () => {
     const state = duel(2);
     const goblin = state.combatants.find((c) => c.id === "m-1")!;
     goblin.hp = 1;
@@ -482,16 +618,31 @@ describe("dying", () => {
         attackId: "longsword",
       });
       const after = next.combatants.find((c) => c.id === "m-1")!;
-      if (after.hp <= -10 || after.conditions.includes("dead")) {
-        killed = true;
-        break;
-      }
-      if (after.hp < 0 && after.conditions.includes("dying")) {
+      if (after.hp <= 0 && after.conditions.includes("dead")) {
         killed = true;
         break;
       }
     }
     expect(killed).toBe(true);
+  });
+
+  test("a hero dropped to -1 is dying", () => {
+    const state = adjacentDuel(4, "m-1");
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.hp = 1;
+    goblin.attacks[0]!.attackBonus = 20;
+    goblin.attacks[0]!.damage = "1d4";
+    goblin.attacks[0]!.damageBonus = 1;
+    const next = applyAction(state, {
+      type: "attack",
+      actorId: "m-1",
+      targetId: "pc-1",
+      attackId: goblin.attacks[0]!.id,
+    });
+    const after = next.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.hp).toBeLessThan(0);
+    expect(after.conditions).toContain("dying");
   });
 });
 
@@ -886,6 +1037,7 @@ describe("combat log", () => {
     const charge = getLegalActions(state, "pc-1").find((action) => action.type === "charge");
     expect(charge).toBeTruthy();
     const next = applyAction(state, charge!);
+    expect(next.lastMove?.tag).toBe("charge");
     const announce = next.log.find((entry) => entry.type === "charge");
     const walk = next.log.find((entry) => entry.type === "move" && entry.actorId === "pc-1");
     expect(announce?.message).toContain("Thorin investe contra Goblin");
@@ -1008,9 +1160,8 @@ describe("combat log", () => {
   });
 
   test("dropping to dying or death writes a down event", () => {
-    let sawDying = false;
     let sawDead = false;
-    for (let seed = 1; seed < 80 && !(sawDying && sawDead); seed++) {
+    for (let seed = 1; seed < 80 && !sawDead; seed++) {
       const attempt = adjacentDuel(seed, "pc-1");
       const goblin = attempt.combatants.find((c) => c.id === "m-1")!;
       goblin.hp = 1;
@@ -1022,16 +1173,11 @@ describe("combat log", () => {
       });
       const after = next.combatants.find((c) => c.id === "m-1")!;
       const down = next.log.find((entry) => entry.type === "down" && entry.targetId === "m-1");
-      if (after.hp < 0 && after.hp > -10) {
-        expect(down?.message).toBe("Goblin caiu, morrendo.");
-        sawDying = true;
-      }
-      if (after.hp <= -10 || after.conditions.includes("dead")) {
+      if (after.hp <= 0 || after.conditions.includes("dead")) {
         expect(down?.message).toBe("Goblin morreu.");
         sawDead = true;
       }
     }
-    expect(sawDying).toBe(true);
     expect(sawDead).toBe(true);
   });
 });
@@ -1350,6 +1496,345 @@ describe("spellcasting", () => {
     near.position = { x: 3, y: 5 };
     const dazed = applyAction(state, { type: "cast", actorId: "wiz", spellId: "daze", targetId: "near" });
     expect(dazed.combatants.find((c) => c.id === "near")!.conditions).toContain("dazed");
+  });
+});
+
+describe("dealt damage", () => {
+  test("an attack records the hit points lost after damage reduction", () => {
+    let found = false;
+    for (let seed = 1; seed < 40 && !found; seed++) {
+      const state = adjacentDuel(seed, "pc-1");
+      const goblin = state.combatants.find((c) => c.id === "m-1")!;
+      goblin.damageReduction = 5;
+      goblin.hp = 40;
+      goblin.maxHp = 40;
+      const before = goblin.hp;
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const damage = next.log.find((entry) => entry.type === "damage" && entry.actorId === "pc-1");
+      if (!damage) continue;
+      found = true;
+      const after = next.combatants.find((c) => c.id === "m-1")!;
+      expect(damage.dealt).toBe(Math.max(0, (damage.total ?? 0) - 5));
+      expect(damage.dealt).toBe(before - after.hp);
+      expect(damage.total).toBeGreaterThan(damage.dealt ?? 0);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("a critical sneak attack records the combined damage as dealt", () => {
+    let found = false;
+    for (let seed = 1; seed < 80 && !found; seed++) {
+      const state = duel(seed);
+      const rogue = state.combatants.find((c) => c.id === "pc-1")!;
+      const goblin = state.combatants.find((c) => c.id === "m-1")!;
+      rogue.sneakAttackDice = 1;
+      rogue.position = { x: 4, y: 5 };
+      rogue.flatFooted = false;
+      goblin.position = { x: 5, y: 5 };
+      goblin.flatFooted = false;
+      goblin.armorBonus = 0;
+      goblin.naturalArmor = 0;
+      goblin.hp = 40;
+      goblin.maxHp = 40;
+      const ally = makeCombatant({
+        id: "pc-2",
+        name: "Thorin",
+        team: "party",
+        position: { x: 6, y: 5 },
+        abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+        hp: 12,
+        bab: 1,
+        attacks: rogue.attacks,
+      });
+      ally.flatFooted = false;
+      state.combatants.push(ally);
+      state.initiative = [
+        { id: "pc-1", total: 20, dex: 12 },
+        { id: "m-1", total: 1, dex: 13 },
+        { id: "pc-2", total: 0, dex: 12 },
+      ];
+      state.turnIndex = 0;
+      const before = goblin.hp;
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      if (!next.log.some((entry) => entry.type === "crit")) continue;
+      if (!next.log.some((entry) => entry.type === "sneak")) continue;
+      found = true;
+      const damage = next.log.find((entry) => entry.type === "damage" && entry.actorId === "pc-1");
+      const after = next.combatants.find((c) => c.id === "m-1")!;
+      expect(damage?.dealt).toBe(damage?.total);
+      expect(damage?.dealt).toBe(before - after.hp);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("burning hands records dealt damage for each creature in the cone", () => {
+    const wizard = makeCombatant({
+      id: "wiz",
+      name: "Mago",
+      team: "party",
+      position: { x: 2, y: 5 },
+      abilities: { str: 10, dex: 12, con: 12, int: 15, wis: 10, cha: 10 },
+      hp: 8,
+      bab: 0,
+      spells: [{ id: "burning-hands", remaining: 1 }],
+      spellSlots: [{ level: 1, remaining: 1, max: 1 }],
+      casterLevel: 1,
+      attacks: [],
+    });
+    wizard.spellcasting = "prepared";
+    const near = makeCombatant({
+      id: "near",
+      name: "Perto",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 3, y: 5 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 20,
+      bab: 0,
+      attacks: [],
+    });
+    const side = makeCombatant({
+      id: "side",
+      name: "Lado",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 3, y: 6 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 20,
+      bab: 0,
+      attacks: [],
+    });
+    near.saves.ref = -20;
+    side.saves.ref = -20;
+    const state = startCombat({
+      seed: 3,
+      party: [wizard],
+      monsters: [near, side],
+      map: openMap,
+    });
+    state.initiative = [
+      { id: "wiz", total: 20, dex: 12 },
+      { id: "near", total: 3, dex: 10 },
+      { id: "side", total: 2, dex: 10 },
+    ];
+    state.turnIndex = 0;
+    const beforeNear = state.combatants.find((c) => c.id === "near")!.hp;
+    const beforeSide = state.combatants.find((c) => c.id === "side")!.hp;
+    const next = applyAction(state, {
+      type: "cast",
+      actorId: "wiz",
+      spellId: "burning-hands",
+      targetId: "near",
+    });
+    const hits = next.log.filter((entry) => entry.type === "damage" && entry.actorId === "wiz");
+    expect(hits.length).toBeGreaterThanOrEqual(1);
+    for (const hit of hits) {
+      const after = next.combatants.find((c) => c.id === hit.targetId)!;
+      const before = hit.targetId === "near" ? beforeNear : beforeSide;
+      expect(hit.dealt).toBe(hit.total);
+      expect(hit.dealt).toBe(before - after.hp);
+    }
+  });
+
+  test("inflict light wounds subtracts the half returned when the target saves", () => {
+    let found = false;
+    for (let seed = 1; seed < 80 && !found; seed++) {
+      const cleric = makeCombatant({
+        id: "clr",
+        name: "Clérigo",
+        team: "party",
+        position: { x: 2, y: 5 },
+        abilities: { str: 12, dex: 10, con: 12, int: 10, wis: 15, cha: 10 },
+        hp: 10,
+        bab: 0,
+        spells: [{ id: "inflict-light-wounds", remaining: 1 }],
+        spellSlots: [{ level: 1, remaining: 1, max: 1 }],
+        casterLevel: 1,
+        attacks: [],
+      });
+      cleric.spellcasting = "prepared";
+      cleric.spellAbility = "wis";
+      const foe = makeCombatant({
+        id: "foe",
+        name: "Alvo",
+        team: "monsters",
+        kind: "monster",
+        position: { x: 3, y: 5 },
+        abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+        hp: 30,
+        bab: 0,
+        attacks: [],
+      });
+      foe.saves.will = 100;
+      const state = startCombat({
+        seed,
+        party: [cleric],
+        monsters: [foe],
+        map: openMap,
+      });
+      state.initiative = [
+        { id: "clr", total: 20, dex: 10 },
+        { id: "foe", total: 1, dex: 10 },
+      ];
+      state.turnIndex = 0;
+      const before = state.combatants.find((c) => c.id === "foe")!.hp;
+      const next = applyAction(state, {
+        type: "cast",
+        actorId: "clr",
+        spellId: "inflict-light-wounds",
+        targetId: "foe",
+      });
+      const damage = next.log.find((entry) => entry.type === "damage" && entry.actorId === "clr");
+      if (!damage) continue;
+      if (!next.log.some((entry) => entry.type === "save" && entry.targetId === "foe" && entry.message?.includes("resiste"))) {
+        continue;
+      }
+      found = true;
+      const after = next.combatants.find((c) => c.id === "foe")!;
+      expect(damage.dealt).toBe(before - after.hp);
+      expect(damage.dealt).toBeLessThan(damage.total ?? 0);
+    }
+    expect(found).toBe(true);
+  });
+});
+
+function tripDuel(seed: number, first: "pc-1" | "m-1" = "pc-1") {
+  const state = adjacentDuel(seed, first);
+  const goblin = state.combatants.find((c) => c.id === "m-1")!;
+  goblin.attacks[0] = { ...goblin.attacks[0], trip: true, attackBonus: 20 };
+  goblin.bab = 20;
+  goblin.hp = 40;
+  goblin.maxHp = 40;
+  const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+  fighter.hp = 40;
+  fighter.maxHp = 40;
+  fighter.attacks[0] = { ...fighter.attacks[0], trip: true, attackBonus: 20 };
+  fighter.bab = 20;
+  return state;
+}
+
+describe("prone and facing", () => {
+  test("a trip knocks the target down and stand-up spends the move action", () => {
+    let tripped = false;
+    for (let seed = 1; seed < 80 && !tripped; seed++) {
+      const state = tripDuel(seed, "m-1");
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "m-1",
+        targetId: "pc-1",
+        attackId: "morningstar",
+      });
+      const fighter = next.combatants.find((c) => c.id === "pc-1")!;
+      if (!fighter.conditions.includes("prone")) continue;
+      tripped = true;
+      const afterTurn = applyAction(next, { type: "end-turn", actorId: "m-1" });
+      if (currentActor(afterTurn).id !== "pc-1") continue;
+      const legal = getLegalActions(afterTurn, "pc-1");
+      expect(legal.some((action) => action.type === "stand-up")).toBe(true);
+      expect(legal.some((action) => action.type === "move")).toBe(false);
+      expect(legal.some((action) => action.type === "five-foot-step")).toBe(false);
+      expect(legal.some((action) => action.type === "withdraw")).toBe(false);
+      expect(legal.some((action) => action.type === "charge")).toBe(false);
+      expect(legal.some((action) => action.type === "attack")).toBe(true);
+      const stood = applyAction(afterTurn, { type: "stand-up", actorId: "pc-1" });
+      const risen = stood.combatants.find((c) => c.id === "pc-1")!;
+      expect(risen.conditions.includes("prone")).toBe(false);
+      expect(risen.movedThisTurn).toBe(true);
+      expect(risen.movedFeet).toBeGreaterThanOrEqual(risen.speed);
+    }
+    expect(tripped).toBe(true);
+  });
+
+  test("standing up provokes an attack of opportunity", () => {
+    let found = false;
+    for (let seed = 1; seed < 80 && !found; seed++) {
+      const state = tripDuel(seed, "m-1");
+      const knocked = applyAction(state, {
+        type: "attack",
+        actorId: "m-1",
+        targetId: "pc-1",
+        attackId: "morningstar",
+      });
+      if (!knocked.combatants.find((c) => c.id === "pc-1")!.conditions.includes("prone")) continue;
+      const turn = applyAction(knocked, { type: "end-turn", actorId: "m-1" });
+      if (currentActor(turn).id !== "pc-1") continue;
+      const stood = applyAction(turn, { type: "stand-up", actorId: "pc-1" });
+      expect(stood.log.some((entry) => entry.type === "aoo" && entry.targetId === "pc-1")).toBe(true);
+      found = true;
+    }
+    expect(found).toBe(true);
+  });
+
+  test("standing up can pause for a manual attack of opportunity", () => {
+    const state = tripDuel(3, "m-1");
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    goblin.conditions.push("prone");
+    const paused = applyAction(state, { type: "stand-up", actorId: "m-1" }, { aooMode: "prompt" });
+    expect(paused.pendingAoo?.reason).toBe("levantar");
+    expect(paused.combatants.find((c) => c.id === "m-1")!.conditions.includes("prone")).toBe(true);
+    const declined = applyAction(paused, { type: "decline-aoo", actorId: "pc-1" }, { aooMode: "prompt" });
+    expect(declined.pendingAoo).toBeUndefined();
+    expect(declined.combatants.find((c) => c.id === "m-1")!.conditions.includes("prone")).toBe(false);
+  });
+
+  test("a trip during movement stops the walk on that square", () => {
+    let found = false;
+    for (let seed = 1; seed < 120 && !found; seed++) {
+      const state = tripDuel(seed, "pc-1");
+      const move = getLegalActions(state, "pc-1").find(
+        (action) => action.type === "move" && action.destination?.x === 3 && action.destination?.y === 5,
+      );
+      expect(move).toBeTruthy();
+      const next = applyAction(state, move!);
+      const fighter = next.combatants.find((c) => c.id === "pc-1")!;
+      if (!fighter.conditions.includes("prone")) continue;
+      found = true;
+      expect(fighter.position).toEqual({ x: 5, y: 5 });
+      expect(fighter.movedThisTurn).toBe(true);
+      expect(getLegalActions(next, "pc-1").some((action) => action.type === "move")).toBe(false);
+    }
+    expect(found).toBe(true);
+  });
+
+  test("face is free, stays off the legal list and does not change flanking", () => {
+    const state = duel(4);
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = state.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 4, y: 5 };
+    goblin.position = { x: 5, y: 5 };
+    fighter.flatFooted = false;
+    goblin.flatFooted = false;
+    state.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    state.turnIndex = 0;
+    const ally = {
+      ...fighter,
+      id: "pc-2",
+      name: "Aliado",
+      position: { x: 6, y: 5 },
+    };
+    state.combatants.push(ally);
+    const before = wouldFlank(state, fighter, fighter.position, goblin);
+    expect(getLegalActions(state, "pc-1").some((action) => action.type === "face")).toBe(false);
+    const faced = applyAction(state, { type: "face", actorId: "pc-1", facing: 45 });
+    const after = faced.combatants.find((c) => c.id === "pc-1")!;
+    expect(after.facing).toBe(45);
+    expect(after.usedMove).toBe(false);
+    expect(after.usedStandard).toBe(false);
+    expect(wouldFlank(faced, after, after.position, faced.combatants.find((c) => c.id === "m-1")!)).toBe(before);
+    expect(() => applyAction(state, { type: "face", actorId: "pc-1", facing: Number.NaN })).toThrow(/Direção inválida/);
   });
 });
 

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "vitest";
+import { currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { CombatState } from "@/lib/rules/types";
-import { AOO_TIMEOUT_MS, expiredAooDecline, expiredDisabledTurn } from "./arena-session";
+import {
+  AOO_TIMEOUT_MS,
+  IDLE_END_TURN_MS,
+  expiredAooDecline,
+  expiredDisabledTurn,
+  expiredIdleTurn,
+} from "./arena-session";
 
 const pendingCombat = {
   pendingAoo: { reactorId: "pc-1", moverId: "m-1" },
@@ -48,5 +56,121 @@ describe("expiredDisabledTurn", () => {
     expect(expiredDisabledTurn(disabledCombat("party", ["disabled"]), 0, AOO_TIMEOUT_MS - 1)).toBeNull();
     expect(expiredDisabledTurn(disabledCombat("party", []), 0, AOO_TIMEOUT_MS)).toBeNull();
     expect(expiredDisabledTurn(disabledCombat("monsters", ["disabled"]), 0, AOO_TIMEOUT_MS)).toBeNull();
+  });
+});
+
+function idleDuel() {
+  const fighter = makeCombatant({
+    id: "pc-1",
+    name: "Thorin",
+    team: "party",
+    position: { x: 2, y: 5 },
+    abilities: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 8 },
+    hp: 12,
+    bab: 1,
+    attacks: [
+      {
+        id: "longsword",
+        name: "Espada longa",
+        kind: "melee",
+        damage: "1d8",
+        damageType: "slashing",
+        critRange: 19,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
+  });
+  const goblin = makeCombatant({
+    id: "m-1",
+    name: "Goblin",
+    team: "monsters",
+    kind: "monster",
+    position: { x: 8, y: 5 },
+    abilities: { str: 11, dex: 13, con: 12, int: 10, wis: 9, cha: 6 },
+    hp: 5,
+    bab: 1,
+    attacks: [
+      {
+        id: "morningstar",
+        name: "Maça-estrela",
+        kind: "melee",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 0,
+        damageBonus: 0,
+      },
+    ],
+  });
+  const state = startCombat({
+    seed: 3,
+    party: [fighter],
+    monsters: [goblin],
+    map: { width: 12, height: 12, walls: [] },
+  });
+  state.initiative = [
+    { id: "pc-1", total: 20, dex: 12 },
+    { id: "m-1", total: 1, dex: 13 },
+  ];
+  state.turnIndex = 0;
+  return state;
+}
+
+function spentTurn(state: CombatState): CombatState {
+  const actor = currentActor(state);
+  actor.usedStandard = true;
+  actor.usedMove = true;
+  actor.usedFullRound = true;
+  actor.fiveFootStepUsed = true;
+  actor.movedThisTurn = true;
+  actor.movedFeet = actor.speed;
+  return state;
+}
+
+describe("expiredIdleTurn", () => {
+  test("ends the hero turn after 5 seconds when only end-turn remains", () => {
+    expect(IDLE_END_TURN_MS).toBe(5000);
+    const state = spentTurn(idleDuel());
+    expect(getLegalActions(state, "pc-1").every((action) => action.type === "end-turn")).toBe(true);
+    expect(expiredIdleTurn(state, 0, IDLE_END_TURN_MS)).toEqual({
+      type: "end-turn",
+      actorId: "pc-1",
+    });
+  });
+
+  test("waits, and does not skip a turn that still has actions", () => {
+    const spent = spentTurn(idleDuel());
+    expect(expiredIdleTurn(spent, 0, IDLE_END_TURN_MS - 1)).toBeNull();
+    const fresh = idleDuel();
+    expect(getLegalActions(fresh, "pc-1").some((action) => action.type !== "end-turn")).toBe(true);
+    expect(expiredIdleTurn(fresh, 0, IDLE_END_TURN_MS)).toBeNull();
+  });
+
+  test("ignores monster turns and pending reactions", () => {
+    const monsterTurn = spentTurn(idleDuel());
+    monsterTurn.initiative = [
+      { id: "m-1", total: 20, dex: 13 },
+      { id: "pc-1", total: 1, dex: 12 },
+    ];
+    expect(expiredIdleTurn(monsterTurn, 0, IDLE_END_TURN_MS)).toBeNull();
+    const pending = spentTurn(idleDuel());
+    pending.pendingAoo = {
+      reactorId: "pc-1",
+      moverId: "m-1",
+      remainingPath: [],
+      remainingReactorIds: [],
+      interrupted: { type: "end-turn", actorId: "m-1" },
+      from: { x: 8, y: 5 },
+      reason: "teste",
+      moveOpts: {},
+    };
+    expect(expiredIdleTurn(pending, 0, IDLE_END_TURN_MS)).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ describe("CharacterSheet", () => {
     expect(save.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: /Ataque Poderoso/ }));
     fireEvent.click(screen.getByRole("button", { name: /Vitalidade/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Foco em Arma/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Foco em Arma\+1/ }));
     fireEvent.change(screen.getByLabelText("Arma do Foco em Arma"), { target: { value: "battleaxe" } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);

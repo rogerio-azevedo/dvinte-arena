@@ -21,6 +21,7 @@ import type {
   Combatant,
   Position,
 } from "@/lib/rules/types";
+import { featBlockReason } from "./feats";
 import { ABILITY_LABEL } from "./labels";
 
 export const POINT_BUY_BUDGET = 25;
@@ -126,6 +127,13 @@ export function validateBuild(build: CharacterBuild): string[] {
   } catch {
     // A classe inválida já foi registrada acima.
   }
+  for (const id of build.feats) {
+    const reason = featBlockReason(build, id, build.feats);
+    if (reason) {
+      errors.push(reason);
+      break;
+    }
+  }
   return errors;
 }
 
@@ -219,7 +227,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     hitDie: cls.hitDie,
     level: build.level,
     conMod: abilityModifier(scores.con),
-    toughness: build.feats.includes("toughness"),
+    toughness: build.feats.filter((id) => id === "toughness").length,
   });
   const racialSave = race.id === "halfling" ? 1 : 0;
   const saveParts = {
@@ -228,18 +236,21 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       { label: "Constituição", value: abilityModifier(scores.con) },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
+      { label: "talento", value: build.feats.includes("great-fortitude") ? 2 : 0 },
     ],
     ref: [
       { label: "base", value: baseSave(cls.ref, build.level) },
       { label: "Destreza", value: dexMod },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
+      { label: "talento", value: build.feats.includes("lightning-reflexes") ? 2 : 0 },
     ],
     will: [
       { label: "base", value: baseSave(cls.will, build.level) },
       { label: "Sabedoria", value: abilityModifier(scores.wis) },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
+      { label: "talento", value: build.feats.includes("iron-will") ? 2 : 0 },
     ],
   };
   const initiativeParts: RollModifier[] = [

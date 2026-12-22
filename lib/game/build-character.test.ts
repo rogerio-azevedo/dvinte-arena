@@ -57,6 +57,7 @@ describe("validateBuild", () => {
       weaponId: "quarterstaff",
       armorId: null,
       shieldId: null,
+      feats: ["toughness"],
       spells: ["magic-missile"],
     };
     expect(validateBuild(wizard).some((error) => error.includes("magia"))).toBe(true);
@@ -77,6 +78,16 @@ describe("summarizeBuild", () => {
     expect(summary.saves).toEqual({ fort: 5, ref: 1, will: 1 });
     const climb = summary.skills.find((skill) => skill.id === "climb");
     expect(climb?.total).toBe(-1);
+  });
+
+  test("applies save feats and stacked Vitalidade", () => {
+    const hardy = summarizeBuild({
+      ...fighter,
+      feats: ["great-fortitude", "lightning-reflexes", "iron-will"],
+    });
+    expect(hardy.saves).toEqual({ fort: 7, ref: 3, will: 3 });
+    const tough = summarizeBuild({ ...fighter, feats: ["toughness", "toughness"] });
+    expect(tough.hp).toBe(19);
   });
 
   test("keeps a legacy hero readable without bag or gear", () => {

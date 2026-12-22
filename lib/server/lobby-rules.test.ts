@@ -101,9 +101,11 @@ describe("lobby rules", () => {
     });
   });
 
-  test("join refuses a fourth player", () => {
-    const room = lobby({ playerIds: ["a", "b", "c"] });
-    expect(joinLobby(room, "d")).toEqual({
+  test("the sixth player can join and the seventh is refused", () => {
+    const room = lobby({ playerIds: ["a", "b", "c", "d", "e"] });
+    expect(joinLobby(room, "f")).toEqual({ ok: true });
+    expect(room.playerIds).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(joinLobby(room, "g")).toEqual({
       ok: false,
       error: "Lobby cheio",
       status: 400,
@@ -129,7 +131,7 @@ describe("lobbyView", () => {
       },
       "guest",
     );
-    expect(view.maxPlayers).toBe(3);
+    expect(view.maxPlayers).toBe(6);
     expect(view.you).toBe("guest");
     expect(view.players).toEqual([
       {

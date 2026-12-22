@@ -1,5 +1,6 @@
-import { FEATS, WEAPONS, getClass, getRace } from "@/lib/data/srd";
-import type { CharacterBuild } from "@/lib/rules/types";
+import { FEATS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
+import { applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
+import type { Ability, CharacterBuild } from "@/lib/rules/types";
 
 export interface FeatSelection {
   feats: string[];
@@ -22,6 +23,71 @@ export function focusWeaponsFor(classId: string) {
   return WEAPONS.filter((weapon) => cls.weaponProficiency === "martial" || weapon.proficiency === "simple");
 }
 
+export function featBlockReason(
+  build: CharacterBuild,
+  featId: string,
+  chosen: string[] = build.feats,
+): string | null {
+  const feat = FEATS.find((item) => item.id === featId);
+  if (!feat) return "Talento desconhecido.";
+  const prereq = feat.prereq;
+  if (!prereq) return null;
+  const race = getRace(build.raceId);
+  const cls = getClass(build.classId);
+  const scores = applyRacialScores(build.baseScores, race.abilityMods);
+  if (prereq.abilities) {
+    for (const [ability, minimum] of Object.entries(prereq.abilities) as [Ability, number][]) {
+      if (scores[ability] < minimum) return `Requer ${abilityLabel(ability)} ${minimum}.`;
+    }
+  }
+  if (prereq.bab && baseAttackBonus(cls.bab, build.level) < prereq.bab) {
+    return `Requer bônus base de ataque +${prereq.bab}.`;
+  }
+  if (prereq.characterLevel && build.level < prereq.characterLevel) {
+    return `Requer nível ${prereq.characterLevel}.`;
+  }
+  if (prereq.classLevel) {
+    if (build.classId !== prereq.classLevel.classId || build.level < prereq.classLevel.level) {
+      return `Requer ${getClass(prereq.classLevel.classId).name} de ${prereq.classLevel.level}º nível.`;
+    }
+  }
+  if (prereq.casterLevel) {
+    const casterLevel = cls.caster === "none" ? 0 : build.level;
+    if (casterLevel < prereq.casterLevel) return `Requer nível de conjurador ${prereq.casterLevel}.`;
+  }
+  if (prereq.skillRanks) {
+    const ranks = build.skillRanks[prereq.skillRanks.id] ?? 0;
+    if (ranks < prereq.skillRanks.ranks) return "Requer graduações de perícia.";
+  }
+  if (prereq.turnUndead && build.classId !== "cleric") {
+    return "Requer a habilidade de expulsar mortos-vivos.";
+  }
+  if (prereq.wildShape) return "Requer Forma Selvagem.";
+  if (prereq.feats?.some((id) => !chosen.includes(id))) {
+    const missing = prereq.feats
+      .filter((id) => !chosen.includes(id))
+      .map((id) => getFeat(id).name)
+      .join(", ");
+    return `Requer ${missing}.`;
+  }
+  return null;
+}
+
+function abilityLabel(ability: Ability): string {
+  return { str: "For", dex: "Des", con: "Con", int: "Int", wis: "Sab", cha: "Car" }[ability];
+}
+
+function duplicateAllowed(feats: string[]): boolean {
+  const counts = new Map<string, number>();
+  for (const id of feats) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const [id, count] of counts) {
+    if (count === 1) continue;
+    const feat = FEATS.find((item) => item.id === id);
+    if (!feat?.repeatable || id !== "toughness") return false;
+  }
+  return true;
+}
+
 export function replaceFeats(
   build: CharacterBuild,
   selection: FeatSelection,
@@ -30,10 +96,14 @@ export function replaceFeats(
   if (feats.some((id) => !FEATS.some((feat) => feat.id === id))) {
     return { ok: false, error: "Talento desconhecido." };
   }
-  if (new Set(feats).size !== feats.length) return { ok: false, error: "Não repita talentos." };
+  if (!duplicateAllowed(feats)) return { ok: false, error: "Não repita talentos." };
   const slots = featSlotsFor(build.raceId, build.classId, build.level);
   if (feats.length !== slots) {
     return { ok: false, error: `Escolha ${slots} talento${slots > 1 ? "s" : ""}.` };
+  }
+  for (const id of feats) {
+    const reason = featBlockReason(build, id, feats);
+    if (reason) return { ok: false, error: reason };
   }
   const focused = feats.includes("weapon-focus");
   if (focused && !focusWeaponsFor(build.classId).some((weapon) => weapon.id === weaponFocusId)) {

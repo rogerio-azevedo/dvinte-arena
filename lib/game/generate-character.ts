@@ -14,7 +14,7 @@ import { createRng, type Rng } from "@/lib/rules/dice";
 import { xpForLevel } from "@/lib/rules/character";
 import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
 import { defaultSpellsForClass } from "./build-character";
-import { featSlotsFor } from "./feats";
+import { featBlockReason, featSlotsFor } from "./feats";
 
 export interface GenerateCharacterInput {
   level: number;
@@ -164,17 +164,34 @@ function assignSkills(
   return ranks;
 }
 
-function assignFeats(rng: Rng, raceId: string, classId: string, level: number): string[] {
-  const slots = featSlotsFor(raceId, classId, level);
-  const preferred = CLASS_FEATS[classId] ?? FEATS.map((feat) => feat.id);
+function assignFeats(
+  rng: Rng,
+  build: Pick<CharacterBuild, "raceId" | "classId" | "level" | "baseScores" | "skillRanks">,
+): string[] {
+  const slots = featSlotsFor(build.raceId, build.classId, build.level);
+  const preferred = CLASS_FEATS[build.classId] ?? FEATS.map((feat) => feat.id);
+  const draft = { ...build, feats: [] as string[] } as CharacterBuild;
+  const eligible = (id: string, chosen: string[]) =>
+    FEATS.some((feat) => feat.id === id) && !chosen.includes(id) && !featBlockReason(draft, id, chosen);
+  const activeFirst = (ids: string[]) => [
+    ...ids.filter((id) => FEATS.find((feat) => feat.id === id)?.active),
+    ...ids.filter((id) => !FEATS.find((feat) => feat.id === id)?.active),
+  ];
   const pool = [
-    ...preferred.filter((id) => FEATS.some((feat) => feat.id === id)),
-    ...shuffle(
-      rng,
-      FEATS.map((feat) => feat.id).filter((id) => !preferred.includes(id)),
+    ...activeFirst(preferred.filter((id) => FEATS.some((feat) => feat.id === id))),
+    ...activeFirst(
+      shuffle(
+        rng,
+        FEATS.map((feat) => feat.id).filter((id) => !preferred.includes(id)),
+      ),
     ),
   ];
-  return pool.slice(0, slots);
+  const chosen: string[] = [];
+  for (const id of pool) {
+    if (chosen.length >= slots) break;
+    if (eligible(id, chosen)) chosen.push(id);
+  }
+  return chosen;
 }
 
 function assignGear(rng: Rng, classId: string) {
@@ -221,6 +238,14 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     : 10;
   const weaponId = classId === "ranger" ? "longbow" : gear.weaponId;
   const shieldId = classId === "ranger" ? null : gear.shieldId;
+  const skillRanks = assignSkills(rng, race.id, classId, input.level, baseScores.int);
+  const feats = assignFeats(rng, {
+    raceId: race.id,
+    classId,
+    level: input.level,
+    baseScores,
+    skillRanks,
+  });
 
   return {
     id: `pc_${seed.toString(36)}_${Math.floor(rng.next() * 1e6).toString(36)}`,
@@ -230,8 +255,9 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     level: input.level,
     alignment: pick(rng, alignments),
     baseScores,
-    skillRanks: assignSkills(rng, race.id, classId, input.level, baseScores.int),
-    feats: assignFeats(rng, race.id, classId, input.level),
+    skillRanks,
+    feats,
+    weaponFocusId: feats.includes("weapon-focus") ? weaponId : undefined,
     weaponId,
     armorId: gear.armorId,
     shieldId,

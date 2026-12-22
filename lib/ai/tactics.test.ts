@@ -137,6 +137,12 @@ test("monster charge that drops the last PC ends combat instead of skipping the 
   expect(next.combatants.find((c) => c.id === "pc-1")!.hp).toBeLessThan(1);
 });
 
+test("a prone monster stands up before attacking", () => {
+  const state = monsterTurn({ x: 6, y: 5 }, { x: 5, y: 5 });
+  state.combatants.find((c) => c.id === "m-1")!.conditions.push("prone");
+  expect(chooseMonsterAction(state).type).toBe("stand-up");
+});
+
 test("after attacking, a monster ends the turn instead of walking away", () => {
   const state = monsterTurn({ x: 6, y: 5 }, { x: 5, y: 5 });
   const afterAttack = applyAction(

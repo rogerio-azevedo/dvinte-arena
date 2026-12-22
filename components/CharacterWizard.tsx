@@ -19,7 +19,7 @@ import {
   summarizeBuild,
   validateBuild,
 } from "@/lib/game/build-character";
-import { featSlotsFor } from "@/lib/game/feats";
+import { featBlockReason, featSlotsFor } from "@/lib/game/feats";
 import { POINT_BUY_COST, abilityModifier, applyRacialScores, pointBuyTotal } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
@@ -131,6 +131,7 @@ export function CharacterWizard() {
   const [tokenTouched, setTokenTouched] = useState(false);
   const [skillFilter, setSkillFilter] = useState<"all" | "class">("all");
   const [skillQuery, setSkillQuery] = useState("");
+  const [featQuery, setFeatQuery] = useState("");
   const [buildPane, setBuildPane] = useState<"skills" | "feats">("feats");
   const [error, setError] = useState<string | null>(null);
 
@@ -235,7 +236,12 @@ export function CharacterWizard() {
   function toggleFeat(id: string) {
     setError(null);
     setFeats((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
+      const count = current.filter((item) => item === id).length;
+      if (id === "toughness" && count > 0 && current.length < featSlots) return [...current, id];
+      if (count > 0) {
+        const index = current.lastIndexOf(id);
+        return current.filter((_, itemIndex) => itemIndex !== index);
+      }
       if (current.length >= featSlots) return current;
       return [...current, id];
     });
@@ -605,10 +611,34 @@ export function CharacterWizard() {
                   {cls.bonusFeatLevels.includes(1) ? `. ${cls.name} ganha um talento extra no 1º nível` : ""}
                   .
                 </p>
+                <input
+                  className="mb-3 w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
+                  placeholder="Buscar talento"
+                  value={featQuery}
+                  onChange={(event) => setFeatQuery(event.target.value)}
+                />
                 <div className="space-y-2">
-                  {FEATS.map((feat) => {
+                  {FEATS.filter((feat) => feat.name.toLowerCase().includes(featQuery.trim().toLowerCase())).map((feat) => {
                     const selected = feats.includes(feat.id);
-                    const locked = !selected && feats.length >= featSlots;
+                    const draft = {
+                      id: "draft",
+                      name: name || "Prévia",
+                      raceId,
+                      classId,
+                      level: 1,
+                      alignment,
+                      baseScores: scores,
+                      skillRanks,
+                      feats,
+                      weaponId,
+                      armorId,
+                      shieldId,
+                      spells,
+                      xp: 0,
+                    };
+                    const blocked = !selected ? featBlockReason(draft, feat.id, feats) : null;
+                    const locked = Boolean(blocked) || (!selected && feats.length >= featSlots);
+                    const count = feats.filter((item) => item === feat.id).length;
                     return (
                       <button
                         key={feat.id}
@@ -622,14 +652,17 @@ export function CharacterWizard() {
                         onClick={() => toggleFeat(feat.id)}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="text-sm text-[#f0e2c0]">{feat.name}</div>
+                          <div className="text-sm text-[#f0e2c0]">
+                            {feat.name}
+                            {count > 1 ? ` ×${count}` : ""}
+                          </div>
                           {selected && (
                             <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
                               escolhido
                             </span>
                           )}
                         </div>
-                        <div className="mt-1 text-xs text-[#b9a48a]">{feat.summary}</div>
+                        <div className="mt-1 text-xs text-[#b9a48a]">{blocked ?? feat.summary}</div>
                       </button>
                     );
                   })}

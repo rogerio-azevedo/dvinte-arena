@@ -43,6 +43,8 @@ function scoreAction(state: CombatState, actor: Combatant, action: CombatAction)
   )[0];
   const focus = level === "smart" ? weakest : closest;
 
+  if (action.type === "stand-up") return 50;
+
   if (action.type === "cast" && action.spellId === "magic-missile") {
     const target = enemies.find((e) => e.id === action.targetId);
     return 40 + (target && focus && target.id === focus.id ? 8 : 0);
@@ -119,6 +121,8 @@ export function chooseMonsterAction(state: CombatState): CombatAction {
   const ranked = [...legal].sort(
     (a, b) => scoreAction(state, actor, b) - scoreAction(state, actor, a),
   );
+  const stand = ranked.find((a) => a.type === "stand-up");
+  if (stand) return stand;
   if (actor.intelligence <= 3) {
     const attack = ranked.find((a) => a.type === "attack" || a.type === "charge");
     if (attack) return attack;

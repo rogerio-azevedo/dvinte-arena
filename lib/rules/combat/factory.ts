@@ -108,6 +108,7 @@ export function makeCombatant(input: {
     usedFullRound: false,
     fiveFootStepUsed: false,
     movedThisTurn: false,
+    movedFeet: 0,
     flatFooted: true,
   };
 }
