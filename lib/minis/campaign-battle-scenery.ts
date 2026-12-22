@@ -10,7 +10,15 @@ function box(parent:THREE.Object3D,w:number,h:number,d:number,color:number,x:num
 }
 function fallback(spec:BattleSceneryProp){
  const group=new THREE.Group();const w=spec.width,d=spec.depth,h=spec.maxHeight;
- if(spec.fallbackKind==="tree"){
+ if(spec.fallbackKind==="urn"){
+   // Original low-poly terracotta funeral urn, deliberately not a treasure chest.
+   const pts=[[.0,0],[.28,0],[.32,.08],[.48,.42],[.43,.66],[.24,.83],[.24,.93],[.32,.96],[.32,1],[.0,1]].map(([x,y])=>new THREE.Vector2(x!*Math.min(w,d),y!*h));
+   const urn=new THREE.Mesh(new THREE.LatheGeometry(pts,10),material(spec.fallbackColor));urn.castShadow=true;group.add(urn);
+   const rim=new THREE.Mesh(new THREE.TorusGeometry(.37*Math.min(w,d),.025,4,10),material(0x664939));rim.rotation.x=Math.PI/2;rim.position.y=.66*h;group.add(rim);
+ }else if(spec.fallbackKind==="rails"){
+   for(let x=-w*.42;x<=w*.44;x+=w*.14)box(group,w*.07,h*.5,d*.9,spec.fallbackColor,x,h*.25,0);
+   for(const z of [-d*.23,d*.23])box(group,w*.9,h*.45,d*.08,0x65625c,0,h*.75,z);
+ }else if(spec.fallbackKind==="tree"){
    box(group,.15,h*.45,.15,0x73543a,0,h*.225,0);
    const canopy=new THREE.Mesh(new THREE.ConeGeometry(Math.min(w,d)*.48,h*.75,6),material(spec.fallbackColor));canopy.position.y=h*.62;canopy.castShadow=true;group.add(canopy);
  }else if(spec.fallbackKind==="building"){
@@ -24,7 +32,7 @@ function fallback(spec:BattleSceneryProp){
  // Fit the primitive too, so a rotated fallback never exceeds its authored footprint.
  return fitSceneryAsset(group,spec)??group;
 }
-const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44]};
+const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44],mine:[0x77614e,0x806957,0x715b48,0x80624c],mineWorks:[0x645548,0x715e4a,0x7a6652],vault:[0x6b6254,0x74695a,0x645849],crypt:[0x655f58,0x7b7164,0x6c645b],cryptCorridor:[0x575960,0x666169,0x605b60]};
 export function buildCampaignBattleScenery(group:THREE.Group,preset:CampaignBattlePreset,alive:()=>boolean,load:(url:string)=>Promise<THREE.Object3D>=async(url)=>(await new GLTFLoader().loadAsync(url)).scene):Promise<void>{
  const spec=CAMPAIGN_BATTLE_SCENERY[preset];const {width,height}=spec;
  box(group,width+9,.4,height+9,spec.floor==="road"?0x667452:spec.floor==="yard"?0x75684d:0x4f493f,0,-.25,0);
@@ -36,12 +44,15 @@ export function buildCampaignBattleScenery(group:THREE.Group,preset:CampaignBatt
    const road=Math.abs(y-(5+Math.sin(x*.45)))<1.35;
    const palette=spec.floor==="road"&&road?[0xa28b64,0x9c835b,0x9f8b66]:palettes[spec.floor];
    floor.setMatrixAt(y*width+x,matrix.makeTranslation(x+.5-width/2,0,y+.5-height/2));
-   floor.setColorAt(y*width+x,new THREE.Color(palette[random(x,y)%palette.length]));
+   const tone=new THREE.Color(palette[random(x,y)%palette.length]);
+   // Subtle dark base under every real wall makes low props read as blocked cells.
+   if(spec.walls.some(p=>p.blockedCell===`${x},${y}`))tone.multiplyScalar(.68);
+   floor.setColorAt(y*width+x,tone);
  }
  floor.receiveShadow=true;group.add(floor);
  const entries=[...spec.walls,...spec.decor].map(prop=>({prop,fallback:fallback(prop)}));
  entries.forEach(e=>group.add(e.fallback));
- return Promise.all([...new Set(entries.map(e=>e.prop.asset))].map(async asset=>{
+ return Promise.all([...new Set(entries.map(e=>e.prop.asset).filter(asset=>!asset.startsWith("procedural-")))].map(async asset=>{
    try{const model=await load(CARAVAN_ASSET_ROOT+"/"+asset);if(!alive()){disposeObject(model);return;}
      for(const e of entries.filter(e=>e.prop.asset===asset)){
        const fitted=fitSceneryAsset(model.clone(true),e.prop);if(!fitted)continue;

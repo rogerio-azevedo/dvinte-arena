@@ -3,14 +3,16 @@ import { describe,expect,test } from "vitest";
 import { readFileSync,existsSync } from "node:fs";
 import { join } from "node:path";
 import { CHAPTER02_JOURNEY } from "@/lib/campaign/ch02";
+import { CHAPTER03_JOURNEY } from "@/lib/campaign/ch03";
+import { CHAPTER04_JOURNEY } from "@/lib/campaign/ch04";
 import { CAMPAIGN_BATTLE_SCENERY,campaignBattlePreset } from "./campaign-battle-presets";
 import { resolveBoardScenePreset } from "./caravan-scenery";
 import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
-const encounters=CHAPTER02_JOURNEY.stages.flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
+const encounters=[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
 const root=join(process.cwd(),"public/campaign/valedoria/scenery");
-describe("Scenery 3D for each Moinho battle",()=>{
- test("registry covers all 3 distinct fights, exact current walls without spawn or playable-cell overlap",()=>{
-  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY)).toHaveLength(3);
+describe("Scenery 3D for each Valdória journey battle",()=>{
+ test("registry covers all 8 distinct fights, exact current walls without spawn or playable-cell overlap",()=>{
+  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY)).toHaveLength(8);
   for(const encounter of encounters){
    const id=campaignBattlePreset(encounter.id)!;expect(id).toBe(encounter.id);
    const spec=CAMPAIGN_BATTLE_SCENERY[id];expect(resolveBoardScenePreset(encounter.map,id)).toBe(id);
@@ -24,6 +26,7 @@ describe("Scenery 3D for each Moinho battle",()=>{
  });
  test("all referenced assets ship locally; glTF dependency paths exist",()=>{
    for(const spec of Object.values(CAMPAIGN_BATTLE_SCENERY))for(const p of [...spec.walls,...spec.decor]){
+     if(p.asset.startsWith("procedural-"))continue;
      expect(existsSync(join(root,p.asset))).toBe(true);
      if(p.asset.endsWith(".gltf")){const doc=JSON.parse(readFileSync(join(root,p.asset),"utf8"));for(const resource of [...doc.buffers,...doc.images])expect(existsSync(join(root,resource.uri))).toBe(true);}
    }
