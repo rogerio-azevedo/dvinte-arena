@@ -18,10 +18,10 @@ type PreviewMode = "single" | "scale-orc-ogre" | "fallback-generic" | "fallback-
 function dummyHero(position: Position, hp = 20): Combatant {
   const hero = makeCombatant({
     id: "preview-hero",
-    name: "Guerreiro (Ref. 0,90)",
+    name: "Cavaleiro KayKit (Ref. 0,90)",
     team: "party",
     kind: "pc",
-    miniId: "dvinte-guerreiro",
+    miniId: "knight",
     position,
     abilities: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
     hp,
@@ -416,6 +416,7 @@ export function MonsterTokenShowcase() {
             <ArenaBoard3D
               ref={boardRef}
               combat={combat}
+              inspectionView
               highlights={[]}
               canDragCurrent={false}
               fx={fx}

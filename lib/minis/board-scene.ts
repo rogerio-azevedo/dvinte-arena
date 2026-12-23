@@ -89,6 +89,8 @@ export interface BoardSceneProps {
   combat: CombatState;
   /** Visual only: never persisted and never determines collision or legality. */
   scenePreset?: BoardScenePreset;
+  /** Only the bestiary inspection uses a side view; gameplay retains defaultViewFor. */
+  inspectionView?: boolean;
   selectedId?: string;
   currentId?: string;
   highlights: HighlightSquare[];
@@ -1176,6 +1178,7 @@ export class BoardScene {
     this.camera.updateProjectionMatrix();
     if (!this.viewTouched) {
       this.view = defaultViewFor({ width: w, height: h }, { width, height });
+      if (this.props.inspectionView) this.view = { yaw: 0, pitch: Math.PI / 6, zoom: 0.72 };
       if (this.sceneryPreset()) this.view = { ...this.view, yaw: this.view.yaw + Math.PI / 7, pitch: Math.PI * .325 };
     }
     this.applyView();

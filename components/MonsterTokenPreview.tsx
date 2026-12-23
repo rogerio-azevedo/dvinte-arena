@@ -171,7 +171,7 @@ export function MonsterTokenPreview({
   const [clips, setClips] = useState<string[]>([]);
   const [activeClip, setActiveClip] = useState<string>("Idle_A");
   const [showReference, setShowReference] = useState(true);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(false);
   const monsterTok = resolveMonsterToken(monsterId);
 
   const playClipRef = useRef<((clipName: string) => void) | null>(null);
@@ -235,6 +235,8 @@ export function MonsterTokenPreview({
 
     const monsterRoot = new THREE.Group();
     const monsterBase = buildTokenBase(radius, 0xe08a7a);
+    const monsterFacing = -Math.PI / 2; // face reference to the left
+    monsterBase.rotation.y = monsterFacing;
     monsterRoot.add(monsterBase);
     scene.add(monsterRoot);
 
@@ -258,8 +260,8 @@ export function MonsterTokenPreview({
     scene.add(fxGroup);
 
     // Controle de órbita da câmera
-    const defaultYaw = 0.55;
-    const defaultPitch = 0.36;
+    const defaultYaw = 0.18; // close to frontal: reference left, monster right
+    const defaultPitch = Math.PI / 6; // 30° tabletop perspective
     const defaultTarget = new THREE.Vector3(showReference ? refOffsetX * 0.16 : 0, targetHeight * 0.48, 0);
     let defaultDistance = Math.max(3.2, targetHeight * 2.55, squares * 1.45 + (showReference ? 1.0 : 0.4));
 
@@ -274,7 +276,7 @@ export function MonsterTokenPreview({
       // Make room for the jet without losing the user's orbit or zoom.
       const fit = Math.max(1, 1.38 / camera.aspect);
       const viewDistance = distance * fit * (1 + breathFrame * 0.4);
-      target.z = defaultTarget.z + breathFrame * targetHeight * 0.65;
+      target.x = defaultTarget.x - breathFrame * targetHeight * 0.65;
       camera.position.set(
         target.x + Math.sin(yaw) * cosP * viewDistance,
         target.y + Math.sin(pitch) * viewDistance,
@@ -285,6 +287,8 @@ export function MonsterTokenPreview({
     applyCamera();
 
     resetViewRef.current = () => {
+      autoRotateRef.current = false;
+      setAutoRotate(false);
       yaw = defaultYaw;
       pitch = defaultPitch;
       distance = defaultDistance;
@@ -382,7 +386,7 @@ export function MonsterTokenPreview({
           return world;
         }
       }
-      return new THREE.Vector3(0, BASE_HEIGHT + targetHeight * 0.62, radius * 0.7);
+      return new THREE.Vector3(-radius * 0.7, BASE_HEIGHT + targetHeight * 0.62, 0);
     };
 
     const triggerClip = (clipName: string) => {
@@ -426,6 +430,7 @@ export function MonsterTokenPreview({
           return;
         }
         loaded.position.y = BASE_HEIGHT + (monsterTok?.elevation ?? 0);
+        loaded.rotation.y = monsterFacing;
         monsterFigure = loaded;
         monsterRoot.add(loaded);
         const motion = loaded.userData.motion as FigureMotion | undefined;
@@ -446,8 +451,10 @@ export function MonsterTokenPreview({
         // Some inspection animations (like the mimic's raised lid) are taller
         // than the loaded idle frame. Frame their full visual height here only.
         const framingHeight = monsterTok?.inspection?.framingHeight ?? 0;
+        const left = showReference ? Math.min(box.min.x, refOffsetX - 0.55) : box.min.x;
+        const right = box.max.x;
         defaultTarget.set(
-          showReference ? refOffsetX * 0.23 : center.x,
+          (left + right) / 2,
           Math.max(center.y * 0.9, framingHeight * 0.47),
           center.z,
         );
@@ -456,6 +463,7 @@ export function MonsterTokenPreview({
           3.1,
           Math.max(dim.y, framingHeight) * 2.55,
           dim.x * 1.65 + (showReference ? 1.4 : 0.4),
+          (right - left) * 1.28,
           squares * 1.55,
         );
         distance = defaultDistance;
@@ -473,6 +481,7 @@ export function MonsterTokenPreview({
           return;
         }
         loaded.position.y = BASE_HEIGHT;
+        loaded.rotation.y = Math.PI / 2; // KayKit forward +Z points toward the monster on +X
         refFigure = loaded;
         refRoot.add(loaded);
         const motion = loaded.userData.motion as FigureMotion | undefined;
@@ -515,7 +524,7 @@ export function MonsterTokenPreview({
           const jetT = jetElapsed / FIRE_BREATH_DURATION_MS;
           const aim = origin
             .clone()
-            .add(new THREE.Vector3(0, -targetHeight * 0.28, Math.max(1.6, targetHeight * 1.35)));
+            .add(new THREE.Vector3(-Math.max(1.6, targetHeight * 1.35), -targetHeight * 0.28, 0));
           aim.y = Math.max(0.18, aim.y);
           if (!activeBreath.jet) {
             activeBreath.jet = fireBreathJet(origin, aim, activeBreath.scaleFactor);
@@ -609,7 +618,7 @@ export function MonsterTokenPreview({
               onClick={() => resetViewRef.current?.()}
               className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/85 px-2.5 py-1 text-xs text-[#b9a48a] transition hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
             >
-              Resetar
+              Centralizar
             </button>
           </div>
         </div>

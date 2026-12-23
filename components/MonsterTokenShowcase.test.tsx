@@ -8,13 +8,15 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import { MonsterTokenShowcase } from "./MonsterTokenShowcase";
 
 vi.mock("next/dynamic", () => ({
-  default: () => ({ combat, fx }: { combat: CombatState; fx: AttackFx[] }) => {
+  default: () => ({ combat, fx, inspectionView }: { combat: CombatState; fx: AttackFx[]; inspectionView?: boolean }) => {
     const monster = combat.combatants.find((unit) => unit.team === "monsters");
     return (
       <div
         data-testid="showcase-board"
         data-actor={monster?.id}
         data-mini={monster?.miniId}
+        data-hero={combat.combatants.find(unit => unit.team === "party")?.miniId}
+        data-inspection-view={String(inspectionView)}
         data-size={monster?.size}
         data-fx-actor={fx[0]?.actorId}
         data-fx-kind={fx[0]?.attackKind}
@@ -33,6 +35,8 @@ describe("MonsterTokenShowcase", () => {
   test("switches directly between new GLBs and targets the correct animation actor", () => {
     render(<MonsterTokenShowcase />);
     const board = screen.getByTestId("showcase-board");
+    expect(board.getAttribute("data-hero")).toBe("knight");
+    expect(board.getAttribute("data-inspection-view")).toBe("true");
     const cases = [
       { label: /Hobgoblin Capataz/, token: "hobgoblin-capataz", mini: "hobgoblin-1st-level-warrior", attack: "Sword_Shield_Slash", kind: "melee", size: "medium" },
       { label: /Carniçal/, token: "carnical", mini: "ghoul", attack: "Claw_Swipe", kind: "natural", size: "medium" },
