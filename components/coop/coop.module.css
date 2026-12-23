@@ -165,6 +165,108 @@
   color: #f4e3cd;
   max-width: 32rem;
 }
+.media {
+  overflow: hidden;
+  border: 1px solid #60462f;
+  border-radius: 0.85rem;
+  background: #120d0a;
+}
+.videoWrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  background: #0c0908;
+}
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  object-fit: cover;
+}
+.videoFallback {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  min-height: 12rem;
+  padding: 1.25rem;
+  background: linear-gradient(180deg, #221812, #120d0a);
+}
+.videoFallbackImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.25;
+  pointer-events: none;
+}
+.videoFallbackBody {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 1rem;
+  border: 1px solid #735538;
+  border-radius: 0.7rem;
+  background: #140f0ce6;
+}
+.mediaBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid #60462f;
+  background: #1a120e;
+  font-size: 0.82rem;
+  color: #c9b399;
+}
+.page .mediaBtn {
+  min-height: 34px;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #e6c69c;
+  background: #2b1f16;
+  border: 1px solid #735538;
+}
+.posterWrap {
+  overflow: hidden;
+  border: 1px solid #60462f;
+  border-radius: 0.85rem;
+  background: #120d0a;
+}
+.poster {
+  display: block;
+  width: 100%;
+  aspect-ratio: 21 / 9;
+  object-fit: cover;
+}
+.quote {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid #60462f;
+  border-left: 3px solid #e5b46e;
+  border-radius: 0.65rem;
+  background: #18110c;
+  color: #f3e6d0;
+  font-style: italic;
+}
+.quote cite {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-style: normal;
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #dab47b;
+}
 @media (max-width: 720px) {
   .columns {
     grid-template-columns: 1fr;

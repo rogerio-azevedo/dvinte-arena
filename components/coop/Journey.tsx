@@ -1,5 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import { getCatalogItem } from "@/lib/data/srd";
+import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { currentActor } from "@/lib/rules/combat/engine";
 import {
   CAMPAIGN_VALDORIA,
@@ -12,6 +16,15 @@ import type { TableState, Play } from "./shared";
 import s from "./coop.module.css";
 
 type Props = { state: TableState; admin: boolean; play: Play; busy: boolean };
+type StoryView = {
+  eyebrow: string;
+  title: string;
+  prose: string[];
+  quote?: { speaker: string; text: string };
+  videoUrl?: string;
+  posterUrl?: string;
+};
+
 function scene(state: TableState) {
   const progress = state.progress;
   const chapter = getCampaignChapter(progress.activeChapterId)!;
@@ -20,32 +33,208 @@ function scene(state: TableState) {
   );
   return { chapter, stage, progress };
 }
+
+function describeStory(state: TableState): StoryView {
+  const { chapter, stage, progress } = scene(state);
+  const campaign = CAMPAIGN_VALDORIA;
+  const chapterLabel = `Capítulo ${chapter.number} · ${chapter.title}`;
+
+  if (progress.phase === "overview") {
+    return {
+      eyebrow: campaign.subtitle,
+      title: campaign.title,
+      prose: campaign.loreSummary,
+      posterUrl: campaign.coverUrl,
+    };
+  }
+  if (progress.phase === "prologue") {
+    return {
+      eyebrow: campaign.prologue.subtitle,
+      title: campaign.prologue.title,
+      prose: campaign.prologue.prose,
+      videoUrl: campaign.prologue.videoUrl,
+      posterUrl: campaign.prologue.posterUrl,
+    };
+  }
+  if (progress.phase === "chapter_complete") {
+    const resolution = chapter.victoryResolution;
+    return {
+      eyebrow: chapterLabel,
+      title: resolution?.headline ?? stage?.title ?? "Capítulo concluído",
+      prose: resolution?.prose ?? stage?.prose ?? [chapter.title],
+      quote: resolution
+        ? {
+            speaker: `${resolution.survivorName} · ${resolution.survivorRole}`,
+            text: resolution.survivorQuote,
+          }
+        : undefined,
+      posterUrl: chapter.posterUrl ?? stage?.posterUrl,
+    };
+  }
+  if (stage) {
+    return {
+      eyebrow: chapterLabel,
+      title: stage.title,
+      prose: stage.prose,
+      videoUrl: stage.kind === "scene" ? stage.videoUrl : undefined,
+      posterUrl: stage.posterUrl,
+    };
+  }
+  return {
+    eyebrow: chapterLabel,
+    title: chapter.introScene?.title ?? chapter.title,
+    prose: chapter.introScene?.prose ?? [],
+    videoUrl: chapter.introScene?.videoUrl,
+    posterUrl: chapter.introScene?.posterUrl ?? chapter.posterUrl,
+  };
+}
+
+function StoryMedia({
+  title,
+  videoUrl,
+  posterUrl,
+}: {
+  title: string;
+  videoUrl?: string;
+  posterUrl?: string;
+}) {
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [videoEnded, setVideoEnded] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+
+  function retryVideo() {
+    setVideoFailed(false);
+    setVideoEnded(false);
+    setHidden(false);
+    setRetryKey((current) => current + 1);
+  }
+
+  if (videoUrl) {
+    return (
+      <div className={s.media}>
+        {!videoFailed && !hidden ? (
+          <div className={s.videoWrap}>
+            <video
+              key={`${videoUrl}:${retryKey}`}
+              controls
+              playsInline
+              preload="metadata"
+              poster={posterFailed ? undefined : posterUrl}
+              aria-label={title}
+              className={s.video}
+              onEnded={() => setVideoEnded(true)}
+              onError={() => setVideoFailed(true)}
+            >
+              <source
+                src={videoUrl}
+                type="video/mp4"
+                onError={() => setVideoFailed(true)}
+              />
+              Seu navegador não suporta reprodução de vídeo em HTML5. Leia a
+              narração abaixo.
+            </video>
+          </div>
+        ) : videoFailed ? (
+          <div className={s.videoFallback}>
+            {posterUrl && !posterFailed && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={posterUrl}
+                alt={title}
+                className={s.videoFallbackImg}
+                onError={() => setPosterFailed(true)}
+              />
+            )}
+            <div className={s.videoFallbackBody}>
+              <small role="status">
+                Vídeo indisponível — leia a narração abaixo
+              </small>
+              <button
+                type="button"
+                className={s.mediaBtn}
+                onClick={retryVideo}
+              >
+                Tentar vídeo novamente
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className={s.mediaBar}>
+          <span>
+            {videoFailed
+              ? "Fallback em prosa ativo. Vocês podem continuar sem depender do vídeo."
+              : hidden
+                ? "Vídeo oculto — exibindo apenas a narração em prosa."
+                : videoEnded
+                  ? "Cena concluída."
+                  : "Use os controles do vídeo para assistir ou avance quando o grupo estiver pronto."}
+          </span>
+          <button
+            type="button"
+            className={s.mediaBtn}
+            onClick={() => {
+              if (videoFailed) retryVideo();
+              else setHidden((current) => !current);
+            }}
+          >
+            {videoFailed
+              ? "Tentar vídeo novamente"
+              : hidden
+                ? "Mostrar vídeo"
+                : "Ocultar vídeo"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (posterUrl && !posterFailed) {
+    return (
+      <div className={s.posterWrap}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={posterUrl}
+          alt={title}
+          className={s.poster}
+          onError={() => setPosterFailed(true)}
+        />
+      </div>
+    );
+  }
+
+  return null;
+}
+
 export function Journey({ state, admin, play, busy }: Props) {
   const { chapter, stage, progress } = scene(state);
   const next = getNextChapter(chapter.id);
   const complete = progress.phase === "chapter_complete";
-  const campaign = CAMPAIGN_VALDORIA;
-  const story =
-    progress.phase === "overview"
-      ? { title: campaign.title, prose: campaign.loreSummary }
-      : progress.phase === "prologue"
-        ? campaign.prologue
-        : complete
-          ? {
-              title: "Capítulo concluído",
-              prose: chapter.victoryResolution?.prose ?? [chapter.title],
-            }
-          : (stage ?? chapter.introScene);
+  const story = describeStory(state);
+  const mediaKey = `${story.videoUrl ?? ""}|${story.posterUrl ?? ""}`;
   const ready = state.party.every((h) =>
     state.session?.participants.includes(h.ownerId!),
   );
   return (
     <>
-      <small>
-        Capítulo {chapter.number} · {chapter.title}
-      </small>
-      <h2>{story?.title ?? chapter.title}</h2>
-      {story?.prose.map((p, i) => (
+      <small>{story.eyebrow}</small>
+      <h2>{story.title}</h2>
+      {(story.videoUrl || story.posterUrl) && (
+        <StoryMedia
+          key={mediaKey}
+          title={story.title}
+          videoUrl={story.videoUrl}
+          posterUrl={story.posterUrl}
+        />
+      )}
+      {story.quote && (
+        <blockquote className={s.quote}>
+          <cite>{story.quote.speaker}</cite>
+          {story.quote.text}
+        </blockquote>
+      )}
+      {story.prose.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
       {!admin ? (
@@ -133,7 +322,11 @@ export function Battle({
       combat={combat}
       builds={state.party}
       scenePreset={
-        chapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : undefined
+        chapter.id === FIRST_CHAPTER_ID
+          ? "valdoria-caravan"
+          : campaignBattlePreset(
+              stage?.kind === "encounter" ? stage.encounter.id : undefined,
+            )
       }
       stage={chapter.number}
       canControl={(id) =>
