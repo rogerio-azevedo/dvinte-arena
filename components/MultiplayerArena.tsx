@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshCharacters } from "@/lib/client/characters";
 import type { TradeCommand } from "@/lib/client/trade";
-import { isNewerArenaVersion } from "@/lib/game/arena-sync";
+import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import { ArenaClient } from "./ArenaClient";
@@ -33,23 +33,31 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const acting = useRef(false);
-  const version = useRef<number | null>(null);
+  const presentation = useRef(new OnlinePresentationCursor());
+  const [presentationEpoch, setPresentationEpoch] = useState(0);
   const hadTrade = useRef(false);
 
   const apply = useCallback((body: ArenaPayload) => {
-    if (!isNewerArenaVersion(version.current, body.version)) return;
-    version.current = body.version;
+    const next = presentation.current.accept(body.version, document.hidden);
+    if (!next.apply) return;
+    setPresentationEpoch(next.epoch);
     setData(body);
     setError(null);
   }, []);
 
   const refresh = useCallback(async () => {
-    const res = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
-    if (!res.ok) {
-      setError("Arena não encontrada.");
-      return;
+    try {
+      const res = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
+      if (!res.ok) {
+        presentation.current.suspend();
+        setError("Arena não encontrada.");
+        return;
+      }
+      apply(await res.json());
+    } catch {
+      presentation.current.suspend();
+      setError("Sincronização interrompida. Tentando reconectar…");
     }
-    apply(await res.json());
   }, [arenaId, apply]);
 
   useEffect(() => {
@@ -66,28 +74,26 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   }, [arenaId, apply, data]);
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      const res = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
-      if (cancelled) return;
-      if (!res.ok) {
-        setError("Arena não encontrada.");
-        return;
-      }
-      apply(await res.json());
-    }
-    void load();
-    const source = new EventSource(`/api/arena/${arenaId}/stream`);
-    source.onmessage = () => {
-      void refresh();
+    const suspend = () => presentation.current.suspend();
+    const resume = () => {
+      if (document.hidden) suspend();
+      else { suspend(); void refresh(); }
     };
-    const timer = window.setInterval(() => {
-      void refresh();
-    }, 2000);
+    const initial = window.setTimeout(() => { void refresh(); }, 0);
+    const source = new EventSource(`/api/arena/${arenaId}/stream`);
+    source.onmessage = () => { void refresh(); };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", suspend);
+    const timer = window.setInterval(() => { void refresh(); }, 2000);
     return () => {
-      cancelled = true;
+      suspend();
       source.close();
+      window.clearTimeout(initial);
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", suspend);
     };
   }, [arenaId, refresh, apply]);
 
@@ -177,6 +183,8 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         </p>
       )}
       <ArenaClient
+        key={`${arenaId}:${data.stage}:${data.combat.seed}:${presentationEpoch}`}
+        skipInitialPlayback
         title={data.title}
         combat={data.combat}
         builds={data.builds}

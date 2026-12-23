@@ -51,8 +51,8 @@ const EMPTY: DiceFeedView = {
   logSeen: 0,
 };
 
-function openingView(combat: CombatState): DiceFeedView {
-  const seen = initialSeenLog(combat);
+function openingView(combat: CombatState, skipInitialPlayback: boolean): DiceFeedView {
+  const seen = skipInitialPlayback ? combat.log.length : initialSeenLog(combat);
   const fresh = combat.log.slice(seen);
   const steps = playbackSteps(fresh, combat.combatants);
   if (steps.length === 0) return { ...EMPTY, logSeen: combat.log.length };
@@ -78,12 +78,12 @@ function throwsFrom(stages: DiceStage[]): TrayThrow[] {
 }
 
 /** `autoDismiss` clears the dice after the reading time instead of waiting for the turn to pass. */
-export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = false) {
-  const [view, setView] = useState<DiceFeedView>(() => openingView(combat));
-  const seenLog = useRef(initialSeenLog(combat));
+export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = false, skipInitialPlayback = false) {
+  const [view, setView] = useState<DiceFeedView>(() => openingView(combat, skipInitialPlayback));
+  const seenLog = useRef(skipInitialPlayback ? combat.log.length : initialSeenLog(combat));
   const queue = useRef<PlaybackStep[]>([]);
   const positionsShownRef = useRef<Record<string, Position>>(
-    openingView(combat).positionsShown,
+    openingView(combat, skipInitialPlayback).positionsShown,
   );
   const playing = useRef(false);
   const generation = useRef(0);
@@ -93,6 +93,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
   const waiters = useRef<Array<() => void>>([]);
   const mutedRef = useRef(muted);
   const abortRef = useRef<() => void>(() => {});
+  const latestLogLength = useRef(combat.log.length);
   const settledAt = useRef(0);
   const lastHp = useRef<Record<string, number>>({});
   const hpShownRef = useRef<Record<string, number>>({});
@@ -128,7 +129,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
       timers.current.push(id);
     });
 
-  const abortPlayback = () => {
+  const abortPlayback = (seen = 0) => {
     clearTimers();
     const pending = settledWait.current;
     settledWait.current = null;
@@ -139,16 +140,17 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
     playing.current = false;
     generation.current += 1;
     queue.current = [];
-    seenLog.current = 0;
+    seenLog.current = seen;
     ownerId.current = undefined;
     lastHp.current = {};
     hpShownRef.current = {};
     positionsShownRef.current = {};
-    setView(EMPTY);
+    setView({ ...EMPTY, logSeen: seen });
   };
 
   useEffect(() => {
-    abortRef.current = abortPlayback;
+    latestLogLength.current = combat.log.length;
+    abortRef.current = () => abortPlayback(skipInitialPlayback ? latestLogLength.current : 0);
   });
 
   const notifySettled = () => {
@@ -157,7 +159,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
     resolve?.();
   };
 
-  const playBatch = async (batch: DiceBatch, hasMore: boolean) => {
+  const playBatch = async (batch: DiceBatch, hasMore: boolean, token: number) => {
     const attack = batch.stages.filter((stage) => stage.kind === "attack" || stage.kind === "confirm");
     const rest = batch.stages.filter((stage) => stage.kind !== "attack" && stage.kind !== "confirm");
 
@@ -172,6 +174,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
         playing: true,
       }));
       await waitSettled();
+      if (token !== generation.current) return;
       if (batch.fx) {
         setView((current) => ({ ...current, fx: [...current.fx, batch.fx!] }));
       }
@@ -183,6 +186,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
           throws: throwsFrom(attack),
         }));
         await waitSettled();
+      if (token !== generation.current) return;
       }
     } else if (batch.fx) {
       setView((current) => ({ ...current, fx: [...current.fx, batch.fx!] }));
@@ -190,6 +194,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
 
     if (batchNeedsDamagePause(batch) && rest.length > 0) {
       await wait(350);
+      if (token !== generation.current) return;
       playDiceSound(mutedRef.current);
       setView((current) => ({
         ...current,
@@ -197,6 +202,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
         throws: throwsFrom([...attack, ...rest]),
       }));
       await waitSettled();
+      if (token !== generation.current) return;
     } else if (attack.length === 0 && rest.length > 0) {
       playDiceSound(mutedRef.current);
       setView((current) => ({
@@ -208,6 +214,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
         playing: true,
       }));
       await waitSettled();
+      if (token !== generation.current) return;
     }
 
     if (hasMore) await wait(1500);
@@ -258,7 +265,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
         continue;
       }
       const hasMore = queue.current.length > 0;
-      await playBatch(step.batch, hasMore);
+      await playBatch(step.batch, hasMore, token);
       if (token !== generation.current) return;
     }
 
@@ -281,7 +288,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
 
   useEffect(() => {
     if (combat.log.length < seenLog.current) {
-      abortPlayback();
+      abortPlayback(skipInitialPlayback ? combat.log.length : 0);
     }
     if (combat.log.length <= seenLog.current) {
       seenLog.current = combat.log.length;

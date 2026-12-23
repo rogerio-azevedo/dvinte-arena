@@ -107,6 +107,7 @@ export function ArenaClient({
   accessibleTargets = false,
   scenePreset,
   renderEndOverlay,
+  skipInitialPlayback = false,
 }: {
   title: string;
   combat: CombatState;
@@ -136,6 +137,7 @@ export function ArenaClient({
   topBanner?: ReactNode;
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
+  skipInitialPlayback?: boolean;
   renderEndOverlay?: (args: {
     combat: CombatState;
     presenting: boolean;
@@ -204,7 +206,7 @@ export function ArenaClient({
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
-  const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted, phone);
+  const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted, phone, skipInitialPlayback);
   const displayCombat = useMemo(() => {
     const positions = {
       ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),

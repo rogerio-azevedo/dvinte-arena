@@ -19,6 +19,7 @@ import {
 import { roomMessage, RoomRequestError } from "@/lib/client/lobby";
 import { isValidCampaignHero, PILOT_CLASS_OPTIONS } from "@/lib/campaign/party";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
 import { CampaignInventory } from "@/components/campaign/CampaignInventory";
 import {
   api,
@@ -50,6 +51,8 @@ export function Table({ id }: { id: string }) {
   const [wizardOpen, setWizardOpen] = useState(false);
   const active = useRef(false);
   const generation = useRef(0);
+  const presentation = useRef(new OnlinePresentationCursor());
+  const [presentationEpoch, setPresentationEpoch] = useState(0);
   const characters = useSyncExternalStore(
     subscribeCharacters,
     loadCharacters,
@@ -79,14 +82,19 @@ export function Table({ id }: { id: string }) {
           : undefined;
       if (tick !== generation.current) return;
       identify(mine ?? null);
+      if (data) {
+        const next = presentation.current.accept(data.revision, document.hidden);
+        setPresentationEpoch(next.epoch);
+      } else presentation.current.suspend();
       set((last) =>
-        last?.revision === data?.revision && last?.you === data?.you
+        data && last && (last.revision > data.revision || (last.revision === data.revision && last.you === data.you))
           ? last
           : data,
       );
       disconnect(false);
     } catch (e) {
       if (tick !== generation.current) return;
+      presentation.current.suspend();
       if (e instanceof RoomRequestError) {
         set(undefined);
         identify(undefined);
@@ -99,11 +107,21 @@ export function Table({ id }: { id: string }) {
   useEffect(() => {
     const load = () => void refresh();
     load();
-    window.addEventListener("online", load);
+    const suspend = () => presentation.current.suspend();
+    const resume = () => {
+      suspend();
+      if (!document.hidden) load();
+    };
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", suspend);
+    document.addEventListener("visibilitychange", resume);
     const timer = setInterval(load, admitted ? 30000 : 4000);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("online", load);
+      suspend();
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", suspend);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [refresh, admitted]);
   const revision = state?.revision;
@@ -222,6 +240,7 @@ export function Table({ id }: { id: string }) {
           </button>
         )}
         <Battle
+          key={`${state.session?.id}:${combat.seed}:${presentationEpoch}`}
           state={state}
           play={play}
           admin={admin}

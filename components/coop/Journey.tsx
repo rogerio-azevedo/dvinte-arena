@@ -318,6 +318,7 @@ export function Battle({
   );
   return (
     <ArenaClient
+      skipInitialPlayback
       title={encounter?.title ?? chapter.title}
       combat={combat}
       builds={state.party}

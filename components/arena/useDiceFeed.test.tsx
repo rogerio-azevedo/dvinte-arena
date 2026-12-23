@@ -81,3 +81,70 @@ describe("useDiceFeed", () => {
     expect(result.current.view.throws).toHaveLength(0);
   });
 });
+
+test("online entry during round one shows current state immediately, then plays only new events",async()=>{
+ vi.useFakeTimers();
+ try {
+  const past=[miss,turn,miss];
+  const {result,rerender}=renderHook(({combat})=>useDiceFeed(combat,true,false,true),{initialProps:{combat:combatWith(past)}});
+  expect(result.current.view.logSeen).toBe(3);
+  expect(result.current.view.playing).toBe(false);
+  expect(result.current.view.throws).toEqual([]);
+  expect(result.current.view.fx).toEqual([]);
+  const live=[...past,miss];
+  rerender({combat:combatWith(live)});
+  await pass(350);
+  expect(result.current.view.throws).toHaveLength(1);
+  await pass(3000);
+  expect(result.current.view.playing).toBe(false);
+  rerender({combat:combatWith([...live])});
+  await pass(4000);
+  expect(result.current.view.playing).toBe(false);
+  expect(result.current.view.logSeen).toBe(4);
+  const next=[...live,turn,miss];
+  rerender({combat:combatWith(next)});
+  await pass(350);
+  expect(result.current.view.playing).toBe(true);
+  expect(result.current.view.logSeen).toBe(6);
+ } finally {vi.useRealTimers()}
+});
+
+test("re-entry after queued action immediately displays current snapshot rather than old dice",async()=>{
+ vi.useFakeTimers();
+ try {
+  const initial=combatWith([miss]);
+  const old=renderHook(({combat})=>useDiceFeed(combat,true,false,true),{initialProps:{combat:initial}});
+  const later=combatWith([miss,miss,turn,miss]);
+  old.rerender({combat:later});
+  await pass(350);
+  expect(old.result.current.view.playing).toBe(true);
+  old.unmount();
+  const now=renderHook(()=>useDiceFeed(later,true,false,true));
+  await pass(10000);
+  expect(now.result.current.view.playing).toBe(false);
+  expect(now.result.current.view.logSeen).toBe(4);
+  expect(now.result.current.view.throws).toEqual([]);
+  expect(now.result.current.view.fx).toEqual([]);
+ } finally {vi.useRealTimers()}
+});
+
+test("two viewers: present live action in one, jump directly to same authoritative state in returning viewer",async()=>{
+ vi.useFakeTimers();
+ try {
+  const initial=combatWith([miss]);
+  const live=renderHook(({combat})=>useDiceFeed(combat,true,false,true),{initialProps:{combat:initial}});
+  const away=renderHook(()=>useDiceFeed(initial,true,false,true));
+  const fresh=combatWith([miss,turn,miss]);
+  live.rerender({combat:fresh});
+  away.unmount();
+  const returning=renderHook(()=>useDiceFeed(fresh,true,false,true));
+  await pass(350);
+  expect(live.result.current.view.playing).toBe(true);
+  expect(live.result.current.view.throws).toHaveLength(1);
+  expect(returning.result.current.view.playing).toBe(false);
+  expect(returning.result.current.view.throws).toEqual([]);
+  expect(returning.result.current.view.logSeen).toBe(fresh.log.length);
+  expect(returning.result.current.view.hpShown).toEqual({});
+  expect(returning.result.current.view.positionsShown).toEqual({});
+ } finally {vi.useRealTimers()}
+});
