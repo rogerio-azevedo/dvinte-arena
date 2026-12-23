@@ -1,4 +1,5 @@
-import { getCatalogItem, getClass, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
+import { getClass, resolveBuildItem, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
+import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
 import { focusedWeaponId, summarizeBuild } from "./build-character";
 
@@ -12,7 +13,20 @@ export interface EquipFailure {
   error: string;
 }
 
-const GEAR_KEYS: GearKey[] = ["head", "neck", "shoulders", "arms", "hands", "ring1", "ring2", "feet"];
+const GEAR_KEYS: GearKey[] = [
+  "head",
+  "eyes",
+  "neck",
+  "shoulders",
+  "body",
+  "torso",
+  "arms",
+  "hands",
+  "ring1",
+  "ring2",
+  "waist",
+  "feet",
+];
 
 export function gearKeyFor(item: CatalogItem, preferred?: EquipSlot): GearKey | null {
   if (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") return null;
@@ -38,8 +52,13 @@ export function withoutOne(bag: string[], itemId: string): string[] {
 
 function proficiencyError(build: CharacterBuild, item: CatalogItem): string | null {
   const cls = getClass(build.classId);
-  if (item.slot === "weapon" && item.proficiency === "martial" && cls.weaponProficiency !== "martial") {
-    return "Esta classe não usa armas marciais.";
+  if (item.slot === "weapon") {
+    if (item.proficiency === "exotic") {
+      return "Requer Proficiência em Arma Exótica para equipar sem penalidade.";
+    }
+    if (item.proficiency === "martial" && cls.weaponProficiency !== "martial") {
+      return "Esta classe não usa armas marciais.";
+    }
   }
   if (item.slot === "armor") {
     const kind = item.armorKind;
@@ -49,6 +68,55 @@ function proficiencyError(build: CharacterBuild, item: CatalogItem): string | nu
   }
   if (item.slot === "shield" && !cls.shield) return "Esta classe não usa escudo.";
   return null;
+}
+
+function syncInstanceSlotsOnEquip(
+  instances: InventoryItemInstance[] | undefined,
+  equippedId: string,
+  slot: EquipSlot,
+  displacedId: string | null,
+  displacedShieldId: string | null,
+): InventoryItemInstance[] | undefined {
+  if (!instances) return undefined;
+  let boundOne = false;
+  let unboundDisplaced = false;
+  let unboundShield = false;
+  return instances.map((inst) => {
+    if (displacedId && !unboundDisplaced && inst.boundSlot === slot) {
+      unboundDisplaced = true;
+      const copy = { ...inst };
+      delete copy.boundSlot;
+      return copy;
+    }
+    if (displacedShieldId && !unboundShield && inst.boundSlot === "shield") {
+      unboundShield = true;
+      const copy = { ...inst };
+      delete copy.boundSlot;
+      return copy;
+    }
+    if (!boundOne && !inst.boundSlot && (inst.itemId === equippedId || inst.instanceId === equippedId)) {
+      boundOne = true;
+      return { ...inst, boundSlot: slot };
+    }
+    return inst;
+  });
+}
+
+function syncInstanceSlotsOnUnequip(
+  instances: InventoryItemInstance[] | undefined,
+  slot: EquipSlot,
+): InventoryItemInstance[] | undefined {
+  if (!instances) return undefined;
+  let cleared = false;
+  return instances.map((inst) => {
+    if (!cleared && inst.boundSlot === slot) {
+      cleared = true;
+      const copy = { ...inst };
+      delete copy.boundSlot;
+      return copy;
+    }
+    return inst;
+  });
 }
 
 export function canUseItem(build: CharacterBuild, item: CatalogItem): boolean {
@@ -67,7 +135,7 @@ export function equipItem(
 ): EquipResult | EquipFailure {
   const bag = build.bag ?? [];
   if (!bag.includes(itemId)) return { ok: false, error: "O item não está na mochila." };
-  const item = getCatalogItem(itemId);
+  const item = resolveBuildItem(build, itemId);
   if (!item) return { ok: false, error: "Item desconhecido." };
   if (item.slot === "goods") return { ok: false, error: "Esse item fica na mochila." };
   const blocked = proficiencyError(build, item);
@@ -75,7 +143,7 @@ export function equipItem(
   const slot = preferred && slotFits(item, preferred) ? preferred : defaultSlot(build, item);
   if (!slot || !slotFits(item, slot)) return { ok: false, error: "Esse item não cabe neste espaço." };
 
-  const currentWeapon = getCatalogItem(build.weaponId);
+  const currentWeapon = resolveBuildItem(build, build.weaponId);
   if (item.slot === "shield" && currentWeapon?.twoHanded) {
     return { ok: false, error: "A arma ocupa as duas mãos." };
   }
@@ -83,11 +151,13 @@ export function equipItem(
   let next: CharacterBuild = { ...build, bag: withoutOne(bag, itemId), gear: { ...build.gear } };
   const displaced = displace(next, slot);
   if (displaced) next = { ...next, bag: [...(next.bag ?? []), displaced] };
+  let displacedShield: string | null = null;
 
   if (slot === "weapon") {
     next = lockFocus(next);
     next.weaponId = item.id;
     if (item.twoHanded && next.shieldId && next.shieldId !== "none") {
+      displacedShield = next.shieldId;
       next = { ...next, bag: [...(next.bag ?? []), next.shieldId], shieldId: null };
     }
   } else if (slot === "weapon2") {
@@ -98,6 +168,15 @@ export function equipItem(
     next.shieldId = item.id;
   } else {
     next.gear = { ...next.gear, [slot]: item.id };
+  }
+  if (next.inventoryInstances) {
+    next.inventoryInstances = syncInstanceSlotsOnEquip(
+      next.inventoryInstances,
+      itemId,
+      slot,
+      displaced,
+      displacedShield,
+    );
   }
   return { ok: true, build: next };
 }
@@ -127,6 +206,7 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
   if (!current) return { ok: false, error: "Esse espaço já está vazio." };
   const gear = { ...build.gear };
   if (GEAR_KEYS.includes(slot as GearKey)) delete gear[slot as GearKey];
+  const nextInstances = syncInstanceSlotsOnUnequip(build.inventoryInstances, slot);
   return {
     ok: true,
     build: {
@@ -136,6 +216,7 @@ export function unequipItem(build: CharacterBuild, slot: EquipSlot): EquipResult
       shieldId: slot === "shield" ? null : build.shieldId,
       secondaryWeaponId: slot === "weapon2" ? null : build.secondaryWeaponId,
       gear,
+      ...(nextInstances ? { inventoryInstances: nextInstances } : {}),
     },
   };
 }
@@ -151,7 +232,7 @@ export interface ItemComparison {
 }
 
 export function compareItem(build: CharacterBuild, itemId: string, preferred?: EquipSlot): ItemComparison {
-  const item = getCatalogItem(itemId);
+  const item = resolveBuildItem(build, itemId);
   const current = summarizeBuild(build);
   if (!item) {
     return {
@@ -173,7 +254,7 @@ export function compareItem(build: CharacterBuild, itemId: string, preferred?: E
     };
   }
   const slot = preferred && slotFits(item, preferred) ? preferred : defaultSlot(build, item);
-  const equipped = slot ? getCatalogItem(displace({ ...build }, slot)) : null;
+  const equipped = slot ? resolveBuildItem(build, displace({ ...build }, slot)) : null;
   const trial = equipItem(build, itemId, slot ?? undefined);
   if (!trial.ok) {
     return {
@@ -198,11 +279,11 @@ export function compareItem(build: CharacterBuild, itemId: string, preferred?: E
 }
 
 export function equippedItem(build: CharacterBuild, slot: EquipSlot): CatalogItem | null {
-  if (slot === "weapon") return getCatalogItem(build.weaponId);
-  if (slot === "weapon2") return getCatalogItem(build.secondaryWeaponId);
-  if (slot === "armor") return getCatalogItem(build.armorId);
-  if (slot === "shield") return getCatalogItem(build.shieldId);
-  return getCatalogItem(build.gear?.[slot]);
+  if (slot === "weapon") return resolveBuildItem(build, build.weaponId);
+  if (slot === "weapon2") return resolveBuildItem(build, build.secondaryWeaponId);
+  if (slot === "armor") return resolveBuildItem(build, build.armorId);
+  if (slot === "shield") return resolveBuildItem(build, build.shieldId);
+  return resolveBuildItem(build, build.gear?.[slot]);
 }
 
 export function ownedItemIds(build: CharacterBuild): Set<string> {
@@ -226,13 +307,17 @@ export function itemSlotLabel(slot: ItemSlot | EquipSlot): string {
     armor: "Armadura",
     shield: "Escudo",
     head: "Cabeça",
+    eyes: "Olhos",
     neck: "Pescoço",
     shoulders: "Ombros",
+    body: "Corpo",
+    torso: "Torso",
     arms: "Braços",
     hands: "Mãos",
     ring: "Anel",
     ring1: "Anel",
     ring2: "Anel",
+    waist: "Cintura",
     feet: "Pés",
   };
   return labels[slot] ?? slot;

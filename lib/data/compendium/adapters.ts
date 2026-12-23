@@ -49,26 +49,26 @@ function priceGpFromEntry(entry: {
   return entry.price.amountCp / 100;
 }
 
-function toLegacySlot(slot: BodySlot): ItemSlot {
+export function toLegacySlot(slot: BodySlot): ItemSlot {
   switch (slot) {
     case "weapon":
     case "armor":
     case "shield":
     case "head":
+    case "eyes":
     case "neck":
     case "shoulders":
+    case "body":
+    case "torso":
     case "arms":
     case "hands":
     case "ring":
+    case "waist":
     case "feet":
     case "goods":
       return slot;
     case "consumable":
     case "slotless":
-    case "eyes":
-    case "body":
-    case "torso":
-    case "waist":
       return "goods";
   }
 }
@@ -292,7 +292,7 @@ export function hydrateLegacyInventory(
     CharacterBuild,
     "weaponId" | "secondaryWeaponId" | "armorId" | "shieldId" | "gear" | "bag"
   >,
-  rulesVersion = COMPENDIUM_RULES_VERSION,
+  rulesVersion: string = COMPENDIUM_RULES_VERSION,
 ): InventoryItemInstance[] {
   const instances: InventoryItemInstance[] = [];
   const push = (itemId: string | null | undefined, slotKey: string, boundSlot?: string) => {

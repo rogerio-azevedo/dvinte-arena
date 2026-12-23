@@ -619,6 +619,46 @@ export const EquipmentCompositionSchema = z.object({
 });
 export type EquipmentComposition = z.infer<typeof EquipmentCompositionSchema>;
 
+export const ResolvedInstanceSnapshotSchema = z.object({
+  namePt: z.string().min(1),
+  slot: BodySlotSchema,
+  summaryPt: z.string().min(1),
+  magical: z.boolean(),
+  priceCp: z.number().int().min(0).nullable(),
+  weightLb: z.number().min(0).nullable(),
+  support: SupportLevelSchema,
+  bonuses: z.array(TypedBonusSchema),
+  baseId: z.string().min(1).optional(),
+  twoHanded: z.boolean().optional(),
+  proficiency: z.enum(["simple", "martial", "exotic"]).optional(),
+  armorKind: z.enum(["light", "medium", "heavy", "shield", "extra"]).optional(),
+  weaponStats: z
+    .object({
+      kind: z.enum(["melee", "ranged"]),
+      damageMedium: z.string().min(1),
+      damageSmall: z.string().min(1),
+      damageType: PhysicalDamageTypeSchema,
+      critRange: z.number().int().min(15).max(20),
+      critMultiplier: z.number().int().min(2).max(4),
+      rangeIncrement: z.number().int().min(0),
+      light: z.boolean().optional(),
+      finesse: z.boolean().optional(),
+      crossbow: z.boolean().optional(),
+    })
+    .optional(),
+  armorStats: z
+    .object({
+      armorBonus: z.number().int().min(0),
+      maxDex: z.number().int().min(0).nullable(),
+      checkPenalty: z.number().int().max(0),
+      spellFailure: z.number().int().min(0).max(100),
+    })
+    .optional(),
+  tradeGood: z.boolean().optional(),
+  consumable: z.boolean().optional(),
+});
+export type ResolvedInstanceSnapshot = z.infer<typeof ResolvedInstanceSnapshotSchema>;
+
 export const InventoryItemInstanceSchema = z.object({
   instanceId: z.string().min(1),
   itemId: z.string().min(1),
@@ -632,8 +672,24 @@ export const InventoryItemInstanceSchema = z.object({
   boundSlot: z.string().min(1).optional(),
   campaignId: z.string().min(1).optional(),
   rulesVersion: z.string().min(1),
+  resolved: ResolvedInstanceSnapshotSchema.optional(),
 });
 export type InventoryItemInstance = z.infer<typeof InventoryItemInstanceSchema>;
+
+export const EconomyLedgerEntrySchema = z.object({
+  txId: z.string().min(1),
+  at: z.string().min(1),
+  kind: z.enum(["buy", "sell", "compose-buy", "scroll-buy", "consume", "gm-adjust"]),
+  itemId: z.string().min(1),
+  instanceId: z.string().min(1).optional(),
+  labelPt: z.string().min(1),
+  quantity: z.number().int().min(1),
+  deltaCp: z.number().int(),
+  balanceAfterCp: z.number().int(),
+  idempotencyKey: z.string().min(1).optional(),
+  notePt: z.string().min(1).optional(),
+});
+export type EconomyLedgerEntry = z.infer<typeof EconomyLedgerEntrySchema>;
 
 export const CompendiumIndexEntrySchema = z.object({
   id: z.string().min(1),

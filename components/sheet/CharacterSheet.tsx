@@ -21,8 +21,9 @@ import { SkillsPanel } from "./SkillsPanel";
 import { SpellsPanel } from "./SpellsPanel";
 import { StatBlock } from "./StatBlock";
 import { TokenPanel } from "./TokenPanel";
+import { UniversalShopPanel } from "@/components/UniversalShopPanel";
 
-type Tab = "bag" | "feats" | "skills" | "spells" | "token";
+type Tab = "bag" | "shop" | "feats" | "skills" | "spells" | "token";
 
 export interface SheetCombat {
   hp: number;
@@ -181,6 +182,7 @@ export function CharacterSheet({
           {(
             [
               ["bag", "Mochila"],
+              ["shop", "Loja"],
               ["feats", "Talentos"],
               ["skills", "Perícias"],
               ["spells", "Magias"],
@@ -202,6 +204,7 @@ export function CharacterSheet({
         </div>
         {tab === "bag" && (
           <BagPanel
+            build={build}
             ids={build.bag ?? []}
             selectedId={selectedBagId}
             editable={editable}
@@ -210,6 +213,14 @@ export function CharacterSheet({
               setSelectedSlot(null);
             }}
             onUse={(id) => void run({ action: "equip", itemId: id })}
+          />
+        )}
+        {tab === "shop" && (
+          <UniversalShopPanel
+            build={build}
+            editable={editable}
+            onChanged={onChanged}
+            onEquipItem={(itemId) => void run({ action: "equip", itemId })}
           />
         )}
         {tab === "feats" && (

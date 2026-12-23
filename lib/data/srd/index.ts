@@ -5,7 +5,14 @@ export type { FeatDef, FeatEffect, FeatPrereq } from "./feats";
 export { featHasEffect } from "./feats";
 export { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon } from "./equipment";
 export { MAGIC_ITEMS, isMagicItemId } from "./magic-items";
-export { GOODS, getCatalogItem, listCatalogItems, resolveLoadout } from "./items";
+export {
+  GOODS,
+  getCatalogItem,
+  instanceToCatalogItem,
+  listCatalogItems,
+  resolveBuildItem,
+  resolveLoadout,
+} from "./items";
 export type { CatalogItem, ItemBonus, ItemSlot, Loadout } from "./items";
 export { MONSTERS, getMonster, isArenaMonsterId } from "./monsters";
 export {

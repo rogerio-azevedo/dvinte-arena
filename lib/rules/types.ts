@@ -1,3 +1,5 @@
+import type { EconomyLedgerEntry, InventoryItemInstance } from "@/lib/data/compendium/schema";
+
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
 export type AbilityScores = Record<Ability, number>;
@@ -672,12 +674,16 @@ export interface CombatState {
 
 export type GearKey =
   | "head"
+  | "eyes"
   | "neck"
   | "shoulders"
+  | "body"
+  | "torso"
   | "arms"
   | "hands"
   | "ring1"
   | "ring2"
+  | "waist"
   | "feet";
 
 export type EquipSlot = "weapon" | "weapon2" | "armor" | "shield" | GearKey;
@@ -715,8 +721,18 @@ export interface CharacterBuild {
   /** Perícia escolhida para Foco em Perícia. */
   skillFocusId?: string;
   favoredEnemy?: string;
-  /** Troco da criação, em peças de cobre. Ausente nas fichas antigas. */
+  /** Troco da criação ou saldo atual, em peças de cobre. Ausente nas fichas antigas. */
   goldCp?: number;
   /** Aumentos de atributo ganhos nos níveis 4, 8, 12, 16 e 20. */
   levelScores?: Partial<AbilityScores>;
+  /** Instâncias individuais de inventário (cargas, composição, preço pago, snapshot resolvido). Aditivo e retrocompatível. */
+  inventoryInstances?: InventoryItemInstance[];
+  /** Revisão monotônica da economia para proteção contra corrida (optimistic locking). */
+  shopRevision?: number;
+  /** Chaves de idempotência já aplicadas (buffer circular no servidor). */
+  processedEconomyKeys?: string[];
+  /** Histórico de transações econômicas (compra, venda, consumo, ajuste do mestre). */
+  economyLog?: EconomyLedgerEntry[];
+  /** Versão das regras do compêndio fixada para esta ficha. */
+  rulesVersion?: string;
 }

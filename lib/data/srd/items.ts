@@ -1,7 +1,10 @@
 import {
   getLegacyGoodsFromCompendium,
   getLegacyPotionFromCompendium,
+  toLegacySlot,
+  typedBonusesToLegacyItemBonuses,
 } from "@/lib/data/compendium/adapters";
+import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
@@ -11,11 +14,15 @@ export type ItemSlot =
   | "armor"
   | "shield"
   | "head"
+  | "eyes"
   | "neck"
   | "shoulders"
+  | "body"
+  | "torso"
   | "arms"
   | "hands"
   | "ring"
+  | "waist"
   | "feet"
   | "goods";
 
@@ -32,7 +39,7 @@ export interface CatalogItem {
   price: number;
   magical: boolean;
   twoHanded?: boolean;
-  proficiency?: "simple" | "martial";
+  proficiency?: "simple" | "martial" | "exotic";
   armorKind?: ArmorDef["kind"];
   baseId?: string;
   bonuses: ItemBonus[];
@@ -100,6 +107,103 @@ export function listCatalogItems(): CatalogItem[] {
   return CATALOG;
 }
 
+export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem | null {
+  if (!inst.resolved) return getCatalogItem(inst.itemId);
+  const r = inst.resolved;
+  return {
+    id: inst.itemId,
+    name: r.namePt,
+    slot: toLegacySlot(r.slot),
+    summary: r.summaryPt,
+    price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    magical: r.magical,
+    ...(r.twoHanded !== undefined ? { twoHanded: r.twoHanded } : {}),
+    ...(r.proficiency ? { proficiency: r.proficiency } : {}),
+    ...(r.armorKind && r.armorKind !== "extra" ? { armorKind: r.armorKind } : {}),
+    ...(r.baseId ? { baseId: r.baseId } : {}),
+    bonuses: typedBonusesToLegacyItemBonuses(r.bonuses),
+  };
+}
+
+/**
+ * Resolve qualquer item de uma ficha: verifica primeiro o snapshot certificado nas instâncias do compêndio
+ * (permitindo os 1.038+ itens do SRD 3.5 sem inchar o bundle cliente) e faz fallback no catálogo legado.
+ */
+export function resolveBuildItem(
+  build: { inventoryInstances?: InventoryItemInstance[] },
+  id: string | null | undefined,
+): CatalogItem | null {
+  if (!id || id === "none") return null;
+  const inst = build.inventoryInstances?.find(
+    (entry) => entry.instanceId === id || entry.itemId === id,
+  );
+  if (inst?.resolved) return instanceToCatalogItem(inst);
+  return getCatalogItem(id);
+}
+
+function resolveInstanceForSlotOrId(
+  instances: InventoryItemInstance[] | undefined,
+  slot: string,
+  id: string | null | undefined,
+): InventoryItemInstance | undefined {
+  if (!instances || !id || id === "none") return undefined;
+  return (
+    instances.find((inst) => inst.boundSlot === slot && (inst.itemId === id || inst.instanceId === id)) ??
+    instances.find((inst) => inst.itemId === id || inst.instanceId === id)
+  );
+}
+
+function weaponDefFromInstance(inst: InventoryItemInstance | undefined, fallbackId: string): WeaponDef {
+  if (inst?.resolved?.weaponStats) {
+    const r = inst.resolved;
+    const w = r.weaponStats!;
+    return {
+      id: r.baseId ?? inst.itemId,
+      name: r.namePt,
+      proficiency: r.proficiency === "martial" ? "martial" : "simple",
+      kind: w.kind,
+      damageMedium: w.damageMedium,
+      damageSmall: w.damageSmall,
+      damageType: w.damageType,
+      critRange: w.critRange,
+      critMultiplier: w.critMultiplier,
+      rangeIncrement: w.rangeIncrement,
+      twoHanded: Boolean(r.twoHanded),
+      ...(w.light ? { light: true } : {}),
+      ...(w.finesse ? { finesse: true } : {}),
+      ...(w.crossbow ? { crossbow: true } : {}),
+      price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    };
+  }
+  return getWeapon(fallbackId);
+}
+
+function armorDefFromInstance(
+  inst: InventoryItemInstance | undefined,
+  fallbackId: string | null,
+  asShield: boolean,
+): ArmorDef {
+  if (inst?.resolved?.armorStats) {
+    const r = inst.resolved;
+    const a = r.armorStats!;
+    return {
+      id: r.baseId ?? inst.itemId,
+      name: r.namePt,
+      kind: asShield
+        ? "shield"
+        : r.armorKind && r.armorKind !== "extra" && r.armorKind !== "shield"
+          ? r.armorKind
+          : "light",
+      armorBonus: a.armorBonus,
+      maxDex: a.maxDex,
+      checkPenalty: a.checkPenalty,
+      spellFailure: a.spellFailure,
+      price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    };
+  }
+  return asShield ? getShield(fallbackId) : getArmor(fallbackId);
+}
+
 function bonusAmount(item: CatalogItem | null, kind: "enhancement" | "masterwork"): number {
   if (!item) return 0;
   return item.bonuses.reduce((total, bonus) => (bonus.kind === kind ? total + bonus.amount : total), 0);
@@ -135,13 +239,26 @@ export function resolveLoadout(build: {
   armorId: string | null;
   shieldId: string | null;
   gear?: Partial<Record<GearKey, string>>;
+  inventoryInstances?: InventoryItemInstance[];
 }): Loadout {
-  const weaponItem = getCatalogItem(build.weaponId);
-  const armorItem = getCatalogItem(build.armorId);
-  const shieldItem = getCatalogItem(build.shieldId);
-  const weapon = getWeapon(weaponItem?.baseId ?? build.weaponId);
-  const armor = getArmor(armorItem?.baseId ?? build.armorId);
-  const shield = getShield(shieldItem?.baseId ?? build.shieldId);
+  const weaponInst = resolveInstanceForSlotOrId(build.inventoryInstances, "weapon", build.weaponId);
+  const armorInst = resolveInstanceForSlotOrId(build.inventoryInstances, "armor", build.armorId);
+  const shieldInst = resolveInstanceForSlotOrId(build.inventoryInstances, "shield", build.shieldId);
+
+  const weaponItem = weaponInst?.resolved
+    ? instanceToCatalogItem(weaponInst)
+    : getCatalogItem(build.weaponId);
+  const armorItem = armorInst?.resolved
+    ? instanceToCatalogItem(armorInst)
+    : getCatalogItem(build.armorId);
+  const shieldItem = shieldInst?.resolved
+    ? instanceToCatalogItem(shieldInst)
+    : getCatalogItem(build.shieldId);
+
+  const weapon = weaponDefFromInstance(weaponInst, weaponItem?.baseId ?? build.weaponId);
+  const armor = armorDefFromInstance(armorInst, armorItem?.baseId ?? build.armorId, false);
+  const shield = armorDefFromInstance(shieldInst, shieldItem?.baseId ?? build.shieldId, true);
+
   const abilities: Partial<Record<Ability, number>> = {};
   const skills: Record<string, number> = {};
   let natural = 0;
@@ -151,8 +268,10 @@ export function resolveLoadout(build: {
   let extraArmor = 0;
   let extraShield = 0;
 
-  for (const id of Object.values(build.gear ?? {})) {
-    const item = getCatalogItem(id);
+  for (const [slotKey, id] of Object.entries(build.gear ?? {})) {
+    if (!id) continue;
+    const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
+    const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
     if (!item) continue;
     for (const bonus of item.bonuses) {
       if (bonus.kind === "ability") {

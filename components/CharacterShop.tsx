@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
-import { getCatalogItem, type CatalogItem } from "@/lib/data/srd";
+import { getCatalogItem, listCatalogItems, type CatalogItem } from "@/lib/data/srd";
 import { budgetCp, formatCp, ownedIds, priceCp, shopItems, spentCp } from "@/lib/game/shop";
 
 type Tab = "weapon" | "armor" | "shield" | "magic" | "goods";
@@ -41,11 +41,22 @@ export function CharacterShop({
 }) {
   const { openEntry } = useCompendium();
   const [tab, setTab] = useState<Tab>("weapon");
+  const [query, setQuery] = useState("");
+  const [showAllProficiencies, setShowAllProficiencies] = useState(false);
   const budget = budgetCp(classId, level);
   const owned = ownedIds({ weaponId, armorId, shieldId, bag });
   const spent = spentCp(owned);
   const left = budget - spent;
-  const items = useMemo(() => shopItems(classId).filter((item) => tabOf(item) === tab), [classId, tab]);
+  const proficientIds = useMemo(() => new Set(shopItems(classId).map((i) => i.id)), [classId]);
+  const items = useMemo(() => {
+    const base = showAllProficiencies ? listCatalogItems() : shopItems(classId);
+    const q = query.trim().toLowerCase();
+    return base.filter((item) => {
+      if (tabOf(item) !== tab) return false;
+      if (!q) return true;
+      return item.name.toLowerCase().includes(q) || item.summary.toLowerCase().includes(q);
+    });
+  }, [classId, tab, query, showAllProficiencies]);
 
   function buy(item: CatalogItem) {
     if (priceCp(item.id) > left) return;
@@ -166,9 +177,29 @@ export function CharacterShop({
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Buscar equipamento na loja inicial"
+          placeholder="Buscar item por nome ou efeito..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="min-w-[12rem] flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-xs text-[#f3e6d0] placeholder:text-[#7a6855]"
+        />
+        <label className="flex items-center gap-1.5 text-xs text-[#b9a48a]">
+          <input
+            type="checkbox"
+            checked={showAllProficiencies}
+            onChange={(e) => setShowAllProficiencies(e.target.checked)}
+          />
+          Mostrar itens fora da proficiência
+        </label>
+      </div>
+
       <div className="grid max-h-[28rem] gap-2 overflow-auto sm:grid-cols-2">
         {items.map((item) => {
           const cost = priceCp(item.id);
+          const proficient = proficientIds.has(item.id);
           return (
             <div
               key={item.id}
@@ -181,7 +212,14 @@ export function CharacterShop({
                 onClick={() => buy(item)}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-[#f0e2c0]">{item.name}</span>
+                  <span className="text-sm text-[#f0e2c0]">
+                    {item.name}
+                    {!proficient && (
+                      <span className="ml-1.5 rounded-full bg-amber-950/60 px-1.5 py-0.5 text-[10px] text-amber-200">
+                        sem prof.
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-[#d4a054]">{formatCp(cost)}</span>
                 </div>
                 <div className="mt-1 text-xs text-[#b9a48a]">{item.summary}</div>

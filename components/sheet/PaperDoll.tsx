@@ -1,4 +1,4 @@
-import { getCatalogItem } from "@/lib/data/srd";
+import { resolveBuildItem } from "@/lib/data/srd";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { TokenPreview } from "@/components/TokenPreview";
@@ -6,6 +6,7 @@ import { ItemSlot } from "./ItemSlot";
 
 const LEFT: EquipSlot[] = ["head", "neck", "armor", "ring1"];
 const RIGHT: EquipSlot[] = ["shoulders", "arms", "hands", "ring2"];
+const EXTENDED_SLOTS: EquipSlot[] = ["eyes", "body", "torso", "waist"];
 
 function itemOn(build: CharacterBuild, slot: EquipSlot): string | null {
   if (slot === "weapon") return build.weaponId;
@@ -38,6 +39,7 @@ export function PaperDoll({
 }) {
   const slot = (id: EquipSlot) => (
     <ItemSlot
+      build={build}
       slot={id}
       itemId={itemOn(build, id)}
       selected={selectedSlot === id}
@@ -46,6 +48,7 @@ export function PaperDoll({
       onDropItem={(itemId) => onDropItem(itemId, id)}
     />
   );
+  const occupiedExtended = EXTENDED_SLOTS.filter((id) => Boolean(itemOn(build, id)));
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] gap-2">
       <div className={choosing ? "hidden sm:grid content-start gap-2" : "grid content-start gap-2"}>{LEFT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
@@ -55,7 +58,7 @@ export function PaperDoll({
           classId={build.classId}
           spells={build.spells}
           tokenId={tokenId ?? build.tokenId ?? defaultTokenForClass(build.classId)}
-          weaponId={getCatalogItem(build.weaponId)?.baseId ?? build.weaponId}
+          weaponId={resolveBuildItem(build, build.weaponId)?.baseId ?? build.weaponId}
           shield={Boolean(build.shieldId && build.shieldId !== "none")}
         />
         {previewing ? (
@@ -79,6 +82,13 @@ export function PaperDoll({
         {slot("feet")}
         {slot("shield")}
       </div>
+      {occupiedExtended.length > 0 && (
+        <div className="col-span-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {occupiedExtended.map((id) => (
+            <div key={id}>{slot(id)}</div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
