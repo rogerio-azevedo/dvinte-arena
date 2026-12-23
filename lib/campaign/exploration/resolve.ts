@@ -1,0 +1,1197 @@
+import { SKILLS } from "@/lib/data/srd";
+import { summarizeBuild } from "@/lib/game/build-character";
+import { createRng, rollD20 } from "@/lib/rules/dice";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { journeyProgress, journeyStage, startJourneyEncounter } from "../journey";
+import type { CampaignDifficulty, CampaignJourneyProgress, CampaignSaveV1 } from "../types";
+import { FIRST_CHAPTER_ID, getCampaignChapter } from "../valdoria";
+import {
+  CH01_COMPLETE_STAGE_ID,
+  EXPLORATION_TARGETS,
+  PERCEPTION_SIGNALS,
+  getExplorationTarget,
+  getPerceptionSignal,
+} from "./catalog";
+import {
+  EXPLORATION_VERSION,
+  type CampaignExplorationState,
+  type ExplorationActionEligibility,
+  type ExplorationActionSpec,
+  type ExplorationContextView,
+  type ExplorationEffect,
+  type ExplorationJournalEntry,
+  type ExplorationLocation,
+  type ExplorationRoll,
+  type ExplorationStageFlag,
+  type ExplorationTargetRecord,
+  type ExplorationTargetRoute,
+  type ExplorationTargetSpec,
+  type ObserverSignalState,
+  type PerceptionSignalOption,
+  type PerceptionSignalSpec,
+  type PublicPerceptionSignalView,
+  type SignalOccurrence,
+} from "./types";
+
+export const DEFAULT_LOCAL_PARTICIPANT_ID = "local-player" as const;
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const DIFFICULTY_DC_MOD: Record<CampaignDifficulty, number> = {
+  explorer: -2,
+  adventurer: 0,
+  heroic: 2,
+  nightmare: 3,
+};
+
+function isSafeParticipantId(id: string): boolean {
+  return id.length > 0 && id.length <= 128 && !FORBIDDEN_KEYS.has(id);
+}
+
+function nowIso(timestamp?: string): string {
+  return timestamp ?? new Date().toISOString();
+}
+
+function bumpSave(
+  save: CampaignSaveV1,
+  patch: Partial<CampaignSaveV1>,
+  timestamp?: string,
+): CampaignSaveV1 {
+  return {
+    ...save,
+    ...patch,
+    revision: save.revision + 1,
+    updatedAt: nowIso(timestamp),
+  };
+}
+
+/** Hash determinístico FNV-1a de 32 bits, sempre retornando inteiro sem sinal não nulo. */
+export function hashExplorationSeed(baseSeed: number, ...parts: string[]): number {
+  let h = (0x811c9dc5 ^ (baseSeed >>> 0)) >>> 0;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i += 1) {
+      h ^= part.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    h ^= 0xff;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h === 0 ? 0x9e3779b9 : h;
+}
+
+export function deriveCampaignSeed(save: CampaignSaveV1, explicitSeed?: number): number {
+  if (save.exploration?.campaignSeed) return save.exploration.campaignSeed;
+  if (
+    explicitSeed !== undefined &&
+    Number.isSafeInteger(explicitSeed) &&
+    explicitSeed > 0
+  ) {
+    return explicitSeed >>> 0;
+  }
+  return hashExplorationSeed(
+    0x5a17d20,
+    save.campaignId,
+    save.party.map((hero) => hero.id).join(","),
+    save.updatedAt,
+  );
+}
+
+function ensureExplorationState(
+  save: CampaignSaveV1,
+  explicitSeed?: number,
+): CampaignExplorationState {
+  if (save.exploration) {
+    return {
+      version: EXPLORATION_VERSION,
+      campaignSeed: save.exploration.campaignSeed,
+      targets: { ...save.exploration.targets },
+      ...(save.exploration.signals ? { signals: { ...save.exploration.signals } } : {}),
+    };
+  }
+  return {
+    version: EXPLORATION_VERSION,
+    campaignSeed: deriveCampaignSeed(save, explicitSeed),
+    targets: {},
+  };
+}
+
+export function partyLevelTierModifier(party: readonly CharacterBuild[]): number {
+  if (party.length === 0) return 0;
+  const average = Math.round(
+    party.reduce((sum, hero) => sum + Math.max(1, Math.min(20, hero.level)), 0) / party.length,
+  );
+  if (average <= 4) return 0;
+  if (average <= 9) return 2;
+  if (average <= 14) return 4;
+  return 6;
+}
+
+export function effectiveDifficulty(save: CampaignSaveV1): CampaignDifficulty {
+  return save.settings?.difficulty ?? "adventurer";
+}
+
+export function computeActionDc(action: ExplorationActionSpec, save: CampaignSaveV1): number {
+  if (action.check.kind === "opposed") {
+    return 10 + action.check.opponentBonus;
+  }
+  const difficulty = effectiveDifficulty(save);
+  const diffMod = DIFFICULTY_DC_MOD[difficulty];
+  const tierMod = partyLevelTierModifier(save.party);
+  return Math.max(5, action.check.base + diffMod + tierMod);
+}
+
+function buildDcSnapshot(
+  target: ExplorationTargetSpec,
+  save: CampaignSaveV1,
+): Record<string, number> {
+  const snapshot: Record<string, number> = {};
+  for (const action of target.actions) {
+    if (action.check.kind === "dc") {
+      snapshot[action.id] = computeActionDc(action, save);
+    }
+  }
+  return snapshot;
+}
+
+export function getCurrentExplorationLocation(save: CampaignSaveV1): ExplorationLocation | null {
+  if (save.phase === "combat") return null;
+  if (save.phase === "chapter_scene") {
+    const progress = journeyProgress(save);
+    const stage = journeyStage(save);
+    if (!progress || !stage || progress.completed) return null;
+    return { chapterId: save.activeChapterId, stageId: stage.id };
+  }
+  if (
+    save.phase === "chapter_complete" &&
+    save.activeChapterId === FIRST_CHAPTER_ID &&
+    save.completedChapterIds.includes(FIRST_CHAPTER_ID)
+  ) {
+    return { chapterId: FIRST_CHAPTER_ID, stageId: CH01_COMPLETE_STAGE_ID };
+  }
+  return null;
+}
+
+function hasStoryOrExplorationEvent(save: CampaignSaveV1, eventId: string): boolean {
+  for (const progress of Object.values(save.journeys ?? {})) {
+    if (progress.events.includes(eventId)) return true;
+  }
+  for (const record of Object.values(save.exploration?.targets ?? {})) {
+    if (record.resolvedEventIds.includes(eventId)) return true;
+  }
+  return false;
+}
+
+function hasConfirmedSignalForParticipant(
+  save: CampaignSaveV1,
+  signalId: string,
+  participantId: string,
+): boolean {
+  const signals = save.exploration?.signals;
+  if (!signals) return false;
+  for (const occurrence of Object.values(signals)) {
+    if (occurrence.signalId !== signalId) continue;
+    const observer = occurrence.observers[participantId];
+    if (observer && (observer.status === "confirmed" || observer.status === "resolved")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function checkStageFlag(save: CampaignSaveV1, flag: ExplorationStageFlag): boolean {
+  if (flag === "optional-encounter-ready") {
+    if (save.phase !== "chapter_scene") return false;
+    const progress = journeyProgress(save);
+    const stage = journeyStage(save);
+    if (!progress || progress.completed || stage?.kind !== "encounter" || !stage.optional) {
+      return false;
+    }
+    if (progress.rewards[stage.encounter.id]) return false;
+    if ((progress.encounterAttempts[stage.encounter.id] ?? 0) > 0) return false;
+    if (save.activeCombat || save.checkpoint) return false;
+    return true;
+  }
+  return false;
+}
+
+export function isTargetAvailable(
+  save: CampaignSaveV1,
+  target: ExplorationTargetSpec,
+  participantId: string = DEFAULT_LOCAL_PARTICIPANT_ID,
+): boolean {
+  const location = getCurrentExplorationLocation(save);
+  if (!location) return false;
+  if (target.chapterId !== location.chapterId || target.stageId !== location.stageId) {
+    return false;
+  }
+  if (target.requiredStageFlag && !checkStageFlag(save, target.requiredStageFlag)) {
+    return false;
+  }
+  if (target.visibility === "public") return true;
+
+  const existingRecord = save.exploration?.targets[target.id];
+  if (existingRecord?.resolved) return true;
+
+  if (!target.unlockCondition) return false;
+  if (target.unlockCondition.kind === "story-event") {
+    return hasStoryOrExplorationEvent(save, target.unlockCondition.id);
+  }
+  if (target.unlockCondition.kind === "confirmed-signal") {
+    return hasConfirmedSignalForParticipant(save, target.unlockCondition.id, participantId);
+  }
+  return false;
+}
+
+export function signalOccurrenceId(signal: Pick<PerceptionSignalSpec, "id" | "version">): string {
+  return `sig:${signal.id}:v${signal.version}`;
+}
+
+export function getSkillName(skillId: string): string {
+  return SKILLS.find((item) => item.id === skillId)?.name ?? skillId;
+}
+
+function effectEventId(effect: ExplorationEffect): string | undefined {
+  if (
+    effect.kind === "discovery" ||
+    effect.kind === "avoid-optional-encounter" ||
+    effect.kind === "proceed-optional-encounter"
+  ) {
+    return effect.eventId;
+  }
+  if (effect.kind === "hint") {
+    return effect.clueId;
+  }
+  return undefined;
+}
+
+function effectJournalInfo(
+  action: ExplorationActionSpec,
+  roll: ExplorationRoll,
+): { title: string; text: string; eventId?: string } {
+  const effect = roll.success ? action.onSuccess : action.onFailure;
+  if (effect.kind === "none") {
+    return {
+      title: action.label,
+      text: effect.text,
+    };
+  }
+  return {
+    title: effect.journalTitle,
+    text: effect.text,
+    eventId: effectEventId(effect),
+  };
+}
+
+export function getExplorationJournal(save: CampaignSaveV1): ExplorationJournalEntry[] {
+  const targets = save.exploration?.targets;
+  if (!targets) return [];
+
+  const entries: ExplorationJournalEntry[] = [];
+  for (const record of Object.values(targets)) {
+    const spec = getExplorationTarget(record.targetId);
+    if (!spec) continue;
+    const viaSignal = spec.unlockCondition?.kind === "confirmed-signal";
+    for (const [actorKey, roll] of Object.entries(record.rolls)) {
+      const action = spec.actions.find((item) => item.id === roll.actionId);
+      if (!action) continue;
+      const info = effectJournalInfo(action, roll);
+      entries.push({
+        id: `${record.targetId}:${actorKey}`,
+        chapterId: record.chapterId,
+        stageId: record.stageId,
+        targetId: record.targetId,
+        targetLabel: spec.label,
+        title: info.title,
+        text: info.text,
+        characterId: roll.characterId,
+        characterName: roll.characterName,
+        skillId: roll.skillId,
+        skillName: getSkillName(roll.skillId),
+        d20: roll.d20,
+        bonus: roll.bonus,
+        total: roll.total,
+        dc: roll.dc,
+        success: roll.success,
+        eventId: info.eventId,
+        rolledAt: roll.rolledAt,
+        viaSignal,
+        ...(roll.adaptationNote ? { adaptationNote: roll.adaptationNote } : {}),
+      });
+    }
+  }
+
+  return entries.sort((a, b) => a.rolledAt.localeCompare(b.rolledAt));
+}
+
+/**
+ * Retorna exclusivamente os alvos públicos ou legitimamente desbloqueados na cena atual.
+ * Nunca expõe alvos ocultos, contadores de segredos ou metadados de descobertas bloqueadas.
+ */
+export function getExplorationContext(
+  save: CampaignSaveV1,
+  participantId: string = DEFAULT_LOCAL_PARTICIPANT_ID,
+): ExplorationContextView {
+  const location = getCurrentExplorationLocation(save);
+  const targets = location
+    ? EXPLORATION_TARGETS.filter((target) => isTargetAvailable(save, target, participantId))
+    : [];
+
+  const records: Record<string, ExplorationTargetRecord> = {};
+  let pendingRouteTargetId: string | null = null;
+  for (const target of targets) {
+    const record = save.exploration?.targets[target.id];
+    if (record) {
+      records[target.id] = record;
+      if (record.route && !record.route.applied && !pendingRouteTargetId) {
+        pendingRouteTargetId = target.id;
+      }
+    }
+  }
+
+  return {
+    location,
+    targets,
+    records,
+    pendingRouteTargetId,
+    journal: getExplorationJournal(save),
+  };
+}
+
+export function getEligibleActions(
+  save: CampaignSaveV1,
+  targetId: string,
+  characterId: string,
+  participantId: string = DEFAULT_LOCAL_PARTICIPANT_ID,
+): ExplorationActionEligibility[] {
+  const target = getExplorationTarget(targetId);
+  if (!target || !isTargetAvailable(save, target, participantId)) return [];
+
+  const hero = save.party.find((member) => member.id === characterId);
+  if (!hero) return [];
+
+  const summary = summarizeBuild(hero);
+  const record = save.exploration?.targets[target.id];
+  const actorKey = target.attemptPolicy === "once-per-party" ? "party" : hero.id;
+  const alreadyTried = Boolean(record?.rolls[actorKey]);
+  const targetResolved = Boolean(record?.resolved);
+  const pendingRoute = Boolean(record?.route && !record.route.applied);
+  const appliedRoute = Boolean(record?.route?.applied);
+
+  return target.actions.map((action) => {
+    const skillLine = summary.skills.find((item) => item.id === action.skillId);
+    const skillName = skillLine?.name ?? getSkillName(action.skillId);
+    const dc =
+      record?.dcSnapshot[action.id] ??
+      (action.check.kind === "dc" ? computeActionDc(action, save) : undefined);
+    const revealDc =
+      (action.check.kind === "dc" && Boolean(action.check.revealBefore)) ||
+      Boolean(record && Object.keys(record.rolls).length > 0);
+
+    if (!skillLine) {
+      return {
+        actionId: action.id,
+        skillId: action.skillId,
+        skillName,
+        allowed: false,
+        reason: "Perícia indisponível na ficha.",
+        dc,
+        revealDc,
+      };
+    }
+
+    let reason: string | undefined;
+    if (appliedRoute) {
+      reason = "Desfecho já aplicado.";
+    } else if (pendingRoute) {
+      reason = "Confirme o resultado da abordagem anterior.";
+    } else if (targetResolved) {
+      reason = "Alvo já investigado.";
+    } else if (alreadyTried) {
+      reason =
+        target.attemptPolicy === "once-per-party"
+          ? "O grupo já tentou esta abordagem."
+          : `${hero.name} já tentou este alvo.`;
+    } else if (action.requiresTrained && skillLine.ranks < 1) {
+      reason = "Requer graduação";
+    } else if (action.requiresClue && !hasStoryOrExplorationEvent(save, action.requiresClue)) {
+      reason = "Requer indício prévio.";
+    }
+
+    return {
+      actionId: action.id,
+      skillId: action.skillId,
+      skillName,
+      allowed: !reason,
+      ...(reason ? { reason } : {}),
+      skillTotal: skillLine.total,
+      ranks: skillLine.ranks,
+      classSkill: skillLine.classSkill,
+      skillParts: skillLine.parts,
+      dc,
+      revealDc,
+    };
+  });
+}
+
+export function openExplorationTarget(
+  save: CampaignSaveV1,
+  targetId: string,
+  seed?: number,
+  timestamp?: string,
+  participantId: string = DEFAULT_LOCAL_PARTICIPANT_ID,
+): CampaignSaveV1 {
+  const target = getExplorationTarget(targetId);
+  if (!target || !isTargetAvailable(save, target, participantId)) return save;
+
+  const existing = save.exploration?.targets[target.id];
+  if (existing) return save;
+
+  const exploration = ensureExplorationState(save, seed);
+  exploration.targets[target.id] = {
+    targetId: target.id,
+    chapterId: target.chapterId,
+    stageId: target.stageId,
+    version: EXPLORATION_VERSION,
+    dcSnapshot: buildDcSnapshot(target, save),
+    rolls: {},
+    resolved: false,
+    resolvedEventIds: [],
+  };
+
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+function buildRouteFromEffect(effect: ExplorationEffect): ExplorationTargetRoute | undefined {
+  if (effect.kind === "avoid-optional-encounter") {
+    return {
+      kind: "avoid",
+      encounterId: effect.encounterId,
+      eventId: effect.eventId,
+      confirmLabel: effect.confirmLabel,
+      applied: false,
+    };
+  }
+  if (effect.kind === "proceed-optional-encounter") {
+    return {
+      kind: "encounter",
+      encounterId: effect.encounterId,
+      eventId: effect.eventId,
+      confirmLabel: effect.confirmLabel,
+      applied: false,
+    };
+  }
+  return undefined;
+}
+
+export function hasPendingExplorationRoute(save: CampaignSaveV1): boolean {
+  const location = getCurrentExplorationLocation(save);
+  if (!location || !save.exploration?.targets) return false;
+  return Object.values(save.exploration.targets).some(
+    (record) =>
+      record.chapterId === location.chapterId &&
+      record.stageId === location.stageId &&
+      Boolean(record.route && !record.route.applied),
+  );
+}
+
+export function resolveExplorationCheck(
+  save: CampaignSaveV1,
+  command: {
+    targetId: string;
+    actionId: string;
+    characterId: string;
+    participantId?: string;
+    seed?: number;
+    /** Uso interno de sinais multiobservadores: permite rolagem independente de outro observador já confirmado sem duplicar efeito compartilhado. */
+    allowIndependentSignalRoll?: boolean;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  const target = getExplorationTarget(command.targetId);
+  if (!target || !isTargetAvailable(save, target, participantId)) return save;
+
+  const action = target.actions.find((item) => item.id === command.actionId);
+  if (!action) return save;
+
+  const hero = save.party.find((member) => member.id === command.characterId);
+  if (!hero) return save;
+
+  const eligibility = getEligibleActions(save, target.id, hero.id, participantId).find(
+    (entry) => entry.actionId === action.id,
+  );
+  const canProceedOnResolvedSignal =
+    Boolean(command.allowIndependentSignalRoll) &&
+    eligibility?.reason === "Alvo já investigado." &&
+    eligibility.skillTotal !== undefined &&
+    !(action.requiresTrained && (eligibility.ranks ?? 0) < 1);
+  if (
+    (!eligibility?.allowed && !canProceedOnResolvedSignal) ||
+    eligibility?.skillTotal === undefined
+  ) {
+    return save;
+  }
+
+  const exploration = ensureExplorationState(save, command.seed);
+  const existingRecord = exploration.targets[target.id];
+  const actorKey = target.attemptPolicy === "once-per-party" ? "party" : hero.id;
+  if (
+    existingRecord?.rolls[actorKey] ||
+    (!command.allowIndependentSignalRoll && existingRecord?.resolved) ||
+    existingRecord?.route
+  ) {
+    return save;
+  }
+
+  const dcSnapshot = existingRecord
+    ? { ...buildDcSnapshot(target, save), ...existingRecord.dcSnapshot }
+    : buildDcSnapshot(target, save);
+
+  // A seed NÃO inclui actionId, timestamp ou contagem de reload (§7.2).
+  const rollSeed = hashExplorationSeed(
+    exploration.campaignSeed,
+    target.chapterId,
+    target.stageId,
+    target.id,
+    String(target.version),
+    actorKey,
+  );
+  const rng = createRng(rollSeed);
+  const d20 = rollD20(rng);
+  const bonus = eligibility.skillTotal;
+  const total = d20 + bonus;
+
+  let dc: number;
+  let opponentRoll: number | undefined;
+  let opponentBonus: number | undefined;
+  if (action.check.kind === "opposed") {
+    opponentRoll = rollD20(rng);
+    opponentBonus = action.check.opponentBonus;
+    dc = opponentRoll + opponentBonus;
+  } else {
+    dc = dcSnapshot[action.id] ?? computeActionDc(action, save);
+    dcSnapshot[action.id] = dc;
+  }
+
+  const success = total >= dc;
+  const rolledAt = nowIso(timestamp);
+  const effect = success ? action.onSuccess : action.onFailure;
+  const roll: ExplorationRoll = {
+    targetId: target.id,
+    targetVersion: EXPLORATION_VERSION,
+    actionId: action.id,
+    skillId: action.skillId,
+    characterId: hero.id,
+    characterName: hero.name,
+    seed: rollSeed,
+    d20,
+    bonus,
+    total,
+    dc,
+    success,
+    rolledAt,
+    difficulty: effectiveDifficulty(save),
+    ...(action.check.adaptationNote ? { adaptationNote: action.check.adaptationNote } : {}),
+    ...(opponentRoll !== undefined ? { opponentRoll } : {}),
+    ...(opponentBonus !== undefined ? { opponentBonus } : {}),
+  };
+
+  const eventId = effectEventId(effect);
+  const route = buildRouteFromEffect(effect);
+  const resolvedEventIds = existingRecord ? [...existingRecord.resolvedEventIds] : [];
+  if (eventId && !resolvedEventIds.includes(eventId)) {
+    resolvedEventIds.push(eventId);
+  }
+  const resolved =
+    Boolean(existingRecord?.resolved) ||
+    target.attemptPolicy === "once-per-party" ||
+    (success && effect.kind !== "none");
+
+  exploration.targets[target.id] = {
+    targetId: target.id,
+    chapterId: target.chapterId,
+    stageId: target.stageId,
+    version: EXPLORATION_VERSION,
+    dcSnapshot,
+    rolls: {
+      ...(existingRecord?.rolls ?? {}),
+      [actorKey]: roll,
+    },
+    resolved,
+    resolvedEventIds,
+    ...(route ? { route } : {}),
+  };
+
+  let journeys = save.journeys;
+  if (
+    eventId &&
+    !route &&
+    save.phase === "chapter_scene" &&
+    save.journeys?.[target.chapterId]
+  ) {
+    const progress = save.journeys[target.chapterId]!;
+    if (!progress.events.includes(eventId)) {
+      journeys = {
+        ...save.journeys,
+        [target.chapterId]: {
+          ...progress,
+          events: [...progress.events, eventId],
+        },
+      };
+    }
+  }
+
+  return bumpSave(save, { exploration, ...(journeys ? { journeys } : {}) }, rolledAt);
+}
+
+/**
+ * Aplica de forma idempotente o desfecho pendente de uma abordagem social em encontro opcional.
+ * Nunca aceita nextStageId ou chapterId arbitrário da UI e nunca permite pular combates principais.
+ */
+export function applyExplorationOutcome(
+  save: CampaignSaveV1,
+  command: { targetId: string },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const target = getExplorationTarget(command.targetId);
+  const existingRecord = save.exploration?.targets[command.targetId];
+  if (!target || !existingRecord?.route || existingRecord.route.applied) return save;
+
+  const route = existingRecord.route;
+  const location = getCurrentExplorationLocation(save);
+  if (!location || location.chapterId !== target.chapterId || location.stageId !== target.stageId) {
+    return save;
+  }
+
+  if (save.phase !== "chapter_scene" || save.activeCombat || save.checkpoint) return save;
+  const progress = journeyProgress(save);
+  const stage = journeyStage(save);
+  const chapter = getCampaignChapter(save.activeChapterId);
+  if (
+    !progress ||
+    progress.completed ||
+    !chapter?.journey ||
+    stage?.kind !== "encounter" ||
+    !stage.optional ||
+    stage.encounter.id !== route.encounterId ||
+    progress.rewards[stage.encounter.id] ||
+    (progress.encounterAttempts[stage.encounter.id] ?? 0) > 0
+  ) {
+    return save;
+  }
+
+  const expectedEffectKind =
+    route.kind === "avoid" ? "avoid-optional-encounter" : "proceed-optional-encounter";
+  const allowedByCatalog = target.actions.some((action) =>
+    [action.onSuccess, action.onFailure].some(
+      (effect) =>
+        effect.kind === expectedEffectKind &&
+        effect.encounterId === route.encounterId &&
+        effect.eventId === route.eventId,
+    ),
+  );
+  if (!allowedByCatalog) return save;
+
+  const now = nowIso(timestamp);
+  const exploration = ensureExplorationState(save);
+  exploration.targets[target.id] = {
+    ...existingRecord,
+    route: {
+      ...route,
+      applied: true,
+      appliedAt: now,
+    },
+  };
+
+  if (route.kind === "avoid") {
+    const nextStageId = stage.optional.skipToStageId;
+    if (!chapter.journey.stages.some((item) => item.id === nextStageId)) {
+      return save;
+    }
+    const events = [
+      ...new Set([...progress.events, stage.optional.event, route.eventId]),
+    ];
+    const updatedProgress: CampaignJourneyProgress = {
+      ...progress,
+      stageId: nextStageId,
+      completedStageIds: [...new Set([...progress.completedStageIds, stage.id])],
+      events,
+    };
+    return bumpSave(
+      save,
+      {
+        phase: "chapter_scene",
+        exploration,
+        journeys: {
+          ...(save.journeys ?? {}),
+          [progress.chapterId]: updatedProgress,
+        },
+        activeCombat: null,
+        checkpoint: null,
+        lastEncounterSummary: null,
+      },
+      now,
+    );
+  }
+
+  // Falha social -> inicia o encontro opcional real previsto com checkpoint normal.
+  const updatedProgress: CampaignJourneyProgress = {
+    ...progress,
+    events: [...new Set([...progress.events, route.eventId])],
+  };
+  const preCombatSave: CampaignSaveV1 = {
+    ...save,
+    exploration,
+    journeys: {
+      ...(save.journeys ?? {}),
+      [progress.chapterId]: updatedProgress,
+    },
+  };
+  return startJourneyEncounter(preCombatSave, now);
+}
+
+// ============================================================================
+// Sinais de Percepção (§14) — notar primeiro, confirmar estímulo, investigar
+// ============================================================================
+
+function shuffleDeterministic(ids: readonly string[], seed: number): string[] {
+  const rng = createRng(seed);
+  const result = [...ids];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng.next() * (i + 1));
+    [result[i], result[j]] = [result[j]!, result[i]!];
+  }
+  return result;
+}
+
+export function emitPerceptionSignal(
+  save: CampaignSaveV1,
+  signalId: string,
+  sceneClock: number,
+  timestamp?: string,
+  seed?: number,
+): CampaignSaveV1 {
+  const spec = getPerceptionSignal(signalId);
+  if (!spec || !Number.isFinite(sceneClock) || sceneClock < 0) return save;
+
+  const location = getCurrentExplorationLocation(save);
+  if (!location || location.chapterId !== spec.chapterId || location.stageId !== spec.stageId) {
+    return save;
+  }
+
+  const occurrenceId = signalOccurrenceId(spec);
+  if (save.exploration?.signals?.[occurrenceId]) {
+    return save;
+  }
+
+  const exploration = ensureExplorationState(save, seed);
+  const occurrenceSeed = hashExplorationSeed(
+    exploration.campaignSeed,
+    "signal",
+    spec.chapterId,
+    spec.stageId,
+    spec.id,
+    String(spec.version),
+  );
+  const occurrence: SignalOccurrence = {
+    occurrenceId,
+    signalId: spec.id,
+    specVersion: EXPLORATION_VERSION,
+    chapterId: spec.chapterId,
+    stageId: spec.stageId,
+    issuedAt: sceneClock,
+    noticeClosesAt: sceneClock + spec.noticeWindowMs,
+    status: "open",
+    seed: occurrenceSeed,
+    observers: {},
+  };
+
+  exploration.signals = {
+    ...(exploration.signals ?? {}),
+    [occurrenceId]: occurrence,
+  };
+
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+export function reportNoticed(
+  save: CampaignSaveV1,
+  command: { occurrenceId: string; participantId?: string },
+  sceneClock: number,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  if (!isSafeParticipantId(participantId) || !Number.isFinite(sceneClock) || sceneClock < 0) {
+    return save;
+  }
+
+  const existing = save.exploration?.signals?.[command.occurrenceId];
+  if (!existing || existing.status !== "open") return save;
+  const spec = getPerceptionSignal(existing.signalId);
+  if (!spec) return save;
+
+  const location = getCurrentExplorationLocation(save);
+  if (
+    !location ||
+    location.chapterId !== existing.chapterId ||
+    location.stageId !== existing.stageId
+  ) {
+    return save;
+  }
+
+  if (sceneClock < existing.issuedAt || sceneClock > existing.noticeClosesAt) {
+    return save;
+  }
+
+  // Uma declaração por participante/ocorrência (idempotente).
+  if (existing.observers[participantId]) return save;
+
+  const optionOrder = shuffleDeterministic(
+    spec.confirmation.options.map((option) => option.id),
+    hashExplorationSeed(existing.seed, participantId, "options"),
+  );
+
+  const observer: ObserverSignalState = {
+    status: "noticed",
+    noticedAt: sceneClock,
+    answerClosesAt: sceneClock + spec.answerWindowMs,
+    optionOrder,
+  };
+
+  const exploration = ensureExplorationState(save);
+  exploration.signals = {
+    ...(exploration.signals ?? {}),
+    [existing.occurrenceId]: {
+      ...existing,
+      observers: {
+        ...existing.observers,
+        [participantId]: observer,
+      },
+    },
+  };
+
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+export function confirmPerception(
+  save: CampaignSaveV1,
+  command: { occurrenceId: string; optionId: string; participantId?: string },
+  sceneClock: number,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  if (!isSafeParticipantId(participantId) || !Number.isFinite(sceneClock) || sceneClock < 0) {
+    return save;
+  }
+
+  const existing = save.exploration?.signals?.[command.occurrenceId];
+  if (!existing) return save;
+  const spec = getPerceptionSignal(existing.signalId);
+  if (!spec) return save;
+
+  const location = getCurrentExplorationLocation(save);
+  if (
+    !location ||
+    location.chapterId !== existing.chapterId ||
+    location.stageId !== existing.stageId
+  ) {
+    return save;
+  }
+
+  const observer = existing.observers[participantId];
+  if (!observer || observer.status !== "noticed") return save;
+  if (!spec.confirmation.options.some((opt) => opt.id === command.optionId)) return save;
+
+  const exploration = ensureExplorationState(save);
+  let nextObserver: ObserverSignalState;
+
+  if (observer.answerClosesAt !== undefined && sceneClock > observer.answerClosesAt) {
+    nextObserver = {
+      ...observer,
+      status: "expired",
+    };
+  } else if (command.optionId === spec.confirmation.correctOptionId) {
+    nextObserver = {
+      ...observer,
+      status: "confirmed",
+      selectedOptionId: command.optionId,
+      confirmedAt: sceneClock,
+      confirmationMethod: "choice",
+    };
+  } else {
+    nextObserver = {
+      ...observer,
+      status: "not-confirmed",
+      selectedOptionId: command.optionId,
+    };
+  }
+
+  exploration.signals = {
+    ...(exploration.signals ?? {}),
+    [existing.occurrenceId]: {
+      ...existing,
+      observers: {
+        ...existing.observers,
+        [participantId]: nextObserver,
+      },
+    },
+  };
+
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+/**
+ * Confirmação assistida (§14.3): opção acessível legítima sem quiz sensorial
+ * e sem pressão de tempo rígida enquanto a cena permanecer ativa.
+ */
+export function confirmPerceptionAssisted(
+  save: CampaignSaveV1,
+  command: { occurrenceId: string; participantId?: string },
+  sceneClock: number,
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  if (!isSafeParticipantId(participantId) || !Number.isFinite(sceneClock) || sceneClock < 0) {
+    return save;
+  }
+
+  const existing = save.exploration?.signals?.[command.occurrenceId];
+  if (!existing || existing.status === "scheduled") return save;
+  const spec = getPerceptionSignal(existing.signalId);
+  if (!spec || !spec.confirmation.assistedModeAllowed) return save;
+
+  const location = getCurrentExplorationLocation(save);
+  if (
+    !location ||
+    location.chapterId !== existing.chapterId ||
+    location.stageId !== existing.stageId
+  ) {
+    return save;
+  }
+
+  const prevObserver = existing.observers[participantId];
+  if (
+    prevObserver &&
+    (prevObserver.status === "confirmed" ||
+      prevObserver.status === "not-confirmed" ||
+      prevObserver.status === "resolved")
+  ) {
+    return save;
+  }
+
+  const nextObserver: ObserverSignalState = {
+    status: "confirmed",
+    noticedAt: prevObserver?.noticedAt ?? sceneClock,
+    confirmedAt: sceneClock,
+    confirmationMethod: "assisted",
+  };
+
+  const exploration = ensureExplorationState(save);
+  exploration.signals = {
+    ...(exploration.signals ?? {}),
+    [existing.occurrenceId]: {
+      ...existing,
+      observers: {
+        ...existing.observers,
+        [participantId]: nextObserver,
+      },
+    },
+  };
+
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+export function resolvePerceptionSkill(
+  save: CampaignSaveV1,
+  command: {
+    occurrenceId: string;
+    actorId: string;
+    actionId: string;
+    participantId?: string;
+  },
+  timestamp?: string,
+): CampaignSaveV1 {
+  const participantId = command.participantId ?? DEFAULT_LOCAL_PARTICIPANT_ID;
+  if (!isSafeParticipantId(participantId)) return save;
+
+  const existing = save.exploration?.signals?.[command.occurrenceId];
+  if (!existing) return save;
+  const spec = getPerceptionSignal(existing.signalId);
+  if (!spec) return save;
+
+  const observer = existing.observers[participantId];
+  if (!observer || observer.status !== "confirmed") return save;
+
+  const target = getExplorationTarget(spec.targetId);
+  const action = target?.actions.find((item) => item.id === command.actionId);
+  if (!target || !action || !spec.eligibleSkills.includes(action.skillId)) return save;
+
+  const afterRoll = resolveExplorationCheck(
+    save,
+    {
+      targetId: target.id,
+      actionId: action.id,
+      characterId: command.actorId,
+      participantId,
+      allowIndependentSignalRoll: true,
+    },
+    timestamp,
+  );
+  if (afterRoll === save) return save;
+
+  const actorKey = target.attemptPolicy === "once-per-party" ? "party" : command.actorId;
+  const rollRef = `${target.id}:${actorKey}`;
+  const targetRecord = afterRoll.exploration?.targets[target.id];
+  const exploration = ensureExplorationState(afterRoll);
+  const updatedOcc = exploration.signals?.[existing.occurrenceId] ?? existing;
+
+  exploration.signals = {
+    ...(exploration.signals ?? {}),
+    [existing.occurrenceId]: {
+      ...updatedOcc,
+      sharedEffectApplied: Boolean(updatedOcc.sharedEffectApplied || targetRecord?.resolved),
+      observers: {
+        ...updatedOcc.observers,
+        [participantId]: {
+          ...observer,
+          status: "resolved",
+          actorId: command.actorId,
+          rollRef,
+          outcomeApplied: true,
+        },
+      },
+    },
+  };
+
+  return {
+    ...afterRoll,
+    exploration,
+  };
+}
+
+export function closeExpiredSignals(
+  save: CampaignSaveV1,
+  sceneClock: number,
+  timestamp?: string,
+): CampaignSaveV1 {
+  if (!save.exploration?.signals || !Number.isFinite(sceneClock) || sceneClock < 0) return save;
+
+  let changed = false;
+  const nextSignals: Record<string, SignalOccurrence> = {};
+
+  for (const [id, occurrence] of Object.entries(save.exploration.signals)) {
+    let occChanged = false;
+    let nextStatus = occurrence.status;
+    if (occurrence.status === "open" && sceneClock > occurrence.noticeClosesAt) {
+      nextStatus = "closed";
+      occChanged = true;
+    }
+
+    const nextObservers: Record<string, ObserverSignalState> = {};
+    for (const [participantId, observer] of Object.entries(occurrence.observers)) {
+      if (
+        observer.status === "noticed" &&
+        observer.answerClosesAt !== undefined &&
+        sceneClock > observer.answerClosesAt
+      ) {
+        nextObservers[participantId] = { ...observer, status: "expired" };
+        occChanged = true;
+      } else {
+        nextObservers[participantId] = observer;
+      }
+    }
+
+    if (occChanged) {
+      changed = true;
+      nextSignals[id] = {
+        ...occurrence,
+        status: nextStatus,
+        observers: nextObservers,
+      };
+    } else {
+      nextSignals[id] = occurrence;
+    }
+  }
+
+  if (!changed) return save;
+  const exploration = ensureExplorationState(save);
+  exploration.signals = nextSignals;
+  return bumpSave(save, { exploration }, timestamp);
+}
+
+/**
+ * Visão pública do sinal ativo na cena atual para um participante.
+ * Nunca expõe `correctOptionId` nem opções de outros participantes.
+ */
+export function getActivePerceptionSignalView(
+  save: CampaignSaveV1,
+  participantId: string = DEFAULT_LOCAL_PARTICIPANT_ID,
+): PublicPerceptionSignalView | null {
+  const location = getCurrentExplorationLocation(save);
+  if (!location || !save.exploration?.signals) return null;
+
+  for (const occurrence of Object.values(save.exploration.signals)) {
+    if (
+      occurrence.chapterId !== location.chapterId ||
+      occurrence.stageId !== location.stageId
+    ) {
+      continue;
+    }
+    const spec = getPerceptionSignal(occurrence.signalId);
+    if (!spec) continue;
+
+    const observer = occurrence.observers[participantId];
+    let options: PerceptionSignalOption[] | undefined;
+    if (observer?.status === "noticed" && observer.optionOrder) {
+      const optionById = new Map(spec.confirmation.options.map((opt) => [opt.id, opt]));
+      options = observer.optionOrder
+        .map((id) => optionById.get(id))
+        .filter((opt): opt is PerceptionSignalOption => Boolean(opt));
+    }
+
+    return {
+      occurrenceId: occurrence.occurrenceId,
+      signalId: spec.id,
+      cue: spec.cue,
+      status: occurrence.status,
+      issuedAt: occurrence.issuedAt,
+      noticeClosesAt: occurrence.noticeClosesAt,
+      targetId: spec.targetId,
+      assistedModeAllowed: spec.confirmation.assistedModeAllowed,
+      prompt: spec.confirmation.prompt,
+      ...(observer
+        ? {
+            observer: {
+              status: observer.status,
+              noticedAt: observer.noticedAt,
+              ...(observer.answerClosesAt !== undefined
+                ? { answerClosesAt: observer.answerClosesAt }
+                : {}),
+              ...(options ? { options } : {}),
+              ...(observer.selectedOptionId
+                ? { selectedOptionId: observer.selectedOptionId }
+                : {}),
+              ...(observer.confirmationMethod
+                ? { confirmationMethod: observer.confirmationMethod }
+                : {}),
+              ...(observer.actorId ? { actorId: observer.actorId } : {}),
+              ...(observer.rollRef ? { rollRef: observer.rollRef } : {}),
+            },
+          }
+        : {}),
+    };
+  }
+
+  return null;
+}
+
+export function getPendingSignalsForCurrentLocation(save: CampaignSaveV1): PerceptionSignalSpec[] {
+  const location = getCurrentExplorationLocation(save);
+  if (!location) return [];
+  return PERCEPTION_SIGNALS.filter((signal) => {
+    if (signal.chapterId !== location.chapterId || signal.stageId !== location.stageId) {
+      return false;
+    }
+    return !save.exploration?.signals?.[signalOccurrenceId(signal)];
+  });
+}

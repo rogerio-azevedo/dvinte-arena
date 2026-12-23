@@ -7,6 +7,7 @@ import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { buildCampaignChapterCombat } from "./encounter";
+import { getLegalExplorationEventIds } from "./exploration/catalog";
 import type {
   CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
   CampaignSaveV1, CampaignStage,
@@ -85,10 +86,19 @@ export function chooseJourneyOption(save: CampaignSaveV1, optionId: string, time
   if (!option) return save;
   return transition(save, { ...progress, choices: { ...progress.choices, [stage.id]: option.id } }, stage, option.nextStageId, option.event, timestamp);
 }
+function hasPendingStageRoute(save: CampaignSaveV1, chapterId: string, stageId: string): boolean {
+  const targets = save.exploration?.targets;
+  if (!targets) return false;
+  return Object.values(targets).some(
+    (record) => record.chapterId === chapterId && record.stageId === stageId && Boolean(record.route && !record.route.applied),
+  );
+}
+
 export function skipOptionalEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const progress = journeyProgress(save), stage = journeyStage(save);
   if (!progress || progress.completed || stage?.kind !== "encounter" || !stage.optional || progress.rewards[stage.encounter.id]) return save;
   if (save.phase !== "chapter_scene" && !(save.phase === "combat" && save.activeCombat?.status === "party_lost")) return save;
+  if (save.phase === "chapter_scene" && hasPendingStageRoute(save, progress.chapterId, stage.id)) return save;
   return transition(save, progress, stage, stage.optional.skipToStageId, stage.optional.event, timestamp);
 }
 
@@ -114,6 +124,7 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
 export function startJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const stage = journeyStage(save);
   if (save.phase !== "chapter_scene" || stage?.kind !== "encounter") return save;
+  if (hasPendingStageRoute(save, save.activeChapterId, stage.id)) return save;
   return buildJourneyEncounter(save, stage, false, timestamp);
 }
 export function retryJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
@@ -216,8 +227,11 @@ export function parseJourneys(raw: unknown): Record<string, CampaignJourneyProgr
     const stage = definition.stages.find((item) => item.id === data.stageId);
     if (data.chapterId !== chapterId || !stage) continue;
     const encounterIds = new Set(definition.stages.filter((item): item is CampaignEncounterStage => item.kind === "encounter").map((item) => item.encounter.id));
-    const legalEvents = new Set(definition.stages.flatMap((item) => item.kind === "choice" ? item.options.map((option) => option.event) :
-      item.kind === "encounter" ? [item.victoryEvent, item.optional?.event] : []).filter(Boolean));
+    const legalEvents = new Set([
+      ...definition.stages.flatMap((item) => item.kind === "choice" ? item.options.map((option) => option.event) :
+        item.kind === "encounter" ? [item.victoryEvent, item.optional?.event] : []).filter(Boolean),
+      ...getLegalExplorationEventIds(chapterId),
+    ]);
     const stageIds = new Set(definition.stages.map((item) => item.id));
     const completedStageIds = Array.isArray(data.completedStageIds) ? [...new Set(data.completedStageIds.filter((id) => stageIds.has(id)))] : [];
     const events = Array.isArray(data.events) ? [...new Set(data.events.filter((event) => legalEvents.has(event)))] : [];

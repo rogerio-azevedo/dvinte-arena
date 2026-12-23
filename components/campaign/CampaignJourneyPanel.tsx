@@ -2,8 +2,10 @@
 
 import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { hasPendingExplorationRoute } from "@/lib/campaign/exploration";
 import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
+import { CampaignExploration, ExplorationJournalSummary } from "./CampaignExploration";
 import { CampaignInventory, type CampaignEquipmentHandler, type CampaignTokenHandler } from "./CampaignInventory";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
@@ -14,6 +16,9 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
   if (progress.events.includes("crypt-names-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Livro dos nomes preservado para Celina. Sem XP de combate.</p>;
   if (progress.events.includes("crypt-names-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Pedido opcional recusado; a pista do rio permanece disponível.</p>;
   if (progress.events.includes("copper-ronda-won")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda derrotada. O caminho está livre.</p>;
+  if (progress.events.includes("copper-ronda-bluff-succeeded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda contornada por Blefar. Passagem lateral liberada sem combate nem XP adicional.</p>;
+  if (progress.events.includes("copper-ronda-parley-succeeded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Passagem negociada com a ronda por Diplomacia. Sem combate nem XP adicional.</p>;
+  if (progress.events.includes("copper-ronda-intimidate-succeeded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda recuou diante de Intimidar. Passagem lateral liberada sem combate nem XP adicional.</p>;
   if (progress.events.includes("copper-ronda-retreated")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Ronda contornada pelo túnel lateral. Sem recompensa adicional.</p>;
   if (progress.events.includes("copper-truce")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Trégua negociada. Passagem segura, sem recompensa de combate.</p>;
   if (progress.events.includes("copper-force")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Passagem pela ronda escolhida.</p>;
@@ -24,11 +29,14 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
   return null;
 }
 
-export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken }: {
+export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
   onSkip: () => void; onOverview: () => void; onEquipment: CampaignEquipmentHandler; onToken?: CampaignTokenHandler;
+  onExploreCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
+  onApplyExplorationOutcome?: (targetId: string) => void;
 }) {
+  const pendingSocialRoute = hasPendingExplorationRoute(save);
   if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
     return <main>
       <StoryVideoPlayer
@@ -44,6 +52,9 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
           <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} etapas concluídas · Progresso local salvo neste navegador</p>
           {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
           <QuestBadge progress={progress} />
+          {onExploreCommit && onApplyExplorationOutcome && (
+            <CampaignExploration save={save} onCommit={onExploreCommit} onApplyOutcome={onApplyExplorationOutcome} />
+          )}
           <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
         </>}
       />
@@ -76,17 +87,39 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
             ))}</div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={primary} onClick={stage.kind === "encounter" ? onCombat : onAdvance}>
+              <button
+                type="button"
+                disabled={stage.kind === "encounter" && pendingSocialRoute}
+                className={stage.kind === "encounter" && pendingSocialRoute ? "cursor-not-allowed rounded-full border border-[#3a2a1c] bg-[#140f0c] px-5 py-2.5 text-sm text-[#8f7b65]" : primary}
+                onClick={stage.kind === "encounter" ? onCombat : onAdvance}
+              >
                 {stage.kind === "encounter" ? "Iniciar combate" : stage.kind === "ending" ? `Concluir Capítulo ${chapter.number}` : "Continuar história"}
               </button>
-              {stage.kind === "encounter" && stage.optional && <button type="button" className={secondary} onClick={onSkip}>Abandonar missão opcional</button>}
+              {stage.kind === "encounter" && stage.optional && (
+                <button
+                  type="button"
+                  disabled={pendingSocialRoute}
+                  className={pendingSocialRoute ? "cursor-not-allowed rounded-full border border-[#3a2a1c] bg-[#140f0c] px-4 py-2 text-sm text-[#8f7b65]" : secondary}
+                  onClick={onSkip}
+                >
+                  Abandonar missão opcional
+                </button>
+              )}
             </div>
+          )}
+          {stage.kind === "encounter" && pendingSocialRoute && (
+            <p className="text-xs text-[#f0c36a]">
+              Confirme o desfecho da abordagem social no painel Explorar abaixo para continuar.
+            </p>
           )}
           <p className="text-xs text-[#8f7b65]">Cena em texto. O vídeo poderá ser acrescentado depois sem interromper a campanha.</p>
         </div>
       </article>
       {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
       <QuestBadge progress={progress} />
+      {onExploreCommit && onApplyExplorationOutcome && (
+        <CampaignExploration save={save} onCommit={onExploreCommit} onApplyOutcome={onApplyExplorationOutcome} />
+      )}
       <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
       <button type="button" className={secondary} onClick={onOverview}>Voltar à campanha</button>
     </main>
@@ -117,6 +150,7 @@ export function CampaignJourneySummary({ chapter, progress, save, error, onOverv
     </article>
     {error && <p role="alert" className="rounded-xl bg-[#5c2017] p-3 text-sm">{error}</p>}
     <QuestBadge progress={progress} />
+    <ExplorationJournalSummary save={save} />
     <CampaignInventory party={save.party} onChange={onEquipment} onChangeToken={onToken} />
     {next && <section className="rounded-xl border border-[#57402a] p-4 text-[#d4a054]">
       <h2 className="font-semibold">Capítulo {next.number}: {next.title}</h2>

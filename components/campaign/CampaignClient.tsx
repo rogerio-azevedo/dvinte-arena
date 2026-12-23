@@ -11,6 +11,7 @@ import {
   finishJourney, hasJourneyProgress, journeyProgress, journeyStage, latestJourney, skipOptionalEncounter,
   type CampaignEquipmentCommand,
 } from "@/lib/campaign/journey";
+import { applyExplorationOutcome } from "@/lib/campaign/exploration";
 import {
   buildPilotRoster,
   cloneCharacterForCampaign,
@@ -45,6 +46,7 @@ import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct, isOutOfFight } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
@@ -232,10 +234,18 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   function handleJourneyAction(transform: (current: typeof save) => typeof save) {
     try {
       setError(null);
-      commitCampaignSave(transform(getClientCampaignSnapshot().save));
+      const current = getClientCampaignSnapshot().save;
+      const next = transform(current);
+      if (next !== current) {
+        commitCampaignSave(next);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível continuar.");
     }
+  }
+
+  function handleApplyExplorationOutcome(targetId: string) {
+    handleJourneyAction((current) => applyExplorationOutcome(current, { targetId }));
   }
 
   function handleJourneyEquipment(heroId: string, command: CampaignEquipmentCommand) {
@@ -262,6 +272,8 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       onOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
       onEquipment={handleJourneyEquipment}
       onToken={handleJourneyToken}
+      onExploreCommit={handleJourneyAction}
+      onApplyExplorationOutcome={handleApplyExplorationOutcome}
     />;
   }
 
@@ -475,6 +487,12 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             )}
           </div>
         </article>
+
+        <CampaignExploration
+          save={save}
+          onCommit={handleJourneyAction}
+          onApplyOutcome={handleApplyExplorationOutcome}
+        />
 
         {save.settings && (
           <CampaignInventory

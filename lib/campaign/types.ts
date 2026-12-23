@@ -202,6 +202,8 @@ export interface CampaignSaveV1 {
   claimedRewards: Record<string, CampaignRewardLedgerEntry>;
   /** Extensão retrocompatível do save v1; ausência significa nenhum capítulo encadeado iniciado. */
   journeys?: Record<string, CampaignJourneyProgress>;
+  /** Extensão retrocompatível do save v1 para exploração contextual e sinais de percepção. */
+  exploration?: import("./exploration/types").CampaignExplorationState;
   settings?: CampaignSettings;
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;

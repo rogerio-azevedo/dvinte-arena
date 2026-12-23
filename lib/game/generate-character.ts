@@ -21,7 +21,33 @@ export interface GenerateCharacterInput {
   level: number;
   classId?: string;
   seed?: number;
+  /** Permite incluir perícias sociais adicionadas posteriormente no sorteio do gerador.
+   * Por padrão permanece desligado para preservar os presets e seeds já homologados. */
+  includeExtendedSkills?: boolean;
 }
+
+/** Conjunto original de perícias do gerador legado para preservar presets/seeds homologados. */
+const LEGACY_GENERATOR_SKILLS = new Set<string>([
+  "climb",
+  "jump",
+  "swim",
+  "hide",
+  "move-silently",
+  "tumble",
+  "escape-artist",
+  "open-lock",
+  "concentration",
+  "search",
+  "knowledge",
+  "spellcraft",
+  "heal",
+  "listen",
+  "spot",
+  "diplomacy",
+  "intimidate",
+  "disable-device",
+  "ride",
+]);
 
 const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
 
@@ -134,16 +160,23 @@ function assignSkills(
   classId: string,
   level: number,
   intScore: number,
+  includeExtendedSkills = false,
 ): Record<string, number> {
   const cls = getClass(classId);
   const ranks: Record<string, number> = {};
   let remaining = skillBudgetFor(raceId, classId, level, intScore);
   const classMax = level + 3;
   const crossMax = Math.floor((level + 3) / 2);
-  const classSkills = shuffle(rng, cls.classSkills);
+  const allowedClassSkills = includeExtendedSkills
+    ? cls.classSkills
+    : cls.classSkills.filter((id) => LEGACY_GENERATOR_SKILLS.has(id));
+  const allowedAllSkills = includeExtendedSkills
+    ? SKILLS.map((skill) => skill.id)
+    : SKILLS.map((skill) => skill.id).filter((id) => LEGACY_GENERATOR_SKILLS.has(id));
+  const classSkills = shuffle(rng, allowedClassSkills);
   const otherSkills = shuffle(
     rng,
-    SKILLS.map((skill) => skill.id).filter((id) => !cls.classSkills.includes(id)),
+    allowedAllSkills.filter((id) => !cls.classSkills.includes(id)),
   );
 
   const fill = (skillIds: string[], max: number) => {
@@ -262,7 +295,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     bag.reduce((sum, id) => sum + priceCp(id), 0);
   const goldCp = Math.max(0, budgetCp(classId, input.level) - spent);
   const intScore = applyLevelScores(applyRacialScores(baseScores, race.abilityMods), levelScores).int;
-  const skillRanks = assignSkills(rng, race.id, classId, input.level, intScore);
+  const skillRanks = assignSkills(rng, race.id, classId, input.level, intScore, input.includeExtendedSkills);
   const feats = assignFeats(rng, {
     raceId: race.id,
     classId,

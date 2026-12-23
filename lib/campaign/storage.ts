@@ -5,6 +5,7 @@ import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
+import { parseExplorationState } from "./exploration/parse";
 import { buildPilotRoster, defaultPilotParty, isValidCampaignHero } from "./party";
 import {
   finishJourney, hasJourneyProgress, journeyProgress, latestJourney, openJourneyChapter,
@@ -227,6 +228,7 @@ export function parseCampaignSave(
       : "overview";
 
   const journeys = parseJourneys(data.journeys);
+  const exploration = parseExplorationState(data.exploration);
   let warning: string | undefined;
   const activeChapter = getCampaignChapter(activeChapterId);
   if (activeChapter?.journey) {
@@ -300,6 +302,7 @@ export function parseCampaignSave(
       completedChapterIds,
       claimedRewards,
       ...(journeys ? { journeys } : {}),
+      ...(exploration ? { exploration } : {}),
       ...(parseCampaignSettings(data.settings) ? { settings: parseCampaignSettings(data.settings) } : {}),
       ...(data.setupStarted === true ? { setupStarted: true as const } : {}),
       checkpoint,

@@ -1,0 +1,293 @@
+import type { RollModifier } from "@/lib/rules/types";
+import type { CampaignDifficulty } from "../types";
+
+export const EXPLORATION_VERSION = 1 as const;
+
+export const EXPLORATION_SKILLS = [
+  "search",
+  "spot",
+  "listen",
+  "knowledge",
+  "spellcraft",
+  "disable-device",
+  "open-lock",
+  "bluff",
+  "diplomacy",
+  "intimidate",
+  "sense-motive",
+] as const;
+
+export type ExplorationSkill = (typeof EXPLORATION_SKILLS)[number];
+
+export type ExplorationCategory = "exploration" | "social" | "interaction";
+
+export type ExplorationEffect =
+  | {
+      kind: "discovery";
+      eventId: string;
+      journalTitle: string;
+      text: string;
+    }
+  | {
+      kind: "hint";
+      clueId: string;
+      journalTitle: string;
+      text: string;
+    }
+  | {
+      kind: "avoid-optional-encounter";
+      encounterId: string;
+      eventId: string;
+      journalTitle: string;
+      text: string;
+      confirmLabel: string;
+    }
+  | {
+      kind: "proceed-optional-encounter";
+      encounterId: string;
+      eventId: string;
+      journalTitle: string;
+      text: string;
+      confirmLabel: string;
+    }
+  | {
+      kind: "none";
+      text: string;
+    };
+
+export type ExplorationCheckSpec =
+  | {
+      kind: "dc";
+      base: number;
+      revealBefore?: boolean;
+      adaptationNote?: string;
+    }
+  | {
+      kind: "opposed";
+      opponentProfileId: string;
+      opponentLabel: string;
+      opponentBonus: number;
+      adaptationNote?: string;
+    };
+
+export interface ExplorationActionSpec {
+  id: string;
+  label: string;
+  description: string;
+  category: ExplorationCategory;
+  skillId: ExplorationSkill;
+  requiresTrained?: boolean;
+  requiresClue?: string;
+  check: ExplorationCheckSpec;
+  riskText?: string;
+  onSuccess: ExplorationEffect;
+  onFailure: ExplorationEffect;
+}
+
+export type ExplorationUnlockCondition =
+  | { kind: "story-event"; id: string }
+  | { kind: "confirmed-signal"; id: string };
+
+export type ExplorationStageFlag = "optional-encounter-ready";
+
+export interface ExplorationTargetSpec {
+  id: string;
+  version: typeof EXPLORATION_VERSION;
+  chapterId: string;
+  stageId: string;
+  label: string;
+  intro: string;
+  kind: "object" | "location" | "npc" | "symbol";
+  attemptPolicy: "once-per-hero" | "once-per-party";
+  visibility: "public" | "revealed";
+  unlockCondition?: ExplorationUnlockCondition;
+  requiredStageFlag?: ExplorationStageFlag;
+  actions: ExplorationActionSpec[];
+}
+
+export interface PerceptionSignalOption {
+  id: string;
+  label: string;
+}
+
+export interface PerceptionSignalCue {
+  kind: "visual" | "sound" | "mixed";
+  presentationId: string;
+  label: string;
+  accessibleDescription: string;
+}
+
+export interface PerceptionSignalSpec {
+  id: string;
+  version: typeof EXPLORATION_VERSION;
+  chapterId: string;
+  stageId: string;
+  cue: PerceptionSignalCue;
+  confirmation: {
+    prompt: string;
+    options: PerceptionSignalOption[];
+    correctOptionId: string;
+    assistedModeAllowed: true;
+  };
+  eligibleSkills: ExplorationSkill[];
+  noticeWindowMs: number;
+  answerWindowMs: number;
+  targetId: string;
+  onMissed: {
+    text: string;
+  };
+}
+
+export interface ExplorationRoll {
+  targetId: string;
+  targetVersion: typeof EXPLORATION_VERSION;
+  actionId: string;
+  skillId: ExplorationSkill;
+  characterId: string;
+  characterName: string;
+  seed: number;
+  d20: number;
+  bonus: number;
+  total: number;
+  dc: number;
+  success: boolean;
+  rolledAt: string;
+  difficulty: CampaignDifficulty;
+  adaptationNote?: string;
+  opponentRoll?: number;
+  opponentBonus?: number;
+}
+
+export interface ExplorationTargetRoute {
+  kind: "avoid" | "encounter";
+  encounterId: string;
+  eventId: string;
+  confirmLabel: string;
+  applied: boolean;
+  appliedAt?: string;
+}
+
+export interface ExplorationTargetRecord {
+  targetId: string;
+  chapterId: string;
+  stageId: string;
+  version: typeof EXPLORATION_VERSION;
+  dcSnapshot: Record<string, number>;
+  rolls: Record<string, ExplorationRoll>;
+  resolved: boolean;
+  resolvedEventIds: string[];
+  route?: ExplorationTargetRoute;
+}
+
+export type ObserverSignalStatus =
+  | "noticed"
+  | "confirmed"
+  | "not-confirmed"
+  | "expired"
+  | "resolved";
+
+export interface ObserverSignalState {
+  status: ObserverSignalStatus;
+  noticedAt: number;
+  answerClosesAt?: number;
+  optionOrder?: string[];
+  selectedOptionId?: string;
+  confirmedAt?: number;
+  confirmationMethod?: "choice" | "assisted";
+  actorId?: string;
+  rollRef?: string;
+  outcomeApplied?: boolean;
+}
+
+export interface SignalOccurrence {
+  occurrenceId: string;
+  signalId: string;
+  specVersion: typeof EXPLORATION_VERSION;
+  chapterId: string;
+  stageId: string;
+  issuedAt: number;
+  noticeClosesAt: number;
+  status: "scheduled" | "open" | "closed";
+  seed: number;
+  sharedEffectApplied?: boolean;
+  observers: Record<string, ObserverSignalState>;
+}
+
+export interface CampaignExplorationState {
+  version: typeof EXPLORATION_VERSION;
+  campaignSeed: number;
+  targets: Record<string, ExplorationTargetRecord>;
+  signals?: Record<string, SignalOccurrence>;
+}
+
+export interface ExplorationLocation {
+  chapterId: string;
+  stageId: string;
+}
+
+export interface ExplorationActionEligibility {
+  actionId: string;
+  skillId: ExplorationSkill;
+  skillName: string;
+  allowed: boolean;
+  reason?: string;
+  skillTotal?: number;
+  ranks?: number;
+  classSkill?: boolean;
+  skillParts?: RollModifier[];
+  dc?: number;
+  revealDc: boolean;
+}
+
+export interface PublicPerceptionSignalView {
+  occurrenceId: string;
+  signalId: string;
+  cue: PerceptionSignalCue;
+  status: SignalOccurrence["status"];
+  issuedAt: number;
+  noticeClosesAt: number;
+  targetId: string;
+  assistedModeAllowed: true;
+  prompt: string;
+  observer?: {
+    status: ObserverSignalStatus;
+    noticedAt: number;
+    answerClosesAt?: number;
+    options?: PerceptionSignalOption[];
+    selectedOptionId?: string;
+    confirmationMethod?: "choice" | "assisted";
+    actorId?: string;
+    rollRef?: string;
+  };
+}
+
+export interface ExplorationJournalEntry {
+  id: string;
+  chapterId: string;
+  stageId: string;
+  targetId: string;
+  targetLabel: string;
+  title: string;
+  text: string;
+  characterId: string;
+  characterName: string;
+  skillId: ExplorationSkill;
+  skillName: string;
+  d20: number;
+  bonus: number;
+  total: number;
+  dc: number;
+  success: boolean;
+  eventId?: string;
+  rolledAt: string;
+  viaSignal: boolean;
+  adaptationNote?: string;
+}
+
+export interface ExplorationContextView {
+  location: ExplorationLocation | null;
+  targets: ExplorationTargetSpec[];
+  records: Record<string, ExplorationTargetRecord>;
+  pendingRouteTargetId: string | null;
+  journal: ExplorationJournalEntry[];
+}
