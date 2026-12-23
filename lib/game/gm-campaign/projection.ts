@@ -2,6 +2,7 @@ import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import type { CombatAction, CombatState, Combatant, HeroVitals } from "@/lib/rules/types";
 import { projectCueForViewer } from "@/lib/tabletop/scene";
+import { redactBuildForPlayer } from "./loot";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
@@ -263,7 +264,10 @@ export function projectSceneForViewer(
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
-    party: structuredClone(s.party),
+    party:
+      viewerRole === "gm"
+        ? structuredClone(s.party)
+        : s.party.map((memberBuild) => redactBuildForPlayer(memberBuild)),
     placements: structuredClone(s.placements),
     partyAlerted: s.partyAlerted,
     activeAmbientLoops: [...sceneEnvelope.activeAmbientLoops],

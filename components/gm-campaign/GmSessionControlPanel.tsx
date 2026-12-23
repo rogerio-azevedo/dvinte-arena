@@ -65,7 +65,35 @@ export function GmSessionControlPanel({
   onSend,
 }: GmSessionControlPanelProps) {
   const { openSearch } = useCompendium();
-  const [subTab, setSubTab] = useState<"director" | "intervene" | "checks" | "sound">("director");
+  const [subTab, setSubTab] = useState<"director" | "intervene" | "checks" | "loot" | "sound">(
+    "director",
+  );
+
+  // Loot / Identify / Manual arbitration state (Fase 6)
+  const partyMembersWithHero = snapshot.members.filter((m) => Boolean(m.heroId));
+  const [lootHeroId, setLootHeroId] = useState(partyMembersWithHero[0]?.heroId ?? "");
+  const effectiveLootHeroId = partyMembersWithHero.some((m) => m.heroId === lootHeroId)
+    ? lootHeroId
+    : (partyMembersWithHero[0]?.heroId ?? "");
+  const [lootGoldGp, setLootGoldGp] = useState("50");
+  const [lootItemId, setLootItemId] = useState("");
+  const [lootIdentified, setLootIdentified] = useState(true);
+  const [lootNote, setLootNote] = useState("");
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualSummary, setManualSummary] = useState("");
+  const [manualRollExpr, setManualRollExpr] = useState("");
+  const [manualVisibility, setManualVisibility] = useState<"public" | "gm-secret">("public");
+
+  const unidentifiedPartyItems = snapshot.scene.party.flatMap((hero) =>
+    (hero.inventoryInstances ?? [])
+      .filter((inst) => inst.identified === false)
+      .map((inst) => ({
+        heroId: hero.id,
+        heroName: hero.name,
+        instanceId: inst.instanceId,
+        realName: inst.resolved?.namePt ?? inst.itemId,
+      })),
+  );
 
   // Director state
   const [selectedRevId, setSelectedRevId] = useState(
@@ -142,12 +170,13 @@ export function GmSessionControlPanel({
           Compêndio ↗
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
+      <div className="grid grid-cols-5 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
         {(
           [
             ["director", "Direção"],
             ["intervene", "Intervir"],
             ["checks", "Testes"],
+            ["loot", "Saque"],
             ["sound", "Sons"],
           ] as const
         ).map(([id, label]) => (
@@ -713,6 +742,189 @@ export function GmSessionControlPanel({
           >
             Rolar agora ({checkVisibility === "gm-secret" ? "Secreto GM" : "Público"})
           </button>
+        </div>
+      )}
+
+      {subTab === "loot" && (
+        <div className="space-y-3">
+          <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+            <div className="flex items-center justify-between">
+              <p className="font-semibold text-[#f0c36a]">Conceder Saque / Ouro</p>
+              <button
+                type="button"
+                onClick={() => openSearch({ kind: "magic-item" })}
+                className="text-[11px] text-[#d4a054] hover:underline"
+              >
+                Consultar itens ↗
+              </button>
+            </div>
+            {partyMembersWithHero.length === 0 ? (
+              <p className="text-[11px] text-[#8f7b65]">Nenhum herói ativo na mesa.</p>
+            ) : (
+              <>
+                <select
+                  value={effectiveLootHeroId}
+                  onChange={(e) => setLootHeroId(e.target.value)}
+                  className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                >
+                  {partyMembersWithHero.map((m) => (
+                    <option key={m.heroId!} value={m.heroId!}>
+                      {m.heroName ?? m.alias}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
+                    Ouro (PO, ±)
+                    <input
+                      type="number"
+                      value={lootGoldGp}
+                      onChange={(e) => setLootGoldGp(e.target.value)}
+                      className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
+                    ID do item (opcional)
+                    <input
+                      value={lootItemId}
+                      onChange={(e) => setLootItemId(e.target.value)}
+                      placeholder="ex.: ring-protection-1"
+                      className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
+                  <input
+                    type="checkbox"
+                    checked={!lootIdentified}
+                    onChange={(e) => setLootIdentified(!e.target.checked)}
+                    className="accent-[#c45c26]"
+                  />
+                  Ocultar propriedades mágicas (Não identificado para jogadores)
+                </label>
+                <input
+                  value={lootNote}
+                  onChange={(e) => setLootNote(e.target.value)}
+                  placeholder="Nota opcional (ex.: Baú da cripta)"
+                  className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                />
+                <button
+                  type="button"
+                  disabled={busy || !effectiveLootHeroId}
+                  onClick={() => {
+                    const gp = Number(lootGoldGp);
+                    const goldDeltaCp =
+                      Number.isFinite(gp) && gp !== 0 ? Math.round(gp * 100) : undefined;
+                    const trimmedItem = lootItemId.trim() || undefined;
+                    if (!goldDeltaCp && !trimmedItem) return;
+                    void onSend({
+                      type: "gm_grant_loot",
+                      heroId: effectiveLootHeroId,
+                      ...(goldDeltaCp ? { goldDeltaCp } : {}),
+                      ...(trimmedItem ? { itemId: trimmedItem, quantity: 1 } : {}),
+                      identified: lootIdentified,
+                      ...(lootNote.trim() ? { note: lootNote.trim() } : {}),
+                    });
+                    setLootItemId("");
+                  }}
+                  className="w-full rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d9692f] disabled:opacity-50"
+                >
+                  Conceder agora
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+            <p className="font-semibold text-[#f0c36a]">
+              Itens Não Identificados ({unidentifiedPartyItems.length})
+            </p>
+            {unidentifiedPartyItems.length === 0 ? (
+              <p className="text-[11px] text-[#8f7b65]">
+                Nenhum item oculto aguardando identificação na mesa.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {unidentifiedPartyItems.map((entry) => (
+                  <div
+                    key={entry.instanceId}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#f3e6d0]">{entry.realName}</p>
+                      <p className="text-[10px] text-[#8f7b65]">Com {entry.heroName}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onSend({
+                          type: "gm_identify_item",
+                          heroId: entry.heroId,
+                          instanceId: entry.instanceId,
+                        })
+                      }
+                      className="shrink-0 rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-1 text-[10px] font-medium text-emerald-200 hover:bg-emerald-900/50"
+                    >
+                      Identificar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+            <p className="font-semibold text-[#f0c36a]">Registrar Efeito / Regra Manual</p>
+            <input
+              value={manualTitle}
+              onChange={(e) => setManualTitle(e.target.value)}
+              placeholder="Título (ex.: Desejo, Armadilha de Fosso)"
+              className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <textarea
+              rows={2}
+              value={manualSummary}
+              onChange={(e) => setManualSummary(e.target.value)}
+              placeholder="Resultado arbitrado pelo mestre..."
+              className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={manualRollExpr}
+                onChange={(e) => setManualRollExpr(e.target.value)}
+                placeholder="Rolagem opcional (2d6+3)"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              />
+              <select
+                value={manualVisibility}
+                onChange={(e) => setManualVisibility(e.target.value as "public" | "gm-secret")}
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                <option value="public">Visível a todos</option>
+                <option value="gm-secret">Segredo do mestre</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={busy || manualTitle.trim().length < 2 || manualSummary.trim().length < 2}
+              onClick={() => {
+                void onSend({
+                  type: "gm_log_manual_effect",
+                  title: manualTitle.trim(),
+                  summary: manualSummary.trim(),
+                  ...(manualRollExpr.trim() ? { rollExpr: manualRollExpr.trim() } : {}),
+                  visibility: manualVisibility,
+                });
+                setManualTitle("");
+                setManualSummary("");
+                setManualRollExpr("");
+              }}
+              className="w-full rounded-lg border border-[#d4a054]/60 bg-[#261b14] px-3 py-1.5 text-xs font-medium text-[#f0c36a] hover:bg-[#332418] disabled:opacity-50"
+            >
+              Registrar no histórico da sessão
+            </button>
+          </div>
         </div>
       )}
 

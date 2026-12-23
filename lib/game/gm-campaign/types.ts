@@ -31,11 +31,40 @@ export type GmUnitControl = "manual" | "auto";
 export type GmCreatureKind = "monster-override" | "npc-class";
 export type GmVitalityBand = "unhurt" | "scratched" | "bloodied" | "critical" | "down";
 
+export interface GmShopPolicySettings {
+  /** Se false, bloqueia compras/vendas de loja para heróis desta campanha (consumo segue liberado). */
+  shopEnabled: boolean;
+  /** Rótulo da localidade atual (ex.: "Aldeia", "Vila", "Cidade Grande", "Livre"). */
+  settlementLabel?: string;
+  /** Teto de preço por item em PO (null/undefined = sem limite). */
+  maxItemPriceGp?: number | null;
+  allowMagicItems: boolean;
+  allowScrolls: boolean;
+  allowCustomForge: boolean;
+  /** Fração de revenda (0 a 1; padrão SRD 3.5 = 0.5). */
+  resaleRatio: number;
+  /** Lista explícita de IDs canônicos restritos pelo mestre. */
+  blockedItemIds: string[];
+}
+
+export const DEFAULT_GM_SHOP_POLICY: GmShopPolicySettings = {
+  shopEnabled: true,
+  settlementLabel: "Livre",
+  maxItemPriceGp: null,
+  allowMagicItems: true,
+  allowScrolls: true,
+  allowCustomForge: true,
+  resaleRatio: 0.5,
+  blockedItemIds: [],
+};
+
 export interface GmCampaignSettings {
   version: 1;
   showEnemyHpToPlayers: boolean;
   allowPlayerFreeRoll: boolean;
   defaultAiDifficulty: AiDifficulty;
+  /** Política de loja e disponibilidade de itens controlada pelo mestre (aditivo, Fase 6). */
+  shopPolicy?: GmShopPolicySettings;
 }
 
 export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
@@ -43,6 +72,7 @@ export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
   showEnemyHpToPlayers: false,
   allowPlayerFreeRoll: true,
   defaultAiDifficulty: "adventurer",
+  shopPolicy: DEFAULT_GM_SHOP_POLICY,
 };
 
 export interface GmMonsterOverride {
@@ -396,6 +426,29 @@ export type GmSessionCommand =
   | { type: "resume_session" }
   | { type: "finish_encounter"; outcome: GmEncounterOutcome; note?: string; returnToScene?: boolean }
   | { type: "rest_party"; fullHeal?: boolean; clearConditions?: boolean }
+  | {
+      type: "gm_grant_loot";
+      heroId: string;
+      goldDeltaCp?: number;
+      itemId?: string;
+      quantity?: number;
+      identified?: boolean;
+      note?: string;
+    }
+  | {
+      type: "gm_identify_item";
+      heroId: string;
+      instanceId: string;
+      note?: string;
+    }
+  | {
+      type: "gm_log_manual_effect";
+      compendiumId?: string;
+      title: string;
+      summary: string;
+      rollExpr?: string;
+      visibility: "public" | "gm-secret";
+    }
   | { type: "close_session" };
 
 export interface GmAdHocCheckResult {

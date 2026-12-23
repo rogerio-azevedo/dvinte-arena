@@ -30,7 +30,8 @@ import {
 } from "@/lib/data/compendium/schema";
 import { getEquipmentAbilityShard } from "@/lib/data/compendium/shards";
 import { db } from "@/lib/db/client";
-import { character } from "@/lib/db/schema";
+import { character, gmCampaign, gmMember } from "@/lib/db/schema";
+import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { withoutOne } from "@/lib/game/inventory";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "./character-owner";
@@ -44,6 +45,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("buy"),
     itemId: z.string().min(1),
     quantity: z.number().int().min(1).max(50).default(1),
+    campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
@@ -54,6 +56,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     materialId: SpecialMaterialIdSchema.optional(),
     enhancement: z.number().int().min(0).max(5).default(0),
     specialAbilityIds: z.array(z.string().min(1)).max(8).default([]),
+    campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
@@ -63,6 +66,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     tradition: z.enum(["arcane", "divine"]),
     spellLevel: z.number().int().min(0).max(9).optional(),
     casterLevel: z.number().int().min(1).max(20).optional(),
+    campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
@@ -70,6 +74,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("sell"),
     instanceId: z.string().min(1).optional(),
     itemId: z.string().min(1).optional(),
+    campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
@@ -77,6 +82,7 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("consume"),
     instanceId: z.string().min(1).optional(),
     itemId: z.string().min(1).optional(),
+    campaignId: z.string().min(1).max(100).optional(),
     idempotencyKey: z.string().min(1).max(120).optional(),
     expectedRevision: z.number().int().min(0).optional(),
   }),
@@ -84,17 +90,50 @@ export const EconomyCommandSchema = z.discriminatedUnion("action", [
 export type EconomyCommand = z.infer<typeof EconomyCommandSchema>;
 
 export interface ShopPolicy {
+  /** Se false, bloqueia compras e vendas de loja (consumo segue liberado). */
+  shopEnabled?: boolean;
   /** Fração de revenda para itens comuns/mágicos (padrão SRD 3.5: 0.5). Mercadorias de troca sempre 1.0. */
   resaleRatio: number;
   /** Permite compra em modo livre/arena; campanhas com mestre podem restringir itens específicos. */
   blockedItemIds?: ReadonlySet<string>;
   /** Limite opcional de preço por item em PC (ex.: limite de cidade em campanha). */
   maxItemPriceCp?: number;
+  /** Permite comprar itens mágicos na loja. */
+  allowMagicItems?: boolean;
+  /** Permite comprar pergaminhos na loja. */
+  allowScrolls?: boolean;
+  /** Permite encomendar equipamentos compostos (forja mágica/obra-prima). */
+  allowCustomForge?: boolean;
 }
 
 export const DEFAULT_SHOP_POLICY: ShopPolicy = {
+  shopEnabled: true,
   resaleRatio: 0.5,
+  allowMagicItems: true,
+  allowScrolls: true,
+  allowCustomForge: true,
 };
+
+/** Converte as configurações de loja de uma campanha da Mesa para `ShopPolicy` server-side. */
+export function shopPolicyFromCampaignSettings(
+  settings?: GmCampaignSettings | null,
+): ShopPolicy {
+  const sp = settings?.shopPolicy;
+  if (!sp) return DEFAULT_SHOP_POLICY;
+  return {
+    shopEnabled: sp.shopEnabled,
+    resaleRatio: Math.max(0, Math.min(1, sp.resaleRatio)),
+    allowMagicItems: sp.allowMagicItems,
+    allowScrolls: sp.allowScrolls,
+    allowCustomForge: sp.allowCustomForge,
+    ...(sp.maxItemPriceGp != null && sp.maxItemPriceGp > 0
+      ? { maxItemPriceCp: sp.maxItemPriceGp * 100 }
+      : {}),
+    ...(sp.blockedItemIds.length > 0
+      ? { blockedItemIds: new Set(sp.blockedItemIds) }
+      : {}),
+  };
+}
 
 export type EconomyResult =
   | {
@@ -436,11 +475,26 @@ export function applyEconomyCommand(
   const nowIso = new Date().toISOString();
   const rulesVersion = current.rulesVersion ?? COMPENDIUM_RULES_VERSION;
 
+  if (policy.shopEnabled === false && command.action !== "consume") {
+    return {
+      ok: false,
+      error: "A loja está fechada pela política atual desta campanha.",
+      status: 403,
+    };
+  }
+
   // --- COMPRA PADRÃO ---
   if (command.action === "buy") {
     const resolved = resolveCommercialItem(command.itemId);
     if (!resolved.ok) return { ok: false, error: resolved.error, status: 400 };
 
+    if (policy.allowMagicItems === false && resolved.resolved.magical) {
+      return {
+        ok: false,
+        error: "Itens mágicos não estão disponíveis na loja desta campanha.",
+        status: 403,
+      };
+    }
     if (policy.blockedItemIds?.has(resolved.canonicalId)) {
       return {
         ok: false,
@@ -516,12 +570,36 @@ export function applyEconomyCommand(
 
   // --- COMPRA DE EQUIPAMENTO COMPOSTO (FORJA DETERMINÍSTICA SRD 3.5) ---
   if (command.action === "compose-buy") {
+    if (policy.allowCustomForge === false) {
+      return {
+        ok: false,
+        error: "A forja sob medida está indisponível nesta campanha.",
+        status: 403,
+      };
+    }
+    if (
+      policy.allowMagicItems === false &&
+      (command.enhancement > 0 || command.specialAbilityIds.length > 0)
+    ) {
+      return {
+        ok: false,
+        error: "Encantamentos mágicos não estão disponíveis nesta localidade.",
+        status: 403,
+      };
+    }
     const base = findCompendiumEntry(command.baseId);
     if (!base || (base.kind !== "weapon" && base.kind !== "armor" && base.kind !== "shield")) {
       return {
         ok: false,
         error: `Equipamento base inválido para composição: ${command.baseId}`,
         status: 400,
+      };
+    }
+    if (policy.blockedItemIds?.has(base.id)) {
+      return {
+        ok: false,
+        error: `${base.namePt} está restrito pela política de loja desta campanha.`,
+        status: 403,
       };
     }
 
@@ -628,9 +706,23 @@ export function applyEconomyCommand(
 
   // --- COMPRA DE PERGAMINHO (FÓRMULA OFICIAL SRD 3.5) ---
   if (command.action === "scroll-buy") {
+    if (policy.allowScrolls === false || policy.allowMagicItems === false) {
+      return {
+        ok: false,
+        error: "Pergaminhos mágicos não estão disponíveis nesta localidade.",
+        status: 403,
+      };
+    }
     const spell = findCompendiumEntry(command.spellId, "spell") as SpellEntry | null;
     if (!spell) {
       return { ok: false, error: `Magia desconhecida para pergaminho: ${command.spellId}`, status: 400 };
+    }
+    if (policy.blockedItemIds?.has(spell.id)) {
+      return {
+        ok: false,
+        error: `Pergaminho de ${spell.namePt} está restrito pela política de loja desta campanha.`,
+        status: 403,
+      };
     }
 
     let scroll: ComposedScrollResult;
@@ -649,6 +741,13 @@ export function applyEconomyCommand(
       };
     }
 
+    if (policy.maxItemPriceCp !== undefined && scroll.totalPriceCp > policy.maxItemPriceCp) {
+      return {
+        ok: false,
+        error: `${scroll.namePt} excede o limite de preço disponível nesta localidade.`,
+        status: 400,
+      };
+    }
     if (scroll.totalPriceCp > currentGoldCp) {
       return { ok: false, error: "Ouro insuficiente para comprar este pergaminho.", status: 400 };
     }
@@ -745,6 +844,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (target.identified === false) {
+      return {
+        ok: false,
+        error: "Identifique este item com o mestre antes de vendê-lo pelo valor mágico.",
+        status: 400,
+      };
+    }
     let marketPriceCp: number | null = target.resolved?.priceCp ?? null;
     let isTradeGood = Boolean(target.resolved?.tradeGood);
     let labelPt = target.resolved?.namePt ?? target.itemId;
@@ -1004,7 +1110,30 @@ export async function executeCharacterEconomyCommand(
       return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
     }
     const current: CharacterBuild = { ...row.build, id: row.id, ownerId: row.ownerId };
-    const result = applyEconomyCommand(current, command, policy);
+    let effectivePolicy = policy;
+    if (command.campaignId) {
+      const [member] = await tx
+        .select({ role: gmMember.role })
+        .from(gmMember)
+        .where(
+          and(
+            eq(gmMember.campaignId, command.campaignId),
+            eq(gmMember.userId, userId),
+            eq(gmMember.status, "active"),
+          ),
+        );
+      if (!member) {
+        return { ok: false, error: "Você não pertence a esta campanha.", status: 403 };
+      }
+      const [camp] = await tx
+        .select({ settings: gmCampaign.settings })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, command.campaignId));
+      if (camp) {
+        effectivePolicy = shopPolicyFromCampaignSettings(camp.settings);
+      }
+    }
+    const result = applyEconomyCommand(current, command, effectivePolicy);
     if (!result.ok) return result;
     if (result.replayed) {
       return {
