@@ -41,6 +41,10 @@ import {
   SINEIRO_CORROMPIDO_TOKEN,
   GUARDIAO_DE_BRONZE_TOKEN,
   GUARDIAO_DO_ABISMO_TOKEN,
+  BUGBEAR_MERCENARIO_TOKEN,
+  ETTERCAP_DAS_TEIAS_TOKEN,
+  TROLL_DAS_RUINAS_TOKEN,
+  MINOTAURO_DA_PASSAGEM_TOKEN,
 } from "./monster-tokens";
 
 function inspectGlb(publicUrl: string) {
@@ -71,10 +75,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 31 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(31);
+  test("registers all 35 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(35);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(31);
+    expect(new Set(ids).size).toBe(35);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -327,11 +331,15 @@ describe("Integrated Buddy monster GLB registry", () => {
   });
 
   test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
-    expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("gnoll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-warrior-skeleton")?.url).toBe(ESQUELETO_DA_VIGILIA_TOKEN.url);
-    expect(isKaykitMonster("troll")).toBe(true);
-    expect(kaykitLoadout("troll", "claw", false)).toEqual({
+    expect(miniSpec("bugbear")?.url).toBe(BUGBEAR_MERCENARIO_TOKEN.url);
+    expect(miniSpec("ettercap")?.url).toBe(ETTERCAP_DAS_TEIAS_TOKEN.url);
+    expect(miniSpec("troll")?.url).toBe(TROLL_DAS_RUINAS_TOKEN.url);
+    expect(miniSpec("minotaur")?.url).toBe(MINOTAURO_DA_PASSAGEM_TOKEN.url);
+    expect(isKaykitMonster("gnoll")).toBe(true);
+    expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });

@@ -45,16 +45,20 @@ describe("kaykitLoadout", () => {
   });
 
   test("generic monsters carry the skeleton blade and shield while embedded monsters keep their own weapons", () => {
-    expect(kaykitLoadout("troll", "claw", false)).toEqual({
+    expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("troll", "scimitar", false)).toEqual({
+    expect(kaykitLoadout("gnoll", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
     expect(kaykitLoadout("goblin", "spear", false)).toBeNull();
     expect(kaykitLoadout("wolf", "bite", false)).toBeNull();
+    expect(kaykitLoadout("bugbear", "morningstar", true)).toBeNull();
+    expect(kaykitLoadout("ettercap", "bite", false)).toBeNull();
+    expect(kaykitLoadout("troll", "claw", false)).toBeNull();
+    expect(kaykitLoadout("minotaur", "greataxe", false)).toBeNull();
   });
 });
 
@@ -88,7 +92,11 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("orc", "melee", "falchion")).toBe("Axe_Heavy_Chop");
     expect(kaykitAttackClip("orc-arqueiro", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
     expect(kaykitAttackClip("ogre", "melee", "greatclub")).toBe("Club_Heavy_Smash");
-    expect(kaykitAttackClip("troll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
+    expect(kaykitAttackClip("bugbear", "melee", "morningstar")).toBe("Attack");
+    expect(kaykitAttackClip("ettercap", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("troll", "natural", "claw")).toBe("Attack");
+    expect(kaykitAttackClip("minotaur", "melee", "greataxe")).toBe("Attack");
+    expect(kaykitAttackClip("gnoll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 

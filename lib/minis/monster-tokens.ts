@@ -730,6 +730,95 @@ export const BATCH6_TOKENS: MonsterToken[] = [
   },
 ];
 
+export const BUGBEAR_MERCENARIO_TOKEN: MonsterToken = {
+  id: "bugbear-mercenario",
+  label: "Bugbear Mercenário",
+  displayName: "Bugbear Mercenário",
+  url: `${MONSTER_TOKENS_DIR}/bugbear-mercenario.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 1.16 / 0.9,
+  targetHeight: 1.16,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack" },
+  impactCueMs: 467,
+  walkTimeScale: 1.15,
+  monsterIds: ["bugbear"],
+  notes:
+    "Humanoide peludo de armadura de couro, maça-estrela e escudo leve de madeira. A ficha executável expõe apenas a maça-estrela; o dardo do texto SRD não é disparado.",
+};
+
+export const ETTERCAP_DAS_TEIAS_TOKEN: MonsterToken = {
+  id: "ettercap-das-teias",
+  label: "Ettercap das Teias",
+  displayName: "Ettercap das Teias",
+  url: `${MONSTER_TOKENS_DIR}/ettercap-das-teias.glb`,
+  kind: "embedded",
+  size: "medium",
+  footprintLabel: "Médio · 1×1",
+  scale: 0.98 / 0.9,
+  targetHeight: 0.98,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack" },
+  impactCueMs: 440,
+  walkTimeScale: 1.18,
+  monsterIds: ["ettercap"],
+  notes:
+    "Aberrante aracnídeo bípede com abdômen dorsal e quelíceras articuladas; ataque de mordida. Garras secundárias, veneno, teia e escalada da ficha SRD não estão implementados.",
+};
+
+export const TROLL_DAS_RUINAS_TOKEN: MonsterToken = {
+  id: "troll-das-ruinas",
+  label: "Troll das Ruínas",
+  displayName: "Troll das Ruínas",
+  url: `${MONSTER_TOKENS_DIR}/troll-das-ruinas.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  scale: 1.84 / 1.5,
+  targetHeight: 1.84,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack", natural: "Attack", claw: "Attack" },
+  impactCueMs: 464,
+  heavyImpactShake: 0.35,
+  walkTimeScale: 1.12,
+  monsterIds: ["troll"],
+  notes:
+    "Costas arqueadas, braços longos e mãos enormes com garras em arco, distinto do Ogro. Dilacerar, mordida secundária e regeneração da ficha SRD não estão simulados.",
+};
+
+export const MINOTAURO_DA_PASSAGEM_TOKEN: MonsterToken = {
+  id: "minotauro-da-passagem",
+  label: "Minotauro da Passagem",
+  displayName: "Minotauro da Passagem",
+  url: `${MONSTER_TOKENS_DIR}/minotauro-da-passagem.glb`,
+  kind: "embedded",
+  size: "large",
+  footprintLabel: "Grande · 2×2",
+  scale: 1.78 / 1.5,
+  targetHeight: 1.78,
+  attack: "melee",
+  clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+  attackClips: { melee: "Attack" },
+  impactCueMs: 486,
+  heavyImpactShake: 0.45,
+  walkTimeScale: 1.1,
+  monsterIds: ["minotaur"],
+  notes:
+    "Cabeça bovina, chifres amplos, cascos e machado grande a duas mãos. A ficha executável reconhece apenas o machado grande; chifrada e investida poderosa seguem apenas no texto SRD.",
+};
+
+export const EXPANSAO_VALDORIA_TOKENS: MonsterToken[] = [
+  BUGBEAR_MERCENARIO_TOKEN,
+  ETTERCAP_DAS_TEIAS_TOKEN,
+  TROLL_DAS_RUINAS_TOKEN,
+  MINOTAURO_DA_PASSAGEM_TOKEN,
+];
+
 export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   LOBO_ALFA_TOKEN,
@@ -758,4 +847,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   GUARDIAO_DO_ABISMO_TOKEN,
   MIMICO_CAIXOTE_TOKEN,
   ...BATCH6_TOKENS,
+  ...EXPANSAO_VALDORIA_TOKENS,
 ];

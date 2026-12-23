@@ -104,4 +104,19 @@ describe("MonsterCatalog", () => {
     fireEvent.click(screen.getByRole("cell", { name: "Cubo gelatinoso" }));
     expect(screen.getByTestId("monster-support-badge").textContent).toBe("Em implementação");
   });
+
+  test("selects Bugbear, Ettercap, Troll, and Minotauro directly as unique animated tokens", () => {
+    const ids = ["bugbear", "ettercap", "troll", "minotaur"];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(4);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

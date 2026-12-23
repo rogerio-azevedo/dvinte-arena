@@ -1,0 +1,215 @@
+[
+  {
+    "id": "bugbear-mercenario",
+    "label": "Bugbear Mercenário",
+    "displayName": "Bugbear Mercenário",
+    "url": "/minis/tokens/monsters/bugbear-mercenario.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.2888888888888888,
+    "targetHeight": 1.16,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 467,
+    "walkTimeScale": 1.15,
+    "monsterIds": [
+      "bugbear"
+    ],
+    "notes": "Humanoide peludo de armadura de couro, maça-estrela e escudo leve de madeira. A ficha executável expõe apenas a maça-estrela; o dardo do texto SRD não é disparado.",
+    "sha256": "fbbb8921bb6891f2aa71eba0fd4021960e00ea038f1335cdc4875b63e6dd7d1f",
+    "bytes": 431968,
+    "rawBounds": [
+      1.4106,
+      1.5504,
+      0.8428
+    ],
+    "scaledBounds": [
+      1.055,
+      1.16,
+      0.631
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 467,
+    "strikeForwardReach": 0.478,
+    "attackReturnError": 0,
+    "deathCoreY": 0.34,
+    "deathEndHeight": 0.544,
+    "seconds": {
+      "Idle": 2.2,
+      "Walk": 0.92,
+      "Attack": 1,
+      "Hit": 0.48,
+      "Death": 1.28
+    }
+  },
+  {
+    "id": "ettercap-das-teias",
+    "label": "Ettercap das Teias",
+    "displayName": "Ettercap das Teias",
+    "url": "/minis/tokens/monsters/ettercap-das-teias.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.0888888888888888,
+    "targetHeight": 0.98,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 440,
+    "walkTimeScale": 1.18,
+    "monsterIds": [
+      "ettercap"
+    ],
+    "notes": "Aberrante aracnídeo bípede com abdômen dorsal e quelíceras articuladas; ataque de mordida. Garras secundárias, veneno, teia e escalada da ficha SRD não estão implementados.",
+    "sha256": "bd67a4fc5569ea7a1e2dc4e7ea2fdc8a7a3174d4492e73a3704a1bed90c49211",
+    "bytes": 327332,
+    "rawBounds": [
+      1.1847,
+      1.2669,
+      1.4275
+    ],
+    "scaledBounds": [
+      0.916,
+      0.98,
+      1.104
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 440,
+    "strikeForwardReach": 0.304,
+    "attackReturnError": 0,
+    "deathCoreY": 0.248,
+    "deathEndHeight": 0.529,
+    "seconds": {
+      "Idle": 2.2,
+      "Walk": 0.88,
+      "Attack": 0.96,
+      "Hit": 0.48,
+      "Death": 1.26
+    }
+  },
+  {
+    "id": "troll-das-ruinas",
+    "label": "Troll das Ruínas",
+    "displayName": "Troll das Ruínas",
+    "url": "/minis/tokens/monsters/troll-das-ruinas.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.2266666666666668,
+    "targetHeight": 1.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack"
+    },
+    "impactCueMs": 464,
+    "heavyImpactShake": 0.35,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "troll"
+    ],
+    "notes": "Costas arqueadas, braços longos e mãos enormes com garras em arco, distinto do Ogro. Dilacerar, mordida secundária e regeneração da ficha SRD não estão simulados.",
+    "sha256": "3afd3dd5209b4109b2bdb74e1f960b11c5bbbcc2f378613eb3827c9a8d3331b2",
+    "bytes": 361180,
+    "rawBounds": [
+      1.7458,
+      1.9494,
+      1.1736
+    ],
+    "scaledBounds": [
+      1.648,
+      1.84,
+      1.108
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 464,
+    "strikeForwardReach": 1.309,
+    "attackReturnError": 0,
+    "deathCoreY": 0.542,
+    "deathEndHeight": 1.015,
+    "seconds": {
+      "Idle": 2.4,
+      "Walk": 1.06,
+      "Attack": 1.16,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "minotauro-da-passagem",
+    "label": "Minotauro da Passagem",
+    "displayName": "Minotauro da Passagem",
+    "url": "/minis/tokens/monsters/minotauro-da-passagem.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.1866666666666668,
+    "targetHeight": 1.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 486,
+    "heavyImpactShake": 0.45,
+    "walkTimeScale": 1.1,
+    "monsterIds": [
+      "minotaur"
+    ],
+    "notes": "Cabeça bovina, chifres amplos, cascos e machado grande a duas mãos. A ficha executável reconhece apenas o machado grande; chifrada e investida poderosa seguem apenas no texto SRD.",
+    "sha256": "a303e03b7f7708823db1b1762e48fe954ac33abdd4d997d309291b25e7201464",
+    "bytes": 418668,
+    "rawBounds": [
+      1.2905,
+      2.0372,
+      1.8007
+    ],
+    "scaledBounds": [
+      1.128,
+      1.78,
+      1.573
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 486,
+    "strikeForwardReach": 0.302,
+    "attackReturnError": 0,
+    "deathCoreY": 0.506,
+    "deathEndHeight": 1.092,
+    "seconds": {
+      "Idle": 2.5,
+      "Walk": 1.08,
+      "Attack": 1.24,
+      "Hit": 0.54,
+      "Death": 1.42
+    }
+  }
+]

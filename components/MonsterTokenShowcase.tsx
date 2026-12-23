@@ -127,7 +127,7 @@ function buildPreviewCombat(
       name: mode === "fallback-generic" ? "Modelo genérico KayKit" : "Sem GLB (Peão fallback)",
       team: "monsters",
       kind: "monster",
-      miniId: mode === "fallback-generic" ? "troll" : "unknown-missing-token-id",
+      miniId: mode === "fallback-generic" ? "gnoll" : "unknown-missing-token-id",
       size: "medium",
       position: { x: 5, y: 2 },
       abilities: { str: 12, dex: 10, con: 12, int: 0, wis: 10, cha: 1 },

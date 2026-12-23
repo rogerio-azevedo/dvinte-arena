@@ -60,7 +60,7 @@ describe("MonsterTokenShowcase", () => {
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
-    expect(board.getAttribute("data-mini")).toBe("troll");
+    expect(board.getAttribute("data-mini")).toBe("gnoll");
     fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
@@ -164,6 +164,34 @@ describe("MonsterTokenShowcase", () => {
     expect(board.getAttribute("data-fx-kind")).toBe("natural");
     expect(screen.getByRole("status").textContent).toContain("638 ms");
     expect(screen.getByText(/Disguise, Reveal \(na ficha\)/)).toBeTruthy();
+  });
+
+  test("switches directly across Bugbear, Ettercap, Troll, and Minotauro with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, miniId, size, kind, cue] of [
+      [/Bugbear Mercenário/, "bugbear-mercenario", "bugbear", "medium", "melee", 467],
+      [/Ettercap das Teias/, "ettercap-das-teias", "ettercap", "medium", "natural", 440],
+      [/Troll das Ruínas/, "troll-das-ruinas", "troll", "large", "natural", 464],
+      [/Minotauro da Passagem/, "minotauro-da-passagem", "minotaur", "large", "melee", 486],
+      [/Bugbear Mercenário/, "bugbear-mercenario", "bugbear", "medium", "melee", 467],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(miniId);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(board.getAttribute("data-fx-kind")).toBe(kind);
+      expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
+      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
   });
 
 });
