@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { validTeams } from "@/lib/game/pvp";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -71,7 +72,7 @@ export function LobbyRoom({ code }: { code: string }) {
       previous && previous.version > body.version ? previous : body,
     );
     setGate("");
-    if (body.startsInMs === undefined) return;
+    if (body.startsInMs === undefined) { setDeadline(null); return; }
     const received = Date.now();
     setDeadline((current) => current ?? received + body.startsInMs!);
     setNow(received);
@@ -210,8 +211,8 @@ export function LobbyRoom({ code }: { code: string }) {
   }, [now, deadline, arenaId, router]);
 
   async function act(
-    action: "character" | "leave" | "close" | "start" | "ready",
-    characterId?: string,
+    action: "character" | "leave" | "close" | "start" | "ready" | "pvp",
+    characterId?: unknown,
   ) {
     if (!lobby || busy) return;
     if (
@@ -286,7 +287,7 @@ export function LobbyRoom({ code }: { code: string }) {
     ? lobby.players.filter((player) => !player.ready).length
     : 0;
   const canStart = Boolean(
-    lobby && lobby.players.length > 0 && waitingReady === 0,
+    lobby && lobby.players.length > 0 && waitingReady === 0 && (!lobby.pvpTeams || validTeams(lobby.playerIds, lobby.pvpTeams)),
   );
   const startHint =
     waitingReady === 1
@@ -435,6 +436,33 @@ export function LobbyRoom({ code }: { code: string }) {
           onFocus={(e) => e.currentTarget.select()}
         />
       )}
+
+      <section className="mt-6 rounded-xl border border-[#75583e] p-4" aria-label="Modo da sala">
+        <h2 className="text-lg text-[#d4a054]">{lobby.pvpTeams ? "PvP · Azul × Vermelho" : "Arena de Desafios"}</h2>
+        {lobby.hostId === lobby.you && lobby.status === "open" && (
+          <button className="my-2 rounded border px-3 py-2" disabled={busy} onClick={() => void act("pvp", lobby.pvpTeams ? "off" : "on")}>{lobby.pvpTeams ? "Voltar para Arena de Desafios" : "Ativar PvP"}</button>
+        )}
+        {lobby.pvpTeams && <>
+          <p>4 jogadores: 2×2 · 6 jogadores: 3×3. Todos precisam confirmar que estão prontos após mudar os times.</p>
+          {lobby.hostId === lobby.you && lobby.status === "open" && (
+            <div className="my-2 flex flex-wrap gap-2">
+              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "random")}>Embaralhar times</button>
+              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "balanced")}>Sortear por nível</button>
+            </div>
+          )}
+          <ul className="mt-2 space-y-2">{lobby.players.map(player => (
+            <li key={player.id}>
+              <label className="flex flex-wrap items-center gap-3">{player.name}
+                {lobby.hostId === lobby.you && lobby.status === "open" ? (
+                  <select className="rounded border bg-[#140f0c] p-2" disabled={busy} value={lobby.pvpTeams?.[player.id] ?? ""} onChange={e => void act("pvp", { playerId: player.id, side: e.target.value })}>
+                    <option value="" disabled>Sem time</option><option value="azul">Azul</option><option value="vermelho">Vermelho</option>
+                  </select>
+                ) : <strong>{lobby.pvpTeams?.[player.id] ?? "Sem time"}</strong>}
+              </label>
+            </li>
+          ))}</ul>
+        </>}
+      </section>
 
       <ul className="mt-8 grid gap-4 md:grid-cols-3">
         {slots.map((player, index) =>

@@ -3,6 +3,7 @@ import type { ArenaTrade } from "@/lib/game/trade";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 export interface LobbyRecord {
+  pvpTeams?: import("@/lib/game/pvp").PvpTeams;
   id: string;
   code: string;
   name?: string;
@@ -19,7 +20,7 @@ export interface LobbyRecord {
 
 export interface ArenaRecord {
   id: string;
-  mode: "hotseat" | "multiplayer";
+  mode: "hotseat" | "multiplayer" | "pvp";
   lobbyId?: string;
   stage: number;
   seed: number;

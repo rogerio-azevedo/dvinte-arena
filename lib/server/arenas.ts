@@ -43,6 +43,7 @@ export async function loadArena(id: string): Promise<ArenaRecord | null> {
 export async function createArena(input: {
   id: string;
   lobbyId: string;
+  mode?: "multiplayer" | "pvp";
   stage: number;
   seed: number;
   title: string;
@@ -51,7 +52,7 @@ export async function createArena(input: {
 }, tx: Pick<typeof db, "insert">): Promise<ArenaRecord> {
   await tx.insert(arena).values({
     id: input.id,
-    mode: "multiplayer",
+    mode: input.mode ?? "multiplayer",
     lobbyId: input.lobbyId,
     stage: input.stage,
     seed: input.seed,
@@ -74,7 +75,7 @@ export async function createArena(input: {
   }
   return {
     id: input.id,
-    mode: "multiplayer",
+    mode: input.mode ?? "multiplayer",
     lobbyId: input.lobbyId,
     stage: input.stage,
     seed: input.seed,

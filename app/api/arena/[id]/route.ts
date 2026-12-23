@@ -1,4 +1,5 @@
 import { applyPlayerAction, expiredAooDecline, expiredDisabledTurn, expiredIdleTurn } from "@/lib/game/arena-session";
+import { currentActor } from "@/lib/rules/combat/engine";
 import { arenaPayload } from "@/lib/server/arena-payload";
 import { loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
@@ -17,9 +18,13 @@ export async function GET(
   const decline = expiredAooDecline(found.combat, since, now);
   const skip = decline ? null : expiredDisabledTurn(found.combat, since, now);
   const idle = decline || skip ? null : expiredIdleTurn(found.combat, since, now);
-  const expired = decline ?? skip ?? idle;
+  // Fixed server timeout skips an absent player's turn without playing for them.
+  const pvpIdle = found.mode === "pvp" && found.combat.status === "active" &&
+    !found.combat.pendingAoo && now - since >= 90_000
+    ? { type: "end-turn" as const, actorId: currentActor(found.combat).id } : null;
+  const expired = decline ?? skip ?? idle ?? pvpIdle;
   if (expired) {
-    found.combat = applyPlayerAction(found.combat, expired);
+    found.combat = applyPlayerAction(found.combat, expired, { autoMonsters: found.mode !== 'pvp' });
     found.log.push(expired);
     const saved = await saveArena(found);
     found = saved.ok ? saved.arena : await loadArena(id);

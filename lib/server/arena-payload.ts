@@ -8,6 +8,8 @@ export function arenaPayload(
   return {
     id: record.id,
     title,
+    mode: record.mode,
+    lobbyId: record.lobbyId,
     stage: record.stage,
     builds: record.builds,
     combat: record.combat,

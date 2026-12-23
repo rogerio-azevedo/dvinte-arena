@@ -11,6 +11,7 @@ export interface LobbyPlayerView {
 }
 
 export interface LobbyView {
+  pvpTeams?: LobbyRecord["pvpTeams"];
   id: string;
   code: string;
   name: string;
@@ -54,6 +55,7 @@ export function lobbyView(
     };
   });
   return {
+    pvpTeams: lobby.pvpTeams,
     id: lobby.id,
     code: lobby.code,
     name: lobby.name ?? `Sala ${lobby.code}`,

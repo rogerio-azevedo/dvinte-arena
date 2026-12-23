@@ -1,0 +1,10 @@
+# PvP no lobby
+
+Crie a sala como antes e reúna 4 ou 6 pessoas. O anfitrião ativa PvP, atribui Azul/Vermelho ou sorteia (livre ou minimizando diferença de soma de níveis). Sorteio equilibrado exige personagens selecionados. Todos marcam “Pronto” de novo após mudanças de equipe/personagem. O anfitrião inicia; cada pessoa atua apenas no próprio turno ou reação, e os dois times são humanos. Inatividade longa pode passar a vez após 90 s, sem IA agindo pelo ausente. O PvP não gera XP, ouro, loot ou troca. Ao fim, o anfitrião reabre a mesma sala para revanche: times, heróis e convite permanecem; prontidão e arena são zeradas.
+
+## Publicação
+
+1. A migração aditiva `0007_lobby_pvp.sql` acrescenta somente `lobby.pvp_teams jsonb` anulável. `NULL` representa Arena de Desafios legada; objeto vazio significa PvP com times ainda por definir. `arena.mode` já é coluna textual sem enum PostgreSQL. Nenhuma campanha ou ficha global muda.
+2. Confirmar journal e snapshot/backup do ambiente alvo. Aplicar migração **antes do app**. Código anterior continua funcionando com a coluna adicional; código novo consulta a coluna e **não** deve receber tráfego antes de ela existir. O repositório define `db:migrate` separado; `npm run build` executa só `next build`, `vercel.json` só define cron. Não pressupor migração automática de Vercel; confirmar overrides no painel ou executar num checkpoint separado autorizado. Não rodar migrations em produção a partir de scripts de teste.
+3. Validar primeiro outro ambiente com teste de sala legada, quatro contas sintéticas e ambos os times. Após ativar PvP, não enviar partidas PvP a uma versão antiga da API: ela poderia tratar a equipe vermelha como monstros automáticos. Antes de rollback, bloquear acesso a essas partidas/rotas no ambiente antigo ou usar um artefato de rollback compatível com PvP. Não remover a coluna em rollback.
+4. `scripts/pvp-api.ts` opera somente no mesmo PostgreSQL descartável local do fixture existente e no Next de loopback; o teste usa contas sintéticas e força término em fixture **só após** verificar quatro turnos humanos no motor real.

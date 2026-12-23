@@ -8,7 +8,7 @@ import { lobby } from "./lobbies";
 
 export const arena = pgTable("arena", {
   id: text("id").primaryKey(),
-  mode: text("mode").$type<"hotseat" | "multiplayer">().notNull(),
+  mode: text("mode").$type<"hotseat" | "multiplayer" | "pvp">().notNull(),
   lobbyId: text("lobby_id").references(() => lobby.id, { onDelete: "set null" }),
   stage: integer("stage").notNull(),
   seed: integer("seed").notNull(),

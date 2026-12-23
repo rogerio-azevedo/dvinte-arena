@@ -630,7 +630,7 @@ function canMakeAoo(c: Combatant, state?: CombatState): boolean {
 }
 
 function listedHp(target: Combatant): number | undefined {
-  return target.team === "party" ? target.hp : undefined;
+  return (target.team === "party" || target.ownerId) ? target.hp : undefined;
 }
 
 function noteDown(state: CombatState, target: Combatant, hpBefore: number): void {
@@ -780,7 +780,7 @@ function provokeAoo(
     const reactor = reactors[i];
     if (!canMakeAoo(reactor, state)) continue;
     if (movement && alreadyTookMovementAoo(reactor, mover.id)) continue;
-    const promptParty = opts.aooMode === "prompt" && reactor.team === "party";
+    const promptParty = opts.aooMode === "prompt" && (reactor.team === "party" || Boolean(reactor.ownerId));
     if (promptParty) {
       if (movement) markMovementAoo(reactor, mover.id);
       state.pendingAoo = {
@@ -860,7 +860,7 @@ function applyConstrictDamage(
   const parsed = parseDice(expr);
   const rolled = rollDice(rng, expr);
   const dice = diceFromRolls(parsed.sides, rolled.rolls);
-  let total = Math.max(1, rolled.total);
+  const total = Math.max(1, rolled.total);
   const bonus = total - sumDice(dice);
   const dealt = hurt(state, target, total);
   log(state, {
@@ -3686,7 +3686,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  if (actor.team === "party") {
+  if (actor.team === "party" || actor.ownerId) {
     for (const ally of allies) {
       if (hasCondition(ally, "dying") && combatDistanceFeet(state, actor, ally) <= 5) {
         actions.push({ type: "stabilize", actorId: actor.id, targetId: ally.id });

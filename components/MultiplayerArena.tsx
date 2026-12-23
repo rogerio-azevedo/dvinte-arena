@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshCharacters } from "@/lib/client/characters";
 import type { TradeCommand } from "@/lib/client/trade";
@@ -13,6 +14,8 @@ import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/l
 interface ArenaPayload {
   id: string;
   title: string;
+  mode?: "pvp" | "multiplayer" | "hotseat";
+  lobbyId?: string;
   stage: number;
   builds: CharacterBuild[];
   combat: CombatState;
@@ -24,6 +27,8 @@ interface ArenaPayload {
 }
 
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
+  const router = useRouter();
+  const [room, setRoom] = useState<{ code: string; hostId: string; arenaId?: string } | null>(null);
   const [data, setData] = useState<ArenaPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,7 +53,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   }, [arenaId, apply]);
 
   useEffect(() => {
-    if (!data || data.combat.status !== "party_won" || data.reward?.stage === data.stage) return;
+    if (!data || data.mode === "pvp" || data.combat.status !== "party_won" || data.reward?.stage === data.stage) return;
     let cancelled = false;
     void (async () => {
       const res = await fetch(`/api/arena/${arenaId}/reward`, { method: "POST" });
@@ -141,6 +146,26 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
     hadTrade.current = mine;
   }, [data]);
 
+  const finishedLobbyId = data?.mode === "pvp" && data.combat.status !== "active" ? data.lobbyId : undefined;
+  useEffect(() => {
+    if (!finishedLobbyId) return;
+    let alive = true;
+    async function update() {
+      const res = await fetch(`/api/lobby/${finishedLobbyId}`, { cache: "no-store" });
+      if (res.ok && alive) setRoom(await res.json());
+    }
+    void update().catch(() => {});
+    const timer = window.setInterval(() => { void update().catch(() => {}); }, 2500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [finishedLobbyId]);
+
+  async function rematch() {
+    const res = await fetch(`/api/lobby/${finishedLobbyId}/rematch`, { method: "POST" }).catch(() => null);
+    if (!res?.ok) { setError("Não foi possível abrir a revanche. Tente novamente."); return; }
+    const next = await res.json();
+    router.push(`/lobby/${next.code}`);
+  }
+
   if (error && !data) return <p className="p-8 text-red-400">{error}</p>;
   if (!data) return <p className="p-8 text-[#b9a48a]">Sincronizando a arena...</p>;
 
@@ -179,7 +204,17 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           )
         }
         onAction={onAction}
-        onNextStage={data.stage < MAX_STAGE ? onNextStage : undefined}
+        onNextStage={data.mode !== "pvp" && data.stage < MAX_STAGE ? onNextStage : undefined}
+        renderEndOverlay={data.mode === "pvp" ? ({ combat, presenting }) => combat.status === "active" || presenting ? null : (
+          <section className="absolute inset-x-0 top-12 z-30 mx-auto w-fit rounded-2xl border border-[#75583e] bg-[#140f0c] p-5 text-center">
+            <h2 className="text-xl text-[#d4a054]">Vitória do time {combat.status === "party_won" ? "Azul" : "Vermelho"}!</h2>
+            <p className="mt-2 text-sm">PvP não concede XP, ouro ou itens.</p>
+            {room?.arenaId === arenaId && room?.hostId === data.you && <button className="mt-3 rounded border px-3 py-2" onClick={() => void rematch()}>Abrir revanche na mesma sala</button>}
+            {room && room.arenaId !== arenaId && <a className="mt-3 block underline" href={`/lobby/${room.code}`}>Voltar à mesma sala</a>}
+            {room?.arenaId === arenaId && room?.hostId !== data.you && <p className="mt-3">Aguardando o anfitrião abrir uma revanche.</p>}
+            {error && <p role="alert">{error}</p>}
+          </section>
+        ) : undefined}
       />
     </>
   );

@@ -25,6 +25,7 @@ export async function grantArenaReward(
     if (!snapshots.some((build) => build.ownerId === userId)) {
       return { ok: false, error: "Você não está nesta arena", status: 403 };
     }
+    if (row.mode === "pvp") return { ok: false, error: "PvP não concede recompensas.", status: 409 };
     if (row.combat.status !== "party_won") {
       return { ok: false, error: "A etapa ainda não foi vencida", status: 400 };
     }

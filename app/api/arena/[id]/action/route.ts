@@ -12,9 +12,12 @@ export async function POST(
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
-  const action = (await request.json()) as CombatAction;
+  const action = (await request.json().catch(() => null)) as CombatAction | null;
+  if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
+    return Response.json({ error: "Ação inválida" }, { status: 400 });
   const found = await loadArena(id);
-  if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+  if (!found?.builds.some(b => b.ownerId === user.id)) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+  if (found.combat.status !== "active") return Response.json({ error: "Partida encerrada" }, { status: 409 });
   const pending = found.combat.pendingAoo;
   const reacting = action.type === "aoo" || action.type === "decline-aoo";
   if (pending) {
@@ -44,7 +47,7 @@ export async function POST(
     }
   }
   try {
-    found.combat = applyPlayerAction(found.combat, action);
+    found.combat = applyPlayerAction(found.combat, action, { autoMonsters: found.mode !== 'pvp' });
     found.log.push(action);
   } catch (error) {
     return Response.json(

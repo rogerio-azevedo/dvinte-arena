@@ -36,6 +36,7 @@ export async function applyTradeCommand(
       .where(eq(arenaParticipant.arenaId, arenaId));
     const self = participants.find((item) => item.userId === userId);
     if (!self) return { ok: false, error: "Você não está nesta arena", status: 403 };
+    if (row.mode === "pvp") return { ok: false, error: "PvP não permite trocas.", status: 409 };
     if (row.combat.status !== "party_won" || row.settledStage !== row.stage || !row.reward) {
       return { ok: false, error: "A troca só vale depois do saque.", status: 400 };
     }

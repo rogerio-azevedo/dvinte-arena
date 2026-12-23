@@ -1,6 +1,8 @@
+import { shuffleTeams, startPvpCombat, validTeams, type PvpTeams } from "@/lib/game/pvp";
 import { and, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
+  arena as arenaTable,
   character,
   lobby,
   lobbyAttempt,
@@ -50,6 +52,7 @@ function toRecord(
     if (player.ready) readyIds.push(player.userId);
   }
   return {
+    pvpTeams: row.pvpTeams ?? undefined,
     id: row.id,
     code: row.code,
     name: row.name ?? undefined,
@@ -178,7 +181,8 @@ async function persist(tx: Tx, room: LobbyRecord) {
       status: room.status,
       hostId: room.hostId,
       version: room.version,
-      arenaId: room.arenaId,
+      arenaId: room.arenaId ?? null,
+      pvpTeams: room.pvpTeams ?? null,
       startsAt: room.startsAt ? new Date(room.startsAt) : null,
       updatedAt: sql`clock_timestamp()`,
     })
@@ -223,6 +227,11 @@ export async function enterRoom(userId: string, data: Record<string, unknown>) {
     await tx
       .insert(lobbyPlayer)
       .values({ lobbyId: room.id, userId, joinedAt: sql`clock_timestamp()` });
+    if (room.pvpTeams) {
+      room.pvpTeams = {};
+      room.readyIds = [];
+      await tx.update(lobbyPlayer).set({ ready: false }).where(eq(lobbyPlayer.lobbyId, room.id));
+    }
     await persist(tx, room);
     return view(tx, room, userId);
   });
@@ -250,11 +259,16 @@ async function start(tx: Tx, room: LobbyRecord, userId: string) {
     return { ...row.build, id: row.id, ownerId };
   });
   const seed = Date.now() % 100000;
-  const { combat, title } = startArenaCombat({ builds, stage: 1, seed });
+  if (room.pvpTeams && !validTeams(room.playerIds, room.pvpTeams))
+    throw new LobbyError("Divida a sala em dois times de 2 ou 3 jogadores.");
+  const { combat, title } = room.pvpTeams
+    ? { combat: startPvpCombat(builds, room.pvpTeams, seed), title: "PvP · Azul × Vermelho" }
+    : startArenaCombat({ builds, stage: 1, seed });
   const arena = await createArena(
     {
       id: newId("arena"),
       lobbyId: room.id,
+      mode: room.pvpTeams ? "pvp" : "multiplayer",
       stage: 1,
       seed,
       title,
@@ -268,7 +282,7 @@ async function start(tx: Tx, room: LobbyRecord, userId: string) {
   room.startsAt = Date.now() + LOBBY_COUNTDOWN_MS;
 }
 
-export type RoomAction = "character" | "ready" | "leave" | "close" | "start";
+export type RoomAction = "character" | "ready" | "leave" | "close" | "start" | "pvp" | "rematch";
 
 export async function changeRoom(
   userId: string,
@@ -279,16 +293,50 @@ export async function changeRoom(
   return db.transaction(async (tx) => {
     const { room } = await readRoom(tx, eq(lobby.id, id), true);
     if (!room.playerIds.includes(userId)) missing();
-    if ((action === "start" || action === "close") && room.hostId !== userId)
+    if ((action === "start" || action === "close" || action === "pvp" || action === "rematch") && room.hostId !== userId)
       throw new LobbyError("Apenas o anfitrião pode fazer isso.", 403);
     const player = and(
       eq(lobbyPlayer.lobbyId, id),
       eq(lobbyPlayer.userId, userId),
     );
+    async function resetReady() {
+      room.readyIds = [];
+      await tx.update(lobbyPlayer).set({ ready: false }).where(eq(lobbyPlayer.lobbyId, id));
+    }
     switch (action) {
+      case "pvp": {
+        if (room.status !== "open") throw new LobbyError("O jogo já começou.", 409);
+        if (characterId === "off") room.pvpTeams = undefined;
+        else if (characterId === "on") room.pvpTeams = {};
+        else if (characterId === "random" || characterId === "balanced") {
+          if (!room.pvpTeams || ![4, 6].includes(room.playerIds.length)) throw new LobbyError("PvP requer 4 ou 6 jogadores.");
+          const ids = Object.values(room.characterIds);
+          const rows = ids.length ? await tx.select().from(character).where(inArray(character.id, ids)) : [];
+          const players = room.playerIds.map(id => ({id, level: rows.find(r => r.ownerId === id && r.id === room.characterIds[id] && !r.deletedAt)?.build.level ?? 0}));
+          if (characterId === "balanced" && players.some(p => !p.level)) throw new LobbyError("Cada jogador precisa escolher seu herói antes de equilibrar.");
+          room.pvpTeams = shuffleTeams(players, characterId === "balanced");
+        } else if (room.pvpTeams && typeof characterId === "object" && characterId !== null) {
+          const { playerId, side } = characterId as { playerId?: string; side?: string };
+          if (!playerId || !room.playerIds.includes(playerId) || (side !== "azul" && side !== "vermelho")) throw new LobbyError("Time inválido.");
+          room.pvpTeams = { ...room.pvpTeams, [playerId]: side } satisfies PvpTeams;
+        } else throw new LobbyError("Configuração PvP inválida.");
+        await resetReady();
+        break;
+      }
+      case "rematch": {
+        if (!room.pvpTeams || room.status !== "running" || !room.arenaId) throw new LobbyError("Sem partida PvP para revanche.");
+        const [finished] = await tx.select().from(arenaTable).where(eq(arenaTable.id, room.arenaId));
+        if (finished?.mode !== "pvp" || finished.status === "active") throw new LobbyError("A partida ainda está em andamento.", 409);
+        room.status = "open";
+        room.arenaId = undefined;
+        room.startsAt = undefined;
+        await resetReady();
+        break;
+      }
       case "leave":
         check(leaveLobby(room, userId));
         await tx.delete(lobbyPlayer).where(player);
+        if (room.pvpTeams) { room.pvpTeams = {}; await resetReady(); }
         break;
       case "character": {
         if (typeof characterId !== "string")
@@ -310,6 +358,7 @@ export async function changeRoom(
           .update(lobbyPlayer)
           .set({ characterId, ready: false })
           .where(player);
+        if (room.pvpTeams) await resetReady();
         break;
       }
       case "ready":

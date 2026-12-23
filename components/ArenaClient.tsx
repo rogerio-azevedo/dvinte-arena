@@ -219,12 +219,12 @@ export function ArenaClient({
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
   const ownHero =
-    displayActor?.team === "party" && canControl(displayActor.id)
+    displayActor && canControl(displayActor.id)
       ? displayActor
-      : (displayCombat.combatants.find((c) => c.team === "party" && canControl(c.id)) ?? null);
+      : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
   const phoneHeroId = phone ? ownHero?.id : undefined;
   const banner = actor
-    ? actor.team === "party" && canControl(actor.id)
+    ? canControl(actor.id)
       ? `Sua vez — ${actor.name}`
       : `Turno de ${actor.name}`
     : "";
@@ -232,10 +232,10 @@ export function ArenaClient({
   const toggleSheet = useCallback(() => {
     setSheetId((current) => {
       if (current) return null;
-      const preferred = phoneHeroId ?? (actor?.team === "party" ? actor.id : builds[0]?.id);
+      const preferred = phoneHeroId ?? (actor && canControl(actor.id) ? actor.id : builds.find(b => canControl(b.id))?.id);
       return preferred ?? null;
     });
-  }, [actor, builds, phoneHeroId]);
+  }, [actor, builds, canControl, phoneHeroId]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -616,7 +616,7 @@ export function ArenaClient({
     : animating || view.playing
       ? "Resolvendo a ação"
         : !ownTurn
-        ? actor?.team === "monsters"
+        ? actor?.team === "monsters" && !actor.ownerId
           ? "Os monstros estão agindo"
           : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : busy
@@ -835,7 +835,7 @@ export function ArenaClient({
                   actor={
                     playerTurn
                       ? displayActor
-                      : displayActor?.team === "party"
+                      : (displayActor?.team === "party" || displayActor?.ownerId)
                         ? displayActor
                         : null
                   }

@@ -1,6 +1,8 @@
+import type { PvpTeams } from "@/lib/game/pvp";
 import {
   boolean,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -18,6 +20,7 @@ export const lobby = pgTable("lobby", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   status: text("status").$type<"open" | "running" | "closed">().notNull(),
+  pvpTeams: jsonb("pvp_teams").$type<PvpTeams>(),
   arenaId: text("arena_id"),
   startsAt: timestamp("starts_at"),
   version: integer("version").notNull().default(1),

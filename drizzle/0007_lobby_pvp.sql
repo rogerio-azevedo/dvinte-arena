@@ -1,0 +1,1 @@
+ALTER TABLE "lobby" ADD COLUMN "pvp_teams" jsonb;
