@@ -20,6 +20,7 @@ export const CompendiumKindSchema = z.enum([
   "condition",
   "monster",
   "special-material",
+  "equipment-ability",
 ]);
 export type CompendiumKind = z.infer<typeof CompendiumKindSchema>;
 
@@ -160,19 +161,20 @@ export const WeaponEntrySchema = CompendiumBaseSchema.extend({
   slot: z.literal("weapon"),
   proficiency: z.enum(["simple", "martial", "exotic"]),
   attackKind: z.enum(["melee", "ranged"]),
-  handedness: z.enum(["unarmed", "light", "one-handed", "two-handed", "ranged"]),
+  handedness: z.enum(["unarmed", "light", "one-handed", "two-handed", "ranged", "ammunition"]),
   damageBySize: z.object({
     tiny: z.string().min(1).optional(),
-    small: z.string().min(1),
-    medium: z.string().min(1),
+    small: z.string().min(1).nullable(),
+    medium: z.string().min(1).nullable(),
     large: z.string().min(1).optional(),
   }),
-  damageTypes: z.array(PhysicalDamageTypeSchema).min(1),
-  damageTypeMode: z.enum(["single", "and", "or"]),
+  damageTypes: z.array(PhysicalDamageTypeSchema),
+  damageTypeMode: z.enum(["single", "and", "or", "none"]),
   critRange: z.number().int().min(15).max(20),
   critMultiplier: z.number().int().min(2).max(4),
   rangeIncrementFeet: z.number().int().min(0),
-  weightLb: z.number().min(0),
+  weightLb: z.number().min(0).nullable(),
+  packQuantity: z.number().int().min(1).optional(),
   price: MarketPriceSchema,
   properties: z.object({
     twoHanded: z.boolean(),
@@ -187,11 +189,118 @@ export const WeaponEntrySchema = CompendiumBaseSchema.extend({
     disarm: z.boolean(),
     nonlethal: z.boolean(),
     setVsCharge: z.boolean(),
+    ammunition: z.boolean().default(false),
     materialBase: z.enum(["metal", "wood", "mixed", "other"]),
   }),
   bonuses: z.array(TypedBonusSchema),
 });
 export type WeaponEntry = z.infer<typeof WeaponEntrySchema>;
+
+export const ArmorEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("armor"),
+  slot: z.literal("armor"),
+  armorCategory: z.enum(["light", "medium", "heavy", "extra"]),
+  armorBonus: z.number().int().min(0),
+  maxDex: z.number().int().min(0).nullable(),
+  checkPenalty: z.number().int().max(0),
+  spellFailure: z.number().int().min(0).max(100),
+  speed30Feet: z.number().int().min(0).nullable(),
+  speed20Feet: z.number().int().min(0).nullable(),
+  weightLb: z.number().min(0),
+  price: MarketPriceSchema,
+  materialBase: z.enum(["metal", "leather", "cloth", "wood", "other"]),
+  bonuses: z.array(TypedBonusSchema),
+});
+export type ArmorEntry = z.infer<typeof ArmorEntrySchema>;
+
+export const ShieldEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("shield"),
+  slot: z.literal("shield"),
+  shieldCategory: z.enum(["buckler", "light", "heavy", "tower", "extra"]),
+  shieldBonus: z.number().int().min(0),
+  maxDex: z.number().int().min(0).nullable(),
+  checkPenalty: z.number().int().max(0),
+  spellFailure: z.number().int().min(0).max(100),
+  weightLb: z.number().min(0),
+  price: MarketPriceSchema,
+  materialBase: z.enum(["metal", "wood", "other"]),
+  bonuses: z.array(TypedBonusSchema),
+});
+export type ShieldEntry = z.infer<typeof ShieldEntrySchema>;
+
+export const GoodsCategorySchema = z.enum([
+  "adventuring-gear",
+  "special-substance",
+  "tool-kit",
+  "clothing",
+  "food-lodging",
+  "mount-gear",
+  "transport",
+  "service",
+  "trade-good",
+]);
+export type GoodsCategory = z.infer<typeof GoodsCategorySchema>;
+
+export const GoodsEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("goods"),
+  slot: z.literal("goods"),
+  category: GoodsCategorySchema,
+  price: MarketPriceSchema,
+  priceNotePt: z.string().min(1).optional(),
+  weightLb: z.number().min(0).nullable(),
+  smallWeightQuarter: z.boolean().optional(),
+  uses: z.number().int().min(1).optional(),
+  bonuses: z.array(TypedBonusSchema),
+});
+export type GoodsEntry = z.infer<typeof GoodsEntrySchema>;
+
+export const SpecialMaterialIdSchema = z.enum([
+  "adamantine",
+  "darkwood",
+  "dragonhide",
+  "cold-iron",
+  "mithral",
+  "alchemical-silver",
+]);
+export type SpecialMaterialId = z.infer<typeof SpecialMaterialIdSchema>;
+
+export const SpecialMaterialEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("special-material"),
+  materialId: SpecialMaterialIdSchema,
+  appliesTo: z.array(z.enum(["weapon", "armor", "shield", "ammunition"])).min(1),
+  includesMasterwork: z.boolean(),
+  hardness: z.number().int().min(0),
+  hpPerInch: z.number().int().min(1),
+  costModifiersPt: z.array(
+    z.object({
+      targetPt: z.string().min(1),
+      modifierPt: z.string().min(1),
+    }),
+  ),
+});
+export type SpecialMaterialEntry = z.infer<typeof SpecialMaterialEntrySchema>;
+
+export const EquipmentAbilityEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("equipment-ability"),
+  appliesTo: z.array(z.enum(["armor", "shield", "melee-weapon", "ranged-weapon"])).min(1),
+  pricing: z.discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("bonus-equivalent"),
+      bonusEquivalent: z.number().int().min(1).max(5),
+    }),
+    z.object({
+      kind: z.literal("flat-cp"),
+      amountCp: z.number().int().min(0),
+    }),
+  ]),
+  aura: z.object({
+    strength: z.enum(["faint", "moderate", "strong", "overwhelming"]),
+    schools: z.array(z.string().min(1)).min(1),
+  }).optional(),
+  casterLevel: z.number().int().min(1).optional(),
+  bonuses: z.array(TypedBonusSchema),
+});
+export type EquipmentAbilityEntry = z.infer<typeof EquipmentAbilityEntrySchema>;
 
 export const MagicItemAuraSchema = z.object({
   strength: z.enum(["faint", "moderate", "strong", "overwhelming"]),
@@ -217,14 +326,15 @@ export const MagicItemEntrySchema = CompendiumBaseSchema.extend({
     "specific-shield",
     "specific-weapon",
     "scroll",
-    "artifact",
+    "minor-artifact",
+    "major-artifact",
     "cursed",
   ]),
   slot: BodySlotSchema,
   price: MarketPriceSchema,
   weightLb: z.number().min(0).nullable(),
-  aura: MagicItemAuraSchema,
-  casterLevel: z.number().int().min(1),
+  aura: MagicItemAuraSchema.optional(),
+  casterLevel: z.number().int().min(1).optional(),
   activation: z.enum([
     "continuous",
     "use-activated",
@@ -329,21 +439,16 @@ export type SpellEntry = z.infer<typeof SpellEntrySchema>;
 
 export const CompendiumEntrySchema = z.discriminatedUnion("kind", [
   WeaponEntrySchema,
+  ArmorEntrySchema,
+  ShieldEntrySchema,
+  GoodsEntrySchema,
+  SpecialMaterialEntrySchema,
+  EquipmentAbilityEntrySchema,
   MagicItemEntrySchema,
   PotionEntrySchema,
   SpellEntrySchema,
 ]);
 export type CompendiumEntry = z.infer<typeof CompendiumEntrySchema>;
-
-export const SpecialMaterialIdSchema = z.enum([
-  "adamantine",
-  "darkwood",
-  "dragonhide",
-  "cold-iron",
-  "mithral",
-  "alchemical-silver",
-]);
-export type SpecialMaterialId = z.infer<typeof SpecialMaterialIdSchema>;
 
 export const EquipmentCompositionSchema = z.object({
   baseId: z.string().min(1),
@@ -379,6 +484,7 @@ export type InventoryItemInstance = z.infer<typeof InventoryItemInstanceSchema>;
 export const CompendiumIndexEntrySchema = z.object({
   id: z.string().min(1),
   kind: CompendiumKindSchema,
+  category: z.string().min(1).optional(),
   editionScope: EditionScopeSchema,
   namePt: z.string().min(1),
   nameEn: z.string().min(1),
@@ -401,6 +507,7 @@ export const CompendiumManifestSchema = z.object({
   ruleset: z.literal(COMPENDIUM_RULESET),
   rulesVersion: z.string().min(1),
   slice: z.string().min(1),
+  shards: z.array(z.string().min(1)).min(1),
   source: z.object({
     collection: z.string().min(1),
     repoUrl: z.string().url(),

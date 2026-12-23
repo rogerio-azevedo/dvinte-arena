@@ -1,4 +1,7 @@
-import { getLegacyPotionFromCompendium } from "@/lib/data/compendium/adapters";
+import {
+  getLegacyGoodsFromCompendium,
+  getLegacyPotionFromCompendium,
+} from "@/lib/data/compendium/adapters";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
@@ -74,16 +77,16 @@ const MUNDANE_ITEMS: CatalogItem[] = [
 
 export const GOODS: CatalogItem[] = [
   getLegacyPotionFromCompendium("potion-cure-light"),
-  { id: "potion-cure-moderate", name: "Poção de curar ferimentos moderados", slot: "goods", summary: "Cura 2d8+3 PV.", price: 300, magical: true, bonuses: [] },
-  { id: "potion-cure-serious", name: "Poção de curar ferimentos graves", slot: "goods", summary: "Cura 3d8+5 PV.", price: 750, magical: true, bonuses: [] },
-  { id: "alchemists-fire", name: "Fogo alquímico", slot: "goods", summary: "Arremesso: 1d6 de fogo, e 1 de fogo no turno seguinte.", price: 20, magical: false, bonuses: [] },
-  { id: "holy-water", name: "Água benta", slot: "goods", summary: "Arremesso: 2d4 de dano em mortos-vivos e extraplanares malignos.", price: 25, magical: false, bonuses: [] },
-  { id: "healers-kit", name: "Kit de primeiros socorros", slot: "goods", summary: "+2 em Cura. Dez usos.", price: 50, magical: false, bonuses: [] },
-  { id: "thieves-tools", name: "Instrumentos de ladrão", slot: "goods", summary: "Necessários para Abrir Fechaduras e Operar Mecanismo.", price: 30, magical: false, bonuses: [] },
-  { id: "backpack", name: "Mochila", slot: "goods", summary: "Carrega o equipamento de viagem.", price: 2, magical: false, bonuses: [] },
-  { id: "rope", name: "Corda de cânhamo", slot: "goods", summary: "15 m de corda.", price: 1, magical: false, bonuses: [] },
-  { id: "rations", name: "Rações de viagem", slot: "goods", summary: "Comida para um dia.", price: 0.5, magical: false, bonuses: [] },
-  { id: "torch", name: "Tocha", slot: "goods", summary: "Luz por uma hora.", price: 0.01, magical: false, bonuses: [] },
+  getLegacyPotionFromCompendium("potion-cure-moderate"),
+  getLegacyPotionFromCompendium("potion-cure-serious"),
+  getLegacyGoodsFromCompendium("alchemists-fire"),
+  getLegacyGoodsFromCompendium("holy-water"),
+  getLegacyGoodsFromCompendium("healers-kit"),
+  getLegacyGoodsFromCompendium("thieves-tools"),
+  getLegacyGoodsFromCompendium("backpack"),
+  getLegacyGoodsFromCompendium("rope"),
+  getLegacyGoodsFromCompendium("rations"),
+  getLegacyGoodsFromCompendium("torch"),
 ];
 
 const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS];

@@ -1,4 +1,3 @@
-import rawEntries from "./generated/entries.json";
 import rawIndex from "./generated/index.json";
 import rawManifest from "./generated/manifest.json";
 import {
@@ -6,10 +5,14 @@ import {
   parseLegacyComposedId,
   UnknownCompendiumEntryError,
 } from "./aliases";
-import { composeWeapon, type ComposedWeaponResult } from "./compose";
+import {
+  composeProtection,
+  composeWeapon,
+  type ComposedProtectionResult,
+  type ComposedWeaponResult,
+} from "./compose";
 import { foldSearchText, normalizeSearchTokens } from "./glossary";
 import {
-  CompendiumEntrySchema,
   CompendiumIndexEntrySchema,
   CompendiumManifestSchema,
   type CompendiumEntry,
@@ -19,17 +22,29 @@ import {
   type SupportedMode,
   type SupportLevel,
 } from "./schema";
+import {
+  getAllShardedEntries,
+  getEquipmentAbilityShard,
+  getShardByKind,
+} from "./shards";
 
 const MANIFEST: CompendiumManifest = CompendiumManifestSchema.parse(rawManifest);
 const INDEX: readonly CompendiumIndexEntry[] = rawIndex.map((row) =>
   CompendiumIndexEntrySchema.parse(row),
 );
-const ENTRIES: readonly CompendiumEntry[] = rawEntries.map((row) =>
-  CompendiumEntrySchema.parse(row),
+const INDEX_BY_ID: ReadonlyMap<string, CompendiumIndexEntry> = new Map(
+  INDEX.map((entry) => [entry.id, entry]),
 );
-const ENTRY_BY_ID: ReadonlyMap<string, CompendiumEntry> = new Map(
-  ENTRIES.map((entry) => [entry.id, entry]),
-);
+
+const shardMapCache = new Map<CompendiumKind, ReadonlyMap<string, CompendiumEntry>>();
+
+function mapForKind(kind: CompendiumKind): ReadonlyMap<string, CompendiumEntry> {
+  const cached = shardMapCache.get(kind);
+  if (cached) return cached;
+  const map = new Map(getShardByKind(kind).map((entry) => [entry.id, entry]));
+  shardMapCache.set(kind, map);
+  return map;
+}
 
 export function getCompendiumManifest(): CompendiumManifest {
   return MANIFEST;
@@ -40,14 +55,16 @@ export function getCompendiumIndex(): readonly CompendiumIndexEntry[] {
 }
 
 export function listCompendiumEntries(): readonly CompendiumEntry[] {
-  return ENTRIES;
+  return getAllShardedEntries();
 }
 
-/** Busca uma entrada canônica por ID ou alias legado. Retorna `null` se não existir (sem fallback). */
+/** Busca uma entrada canônica por ID ou alias legado consultando apenas o shard correspondente. */
 export function findCompendiumEntry(id: string | null | undefined): CompendiumEntry | null {
   if (!id || id === "none") return null;
   const canonicalId = normalizeCompendiumId(id);
-  return ENTRY_BY_ID.get(canonicalId) ?? null;
+  const indexHit = INDEX_BY_ID.get(canonicalId);
+  if (!indexHit) return null;
+  return mapForKind(indexHit.kind).get(canonicalId) ?? null;
 }
 
 /** Resolução estrita: falha explicitamente com `UnknownCompendiumEntryError` para IDs desconhecidos. */
@@ -70,21 +87,51 @@ export function resolveComposedWeaponById(id: string): ComposedWeaponResult | nu
   if (!parsed) return null;
   const base = findCompendiumEntry(parsed.baseId);
   if (!base || base.kind !== "weapon") return null;
-  return composeWeapon(base, {
-    masterwork: parsed.masterwork,
-    materialId: parsed.materialId,
-    enhancement: parsed.enhancement,
-    specialAbilityIds: parsed.specialAbilityIds,
-  });
+  const abilities = new Map(getEquipmentAbilityShard().map((a) => [a.id, a]));
+  return composeWeapon(
+    base,
+    {
+      masterwork: parsed.masterwork,
+      materialId: parsed.materialId,
+      enhancement: parsed.enhancement,
+      specialAbilityIds: parsed.specialAbilityIds,
+    },
+    abilities,
+  );
+}
+
+/** Resolve armaduras/escudos base e variantes legadas (`mw-*`, `plus1-*..plus5-*`). */
+export function resolveComposedProtectionById(id: string): ComposedProtectionResult | null {
+  const direct = findCompendiumEntry(id);
+  if (direct?.kind === "armor" || direct?.kind === "shield") {
+    return composeProtection(direct, { masterwork: false, enhancement: 0, specialAbilityIds: [] });
+  }
+  const parsed = parseLegacyComposedId(id);
+  if (!parsed) return null;
+  const base = findCompendiumEntry(parsed.baseId);
+  if (!base || (base.kind !== "armor" && base.kind !== "shield")) return null;
+  const abilities = new Map(getEquipmentAbilityShard().map((a) => [a.id, a]));
+  return composeProtection(
+    base,
+    {
+      masterwork: parsed.masterwork,
+      materialId: parsed.materialId,
+      enhancement: parsed.enhancement,
+      specialAbilityIds: parsed.specialAbilityIds,
+    },
+    abilities,
+  );
 }
 
 export interface CompendiumSearchOptions {
   query?: string;
   kinds?: CompendiumKind[];
+  categories?: string[];
   support?: SupportLevel[];
   mode?: SupportedMode;
   minPriceCp?: number;
   maxPriceCp?: number;
+  pricedOnly?: boolean;
   spellList?: string;
   spellLevel?: number;
   page?: number;
@@ -138,8 +185,12 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
   const scored: { entry: CompendiumIndexEntry; score: number }[] = [];
   for (const entry of INDEX) {
     if (options.kinds?.length && !options.kinds.includes(entry.kind)) continue;
+    if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {
+      continue;
+    }
     if (options.support?.length && !options.support.includes(entry.support)) continue;
     if (options.mode && !entry.supportedModes.includes(options.mode)) continue;
+    if (options.pricedOnly && !entry.priced) continue;
     if (options.minPriceCp !== undefined && (entry.priceCp === null || entry.priceCp < options.minPriceCp)) {
       continue;
     }

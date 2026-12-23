@@ -1,4 +1,4 @@
-import type { WeaponDef } from "@/lib/data/srd/equipment";
+import type { ArmorDef, WeaponDef } from "@/lib/data/srd/equipment";
 import type { CatalogItem, ItemBonus, ItemSlot } from "@/lib/data/srd/items";
 import type { SpellDef, SpellList } from "@/lib/rules/spells/catalog";
 import type { CharacterBuild } from "@/lib/rules/types";
@@ -7,16 +7,21 @@ import { COMPENDIUM_RULES_VERSION } from "./legal";
 import { resolveCompendiumEntry } from "./query";
 import {
   InventoryItemInstanceSchema,
+  type ArmorEntry,
   type BodySlot,
+  type GoodsEntry,
   type InventoryItemInstance,
   type MagicItemEntry,
   type PotionEntry,
+  type ShieldEntry,
   type SpellEntry,
   type TypedBonus,
   type WeaponEntry,
 } from "./schema";
 
-function priceGpFromEntry(entry: { price: { kind: "priced"; amountCp: number } | { kind: "unpriced" } }): number {
+function priceGpFromEntry(entry: {
+  price: { kind: "priced"; amountCp: number } | { kind: "unpriced" };
+}): number {
   if (entry.price.kind !== "priced") {
     throw new Error("Item sem preço de mercado não pode ser adaptado como preço numérico legado.");
   }
@@ -80,13 +85,16 @@ export function compendiumWeaponToLegacyWeaponDef(entry: WeaponEntry): WeaponDef
       `Arma exótica (${entry.id}) requer migração de WeaponDef antes de entrar no adaptador legado.`,
     );
   }
+  if (!entry.damageBySize.medium || !entry.damageBySize.small || entry.damageTypes.length === 0) {
+    throw new Error(`Arma ${entry.id} não possui dados de dano compatíveis com WeaponDef legado.`);
+  }
   return {
     id: entry.id,
     name: entry.namePt,
     proficiency: entry.proficiency,
     kind: entry.attackKind,
-    damageMedium: entry.damageBySize.medium,
-    damageSmall: entry.damageBySize.small,
+    damageMedium: entry.damageBySize.medium.split("/")[0]!,
+    damageSmall: entry.damageBySize.small.split("/")[0]!,
     damageType: entry.damageTypes[0]!,
     critRange: entry.critRange,
     critMultiplier: entry.critMultiplier,
@@ -96,6 +104,50 @@ export function compendiumWeaponToLegacyWeaponDef(entry: WeaponEntry): WeaponDef
     ...(entry.properties.finesse ? { finesse: true } : {}),
     ...(entry.properties.crossbow ? { crossbow: true } : {}),
     price: priceGpFromEntry(entry),
+  };
+}
+
+export function compendiumArmorToLegacyArmorDef(entry: ArmorEntry): ArmorDef {
+  if (entry.armorCategory === "extra") {
+    throw new Error(`Acessório ${entry.id} não é uma armadura base compatível com ArmorDef legado.`);
+  }
+  return {
+    id: entry.id,
+    name: entry.namePt,
+    kind: entry.armorCategory,
+    armorBonus: entry.armorBonus,
+    maxDex: entry.maxDex,
+    checkPenalty: entry.checkPenalty,
+    spellFailure: entry.spellFailure,
+    price: priceGpFromEntry(entry),
+  };
+}
+
+export function compendiumShieldToLegacyArmorDef(entry: ShieldEntry): ArmorDef {
+  if (entry.shieldCategory === "extra") {
+    throw new Error(`Acessório ${entry.id} não é um escudo base compatível com ArmorDef legado.`);
+  }
+  return {
+    id: entry.id,
+    name: entry.namePt,
+    kind: "shield",
+    armorBonus: entry.shieldBonus,
+    maxDex: entry.maxDex,
+    checkPenalty: entry.checkPenalty,
+    spellFailure: entry.spellFailure,
+    price: priceGpFromEntry(entry),
+  };
+}
+
+export function compendiumGoodsToLegacyCatalogItem(entry: GoodsEntry): CatalogItem {
+  return {
+    id: entry.id,
+    name: entry.namePt,
+    slot: "goods",
+    summary: entry.summaryPt,
+    price: priceGpFromEntry(entry),
+    magical: false,
+    bonuses: typedBonusesToLegacyItemBonuses(entry.bonuses),
   };
 }
 
@@ -130,7 +182,6 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
   const classes = Object.keys(entry.levelsByList).filter((cls): cls is SpellList =>
     LEGACY_SPELL_LISTS.has(cls as SpellList),
   );
-  // Ordenação determinística (wizard, sorcerer, cleric) para preservar contratos legados
   const order: SpellList[] = ["wizard", "sorcerer", "cleric"];
   classes.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 
@@ -169,6 +220,24 @@ export function getLegacyWeaponFromCompendium(id: string): WeaponDef {
   const entry = resolveCompendiumEntry(id);
   if (entry.kind !== "weapon") throw new Error(`Entrada ${id} não é arma.`);
   return compendiumWeaponToLegacyWeaponDef(entry);
+}
+
+export function getLegacyArmorFromCompendium(id: string): ArmorDef {
+  const entry = resolveCompendiumEntry(id);
+  if (entry.kind !== "armor") throw new Error(`Entrada ${id} não é armadura.`);
+  return compendiumArmorToLegacyArmorDef(entry);
+}
+
+export function getLegacyShieldFromCompendium(id: string): ArmorDef {
+  const entry = resolveCompendiumEntry(id);
+  if (entry.kind !== "shield") throw new Error(`Entrada ${id} não é escudo.`);
+  return compendiumShieldToLegacyArmorDef(entry);
+}
+
+export function getLegacyGoodsFromCompendium(id: string): CatalogItem {
+  const entry = resolveCompendiumEntry(id);
+  if (entry.kind !== "goods") throw new Error(`Entrada ${id} não é bem de aventura.`);
+  return compendiumGoodsToLegacyCatalogItem(entry);
 }
 
 export function getLegacyMagicItemFromCompendium(id: string): CatalogItem {

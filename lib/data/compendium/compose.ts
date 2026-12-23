@@ -1,6 +1,10 @@
 import type {
+  ArmorEntry,
+  EquipmentAbilityEntry,
   EquipmentComposition,
+  ShieldEntry,
   SpecialMaterialId,
+  SpellEntry,
   TypedBonus,
   WeaponEntry,
 } from "./schema";
@@ -27,6 +31,41 @@ export interface ComposedWeaponResult {
   notesPt: string[];
 }
 
+export interface ComposedProtectionResult {
+  composedId: string;
+  baseId: string;
+  slot: "armor" | "shield";
+  namePt: string;
+  nameEn: string;
+  magical: boolean;
+  masterwork: boolean;
+  materialId?: SpecialMaterialId;
+  enhancement: number;
+  equivalentBonus: number;
+  effectiveCategory: "light" | "medium" | "heavy" | "buckler" | "tower" | "extra";
+  armorOrShieldBonus: number;
+  maxDex: number | null;
+  checkPenalty: number;
+  spellFailure: number;
+  totalPriceCp: number;
+  priceBreakdown: PriceBreakdownLine[];
+  weightLb: number;
+  bonuses: TypedBonus[];
+  notesPt: string[];
+}
+
+export interface ComposedScrollResult {
+  composedId: string;
+  spellId: string;
+  tradition: "arcane" | "divine";
+  spellLevel: number;
+  casterLevel: number;
+  namePt: string;
+  nameEn: string;
+  totalPriceCp: number;
+  priceBreakdown: PriceBreakdownLine[];
+}
+
 /** Tabela SRD 3.5 de custo de aprimoramento mágico de armas (em peças de ouro -> cobre). */
 export const WEAPON_ENHANCEMENT_BONUS_GP = [
   0, 2_000, 8_000, 18_000, 32_000, 50_000, 72_000, 98_000, 128_000, 162_000, 200_000,
@@ -44,7 +83,8 @@ export interface WeaponSpecialAbilitySpec {
   id: string;
   namePt: string;
   nameEn: string;
-  bonusEquivalent: number;
+  bonusEquivalent?: number;
+  flatCp?: number;
 }
 
 export const MATERIAL_LABEL_PT: Record<SpecialMaterialId, string> = {
@@ -65,7 +105,7 @@ const MATERIAL_LABEL_EN: Record<SpecialMaterialId, string> = {
   "alchemical-silver": "alchemical silver",
 };
 
-export function composedWeaponId(composition: EquipmentComposition): string {
+export function composedEquipmentId(composition: EquipmentComposition): string {
   const { baseId, masterwork, materialId, enhancement, specialAbilityIds } = composition;
   if (!masterwork && !materialId && enhancement === 0 && specialAbilityIds.length === 0) {
     return baseId;
@@ -84,6 +124,30 @@ export function composedWeaponId(composition: EquipmentComposition): string {
   return parts.join("--");
 }
 
+export const composedWeaponId = composedEquipmentId;
+
+function abilityPricingFromEntry(spec: WeaponSpecialAbilitySpec | EquipmentAbilityEntry): {
+  namePt: string;
+  nameEn: string;
+  bonusEquivalent: number;
+  flatCp: number;
+} {
+  if ("pricing" in spec) {
+    return {
+      namePt: spec.namePt,
+      nameEn: spec.nameEn,
+      bonusEquivalent: spec.pricing.kind === "bonus-equivalent" ? spec.pricing.bonusEquivalent : 0,
+      flatCp: spec.pricing.kind === "flat-cp" ? spec.pricing.amountCp : 0,
+    };
+  }
+  return {
+    namePt: spec.namePt,
+    nameEn: spec.nameEn,
+    bonusEquivalent: spec.bonusEquivalent ?? 0,
+    flatCp: spec.flatCp ?? 0,
+  };
+}
+
 /**
  * Compõe deterministicamente preço, peso, nome e bônus de uma arma SRD 3.5
  * sem explosão cartesiana de registros no catálogo.
@@ -91,7 +155,7 @@ export function composedWeaponId(composition: EquipmentComposition): string {
 export function composeWeapon(
   base: WeaponEntry,
   input: Omit<EquipmentComposition, "baseId">,
-  specialAbilityCatalog: ReadonlyMap<string, WeaponSpecialAbilitySpec> = new Map(),
+  specialAbilityCatalog: ReadonlyMap<string, WeaponSpecialAbilitySpec | EquipmentAbilityEntry> = new Map(),
 ): ComposedWeaponResult {
   if (base.price.kind !== "priced") {
     throw new Error(`Arma ${base.id} não possui preço base comercializável.`);
@@ -109,11 +173,14 @@ export function composeWeapon(
   }
 
   let abilityEquivalent = 0;
-  const resolvedAbilities: WeaponSpecialAbilitySpec[] = [];
+  let abilityFlatCp = 0;
+  const resolvedAbilities: ReturnType<typeof abilityPricingFromEntry>[] = [];
   for (const abilityId of specialAbilityIds) {
-    const spec = specialAbilityCatalog.get(abilityId);
-    if (!spec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    const rawSpec = specialAbilityCatalog.get(abilityId);
+    if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    const spec = abilityPricingFromEntry(rawSpec);
     abilityEquivalent += spec.bonusEquivalent;
+    abilityFlatCp += spec.flatCp;
     resolvedAbilities.push(spec);
   }
 
@@ -131,7 +198,7 @@ export function composeWeapon(
 
   const breakdown: PriceBreakdownLine[] = [];
   const notesPt: string[] = [];
-  let weightLb = base.weightLb;
+  let weightLb = base.weightLb ?? 0;
   let baseCostCp = base.price.amountCp;
 
   if (materialId === "cold-iron") {
@@ -148,21 +215,22 @@ export function composeWeapon(
     if (base.properties.materialBase !== "metal" && base.properties.materialBase !== "mixed") {
       throw new Error(`A arma ${base.namePt} não pode ser forjada em adamantina.`);
     }
+    const costGp = base.properties.ammunition ? 60 * (base.packQuantity ?? 1) : 3_000;
     breakdown.push({
       labelPt: "Adamantina (inclui obra-prima)",
-      amountCp: 3_000 * 100,
+      amountCp: costGp * 100,
     });
     notesPt.push("Ignora dureza menor que 20 ao golpear objetos.");
   } else if (materialId === "mithral") {
     if (base.properties.materialBase !== "metal") {
       throw new Error(`A arma ${base.namePt} não é majoritariamente de metal para usar mithral.`);
     }
-    const mithralCp = Math.round(base.weightLb * 500 * 100);
+    const mithralCp = Math.round(weightLb * 500 * 100);
     breakdown.push({
-      labelPt: `Mithral (500 PO/lb., inclui obra-prima)`,
+      labelPt: "Mithral (500 PO/lb., inclui obra-prima)",
       amountCp: mithralCp,
     });
-    weightLb = base.weightLb / 2;
+    weightLb = weightLb / 2;
     notesPt.push("Metade do peso original.");
   } else if (materialId === "darkwood") {
     if (base.properties.materialBase !== "wood") {
@@ -171,15 +239,21 @@ export function composeWeapon(
     breakdown.push({ labelPt: "Obra-prima (arma)", amountCp: MASTERWORK_WEAPON_CP });
     breakdown.push({
       labelPt: "Madeira negra (+10 PO/lb.)",
-      amountCp: Math.round(base.weightLb * 10 * 100),
+      amountCp: Math.round(weightLb * 10 * 100),
     });
-    weightLb = base.weightLb / 2;
+    weightLb = weightLb / 2;
     notesPt.push("Metade do peso original.");
   } else if (materialId === "alchemical-silver") {
     if (base.properties.materialBase !== "metal" && base.properties.materialBase !== "mixed") {
       throw new Error(`A arma ${base.namePt} não aceita prata alquímica.`);
     }
-    const silverGp = base.properties.twoHanded ? 180 : base.properties.light ? 20 : 90;
+    const silverGp = base.properties.ammunition
+      ? 2 * (base.packQuantity ?? 1)
+      : base.properties.twoHanded
+        ? 180
+        : base.properties.light
+          ? 20
+          : 90;
     breakdown.push({ labelPt: "Prata alquímica", amountCp: silverGp * 100 });
     notesPt.push("−1 no dano (mínimo 1); supera RD/prata.");
   } else if (materialId === "dragonhide") {
@@ -202,6 +276,9 @@ export function composeWeapon(
     if (materialId === "cold-iron") {
       breakdown.push({ labelPt: "Sobretaxa mágica de ferro frio", amountCp: 2_000 * 100 });
     }
+  }
+  if (abilityFlatCp > 0) {
+    breakdown.push({ labelPt: "Propriedades especiais (valor fixo)", amountCp: abilityFlatCp });
   }
 
   const totalPriceCp = breakdown.reduce((sum, line) => sum + line.amountCp, 0);
@@ -236,7 +313,7 @@ export function composeWeapon(
   }
 
   return {
-    composedId: composedWeaponId({
+    composedId: composedEquipmentId({
       baseId: base.id,
       masterwork: isMasterwork,
       materialId,
@@ -256,5 +333,262 @@ export function composeWeapon(
     weightLb,
     bonuses,
     notesPt,
+  };
+}
+
+/**
+ * Compõe deterministicamente armaduras e escudos SRD 3.5 (obra-prima, materiais especiais,
+ * aprimoramento +1..+5 e habilidades especiais com equivalência de bônus ou custo fixo em PO).
+ */
+export function composeProtection(
+  base: ArmorEntry | ShieldEntry,
+  input: Omit<EquipmentComposition, "baseId">,
+  specialAbilityCatalog: ReadonlyMap<string, WeaponSpecialAbilitySpec | EquipmentAbilityEntry> = new Map(),
+): ComposedProtectionResult {
+  if (base.price.kind !== "priced") {
+    throw new Error(`Proteção ${base.id} não possui preço base comercializável.`);
+  }
+  const isArmor = base.kind === "armor";
+  const category = isArmor ? base.armorCategory : base.shieldCategory;
+  if (category === "extra") {
+    throw new Error(`${base.namePt} é um acessório extra, não uma armadura/escudo base.`);
+  }
+
+  const enhancement = input.enhancement ?? 0;
+  const specialAbilityIds = input.specialAbilityIds ?? [];
+  const materialId = input.materialId;
+
+  if (!Number.isInteger(enhancement) || enhancement < 0 || enhancement > 5) {
+    throw new Error(`Aprimoramento inválido para proteção: ${enhancement}.`);
+  }
+  if (specialAbilityIds.length > 0 && enhancement < 1) {
+    throw new Error("Propriedades mágicas especiais exigem ao menos +1 de aprimoramento.");
+  }
+
+  let abilityEquivalent = 0;
+  let abilityFlatCp = 0;
+  const resolvedAbilities: ReturnType<typeof abilityPricingFromEntry>[] = [];
+  for (const abilityId of specialAbilityIds) {
+    const rawSpec = specialAbilityCatalog.get(abilityId);
+    if (!rawSpec) throw new Error(`Propriedade especial desconhecida: ${abilityId}`);
+    const spec = abilityPricingFromEntry(rawSpec);
+    abilityEquivalent += spec.bonusEquivalent;
+    abilityFlatCp += spec.flatCp;
+    resolvedAbilities.push(spec);
+  }
+
+  const equivalentBonus = enhancement + abilityEquivalent;
+  if (equivalentBonus > 10) {
+    throw new Error(
+      `Bônus equivalente total (+${equivalentBonus}) excede o limite de +10 do SRD 3.5.`,
+    );
+  }
+
+  const materialIncludesMasterwork =
+    materialId === "adamantine" ||
+    materialId === "mithral" ||
+    materialId === "darkwood" ||
+    materialId === "dragonhide";
+  const isMasterwork = Boolean(input.masterwork || enhancement > 0 || materialIncludesMasterwork);
+  const isMagical = enhancement > 0;
+
+  const breakdown: PriceBreakdownLine[] = [];
+  const notesPt: string[] = [];
+  let weightLb = base.weightLb;
+  let effectiveCategory = category;
+  let maxDex = base.maxDex;
+  let checkPenalty = base.checkPenalty;
+  let spellFailure = base.spellFailure;
+  const bonuses: TypedBonus[] = [...base.bonuses];
+
+  if (materialId === "dragonhide") {
+    const dragonhideTotalCp = (base.price.amountCp + MASTERWORK_ARMOR_CP) * 2;
+    breakdown.push({
+      labelPt: `${base.namePt} de couro de dragão (2× obra-prima)`,
+      amountCp: dragonhideTotalCp,
+    });
+    checkPenalty = Math.min(0, checkPenalty + 1);
+    notesPt.push("Não contém metal; druidas podem vestir sem penalidade.");
+  } else {
+    breakdown.push({ labelPt: base.namePt, amountCp: base.price.amountCp });
+
+    if (materialId === "adamantine") {
+      if (base.materialBase !== "metal" || !isArmor) {
+        throw new Error(`Adamantina aplica-se a armaduras metálicas (não a ${base.namePt}).`);
+      }
+      const adamantineGp = category === "light" ? 5_000 : category === "medium" ? 10_000 : 15_000;
+      const dr = category === "light" ? 1 : category === "medium" ? 2 : 3;
+      breakdown.push({
+        labelPt: "Adamantina (inclui obra-prima)",
+        amountCp: adamantineGp * 100,
+      });
+      checkPenalty = Math.min(0, checkPenalty + 1);
+      bonuses.push({ target: "damage-reduction", bonusType: "untyped", amount: dr });
+      notesPt.push(`Concede RD ${dr}/—.`);
+    } else if (materialId === "mithral") {
+      if (base.materialBase !== "metal") {
+        throw new Error(`Mithral aplica-se apenas a armaduras/escudos metálicos (${base.namePt}).`);
+      }
+      const mithralGp = !isArmor
+        ? 1_000
+        : category === "light"
+          ? 1_000
+          : category === "medium"
+            ? 4_000
+            : 9_000;
+      breakdown.push({ labelPt: "Mithral (inclui obra-prima)", amountCp: mithralGp * 100 });
+      weightLb = weightLb / 2;
+      if (isArmor) {
+        if (category === "heavy") effectiveCategory = "medium";
+        else if (category === "medium") effectiveCategory = "light";
+      }
+      if (maxDex !== null) maxDex += 2;
+      checkPenalty = Math.min(0, checkPenalty + 3);
+      spellFailure = Math.max(0, spellFailure - 10);
+      notesPt.push("Uma categoria mais leve (se armadura), +2 Des máx., −3 penalidade, −10% falha arcana e metade do peso.");
+    } else if (materialId === "darkwood") {
+      if (base.materialBase !== "wood" || isArmor) {
+        throw new Error(`Madeira negra aplica-se apenas a escudos de madeira (${base.namePt}).`);
+      }
+      breakdown.push({ labelPt: "Obra-prima (escudo)", amountCp: MASTERWORK_ARMOR_CP });
+      breakdown.push({
+        labelPt: "Madeira negra (+10 PO/lb.)",
+        amountCp: Math.round(weightLb * 10 * 100),
+      });
+      weightLb = weightLb / 2;
+      checkPenalty = Math.min(0, checkPenalty + 2);
+      notesPt.push("Penalidade de armadura reduzida em 2; metade do peso original.");
+    } else if (materialId === "cold-iron" || materialId === "alchemical-silver") {
+      throw new Error(`${MATERIAL_LABEL_PT[materialId]} aplica-se apenas a armas.`);
+    }
+
+    if (isMasterwork && !materialIncludesMasterwork) {
+      breakdown.push({
+        labelPt: isArmor ? "Obra-prima (armadura)" : "Obra-prima (escudo)",
+        amountCp: MASTERWORK_ARMOR_CP,
+      });
+      checkPenalty = Math.min(0, checkPenalty + 1);
+    }
+  }
+
+  if (equivalentBonus > 0) {
+    const magicGp = ARMOR_ENHANCEMENT_BONUS_GP[equivalentBonus]!;
+    breakdown.push({
+      labelPt:
+        specialAbilityIds.length > 0
+          ? `Encantamento mágico (equivalente +${equivalentBonus})`
+          : `Aprimoramento mágico +${enhancement}`,
+      amountCp: magicGp * 100,
+    });
+  }
+  if (abilityFlatCp > 0) {
+    breakdown.push({ labelPt: "Propriedades especiais (valor fixo)", amountCp: abilityFlatCp });
+  }
+
+  const totalPriceCp = breakdown.reduce((sum, line) => sum + line.amountCp, 0);
+  if (enhancement > 0) {
+    bonuses.push({ target: "ac", bonusType: "enhancement", amount: enhancement });
+  } else if (isMasterwork) {
+    bonuses.push({ target: "ac", bonusType: "masterwork", amount: 1 });
+  }
+
+  const ptParts = [base.namePt];
+  const enParts = [base.nameEn];
+  if (materialId) {
+    ptParts.push(`de ${MATERIAL_LABEL_PT[materialId]}`);
+    enParts.unshift(MATERIAL_LABEL_EN[materialId]);
+  }
+  if (enhancement > 0) {
+    ptParts.push(`+${enhancement}`);
+    enParts.push(`+${enhancement}`);
+  } else if (isMasterwork && !materialId) {
+    ptParts.push("obra-prima");
+    enParts.unshift("masterwork");
+  }
+  for (const spec of resolvedAbilities) {
+    ptParts.push(spec.namePt);
+    enParts.push(spec.nameEn);
+  }
+
+  return {
+    composedId: composedEquipmentId({
+      baseId: base.id,
+      masterwork: isMasterwork,
+      materialId,
+      enhancement,
+      specialAbilityIds,
+    }),
+    baseId: base.id,
+    slot: base.kind,
+    namePt: ptParts.join(" "),
+    nameEn: enParts.join(" "),
+    magical: isMagical,
+    masterwork: isMasterwork,
+    materialId,
+    enhancement,
+    equivalentBonus,
+    effectiveCategory,
+    armorOrShieldBonus: (isArmor ? base.armorBonus : base.shieldBonus) + enhancement,
+    maxDex,
+    checkPenalty,
+    spellFailure,
+    totalPriceCp,
+    priceBreakdown: breakdown,
+    weightLb,
+    bonuses,
+    notesPt,
+  };
+}
+
+/**
+ * Calcula preço oficial SRD 3.5 de um pergaminho para qualquer magia do compêndio
+ * sem gerar centenas de registros duplicados:
+ * preço base = max(0,5; círculo) × nível de conjurador × 25 PO + componente material + XP × 5 PO.
+ */
+export function composeScroll(
+  spell: SpellEntry,
+  options: {
+    tradition: "arcane" | "divine";
+    spellLevel: number;
+    casterLevel?: number;
+    xpCost?: number;
+  },
+): ComposedScrollResult {
+  const { tradition, spellLevel } = options;
+  if (!Number.isInteger(spellLevel) || spellLevel < 0 || spellLevel > 9) {
+    throw new Error(`Círculo inválido para pergaminho: ${spellLevel}.`);
+  }
+  const minCl = spellLevel === 0 ? 1 : spellLevel * 2 - 1;
+  const casterLevel = options.casterLevel ?? minCl;
+  if (!Number.isInteger(casterLevel) || casterLevel < minCl) {
+    throw new Error(
+      `Nível de conjurador (${casterLevel}) abaixo do mínimo (${minCl}) para círculo ${spellLevel}.`,
+    );
+  }
+
+  const effectiveLevel = spellLevel === 0 ? 0.5 : spellLevel;
+  const baseCp = Math.round(effectiveLevel * casterLevel * 25 * 100);
+  const materialCp = spell.components.materialCostCp ?? 0;
+  const xpCp = (options.xpCost ?? 0) * 5 * 100;
+
+  const breakdown: PriceBreakdownLine[] = [
+    {
+      labelPt: `Pergaminho ${tradition === "arcane" ? "arcano" : "divino"} (círculo ${spellLevel}, NC ${casterLevel})`,
+      amountCp: baseCp,
+    },
+  ];
+  if (materialCp > 0) breakdown.push({ labelPt: "Componente material custoso", amountCp: materialCp });
+  if (xpCp > 0) breakdown.push({ labelPt: "Custo de XP (5 PO/XP)", amountCp: xpCp });
+
+  return {
+    composedId: `scroll-${tradition}-${spell.id}-cl${casterLevel}`,
+    spellId: spell.id,
+    tradition,
+    spellLevel,
+    casterLevel,
+    namePt: `Pergaminho de ${spell.namePt} (${tradition === "arcane" ? "arcano" : "divino"}, NC ${casterLevel})`,
+    nameEn: `Scroll of ${spell.nameEn} (${tradition}, CL ${casterLevel})`,
+    totalPriceCp: breakdown.reduce((sum, line) => sum + line.amountCp, 0),
+    priceBreakdown: breakdown,
   };
 }

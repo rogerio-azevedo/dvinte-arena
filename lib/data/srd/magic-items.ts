@@ -1,5 +1,4 @@
 import { getLegacyMagicItemFromCompendium } from "@/lib/data/compendium/adapters";
-import type { Ability } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS } from "./equipment";
 import type { CatalogItem, ItemBonus } from "./items";
 
@@ -10,106 +9,23 @@ function enhancement(amount: number): ItemBonus {
   return { kind: "enhancement", amount };
 }
 
-function ability(abilityId: Ability, amount: number): ItemBonus {
-  return { kind: "ability", ability: abilityId, amount };
-}
+const LEGACY_WONDROUS_IDS = [
+  "ring-protection-1",
+  "ring-force-shield",
+  "amulet-natural-armor-1",
+  "amulet-health-2",
+  "periapt-wisdom-2",
+  "cloak-resistance-1",
+  "bracers-armor-1",
+  "gauntlets-ogre-power",
+  "gloves-dexterity-2",
+  "headband-intellect-2",
+  "boots-striding",
+] as const;
 
-const WONDROUS: CatalogItem[] = [
-  {
-    id: "ring-protection-1",
-    name: "Anel de Proteção +1",
-    slot: "ring",
-    summary: "+1 de deflexão na CA.",
-    price: 2000,
-    magical: true,
-    bonuses: [{ kind: "deflection", amount: 1 }],
-  },
-  {
-    id: "ring-force-shield",
-    name: "Anel do Escudo de Energia",
-    slot: "ring",
-    summary: "+2 de escudo na CA, sem penalidade de armadura.",
-    price: 8500,
-    magical: true,
-    bonuses: [{ kind: "shield", amount: 2 }],
-  },
-  {
-    id: "amulet-natural-armor-1",
-    name: "Amuleto de Armadura Natural +1",
-    slot: "neck",
-    summary: "+1 de armadura natural na CA.",
-    price: 2000,
-    magical: true,
-    bonuses: [{ kind: "natural", amount: 1 }],
-  },
-  {
-    id: "amulet-health-2",
-    name: "Amuleto de Saúde +2",
-    slot: "neck",
-    summary: "+2 de aprimoramento em Constituição.",
-    price: 4000,
-    magical: true,
-    bonuses: [ability("con", 2)],
-  },
-  {
-    id: "periapt-wisdom-2",
-    name: "Periapto da Sabedoria +2",
-    slot: "neck",
-    summary: "+2 de aprimoramento em Sabedoria.",
-    price: 4000,
-    magical: true,
-    bonuses: [ability("wis", 2)],
-  },
-  getLegacyMagicItemFromCompendium("cloak-resistance-1"),
-  {
-    id: "bracers-armor-1",
-    name: "Braçadeiras da Armadura +1",
-    slot: "arms",
-    summary: "+1 de armadura na CA. Não soma com armadura vestida.",
-    price: 1000,
-    magical: true,
-    bonuses: [{ kind: "armor", amount: 1 }],
-  },
-  {
-    id: "gauntlets-ogre-power",
-    name: "Manoplas da Força do Ogro",
-    slot: "hands",
-    summary: "+2 de aprimoramento em Força.",
-    price: 4000,
-    magical: true,
-    bonuses: [ability("str", 2)],
-  },
-  {
-    id: "gloves-dexterity-2",
-    name: "Luvas da Destreza +2",
-    slot: "hands",
-    summary: "+2 de aprimoramento em Destreza.",
-    price: 4000,
-    magical: true,
-    bonuses: [ability("dex", 2)],
-  },
-  {
-    id: "headband-intellect-2",
-    name: "Faixa do Intelecto +2",
-    slot: "head",
-    summary: "+2 de aprimoramento em Inteligência.",
-    price: 4000,
-    magical: true,
-    bonuses: [ability("int", 2)],
-  },
-  {
-    id: "boots-striding",
-    name: "Botas de Caminhar e Saltar",
-    slot: "feet",
-    summary: "Deslocamento +3 m e +10 em Saltar.",
-    price: 5500,
-    magical: true,
-    bonuses: [
-      { kind: "speed", amount: 10 },
-      { kind: "skill", skillId: "jump", amount: 10 },
-    ],
-  },
-];
+const WONDROUS: CatalogItem[] = LEGACY_WONDROUS_IDS.map((id) =>
+  getLegacyMagicItemFromCompendium(id),
+);
 
 function enhancedGear(): CatalogItem[] {
   const items: CatalogItem[] = [];

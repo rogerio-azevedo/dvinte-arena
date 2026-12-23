@@ -12,21 +12,34 @@ import {
 import {
   CompendiumIndexEntrySchema,
   CompendiumManifestSchema,
-  MagicItemEntrySchema,
-  PotionEntrySchema,
   SpellEntrySchema,
-  WeaponEntrySchema,
+  type ArmorEntry,
   type CompendiumEntry,
   type CompendiumIndexEntry,
   type CompendiumManifest,
+  type EquipmentAbilityEntry,
+  type GoodsEntry,
   type MagicItemEntry,
-  type PhysicalDamageType,
   type PotionEntry,
+  type ShieldEntry,
+  type SpecialMaterialEntry,
   type SpellEntry,
   type SupportLevel,
   type WeaponEntry,
 } from "@/lib/data/compendium/schema";
 import { ENTRY_EFFECT_MAP } from "./effect-map";
+import {
+  extractAllArmorsAndShields,
+  extractAllGoodsAndServices,
+  extractAllSpecialMaterials,
+  extractAllWeapons,
+} from "./parsers/equipment";
+import {
+  extractAllEquipmentAbilities,
+  extractAllMagicItems,
+  extractAllPotionsAndOils,
+} from "./parsers/magic-items";
+import { slugify } from "./parsers/shared";
 import { TRANSLATIONS_PT_BR } from "./translations/pt-br";
 
 export interface ImportOptions {
@@ -35,7 +48,18 @@ export interface ImportOptions {
   verifyGitCommit?: boolean;
 }
 
-export interface ImportOutput {
+export interface ShardedCompendiumOutput {
+  shards: {
+    weapons: WeaponEntry[];
+    armors: ArmorEntry[];
+    shields: ShieldEntry[];
+    materials: SpecialMaterialEntry[];
+    goods: GoodsEntry[];
+    potions: PotionEntry[];
+    "magic-items": MagicItemEntry[];
+    "equipment-abilities": EquipmentAbilityEntry[];
+    spells: SpellEntry[];
+  };
   entries: CompendiumEntry[];
   index: CompendiumIndexEntry[];
   manifest: CompendiumManifest;
@@ -44,95 +68,15 @@ export interface ImportOutput {
 const DEFAULT_SRD_DIR = path.resolve(process.cwd(), ".cache/srd-v3.5-md");
 const DEFAULT_OUT_DIR = path.resolve(process.cwd(), "lib/data/compendium/generated");
 
-function decodeHtml(value: string): string {
-  return value
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function parseHtmlTables(md: string): { caption: string; rows: string[][] }[] {
-  const tables: { caption: string; rows: string[][] }[] = [];
-  for (const match of md.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)) {
-    const html = match[1]!;
-    const caption = decodeHtml(html.match(/<caption>([\s\S]*?)<\/caption>/i)?.[1] ?? "");
-    const rows: string[][] = [];
-    for (const tr of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const cells = [...tr[1]!.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((td) =>
-        decodeHtml(td[1]!),
-      );
-      if (cells.length > 0) rows.push(cells);
-    }
-    tables.push({ caption, rows });
+function verifyPinnedCommit(srdDir: string): void {
+  const head = execFileSync("git", ["-C", srdDir, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+  }).trim();
+  if (head !== SRD_UPSTREAM_SOURCE.pinnedCommit) {
+    throw new Error(
+      `Commit SRD divergente em ${srdDir}: esperado ${SRD_UPSTREAM_SOURCE.pinnedCommit}, encontrado ${head}`,
+    );
   }
-  return tables;
-}
-
-function parsePriceToCp(raw: string): number {
-  const cleaned = raw.replace(/,/g, "").trim().toLowerCase();
-  if (cleaned === "—" || cleaned === "-" || cleaned === "") return 0;
-  const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(pp|gp|sp|cp)$/);
-  if (!match) throw new Error(`Preço SRD não reconhecido: "${raw}"`);
-  const amount = Number(match[1]);
-  const unit = match[2];
-  const factor = unit === "pp" ? 1000 : unit === "gp" ? 100 : unit === "sp" ? 10 : 1;
-  return Math.round(amount * factor);
-}
-
-function parseWeightLb(raw: string): number {
-  const cleaned = raw.trim().toLowerCase();
-  if (cleaned === "—" || cleaned === "-" || cleaned === "") return 0;
-  const frac = cleaned.match(/^(\d+)\/(\d+)\s*lb/);
-  if (frac) return Number(frac[1]) / Number(frac[2]);
-  const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*lb/);
-  if (!match) throw new Error(`Peso SRD não reconhecido: "${raw}"`);
-  return Number(match[1]);
-}
-
-function parseCritical(raw: string): { critRange: number; critMultiplier: number } {
-  const cleaned = raw.replace(/–/g, "-").trim();
-  const rangeMatch = cleaned.match(/^(\d+)-20\/x(\d+)$/i);
-  if (rangeMatch) {
-    return { critRange: Number(rangeMatch[1]), critMultiplier: Number(rangeMatch[2]) };
-  }
-  const simpleMatch = cleaned.match(/^x(\d+)$/i);
-  if (simpleMatch) {
-    return { critRange: 20, critMultiplier: Number(simpleMatch[1]) };
-  }
-  throw new Error(`Crítico SRD não reconhecido: "${raw}"`);
-}
-
-function parseDamageTypes(raw: string): {
-  damageTypes: PhysicalDamageType[];
-  damageTypeMode: "single" | "and" | "or";
-} {
-  const lower = raw.toLowerCase();
-  const types: PhysicalDamageType[] = [];
-  if (lower.includes("bludgeoning")) types.push("bludgeoning");
-  if (lower.includes("piercing")) types.push("piercing");
-  if (lower.includes("slashing")) types.push("slashing");
-  if (types.length === 0) throw new Error(`Tipo de dano SRD não reconhecido: "${raw}"`);
-  const mode = types.length === 1 ? "single" : lower.includes(" and ") ? "and" : "or";
-  return { damageTypes: types, damageTypeMode: mode };
-}
-
-function parseRangeFeet(raw: string): number {
-  const match = raw.match(/(\d+)\s*ft/i);
-  return match ? Number(match[1]) : 0;
-}
-
-function slugify(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 function parseSpellLevelList(raw: string): Record<string, number> {
@@ -162,260 +106,6 @@ function parseSpellLevelList(raw: string): Record<string, number> {
     }
   }
   return map;
-}
-
-function verifyPinnedCommit(srdDir: string): void {
-  const head = execFileSync("git", ["-C", srdDir, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-  }).trim();
-  if (head !== SRD_UPSTREAM_SOURCE.pinnedCommit) {
-    throw new Error(
-      `Commit SRD divergente em ${srdDir}: esperado ${SRD_UPSTREAM_SOURCE.pinnedCommit}, encontrado ${head}`,
-    );
-  }
-}
-
-function extractLongsword(srdDir: string): WeaponEntry {
-  const file = "basic-rules-and-legal/equipment.md";
-  const md = fs.readFileSync(path.join(srdDir, file), "utf8");
-  const tables = parseHtmlTables(md);
-  const weaponsTable = tables.find((t) => t.caption === "Table: Weapons");
-  if (!weaponsTable) throw new Error("Table: Weapons não encontrada em equipment.md");
-
-  const sizeTable = tables.find((t) => t.caption === "Table: Tiny and Large Weapon Damage");
-  const sizeRowMap = new Map<string, { tiny?: string; large?: string }>();
-  for (const row of sizeTable?.rows.slice(1) ?? []) {
-    if (row.length >= 3) {
-      sizeRowMap.set(row[0]!, {
-        tiny: row[1] !== "—" ? row[1] : undefined,
-        large: row[2] !== "—" ? row[2] : undefined,
-      });
-    }
-  }
-
-  let currentProf: "simple" | "martial" | "exotic" = "simple";
-  let currentHand: "unarmed" | "light" | "one-handed" | "two-handed" | "ranged" = "one-handed";
-  let targetRow: string[] | null = null;
-
-  for (const row of weaponsTable.rows) {
-    if (row[0] === "Simple Weapons") {
-      currentProf = "simple";
-      continue;
-    }
-    if (row[0] === "Martial Weapons") {
-      currentProf = "martial";
-      continue;
-    }
-    if (row[0] === "Exotic Weapons") {
-      currentProf = "exotic";
-      continue;
-    }
-    if (row.length === 1) {
-      const heading = row[0]!.toLowerCase();
-      if (heading.includes("unarmed")) currentHand = "unarmed";
-      else if (heading.includes("light melee")) currentHand = "light";
-      else if (heading.includes("one-handed")) currentHand = "one-handed";
-      else if (heading.includes("two-handed")) currentHand = "two-handed";
-      else if (heading.includes("ranged")) currentHand = "ranged";
-      continue;
-    }
-    if (row[0]?.toLowerCase() === "longsword") {
-      targetRow = row;
-      break;
-    }
-  }
-
-  if (!targetRow) throw new Error("Linha Longsword não encontrada em Table: Weapons");
-  const [nameEn, costRaw, dmgSmall, dmgMedium, critRaw, rangeRaw, weightRaw, typeRaw] = targetRow;
-  const crit = parseCritical(critRaw!);
-  const damageTypeInfo = parseDamageTypes(typeRaw!);
-  const sized = sizeRowMap.get(dmgMedium!);
-
-  const tr = TRANSLATIONS_PT_BR.longsword!;
-  const fx = ENTRY_EFFECT_MAP.longsword!;
-
-  return WeaponEntrySchema.parse({
-    id: "longsword",
-    kind: "weapon",
-    slot: "weapon",
-    ruleset: COMPENDIUM_RULESET,
-    rulesVersion: COMPENDIUM_RULES_VERSION,
-    editionScope: "core",
-    namePt: tr.namePt,
-    nameEn: nameEn!,
-    aliases: tr.aliases,
-    tags: fx.tags ?? [],
-    source: {
-      collection: SRD_UPSTREAM_SOURCE.collection,
-      file,
-      anchor: "table-weapons#longsword",
-      commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
-      license: SRD_UPSTREAM_SOURCE.license,
-      oglStatus: "open-game-content",
-    },
-    translation: { status: tr.status, wave: tr.wave },
-    summaryPt: tr.summaryPt,
-    descriptionPt: tr.descriptionPt,
-    descriptionEn:
-      "Martial one-handed melee weapon. Deals 1d8 slashing damage (Medium) or 1d6 (Small), critical 19-20/x2, weight 4 lb., cost 15 gp.",
-    support: fx.support,
-    supportedModes: fx.supportedModes,
-    effectRef: fx.effectRef,
-    relatedIds: fx.relatedIds ?? [],
-    proficiency: currentProf,
-    attackKind: currentHand === "ranged" ? "ranged" : "melee",
-    handedness: currentHand,
-    damageBySize: {
-      tiny: sized?.tiny,
-      small: dmgSmall!,
-      medium: dmgMedium!,
-      large: sized?.large,
-    },
-    damageTypes: damageTypeInfo.damageTypes,
-    damageTypeMode: damageTypeInfo.damageTypeMode,
-    critRange: crit.critRange,
-    critMultiplier: crit.critMultiplier,
-    rangeIncrementFeet: parseRangeFeet(rangeRaw!),
-    weightLb: parseWeightLb(weightRaw!),
-    price: { kind: "priced", amountCp: parsePriceToCp(costRaw!) },
-    properties: {
-      twoHanded: currentHand === "two-handed",
-      light: currentHand === "light",
-      finesse: currentHand === "light",
-      reach: false,
-      doubleWeapon: false,
-      crossbow: false,
-      thrown: parseRangeFeet(rangeRaw!) > 0 && currentHand !== "ranged",
-      monk: false,
-      trip: false,
-      disarm: false,
-      nonlethal: false,
-      setVsCharge: false,
-      materialBase: "metal",
-    },
-    bonuses: fx.bonuses ?? [],
-  });
-}
-
-function extractCloakOfResistance1(srdDir: string): MagicItemEntry {
-  const file = "magic-items/magic-items-v-wondrous-items.md";
-  const md = fs.readFileSync(path.join(srdDir, file), "utf8");
-  const tables = parseHtmlTables(md);
-  const minorTable = tables.find((t) => t.caption === "Table: Minor Wondrous Items");
-  const row = minorTable?.rows.find((r) => r[1]?.toLowerCase() === "cloak of resistance +1");
-  if (!row) throw new Error("Cloak of resistance +1 não encontrado em Table: Minor Wondrous Items");
-
-  const descMatch = md.match(/\*\*Cloak of Resistance:\*\*\s*([\s\S]*?)\n\n([^\n]+)\n/);
-  if (!descMatch) throw new Error("Descrição de Cloak of Resistance não encontrada");
-  const bodyEn = descMatch[1]!.replace(/\s+/g, " ").trim();
-  const statsLine = descMatch[2]!.trim();
-
-  const clMatch = statsLine.match(/CL\s+(\d+)/i);
-  const weightMatch = statsLine.match(/Weight\s+([^.;]+)/i);
-  if (!clMatch) throw new Error(`CL não encontrado em Cloak of Resistance: ${statsLine}`);
-
-  const tr = TRANSLATIONS_PT_BR["cloak-resistance-1"]!;
-  const fx = ENTRY_EFFECT_MAP["cloak-resistance-1"]!;
-
-  return MagicItemEntrySchema.parse({
-    id: "cloak-resistance-1",
-    kind: "magic-item",
-    category: "wondrous",
-    slot: "shoulders",
-    ruleset: COMPENDIUM_RULESET,
-    rulesVersion: COMPENDIUM_RULES_VERSION,
-    editionScope: "core",
-    namePt: tr.namePt,
-    nameEn: "Cloak of Resistance +1",
-    aliases: tr.aliases,
-    tags: fx.tags ?? [],
-    source: {
-      collection: SRD_UPSTREAM_SOURCE.collection,
-      file,
-      anchor: "wondrous-item-descriptions#cloak-of-resistance",
-      commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
-      license: SRD_UPSTREAM_SOURCE.license,
-      oglStatus: "open-game-content",
-    },
-    translation: { status: tr.status, wave: tr.wave },
-    summaryPt: tr.summaryPt,
-    descriptionPt: tr.descriptionPt,
-    descriptionEn: `${bodyEn} ${statsLine}`,
-    support: fx.support,
-    supportedModes: fx.supportedModes,
-    effectRef: fx.effectRef,
-    relatedIds: fx.relatedIds ?? [],
-    price: { kind: "priced", amountCp: parsePriceToCp(row[2]!) },
-    weightLb: weightMatch ? parseWeightLb(weightMatch[1]!) : 1,
-    aura: { strength: "faint", schools: ["abjuration"] },
-    casterLevel: Number(clMatch[1]),
-    activation: "continuous",
-    prerequisites: {
-      feats: ["craft-wondrous-item"],
-      spells: ["resistance"],
-      minCasterLevel: 3,
-      otherPt: tr.prerequisitesOtherPt,
-    },
-    bonuses: fx.bonuses ?? [],
-  });
-}
-
-function extractPotionCureLight(srdDir: string): PotionEntry {
-  const file = "magic-items/magic-items-iii-potions-rings-and-rods.md";
-  const md = fs.readFileSync(path.join(srdDir, file), "utf8");
-  const tables = parseHtmlTables(md);
-  const potionTable = tables.find((t) => t.caption === "Table: Potions and Oils");
-  const row = potionTable?.rows.find((r) => /cure light wounds\s*\(potion\)/i.test(r[3] ?? ""));
-  if (!row) throw new Error("Cure light wounds (potion) não encontrada em Table: Potions and Oils");
-
-  const tr = TRANSLATIONS_PT_BR["potion-cure-light"]!;
-  const fx = ENTRY_EFFECT_MAP["potion-cure-light"]!;
-
-  return PotionEntrySchema.parse({
-    id: "potion-cure-light",
-    kind: "potion",
-    form: "potion",
-    slot: "consumable",
-    ruleset: COMPENDIUM_RULESET,
-    rulesVersion: COMPENDIUM_RULES_VERSION,
-    editionScope: "core",
-    namePt: tr.namePt,
-    nameEn: "Potion of Cure Light Wounds",
-    aliases: tr.aliases,
-    tags: fx.tags ?? [],
-    source: {
-      collection: SRD_UPSTREAM_SOURCE.collection,
-      file,
-      anchor: "table-potions-and-oils#cure-light-wounds",
-      commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
-      license: SRD_UPSTREAM_SOURCE.license,
-      oglStatus: "open-game-content",
-    },
-    translation: { status: tr.status, wave: tr.wave },
-    summaryPt: tr.summaryPt,
-    descriptionPt: tr.descriptionPt,
-    descriptionEn:
-      "A single-use magic potion replicating Cure Light Wounds at caster level 1st (heals 1d8+1 hit points). Drinking a potion is a standard action that provokes attacks of opportunity.",
-    support: fx.support,
-    supportedModes: fx.supportedModes,
-    limitationsPt: fx.limitationsPt,
-    effectRef: fx.effectRef,
-    relatedIds: fx.relatedIds ?? [],
-    spellId: "cure-light-wounds",
-    spellLevel: 1,
-    casterLevel: 1,
-    price: { kind: "priced", amountCp: parsePriceToCp(row[4]!) },
-    weightLb: 0.1,
-    aura: { strength: "faint", schools: ["conjuration"] },
-    activation: "drink",
-    singleUse: true,
-    prerequisites: {
-      feats: ["brew-potion"],
-      spells: ["cure-light-wounds"],
-      minCasterLevel: 1,
-    },
-    bonuses: fx.bonuses ?? [],
-  });
 }
 
 function extractFireball(srdDir: string): SpellEntry {
@@ -537,9 +227,21 @@ function buildIndexEntry(entry: CompendiumEntry): CompendiumIndexEntry {
   const priceCp =
     "price" in entry ? (entry.price.kind === "priced" ? entry.price.amountCp : null) : null;
   const priced = "price" in entry ? entry.price.kind === "priced" : false;
+  const category =
+    "category" in entry
+      ? entry.category
+      : entry.kind === "armor"
+        ? entry.armorCategory
+        : entry.kind === "shield"
+          ? entry.shieldCategory
+          : entry.kind === "weapon"
+            ? entry.proficiency
+            : undefined;
+
   return CompendiumIndexEntrySchema.parse({
     id: entry.id,
     kind: entry.kind,
+    ...(category ? { category } : {}),
     editionScope: entry.editionScope,
     namePt: entry.namePt,
     nameEn: entry.nameEn,
@@ -590,17 +292,43 @@ function validateCrossReferences(entries: CompendiumEntry[]): string[] {
   return errors;
 }
 
-export function buildVerticalSliceFromSrd(options: ImportOptions = {}): ImportOutput {
+export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedCompendiumOutput {
   const srdDir = options.srdDir ?? DEFAULT_SRD_DIR;
   if (options.verifyGitCommit ?? true) {
     verifyPinnedCommit(srdDir);
   }
 
+  const weapons = extractAllWeapons(srdDir);
+  const { armors, shields } = extractAllArmorsAndShields(srdDir);
+  const materials = extractAllSpecialMaterials(srdDir);
+  const goods = extractAllGoodsAndServices(srdDir);
+  const potions = extractAllPotionsAndOils(srdDir);
+  const magicItems = extractAllMagicItems(srdDir);
+  const equipmentAbilities = extractAllEquipmentAbilities(srdDir);
+  const spells = [extractFireball(srdDir)];
+
+  const shards: ShardedCompendiumOutput["shards"] = {
+    weapons,
+    armors,
+    shields,
+    materials,
+    goods,
+    potions,
+    "magic-items": magicItems,
+    "equipment-abilities": equipmentAbilities,
+    spells,
+  };
+
   const entries: CompendiumEntry[] = [
-    extractLongsword(srdDir),
-    extractCloakOfResistance1(srdDir),
-    extractPotionCureLight(srdDir),
-    extractFireball(srdDir),
+    ...weapons,
+    ...armors,
+    ...shields,
+    ...materials,
+    ...goods,
+    ...potions,
+    ...magicItems,
+    ...equipmentAbilities,
+    ...spells,
   ].sort((a, b) => a.id.localeCompare(b.id));
 
   assertNoProductIdentityLeak(entries);
@@ -610,8 +338,10 @@ export function buildVerticalSliceFromSrd(options: ImportOptions = {}): ImportOu
   }
 
   const index = entries.map(buildIndexEntry);
-  const canonicalJson = JSON.stringify(entries);
-  const contentSha256 = crypto.createHash("sha256").update(canonicalJson).digest("hex");
+  const contentSha256 = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(entries))
+    .digest("hex");
 
   const countsByKind: Record<string, number> = {};
   const countsBySupport: Record<SupportLevel, number> = {
@@ -636,7 +366,8 @@ export function buildVerticalSliceFromSrd(options: ImportOptions = {}): ImportOu
     schemaVersion: COMPENDIUM_SCHEMA_VERSION,
     ruleset: COMPENDIUM_RULESET,
     rulesVersion: COMPENDIUM_RULES_VERSION,
-    slice: "phase-1-vertical-slice",
+    slice: "phase-1b-equipment-and-magic-items",
+    shards: Object.keys(shards),
     source: {
       collection: SRD_UPSTREAM_SOURCE.collection,
       repoUrl: SRD_UPSTREAM_SOURCE.repoUrl,
@@ -657,27 +388,52 @@ export function buildVerticalSliceFromSrd(options: ImportOptions = {}): ImportOu
         name: "PDFs comerciais em livros/",
         reason: "Material comercial local fora de distribuição e ignorado no Git.",
       },
+      {
+        name: "Linhas duplicadas de munição em Table: Weapons",
+        reason:
+          "Flechas (20), virotes (10), virotes de repetição (5) e balas de funda (10) deduplicados em entradas canônicas únicas.",
+      },
+      {
+        name: "Linhas 'Roll again twice' em tabelas de geração aleatória",
+        reason: "Instruções de rolagem de tesouro, não são propriedades de item.",
+      },
+      {
+        name: "Pergaminhos individuais das tabelas aleatórias (780 linhas)",
+        reason:
+          "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir do catálogo de magias, evitando explosão de duplicatas.",
+      },
     ],
     crossRefErrors,
   });
 
-  return { entries, index, manifest };
+  return { shards, entries, index, manifest };
 }
 
-export function writeCompendiumArtifacts(output: ImportOutput, outDir = DEFAULT_OUT_DIR): void {
+export function writeCompendiumArtifacts(
+  output: ShardedCompendiumOutput,
+  outDir = DEFAULT_OUT_DIR,
+): void {
   fs.mkdirSync(outDir, { recursive: true });
   const write = (name: string, data: unknown) => {
     fs.writeFileSync(path.join(outDir, name), `${JSON.stringify(data, null, 2)}\n`, "utf8");
   };
-  write("entries.json", output.entries);
+  // Remove o monolito antigo do lote vertical caso exista
+  const legacyEntriesPath = path.join(outDir, "entries.json");
+  if (fs.existsSync(legacyEntriesPath)) fs.unlinkSync(legacyEntriesPath);
+
+  for (const [shardName, data] of Object.entries(output.shards)) {
+    write(`${shardName}.json`, data);
+  }
   write("index.json", output.index);
   write("manifest.json", output.manifest);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const result = buildVerticalSliceFromSrd();
+  const result = buildCompendiumFromSrd();
   writeCompendiumArtifacts(result);
   console.log(
-    `Compêndio gerado (${result.manifest.slice}): ${result.entries.length} entradas, sha256=${result.manifest.contentSha256.slice(0, 12)}...`,
+    `Compêndio gerado (${result.manifest.slice}): ${result.entries.length} entradas em ${result.manifest.shards.length} shards, sha256=${result.manifest.contentSha256.slice(0, 12)}...`,
   );
+  console.log("Contagens por tipo:", result.manifest.countsByKind);
+  console.log("Contagens por suporte:", result.manifest.countsBySupport);
 }

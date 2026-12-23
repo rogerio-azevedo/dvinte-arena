@@ -37,10 +37,15 @@ export {
   MASTERWORK_WEAPON_CP,
   MATERIAL_LABEL_PT,
   WEAPON_ENHANCEMENT_BONUS_GP,
+  composeProtection,
+  composeScroll,
   composeWeapon,
+  composedEquipmentId,
   composedWeaponId,
 } from "./compose";
 export type {
+  ComposedProtectionResult,
+  ComposedScrollResult,
   ComposedWeaponResult,
   PriceBreakdownLine,
   WeaponSpecialAbilitySpec,
@@ -48,6 +53,7 @@ export type {
 
 export {
   AbilitySchema,
+  ArmorEntrySchema,
   BodySlotSchema,
   BonusTypeSchema,
   CompendiumBaseSchema,
@@ -56,7 +62,10 @@ export {
   CompendiumKindSchema,
   CompendiumManifestSchema,
   EditionScopeSchema,
+  EquipmentAbilityEntrySchema,
   EquipmentCompositionSchema,
+  GoodsCategorySchema,
+  GoodsEntrySchema,
   InventoryItemInstanceSchema,
   MagicItemAuraSchema,
   MagicItemEntrySchema,
@@ -64,7 +73,9 @@ export {
   MarketPriceSchema,
   PhysicalDamageTypeSchema,
   PotionEntrySchema,
+  ShieldEntrySchema,
   SourceMetaSchema,
+  SpecialMaterialEntrySchema,
   SpecialMaterialIdSchema,
   SpellEntrySchema,
   SupportLevelSchema,
@@ -74,6 +85,7 @@ export {
   WeaponEntrySchema,
 } from "./schema";
 export type {
+  ArmorEntry,
   BodySlot,
   BonusType,
   CompendiumEntry,
@@ -81,12 +93,17 @@ export type {
   CompendiumKind,
   CompendiumManifest,
   EditionScope,
+  EquipmentAbilityEntry,
   EquipmentComposition,
+  GoodsCategory,
+  GoodsEntry,
   InventoryItemInstance,
   MagicItemEntry,
   MarketPrice,
   PhysicalDamageType,
   PotionEntry,
+  ShieldEntry,
+  SpecialMaterialEntry,
   SpecialMaterialId,
   SpellEntry,
   SupportLevel,
@@ -96,23 +113,44 @@ export type {
 } from "./schema";
 
 export {
+  getAllShardedEntries,
+  getArmorShard,
+  getEquipmentAbilityShard,
+  getGoodsShard,
+  getMagicItemShard,
+  getPotionShard,
+  getShardByKind,
+  getShieldShard,
+  getSpecialMaterialShard,
+  getSpellShard,
+  getWeaponShard,
+} from "./shards";
+
+export {
   findCompendiumEntry,
   getCompendiumIndex,
   getCompendiumManifest,
   listCompendiumEntries,
   resolveCompendiumEntry,
+  resolveComposedProtectionById,
   resolveComposedWeaponById,
   searchCompendium,
 } from "./query";
 export type { CompendiumSearchOptions, CompendiumSearchResult } from "./query";
 
 export {
+  compendiumArmorToLegacyArmorDef,
+  compendiumGoodsToLegacyCatalogItem,
   compendiumMagicItemToLegacyCatalogItem,
   compendiumPotionToLegacyCatalogItem,
+  compendiumShieldToLegacyArmorDef,
   compendiumSpellToLegacySpellDef,
   compendiumWeaponToLegacyWeaponDef,
+  getLegacyArmorFromCompendium,
+  getLegacyGoodsFromCompendium,
   getLegacyMagicItemFromCompendium,
   getLegacyPotionFromCompendium,
+  getLegacyShieldFromCompendium,
   getLegacySpellFromCompendium,
   getLegacyWeaponFromCompendium,
   hydrateLegacyInventory,

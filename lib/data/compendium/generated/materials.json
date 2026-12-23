@@ -1,0 +1,398 @@
+[
+  {
+    "id": "material-adamantine",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Adamantina",
+    "nameEn": "Adamantine",
+    "aliases": [
+      "adamantine",
+      "adamantine",
+      "adamantina"
+    ],
+    "tags": [
+      "material-especial",
+      "weapon",
+      "armor",
+      "ammunition"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#adamantine",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Armas ignoram dureza < 20; armaduras concedem RD 1/—, 2/— ou 3/—. Inclui obra-prima.",
+    "descriptionPt": "Metal ultraduro forjado sempre em qualidade obra-prima (custo já incluído). Armas de adamantina ignoram dureza menor que 20 ao golpear objetos; armaduras concedem redução de dano 1/— (leve), 2/— (média) ou 3/— (pesada). Apenas itens metálicos.",
+    "descriptionEn": "This ultrahard metal adds to the quality of a weapon or suit of armor. Weapons fashioned from adamantine have a natural ability to bypass hardness when sundering weapons or attacking objects, ignoring hardness less than 20. Armor made from adamantine grants its wearer damage reduction of 1/– if it’s light armor, 2/– if it’s medium armor, and 3/– if it’s heavy armor. Adamantine is so costly that weapons and armor made from it are always of masterwork quality; the masterwork cost is included in the prices given below. Thus, adamantine weapons and ammunition have a +1 enhancement bonus on attack rolls, and the armor check penalty of adamantine armor is lessened by 1 compared to ordinary armor of its type. Items without metal parts cannot be made from adamantine. An arrow could be made of adamantine, but a quarterstaff could not. Only weapons, armor, and shields normally made of metal can be fashioned from adamantine. Weapons, armor and shields normally made of steel that are made of adamantine have one-third more hit points than normal. Adamantine has 40 hit points per inch of thickness and hardness 20.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.adamantine",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "adamantine",
+    "appliesTo": [
+      "weapon",
+      "armor",
+      "ammunition"
+    ],
+    "includesMasterwork": true,
+    "hardness": 20,
+    "hpPerInch": 40,
+    "costModifiersPt": [
+      {
+        "targetPt": "Munição",
+        "modifierPt": "+60 PO por unidade"
+      },
+      {
+        "targetPt": "Armadura leve",
+        "modifierPt": "+5.000 PO"
+      },
+      {
+        "targetPt": "Armadura média",
+        "modifierPt": "+10.000 PO"
+      },
+      {
+        "targetPt": "Armadura pesada",
+        "modifierPt": "+15.000 PO"
+      },
+      {
+        "targetPt": "Arma",
+        "modifierPt": "+3.000 PO"
+      }
+    ]
+  },
+  {
+    "id": "material-alchemical-silver",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Prata Alquímica",
+    "nameEn": "Alchemical Silver",
+    "aliases": [
+      "alchemical-silver",
+      "alchemical silver",
+      "prata alquímica"
+    ],
+    "tags": [
+      "material-especial",
+      "weapon",
+      "ammunition"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#alchemical-silver",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Supera RD/prata (ex.: licantropos), com −1 no dano (mínimo 1).",
+    "descriptionPt": "Processo alquímico que reveste armas de aço com prata para superar redução de dano de criaturas como licantropos. Impõe −1 nas rolagens de dano (mínimo 1). Não pode ser combinado com adamantina, ferro frio ou mithral.",
+    "descriptionEn": "A complex process involving metallurgy and alchemy can bond silver to a weapon made of steel so that it bypasses the damage reduction of creatures such as lycanthropes. On a successful attack with a silvered weapon, the wielder takes a –1 penalty on the damage roll (with the usual minimum of 1 point of damage). The alchemical silvering process can’t be applied to nonmetal items, and it doesn’t work on rare metals such as adamantine, cold iron, and mithral. Alchemical silver has 10 hit points per inch of thickness and hardness 8.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.alchemical-silver",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "alchemical-silver",
+    "appliesTo": [
+      "weapon",
+      "ammunition"
+    ],
+    "includesMasterwork": false,
+    "hardness": 8,
+    "hpPerInch": 10,
+    "costModifiersPt": [
+      {
+        "targetPt": "Munição",
+        "modifierPt": "+2 PO por unidade"
+      },
+      {
+        "targetPt": "Arma leve",
+        "modifierPt": "+20 PO"
+      },
+      {
+        "targetPt": "Arma de uma mão (ou 1 ponta)",
+        "modifierPt": "+90 PO"
+      },
+      {
+        "targetPt": "Arma de duas mãos (ou 2 pontas)",
+        "modifierPt": "+180 PO"
+      }
+    ]
+  },
+  {
+    "id": "material-cold-iron",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Ferro Frio",
+    "nameEn": "Cold Iron",
+    "aliases": [
+      "cold-iron",
+      "cold iron",
+      "ferro frio"
+    ],
+    "tags": [
+      "material-especial",
+      "weapon",
+      "ammunition"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#cold-iron",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Supera RD contra fadas e certos extraplanares; 2× custo base (+2.000 PO ao encantar).",
+    "descriptionPt": "Ferro minerado em profundezas e forjado a baixa temperatura, eficaz contra fadas e criaturas vulneráveis a ferro frio. Custa o dobro do preço base da arma metálica e acrescenta +2.000 PO a qualquer encantamento mágico aplicado.",
+    "descriptionEn": "This iron, mined deep underground, known for its effectiveness against fey creatures, is forged at a lower temperature to preserve its delicate properties. Weapons made of cold iron cost twice as much to make as their normal counterparts. Also, any magical enhancements cost an additional 2,000 gp. Items without metal parts cannot be made from cold iron. An arrow could be made of cold iron, but a quarterstaff could not. A double weapon that has only half of it made of cold iron increases its cost by 50%. Cold iron has 30 hit points per inch of thickness and hardness 10.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.cold-iron",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "cold-iron",
+    "appliesTo": [
+      "weapon",
+      "ammunition"
+    ],
+    "includesMasterwork": false,
+    "hardness": 10,
+    "hpPerInch": 30,
+    "costModifiersPt": [
+      {
+        "targetPt": "Arma metálica",
+        "modifierPt": "2× preço base"
+      },
+      {
+        "targetPt": "Encantamento mágico",
+        "modifierPt": "+2.000 PO adicionais"
+      }
+    ]
+  },
+  {
+    "id": "material-darkwood",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Madeira Negra",
+    "nameEn": "Darkwood",
+    "aliases": [
+      "darkwood",
+      "darkwood",
+      "madeira negra"
+    ],
+    "tags": [
+      "material-especial",
+      "weapon",
+      "shield",
+      "ammunition"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#darkwood",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Metade do peso para itens de madeira; escudos reduzem penalidade em 2. Obra-prima.",
+    "descriptionPt": "Madeira mágica rara tão resistente quanto madeira comum, mas com metade do peso. Itens de madeira negra são sempre obra-prima; escudos de madeira negra têm penalidade de armadura reduzida em 2. Custo: obra-prima + 10 PO por libra do peso original.",
+    "descriptionEn": "This rare magic wood is as hard as normal wood but very light. Any wooden or mostly wooden item (such as a bow, an arrow, or a spear) made from darkwood is considered a masterwork item and weighs only half as much as a normal wooden item of that type. Items not normally made of wood or only partially of wood (such as a battleaxe or a mace) either cannot be made from darkwood or do not gain any special benefit from being made of darkwood. The armor check penalty of a darkwood shield is lessened by 2 compared to an ordinary shield of its type. To determine the price of a darkwood item, use the original weight but add 10 gp per pound to the price of a masterwork version of that item. Darkwood has 10 hit points per inch of thickness and hardness 5.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.darkwood",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "darkwood",
+    "appliesTo": [
+      "weapon",
+      "shield",
+      "ammunition"
+    ],
+    "includesMasterwork": true,
+    "hardness": 5,
+    "hpPerInch": 10,
+    "costModifiersPt": [
+      {
+        "targetPt": "Item de madeira",
+        "modifierPt": "Obra-prima + 10 PO/lb."
+      }
+    ]
+  },
+  {
+    "id": "material-dragonhide",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Couro de Dragão",
+    "nameEn": "Dragonhide",
+    "aliases": [
+      "dragonhide",
+      "dragonhide",
+      "couro de dragão"
+    ],
+    "tags": [
+      "material-especial",
+      "armor",
+      "shield"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#dragonhide",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Armaduras e escudos obra-prima sem metal — druidas podem vestir sem penalidade.",
+    "descriptionPt": "Escamas e couro de dragão moldados em armaduras (gibão, loriga, meia-armadura, peitoral ou completa) e escudos de qualidade obra-prima. Por não conter metal, druidas podem utilizá-lo sem perder habilidades. Custa o dobro da versão obra-prima comum.",
+    "descriptionEn": "Armorsmiths can work with the hides of dragons to produce armor or shields of masterwork quality. One dragon produces enough hide for a single suit of masterwork hide armor for a creature one size category smaller than the dragon. By selecting only choice scales and bits of hide, an armorsmith can produce one suit of masterwork banded mail for a creature two sizes smaller, one suit of masterwork half-plate for a creature three sizes smaller, or one masterwork breastplate or suit of full plate for a creature four sizes smaller. In each case, enough hide is available to produce a small or large masterwork shield in addition to the armor, provided that the dragon is Large or larger. Because dragonhide armor isn’t made of metal, druids can wear it without penalty. Dragonhide armor costs double what masterwork armor of that type ordinarily costs, but it takes no longer to make than ordinary armor of that type. Dragonhide has 10 hit points per inch of thickness and hardness 10.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.dragonhide",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "dragonhide",
+    "appliesTo": [
+      "armor",
+      "shield"
+    ],
+    "includesMasterwork": true,
+    "hardness": 10,
+    "hpPerInch": 10,
+    "costModifiersPt": [
+      {
+        "targetPt": "Armadura ou escudo",
+        "modifierPt": "2× preço obra-prima"
+      }
+    ]
+  },
+  {
+    "id": "material-mithral",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mithral",
+    "nameEn": "Mithral",
+    "aliases": [
+      "mithral",
+      "mithral",
+      "mithral"
+    ],
+    "tags": [
+      "material-especial",
+      "weapon",
+      "armor",
+      "shield"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-materials.md",
+      "anchor": "special-weapons-materials#mithral",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Metade do peso; armaduras caem 1 categoria, +2 Des máx., −3 penalidade, −10% falha arcana.",
+    "descriptionPt": "Metal prateado muito leve e resistente, sempre obra-prima (incluído no preço). Armaduras pesadas contam como médias e médias como leves; bônus máximo de Destreza aumenta em +2, penalidade de armadura diminui em 3 (mín. 0) e falha arcana cai em 10%. Peso reduzido à metade.",
+    "descriptionEn": "Mithral is a very rare silvery, glistening metal that is lighter than iron but just as hard. When worked like steel, it becomes a wonderful material from which to create armor and is occasionally used for other items as well. Most mithral armors are one category lighter than normal for purposes of movement and other limitations. Heavy armors are treated as medium, and medium armors are treated as light, but light armors are still treated as light. Spell failure chances for armors and shields made from mithral are decreased by 10%, maximum Dexterity bonus is increased by 2, and armor check penalties are lessened by 3 (to a minimum of 0). An item made from mithral weighs half as much as the same item made from other metals. In the case of weapons, this lighter weight does not change a weapon’s size category or the ease with which it can be wielded (whether it is light, one-handed, or two-handed). Items not primarily of metal are not meaningfully affected by being partially made of mithral. (A longsword can be a mithral weapon, while a scythe cannot be.) Weapons or armors fashioned from mithral are always masterwork items as well; the masterwork cost is included in the prices given below. Mithral has 30 hit points per inch of thickness and hardness 15.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "effectRef": "material.mithral",
+    "relatedIds": [],
+    "kind": "special-material",
+    "materialId": "mithral",
+    "appliesTo": [
+      "weapon",
+      "armor",
+      "shield"
+    ],
+    "includesMasterwork": true,
+    "hardness": 15,
+    "hpPerInch": 30,
+    "costModifiersPt": [
+      {
+        "targetPt": "Armadura leve",
+        "modifierPt": "+1.000 PO"
+      },
+      {
+        "targetPt": "Armadura média",
+        "modifierPt": "+4.000 PO"
+      },
+      {
+        "targetPt": "Armadura pesada",
+        "modifierPt": "+9.000 PO"
+      },
+      {
+        "targetPt": "Escudo",
+        "modifierPt": "+1.000 PO"
+      },
+      {
+        "targetPt": "Outros itens metálicos",
+        "modifierPt": "+500 PO/lb."
+      }
+    ]
+  }
+]

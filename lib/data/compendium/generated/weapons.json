@@ -1,0 +1,6446 @@
+[
+  {
+    "id": "arrows-20",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Flechas (20)",
+    "nameEn": "Arrows (20)",
+    "aliases": [
+      "arrows (20)",
+      "flechas (20)",
+      "arrows-20"
+    ],
+    "tags": [
+      "municao",
+      "martial",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#arrows-20",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Munição (20 un.) para armas de disparo.",
+    "descriptionPt": "Pacote com 20 unidades de munição (Flechas (20)). Munição que acerta o alvo é destruída; munição que erra tem 50% de chance de ser perdida ou destruída.",
+    "descriptionEn": "An arrow used as a melee weapon is treated as a light improvised weapon (–4 penalty on attack rolls) and deals damage as a dagger of its size (critical multiplier x2). Arrows come in a leather quiver that holds 20 arrows. An arrow that hits its target is destroyed; one that misses has a 50% chance of being destroyed or lost.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ammunition",
+    "damageBySize": {
+      "small": null,
+      "medium": null
+    },
+    "damageTypes": [],
+    "damageTypeMode": "none",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 3,
+    "packQuantity": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": true,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "axe-orc-double",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machado duplo orc",
+    "nameEn": "Axe, orc double",
+    "aliases": [
+      "axe, orc double",
+      "machado duplo orc",
+      "axe-orc-double"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#axe-orc-double",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8/1d8 (corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d8/1d8 (Pequeno 1d6/1d6), crítico 20/×3, arma dupla.",
+    "descriptionEn": "An orc double axe is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. A creature wielding an orc double axe in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d6/1d6",
+      "medium": "1d8/1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 15,
+    "price": {
+      "kind": "priced",
+      "amountCp": 6000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "axe-throwing",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machadinha de arremesso",
+    "nameEn": "Axe, throwing",
+    "aliases": [
+      "axe, throwing",
+      "machadinha de arremesso",
+      "axe-throwing"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#axe-throwing",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "Axe, throwing: martial light weapon. Cost 8 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical x2; Range 10 ft.; Weight 2 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "battleaxe",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machado de batalha",
+    "nameEn": "Battleaxe",
+    "aliases": [
+      "battleaxe",
+      "machado de batalha"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#battleaxe",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (corte), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3.",
+    "descriptionEn": "Battleaxe: martial one-handed weapon. Cost 10 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x3; Range —; Weight 6 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "bolas",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Boleadeira",
+    "nameEn": "Bolas",
+    "aliases": [
+      "bolas",
+      "boleadeira"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#bolas",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (concussão), distância, crítico ×2.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2, incremento de alcance 10 pés, dano não letal.",
+    "descriptionEn": "You can use this weapon to make a ranged trip attack against an opponent. You can’t be tripped during your own trip attempt when using a set of bolas.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": true,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "bolts-crossbow-10",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Virotes de besta (10)",
+    "nameEn": "Crossbow bolts (10)",
+    "aliases": [
+      "bolts, crossbow (10)",
+      "virotes de besta (10)",
+      "bolts-crossbow-10"
+    ],
+    "tags": [
+      "municao",
+      "simple",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#bolts-crossbow-10",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Munição (10 un.) para armas de disparo.",
+    "descriptionPt": "Pacote com 10 unidades de munição (Virotes de besta (10)). Munição que acerta o alvo é destruída; munição que erra tem 50% de chance de ser perdida ou destruída.",
+    "descriptionEn": "Bolts, crossbow (10): simple ranged weapon. Cost 1 gp; Dmg (S) —; Dmg (M) —; Critical —; Range —; Weight 1 lb.; Type —.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ammunition",
+    "damageBySize": {
+      "small": null,
+      "medium": null
+    },
+    "damageTypes": [],
+    "damageTypeMode": "none",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "packQuantity": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": true,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "bolts-repeating-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Virotes de repetição (5)",
+    "nameEn": "Repeating crossbow bolts (5)",
+    "aliases": [
+      "bolts (5)",
+      "virotes de repetição (5)",
+      "bolts-repeating-5"
+    ],
+    "tags": [
+      "municao",
+      "exotic",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#bolts-repeating-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Munição (5 un.) para armas de disparo.",
+    "descriptionPt": "Pacote com 5 unidades de munição (Virotes de repetição (5)). Munição que acerta o alvo é destruída; munição que erra tem 50% de chance de ser perdida ou destruída.",
+    "descriptionEn": "A crossbow bolt used as a melee weapon is treated as a light improvised weapon (–4 penalty on attack rolls) and deals damage as a dagger of its size (crit x2). Bolts come in a wooden case that holds 10 bolts (or 5, for a repeating crossbow). A bolt that hits its target is destroyed; one that misses has a 50% chance of being destroyed or lost.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ammunition",
+    "damageBySize": {
+      "small": null,
+      "medium": null
+    },
+    "damageTypes": [],
+    "damageTypeMode": "none",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "packQuantity": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": true,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "bullets-sling-10",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Balas de funda (10)",
+    "nameEn": "Sling bullets (10)",
+    "aliases": [
+      "bullets, sling (10)",
+      "balas de funda (10)",
+      "bullets-sling-10"
+    ],
+    "tags": [
+      "municao",
+      "simple",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#bullets-sling-10",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Munição (10 un.) para armas de disparo.",
+    "descriptionPt": "Pacote com 10 unidades de munição (Balas de funda (10)). Munição que acerta o alvo é destruída; munição que erra tem 50% de chance de ser perdida ou destruída.",
+    "descriptionEn": "Bullets come in a leather pouch that holds 10 bullets. A bullet that hits its target is destroyed; one that misses has a 50% chance of being destroyed or lost.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ammunition",
+    "damageBySize": {
+      "small": null,
+      "medium": null
+    },
+    "damageTypes": [],
+    "damageTypeMode": "none",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 5,
+    "packQuantity": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": true,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "chain-spiked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Corrente com cravos",
+    "nameEn": "Chain, spiked",
+    "aliases": [
+      "chain, spiked",
+      "corrente com cravos",
+      "chain-spiked"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#chain-spiked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d4 (perfuração), corpo a corpo, crítico ×2, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 2d4 (Pequeno 1d6), crítico 20/×2, arma de alcance.",
+    "descriptionEn": "A spiked chain has reach, so you can strike opponents 10 feet away with it. In addition, unlike most other weapons with reach, it can be used against an adjacent foe. You can make trip attacks with the chain. If you are tripped during your own trip attempt, you can drop the chain to avoid being tripped. When using a spiked chain, you get a +2 bonus on opposed attack rolls made to disarm an opponent (including the roll to avoid being disarmed if such an attempt fails). You can use the Weapon Finesse feat to apply your Dexterity modifier instead of your Strength modifier to attack rolls with a spiked chain sized for you, even though it isn’t a light weapon for you.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "2d4",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": true,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "club",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Clava",
+    "nameEn": "Club",
+    "aliases": [
+      "club",
+      "clava"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#club",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "Club: simple one-handed weapon. Cost —; Dmg (S) 1d4; Dmg (M) 1d6; Critical x2; Range 10 ft.; Weight 3 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 0
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "crossbow-hand",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta de mão",
+    "nameEn": "Crossbow, hand",
+    "aliases": [
+      "crossbow, hand",
+      "besta de mão",
+      "crossbow-hand"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#crossbow-hand",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), distância, crítico 19–20/×2.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio 1d4 (Pequeno 1d3), crítico 19–20/×2, incremento de alcance 30 pés.",
+    "descriptionEn": "You can draw a hand crossbow back by hand. Loading a hand crossbow is a move action that provokes attacks of opportunity. You can shoot, but not load, a hand crossbow with one hand at no penalty. You can shoot a hand crossbow with each hand, but you take a penalty on attack rolls as if attacking with two light weapons.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 30,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "crossbow-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta pesada",
+    "nameEn": "Crossbow, heavy",
+    "aliases": [
+      "crossbow, heavy",
+      "besta pesada",
+      "crossbow-heavy"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#crossbow-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (perfuração), distância, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d10 (Pequeno 1d8), crítico 19–20/×2, incremento de alcance 120 pés.",
+    "descriptionEn": "You draw a heavy crossbow back by turning a small winch. Loading a heavy crossbow is a full-round action that provokes attacks of opportunity. Normally, operating a heavy crossbow requires two hands. However, you can shoot, but not load, a heavy crossbow with one hand at a –4 penalty on attack rolls. You can shoot a heavy crossbow with each hand, but you take a penalty on attack rolls as if attacking with two one-handed weapons. This penalty is cumulative with the penalty for one-handed firing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 120,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "crossbow-repeating-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta de repetição pesada",
+    "nameEn": "Crossbow, repeating heavy",
+    "aliases": [
+      "crossbow, repeating heavy",
+      "besta de repetição pesada",
+      "crossbow-repeating-heavy"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#crossbow-repeating-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (perfuração), distância, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio 1d10 (Pequeno 1d8), crítico 19–20/×2, incremento de alcance 120 pés.",
+    "descriptionEn": "Crossbow, repeating heavy: exotic ranged weapon. Cost 400 gp; Dmg (S) 1d8; Dmg (M) 1d10; Critical 19–20/x2; Range 120 ft.; Weight 12 lb.; Type Piercing.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 120,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 40000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "crossbow-repeating-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta de repetição leve",
+    "nameEn": "Crossbow, repeating light",
+    "aliases": [
+      "crossbow, repeating light",
+      "besta de repetição leve",
+      "crossbow-repeating-light"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#crossbow-repeating-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 19–20/×2, incremento de alcance 80 pés.",
+    "descriptionEn": "Crossbow, repeating light: exotic ranged weapon. Cost 250 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical 19–20/x2; Range 80 ft.; Weight 6 lb.; Type Piercing.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 80,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 25000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "dagger",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Adaga",
+    "nameEn": "Dagger",
+    "aliases": [
+      "dagger",
+      "adaga"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#dagger",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração/corte), corpo a corpo, crítico 19–20/×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 19–20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "You get a +2 bonus on Sleight of Hand checks made to conceal a dagger on your body (see the Sleight of Hand skill).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing",
+      "slashing"
+    ],
+    "damageTypeMode": "or",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "dagger-punching",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Adaga de soco",
+    "nameEn": "Dagger, punching",
+    "aliases": [
+      "dagger, punching",
+      "adaga de soco",
+      "dagger-punching"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#dagger-punching",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×3.",
+    "descriptionEn": "Dagger, punching: simple light weapon. Cost 2 gp; Dmg (S) 1d3; Dmg (M) 1d4; Critical x3; Range —; Weight 1 lb.; Type Piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "dart",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Dardo",
+    "nameEn": "Dart",
+    "aliases": [
+      "dart",
+      "dardo"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#dart",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), distância, crítico ×2.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2, incremento de alcance 20 pés.",
+    "descriptionEn": "Dart: simple ranged weapon. Cost 5 sp; Dmg (S) 1d3; Dmg (M) 1d4; Critical x2; Range 20 ft.; Weight 1/2 lb.; Type Piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 20,
+    "weightLb": 0.5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 50
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "falchion",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Falcione",
+    "nameEn": "Falchion",
+    "aliases": [
+      "falchion",
+      "falcione"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#falchion",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d4 (corte), corpo a corpo, crítico 18–20/×2, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d4 (Pequeno 1d6), crítico 18–20/×2.",
+    "descriptionEn": "Falchion: martial two-handed weapon. Cost 75 gp; Dmg (S) 1d6; Dmg (M) 2d4; Critical 18–20/x2; Range —; Weight 8 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "2d4",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 7500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "flail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mangual",
+    "nameEn": "Flail",
+    "aliases": [
+      "flail",
+      "mangual"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#flail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×2.",
+    "descriptionEn": "Flail: martial one-handed weapon. Cost 8 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x2; Range —; Weight 5 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "flail-dire",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mangual atroz",
+    "nameEn": "Flail, dire",
+    "aliases": [
+      "flail, dire",
+      "mangual atroz",
+      "flail-dire"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#flail-dire",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8/1d8 (concussão), corpo a corpo, crítico ×2, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d8/1d8 (Pequeno 1d6/1d6), crítico 20/×2, arma dupla.",
+    "descriptionEn": "A dire flail is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. A creature wielding a dire flail in one hand can’t use it as a double weapon— only one end of the weapon can be used in any given round. When using a dire flail, you get a +2 bonus on opposed attack rolls made to disarm an enemy (including the opposed attack roll to avoid being disarmed if such an attempt fails). You can also use this weapon to make trip attacks. If you are tripped during your own trip attempt, you can drop the dire flail to avoid being tripped.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d6/1d6",
+      "medium": "1d8/1d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 9000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "flail-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mangual pesado",
+    "nameEn": "Flail, heavy",
+    "aliases": [
+      "flail, heavy",
+      "mangual pesado",
+      "flail-heavy"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#flail-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (concussão), corpo a corpo, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 19–20/×2.",
+    "descriptionEn": "Flail, heavy: martial two-handed weapon. Cost 15 gp; Dmg (S) 1d8; Dmg (M) 1d10; Critical 19–20/x2; Range —; Weight 10 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "gauntlet",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Manopla",
+    "nameEn": "Gauntlet",
+    "aliases": [
+      "gauntlet",
+      "manopla"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#gauntlet",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d3 (Pequeno 1d2), crítico 20/×2.",
+    "descriptionEn": "This metal glove lets you deal lethal damage rather than nonlethal damage with unarmed strikes. A strike with a gauntlet is otherwise considered an unarmed attack. The cost and weight given are for a single gauntlet. Medium and heavy armors (except breastplate) come with gauntlets.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "unarmed",
+    "damageBySize": {
+      "tiny": "1",
+      "small": "1d2",
+      "medium": "1d3",
+      "large": "1d4"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "gauntlet-spiked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Manopla com espinhos",
+    "nameEn": "Gauntlet, spiked",
+    "aliases": [
+      "gauntlet, spiked",
+      "manopla com espinhos",
+      "gauntlet-spiked"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#gauntlet-spiked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2.",
+    "descriptionEn": "Your opponent cannot use a disarm action to disarm you of spiked gauntlets. The cost and weight given are for a single gauntlet. An attack with a spiked gauntlet is considered an armed attack.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "glaive",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Glaive",
+    "nameEn": "Glaive",
+    "aliases": [
+      "glaive"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#glaive",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 20/×3, arma de alcance.",
+    "descriptionEn": "A glaive has reach. You can strike opponents 10 feet away with it, but you can’t use it against an adjacent foe.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "greataxe",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machado grande",
+    "nameEn": "Greataxe",
+    "aliases": [
+      "greataxe",
+      "machado grande"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#greataxe",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d12 (corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d12 (Pequeno 1d10), crítico 20/×3.",
+    "descriptionEn": "Greataxe: martial two-handed weapon. Cost 20 gp; Dmg (S) 1d10; Dmg (M) 1d12; Critical x3; Range —; Weight 12 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d8",
+      "small": "1d10",
+      "medium": "1d12",
+      "large": "3d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "greatclub",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Clava grande",
+    "nameEn": "Greatclub",
+    "aliases": [
+      "greatclub",
+      "clava grande"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#greatclub",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (concussão), corpo a corpo, crítico ×2, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 20/×2.",
+    "descriptionEn": "Greatclub: martial two-handed weapon. Cost 5 gp; Dmg (S) 1d8; Dmg (M) 1d10; Critical x2; Range —; Weight 8 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "greatsword",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada larga",
+    "nameEn": "Greatsword",
+    "aliases": [
+      "greatsword",
+      "espada larga"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#greatsword",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d6 (corte), corpo a corpo, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d6 (Pequeno 1d10), crítico 19–20/×2.",
+    "descriptionEn": "Greatsword: martial two-handed weapon. Cost 50 gp; Dmg (S) 1d10; Dmg (M) 2d6; Critical 19–20/x2; Range —; Weight 8 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d8",
+      "small": "1d10",
+      "medium": "2d6",
+      "large": "3d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "guisarme",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Guisarme",
+    "nameEn": "Guisarme",
+    "aliases": [
+      "guisarme"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#guisarme",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d4 (corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d4 (Pequeno 1d6), crítico 20/×3, arma de alcance.",
+    "descriptionEn": "A guisarme has reach. You can strike opponents 10 feet away with it, but you can’t use it against an adjacent foe. You can also use it to make trip attacks. If you are tripped during your own trip attempt, you can drop the guisarme to avoid being tripped.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "2d4",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 900
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "halberd",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Alabarda",
+    "nameEn": "Halberd",
+    "aliases": [
+      "halberd",
+      "alabarda"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#halberd",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (perfuração/corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 20/×3.",
+    "descriptionEn": "If you use a ready action to set a halberd against a charge, you deal double damage on a successful hit against a charging character. You can use a halberd to make trip attacks. If you are tripped during your own trip attempt, you can drop the halberd to avoid being tripped.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "piercing",
+      "slashing"
+    ],
+    "damageTypeMode": "or",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "hammer-gnome-hooked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Martelo ganchado gnômico",
+    "nameEn": "Hammer, gnome hooked",
+    "aliases": [
+      "hammer, gnome hooked",
+      "martelo ganchado gnômico",
+      "hammer-gnome-hooked"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#hammer-gnome-hooked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8/1d6 (concussão/perfuração), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d8/1d6 (Pequeno 1d6/1d4), crítico 20/×3, arma dupla.",
+    "descriptionEn": "A gnome hooked hammer is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. The hammer’s blunt head is a bludgeoning weapon that deals 1d6 points of damage (crit x3). Its hook is a piercing weapon that deals 1d4 points of damage (crit x4). You can use either head as the primary weapon. The other head is the offhand weapon. A creature wielding a gnome hooked hammer in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round. You can use a gnome hooked hammer to make trip attacks. If you are tripped during your own trip attempt, you can drop the gnome hooked hammer to avoid being tripped. Gnomes treat gnome hooked hammers as martial weapons.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d6/1d4",
+      "medium": "1d8/1d6"
+    },
+    "damageTypes": [
+      "bludgeoning",
+      "piercing"
+    ],
+    "damageTypeMode": "and",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "hammer-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Martelo leve",
+    "nameEn": "Hammer, light",
+    "aliases": [
+      "hammer, light",
+      "martelo leve",
+      "hammer-light"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#hammer-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2, incremento de alcance 20 pés.",
+    "descriptionEn": "Hammer, light: martial light weapon. Cost 1 gp; Dmg (S) 1d3; Dmg (M) 1d4; Critical x2; Range 20 ft.; Weight 2 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 20,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "handaxe",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machadinha",
+    "nameEn": "Handaxe",
+    "aliases": [
+      "handaxe",
+      "machadinha"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#handaxe",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×3.",
+    "descriptionEn": "Handaxe: martial light weapon. Cost 6 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical x3; Range —; Weight 3 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 600
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "javelin",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Azagaia",
+    "nameEn": "Javelin",
+    "aliases": [
+      "javelin",
+      "azagaia"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#javelin",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), distância, crítico ×2.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, incremento de alcance 30 pés.",
+    "descriptionEn": "Since it is not designed for melee, you are treated as nonproficient with it and take a –4 penalty on attack rolls if you use a javelin as a melee weapon.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 30,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "kama",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Kama",
+    "nameEn": "Kama",
+    "aliases": [
+      "kama"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#kama",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "The kama is a special monk weapon. This designation gives a monk wielding a kama special options. You can use a kama to make trip attacks. If you are tripped during your own trip attempt, you can drop the kama to avoid being tripped.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": true,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "kukri",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Kukri",
+    "nameEn": "Kukri",
+    "aliases": [
+      "kukri"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#kukri",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (corte), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 18–20/×2.",
+    "descriptionEn": "Kukri: martial light weapon. Cost 8 gp; Dmg (S) 1d3; Dmg (M) 1d4; Critical 18–20/x2; Range —; Weight 2 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "lance",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Lança de justa",
+    "nameEn": "Lance",
+    "aliases": [
+      "lance",
+      "lança de justa"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#lance",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, arma de alcance.",
+    "descriptionEn": "A lance deals double damage when used from the back of a charging mount. It has reach, so you can strike opponents 10 feet away with it, but you can’t use it against an adjacent foe. While mounted, you can wield a lance with one hand.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "light-crossbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta leve",
+    "nameEn": "Crossbow, light",
+    "aliases": [
+      "crossbow, light",
+      "besta leve",
+      "crossbow-light"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#light-crossbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 19–20/×2, incremento de alcance 80 pés.",
+    "descriptionEn": "You draw a light crossbow back by pulling a lever. Loading a light crossbow is a move action that provokes attacks of opportunity. Normally, operating a light crossbow requires two hands. However, you can shoot, but not load, a light crossbow with one hand at a –2 penalty on attack rolls. You can shoot a light crossbow with each hand, but you take a penalty on attack rolls as if attacking with two light weapons. This penalty is cumulative with the penalty for one-handed firing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 80,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "longbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco longo",
+    "nameEn": "Longbow",
+    "aliases": [
+      "longbow",
+      "arco longo"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, incremento de alcance 100 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. A longbow is too unwieldy to use while you are mounted. If you have a penalty for low Strength, apply it to damage rolls when you use a longbow. If you have a bonus for high Strength, you can apply it to damage rolls when you use a composite longbow (see below) but not a regular longbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 100,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 7500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "longbow-composite",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco longo composto",
+    "nameEn": "Longbow, composite",
+    "aliases": [
+      "longbow, composite",
+      "arco longo composto",
+      "longbow-composite"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longbow-composite",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, incremento de alcance 110 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. You can use a composite longbow while mounted. All composite bows are made with a particular strength rating (that is, each requires a minimum Strength modifier to use with proficiency). If your Strength bonus is less than the strength rating of the composite bow, you can’t effectively use it, so you take a –2 penalty on attacks with it. The default composite longbow requires a Strength modifier of +0 or higher to use with proficiency. A composite longbow can be made with a high strength rating to take advantage of an above-average Strength score; this feature allows you to add your Strength bonus to damage, up to the maximum bonus indicated for the bow. Each point of Strength bonus granted by the bow adds 100 gp to its cost. For purposes of weapon proficiency and similar feats, a composite longbow is treated as if it were a longbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 110,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "longspear",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Lança longa",
+    "nameEn": "Longspear",
+    "aliases": [
+      "longspear",
+      "lança longa"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longspear",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, arma de alcance.",
+    "descriptionEn": "A longspear has reach. You can strike opponents 10 feet away with it, but you can’t use it against an adjacent foe. If you use a ready action to set a longspear against a charge, you deal double damage on a successful hit against a charging character.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 9,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "longsword",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada longa",
+    "nameEn": "Longsword",
+    "aliases": [
+      "espada-longa",
+      "longsword",
+      "long sword",
+      "espada comum",
+      "espada longa"
+    ],
+    "tags": [
+      "arma",
+      "marcial",
+      "corpo-a-corpo",
+      "uma-mao",
+      "corte"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longsword",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 de corte, corpo a corpo, crítico 19–20/×2, uma mão.",
+    "descriptionPt": "Arma marcial corpo a corpo de uma mão. Causa 1d8 de dano cortante para portador Médio (1d6 para Pequeno, 2d6 para Grande), com margem de ameaça 19–20 e multiplicador ×2. Pode ser empunhada com as duas mãos para somar 1,5× o bônus de Força no dano (quando positivo).",
+    "descriptionEn": "Longsword: martial one-handed weapon. Cost 15 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical 19–20/x2; Range —; Weight 4 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "mace",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Maça",
+    "nameEn": "Mace, heavy",
+    "aliases": [
+      "mace, heavy",
+      "maça",
+      "mace-heavy"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#mace",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×2.",
+    "descriptionEn": "Mace, heavy: simple one-handed weapon. Cost 12 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x2; Range —; Weight 8 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "mace-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Maça leve",
+    "nameEn": "Mace, light",
+    "aliases": [
+      "mace, light",
+      "maça leve",
+      "mace-light"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#mace-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "Mace, light: simple light weapon. Cost 5 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical x2; Range —; Weight 4 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "morningstar",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Maça-estrela",
+    "nameEn": "Morningstar",
+    "aliases": [
+      "morningstar",
+      "maça-estrela"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#morningstar",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (concussão/perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×2.",
+    "descriptionEn": "Morningstar: simple one-handed weapon. Cost 8 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x2; Range —; Weight 6 lb.; Type Bludgeoning and piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "bludgeoning",
+      "piercing"
+    ],
+    "damageTypeMode": "and",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "net",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Rede",
+    "nameEn": "Net",
+    "aliases": [
+      "net",
+      "rede"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#net",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "sem dano direto, distância, crítico ×2.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio sem dano direto, crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "A net is used to entangle enemies. When you throw a net, you make a ranged touch attack against your target. A net’s maximum range is 10 feet. If you hit, the target is entangled. An entangled creature takes a –2 penalty on attack rolls and a –4 penalty on Dexterity, can move at only half speed, and cannot charge or run. If you control the trailing rope by succeeding on an opposed Strength check while holding it, the entangled creature can move only within the limits that the rope allows. If the entangled creature attempts to cast a spell, it must make a DC 15 Concentration check or be unable to cast the spell. An entangled creature can escape with a DC 20 Escape Artist check (a full-round action). The net has 5 hit points and can be burst with a DC 25 Strength check (also a full-round action). A net is useful only against creatures within one size category of you. A net must be folded to be thrown effectively. The first time you throw your net in a fight, you make a normal ranged touch attack roll. After the net is unfolded, you take a –4 penalty on attack rolls with it. It takes 2 rounds for a proficient user to fold a net and twice that long for a nonproficient one to do so.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Ataque de toque à distância para enredar/escapar requer resolução de mesa ou Fase 5.",
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "small": null,
+      "medium": null
+    },
+    "damageTypes": [],
+    "damageTypeMode": "none",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "nunchaku",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Nunchaku",
+    "nameEn": "Nunchaku",
+    "aliases": [
+      "nunchaku"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#nunchaku",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "The nunchaku is a special monk weapon. This designation gives a monk wielding a nunchaku special options. With a nunchaku, you get a +2 bonus on opposed attack rolls made to disarm an enemy (including the roll to avoid being disarmed if such an attempt fails).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": true,
+      "trip": false,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "pick-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Picareta pesada",
+    "nameEn": "Pick, heavy",
+    "aliases": [
+      "pick, heavy",
+      "picareta pesada",
+      "pick-heavy"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#pick-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×4.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×4.",
+    "descriptionEn": "Pick, heavy: martial one-handed weapon. Cost 8 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical x4; Range —; Weight 6 lb.; Type Piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 4,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "pick-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Picareta leve",
+    "nameEn": "Pick, light",
+    "aliases": [
+      "pick, light",
+      "picareta leve",
+      "pick-light"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#pick-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), corpo a corpo, crítico ×4.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×4.",
+    "descriptionEn": "Pick, light: martial light weapon. Cost 4 gp; Dmg (S) 1d3; Dmg (M) 1d4; Critical x4; Range —; Weight 3 lb.; Type Piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 4,
+    "rangeIncrementFeet": 0,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 400
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "quarterstaff",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Bordão",
+    "nameEn": "Quarterstaff",
+    "aliases": [
+      "quarterstaff",
+      "bordão"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#quarterstaff",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6/1d6 (concussão), corpo a corpo, crítico ×2, duas mãos.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6/1d6 (Pequeno 1d4/1d4), crítico 20/×2, arma dupla.",
+    "descriptionEn": "A quarterstaff is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. A creature wielding a quarterstaff in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round. The quarterstaff is a special monk weapon. This designation gives a monk wielding a quarterstaff special options.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d4/1d4",
+      "medium": "1d6/1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 0
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": true,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "ranseur",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Ranseur",
+    "nameEn": "Ranseur",
+    "aliases": [
+      "ranseur"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#ranseur",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d4 (perfuração), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d4 (Pequeno 1d6), crítico 20/×3, arma de alcance.",
+    "descriptionEn": "A ranseur has reach. You can strike opponents 10 feet away with it, but you can’t use it against an adjacent foe. With a ranseur, you get a +2 bonus on opposed attack rolls made to disarm an opponent (including the roll to avoid being disarmed if such an attempt fails).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "2d4",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "rapier",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Rapieira",
+    "nameEn": "Rapier",
+    "aliases": [
+      "rapier",
+      "rapieira"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#rapier",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 18–20/×2.",
+    "descriptionEn": "You can use the Weapon Finesse feat to apply your Dexterity modifier instead of your Strength modifier to attack rolls with a rapier sized for you, even though it isn’t a light weapon for you. You can’t wield a rapier in two hands in order to apply 1-1/2 times your Strength bonus to damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sai",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Sai",
+    "nameEn": "Sai",
+    "aliases": [
+      "sai"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sai",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "With a sai, you get a +4 bonus on opposed attack rolls made to disarm an enemy (including the roll to avoid being disarmed if such an attempt fails). The sai is a special monk weapon. This designation gives a monk wielding a sai special options.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": true,
+      "trip": false,
+      "disarm": true,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sap",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Porrete",
+    "nameEn": "Sap",
+    "aliases": [
+      "sap",
+      "porrete"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sap",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, dano não letal.",
+    "descriptionEn": "Sap: martial light weapon. Cost 1 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical x2; Range —; Weight 2 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": true,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "scimitar",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cimitarra",
+    "nameEn": "Scimitar",
+    "aliases": [
+      "scimitar",
+      "cimitarra"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#scimitar",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 18–20/×2.",
+    "descriptionEn": "Scimitar: martial one-handed weapon. Cost 15 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical 18–20/x2; Range —; Weight 4 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "scythe",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Foice",
+    "nameEn": "Scythe",
+    "aliases": [
+      "scythe",
+      "foice"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#scythe",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d4 (perfuração/corte), corpo a corpo, crítico ×4, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d4 (Pequeno 1d6), crítico 20/×4.",
+    "descriptionEn": "A scythe can be used to make trip attacks. If you are tripped during your own trip attempt, you can drop the scythe to avoid being tripped.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "2d4",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing",
+      "slashing"
+    ],
+    "damageTypeMode": "or",
+    "critRange": 20,
+    "critMultiplier": 4,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1800
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shield-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo pesado (golpe)",
+    "nameEn": "Shield, heavy",
+    "aliases": [
+      "shield, heavy",
+      "escudo pesado (golpe)",
+      "shield-heavy"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shield-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2.",
+    "descriptionEn": "Shield, heavy: martial one-handed weapon. Cost special; Dmg (S) 1d3; Dmg (M) 1d4; Critical x2; Range —; Weight special; Type Bludgeoning.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "unpriced",
+      "reasonPt": "Custo definido pelo escudo ou armadura acoplada (ver Armaduras/Escudos)."
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shield-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo leve (golpe)",
+    "nameEn": "Shield, light",
+    "aliases": [
+      "shield, light",
+      "escudo leve (golpe)",
+      "shield-light"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shield-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d3 (Pequeno 1d2), crítico 20/×2.",
+    "descriptionEn": "Shield, light: martial light weapon. Cost special; Dmg (S) 1d2; Dmg (M) 1d3; Critical x2; Range —; Weight special; Type Bludgeoning.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1",
+      "small": "1d2",
+      "medium": "1d3",
+      "large": "1d4"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "unpriced",
+      "reasonPt": "Custo definido pelo escudo ou armadura acoplada (ver Armaduras/Escudos)."
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shortbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco curto",
+    "nameEn": "Shortbow",
+    "aliases": [
+      "shortbow",
+      "arco curto"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shortbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×3, incremento de alcance 60 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. You can use a shortbow while mounted. If you have a penalty for low Strength, apply it to damage rolls when you use a shortbow. If you have a bonus for high Strength, you can apply it to damage rolls when you use a composite shortbow (see below) but not a regular shortbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 60,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shortbow-composite",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco curto composto",
+    "nameEn": "Shortbow, composite",
+    "aliases": [
+      "shortbow, composite",
+      "arco curto composto",
+      "shortbow-composite"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shortbow-composite",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×3, incremento de alcance 70 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. You can use a composite shortbow while mounted. All composite bows are made with a particular strength rating (that is, each requires a minimum Strength modifier to use with proficiency). If your Strength bonus is lower than the strength rating of the composite bow, you can’t effectively use it, so you take a –2 penalty on attacks with it. The default composite shortbow requires a Strength modifier of +0 or higher to use with proficiency. A composite shortbow can be made with a high strength rating to take advantage of an above-average Strength score; this feature allows you to add your Strength bonus to damage, up to the maximum bonus indicated for the bow. Each point of Strength bonus granted by the bow adds 75 gp to its cost. For purposes of weapon proficiency and similar feats, a composite shortbow is treated as if it were a shortbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 70,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 7500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shortspear",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Lança curta",
+    "nameEn": "Shortspear",
+    "aliases": [
+      "shortspear",
+      "lança curta"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shortspear",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, incremento de alcance 20 pés.",
+    "descriptionEn": "A shortspear is small enough to wield one-handed. It may also be thrown.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 20,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shuriken-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Shuriken (5)",
+    "nameEn": "Shuriken (5)",
+    "aliases": [
+      "shuriken (5)",
+      "shuriken-5"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shuriken-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d2 (perfuração), distância, crítico ×2.",
+    "descriptionPt": "Arma exótica (à distância). Dano Médio 1d2 (Pequeno 1), crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "A shuriken is a special monk weapon. This designation gives a monk wielding shuriken special options. A shuriken can’t be used as a melee weapon. Although they are thrown weapons, shuriken are treated as ammunition for the purposes of drawing them, crafting masterwork or otherwise special versions of them and what happens to them after they are thrown.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "small": "1",
+      "medium": "1d2",
+      "large": "1d3"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 0.5,
+    "packQuantity": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": true,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "siangham",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Siangham",
+    "nameEn": "Siangham",
+    "aliases": [
+      "siangham"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#siangham",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "The siangham is a special monk weapon. This designation gives a monk wielding a siangham special options.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": true,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sickle",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Foice curta",
+    "nameEn": "Sickle",
+    "aliases": [
+      "sickle",
+      "foice curta"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sickle",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (corte), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "A sickle can be used to make trip attacks. If you are tripped during your own trip attempt, you can drop the sickle to avoid being tripped.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 600
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sling",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Funda",
+    "nameEn": "Sling",
+    "aliases": [
+      "sling",
+      "funda"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sling",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (concussão), distância, crítico ×2.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2, incremento de alcance 50 pés.",
+    "descriptionEn": "Your Strength modifier applies to damage rolls when you use a sling, just as it does for thrown weapons. You can fire, but not load, a sling with one hand. Loading a sling is a move action that requires two hands and provokes attacks of opportunity. You can hurl ordinary stones with a sling, but stones are not as dense or as round as bullets. Thus, such an attack deals damage as if the weapon were designed for a creature one size category smaller than you and you take a –1 penalty on attack rolls.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 50,
+    "weightLb": 0,
+    "price": {
+      "kind": "priced",
+      "amountCp": 0
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "spear",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Lança",
+    "nameEn": "Spear",
+    "aliases": [
+      "spear",
+      "lança"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#spear",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, incremento de alcance 20 pés.",
+    "descriptionEn": "A spear can be thrown. If you use a ready action to set a spear against a charge, you deal double damage on a successful hit against a charging character.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 20,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "spiked-armor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Armadura com espinhos",
+    "nameEn": "Spiked armor",
+    "aliases": [
+      "spiked armor",
+      "armadura com espinhos",
+      "spiked-armor"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#spiked-armor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "You can outfit your armor with spikes, which can deal damage in a grapple or as a separate attack. See Armor for details.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "unpriced",
+      "reasonPt": "Custo definido pelo escudo ou armadura acoplada (ver Armaduras/Escudos)."
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "spiked-shield-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo pesado com espinhos",
+    "nameEn": "Spiked shield, heavy",
+    "aliases": [
+      "spiked shield, heavy",
+      "escudo pesado com espinhos",
+      "spiked-shield-heavy"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#spiked-shield-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2.",
+    "descriptionEn": "Spiked shield, heavy: martial one-handed weapon. Cost special; Dmg (S) 1d4; Dmg (M) 1d6; Critical x2; Range —; Weight special; Type Piercing.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "unpriced",
+      "reasonPt": "Custo definido pelo escudo ou armadura acoplada (ver Armaduras/Escudos)."
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "spiked-shield-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo leve com espinhos",
+    "nameEn": "Spiked shield, light",
+    "aliases": [
+      "spiked shield, light",
+      "escudo leve com espinhos",
+      "spiked-shield-light"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#spiked-shield-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 20/×2.",
+    "descriptionEn": "Spiked shield, light: martial light weapon. Cost special; Dmg (S) 1d3; Dmg (M) 1d4; Critical x2; Range —; Weight special; Type Piercing.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "unpriced",
+      "reasonPt": "Custo definido pelo escudo ou armadura acoplada (ver Armaduras/Escudos)."
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sword-bastard",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada bastarda",
+    "nameEn": "Sword, bastard",
+    "aliases": [
+      "sword, bastard",
+      "espada bastarda",
+      "sword-bastard"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sword-bastard",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (corte), corpo a corpo, crítico 19–20/×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 19–20/×2.",
+    "descriptionEn": "A bastard sword is too large to use in one hand without special training; thus, it is an exotic weapon. A character can use a bastard sword two-handed as a martial weapon.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sword-short",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada curta",
+    "nameEn": "Sword, short",
+    "aliases": [
+      "sword, short",
+      "espada curta",
+      "sword-short"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sword-short",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico 19–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 19–20/×2.",
+    "descriptionEn": "Sword, short: martial light weapon. Cost 10 gp; Dmg (S) 1d4; Dmg (M) 1d6; Critical 19–20/x2; Range —; Weight 2 lb.; Type Piercing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sword-two-bladed",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada de duas lâminas",
+    "nameEn": "Sword, two-bladed",
+    "aliases": [
+      "sword, two-bladed",
+      "espada de duas lâminas",
+      "sword-two-bladed"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#sword-two-bladed",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8/1d8 (corte), corpo a corpo, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d8/1d8 (Pequeno 1d6/1d6), crítico 19–20/×2, arma dupla.",
+    "descriptionEn": "A two-bladed sword is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. A creature wielding a two-bladed sword in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d6/1d6",
+      "medium": "1d8/1d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "trident",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Tridente",
+    "nameEn": "Trident",
+    "aliases": [
+      "trident",
+      "tridente"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#trident",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "This weapon can be thrown. If you use a ready action to set a trident against a charge, you deal double damage on a successful hit against a charging character.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "unarmed-strike",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Ataque desarmado",
+    "nameEn": "Unarmed strike",
+    "aliases": [
+      "unarmed strike",
+      "ataque desarmado",
+      "unarmed-strike"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#unarmed-strike",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d3 (Pequeno 1d2), crítico 20/×2, dano não letal.",
+    "descriptionEn": "Unarmed strike: simple unarmed weapon. Cost —; Dmg (S) 1d2; Dmg (M) 1d3; Critical x2; Range —; Weight —; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "unarmed",
+    "damageBySize": {
+      "tiny": "1",
+      "small": "1d2",
+      "medium": "1d3",
+      "large": "1d4"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": null,
+    "price": {
+      "kind": "priced",
+      "amountCp": 0
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": true,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "urgrosh-dwarven",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Urgrosh anão",
+    "nameEn": "Urgrosh, dwarven",
+    "aliases": [
+      "urgrosh, dwarven",
+      "urgrosh anão",
+      "urgrosh-dwarven"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#urgrosh-dwarven",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8/1d6 (perfuração/corte), corpo a corpo, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d8/1d6 (Pequeno 1d6/1d4), crítico 20/×3, arma dupla.",
+    "descriptionEn": "A dwarven urgrosh is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. The urgrosh’s axe head is a slashing weapon that deals 1d8 points of damage. Its spear head is a piercing weapon that deals 1d6 points of damage. You can use either head as the primary weapon. The other is the off-hand weapon. A creature wielding a dwarven urgrosh in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round. If you use a ready action to set an urgrosh against a charge, you deal double damage if you score a hit against a charging character. If you use an urgrosh against a charging character, the spear head is the part of the weapon that deals damage. Dwarves treat dwarven urgroshes as martial weapons.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d6/1d4",
+      "medium": "1d8/1d6"
+    },
+    "damageTypes": [
+      "piercing",
+      "slashing"
+    ],
+    "damageTypeMode": "or",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "waraxe-dwarven",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machado de guerra anão",
+    "nameEn": "Waraxe, dwarven",
+    "aliases": [
+      "waraxe, dwarven",
+      "machado de guerra anão",
+      "waraxe-dwarven"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#waraxe-dwarven",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d10 (corte), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d10 (Pequeno 1d8), crítico 20/×3.",
+    "descriptionEn": "A dwarven waraxe is too large to use in one hand without special training; thus, it is an exotic weapon. A Medium character can use a dwarven waraxe two-handed as a martial weapon, or a Large creature can use it one-handed in the same way. A dwarf treats a dwarven waraxe as a martial weapon even when using it in one hand.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d6",
+      "small": "1d8",
+      "medium": "1d10",
+      "large": "2d8"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "warhammer",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Martelo de guerra",
+    "nameEn": "Warhammer",
+    "aliases": [
+      "warhammer",
+      "martelo de guerra"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#warhammer",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (concussão), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3.",
+    "descriptionEn": "Warhammer: martial one-handed weapon. Cost 12 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x3; Range —; Weight 5 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "whip",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Chicote",
+    "nameEn": "Whip",
+    "aliases": [
+      "whip",
+      "chicote"
+    ],
+    "tags": [
+      "arma",
+      "exotic",
+      "corpo-a-corpo",
+      "alcance"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#whip",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 (corte), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma exótica (corpo a corpo). Dano Médio 1d3 (Pequeno 1d2), crítico 20/×2, arma de alcance, dano não letal.",
+    "descriptionEn": "A whip deals nonlethal damage. It deals no damage to any creature with an armor bonus of +1 or higher or a natural armor bonus of +3 or higher. The whip is treated as a melee weapon with 15-foot reach, though you don’t threaten the area into which you can make an attack. In addition, unlike most other weapons with reach, you can use it against foes anywhere within your reach (including adjacent foes). Using a whip provokes an attack of opportunity, just as if you had used a ranged weapon. You can make trip attacks with a whip. If you are tripped during your own trip attempt, you can drop the whip to avoid being tripped. When using a whip, you get a +2 bonus on opposed attack rolls made to disarm an opponent (including the roll to keep from being disarmed if the attack fails). You can use the Weapon Finesse feat to apply your Dexterity modifier instead of your Strength modifier to attack rolls with a whip sized for you, even though it isn’t a light weapon for you.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Regras especiais de alcance/zona morta de arma de haste em evolução na Fase 5.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "exotic",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1",
+      "small": "1d2",
+      "medium": "1d3",
+      "large": "1d4"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": true,
+      "reach": true,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": true,
+      "disarm": true,
+      "nonlethal": true,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "other"
+    },
+    "bonuses": []
+  }
+]

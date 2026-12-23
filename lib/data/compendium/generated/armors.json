@@ -1,0 +1,830 @@
+[
+  {
+    "id": "armor-spikes",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espinhos para armadura",
+    "nameEn": "Armor spikes",
+    "aliases": [
+      "armor spikes",
+      "espinhos para armadura",
+      "armor-spikes"
+    ],
+    "tags": [
+      "armadura",
+      "extra",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#armor-spikes",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Acessório de armadura (+50 gp).",
+    "descriptionPt": "Espinhos para armadura: acessório opcional acoplado à armadura (+50 gp, peso 10 lb.).",
+    "descriptionEn": "Armor spikes (extra): Armor bonus +0, max Dex —, check penalty 0, spell failure 0%, speed —/—, weight 10 lb., cost +50 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "extra",
+    "armorBonus": 0,
+    "maxDex": null,
+    "checkPenalty": 0,
+    "spellFailure": 0,
+    "speed30Feet": null,
+    "speed20Feet": null,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "banded-mail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Loriga segmentada",
+    "nameEn": "Banded mail",
+    "aliases": [
+      "banded mail",
+      "loriga segmentada",
+      "banded-mail"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#banded-mail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+6 de armadura na CA, Des máx. +1, penalidade -6, falha arcana 35%.",
+    "descriptionPt": "Armadura pesada (Loriga segmentada). Concede +6 de bônus de armadura na CA, bônus máximo de Destreza +1, penalidade de armadura -6, chance de falha arcana de 35% e peso 35 lb.",
+    "descriptionEn": "Banded mail (heavy): Armor bonus +6, max Dex +1, check penalty -6, spell failure 35%, speed 20 ft. 2/15 ft. 2, weight 35 lb., cost 250 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 6,
+    "maxDex": 1,
+    "checkPenalty": -6,
+    "spellFailure": 35,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 35,
+    "price": {
+      "kind": "priced",
+      "amountCp": 25000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "breastplate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Peitoral de aço",
+    "nameEn": "Breastplate",
+    "aliases": [
+      "breastplate",
+      "peitoral de aço"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#breastplate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+5 de armadura na CA, Des máx. +3, penalidade -4, falha arcana 25%.",
+    "descriptionPt": "Armadura média (Peitoral de aço). Concede +5 de bônus de armadura na CA, bônus máximo de Destreza +3, penalidade de armadura -4, chance de falha arcana de 25% e peso 30 lb.",
+    "descriptionEn": "Breastplate (medium): Armor bonus +5, max Dex +3, check penalty -4, spell failure 25%, speed 20 ft./15 ft., weight 30 lb., cost 200 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 5,
+    "maxDex": 3,
+    "checkPenalty": -4,
+    "spellFailure": 25,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 30,
+    "price": {
+      "kind": "priced",
+      "amountCp": 20000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "chain-shirt",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Camisão de malha",
+    "nameEn": "Chain shirt",
+    "aliases": [
+      "chain shirt",
+      "camisão de malha",
+      "chain-shirt"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#chain-shirt",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de armadura na CA, Des máx. +4, penalidade -2, falha arcana 20%.",
+    "descriptionPt": "Armadura leve (Camisão de malha). Concede +4 de bônus de armadura na CA, bônus máximo de Destreza +4, penalidade de armadura -2, chance de falha arcana de 20% e peso 25 lb.",
+    "descriptionEn": "Chain shirt (light): Armor bonus +4, max Dex +4, check penalty -2, spell failure 20%, speed 30 ft./20 ft., weight 25 lb., cost 100 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 4,
+    "maxDex": 4,
+    "checkPenalty": -2,
+    "spellFailure": 20,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 25,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "chainmail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cota de malha",
+    "nameEn": "Chainmail",
+    "aliases": [
+      "chainmail",
+      "cota de malha"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#chainmail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+5 de armadura na CA, Des máx. +2, penalidade -5, falha arcana 30%.",
+    "descriptionPt": "Armadura média (Cota de malha). Concede +5 de bônus de armadura na CA, bônus máximo de Destreza +2, penalidade de armadura -5, chance de falha arcana de 30% e peso 40 lb.",
+    "descriptionEn": "Chainmail (medium): Armor bonus +5, max Dex +2, check penalty -5, spell failure 30%, speed 20 ft./15 ft., weight 40 lb., cost 150 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 5,
+    "maxDex": 2,
+    "checkPenalty": -5,
+    "spellFailure": 30,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 40,
+    "price": {
+      "kind": "priced",
+      "amountCp": 15000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "full-plate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Armadura completa",
+    "nameEn": "Full plate",
+    "aliases": [
+      "full plate",
+      "armadura completa",
+      "full-plate"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#full-plate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+8 de armadura na CA, Des máx. +1, penalidade -6, falha arcana 35%.",
+    "descriptionPt": "Armadura pesada (Armadura completa). Concede +8 de bônus de armadura na CA, bônus máximo de Destreza +1, penalidade de armadura -6, chance de falha arcana de 35% e peso 50 lb.",
+    "descriptionEn": "Full plate (heavy): Armor bonus +8, max Dex +1, check penalty -6, spell failure 35%, speed 20 ft. 2/15 ft. 2, weight 50 lb., cost 1,500 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 8,
+    "maxDex": 1,
+    "checkPenalty": -6,
+    "spellFailure": 35,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 50,
+    "price": {
+      "kind": "priced",
+      "amountCp": 150000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "gauntlet-locked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Manopla com trava",
+    "nameEn": "Gauntlet, locked",
+    "aliases": [
+      "gauntlet, locked",
+      "manopla com trava",
+      "gauntlet-locked"
+    ],
+    "tags": [
+      "armadura",
+      "extra",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#gauntlet-locked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Acessório de armadura (8 gp).",
+    "descriptionPt": "Manopla com trava: acessório opcional acoplado à armadura (8 gp, peso 5 lb.).",
+    "descriptionEn": "Gauntlet, locked (extra): Armor bonus +0, max Dex —, check penalty 0, spell failure 4%, speed —/—, weight 5 lb., cost 8 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "extra",
+    "armorBonus": 0,
+    "maxDex": null,
+    "checkPenalty": 0,
+    "spellFailure": 4,
+    "speed30Feet": null,
+    "speed20Feet": null,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 800
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "half-plate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Meia-armadura",
+    "nameEn": "Half-plate",
+    "aliases": [
+      "half-plate",
+      "meia-armadura"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#half-plate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+7 de armadura na CA, Des máx. +0, penalidade -7, falha arcana 40%.",
+    "descriptionPt": "Armadura pesada (Meia-armadura). Concede +7 de bônus de armadura na CA, bônus máximo de Destreza +0, penalidade de armadura -7, chance de falha arcana de 40% e peso 50 lb.",
+    "descriptionEn": "Half-plate (heavy): Armor bonus +7, max Dex +0, check penalty -7, spell failure 40%, speed 20 ft. 2/15 ft. 2, weight 50 lb., cost 600 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 7,
+    "maxDex": 0,
+    "checkPenalty": -7,
+    "spellFailure": 40,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 50,
+    "price": {
+      "kind": "priced",
+      "amountCp": 60000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "hide",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Gibão de peles",
+    "nameEn": "Hide",
+    "aliases": [
+      "hide",
+      "gibão de peles"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "leather"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#hide",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 de armadura na CA, Des máx. +4, penalidade -3, falha arcana 20%.",
+    "descriptionPt": "Armadura média (Gibão de peles). Concede +3 de bônus de armadura na CA, bônus máximo de Destreza +4, penalidade de armadura -3, chance de falha arcana de 20% e peso 25 lb.",
+    "descriptionEn": "Hide (medium): Armor bonus +3, max Dex +4, check penalty -3, spell failure 20%, speed 20 ft./15 ft., weight 25 lb., cost 15 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 3,
+    "maxDex": 4,
+    "checkPenalty": -3,
+    "spellFailure": 20,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 25,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "materialBase": "leather",
+    "bonuses": []
+  },
+  {
+    "id": "leather",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Couro",
+    "nameEn": "Leather",
+    "aliases": [
+      "leather",
+      "couro"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "leather"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#leather",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de armadura na CA, Des máx. +6, penalidade 0, falha arcana 10%.",
+    "descriptionPt": "Armadura leve (Couro). Concede +2 de bônus de armadura na CA, bônus máximo de Destreza +6, penalidade de armadura 0, chance de falha arcana de 10% e peso 15 lb.",
+    "descriptionEn": "Leather (light): Armor bonus +2, max Dex +6, check penalty 0, spell failure 10%, speed 30 ft./20 ft., weight 15 lb., cost 10 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 2,
+    "maxDex": 6,
+    "checkPenalty": 0,
+    "spellFailure": 10,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 15,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "materialBase": "leather",
+    "bonuses": []
+  },
+  {
+    "id": "padded",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Acolchoada",
+    "nameEn": "Padded",
+    "aliases": [
+      "padded",
+      "acolchoada"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "cloth"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#padded",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de armadura na CA, Des máx. +8, penalidade 0, falha arcana 5%.",
+    "descriptionPt": "Armadura leve (Acolchoada). Concede +1 de bônus de armadura na CA, bônus máximo de Destreza +8, penalidade de armadura 0, chance de falha arcana de 5% e peso 10 lb.",
+    "descriptionEn": "Padded (light): Armor bonus +1, max Dex +8, check penalty 0, spell failure 5%, speed 30 ft./20 ft., weight 10 lb., cost 5 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 1,
+    "maxDex": 8,
+    "checkPenalty": 0,
+    "spellFailure": 5,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "materialBase": "cloth",
+    "bonuses": []
+  },
+  {
+    "id": "scale-mail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Brunea",
+    "nameEn": "Scale mail",
+    "aliases": [
+      "scale mail",
+      "brunea",
+      "scale-mail"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#scale-mail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de armadura na CA, Des máx. +3, penalidade -4, falha arcana 25%.",
+    "descriptionPt": "Armadura média (Brunea). Concede +4 de bônus de armadura na CA, bônus máximo de Destreza +3, penalidade de armadura -4, chance de falha arcana de 25% e peso 30 lb.",
+    "descriptionEn": "Scale mail (medium): Armor bonus +4, max Dex +3, check penalty -4, spell failure 25%, speed 20 ft./15 ft., weight 30 lb., cost 50 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 4,
+    "maxDex": 3,
+    "checkPenalty": -4,
+    "spellFailure": 25,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 30,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "splint-mail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Talas",
+    "nameEn": "Splint mail",
+    "aliases": [
+      "splint mail",
+      "talas",
+      "splint-mail"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#splint-mail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+6 de armadura na CA, Des máx. +0, penalidade -7, falha arcana 40%.",
+    "descriptionPt": "Armadura pesada (Talas). Concede +6 de bônus de armadura na CA, bônus máximo de Destreza +0, penalidade de armadura -7, chance de falha arcana de 40% e peso 45 lb.",
+    "descriptionEn": "Splint mail (heavy): Armor bonus +6, max Dex +0, check penalty -7, spell failure 40%, speed 20 ft. 2/15 ft. 2, weight 45 lb., cost 200 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 6,
+    "maxDex": 0,
+    "checkPenalty": -7,
+    "spellFailure": 40,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 45,
+    "price": {
+      "kind": "priced",
+      "amountCp": 20000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "studded-leather",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Couro batido",
+    "nameEn": "Studded leather",
+    "aliases": [
+      "studded leather",
+      "couro batido",
+      "studded-leather"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "leather"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#studded-leather",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 de armadura na CA, Des máx. +5, penalidade -1, falha arcana 15%.",
+    "descriptionPt": "Armadura leve (Couro batido). Concede +3 de bônus de armadura na CA, bônus máximo de Destreza +5, penalidade de armadura -1, chance de falha arcana de 15% e peso 20 lb.",
+    "descriptionEn": "Studded leather (light): Armor bonus +3, max Dex +5, check penalty -1, spell failure 15%, speed 30 ft./20 ft., weight 20 lb., cost 25 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 3,
+    "maxDex": 5,
+    "checkPenalty": -1,
+    "spellFailure": 15,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2500
+    },
+    "materialBase": "leather",
+    "bonuses": []
+  }
+]

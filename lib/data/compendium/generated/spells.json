@@ -1,0 +1,100 @@
+[
+  {
+    "id": "fireball",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Bola de Fogo",
+    "nameEn": "Fireball",
+    "aliases": [
+      "bola de fogo",
+      "fireball",
+      "esfera de fogo"
+    ],
+    "tags": [
+      "magia",
+      "evocacao",
+      "fogo",
+      "area",
+      "explosao",
+      "circulo-3"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-f-g.md",
+      "anchor": "fireball",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Explosão de 6 m. 1d6 de fogo por nível (máx. 10d6). Reflexos reduz à metade.",
+    "descriptionPt": "Detonação flamejante que surge a partir de uma pequena esfera luminosa disparada da ponta do dedo do conjurador até o ponto escolhido (alcance Longo: 120 m + 12 m/NC). Ao atingir a distância escolhida ou colidir prematuramente com um obstáculo sólido, explode em uma propagação de 6 m (20 pés) de raio, causando 1d6 de dano de fogo por nível de conjurador (máximo 10d6) a todas as criaturas e objetos desacompanhados na área. Um teste de Reflexos bem-sucedido reduz o dano à metade. Aplica Resistência à Magia, incendeia materiais combustíveis e pode derreter metais de baixo ponto de fusão.",
+    "descriptionEn": "A fireball spell is an explosion of flame that detonates with a low roar and deals 1d6 points of fire damage per caster level (maximum 10d6) to every creature within the area. Unattended objects also take this damage. The explosion creates almost no pressure. You point your finger and determine the range (distance and height) at which the fireball is to burst. A glowing, pea-sized bead streaks from the pointing digit and, unless it impacts upon a material body or solid barrier prior to attaining the prescribed range, blossoms into the fireball at that point. (An early impact results in an early detonation.) If you attempt to send the bead through a narrow passage, such as through an arrow slit, you must “hit” the opening with a ranged touch attack, or else the bead strikes the barrier and detonates prematurely. The fireball sets fire to combustibles and damages objects in the area. It can melt metals with low melting points, such as lead, gold, copper, silver, and bronze. If the damage caused to an interposing barrier shatters or breaks through it, the fireball may continue beyond the barrier if the area permits; otherwise it stops at the barrier just as any other spell effect does. Material Component: A tiny ball of bat guano and sulfur.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Dano em área (1d6/NC máx. 10d6), Reflexos metade, Evasão e RM são automáticos; detecção de fresta estreita, incêndio de objetos e derretimento de metais são arbitrados pelo mestre.",
+    "effectRef": "spell.evocation.fireball",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "fire"
+    ],
+    "levelsByList": {
+      "sorcerer": 3,
+      "wizard": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false,
+      "materialTextPt": "Uma pequena esfera de guano de morcego e enxofre."
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "long",
+      "baseFeet": 400,
+      "perLevelFeet": 40,
+      "stepLevels": 1,
+      "textPt": "Longo (120 m + 12 m/nível)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "spread",
+      "radiusFeet": 20,
+      "textPt": "Propagação em raio de 6 m (20 pés)"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "ref",
+      "effect": "half",
+      "textPt": "Reflexos reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 400,
+      "shape": "burst",
+      "radiusFeet": 20
+    }
+  }
+]

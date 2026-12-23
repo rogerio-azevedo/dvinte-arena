@@ -1,0 +1,6059 @@
+[
+  {
+    "id": "oil-bless-weapon",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Bless weapon",
+    "nameEn": "Oil of Bless weapon",
+    "aliases": [
+      "oil of bless weapon",
+      "óleo de bless weapon",
+      "bless weapon",
+      "oil-bless-weapon"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-bless-weapon",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 2º · 100 gp).",
+    "descriptionPt": "Óleo de Bless weapon. Reproduz o efeito de Bless weapon com nível de conjurador 2º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Bless weapon: single-use oil replicating Bless weapon (CL 2, Market Price 100 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "bless-weapon",
+    "spellLevel": 1,
+    "casterLevel": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "bless-weapon"
+      ],
+      "minCasterLevel": 2
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-darkness",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Darkness",
+    "nameEn": "Oil of Darkness",
+    "aliases": [
+      "oil of darkness",
+      "óleo de darkness",
+      "darkness",
+      "oil-darkness"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-darkness",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Óleo de Darkness. Reproduz o efeito de Darkness com nível de conjurador 3º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Darkness: single-use oil replicating Darkness (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "darkness",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "darkness"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-daylight",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Daylight",
+    "nameEn": "Oil of Daylight",
+    "aliases": [
+      "oil of daylight",
+      "óleo de daylight",
+      "daylight",
+      "oil-daylight"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-daylight",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Óleo de Daylight. Reproduz o efeito de Daylight com nível de conjurador 5º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Daylight: single-use oil replicating Daylight (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "daylight",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "daylight"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-flame-arrow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Flame arrow",
+    "nameEn": "Oil of Flame arrow",
+    "aliases": [
+      "oil of flame arrow",
+      "óleo de flame arrow",
+      "flame arrow",
+      "oil-flame-arrow"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-flame-arrow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Óleo de Flame arrow. Reproduz o efeito de Flame arrow com nível de conjurador 5º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Flame arrow: single-use oil replicating Flame arrow (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "flame-arrow",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "flame-arrow"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-greater-magic-weapon-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Greater magic weapon +1",
+    "nameEn": "Oil of Greater magic weapon +1",
+    "aliases": [
+      "oil of greater magic weapon +1",
+      "óleo de greater magic weapon +1",
+      "greater magic weapon +1",
+      "oil-greater-magic-weapon-1"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-greater-magic-weapon-1",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Óleo de Greater magic weapon +1. Reproduz o efeito de Greater magic weapon +1 com nível de conjurador 5º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Greater magic weapon +1: single-use oil replicating Greater magic weapon +1 (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "greater-magic-weapon",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-weapon"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-greater-magic-weapon-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Greater magic weapon +2",
+    "nameEn": "Oil of Greater magic weapon +2",
+    "aliases": [
+      "oil of greater magic weapon +2",
+      "óleo de greater magic weapon +2",
+      "greater magic weapon +2",
+      "oil-greater-magic-weapon-2"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-greater-magic-weapon-2",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 8º · 1,200 gp).",
+    "descriptionPt": "Óleo de Greater magic weapon +2. Reproduz o efeito de Greater magic weapon +2 com nível de conjurador 8º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Greater magic weapon +2: single-use oil replicating Greater magic weapon +2 (CL 8, Market Price 1,200 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "greater-magic-weapon",
+    "spellLevel": 3,
+    "casterLevel": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 120000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-weapon"
+      ],
+      "minCasterLevel": 8
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-greater-magic-weapon-3",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Greater magic weapon +3",
+    "nameEn": "Oil of Greater magic weapon +3",
+    "aliases": [
+      "oil of greater magic weapon +3",
+      "óleo de greater magic weapon +3",
+      "greater magic weapon +3",
+      "oil-greater-magic-weapon-3"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-greater-magic-weapon-3",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 12º · 1,800 gp).",
+    "descriptionPt": "Óleo de Greater magic weapon +3. Reproduz o efeito de Greater magic weapon +3 com nível de conjurador 12º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Greater magic weapon +3: single-use oil replicating Greater magic weapon +3 (CL 12, Market Price 1,800 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "greater-magic-weapon",
+    "spellLevel": 3,
+    "casterLevel": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 180000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-weapon"
+      ],
+      "minCasterLevel": 12
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-greater-magic-weapon-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Greater magic weapon +4",
+    "nameEn": "Oil of Greater magic weapon +4",
+    "aliases": [
+      "oil of greater magic weapon +4",
+      "óleo de greater magic weapon +4",
+      "greater magic weapon +4",
+      "oil-greater-magic-weapon-4"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-greater-magic-weapon-4",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 16º · 2,400 gp).",
+    "descriptionPt": "Óleo de Greater magic weapon +4. Reproduz o efeito de Greater magic weapon +4 com nível de conjurador 16º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Greater magic weapon +4: single-use oil replicating Greater magic weapon +4 (CL 16, Market Price 2,400 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "greater-magic-weapon",
+    "spellLevel": 3,
+    "casterLevel": 16,
+    "price": {
+      "kind": "priced",
+      "amountCp": 240000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-weapon"
+      ],
+      "minCasterLevel": 16
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-greater-magic-weapon-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Greater magic weapon +5",
+    "nameEn": "Oil of Greater magic weapon +5",
+    "aliases": [
+      "oil of greater magic weapon +5",
+      "óleo de greater magic weapon +5",
+      "greater magic weapon +5",
+      "oil-greater-magic-weapon-5"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-greater-magic-weapon-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 20º · 3,000 gp).",
+    "descriptionPt": "Óleo de Greater magic weapon +5. Reproduz o efeito de Greater magic weapon +5 com nível de conjurador 20º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Greater magic weapon +5: single-use oil replicating Greater magic weapon +5 (CL 20, Market Price 3,000 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "greater-magic-weapon",
+    "spellLevel": 3,
+    "casterLevel": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-weapon"
+      ],
+      "minCasterLevel": 20
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-keen-edge",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Keen edge",
+    "nameEn": "Oil of Keen edge",
+    "aliases": [
+      "oil of keen edge",
+      "óleo de keen edge",
+      "keen edge",
+      "oil-keen-edge"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-keen-edge",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Óleo de Keen edge. Reproduz o efeito de Keen edge com nível de conjurador 5º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Keen edge: single-use oil replicating Keen edge (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "keen-edge",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "keen-edge"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-stone",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic stone",
+    "nameEn": "Oil of Magic stone",
+    "aliases": [
+      "oil of magic stone",
+      "óleo de magic stone",
+      "magic stone",
+      "oil-magic-stone"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-stone",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Óleo de Magic stone. Reproduz o efeito de Magic stone com nível de conjurador 1º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic stone: single-use oil replicating Magic stone (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-stone",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-stone"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-vestment-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic vestment +1",
+    "nameEn": "Oil of Magic vestment +1",
+    "aliases": [
+      "oil of magic vestment +1",
+      "óleo de magic vestment +1",
+      "magic vestment +1",
+      "oil-magic-vestment-1"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-vestment-1",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Óleo de Magic vestment +1. Reproduz o efeito de Magic vestment +1 com nível de conjurador 5º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic vestment +1: single-use oil replicating Magic vestment +1 (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-vestment",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-vestment"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-vestment-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic vestment +2",
+    "nameEn": "Oil of Magic vestment +2",
+    "aliases": [
+      "oil of magic vestment +2",
+      "óleo de magic vestment +2",
+      "magic vestment +2",
+      "oil-magic-vestment-2"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-vestment-2",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 8º · 1,200 gp).",
+    "descriptionPt": "Óleo de Magic vestment +2. Reproduz o efeito de Magic vestment +2 com nível de conjurador 8º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic vestment +2: single-use oil replicating Magic vestment +2 (CL 8, Market Price 1,200 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-vestment",
+    "spellLevel": 3,
+    "casterLevel": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 120000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-vestment"
+      ],
+      "minCasterLevel": 8
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-vestment-3",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic vestment +3",
+    "nameEn": "Oil of Magic vestment +3",
+    "aliases": [
+      "oil of magic vestment +3",
+      "óleo de magic vestment +3",
+      "magic vestment +3",
+      "oil-magic-vestment-3"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-vestment-3",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 12º · 1,800 gp).",
+    "descriptionPt": "Óleo de Magic vestment +3. Reproduz o efeito de Magic vestment +3 com nível de conjurador 12º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic vestment +3: single-use oil replicating Magic vestment +3 (CL 12, Market Price 1,800 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-vestment",
+    "spellLevel": 3,
+    "casterLevel": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 180000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-vestment"
+      ],
+      "minCasterLevel": 12
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-vestment-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic vestment +4",
+    "nameEn": "Oil of Magic vestment +4",
+    "aliases": [
+      "oil of magic vestment +4",
+      "óleo de magic vestment +4",
+      "magic vestment +4",
+      "oil-magic-vestment-4"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-vestment-4",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 16º · 2,400 gp).",
+    "descriptionPt": "Óleo de Magic vestment +4. Reproduz o efeito de Magic vestment +4 com nível de conjurador 16º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic vestment +4: single-use oil replicating Magic vestment +4 (CL 16, Market Price 2,400 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-vestment",
+    "spellLevel": 3,
+    "casterLevel": 16,
+    "price": {
+      "kind": "priced",
+      "amountCp": 240000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-vestment"
+      ],
+      "minCasterLevel": 16
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-vestment-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic vestment +5",
+    "nameEn": "Oil of Magic vestment +5",
+    "aliases": [
+      "oil of magic vestment +5",
+      "óleo de magic vestment +5",
+      "magic vestment +5",
+      "oil-magic-vestment-5"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-vestment-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 20º · 3,000 gp).",
+    "descriptionPt": "Óleo de Magic vestment +5. Reproduz o efeito de Magic vestment +5 com nível de conjurador 20º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic vestment +5: single-use oil replicating Magic vestment +5 (CL 20, Market Price 3,000 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-vestment",
+    "spellLevel": 3,
+    "casterLevel": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-vestment"
+      ],
+      "minCasterLevel": 20
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-magic-weapon",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Magic weapon",
+    "nameEn": "Oil of Magic weapon",
+    "aliases": [
+      "oil of magic weapon",
+      "óleo de magic weapon",
+      "magic weapon",
+      "oil-magic-weapon"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-magic-weapon",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Óleo de Magic weapon. Reproduz o efeito de Magic weapon com nível de conjurador 1º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Magic weapon: single-use oil replicating Magic weapon (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "magic-weapon",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-weapon"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "oil-shillelagh",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Óleo de Shillelagh",
+    "nameEn": "Oil of Shillelagh",
+    "aliases": [
+      "oil of shillelagh",
+      "óleo de shillelagh",
+      "shillelagh",
+      "oil-shillelagh"
+    ],
+    "tags": [
+      "oleo",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#oil-shillelagh",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Óleo mágico de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Óleo de Shillelagh. Reproduz o efeito de Shillelagh com nível de conjurador 1º (uso único). Aplicar o óleo em um objeto é uma ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Oil of Shillelagh: single-use oil replicating Shillelagh (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "oil",
+    "slot": "consumable",
+    "spellId": "shillelagh",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "apply",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "shillelagh"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-aid",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Aid",
+    "nameEn": "Potion of Aid",
+    "aliases": [
+      "potion of aid",
+      "poção de aid",
+      "aid",
+      "potion-aid"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-aid",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Aid. Reproduz o efeito de Aid com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Aid: single-use potion replicating Aid (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "aid",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "aid"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-barkskin-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de pele de árvore +2",
+    "nameEn": "Potion of Barkskin +2",
+    "aliases": [
+      "potion of barkskin +2",
+      "poção de pele de árvore +2",
+      "barkskin +2",
+      "potion-barkskin-2"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-barkskin-2",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de pele de árvore +2. Reproduz o efeito de Barkskin +2 com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Barkskin +2: single-use potion replicating Barkskin +2 (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "barkskin",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "barkskin"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-barkskin-3",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de pele de árvore +3",
+    "nameEn": "Potion of Barkskin +3",
+    "aliases": [
+      "potion of barkskin +3",
+      "poção de pele de árvore +3",
+      "barkskin +3",
+      "potion-barkskin-3"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-barkskin-3",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 6º · 600 gp).",
+    "descriptionPt": "Poção de pele de árvore +3. Reproduz o efeito de Barkskin +3 com nível de conjurador 6º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Barkskin +3: single-use potion replicating Barkskin +3 (CL 6, Market Price 600 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "barkskin",
+    "spellLevel": 2,
+    "casterLevel": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 60000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "barkskin"
+      ],
+      "minCasterLevel": 6
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-barkskin-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de pele de árvore +4",
+    "nameEn": "Potion of Barkskin +4",
+    "aliases": [
+      "potion of barkskin +4",
+      "poção de pele de árvore +4",
+      "barkskin +4",
+      "potion-barkskin-4"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-barkskin-4",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 6º · 900 gp).",
+    "descriptionPt": "Poção de pele de árvore +4. Reproduz o efeito de Barkskin +4 com nível de conjurador 6º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Barkskin +4: single-use potion replicating Barkskin +4 (CL 6, Market Price 900 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "barkskin",
+    "spellLevel": 3,
+    "casterLevel": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 90000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "barkskin"
+      ],
+      "minCasterLevel": 6
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-barkskin-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de pele de árvore +5",
+    "nameEn": "Potion of Barkskin +5",
+    "aliases": [
+      "potion of barkskin +5",
+      "poção de pele de árvore +5",
+      "barkskin +5",
+      "potion-barkskin-5"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-barkskin-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 8º · 1,200 gp).",
+    "descriptionPt": "Poção de pele de árvore +5. Reproduz o efeito de Barkskin +5 com nível de conjurador 8º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Barkskin +5: single-use potion replicating Barkskin +5 (CL 8, Market Price 1,200 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "barkskin",
+    "spellLevel": 3,
+    "casterLevel": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 120000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "barkskin"
+      ],
+      "minCasterLevel": 8
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-bears-endurance",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de vigor do urso",
+    "nameEn": "Potion of Bear’s endurance",
+    "aliases": [
+      "potion of bear’s endurance",
+      "poção de vigor do urso",
+      "bear’s endurance",
+      "potion-bears-endurance"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-bears-endurance",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de vigor do urso. Reproduz o efeito de Bear’s endurance com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Bear’s endurance: single-use potion replicating Bear’s endurance (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "bears-endurance",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "bears-endurance"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-blur",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Blur",
+    "nameEn": "Potion of Blur",
+    "aliases": [
+      "potion of blur",
+      "poção de blur",
+      "blur",
+      "potion-blur"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-blur",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Blur. Reproduz o efeito de Blur com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Blur: single-use potion replicating Blur (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "blur",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "blur"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-bulls-strength",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de força do touro",
+    "nameEn": "Potion of Bull’s strength",
+    "aliases": [
+      "potion of bull’s strength",
+      "poção de força do touro",
+      "bull’s strength",
+      "potion-bulls-strength"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-bulls-strength",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de força do touro. Reproduz o efeito de Bull’s strength com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Bull’s strength: single-use potion replicating Bull’s strength (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "bulls-strength",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "bulls-strength"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cats-grace",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de agilidade do gato",
+    "nameEn": "Potion of Cat’s grace",
+    "aliases": [
+      "potion of cat’s grace",
+      "poção de agilidade do gato",
+      "cat’s grace",
+      "potion-cats-grace"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cats-grace",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de agilidade do gato. Reproduz o efeito de Cat’s grace com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Cat’s grace: single-use potion replicating Cat’s grace (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cats-grace",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cats-grace"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cure-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos leves",
+    "nameEn": "Potion of Cure light wounds",
+    "aliases": [
+      "pocao de cura leve",
+      "pocao de curar ferimentos leves",
+      "potion of cure light wounds",
+      "cure light wounds potion",
+      "poção de curar ferimentos leves",
+      "cure light wounds",
+      "potion-cure-light-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 1d8+1 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz a magia Curar Ferimentos Leves com nível de conjurador 1º, restaurando 1d8+1 pontos de vida de quem a ingere. Beber uma poção é uma ação padrão que provoca ataques de oportunidade; administrar a uma criatura inconsciente exige uma ação de rodada completa. Criaturas incorpóreas não podem ingerir poções.",
+    "descriptionEn": "Potion of Cure light wounds: single-use potion replicating Cure light wounds (CL 1, Market Price 50 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes ou mirar o frasco fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-light-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-light-wounds",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-light-wounds"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cure-moderate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos moderados",
+    "nameEn": "Potion of Cure moderate wounds",
+    "aliases": [
+      "pocao de cura moderada",
+      "pocao de curar ferimentos moderados",
+      "potion of cure moderate wounds",
+      "poção de curar ferimentos moderados",
+      "cure moderate wounds",
+      "potion-cure-moderate-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-moderate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 2d8+3 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz Curar Ferimentos Moderados (NC 3º), restaurando 2d8+3 pontos de vida de quem a bebe. Uso único; ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Potion of Cure moderate wounds: single-use potion replicating Cure moderate wounds (CL 3, Market Price 300 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-moderate-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-moderate-wounds",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-moderate-wounds"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cure-serious",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos graves",
+    "nameEn": "Potion of Cure serious wounds",
+    "aliases": [
+      "pocao de cura grave",
+      "pocao de curar ferimentos graves",
+      "potion of cure serious wounds",
+      "poção de curar ferimentos graves",
+      "cure serious wounds",
+      "potion-cure-serious-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-serious",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 3d8+5 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz Curar Ferimentos Graves (NC 5º), restaurando 3d8+5 pontos de vida de quem a bebe. Uso único; ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Potion of Cure serious wounds: single-use potion replicating Cure serious wounds (CL 5, Market Price 750 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-serious-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-serious-wounds",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-serious-wounds"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-darkvision",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Darkvision",
+    "nameEn": "Potion of Darkvision",
+    "aliases": [
+      "potion of darkvision",
+      "poção de darkvision",
+      "darkvision",
+      "potion-darkvision"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-darkvision",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Darkvision. Reproduz o efeito de Darkvision com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Darkvision: single-use potion replicating Darkvision (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "darkvision",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "darkvision"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-delay-poison",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Delay poison",
+    "nameEn": "Potion of Delay poison",
+    "aliases": [
+      "potion of delay poison",
+      "poção de delay poison",
+      "delay poison",
+      "potion-delay-poison"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-delay-poison",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Delay poison. Reproduz o efeito de Delay poison com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Delay poison: single-use potion replicating Delay poison (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "delay-poison",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "delay-poison"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-displacement",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Displacement",
+    "nameEn": "Potion of Displacement",
+    "aliases": [
+      "potion of displacement",
+      "poção de displacement",
+      "displacement",
+      "potion-displacement"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-displacement",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Displacement. Reproduz o efeito de Displacement com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Displacement: single-use potion replicating Displacement (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "displacement",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "displacement"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-eagles-splendor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de esplendor da águia",
+    "nameEn": "Potion of Eagle’s splendor",
+    "aliases": [
+      "potion of eagle’s splendor",
+      "poção de esplendor da águia",
+      "eagle’s splendor",
+      "potion-eagles-splendor"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-eagles-splendor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de esplendor da águia. Reproduz o efeito de Eagle’s splendor com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Eagle’s splendor: single-use potion replicating Eagle’s splendor (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "eagles-splendor",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "eagles-splendor"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-endure-elements",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Endure elements",
+    "nameEn": "Potion of Endure elements",
+    "aliases": [
+      "potion of endure elements",
+      "poção de endure elements",
+      "endure elements",
+      "potion-endure-elements"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-endure-elements",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Endure elements. Reproduz o efeito de Endure elements com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Endure elements: single-use potion replicating Endure elements (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "endure-elements",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "endure-elements"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-enlarge-person",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de aumentar pessoa",
+    "nameEn": "Potion of Enlarge person",
+    "aliases": [
+      "potion of enlarge person",
+      "poção de aumentar pessoa",
+      "enlarge person",
+      "potion-enlarge-person"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-enlarge-person",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 250 gp).",
+    "descriptionPt": "Poção de aumentar pessoa. Reproduz o efeito de Enlarge person com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Enlarge person: single-use potion replicating Enlarge person (CL 3, Market Price 250 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "enlarge-person",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 25000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "enlarge-person"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-fly",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de voo",
+    "nameEn": "Potion of Fly",
+    "aliases": [
+      "potion of fly",
+      "poção de voo",
+      "fly",
+      "potion-fly"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-fly",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de voo. Reproduz o efeito de Fly com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Fly: single-use potion replicating Fly (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "fly",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "fly"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-foxs-cunning",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de astúcia da raposa",
+    "nameEn": "Potion of Fox’s cunning",
+    "aliases": [
+      "potion of fox’s cunning",
+      "poção de astúcia da raposa",
+      "fox’s cunning",
+      "potion-foxs-cunning"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-foxs-cunning",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de astúcia da raposa. Reproduz o efeito de Fox’s cunning com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Fox’s cunning: single-use potion replicating Fox’s cunning (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "foxs-cunning",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "foxs-cunning"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-gaseous-form",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Gaseous form",
+    "nameEn": "Potion of Gaseous form",
+    "aliases": [
+      "potion of gaseous form",
+      "poção de gaseous form",
+      "gaseous form",
+      "potion-gaseous-form"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-gaseous-form",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Gaseous form. Reproduz o efeito de Gaseous form com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Gaseous form: single-use potion replicating Gaseous form (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "gaseous-form",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "gaseous-form"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-good-hope",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Good hope",
+    "nameEn": "Potion of Good hope",
+    "aliases": [
+      "potion of good hope",
+      "poção de good hope",
+      "good hope",
+      "potion-good-hope"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-good-hope",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 7º · 1,050 gp).",
+    "descriptionPt": "Poção de Good hope. Reproduz o efeito de Good hope com nível de conjurador 7º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Good hope: single-use potion replicating Good hope (CL 7, Market Price 1,050 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "good-hope",
+    "spellLevel": 3,
+    "casterLevel": 7,
+    "price": {
+      "kind": "priced",
+      "amountCp": 105000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "good-hope"
+      ],
+      "minCasterLevel": 7
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-greater-magic-fang-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Greater magic fang +1",
+    "nameEn": "Potion of Greater magic fang +1",
+    "aliases": [
+      "potion of greater magic fang +1",
+      "poção de greater magic fang +1",
+      "greater magic fang +1",
+      "potion-greater-magic-fang-1"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-greater-magic-fang-1",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Greater magic fang +1. Reproduz o efeito de Greater magic fang +1 com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Greater magic fang +1: single-use potion replicating Greater magic fang +1 (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "greater-magic-fang",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-fang"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-greater-magic-fang-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Greater magic fang +2",
+    "nameEn": "Potion of Greater magic fang +2",
+    "aliases": [
+      "potion of greater magic fang +2",
+      "poção de greater magic fang +2",
+      "greater magic fang +2",
+      "potion-greater-magic-fang-2"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-greater-magic-fang-2",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 8º · 1,200 gp).",
+    "descriptionPt": "Poção de Greater magic fang +2. Reproduz o efeito de Greater magic fang +2 com nível de conjurador 8º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Greater magic fang +2: single-use potion replicating Greater magic fang +2 (CL 8, Market Price 1,200 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "greater-magic-fang",
+    "spellLevel": 3,
+    "casterLevel": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 120000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-fang"
+      ],
+      "minCasterLevel": 8
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-greater-magic-fang-3",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Greater magic fang +3",
+    "nameEn": "Potion of Greater magic fang +3",
+    "aliases": [
+      "potion of greater magic fang +3",
+      "poção de greater magic fang +3",
+      "greater magic fang +3",
+      "potion-greater-magic-fang-3"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-greater-magic-fang-3",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 12º · 1,800 gp).",
+    "descriptionPt": "Poção de Greater magic fang +3. Reproduz o efeito de Greater magic fang +3 com nível de conjurador 12º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Greater magic fang +3: single-use potion replicating Greater magic fang +3 (CL 12, Market Price 1,800 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "greater-magic-fang",
+    "spellLevel": 3,
+    "casterLevel": 12,
+    "price": {
+      "kind": "priced",
+      "amountCp": 180000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-fang"
+      ],
+      "minCasterLevel": 12
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-greater-magic-fang-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Greater magic fang +4",
+    "nameEn": "Potion of Greater magic fang +4",
+    "aliases": [
+      "potion of greater magic fang +4",
+      "poção de greater magic fang +4",
+      "greater magic fang +4",
+      "potion-greater-magic-fang-4"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-greater-magic-fang-4",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 16º · 2,400 gp).",
+    "descriptionPt": "Poção de Greater magic fang +4. Reproduz o efeito de Greater magic fang +4 com nível de conjurador 16º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Greater magic fang +4: single-use potion replicating Greater magic fang +4 (CL 16, Market Price 2,400 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "greater-magic-fang",
+    "spellLevel": 3,
+    "casterLevel": 16,
+    "price": {
+      "kind": "priced",
+      "amountCp": 240000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-fang"
+      ],
+      "minCasterLevel": 16
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-greater-magic-fang-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Greater magic fang +5",
+    "nameEn": "Potion of Greater magic fang +5",
+    "aliases": [
+      "potion of greater magic fang +5",
+      "poção de greater magic fang +5",
+      "greater magic fang +5",
+      "potion-greater-magic-fang-5"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-greater-magic-fang-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 20º · 3,000 gp).",
+    "descriptionPt": "Poção de Greater magic fang +5. Reproduz o efeito de Greater magic fang +5 com nível de conjurador 20º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Greater magic fang +5: single-use potion replicating Greater magic fang +5 (CL 20, Market Price 3,000 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "greater-magic-fang",
+    "spellLevel": 3,
+    "casterLevel": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "strong",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "greater-magic-fang"
+      ],
+      "minCasterLevel": 20
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-haste",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de velocidade",
+    "nameEn": "Potion of Haste",
+    "aliases": [
+      "potion of haste",
+      "poção de velocidade",
+      "haste",
+      "potion-haste"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-haste",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de velocidade. Reproduz o efeito de Haste com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Haste: single-use potion replicating Haste (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "haste",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "haste"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-heroism",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de heroísmo",
+    "nameEn": "Potion of Heroism",
+    "aliases": [
+      "potion of heroism",
+      "poção de heroísmo",
+      "heroism",
+      "potion-heroism"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-heroism",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de heroísmo. Reproduz o efeito de Heroism com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Heroism: single-use potion replicating Heroism (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "heroism",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "heroism"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-hide-from-animals",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Hide from animals",
+    "nameEn": "Potion of Hide from animals",
+    "aliases": [
+      "potion of hide from animals",
+      "poção de hide from animals",
+      "hide from animals",
+      "potion-hide-from-animals"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-hide-from-animals",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Hide from animals. Reproduz o efeito de Hide from animals com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Hide from animals: single-use potion replicating Hide from animals (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "hide-from-animals",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "hide-from-animals"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-hide-from-undead",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Hide from undead",
+    "nameEn": "Potion of Hide from undead",
+    "aliases": [
+      "potion of hide from undead",
+      "poção de hide from undead",
+      "hide from undead",
+      "potion-hide-from-undead"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-hide-from-undead",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Hide from undead. Reproduz o efeito de Hide from undead com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Hide from undead: single-use potion replicating Hide from undead (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "hide-from-undead",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "hide-from-undead"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-invisibility",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de invisibilidade",
+    "nameEn": "Potion of Invisibility",
+    "aliases": [
+      "potion of invisibility",
+      "poção de invisibilidade",
+      "invisibility",
+      "potion-invisibility"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-invisibility",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de invisibilidade. Reproduz o efeito de Invisibility com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Invisibility: single-use potion replicating Invisibility (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "invisibility",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "invisibility"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-jump",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Jump",
+    "nameEn": "Potion of Jump",
+    "aliases": [
+      "potion of jump",
+      "poção de jump",
+      "jump",
+      "potion-jump"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-jump",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Jump. Reproduz o efeito de Jump com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Jump: single-use potion replicating Jump (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "jump",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "jump"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-lesser-restoration",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de restauração menor",
+    "nameEn": "Potion of Lesser restoration",
+    "aliases": [
+      "potion of lesser restoration",
+      "poção de restauração menor",
+      "lesser restoration",
+      "potion-lesser-restoration"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-lesser-restoration",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de restauração menor. Reproduz o efeito de Lesser restoration com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Lesser restoration: single-use potion replicating Lesser restoration (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "lesser-restoration",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "lesser-restoration"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-levitate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Levitate",
+    "nameEn": "Potion of Levitate",
+    "aliases": [
+      "potion of levitate",
+      "poção de levitate",
+      "levitate",
+      "potion-levitate"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-levitate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Levitate. Reproduz o efeito de Levitate com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Levitate: single-use potion replicating Levitate (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "levitate",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "levitate"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-mage-armor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de armadura arcana",
+    "nameEn": "Potion of Mage armor",
+    "aliases": [
+      "potion of mage armor",
+      "poção de armadura arcana",
+      "mage armor",
+      "potion-mage-armor"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-mage-armor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de armadura arcana. Reproduz o efeito de Mage armor com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Mage armor: single-use potion replicating Mage armor (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "mage-armor",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "mage-armor"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-magic-circle-against-alignment",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Magic circle against (alignment)",
+    "nameEn": "Potion of Magic circle against (alignment)",
+    "aliases": [
+      "potion of magic circle against (alignment)",
+      "poção de magic circle against (alignment)",
+      "magic circle against (alignment)",
+      "potion-magic-circle-against-alignment"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-magic-circle-against-alignment",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Magic circle against (alignment). Reproduz o efeito de Magic circle against (alignment) com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Magic circle against (alignment): single-use potion replicating Magic circle against (alignment) (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "magic-circle-against",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-circle-against"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-magic-fang",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Magic fang",
+    "nameEn": "Potion of Magic fang",
+    "aliases": [
+      "potion of magic fang",
+      "poção de magic fang",
+      "magic fang",
+      "potion-magic-fang"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-magic-fang",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Magic fang. Reproduz o efeito de Magic fang com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Magic fang: single-use potion replicating Magic fang (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "magic-fang",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "magic-fang"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-misdirection",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Misdirection",
+    "nameEn": "Potion of Misdirection",
+    "aliases": [
+      "potion of misdirection",
+      "poção de misdirection",
+      "misdirection",
+      "potion-misdirection"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-misdirection",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Misdirection. Reproduz o efeito de Misdirection com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Misdirection: single-use potion replicating Misdirection (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "misdirection",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "misdirection"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-neutralize-poison",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de neutralizar veneno",
+    "nameEn": "Potion of Neutralize poison",
+    "aliases": [
+      "potion of neutralize poison",
+      "poção de neutralizar veneno",
+      "neutralize poison",
+      "potion-neutralize-poison"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-neutralize-poison",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de neutralizar veneno. Reproduz o efeito de Neutralize poison com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Neutralize poison: single-use potion replicating Neutralize poison (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "neutralize-poison",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "neutralize-poison"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-nondetection",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Nondetection",
+    "nameEn": "Potion of Nondetection",
+    "aliases": [
+      "potion of nondetection",
+      "poção de nondetection",
+      "nondetection",
+      "potion-nondetection"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-nondetection",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Nondetection. Reproduz o efeito de Nondetection com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Nondetection: single-use potion replicating Nondetection (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "nondetection",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "nondetection"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-owls-wisdom",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de sabedoria da coruja",
+    "nameEn": "Potion of Owl’s wisdom",
+    "aliases": [
+      "potion of owl’s wisdom",
+      "poção de sabedoria da coruja",
+      "owl’s wisdom",
+      "potion-owls-wisdom"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-owls-wisdom",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de sabedoria da coruja. Reproduz o efeito de Owl’s wisdom com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Owl’s wisdom: single-use potion replicating Owl’s wisdom (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "owls-wisdom",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "owls-wisdom"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-pass-without-trace",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Pass without trace",
+    "nameEn": "Potion of Pass without trace",
+    "aliases": [
+      "potion of pass without trace",
+      "poção de pass without trace",
+      "pass without trace",
+      "potion-pass-without-trace"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-pass-without-trace",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Pass without trace. Reproduz o efeito de Pass without trace com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Pass without trace: single-use potion replicating Pass without trace (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "pass-without-trace",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "pass-without-trace"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-protection-from-alignment",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Protection from (alignment)",
+    "nameEn": "Potion of Protection from (alignment)",
+    "aliases": [
+      "potion of protection from (alignment)",
+      "poção de protection from (alignment)",
+      "protection from (alignment)",
+      "potion-protection-from-alignment"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-protection-from-alignment",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Protection from (alignment). Reproduz o efeito de Protection from (alignment) com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Protection from (alignment): single-use potion replicating Protection from (alignment) (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "protection-from",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "protection-from"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-protection-from-arrows-10-magic",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Protection from arrows 10/magic",
+    "nameEn": "Potion of Protection from arrows 10/magic",
+    "aliases": [
+      "potion of protection from arrows 10/magic",
+      "poção de protection from arrows 10/magic",
+      "protection from arrows 10/magic",
+      "potion-protection-from-arrows-10-magic"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-protection-from-arrows-10-magic",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Protection from arrows 10/magic. Reproduz o efeito de Protection from arrows 10/magic com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Protection from arrows 10/magic: single-use potion replicating Protection from arrows 10/magic (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "protection-from-arrows",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "protection-from-arrows"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-protection-from-arrows-15-magic",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Protection from arrows 15/magic",
+    "nameEn": "Potion of Protection from arrows 15/magic",
+    "aliases": [
+      "potion of protection from arrows 15/magic",
+      "poção de protection from arrows 15/magic",
+      "protection from arrows 15/magic",
+      "potion-protection-from-arrows-15-magic"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-protection-from-arrows-15-magic",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 10º · 1,500 gp).",
+    "descriptionPt": "Poção de Protection from arrows 15/magic. Reproduz o efeito de Protection from arrows 15/magic com nível de conjurador 10º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Protection from arrows 15/magic: single-use potion replicating Protection from arrows 15/magic (CL 10, Market Price 1,500 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "protection-from-arrows",
+    "spellLevel": 3,
+    "casterLevel": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 150000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "protection-from-arrows"
+      ],
+      "minCasterLevel": 10
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-protection-from-energy-type",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Protection from energy (type)",
+    "nameEn": "Potion of Protection from energy (type)",
+    "aliases": [
+      "potion of protection from energy (type)",
+      "poção de protection from energy (type)",
+      "protection from energy (type)",
+      "potion-protection-from-energy-type"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-protection-from-energy-type",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Protection from energy (type). Reproduz o efeito de Protection from energy (type) com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Protection from energy (type): single-use potion replicating Protection from energy (type) (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "protection-from-energy",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "protection-from-energy"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-rage",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Rage",
+    "nameEn": "Potion of Rage",
+    "aliases": [
+      "potion of rage",
+      "poção de rage",
+      "rage",
+      "potion-rage"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-rage",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Rage. Reproduz o efeito de Rage com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Rage: single-use potion replicating Rage (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "rage",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "rage"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-reduce-person",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Reduce person",
+    "nameEn": "Potion of Reduce person",
+    "aliases": [
+      "potion of reduce person",
+      "poção de reduce person",
+      "reduce person",
+      "potion-reduce-person"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-reduce-person",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 250 gp).",
+    "descriptionPt": "Poção de Reduce person. Reproduz o efeito de Reduce person com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Reduce person: single-use potion replicating Reduce person (CL 3, Market Price 250 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "reduce-person",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 25000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "reduce-person"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-remove-blindness-deafness",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Remove blindness/deafness",
+    "nameEn": "Potion of Remove blindness/deafness",
+    "aliases": [
+      "potion of remove blindness/deafness",
+      "poção de remove blindness/deafness",
+      "remove blindness/deafness",
+      "potion-remove-blindness-deafness"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-remove-blindness-deafness",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Remove blindness/deafness. Reproduz o efeito de Remove blindness/deafness com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Remove blindness/deafness: single-use potion replicating Remove blindness/deafness (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "remove-blindness-deafness",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "remove-blindness-deafness"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-remove-curse",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de remover maldição",
+    "nameEn": "Potion of Remove curse",
+    "aliases": [
+      "potion of remove curse",
+      "poção de remover maldição",
+      "remove curse",
+      "potion-remove-curse"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-remove-curse",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de remover maldição. Reproduz o efeito de Remove curse com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Remove curse: single-use potion replicating Remove curse (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "remove-curse",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "remove-curse"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-remove-disease",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de remover doença",
+    "nameEn": "Potion of Remove disease",
+    "aliases": [
+      "potion of remove disease",
+      "poção de remover doença",
+      "remove disease",
+      "potion-remove-disease"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-remove-disease",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de remover doença. Reproduz o efeito de Remove disease com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Remove disease: single-use potion replicating Remove disease (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "remove-disease",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "remove-disease"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-remove-fear",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de remover medo",
+    "nameEn": "Potion of Remove fear",
+    "aliases": [
+      "potion of remove fear",
+      "poção de remover medo",
+      "remove fear",
+      "potion-remove-fear"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-remove-fear",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de remover medo. Reproduz o efeito de Remove fear com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Remove fear: single-use potion replicating Remove fear (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "remove-fear",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "remove-fear"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-remove-paralysis",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de remover paralisia",
+    "nameEn": "Potion of Remove paralysis",
+    "aliases": [
+      "potion of remove paralysis",
+      "poção de remover paralisia",
+      "remove paralysis",
+      "potion-remove-paralysis"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-remove-paralysis",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de remover paralisia. Reproduz o efeito de Remove paralysis com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Remove paralysis: single-use potion replicating Remove paralysis (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "remove-paralysis",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "remove-paralysis"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-resist-energy-type-10",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Resist energy (type) 10",
+    "nameEn": "Potion of Resist energy (type) 10",
+    "aliases": [
+      "potion of resist energy (type) 10",
+      "poção de resist energy (type) 10",
+      "resist energy (type) 10",
+      "potion-resist-energy-type-10"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-resist-energy-type-10",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Resist energy (type) 10. Reproduz o efeito de Resist energy (type) 10 com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Resist energy (type) 10: single-use potion replicating Resist energy (type) 10 (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "resist-energy",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "resist-energy"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-resist-energy-type-20",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Resist energy (type) 20",
+    "nameEn": "Potion of Resist energy (type) 20",
+    "aliases": [
+      "potion of resist energy (type) 20",
+      "poção de resist energy (type) 20",
+      "resist energy (type) 20",
+      "potion-resist-energy-type-20"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-resist-energy-type-20",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 700 gp).",
+    "descriptionPt": "Poção de Resist energy (type) 20. Reproduz o efeito de Resist energy (type) 20 com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Resist energy (type) 20: single-use potion replicating Resist energy (type) 20 (CL 5, Market Price 700 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "resist-energy",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 70000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "resist-energy"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-resist-energy-type-30",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Resist energy (type) 30",
+    "nameEn": "Potion of Resist energy (type) 30",
+    "aliases": [
+      "potion of resist energy (type) 30",
+      "poção de resist energy (type) 30",
+      "resist energy (type) 30",
+      "potion-resist-energy-type-30"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-resist-energy-type-30",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 7º · 1,100 gp).",
+    "descriptionPt": "Poção de Resist energy (type) 30. Reproduz o efeito de Resist energy (type) 30 com nível de conjurador 7º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Resist energy (type) 30: single-use potion replicating Resist energy (type) 30 (CL 7, Market Price 1,100 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "resist-energy",
+    "spellLevel": 3,
+    "casterLevel": 7,
+    "price": {
+      "kind": "priced",
+      "amountCp": 110000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "resist-energy"
+      ],
+      "minCasterLevel": 7
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-sanctuary",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Sanctuary",
+    "nameEn": "Potion of Sanctuary",
+    "aliases": [
+      "potion of sanctuary",
+      "poção de sanctuary",
+      "sanctuary",
+      "potion-sanctuary"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-sanctuary",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de Sanctuary. Reproduz o efeito de Sanctuary com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Sanctuary: single-use potion replicating Sanctuary (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "sanctuary",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "sanctuary"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-shield-of-faith-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de escudo da fé +2",
+    "nameEn": "Potion of Shield of faith +2",
+    "aliases": [
+      "potion of shield of faith +2",
+      "poção de escudo da fé +2",
+      "shield of faith +2",
+      "potion-shield-of-faith-2"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-shield-of-faith-2",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 1º · 50 gp).",
+    "descriptionPt": "Poção de escudo da fé +2. Reproduz o efeito de Shield of faith +2 com nível de conjurador 1º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Shield of faith +2: single-use potion replicating Shield of faith +2 (CL 1, Market Price 50 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "shield-of-faith",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "shield-of-faith"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-shield-of-faith-3",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de escudo da fé +3",
+    "nameEn": "Potion of Shield of faith +3",
+    "aliases": [
+      "potion of shield of faith +3",
+      "poção de escudo da fé +3",
+      "shield of faith +3",
+      "potion-shield-of-faith-3"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-shield-of-faith-3",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de escudo da fé +3. Reproduz o efeito de Shield of faith +3 com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Shield of faith +3: single-use potion replicating Shield of faith +3 (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "shield-of-faith",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "shield-of-faith"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-shield-of-faith-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de escudo da fé +4",
+    "nameEn": "Potion of Shield of faith +4",
+    "aliases": [
+      "potion of shield of faith +4",
+      "poção de escudo da fé +4",
+      "shield of faith +4",
+      "potion-shield-of-faith-4"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-shield-of-faith-4",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 6º · 600 gp).",
+    "descriptionPt": "Poção de escudo da fé +4. Reproduz o efeito de Shield of faith +4 com nível de conjurador 6º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Shield of faith +4: single-use potion replicating Shield of faith +4 (CL 6, Market Price 600 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "shield-of-faith",
+    "spellLevel": 2,
+    "casterLevel": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 60000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "shield-of-faith"
+      ],
+      "minCasterLevel": 6
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-shield-of-faith-5",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de escudo da fé +5",
+    "nameEn": "Potion of Shield of faith +5",
+    "aliases": [
+      "potion of shield of faith +5",
+      "poção de escudo da fé +5",
+      "shield of faith +5",
+      "potion-shield-of-faith-5"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-shield-of-faith-5",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Poção mágica de uso único (NC 6º · 900 gp).",
+    "descriptionPt": "Poção de escudo da fé +5. Reproduz o efeito de Shield of faith +5 com nível de conjurador 6º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Shield of faith +5: single-use potion replicating Shield of faith +5 (CL 6, Market Price 900 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "shield-of-faith",
+    "spellLevel": 3,
+    "casterLevel": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 90000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "shield-of-faith"
+      ],
+      "minCasterLevel": 6
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-spider-climb",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Spider climb",
+    "nameEn": "Potion of Spider climb",
+    "aliases": [
+      "potion of spider climb",
+      "poção de spider climb",
+      "spider climb",
+      "potion-spider-climb"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-spider-climb",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Spider climb. Reproduz o efeito de Spider climb com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Spider climb: single-use potion replicating Spider climb (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "spider-climb",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "spider-climb"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-tongues",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Tongues",
+    "nameEn": "Potion of Tongues",
+    "aliases": [
+      "potion of tongues",
+      "poção de tongues",
+      "tongues",
+      "potion-tongues"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-tongues",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Tongues. Reproduz o efeito de Tongues com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Tongues: single-use potion replicating Tongues (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "tongues",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "tongues"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-undetectable-alignment",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Undetectable alignment",
+    "nameEn": "Potion of Undetectable alignment",
+    "aliases": [
+      "potion of undetectable alignment",
+      "poção de undetectable alignment",
+      "undetectable alignment",
+      "potion-undetectable-alignment"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-undetectable-alignment",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 3º · 300 gp).",
+    "descriptionPt": "Poção de Undetectable alignment. Reproduz o efeito de Undetectable alignment com nível de conjurador 3º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Undetectable alignment: single-use potion replicating Undetectable alignment (CL 3, Market Price 300 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "undetectable-alignment",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "undetectable-alignment"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-water-breathing",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Water breathing",
+    "nameEn": "Potion of Water breathing",
+    "aliases": [
+      "potion of water breathing",
+      "poção de water breathing",
+      "water breathing",
+      "potion-water-breathing"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-water-breathing",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Water breathing. Reproduz o efeito de Water breathing com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Water breathing: single-use potion replicating Water breathing (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "water-breathing",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "water-breathing"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-water-walk",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de Water walk",
+    "nameEn": "Potion of Water walk",
+    "aliases": [
+      "potion of water walk",
+      "poção de water walk",
+      "water walk",
+      "potion-water-walk"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-water-walk",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "Poção mágica de uso único (NC 5º · 750 gp).",
+    "descriptionPt": "Poção de Water walk. Reproduz o efeito de Water walk com nível de conjurador 5º (uso único). Beber a poção é uma ação padrão que provoca ataques de oportunidade; criaturas incorpóreas não podem ingeri-la.",
+    "descriptionEn": "Potion of Water walk: single-use potion replicating Water walk (CL 5, Market Price 750 gp).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "water-walk",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "water-walk"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  }
+]

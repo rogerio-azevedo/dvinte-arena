@@ -15,14 +15,39 @@ export class UnknownCompendiumEntryError extends Error {
  * Mantém retrocompatibilidade sem fallback silencioso.
  */
 export const LEGACY_ID_ALIASES: Readonly<Record<string, string>> = {
-  // Armas legadas / aliases
+  // Armas legadas / sinônimos SRD
   "long-sword": "longsword",
-  // Poções legadas / aliases
+  "heavy-mace": "mace",
+  "mace-heavy": "mace",
+  "crossbow-light": "light-crossbow",
+  // Escudos legados / sinônimos SRD
+  "shield-light-wooden": "light-wooden",
+  "shield-heavy-steel": "heavy-steel",
+  // Bens legados / sinônimos SRD
+  "alchemists-fire-flask": "alchemists-fire",
+  "holy-water-flask": "holy-water",
+  "backpack-empty": "backpack",
+  "rope-hempen-50-ft": "rope",
+  "rope-hemp-50-ft": "rope",
+  "rations-trail-per-day": "rations",
+  // Poções legadas / sinônimos SRD
   "potion-of-cure-light-wounds": "potion-cure-light",
-  // Itens maravilhosos legados / aliases
+  "potion-of-cure-moderate-wounds": "potion-cure-moderate",
+  "potion-of-cure-serious-wounds": "potion-cure-serious",
+  // Itens mágicos legados / sinônimos SRD
   "cloak-of-resistance-1": "cloak-resistance-1",
   "cloak-of-resistance-+1": "cloak-resistance-1",
-  // Magias legadas / aliases
+  "boots-of-striding-and-springing": "boots-striding",
+  "ring-of-protection-1": "ring-protection-1",
+  "ring-of-force-shield": "ring-force-shield",
+  "amulet-of-natural-armor-1": "amulet-natural-armor-1",
+  "amulet-of-health-2": "amulet-health-2",
+  "periapt-of-wisdom-2": "periapt-wisdom-2",
+  "bracers-of-armor-1": "bracers-armor-1",
+  "gauntlets-of-ogre-power": "gauntlets-ogre-power",
+  "gloves-of-dexterity-2": "gloves-dexterity-2",
+  "headband-of-intellect-2": "headband-intellect-2",
+  // Magias legadas / sinônimos
   "bola-de-fogo": "fireball",
 };
 

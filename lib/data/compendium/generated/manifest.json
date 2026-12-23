@@ -2,7 +2,18 @@
   "schemaVersion": 1,
   "ruleset": "srd-3.5",
   "rulesVersion": "srd-3.5-v1",
-  "slice": "phase-1-vertical-slice",
+  "slice": "phase-1b-equipment-and-magic-items",
+  "shards": [
+    "weapons",
+    "armors",
+    "shields",
+    "materials",
+    "goods",
+    "potions",
+    "magic-items",
+    "equipment-abilities",
+    "spells"
+  ],
   "source": {
     "collection": "Revised System Reference Document v3.5",
     "repoUrl": "https://github.com/olimot/srd-v3.5-md",
@@ -10,22 +21,27 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "71fd0fd8cb1672199d65c1c310d99fd7141ae3e0f18672a2798dfe46ad086b8a",
+  "contentSha256": "811c85056cdf679da751670a7816f4be24b79f0843cc8135efaf716892f213b9",
   "countsByKind": {
-    "magic-item": 1,
+    "equipment-ability": 75,
+    "goods": 192,
+    "magic-item": 581,
+    "armor": 14,
+    "weapon": 77,
+    "shield": 7,
     "spell": 1,
-    "weapon": 1,
-    "potion": 1
+    "special-material": 6,
+    "potion": 85
   },
   "countsBySupport": {
-    "automated": 3,
-    "partial": 1,
-    "manual": 0,
-    "reference": 0
+    "automated": 123,
+    "partial": 34,
+    "manual": 59,
+    "reference": 822
   },
   "countsByTranslation": {
-    "reviewed-pt": 4,
-    "structured-pt": 0,
+    "reviewed-pt": 209,
+    "structured-pt": 829,
     "en-fallback": 0
   },
   "explicitExclusions": [
@@ -36,6 +52,18 @@
     {
       "name": "PDFs comerciais em livros/",
       "reason": "Material comercial local fora de distribuição e ignorado no Git."
+    },
+    {
+      "name": "Linhas duplicadas de munição em Table: Weapons",
+      "reason": "Flechas (20), virotes (10), virotes de repetição (5) e balas de funda (10) deduplicados em entradas canônicas únicas."
+    },
+    {
+      "name": "Linhas 'Roll again twice' em tabelas de geração aleatória",
+      "reason": "Instruções de rolagem de tesouro, não são propriedades de item."
+    },
+    {
+      "name": "Pergaminhos individuais das tabelas aleatórias (780 linhas)",
+      "reason": "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir do catálogo de magias, evitando explosão de duplicatas."
     }
   ],
   "crossRefErrors": []

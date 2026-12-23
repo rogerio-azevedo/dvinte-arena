@@ -46,6 +46,42 @@ export const ENTRY_EFFECT_MAP: Readonly<Record<string, EntryEffectMapping>> = {
       "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes ou mirar o frasco fica para resolução de mesa.",
     relatedIds: [],
   },
+  "potion-cure-moderate": {
+    support: "automated",
+    supportedModes: ["compendium", "sheet", "shop", "arena", "story", "mesa"],
+    effectRef: "consumable.potion.cure-moderate-wounds",
+    tags: ["pocao", "consumivel", "cura", "magico"],
+    limitationsPt:
+      "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    relatedIds: [],
+  },
+  "potion-cure-serious": {
+    support: "automated",
+    supportedModes: ["compendium", "sheet", "shop", "arena", "story", "mesa"],
+    effectRef: "consumable.potion.cure-serious-wounds",
+    tags: ["pocao", "consumivel", "cura", "magico"],
+    limitationsPt:
+      "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    relatedIds: [],
+  },
+  "alchemists-fire": {
+    support: "partial",
+    supportedModes: ["compendium", "sheet", "shop", "arena", "story", "mesa"],
+    effectRef: "consumable.splash.alchemists-fire",
+    tags: ["alquimia", "consumivel", "arremesso", "fogo"],
+    limitationsPt:
+      "Acerto direto e queimadura no turno seguinte funcionam na Arena; dano de salpico adjacente e ação de apagar chamas ficam para a Fase 5 ou mesa.",
+    relatedIds: [],
+  },
+  "holy-water": {
+    support: "partial",
+    supportedModes: ["compendium", "sheet", "shop", "arena", "story", "mesa"],
+    effectRef: "consumable.splash.holy-water",
+    tags: ["alquimia", "consumivel", "arremesso", "sagrado"],
+    limitationsPt:
+      "Acerto direto em mortos-vivos/extraplanares funciona na Arena; salpico adjacente fica para a Fase 5 ou mesa.",
+    relatedIds: [],
+  },
   fireball: {
     support: "partial",
     supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],

@@ -83,6 +83,7 @@ Todos os IDs abaixo já existem em fichas salvas, arenas, campanhas ou testes e 
 
 - **Armas (11):** `dagger`, `mace`, `quarterstaff`, `shortspear`, `longsword`, `greatsword`, `battleaxe`, `rapier`, `longbow`, `shortbow`, `light-crossbow` (mais variantes compostas `mw-<id>` e `plus1-<id>`..`plus5-<id>`).
   - *Nota SRD:* `mace` legado corresponde à *Maça pesada* (`heavy-mace`, 1d8, 12 PO) e mantém o ID/alias `mace` preservado.
+  - *Divergência 3.0 → 3.5 corrigida na Fase 1B:* `boots-striding` (*Botas de Caminhar e Saltar*) concedia `+10` em Saltar no arquivo legado (regra da edição 3.0); alinhado ao SRD 3.5 oficial (`+5` de competência em Saltar e `+3 m` de deslocamento).
 - **Armaduras (9):** `padded`, `leather`, `studded-leather`, `chain-shirt`, `chainmail`, `breastplate`, `banded-mail`, `half-plate`, `full-plate` (mais `mw-*` e `plus1-*..plus5-*`).
 - **Escudos (3):** `buckler`, `light-wooden`, `heavy-steel` (mais `mw-*` e `plus1-*..plus5-*`).
 - **Itens mágicos específicos (11):** `ring-protection-1`, `ring-force-shield`, `amulet-natural-armor-1`, `amulet-health-2`, `periapt-wisdom-2`, `cloak-resistance-1`, `bracers-armor-1`, `gauntlets-ogre-power`, `gloves-dexterity-2`, `headband-intellect-2`, `boots-striding`.
