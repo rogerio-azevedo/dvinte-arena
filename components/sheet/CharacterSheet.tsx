@@ -141,6 +141,7 @@ export function CharacterSheet({
           selectedSlot={selectedSlot}
           editable={editable}
           tokenId={previewTokenId}
+          choosing={tab === "token"}
           previewing={Boolean(tab === "token" && pendingTokenId)}
           onSelect={(slot) => {
             setSelectedSlot(slot);

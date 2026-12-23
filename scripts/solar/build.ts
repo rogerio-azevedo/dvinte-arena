@@ -1,4 +1,4 @@
-import {bowShot} from "./bow";
+import { bowShot } from "./bow";
 import * as T from "three";
 import { createKaykitRig, bone } from "../tokens/rig";
 import { mat, geo, add, group } from "../tokens/builder";
@@ -298,18 +298,58 @@ async function create(role: string, f: boolean) {
   if (role === "fighter" || role === "paladin" || role === "rogue")
     sword.rotation.z = 0.62;
   if (role === "ranger") {
-    sword.rotation.z = -1.57;
+    // Carry the bow diagonally so both tips clear the ground in idle.
+    sword.quaternion
+      .setFromEuler(new T.Euler(0, 0, -Math.PI / 2))
+      .multiply(
+        new T.Quaternion().setFromEuler(new T.Euler(0.12, 2.73, 0, "YXZ")),
+      );
+    const wood = mat(0xb35e2b);
     for (const sign of [-1, 1]) {
-      for (let j = 0; j < 5; j++)
+      const points = [
+        [0, 0],
+        [0.145, 0],
+        [0.29, -0.036],
+        [0.427, -0.127],
+        [0.525, -0.255],
+        [0.572, -0.318],
+        [0.625, -0.32],
+      ];
+      for (let j = 1; j < points.length; j++) {
+        const [y0, z0] = points[j - 1],
+          [y, z] = points[j];
+        const len = Math.hypot(y - y0, z - z0);
         add(
           sword,
-          geo.cyl(0.023, 0.028, 0.151),
-          j === 0 ? gold : leather,
-          [0, sign * (j + 0.5) * 0.125, -0.016 * j * j],
-          [sign * (-0.255 * j), 0, 0],
+          geo.cyl(0.041 - 0.003 * j, 0.044 - 0.003 * j, len + 0.01, 8),
+          j === 1 ? leather : j === 2 || j === 6 ? gold : wood,
+          [0, (sign * (y + y0)) / 2, (z + z0) / 2],
+          [Math.atan2(z - z0, sign * (y - y0)), 0, 0],
         );
+      }
+      add(sword, geo.octa(0.046), mint, [0, sign * 0.208, -0.013]);
+      add(sword, geo.octa(0.032), gold, [0, sign * 0.625, -0.32]);
     }
-
+    const quiver = group(chest, "Aljava", [-0.18, -0.055, -0.365]);
+    quiver.rotation.z = f ? 0.58 : 0.47;
+    ring(quiver, leather, 0, 0.143, 0.61, 0.82);
+    ring(quiver, sea, 0.154, 0.146, 0.185);
+    for (const y of [-0.27, 0.082, 0.278])
+      ring(quiver, gold, y, y < 0 ? 0.128 : 0.151, 0.034);
+    for (let j = -1; j <= 1; j++) {
+      const shaft = group(quiver, "Flecha" + (j + 1), [j * 0.067, 0.307, 0]);
+      shaft.rotation.z = -j * 0.11;
+      const len = 0.37 - j * j * 0.064;
+      add(shaft, geo.cyl(0.012, 0.012, len, 6), ivory, [0, len / 2, 0]);
+      add(
+        shaft,
+        geo.octa(0.084),
+        j === 0 ? gold : mint,
+        [0, len - 0.07, 0],
+        [0, 0, 0],
+        [0.48, 1, 0.32],
+      );
+    }
   } else if (mage || role === "cleric" || role === "barbarian") {
     add(
       sword,
@@ -437,6 +477,7 @@ async function create(role: string, f: boolean) {
     clip.tracks = clip.tracks.filter((t) => !t.name.startsWith("root."));
     if (
       (clip.name.includes("Attack") || clip.name.includes("Ranged")) &&
+      role !== "ranger" &&
       sword.rotation.z
     ) {
       const t = clip.duration,
@@ -450,7 +491,26 @@ async function create(role: string, f: boolean) {
       );
     }
   }
-  if(role==="ranger")bowShot(rig,sword,clips);
+  if (role === "ranger") {
+    // Open the bow arm away from the cape. Keep the drawn pose untouched.
+    for (const clip of clips.filter(
+      (c) => c.name === "Idle_A" || c.name === "Walking_A",
+    )) {
+      const arm = clip.tracks.find((t) => t.name === "upperarml.quaternion")!;
+      const carry = new T.Quaternion().setFromAxisAngle(
+        new T.Vector3(0, 0, 1),
+        0.27,
+      );
+      for (let j = 0; j < arm.values.length; j += 4) {
+        new T.Quaternion()
+          .fromArray(arm.values, j)
+          .premultiply(carry)
+          .normalize()
+          .toArray(arm.values, j);
+      }
+    }
+    bowShot(rig, sword, clips);
+  }
   rig.traverse((n) => {
     if (n instanceof T.Mesh) {
       n.geometry =

@@ -20,6 +20,7 @@ export function PaperDoll({
   selectedSlot,
   editable,
   tokenId,
+  choosing,
   previewing = false,
   onSelect,
   onDropItem,
@@ -29,6 +30,7 @@ export function PaperDoll({
   selectedSlot: EquipSlot | null;
   editable: boolean;
   tokenId?: string;
+  choosing?: boolean;
   previewing?: boolean;
   onSelect: (slot: EquipSlot) => void;
   onDropItem: (itemId: string, slot: EquipSlot) => void;
@@ -46,9 +48,10 @@ export function PaperDoll({
   );
   return (
     <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] gap-2">
-      <div className="grid content-start gap-2">{LEFT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
-      <div className="relative min-w-0">
+      <div className={choosing ? "hidden sm:grid content-start gap-2" : "grid content-start gap-2"}>{LEFT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
+      <div className={choosing ? "relative col-span-3 row-start-1 min-w-0 sm:col-span-1 sm:col-start-2" : "relative min-w-0"}>
         <TokenPreview
+          choosing={choosing}
           classId={build.classId}
           spells={build.spells}
           tokenId={tokenId ?? build.tokenId ?? defaultTokenForClass(build.classId)}
@@ -56,7 +59,7 @@ export function PaperDoll({
           shield={Boolean(build.shieldId && build.shieldId !== "none")}
         />
         {previewing ? (
-          <span className="pointer-events-none absolute right-2 top-2 z-10 rounded-full border border-[#d4a054]/60 bg-[#140f0c]/85 px-2.5 py-1 text-[11px] font-medium text-[#efc383] backdrop-blur-sm">
+          <span className="mt-2 inline-block rounded-full border border-[#d4a054]/60 bg-[#140f0c] px-2.5 py-1 text-[11px] font-medium text-[#efc383]">
             Prévia
           </span>
         ) : onEditToken ? (
@@ -69,7 +72,7 @@ export function PaperDoll({
           </button>
         ) : null}
       </div>
-      <div className="grid content-start gap-2">{RIGHT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
+      <div className={choosing ? "hidden sm:grid content-start gap-2" : "grid content-start gap-2"}>{RIGHT.map((id) => <div key={id}>{slot(id)}</div>)}</div>
       <div className="col-span-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {slot("weapon")}
         {slot("weapon2")}

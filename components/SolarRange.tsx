@@ -1,5 +1,5 @@
 "use client";
-import {softenBase} from "@/lib/minis/token-base";
+import { softenBase } from "@/lib/minis/token-base";
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import {
@@ -55,6 +55,7 @@ export function SolarRange({
   )!;
   const canvas = useRef<HTMLCanvasElement>(null);
   const command = useRef<(s: string) => void>(() => {});
+  const [ready, setReady] = useState(false);
   const [info, setInfo] = useState("Preparando alvo…");
   useEffect(() => {
     const el = canvas.current!;
@@ -76,7 +77,7 @@ export function SolarRange({
         new T.CylinderGeometry(0.43, 0.46, 0.054, 40),
         new T.MeshStandardMaterial({ color: c }),
       );
-      softenBase(n,c);
+      softenBase(n, c);
       n.position.y = -0.03;
       scene.add(n);
       return n;
@@ -85,12 +86,16 @@ export function SolarRange({
       right = base(0x943526);
     let gap = 2.85,
       disposed = false;
+    let inspecting = true,
+      yaw = tokenId.startsWith("solar-ranger-") && ranged ? 0.36 : -0.5;
     function resize() {
       const w = el.clientWidth,
         h = el.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
-      const half = Math.max(0.798, ((gap / 2 + 0.68) * h) / w);
+      const half = inspecting
+        ? Math.max(0.62, (0.56 * h) / w)
+        : Math.max(0.77, ((gap / 2 + 0.62) * h) / w);
       camera.top = half;
       camera.bottom = -half;
       camera.right = (half * w) / h;
@@ -99,8 +104,7 @@ export function SolarRange({
     }
     const observer = new ResizeObserver(resize);
     observer.observe(el);
-    camera.position.set(-8, 2.55, 1.7);
-    camera.lookAt(0, 0.5, 0);
+
     const fx = new T.Group();
     scene.add(fx);
     function clear() {
@@ -109,6 +113,7 @@ export function SolarRange({
         fx.remove(g);
       }
     }
+    let unbind = () => {};
     Promise.all([
       loadFigure(tokenId, "party", "H", 0.95, { weaponId, shield }),
       loadFigure("orc-arqueiro", "monsters", "O", 0.98),
@@ -121,6 +126,29 @@ export function SolarRange({
         }
         scene.add(hero, orc);
         orc.rotation.y = Math.PI;
+        let pointer: number | null = null;
+        function dragStart(e: PointerEvent) {
+          if (!inspecting) return;
+          pointer = e.clientX;
+          el!.setPointerCapture(e.pointerId);
+        }
+        function dragMove(e: PointerEvent) {
+          if (pointer === null || !inspecting) return;
+          yaw += (e.clientX - pointer) * 0.015;
+          hero.rotation.y = yaw;
+          pointer = e.clientX;
+        }
+        function dragEnd() {
+          pointer = null;
+        }
+        el.addEventListener("pointerdown", dragStart);
+        el.addEventListener("pointermove", dragMove);
+        el.addEventListener("lostpointercapture", dragEnd);
+        unbind = () => {
+          el.removeEventListener("pointerdown", dragStart);
+          el.removeEventListener("pointermove", dragMove);
+          el.removeEventListener("lostpointercapture", dragEnd);
+        };
         const hm = hero.userData.motion as FigureMotion,
           om = orc.userData.motion as FigureMotion;
         if (!hm || !om) {
@@ -148,7 +176,19 @@ export function SolarRange({
             .filter(Boolean)
             .join(" · ");
           el.dataset.event = message;
-          setInfo(message);
+          setInfo(
+            inspecting
+              ? "Arraste para girar"
+              : event === "impacto"
+                ? "Impacto"
+                : event === "lançamento"
+                  ? "Em voo"
+                  : spell
+                    ? "Conjurando"
+                    : arrow
+                      ? "Puxando a corda"
+                      : "Atacando",
+          );
         }
         function start(name: string) {
           clear();
@@ -165,7 +205,13 @@ export function SolarRange({
             right.scale.x =
             right.scale.z =
               gap < 1 ? 0.63 : 1;
-          left.position.z = hero.position.z = -gap / 2;
+          inspecting = !(spell || name === attack);
+          hero.rotation.y = inspecting ? yaw : 0;
+          orc.visible = right.visible = !inspecting;
+          if (inspecting) camera.position.set(0, 1.8, 7);
+          else camera.position.set(-8, 2.55, 1.7);
+          camera.lookAt(0, 0.48, 0);
+          left.position.z = hero.position.z = inspecting ? 0 : -gap / 2;
           right.position.z = orc.position.z = gap / 2;
           resize();
           to.set(0, 0.5, orc.position.z);
@@ -210,6 +256,7 @@ export function SolarRange({
           cue("início", 0);
         }
         command.current = start;
+        setReady(true);
         start("Idle_A");
         let last = performance.now();
         renderer.setAnimationLoop((now) => {
@@ -295,6 +342,7 @@ export function SolarRange({
       });
     return () => {
       disposed = true;
+      unbind();
       command.current = () => {};
       observer.disconnect();
       renderer.setAnimationLoop(null);
@@ -305,7 +353,11 @@ export function SolarRange({
   }, [tokenId, weaponId, shield, attack, ranged, touch]);
   return (
     <div>
-      <canvas className="w-full h-72 rounded-xl" ref={canvas} />
+      <canvas
+        aria-label="Miniatura 3D"
+        className="w-full h-72 cursor-grab touch-pan-y rounded-xl active:cursor-grabbing"
+        ref={canvas}
+      />
       <p className="mt-2 text-xs text-[#c9af8c]">{info}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {[
@@ -318,8 +370,9 @@ export function SolarRange({
         ].map(([label, name]) => (
           <button
             key={name}
+            disabled={!ready}
             type="button"
-            className="rounded-lg border border-[#735337] px-3 py-2 text-sm text-[#eec486] hover:bg-[#432919]"
+            className="rounded-lg border border-[#735337] px-3 py-2 text-sm text-[#eec486] hover:bg-[#432919] disabled:opacity-50"
             onClick={() => command.current(name)}
           >
             {label}

@@ -1,4 +1,4 @@
-import { AnimationMixer, Vector3 } from "three";
+import { AnimationMixer, Box3, Vector3 } from "three";
 import { socket, SOLAR_DRAW_MS } from "@/lib/minis/solar-projectile";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
@@ -15,6 +15,10 @@ test.each(CLASSES)(
       ["f", "m"].map(async (v) => {
         const name = "solar-" + id + "-" + v;
         const token = SOLAR_TOKENS.find((t) => t.id === name)!;
+        const portrait = readFileSync(
+          "public/minis/solar/portraits/" + id + "-" + v + ".webp",
+        );
+        expect(portrait.toString("ascii", 8, 12)).toBe("WEBP");
         expect(miniSpec(name)?.height).toBe(0.9);
         const gltf = await new GLTFLoader().parseAsync(
           new Uint8Array(readFileSync("public" + token.url)).buffer,
@@ -52,6 +56,22 @@ test.each(CLASSES)(
         expect(socket(gltf.scene, origin, fallback).name).toBe(origin);
         if (id === "ranger") {
           const mixer = new AnimationMixer(gltf.scene);
+          expect(
+            gltf.scene.getObjectByName("Aljava")?.children.length,
+          ).toBeGreaterThan(3);
+          mixer
+            .clipAction(gltf.animations.find((c) => c.name === "Idle_A")!)
+            .play();
+          for (const time of [0, 0.3, 0.6, 1]) {
+            mixer.setTime(time);
+            gltf.scene.updateMatrixWorld(true);
+            const bounds = new Box3().setFromObject(
+              gltf.scene.getObjectByName("Weapon")!,
+              true,
+            );
+            expect(bounds.min.y).toBeGreaterThan(0);
+          }
+          mixer.stopAllAction();
           mixer
             .clipAction(gltf.animations.find((c) => c.name === "Solar_Bow")!)
             .play();

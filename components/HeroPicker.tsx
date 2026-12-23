@@ -6,21 +6,9 @@ import {
   defaultTokenForClass,
   suggestedTokenForWeapon,
 } from "@/lib/minis/kaykit";
-const roles: Record<string, string> = {
-  knight: "fighter",
-  ranger: "ranger",
-  mage: "wizard",
-  "rogue-unhooded": "rogue",
-  "rogue-hooded": "rogue",
-  barbarian: "barbarian",
-  "mago-de-safira": "wizard",
-  "dvinte-guerreiro": "fighter",
-  "dvinte-mago": "wizard",
-  "dvinte-arqueiro": "ranger",
-  "dvinte-clerigo": "cleric",
-  "dvinte-ladino": "rogue",
-};
-export const visualRole = (id: string) => roles[id] ?? id.split("-")[1];
+import { visualRole, visualKit } from "@/lib/minis/token-gear";
+import { getCatalogItem } from "@/lib/data/srd";
+export { visualRole };
 export function HeroPicker({
   value,
   onChange,
@@ -52,7 +40,7 @@ export function HeroPicker({
           value={cls}
           onChange={(e) => setCls(e.target.value)}
         >
-          <option value="">Todas as classes</option>
+          <option value="">Classe visual</option>
           {CLASSES.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -65,7 +53,7 @@ export function HeroPicker({
           value={gender}
           onChange={(e) => setGender(e.target.value)}
         >
-          <option value="">Todas as apresentações</option>
+          <option value="">Apresentação</option>
           <option value="f">Feminino</option>
           <option value="m">Masculino</option>
         </select>
@@ -101,21 +89,36 @@ export function HeroPicker({
               key={t.id}
               aria-pressed={selected}
               onClick={() => onChange(t.id)}
-              className={`rounded-xl border p-3 text-left text-sm text-[#ffebce] focus-visible:outline-2 focus-visible:outline-white ${selected ? "border-[#ffc36e] bg-[#51301c]" : "border-[#493524] bg-[#211812] hover:border-[#cd9358]"}`}
+              className={`flex items-center gap-3 rounded-xl border p-2 text-left text-sm text-[#ffebce] focus-visible:outline-2 focus-visible:outline-white ${selected ? "border-[#ffc36e] bg-[#51301c]" : "border-[#493524] bg-[#211812] hover:border-[#cd9358]"}`}
             >
-              <strong>
-                {selected ? "✓ " : ""}
-                {t.label}
-              </strong>
-              <span className="block text-xs text-[#d9b894]">
-                {CLASSES.find((c) => c.id === id)?.name} · {tag}
-                {role && t.id === defaultTokenForClass(role)
-                  ? " · padrão"
-                  : role &&
-                      weapon &&
-                      t.id === suggestedTokenForWeapon(weapon, role)
-                    ? " · sugerido"
-                    : ""}
+              {tag === "Solar" && (
+                <span
+                  aria-hidden="true"
+                  className="h-12 w-12 shrink-0 rounded-lg bg-cover"
+                  style={{
+                    backgroundImage: `url(/minis/solar/portraits/${t.id.slice(6)}.webp)`,
+                  }}
+                />
+              )}
+              <span>
+                <strong>
+                  {selected ? "✓ " : ""}
+                  {t.label}
+                </strong>
+                <span className="block text-xs text-[#d9b894]">
+                  {id === "ranger"
+                    ? "Arco"
+                    : (getCatalogItem(visualKit(t.id)?.weaponId)?.name ??
+                      CLASSES.find((c) => c.id === id)?.name)}{" "}
+                  · {tag}
+                  {role && t.id === defaultTokenForClass(role)
+                    ? " · padrão"
+                    : role &&
+                        weapon &&
+                        t.id === suggestedTokenForWeapon(weapon, role)
+                      ? " · sugerido"
+                      : ""}
+                </span>
               </span>
             </button>
           );

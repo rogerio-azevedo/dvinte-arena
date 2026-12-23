@@ -252,6 +252,8 @@ export async function loadFigure(
           ranger:["shortbow","longbow"],rogue:["dagger"],wizard:["quarterstaff"],sorcerer:["quarterstaff"],
         };
         const original = defaults[role]?.includes(gear.weaponId);
+        const quiver = model.getObjectByName("Aljava");
+        if (quiver) quiver.visible = Boolean(original);
         const shield = model.getObjectByName("Escudo");
         if(shield) shield.visible = Boolean(original && gear.shield);
         if(!original || (gear.shield && !shield)){

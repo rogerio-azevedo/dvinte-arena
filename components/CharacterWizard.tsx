@@ -1,5 +1,8 @@
 "use client";
 
+import { bowOffer, visualRole } from "@/lib/minis/token-gear";
+import { getCatalogItem } from "@/lib/data/srd";
+import { formatCp } from "@/lib/game/shop";
 import { HeroPicker } from "./HeroPicker";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -478,6 +481,8 @@ function CharacterWizardInner({
     const bClass = cls.classSkills.includes(b.id) ? 0 : 1;
     return aClass - bClass || a.name.localeCompare(b.name, "pt-BR");
   });
+  const archer = visualRole(tokenId)==="ranger";
+  const offer = stepName==="Aparência" && archer ? bowOffer({classId,level,weaponId,armorId,shieldId,bag}) : null;
   const selectedToken = HERO_TOKENS.find((token) => token.id === tokenId);
 
   return (
@@ -1043,8 +1048,17 @@ function CharacterWizardInner({
           <div className="mt-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div className="min-w-0">
               <p className="mb-2 text-sm text-[#efc383]">{selectedToken?.label}</p>
-              <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
-              <p className="mt-2 text-xs text-[#c9af8c]">A aparência não altera a classe, os atributos ou o equipamento.</p>
+              <TokenPreview choosing suggestedBow={offer?.weaponId} classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
+              {offer ? (
+                <div className="mt-3 rounded-xl border border-[#64472c] bg-[#1a120e] p-3 text-xs text-[#dec6a4]">
+                  <p>{offer.owned ? "O arco vem da mochila. O equipamento substituído vai para ela." : `A troca retira ${getCatalogItem(weaponId)?.name}${shieldId && shieldId!=="none" ? " e "+getCatalogItem(shieldId)?.name : ""} da compra.`} Sobram {formatCp(offer.left)} após a troca.</p>
+                  <button type="button" className="mt-2 rounded-lg bg-[#efbc71] px-3 py-2 font-semibold text-[#29190e]" onClick={()=>{
+                    setWeaponId(offer.weaponId);
+                    setShieldId(null);
+                    setBag(offer.bag);
+                  }}>Equipar {getCatalogItem(offer.weaponId)?.name} na ficha</button>
+                </div>
+              ) : <p className="mt-2 text-xs text-[#c9af8c]">{archer && !["longbow","shortbow"].includes(getCatalogItem(weaponId)?.baseId??weaponId) ? "Confira a classe e o orçamento em Equipamento para usar um arco." : "A miniatura define o visual. Em combate vale o equipamento da ficha."}</p>}
             </div>
             <HeroPicker value={tokenId} role={classId} weapon={weaponId} onChange={id=>{setTokenId(id);setTokenTouched(true)}} />
           </div>
@@ -1052,6 +1066,10 @@ function CharacterWizardInner({
 
         {stepName === "Revisão" && preview && (
           <div className="mt-6 grid gap-3">
+            <p className="text-sm text-[#efc383]">Em combate · {preview.weapon.name}{shieldId && shieldId!=="none" ? " + "+getCatalogItem(shieldId)?.name : ""}</p>
+            {archer && !["longbow","shortbow"].includes(getCatalogItem(weaponId)?.baseId??weaponId) && (
+              <p className="text-sm text-[#e1cbac]">A ficha ainda está sem arco. Volte a Aparência para conferir a troca ou ajuste o equipamento.</p>
+            )}
             <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
             <h2 className="text-xl text-[#efc383]">{name.trim()}</h2>
             <p>{preview.race.name} · {preview.cls.name} · Nível {level}</p>

@@ -7,7 +7,7 @@ export function bowShot(rig: T.Group, bow: T.Group, clips: T.AnimationClip[]) {
   const halves = [-1, 1].map((s, i) =>
     add(
       bow,
-      geo.cyl(0.006, 0.006, 1),
+      geo.cyl(0.009, 0.009, 1),
       mat(0xffe4b5),
       [0, s * 0.3125, -0.32],
       [0, 0, 0],
@@ -28,6 +28,7 @@ export function bowShot(rig: T.Group, bow: T.Group, clips: T.AnimationClip[]) {
         .map((t) => rig.getObjectByName(t.name.split(".")[0])!)
         .filter(Boolean),
     ),
+    bow,
     nock,
     ...halves,
   ];
