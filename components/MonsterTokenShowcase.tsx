@@ -236,7 +236,9 @@ export function MonsterTokenShowcase() {
     const ranged = token.attack === "bow";
     const spell = token.attack === "spell";
     const attackClip = ranged
-      ? `${token.attackClips.rangedDraw ?? ""} → ${token.attackClips.ranged ?? token.attackClips.melee}`
+      ? token.attackClips.rangedDraw
+        ? `${token.attackClips.rangedDraw} → ${token.attackClips.ranged ?? token.attackClips.melee}`
+        : (token.attackClips.ranged ?? token.attackClips.melee)
       : spell ? token.attackClips.spell ?? token.attackClips.melee : token.attackClips.melee;
     setFx([
       {
@@ -250,7 +252,7 @@ export function MonsterTokenShowcase() {
     ]);
     setStatusNote(
       ranged
-        ? `Ataque à distância (${attackClip}) + flecha saindo de ${token.projectileSocket ?? "arco"}.`
+        ? `Ataque à distância (${attackClip})${token.projectileReleaseMs ? ` · disparo em ${token.projectileReleaseMs} ms` : ""} + flecha saindo de ${token.projectileSocket ?? "arco"}.`
         : spell && token.spellReleaseMs
           ? `Magia (${attackClip}) · lançamento em ${token.spellReleaseMs} ms pelo socket ${token.projectileSocket ?? "Spell_Origin"}.`
           : `Ataque (${attackClip})${token.impactCueMs ? ` · cue de impacto ${token.impactCueMs} ms` : ""}.`,
@@ -500,6 +502,12 @@ export function MonsterTokenShowcase() {
               <p>
                 <strong className="text-[#d4a054]">Nota:</strong> {token.notes}
               </p>
+              {token.projectileReleaseMs && (
+                <p>
+                  <strong className="text-[#d4a054]">Saída do projétil:</strong>{" "}
+                  <code>{token.projectileSocket ?? "Arrow_Origin"}</code> · {token.projectileReleaseMs} ms
+                </p>
+              )}
               {token.spellReleaseMs && (
                 <p>
                   <strong className="text-[#d4a054]">Saída visual:</strong>{" "}

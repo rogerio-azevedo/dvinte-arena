@@ -46,7 +46,7 @@ export function memberStream(
     const initial = await readVersion();
     if (initial === undefined)
       throw new LobbyError("Acesso indisponível.", 404);
-    return versionStream(request, initial, readVersion, kind === "lobby");
+    return versionStream(request, initial, readVersion, true);
   });
 }
 

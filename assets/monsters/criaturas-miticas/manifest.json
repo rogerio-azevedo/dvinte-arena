@@ -1,0 +1,227 @@
+[
+  {
+    "id": "coruja-urso",
+    "label": "Coruja-urso",
+    "displayName": "Coruja-urso",
+    "url": "/minis/tokens/monsters/coruja-urso.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.1066666666666667,
+    "targetHeight": 1.66,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack"
+    },
+    "impactCueMs": 441,
+    "heavyImpactShake": 0.35,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "owlbear"
+    ],
+    "notes": "Tronco pesado de urso, manto de plumas e cabeça de coruja com bico curvo; golpe principal de garras. Mordida secundária, Agarrar Melhorado e Faro da ficha SRD não estão simulados.",
+    "sha256": "94d3fec10ecd751a578e78de433abb7d11bf7442cc9ba1b40e9313a8669834e4",
+    "bytes": 404304,
+    "rawBounds": [
+      1.837,
+      2.0003,
+      1.3827
+    ],
+    "scaledBounds": [
+      1.525,
+      1.66,
+      1.147
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 441,
+    "strikeForwardReach": 0.736,
+    "attackReturnError": 0,
+    "walkPeakClearanceY": 0.043,
+    "deathCoreY": 0.527,
+    "deathEndHeight": 0.93,
+    "seconds": {
+      "Idle": 2.4,
+      "Walk": 1.06,
+      "Attack": 1.12,
+      "Hit": 0.5,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "harpia",
+    "label": "Harpia",
+    "displayName": "Harpia",
+    "url": "/minis/tokens/monsters/harpia.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1 (voo visual)",
+    "scale": 1.1555555555555557,
+    "targetHeight": 1.04,
+    "embeddedFlight": true,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 424,
+    "walkTimeScale": 1.05,
+    "monsterIds": [
+      "harpy"
+    ],
+    "notes": "Silhueta humanoide alada com garras de ave e clava nodosa conforme a ficha; voo/hover visual no clipe Walk sem alterar regras. Garras secundárias e Canto Cativante não estão simulados.",
+    "sha256": "7d960e35369ff7dcdcfc9071b07074aefeae10cddb4f2d41a3a125cf1047edde",
+    "bytes": 483048,
+    "rawBounds": [
+      1.5333,
+      1.4576,
+      1.7995
+    ],
+    "scaledBounds": [
+      1.094,
+      1.04,
+      1.284
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 424,
+    "strikeForwardReach": 0.391,
+    "attackReturnError": 0,
+    "walkPeakClearanceY": 0.37,
+    "deathCoreY": 0.268,
+    "deathEndHeight": 0.79,
+    "seconds": {
+      "Idle": 2.4,
+      "Walk": 1.36,
+      "Attack": 1.06,
+      "Hit": 0.48,
+      "Death": 1.34
+    }
+  },
+  {
+    "id": "medusa",
+    "label": "Medusa",
+    "displayName": "Medusa",
+    "url": "/minis/tokens/monsters/medusa.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1 (à distância)",
+    "scale": 1.1333333333333333,
+    "targetHeight": 1.02,
+    "attack": "bow",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "ranged": "Attack"
+    },
+    "projectileSocket": "Arrow_Origin",
+    "projectileReleaseMs": 565,
+    "walkTimeScale": 1.15,
+    "monsterIds": [
+      "medusa"
+    ],
+    "notes": "Sete serpentes articuladas na cabeça e arco curto com flecha lançada do socket Arrow_Origin conforme a ficha executável. Olhar Petrificante, veneno, adaga e mordida das serpentes não estão simulados.",
+    "sha256": "7b3adf1b150a5a50a04c1aa781171bdb2c2ef892b84ae9aebafc6a8ac6a5ca67",
+    "bytes": 562760,
+    "rawBounds": [
+      0.7344,
+      1.6986,
+      0.4959
+    ],
+    "scaledBounds": [
+      0.441,
+      1.02,
+      0.298
+    ],
+    "minY": 0.002,
+    "measuredProjectileReleaseMs": 565,
+    "releaseSocketWorld": [
+      0.068,
+      0.689,
+      0.412
+    ],
+    "strikeForwardReach": 0.237,
+    "attackReturnError": 0,
+    "walkPeakClearanceY": 0.047,
+    "deathCoreY": 0.221,
+    "deathEndHeight": 0.492,
+    "seconds": {
+      "Idle": 2.5,
+      "Walk": 1.02,
+      "Attack": 1.16,
+      "Hit": 0.48,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "monte-ambulante",
+    "label": "Monte ambulante",
+    "displayName": "Monte ambulante",
+    "url": "/minis/tokens/monsters/monte-ambulante.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.1466666666666667,
+    "targetHeight": 1.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 519,
+    "heavyImpactShake": 0.45,
+    "walkTimeScale": 1.08,
+    "monsterIds": [
+      "shambling-mound"
+    ],
+    "notes": "Massa de raízes trançadas, musgo, cipós e folhagens com braços vegetais pesados no golpe de pancada (alcance 3 m). Agarrar Melhorado, Constrição, natação e resistências de planta não estão simulados.",
+    "sha256": "99ec857c59db78bd4767c50c610dc98a28e4840bc70fd4114e58bffb2ad1f9d5",
+    "bytes": 365492,
+    "rawBounds": [
+      2.1669,
+      2.2032,
+      1.4318
+    ],
+    "scaledBounds": [
+      1.692,
+      1.72,
+      1.118
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 519,
+    "strikeForwardReach": 0.795,
+    "attackReturnError": 0,
+    "walkPeakClearanceY": 0.033,
+    "deathCoreY": 0.462,
+    "deathEndHeight": 0.916,
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1.24,
+      "Attack": 1.24,
+      "Hit": 0.54,
+      "Death": 1.46
+    }
+  }
+]

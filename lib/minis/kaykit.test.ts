@@ -59,6 +59,10 @@ describe("kaykitLoadout", () => {
     expect(kaykitLoadout("ettercap", "bite", false)).toBeNull();
     expect(kaykitLoadout("troll", "claw", false)).toBeNull();
     expect(kaykitLoadout("minotaur", "greataxe", false)).toBeNull();
+    expect(kaykitLoadout("owlbear", "claw", false)).toBeNull();
+    expect(kaykitLoadout("harpy", "club", false)).toBeNull();
+    expect(kaykitLoadout("medusa", "shortbow", false)).toBeNull();
+    expect(kaykitLoadout("shambling-mound", "slam", false)).toBeNull();
   });
 });
 
@@ -96,6 +100,11 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("ettercap", "natural", "bite")).toBe("Attack");
     expect(kaykitAttackClip("troll", "natural", "claw")).toBe("Attack");
     expect(kaykitAttackClip("minotaur", "melee", "greataxe")).toBe("Attack");
+    expect(kaykitAttackClip("owlbear", "natural", "claw")).toBe("Attack");
+    expect(kaykitAttackClip("harpy", "melee", "club")).toBe("Attack");
+    expect(kaykitAttackClip("medusa", "ranged", "shortbow")).toBe("Attack");
+    expect(kaykitAttackClip("shambling-mound", "natural", "slam")).toBe("Attack");
+    expect(attackVisual("medusa", "ranged", "shortbow")).toBe("bow");
     expect(kaykitAttackClip("gnoll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
