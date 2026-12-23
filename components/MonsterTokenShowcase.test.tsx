@@ -194,4 +194,35 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("switches directly across Coruja-urso, Harpia, Medusa, and Monte ambulante with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, miniId, size, kind, cue] of [
+      [/Coruja-urso/, "coruja-urso", "owlbear", "large", "natural", "441 ms"],
+      [/Harpia/, "harpia", "harpy", "medium", "melee", "424 ms"],
+      [/Medusa/, "medusa", "medusa", "medium", "ranged", "565 ms"],
+      [/Monte ambulante/, "monte-ambulante", "shambling-mound", "large", "natural", "519 ms"],
+      [/Coruja-urso/, "coruja-urso", "owlbear", "large", "natural", "441 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(miniId);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(board.getAttribute("data-fx-kind")).toBe(kind);
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      if (kind === "ranged") {
+        expect(screen.getByRole("status").textContent).toContain("Arrow_Origin");
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+  });
+
 });

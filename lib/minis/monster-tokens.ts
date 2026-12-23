@@ -1,3 +1,4 @@
+import { CRIATURAS_MITICAS_TOKENS } from "./criaturas-miticas";
 import { LEGENDARY_BEASTS } from "./feras";
 import { FORGE_TOKENS } from "./forja";
 import type { BreathVisual } from "./fx/fire-breath";
@@ -859,4 +860,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...EXPANSAO_VALDORIA_TOKENS,
   ...FORGE_TOKENS,
   ...LEGENDARY_BEASTS,
+  ...CRIATURAS_MITICAS_TOKENS,
 ];

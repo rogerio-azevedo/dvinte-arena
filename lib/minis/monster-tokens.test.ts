@@ -46,6 +46,12 @@ import {
   TROLL_DAS_RUINAS_TOKEN,
   MINOTAURO_DA_PASSAGEM_TOKEN,
 } from "./monster-tokens";
+import {
+  CORUJA_URSO_TOKEN,
+  HARPIA_TOKEN,
+  MEDUSA_TOKEN,
+  MONTE_AMBULANTE_TOKEN,
+} from "./criaturas-miticas";
 
 function inspectGlb(publicUrl: string) {
   const diskPath = resolve(process.cwd(), "public", publicUrl.replace(/^\//, ""));
@@ -75,10 +81,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 47 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(47);
+  test("registers all 51 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(51);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(47);
+    expect(new Set(ids).size).toBe(51);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -101,6 +107,12 @@ describe("Integrated Buddy monster GLB registry", () => {
         const attackDurMs = (animations.get(token.attackClips.melee) ?? 0) * 1000;
         expect(token.impactCueMs).toBeGreaterThan(0);
         expect(token.impactCueMs).toBeLessThan(attackDurMs);
+      }
+      if (token.projectileReleaseMs !== undefined) {
+        const rangedClip = token.attackClips.ranged ?? token.attackClips.melee;
+        const rangedDurMs = (animations.get(rangedClip) ?? 0) * 1000;
+        expect(token.projectileReleaseMs).toBeGreaterThan(0);
+        expect(token.projectileReleaseMs).toBeLessThan(rangedDurMs);
       }
       if (token.attackClips.spell) {
         expect(animations.has(token.attackClips.spell)).toBe(true);
@@ -338,6 +350,10 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("ettercap")?.url).toBe(ETTERCAP_DAS_TEIAS_TOKEN.url);
     expect(miniSpec("troll")?.url).toBe(TROLL_DAS_RUINAS_TOKEN.url);
     expect(miniSpec("minotaur")?.url).toBe(MINOTAURO_DA_PASSAGEM_TOKEN.url);
+    expect(miniSpec("owlbear")?.url).toBe(CORUJA_URSO_TOKEN.url);
+    expect(miniSpec("harpy")?.url).toBe(HARPIA_TOKEN.url);
+    expect(miniSpec("medusa")?.url).toBe(MEDUSA_TOKEN.url);
+    expect(miniSpec("shambling-mound")?.url).toBe(MONTE_AMBULANTE_TOKEN.url);
     expect(isKaykitMonster("gnoll")).toBe(true);
     expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
       right: "Skeleton_Blade",
