@@ -1,0 +1,833 @@
+{
+  "twig-snap": {
+    "sources": [
+      452570,
+      552006,
+      251464
+    ],
+    "edit": "Três rupturas individuais, corte de caudas e filtro de graves.",
+    "takes": [
+      {
+        "seconds": 0.35,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/twig-snap.ogg?v=9dea5bede538",
+        "mp3": "/audio/cues/twig-snap.mp3?v=e4a7ec5eefa6"
+      },
+      {
+        "seconds": 0.32,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/twig-snap-2.ogg?v=816aa1ada09d",
+        "mp3": "/audio/cues/twig-snap-2.mp3?v=4b43932838db"
+      },
+      {
+        "seconds": 0.32,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/twig-snap-3.ogg?v=5114dc6cb4bc",
+        "mp3": "/audio/cues/twig-snap-3.mp3?v=e8472564bce4"
+      }
+    ],
+    "group": "sfx"
+  },
+  "footsteps-dry-leaves": {
+    "sources": [
+      683958
+    ],
+    "edit": "Seis pisadas separadas, três sequências de quatro, fades individuais.",
+    "takes": [
+      {
+        "seconds": 1.251,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/footsteps-dry-leaves.ogg?v=4f274532f986",
+        "mp3": "/audio/cues/footsteps-dry-leaves.mp3?v=7615b430086c"
+      },
+      {
+        "seconds": 1.251,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/footsteps-dry-leaves-2.ogg?v=e0618659f02d",
+        "mp3": "/audio/cues/footsteps-dry-leaves-2.mp3?v=a654dcb2a94b"
+      },
+      {
+        "seconds": 1.251,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/footsteps-dry-leaves-3.ogg?v=5091f5a3bcbb",
+        "mp3": "/audio/cues/footsteps-dry-leaves-3.mp3?v=71438f6fb6fa"
+      }
+    ],
+    "group": "sfx"
+  },
+  "wolf-howl-distant": {
+    "sources": [
+      500646
+    ],
+    "edit": "Chamadas distintas, redução do trecho sustentado com alinhamento de fase, filtro e reflexões.",
+    "takes": [
+      {
+        "seconds": 4.485666666666667,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/wolf-howl-distant.ogg?v=58faed3674da",
+        "mp3": "/audio/cues/wolf-howl-distant.mp3?v=f852364b16c1"
+      },
+      {
+        "seconds": 4.793833333333334,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/wolf-howl-distant-2.ogg?v=4018b9dc2815",
+        "mp3": "/audio/cues/wolf-howl-distant-2.mp3?v=46abf5bd0294"
+      }
+    ],
+    "group": "sfx"
+  },
+  "wolf-pack-howl": {
+    "sources": [
+      500646,
+      753896
+    ],
+    "edit": "Terceira chamada e resposta de lobos adultos e jovens, com distância e cauda.",
+    "takes": [
+      {
+        "seconds": 4.93,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/wolf-pack-howl.ogg?v=c3bb13736da0",
+        "mp3": "/audio/cues/wolf-pack-howl.mp3?v=26be54133ce6"
+      }
+    ],
+    "group": "sfx"
+  },
+  "rain-light-loop": {
+    "sources": [
+      637564
+    ],
+    "edit": "Chuva em vegetação, estéreo, corte de subgraves e transição de potência constante de 7 s.",
+    "takes": [
+      {
+        "seconds": 50.0,
+        "channels": 2,
+        "gain": 1,
+        "ogg": "/audio/cues/rain-light-loop.ogg?v=41c002f4445e",
+        "mp3": "/audio/cues/rain-light-loop.mp3?v=bf7aa4c22c33",
+        "loopStart": 0,
+        "loopEnd": 50.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "night-forest-loop": {
+    "sources": [
+      699141
+    ],
+    "edit": "Brisa e grilos em estéreo, filtro e transição de 4 s.",
+    "takes": [
+      {
+        "seconds": 30.0,
+        "channels": 2,
+        "gain": 1,
+        "ogg": "/audio/cues/night-forest-loop.ogg?v=98dab7506c78",
+        "mp3": "/audio/cues/night-forest-loop.mp3?v=ac1aa8950297",
+        "loopStart": 0,
+        "loopEnd": 30.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "campfire-loop": {
+    "sources": [
+      637523
+    ],
+    "edit": "Fogo próximo, filtro e transição de 3 s.",
+    "takes": [
+      {
+        "seconds": 29.0,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/campfire-loop.ogg?v=7d51e4b89ed0",
+        "mp3": "/audio/cues/campfire-loop.mp3?v=bd7c8722d7bd",
+        "loopStart": 0,
+        "loopEnd": 29.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "fire-pop": {
+    "sources": [
+      637523
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.48,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/fire-pop.ogg?v=263515668730",
+        "mp3": "/audio/cues/fire-pop.mp3?v=fa4632cc6b32"
+      }
+    ],
+    "group": "sfx"
+  },
+  "footsteps-mud": {
+    "sources": [
+      488068
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 2.18,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/footsteps-mud.ogg?v=e07cefe7a624",
+        "mp3": "/audio/cues/footsteps-mud.mp3?v=635819b4439c"
+      }
+    ],
+    "group": "sfx"
+  },
+  "bush-rustle": {
+    "sources": [
+      560261
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.62,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/bush-rustle.ogg?v=bac253b02276",
+        "mp3": "/audio/cues/bush-rustle.mp3?v=97d74c9d9d4e"
+      }
+    ],
+    "group": "sfx"
+  },
+  "owl-hoot": {
+    "sources": [
+      558398
+    ],
+    "edit": "Recorte com filtro de distância e reflexões.",
+    "takes": [
+      {
+        "seconds": 3.34,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/owl-hoot.ogg?v=bbdaa1fbe75d",
+        "mp3": "/audio/cues/owl-hoot.mp3?v=d82f08a4f37d"
+      }
+    ],
+    "group": "sfx"
+  },
+  "beast-growl-low": {
+    "sources": [
+      401820
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.8427083333333334,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/beast-growl-low.ogg?v=d779a44dc193",
+        "mp3": "/audio/cues/beast-growl-low.mp3?v=afc88e0fd4cd"
+      }
+    ],
+    "group": "sfx"
+  },
+  "monster-roar-heavy": {
+    "sources": [
+      342204,
+      401820
+    ],
+    "edit": "Rosnado com reforço de ataque, desaceleração e reflexões.",
+    "takes": [
+      {
+        "seconds": 3.9286666666666665,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/monster-roar-heavy.ogg?v=d21925720399",
+        "mp3": "/audio/cues/monster-roar-heavy.mp3?v=b6fa202a9e6a"
+      }
+    ],
+    "group": "sfx"
+  },
+  "dragon-roar": {
+    "sources": [
+      611721,
+      342204,
+      683420
+    ],
+    "edit": "Interpretação vocal, rosnado e cauda de trovão, velocidades diferentes.",
+    "takes": [
+      {
+        "seconds": 5.91125,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/dragon-roar.ogg?v=96da41d0f1cb",
+        "mp3": "/audio/cues/dragon-roar.mp3?v=b99bbaa1cbf5"
+      }
+    ],
+    "group": "sfx"
+  },
+  "goblin-snicker": {
+    "sources": [
+      680845
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.8617916666666666,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/goblin-snicker.ogg?v=3c2a07510cbe",
+        "mp3": "/audio/cues/goblin-snicker.mp3?v=f6d870b311f2"
+      }
+    ],
+    "group": "sfx"
+  },
+  "heavy-wings": {
+    "sources": [
+      655322,
+      708114
+    ],
+    "edit": "Batidas desaceleradas e fricção de corda.",
+    "takes": [
+      {
+        "seconds": 3.53425,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/heavy-wings.ogg?v=92b50a0ec770",
+        "mp3": "/audio/cues/heavy-wings.mp3?v=94badc363d46"
+      }
+    ],
+    "group": "sfx"
+  },
+  "claws-stone": {
+    "sources": [
+      667283
+    ],
+    "edit": "Raspagens de pedra em dois tempos.",
+    "takes": [
+      {
+        "seconds": 1.6605416666666666,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/claws-stone.ogg?v=741dc71d6fa0",
+        "mp3": "/audio/cues/claws-stone.mp3?v=55ac1be69d4d"
+      }
+    ],
+    "group": "sfx"
+  },
+  "skeleton-rattle": {
+    "sources": [
+      656055
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 2.134625,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/skeleton-rattle.ogg?v=3b68872d4032",
+        "mp3": "/audio/cues/skeleton-rattle.mp3?v=842d11a7b169"
+      }
+    ],
+    "group": "sfx"
+  },
+  "dungeon-drip-loop": {
+    "sources": [
+      583804
+    ],
+    "edit": "Gotas em caverna, desaceleração e transição de 2 s.",
+    "takes": [
+      {
+        "seconds": 23.0,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/dungeon-drip-loop.ogg?v=980586976998",
+        "mp3": "/audio/cues/dungeon-drip-loop.mp3?v=a2d5b76f37cc",
+        "loopStart": 0,
+        "loopEnd": 23.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "chains-drag": {
+    "sources": [
+      167912
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.9032291666666667,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/chains-drag.ogg?v=6721e320c0a3",
+        "mp3": "/audio/cues/chains-drag.mp3?v=ce5811f8c976"
+      }
+    ],
+    "group": "sfx"
+  },
+  "chains-rattle": {
+    "sources": [
+      593458
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 2.517333333333333,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/chains-rattle.ogg?v=ab4a0ae39d7d",
+        "mp3": "/audio/cues/chains-rattle.mp3?v=8358ccd8b01c"
+      }
+    ],
+    "group": "sfx"
+  },
+  "door-wood-creak": {
+    "sources": [
+      455324
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 3.7,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/door-wood-creak.ogg?v=1be449567a6d",
+        "mp3": "/audio/cues/door-wood-creak.mp3?v=0da500efd1f2"
+      }
+    ],
+    "group": "sfx"
+  },
+  "stone-grind": {
+    "sources": [
+      700537,
+      667283
+    ],
+    "edit": "Laje pesada com raspagem alongada.",
+    "takes": [
+      {
+        "seconds": 3.4675,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/stone-grind.ogg?v=f4006a848087",
+        "mp3": "/audio/cues/stone-grind.mp3?v=01cfa8a80abc"
+      }
+    ],
+    "group": "sfx"
+  },
+  "portcullis-drop": {
+    "sources": [
+      571419,
+      593458
+    ],
+    "edit": "Portão desacelerado e vibração de corrente.",
+    "takes": [
+      {
+        "seconds": 3.9035,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/portcullis-drop.ogg?v=07bf7e23618a",
+        "mp3": "/audio/cues/portcullis-drop.mp3?v=cabe76b56977"
+      }
+    ],
+    "group": "sfx"
+  },
+  "rats-skitter": {
+    "sources": [
+      435708,
+      656055
+    ],
+    "edit": "Foley de guincho, passos rápidos e filtro.",
+    "takes": [
+      {
+        "seconds": 1.248375,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/rats-skitter.ogg?v=4df65b55a1ec",
+        "mp3": "/audio/cues/rats-skitter.mp3?v=6f3952d13570"
+      }
+    ],
+    "group": "sfx"
+  },
+  "mine-pickaxe-echo": {
+    "sources": [
+      233633
+    ],
+    "edit": "Impacto com reflexões de galeria.",
+    "takes": [
+      {
+        "seconds": 1.23,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/mine-pickaxe-echo.ogg?v=81fea5237010",
+        "mp3": "/audio/cues/mine-pickaxe-echo.mp3?v=67e33ba1ca69"
+      }
+    ],
+    "group": "sfx"
+  },
+  "pressure-plate-click": {
+    "sources": [
+      690300
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.2259375,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/pressure-plate-click.ogg?v=2dd8d94dc3b1",
+        "mp3": "/audio/cues/pressure-plate-click.mp3?v=2748d0c0fdd3"
+      }
+    ],
+    "group": "sfx"
+  },
+  "rope-mechanism-snap": {
+    "sources": [
+      708114,
+      552006
+    ],
+    "edit": "Torção e estalo sobrepostos.",
+    "takes": [
+      {
+        "seconds": 1.1623125,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/rope-mechanism-snap.ogg?v=80cc371d24de",
+        "mp3": "/audio/cues/rope-mechanism-snap.mp3?v=099ccd48d105"
+      }
+    ],
+    "group": "sfx"
+  },
+  "arrow-whiz": {
+    "sources": [
+      394181
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.43733333333333335,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/arrow-whiz.ogg?v=94c89b6d1269",
+        "mp3": "/audio/cues/arrow-whiz.mp3?v=d0e81eec2d08"
+      }
+    ],
+    "group": "sfx"
+  },
+  "chest-lid-creak": {
+    "sources": [
+      475484
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.7333333333333334,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/chest-lid-creak.ogg?v=1c5e7a4e8bd3",
+        "mp3": "/audio/cues/chest-lid-creak.mp3?v=6efb57dde93c"
+      }
+    ],
+    "group": "sfx"
+  },
+  "coins-jingle": {
+    "sources": [
+      573374
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.6900833333333334,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/coins-jingle.ogg?v=0ee9d6f7ce8c",
+        "mp3": "/audio/cues/coins-jingle.mp3?v=c53be259976b"
+      }
+    ],
+    "group": "sfx"
+  },
+  "blade-unsheathe": {
+    "sources": [
+      577620
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.5002916666666666,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/blade-unsheathe.ogg?v=52693e2dc74d",
+        "mp3": "/audio/cues/blade-unsheathe.mp3?v=79f41b2222b6"
+      }
+    ],
+    "group": "sfx"
+  },
+  "glass-shatter": {
+    "sources": [
+      825803
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.3641458333333334,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/glass-shatter.ogg?v=46ffffbb99c9",
+        "mp3": "/audio/cues/glass-shatter.mp3?v=c943c7bb21f2"
+      }
+    ],
+    "group": "sfx"
+  },
+  "storm-wind-loop": {
+    "sources": [
+      875243
+    ],
+    "edit": "Rajadas entre árvores com transição de 4 s.",
+    "takes": [
+      {
+        "seconds": 37.0,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/storm-wind-loop.ogg?v=83b3b9f6bc5a",
+        "mp3": "/audio/cues/storm-wind-loop.mp3?v=8e77c59a7c65",
+        "loopStart": 0,
+        "loopEnd": 37.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "thunder-distant": {
+    "sources": [
+      38250
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 8.031916666666667,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/thunder-distant.ogg?v=a32a2c114d72",
+        "mp3": "/audio/cues/thunder-distant.mp3?v=ea101a4e32a7"
+      }
+    ],
+    "group": "sfx"
+  },
+  "thunder-close": {
+    "sources": [
+      683420
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 5.4,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/thunder-close.ogg?v=dc0114e7bf89",
+        "mp3": "/audio/cues/thunder-close.mp3?v=33c95d69d90e"
+      }
+    ],
+    "group": "sfx"
+  },
+  "rockslide-small": {
+    "sources": [
+      426318
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 2.6826666666666665,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/rockslide-small.ogg?v=26732ad9b9a4",
+        "mp3": "/audio/cues/rockslide-small.mp3?v=7c59db8f7919"
+      }
+    ],
+    "group": "sfx"
+  },
+  "bell-toll-dark": {
+    "sources": [
+      852491
+    ],
+    "edit": "Sino desacelerado com reflexões.",
+    "takes": [
+      {
+        "seconds": 8.334895833333333,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/bell-toll-dark.ogg?v=fac2c0f1d2ca",
+        "mp3": "/audio/cues/bell-toll-dark.mp3?v=65cc6ba5e577"
+      }
+    ],
+    "group": "sfx"
+  },
+  "whispers-dark": {
+    "sources": [
+      193811
+    ],
+    "edit": "Vozes invertidas e filtradas, com ecos.",
+    "takes": [
+      {
+        "seconds": 3.6352708333333332,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/whispers-dark.ogg?v=83be73f0403a",
+        "mp3": "/audio/cues/whispers-dark.mp3?v=856b63453a29"
+      }
+    ],
+    "group": "sfx"
+  },
+  "arcane-hum": {
+    "sources": [
+      198403,
+      852491
+    ],
+    "edit": "Fricção de taça com cauda invertida de sino.",
+    "takes": [
+      {
+        "seconds": 4.018375,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/arcane-hum.ogg?v=5757efaada65",
+        "mp3": "/audio/cues/arcane-hum.mp3?v=4628e95f36ed"
+      }
+    ],
+    "group": "sfx"
+  },
+  "spell-spark": {
+    "sources": [
+      655812,
+      716907
+    ],
+    "edit": "Faíscas e ressonância curta de taça.",
+    "takes": [
+      {
+        "seconds": 1.095,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/spell-spark.ogg?v=aebaf7c1f441",
+        "mp3": "/audio/cues/spell-spark.mp3?v=e4428f813d86"
+      }
+    ],
+    "group": "sfx"
+  },
+  "ghostly-wind": {
+    "sources": [
+      875243,
+      193811
+    ],
+    "edit": "Rajada ascendente com sussurros invertidos.",
+    "takes": [
+      {
+        "seconds": 5.121854166666667,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/ghostly-wind.ogg?v=0177220f1c46",
+        "mp3": "/audio/cues/ghostly-wind.mp3?v=2581e506e4f2"
+      }
+    ],
+    "group": "sfx"
+  },
+  "ward-chime": {
+    "sources": [
+      716907,
+      198403
+    ],
+    "edit": "Ataque cristalino e fricção em resposta.",
+    "takes": [
+      {
+        "seconds": 4.348375,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/ward-chime.ogg?v=3719ef021562",
+        "mp3": "/audio/cues/ward-chime.mp3?v=c88c0513632f"
+      }
+    ],
+    "group": "sfx"
+  },
+  "tavern-murmur-loop": {
+    "sources": [
+      504906,
+      637523
+    ],
+    "edit": "Três trechos invertidos e filtrados de multidão indistinta, lareira e transição de 3 s.",
+    "takes": [
+      {
+        "seconds": 29.0,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/tavern-murmur-loop.ogg?v=5b10bd26bdaa",
+        "mp3": "/audio/cues/tavern-murmur-loop.mp3?v=ebbc0a677f2a",
+        "loopStart": 0,
+        "loopEnd": 29.0
+      }
+    ],
+    "group": "ambience"
+  },
+  "mugs-clink": {
+    "sources": [
+      346701
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 0.6545833333333333,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/mugs-clink.ogg?v=8dbd0ad50d82",
+        "mp3": "/audio/cues/mugs-clink.mp3?v=ca15bc958b92"
+      }
+    ],
+    "group": "sfx"
+  },
+  "wagon-hooves": {
+    "sources": [
+      631829
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 6.742270833333333,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/wagon-hooves.ogg?v=ea757bac2196",
+        "mp3": "/audio/cues/wagon-hooves.mp3?v=1cbd9fe67b42"
+      }
+    ],
+    "group": "sfx"
+  },
+  "village-alarm-bell": {
+    "sources": [
+      852491
+    ],
+    "edit": "Três badaladas rápidas sobrepostas.",
+    "takes": [
+      {
+        "seconds": 4.848958333333333,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/village-alarm-bell.ogg?v=f5911ba142a5",
+        "mp3": "/audio/cues/village-alarm-bell.mp3?v=62db7956d875"
+      }
+    ],
+    "group": "sfx"
+  },
+  "heavy-door-slam": {
+    "sources": [
+      724124
+    ],
+    "edit": "Recorte mono, filtro, fades e ajuste de nível.",
+    "takes": [
+      {
+        "seconds": 1.5281041666666666,
+        "channels": 1,
+        "gain": 1,
+        "ogg": "/audio/cues/heavy-door-slam.ogg?v=f2ab48098caa",
+        "mp3": "/audio/cues/heavy-door-slam.mp3?v=86356dc0ffc8"
+      }
+    ],
+    "group": "sfx"
+  }
+}

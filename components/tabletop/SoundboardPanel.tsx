@@ -31,6 +31,9 @@ const SHORT_AMBIENT_LABELS: Record<string, string> = {
 };
 
 export interface SoundboardPanelProps {
+  muted?: boolean;
+  effectVolume?: number;
+  onEffectVolumeChange?: (value: number) => void;
   activeLoops: ReadonlySet<string>;
   ambientVolume: number;
   onToggleLoop: (soundId: string) => void;
@@ -47,6 +50,9 @@ export interface SoundboardPanelProps {
 }
 
 export function SoundboardPanel({
+  muted = false,
+  effectVolume = 1,
+  onEffectVolumeChange,
   activeLoops,
   ambientVolume,
   onToggleLoop,
@@ -107,9 +113,10 @@ export function SoundboardPanel({
               <button
                 key={loop.id}
                 type="button"
+                disabled={muted || (!active && activeLoops.size >= 3)}
                 aria-pressed={active}
                 onClick={() => onToggleLoop(loop.id)}
-                className={`rounded-full border px-2.5 py-1 text-[10px] font-medium transition ${
+                className={`rounded-full border px-2.5 py-1 text-[10px] font-medium transition disabled:opacity-40 ${
                   active
                     ? "border-[#4b8a5b] bg-[#172b1e] text-[#9de6b1]"
                     : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]/50"
@@ -126,7 +133,7 @@ export function SoundboardPanel({
             <span className="text-[10px] text-[#8f7b65]">Vol.</span>
             <input
               type="range"
-              min={5}
+              min={0}
               max={80}
               step={5}
               value={Math.round(ambientVolume * 100)}
@@ -333,11 +340,15 @@ export function SoundboardPanel({
           )}
         </div>
 
-        <p className="text-[10px] leading-4 text-[#7c6a58]">
-          Síntese imediata ativa · adicione gravações reais em{" "}
-          <code className="text-[#b9a48a]">public/audio/cues/&lt;id&gt;.mp3</code> para
-          substituir automaticamente.
-        </p>
+        {onEffectVolumeChange && (
+          <label className="flex items-center gap-2 text-[11px] text-[#d4a054]">
+            Efeitos
+            <input type="range" min={0} max={100} step={5} aria-label="Volume dos efeitos"
+              className="min-w-0 flex-1 accent-[#c45c26]" value={Math.round(effectVolume * 100)}
+              onChange={(event) => onEffectVolumeChange(Number(event.target.value) / 100)} />
+            {Math.round(effectVolume * 100)}%
+          </label>
+        )}
       </div>
     </div>
   );

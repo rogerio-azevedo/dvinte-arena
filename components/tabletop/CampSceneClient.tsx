@@ -17,6 +17,9 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { formatSigned } from "@/lib/game/labels";
 import {
+  disposeSceneAudio,
+  setSceneMuted,
+  setEffectVolume,
   panForBoardOrigin,
   playSceneCueSound,
   setAmbientLoopVolume,
@@ -113,6 +116,10 @@ export function CampSceneClient() {
   const [tableDice, setTableDice] = useState<BoardDiceState | undefined>(undefined);
   const [rollingCheck, setRollingCheck] = useState<SceneCheckRecord | null>(null);
 
+  const [muted, setMuted] = useState(false);
+  const [effectVolume, setEffects] = useState(1);
+  const diceAudio = useRef<HTMLAudioElement | null>(null);
+
   // Soundboard state
   const [activeLoops, setActiveLoops] = useState<Set<string>>(() => new Set());
   const [ambientVolume, setAmbientVolume] = useState(0.32);
@@ -145,7 +152,8 @@ export function CampSceneClient() {
       for (const id of diceTimersRef.current) {
         window.clearTimeout(id);
       }
-      stopAllAmbientLoops();
+      diceAudio.current?.pause();
+      disposeSceneAudio();
     };
   }, []);
 
@@ -284,17 +292,14 @@ export function CampSceneClient() {
 
   function handleToggleAmbientLoop(soundId: string) {
     unlockSceneAudio();
-    setActiveLoops((current) => {
-      const next = new Set(current);
-      if (next.has(soundId)) {
-        stopAmbientLoop(soundId);
-        next.delete(soundId);
-      } else {
-        startAmbientLoop(soundId, ambientVolume);
-        next.add(soundId);
-      }
-      return next;
-    });
+    const next = new Set(activeLoops);
+    if (next.has(soundId)) {
+      stopAmbientLoop(soundId);
+      next.delete(soundId);
+    } else if (startAmbientLoop(soundId, ambientVolume)) {
+      next.add(soundId);
+    }
+    setActiveLoops(next);
   }
 
   function handleAmbientVolumeChange(vol: number) {
@@ -343,6 +348,7 @@ export function CampSceneClient() {
           playSceneCueSound(projected.soundId, {
             pan: panForBoardOrigin(projected.origin, current.map.width),
             volume: 0.65,
+            eventId: projected.cueOccurrenceId,
           });
         }
         if (projected.visual) {
@@ -495,9 +501,10 @@ export function CampSceneClient() {
       throws: [{ sides: 20, value: check.d20, kind: "attack" }],
       fading: false,
     });
-    if (typeof Audio !== "undefined") {
+    if (!muted && typeof Audio !== "undefined") {
       try {
         const rollAudio = new Audio("/dice-roll.mp3");
+        diceAudio.current = rollAudio;
         rollAudio.volume = 0.6;
         void rollAudio.play().catch(() => {});
       } catch {
@@ -585,7 +592,7 @@ export function CampSceneClient() {
     : [];
 
   return (
-    <main className="relative h-[calc(100dvh-65px)] w-full overflow-hidden bg-[#0c0f14]">
+    <main className="relative grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] h-[calc(100dvh-65px)] min-h-[36rem] w-full overflow-hidden bg-[#0c0f14]">
       {/* Fullscreen 3D Campfire Tabletop */}
       <div className="absolute inset-0">
         <ArenaBoard3D
@@ -620,7 +627,7 @@ export function CampSceneClient() {
       </div>
 
       {/* Top Overlay Bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+      <div className="pointer-events-none relative row-start-1 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#3a2a1c] bg-[#140f0c]/88 px-3.5 py-2 backdrop-blur-md">
           <Link href="/" className="text-xs text-[#b9a48a] hover:text-[#f3e6d0]">
             ← Início
@@ -643,6 +650,21 @@ export function CampSceneClient() {
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded-full border border-[#57402a] bg-[#140f0c]/90 px-3 py-1.5 text-xs text-[#e6d7be]"
+            aria-pressed={muted}
+            onClick={() => {
+              setSceneMuted(!muted);
+              setMuted(!muted);
+              if (!muted) {
+                setActiveLoops(new Set());
+                diceAudio.current?.pause();
+              } else unlockSceneAudio();
+            }}
+          >
+            {muted ? "Ativar som" : "Silenciar mesa"}
+          </button>
           {canUseSavedRoster && (
             <button
               type="button"
@@ -684,7 +706,7 @@ export function CampSceneClient() {
       {ambientCaptions && ambientTicker && (
         <div
           aria-live="polite"
-          className="pointer-events-none absolute bottom-32 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[#3a2a1c] bg-[#140f0c]/80 px-4 py-1.5 text-xs text-[#c9b79f] backdrop-blur-sm"
+          className="pointer-events-none absolute bottom-40 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2 rounded-full border border-[#3a2a1c] bg-[#140f0c]/80 px-4 py-1.5 text-xs text-[#c9b79f] backdrop-blur-sm"
         >
           {ambientTicker}
         </div>
@@ -694,7 +716,7 @@ export function CampSceneClient() {
       {gmOpen && (
         <aside
           aria-label="Painel do Mestre"
-          className="absolute right-3 top-20 z-30 max-h-[calc(100dvh-215px)] w-[22.5rem] max-w-[calc(100vw-24px)] space-y-3 overflow-y-auto rounded-2xl border border-[#c45c26]/50 bg-[#140f0c]/92 p-3.5 text-xs text-[#e6d7be] shadow-2xl backdrop-blur-md sm:right-4 sm:w-96"
+          className="relative row-start-2 justify-self-end self-start mr-3 z-30 max-h-full min-h-0 w-[22.5rem] max-w-[calc(100vw-24px)] space-y-3 overflow-y-auto rounded-2xl border border-[#c45c26]/50 bg-[#140f0c]/92 p-3.5 text-xs text-[#e6d7be] shadow-2xl backdrop-blur-md sm:mr-4 sm:w-96"
         >
           <div className="flex items-center justify-between gap-2 border-b border-[#3a2a1c] pb-2">
             <div>
@@ -784,6 +806,12 @@ export function CampSceneClient() {
 
           {/* Complete 48-Sound RPG Soundboard */}
           <SoundboardPanel
+            muted={muted}
+            effectVolume={effectVolume}
+            onEffectVolumeChange={(value) => {
+              setEffects(value);
+              setEffectVolume(value);
+            }}
             activeLoops={activeLoops}
             ambientVolume={ambientVolume}
             onToggleLoop={handleToggleAmbientLoop}
@@ -885,7 +913,7 @@ export function CampSceneClient() {
         <div
           role="dialog"
           aria-label="Confirmação e teste de percepção"
-          className="absolute bottom-36 left-4 z-30 w-96 max-w-[calc(100vw-32px)] space-y-3 rounded-2xl border border-[#d4a054]/60 bg-[#140f0c]/95 p-4 text-xs text-[#e6d7be] shadow-2xl backdrop-blur-md"
+          className="absolute bottom-36 left-4 z-50 w-96 max-w-[calc(100vw-32px)] space-y-3 rounded-2xl border border-[#d4a054]/60 bg-[#140f0c]/95 p-4 text-xs text-[#e6d7be] shadow-2xl backdrop-blur-md"
         >
           {pendingCheckModal.step === "confirm" ? (
             <>
@@ -1070,10 +1098,10 @@ export function CampSceneClient() {
       )}
 
       {/* Bottom Tabletop HUD */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 p-3 sm:p-4">
+      <div className="pointer-events-none relative row-start-3 z-20 p-3 sm:p-4">
         <div className="pointer-events-auto mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#3a2a1c] bg-[#140f0c]/90 p-3 shadow-2xl backdrop-blur-md">
           {/* Hero Formation Strip */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full items-center gap-2 overflow-x-auto lg:flex-wrap">
             {scene.party.map((hero) => {
               const placement = scene.placements[hero.id];
               const isSelected = hero.id === effectiveSelectedHeroId;
@@ -1081,7 +1109,7 @@ export function CampSceneClient() {
               return (
                 <div
                   key={hero.id}
-                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition ${
+                  className={`flex shrink-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition ${
                     isSelected
                       ? "border-[#d4a054] bg-[#261b12]"
                       : "border-[#3a2a1c] bg-[#1a120e]"

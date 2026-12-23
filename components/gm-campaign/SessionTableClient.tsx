@@ -5,11 +5,11 @@ import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { CombatLogBody } from "@/components/arena/CombatLog";
 import {
+  disposeSceneAudio,
   panForBoardOrigin,
   playSceneCueSound,
   setAmbientLoopVolume,
   startAmbientLoop,
-  stopAllAmbientLoops,
   stopAmbientLoop,
   unlockSceneAudio,
 } from "@/lib/audio/scene-cues";
@@ -199,8 +199,9 @@ export function SessionTableClient({
     const desired = new Set(snapshot.scene.activeAmbientLoops);
     for (const id of desired) {
       if (!activeLoopsRef.current.has(id)) {
-        startAmbientLoop(id, snapshot.scene.ambientVolume);
-        activeLoopsRef.current.add(id);
+        if (startAmbientLoop(id, snapshot.scene.ambientVolume)) {
+          activeLoopsRef.current.add(id);
+        }
       }
     }
     for (const id of Array.from(activeLoopsRef.current)) {
@@ -217,14 +218,14 @@ export function SessionTableClient({
     if (cue?.soundId && !playedCueRef.current.has(cue.cueOccurrenceId)) {
       playedCueRef.current.add(cue.cueOccurrenceId);
       const pan = panForBoardOrigin(cue.origin, snapshot.scene.map.width);
-      playSceneCueSound(cue.soundId, { pan });
+      playSceneCueSound(cue.soundId, { pan, eventId: cue.cueOccurrenceId });
     }
   }, [snapshot, audioUnlocked]);
 
   useEffect(() => {
     const loopsRef = activeLoopsRef;
     return () => {
-      stopAllAmbientLoops();
+      disposeSceneAudio();
       loopsRef.current.clear();
     };
   }, []);

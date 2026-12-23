@@ -72,7 +72,7 @@ export interface SoundCatalogEntry {
   defaultListenDc?: number;
   /** Relative path under public/ when a real recording is added (e.g. /audio/cues/chains-drag.mp3). */
   audioPath: string;
-  /** Built-in WebAudio synthesis profile used automatically when the MP3/OGG file is not present yet. */
+  /** Legacy profile retained for catalog compatibility. Playback uses recordings only. */
   synth: SynthProfile;
   /** Default pinned in the camp clearing preset. */
   campFavorite?: boolean;

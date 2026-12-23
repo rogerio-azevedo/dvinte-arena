@@ -7,6 +7,7 @@ import {
   type OriginPresetId,
   type SoundFireMode,
 } from "@/components/tabletop/SoundboardPanel";
+import { setEffectVolume } from "@/lib/audio/scene-cues";
 import type { SoundCatalogEntry } from "@/lib/audio/sound-catalog";
 import { GM_MAP_PRESETS } from "@/lib/game/gm-campaign/presets";
 import type {
@@ -107,6 +108,7 @@ export function GmSessionControlPanel({
   // Soundboard state
   const [fireMode, setFireMode] = useState<SoundFireMode>("perception");
   const [originPreset, setOriginPreset] = useState<OriginPresetId>("north");
+  const [effectVolume, setEffects] = useState(1);
   const [audienceKind, setAudienceKind] = useState<"watch_only" | "awake_only" | "all">(
     "watch_only",
   );
@@ -754,6 +756,11 @@ export function GmSessionControlPanel({
           </div>
 
           <SoundboardPanel
+            effectVolume={effectVolume}
+            onEffectVolumeChange={(value) => {
+              setEffects(value);
+              setEffectVolume(value);
+            }}
             activeLoops={activeLoops}
             ambientVolume={snapshot.scene.ambientVolume}
             onToggleLoop={(soundId) => {
