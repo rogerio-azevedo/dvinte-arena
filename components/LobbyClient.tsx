@@ -24,6 +24,7 @@ const filters = {
       open: "Aguardando",
       full: "Cheia",
       running: "Em andamento",
+      paused: "Pausada",
       closed: "Encerrada",
     },
   ],
@@ -40,28 +41,74 @@ const initial = {
   page: "1",
 };
 
-function RoomRow({ room }: { room: RoomSummary }) {
+function stageBadge(room: RoomSummary): string | null {
+  if (room.arenaMode === "pvp") {
+    return room.arenaStatus && room.arenaStatus !== "active"
+      ? "PvP · finalizada"
+      : "PvP";
+  }
+  if (room.stage == null) return null;
+  const label = room.maxStage
+    ? `Etapa ${room.stage}/${room.maxStage}`
+    : `Etapa ${room.stage}`;
+  if (room.arenaStatus === "party_lost") return `${label} · derrota`;
+  if (
+    room.arenaStatus === "party_won" &&
+    room.maxStage &&
+    room.stage >= room.maxStage
+  ) {
+    return `${label} · vitória`;
+  }
+  if (room.arenaStatus === "party_won") return `${label} vencida`;
+  return label;
+}
+
+function RoomRow({
+  room,
+  deleting,
+  onDelete,
+}: {
+  room: RoomSummary;
+  deleting: boolean;
+  onDelete: (room: RoomSummary) => void;
+}) {
   const canEnter =
     room.status !== "closed" && (room.member || room.status === "open");
-  const isWaiting = room.status === "open" || room.status === "full";
+  const inArena = room.status === "running" || room.status === "paused";
+  const onlineNow = room.onlineCount;
+  const partyTotal = room.partySize ?? room.capacity;
+  const badge = stageBadge(room);
   const statusClass =
     room.status === "open"
       ? styles.statusOpen
-      : room.status === "closed"
-        ? styles.statusClosed
-        : styles.statusBusy;
+      : room.status === "paused"
+        ? styles.statusPaused
+        : room.status === "closed"
+          ? styles.statusClosed
+          : styles.statusBusy;
   const playersLabel =
     room.status === "closed"
       ? "—"
-      : room.status === "running"
-        ? `${room.occupancy}/${room.capacity} na arena`
-        : `${room.occupancy}/${room.capacity} ${room.occupancy === 1 ? "jogador" : "jogadores"}`;
+      : inArena
+        ? `${onlineNow}/${partyTotal} na arena`
+        : `${onlineNow}/${room.capacity} ${onlineNow === 1 ? "jogador" : "jogadores"}`;
+  const enterLabel = !room.member
+    ? "Entrar"
+    : room.status === "paused"
+      ? "Continuar"
+      : "Retomar";
   return (
     <article className={styles.roomRow}>
       <div className={styles.roomInfo}>
-        <h3 className={styles.roomName}>{room.name}</h3>
+        <div className={styles.roomTitleRow}>
+          <h3 className={styles.roomName}>{room.name}</h3>
+          {badge && <span className={styles.stageBadge}>{badge}</span>}
+        </div>
         <p className={styles.roomMeta}>
-          Arena de Desafios · Padrão da arena ·{" "}
+          {room.arenaMode === "pvp"
+            ? "PvP · Azul × Vermelho"
+            : "Arena de Desafios · Padrão da arena"}{" "}
+          ·{" "}
           {room.protected ? (
             <>
               <span aria-hidden>🔒</span> Com senha
@@ -72,8 +119,10 @@ function RoomRow({ room }: { room: RoomSummary }) {
         </p>
       </div>
       <span className={styles.roomCode}>{room.code}</span>
-      <span className={styles.roomPlayers}>
-        {isWaiting && room.occupancy > 0 && (
+      <span
+        className={`${styles.roomPlayers} ${onlineNow === 0 ? styles.roomPlayersEmpty : ""}`}
+      >
+        {room.status !== "closed" && onlineNow > 0 && (
           <span className={styles.onlineDot} aria-hidden="true" />
         )}
         {playersLabel}
@@ -88,8 +137,19 @@ function RoomRow({ room }: { room: RoomSummary }) {
             prefetch={false}
             href={"/lobby/" + room.code}
           >
-            {room.member ? "Retomar" : "Entrar"}
+            {enterLabel}
           </Link>
+        )}
+        {room.isHost && (
+          <button
+            type="button"
+            className={styles.dangerAction}
+            disabled={deleting}
+            aria-label={`Excluir sala ${room.name}`}
+            onClick={() => onDelete(room)}
+          >
+            {deleting ? "Excluindo…" : "Excluir"}
+          </button>
         )}
       </div>
     </article>
@@ -100,6 +160,9 @@ function RoomList() {
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState<Directory>();
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const page = Number(query.page);
   useEffect(() => {
     const controller = new AbortController();
@@ -125,12 +188,50 @@ function RoomList() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [query]);
+  }, [query, refreshTick]);
   function update(next: typeof query) {
     setResult(undefined);
     setError("");
+    setActionError("");
     setQuery({ ...next });
     if (next.page !== query.page) document.getElementById("salas")?.focus();
+  }
+  async function handleDelete(room: RoomSummary) {
+    if (deletingCode) return;
+    const details =
+      room.status === "running" || room.status === "paused"
+        ? " A arena e o progresso da etapa atual serão removidos."
+        : "";
+    if (!window.confirm(`Excluir a sala "${room.name}"?${details}`)) return;
+    setDeletingCode(room.code);
+    setActionError("");
+    try {
+      await roomRequest<{ deleted: true; code: string }>(
+        "/code/" + room.code,
+        undefined,
+        undefined,
+        "DELETE",
+      );
+      const wasLastOnPage =
+        result !== undefined && result.rooms.length <= 1 && page > 1;
+      if (wasLastOnPage) {
+        update({ ...query, page: String(page - 1) });
+      } else {
+        setResult((previous) =>
+          previous
+            ? {
+                ...previous,
+                rooms: previous.rooms.filter((item) => item.code !== room.code),
+              }
+            : previous,
+        );
+        setRefreshTick((tick) => tick + 1);
+      }
+    } catch (err) {
+      setActionError(roomMessage(err));
+    } finally {
+      setDeletingCode(null);
+    }
   }
   return (
     <section className="mt-9">
@@ -165,6 +266,7 @@ function RoomList() {
           </label>
         ))}
       </div>
+      {actionError && <p role="alert">{actionError}</p>}
       <div aria-live="polite">
         {error ? (
           <p role="alert">{error}</p>
@@ -190,7 +292,12 @@ function RoomList() {
               <span />
             </div>
             {result.rooms.map((room) => (
-              <RoomRow key={room.code} room={room} />
+              <RoomRow
+                key={room.code}
+                room={room}
+                deleting={deletingCode === room.code}
+                onDelete={(target) => void handleDelete(target)}
+              />
             ))}
           </div>
         )}

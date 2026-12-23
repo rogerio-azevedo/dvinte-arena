@@ -161,6 +161,7 @@ async function run() {
     "capacity",
     "code",
     "difficulty",
+    "isHost",
     "member",
     "mode",
     "name",

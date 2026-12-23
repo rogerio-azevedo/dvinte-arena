@@ -73,7 +73,16 @@ export function LobbyRoom({ code }: { code: string }) {
       previous && (previous.version > body.version || (previous.version === body.version && previous.observedAt > body.observedAt)) ? previous : body,
     );
     setGate("");
-    if (body.startsInMs === undefined) { setDeadline(null); return; }
+    if (body.startsInMs === undefined) {
+      if (body.status === "running" && body.arenaId) {
+        const received = Date.now();
+        setDeadline((current) => current ?? received);
+        setNow(received);
+        return;
+      }
+      setDeadline(null);
+      return;
+    }
     const received = Date.now();
     setDeadline((current) => current ?? received + body.startsInMs!);
     setNow(received);
@@ -141,7 +150,10 @@ export function LobbyRoom({ code }: { code: string }) {
     }
   }
 
-  const lobbyId = lobby?.status === "closed" ? undefined : lobby?.id;
+  const lobbyId =
+    lobby?.status === "open" || (lobby?.status === "running" && !lobby.arenaId)
+      ? lobby.id
+      : undefined;
   useEffect(() => {
     if (!lobbyId) return;
     let active = true;
