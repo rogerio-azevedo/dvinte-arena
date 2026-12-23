@@ -1,3 +1,4 @@
+import { getLegacyPotionFromCompendium } from "@/lib/data/compendium/adapters";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
@@ -72,7 +73,7 @@ const MUNDANE_ITEMS: CatalogItem[] = [
 ];
 
 export const GOODS: CatalogItem[] = [
-  { id: "potion-cure-light", name: "Poção de curar ferimentos leves", slot: "goods", summary: "Cura 1d8+1 PV.", price: 50, magical: true, bonuses: [] },
+  getLegacyPotionFromCompendium("potion-cure-light"),
   { id: "potion-cure-moderate", name: "Poção de curar ferimentos moderados", slot: "goods", summary: "Cura 2d8+3 PV.", price: 300, magical: true, bonuses: [] },
   { id: "potion-cure-serious", name: "Poção de curar ferimentos graves", slot: "goods", summary: "Cura 3d8+5 PV.", price: 750, magical: true, bonuses: [] },
   { id: "alchemists-fire", name: "Fogo alquímico", slot: "goods", summary: "Arremesso: 1d6 de fogo, e 1 de fogo no turno seguinte.", price: 20, magical: false, bonuses: [] },

@@ -1,3 +1,4 @@
+import { getLegacyMagicItemFromCompendium } from "@/lib/data/compendium/adapters";
 import type { Ability } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS } from "./equipment";
 import type { CatalogItem, ItemBonus } from "./items";
@@ -59,15 +60,7 @@ const WONDROUS: CatalogItem[] = [
     magical: true,
     bonuses: [ability("wis", 2)],
   },
-  {
-    id: "cloak-resistance-1",
-    name: "Manto da Resistência +1",
-    slot: "shoulders",
-    summary: "+1 de resistência em todos os testes.",
-    price: 1000,
-    magical: true,
-    bonuses: [{ kind: "resistance", amount: 1 }],
-  },
+  getLegacyMagicItemFromCompendium("cloak-resistance-1"),
   {
     id: "bracers-armor-1",
     name: "Braçadeiras da Armadura +1",

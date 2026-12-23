@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "ruleset": "srd-3.5",
+  "rulesVersion": "srd-3.5-v1",
+  "slice": "phase-1-vertical-slice",
+  "source": {
+    "collection": "Revised System Reference Document v3.5",
+    "repoUrl": "https://github.com/olimot/srd-v3.5-md",
+    "archiveUrl": "https://archive.org/details/dnd35srd",
+    "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+    "license": "OGL-1.0a"
+  },
+  "contentSha256": "71fd0fd8cb1672199d65c1c310d99fd7141ae3e0f18672a2798dfe46ad086b8a",
+  "countsByKind": {
+    "magic-item": 1,
+    "spell": 1,
+    "weapon": 1,
+    "potion": 1
+  },
+  "countsBySupport": {
+    "automated": 3,
+    "partial": 1,
+    "manual": 0,
+    "reference": 0
+  },
+  "countsByTranslation": {
+    "reviewed-pt": 4,
+    "structured-pt": 0,
+    "en-fallback": 0
+  },
+  "explicitExclusions": [
+    {
+      "name": "Product Identity (OGL 1.0a Seção 1(e)/7)",
+      "reason": "Excluído por licença (ex.: beholder, mind flayer, yuan-ti, marcas e cenários)."
+    },
+    {
+      "name": "PDFs comerciais em livros/",
+      "reason": "Material comercial local fora de distribuição e ignorado no Git."
+    }
+  ],
+  "crossRefErrors": []
+}

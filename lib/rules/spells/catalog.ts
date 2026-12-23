@@ -1,3 +1,5 @@
+import { getLegacySpellFromCompendium } from "@/lib/data/compendium/adapters";
+
 export type SpellTarget = "enemy" | "ally" | "self" | "area";
 
 export type SpellList = "wizard" | "sorcerer" | "cleric";
@@ -243,19 +245,7 @@ export const SPELLS: SpellDef[] = [
     description: "Cura 2d8 + nível de conjurador (máx. +10).",
     classes: ["cleric"],
   },
-  {
-    id: "fireball",
-    name: "Bola de Fogo",
-    level: 3,
-    school: "evocation",
-    target: "area",
-    rangeFeet: 400,
-    description: "Explosão de 6 m. 1d6 de fogo por nível (máx. 10d6). Reflexos reduz à metade.",
-    classes: ["wizard", "sorcerer"],
-    shape: "burst",
-    radiusFeet: 20,
-    save: "ref",
-  },
+  getLegacySpellFromCompendium("fireball"),
   {
     id: "ice-storm",
     name: "Tempestade Glacial",

@@ -1,0 +1,143 @@
+[
+  {
+    "id": "cloak-resistance-1",
+    "kind": "magic-item",
+    "editionScope": "core",
+    "namePt": "Manto da Resistência +1",
+    "nameEn": "Cloak of Resistance +1",
+    "aliases": [
+      "manto de resistencia +1",
+      "manto da resistencia",
+      "cloak of resistance +1",
+      "cloak of resistance"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "ombros",
+      "resistencia",
+      "salvaguarda"
+    ],
+    "summaryPt": "+1 de resistência em todos os testes de resistência (Fortitude, Reflexos e Vontade).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 100000,
+    "priced": true,
+    "slot": "shoulders",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "fireball",
+    "kind": "spell",
+    "editionScope": "core",
+    "namePt": "Bola de Fogo",
+    "nameEn": "Fireball",
+    "aliases": [
+      "bola de fogo",
+      "fireball",
+      "esfera de fogo"
+    ],
+    "tags": [
+      "magia",
+      "evocacao",
+      "fogo",
+      "area",
+      "explosao",
+      "circulo-3"
+    ],
+    "summaryPt": "Explosão de 6 m. 1d6 de fogo por nível (máx. 10d6). Reflexos reduz à metade.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "sorcerer": 3,
+      "wizard": 3
+    },
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "longsword",
+    "kind": "weapon",
+    "editionScope": "core",
+    "namePt": "Espada longa",
+    "nameEn": "Longsword",
+    "aliases": [
+      "espada-longa",
+      "longsword",
+      "long sword",
+      "espada comum"
+    ],
+    "tags": [
+      "arma",
+      "marcial",
+      "corpo-a-corpo",
+      "uma-mao",
+      "corte"
+    ],
+    "summaryPt": "1d8 de corte, corpo a corpo, crítico 19–20/×2, uma mão.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 1500,
+    "priced": true,
+    "slot": "weapon",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "potion-cure-light",
+    "kind": "potion",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos leves",
+    "nameEn": "Potion of Cure Light Wounds",
+    "aliases": [
+      "pocao de cura leve",
+      "pocao de curar ferimentos leves",
+      "potion of cure light wounds",
+      "cure light wounds potion"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "summaryPt": "Cura 1d8+1 PV ao ser bebida (uso único).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 5000,
+    "priced": true,
+    "slot": "consumable",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  }
+]

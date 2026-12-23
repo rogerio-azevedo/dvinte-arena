@@ -1,3 +1,4 @@
+import { getLegacyWeaponFromCompendium } from "@/lib/data/compendium/adapters";
 import type { AttackKind, DamageType } from "@/lib/rules/types";
 
 export interface WeaponDef {
@@ -91,20 +92,7 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: false,
     price: 1,
   },
-  {
-    id: "longsword",
-    name: "Espada longa",
-    proficiency: "martial",
-    kind: "melee",
-    damageMedium: "1d8",
-    damageSmall: "1d6",
-    damageType: "slashing",
-    critRange: 19,
-    critMultiplier: 2,
-    rangeIncrement: 0,
-    twoHanded: false,
-    price: 15,
-  },
+  getLegacyWeaponFromCompendium("longsword"),
   {
     id: "greatsword",
     name: "Espada larga",
