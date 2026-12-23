@@ -102,7 +102,8 @@ describe("MonsterCatalog", () => {
     expect(screen.getByText(/Doença \(Febre da Imundície\)/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("cell", { name: "Cubo gelatinoso" }));
-    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Em implementação");
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Parcialmente executável");
+    expect(screen.getByText(/Engolfar \+ Ácido \+ Paralisia/i)).toBeTruthy();
   });
 
   test("selects Bugbear, Ettercap, Troll, and Minotauro directly as unique animated tokens", () => {

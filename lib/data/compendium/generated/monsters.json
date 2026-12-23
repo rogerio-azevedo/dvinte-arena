@@ -2441,6 +2441,7 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -2458,14 +2459,13 @@
     "summaryPt": "ND 3 · Magical Beast · PV 28 · CA 18 · BBA +3.",
     "descriptionPt": "Ankheg (Magical Beast, ND 3). PV 28, CA 18, Deslocamento 30 ft. (6 squares), burrow 20 ft., Fort +6, Ref +3, Von +2. Ataques especiais: Improved grab, spit acid. Qualidades especiais: Darkvision 60 ft., low-light vision, tremorsense 60 ft..",
     "descriptionEn": "Ankheg (Large Magical Beast, CR 3). HD 3d10+12 (28 hp); AC 18 (-1 size, +9 natural), touch 9, flat-footed 18; Atk Bite +7 melee (2d6+7 plus 1d4 acid); Full Atk Bite +7 melee (2d6+7 plus 1d4 acid); SA Improved grab, spit acid; SQ Darkvision 60 ft., low-light vision, tremorsense 60 ft.; SV Fort +6, Ref +3, Will +2; Str 21, Dex 10, Con 17, Int 1, Wis 13, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
@@ -2481,7 +2481,8 @@
       "ref": 3,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, spit acid",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision, tremorsense 60 ft."
@@ -3510,6 +3511,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -3527,14 +3529,13 @@
     "summaryPt": "ND 5 · Magical Beast · PV 45 · CA 16 · BBA +6.",
     "descriptionPt": "Basilisco (Magical Beast, ND 5). PV 45, CA 16, Deslocamento 20 ft. (4 squares), Fort +9, Ref +4, Von +3. Ataques especiais: Petrifying gaze. Qualidades especiais: Darkvision 60 ft., low-light vision.",
     "descriptionEn": "Basilisk (Medium Magical Beast, CR 5). HD 6d10+12 (45 hp); AC 16 (-1 Dex, +7 natural), touch 9, flat-footed 16; Atk Bite +8 melee (1d8+3); Full Atk Bite +8 melee (1d8+3); SA Petrifying gaze; SQ Darkvision 60 ft., low-light vision; SV Fort +9, Ref +4, Will +3; Str 15, Dex 8, Con 15, Int 2, Wis 12, Cha 11.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 5,
@@ -3550,7 +3551,8 @@
       "ref": 4,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Petrifying gaze",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision"
@@ -4910,6 +4912,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -4927,14 +4930,13 @@
     "summaryPt": "ND 5 · Dragon · PV 85 · CA 19 · BBA +10.",
     "descriptionPt": "Dragão negro jovem (Dragon, ND 5). PV 85, CA 19, Deslocamento 60 ft., fly 150 ft. (poor), swim 60 ft., Fort +9, Ref +7, Von +7. Ataques especiais: Breath weapon (60 ft. line of acid 6d4, DC 17). Qualidades especiais: Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing.",
     "descriptionEn": "Black Dragon, Young (Medium Dragon, CR 5). HD 10d12+20 (85 hp); AC 19 (+9 natural), touch 10, flat-footed 19; Atk Bite +13 (1d8+2) melee; Full Atk Bite +13 (1d8+2) melee, 2 Claws +12 (1d6+1) melee, 2 Wings +12 (1d4+1) melee; SA Breath weapon (60 ft. line of acid 6d4, DC 17); SQ Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing; SV Fort +9, Ref +7, Will +7; Str 15, Dex 10, Con 15, Int 10, Wis 11, Cha 10.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 5,
@@ -4950,7 +4952,8 @@
       "ref": 7,
       "will": 7
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (60 ft. line of acid 6d4, DC 17)",
     "specialQualitiesText": "Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing"
@@ -5835,6 +5838,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -5852,14 +5856,13 @@
     "summaryPt": "ND 6 · Dragon · PV 102 · CA 21 · BBA +12.",
     "descriptionPt": "Dragão azul jovem (Dragon, ND 6). PV 102, CA 21, Deslocamento 40 ft., burrow 20 ft., fly 150 ft. (poor), Fort +10, Ref +8, Von +9. Ataques especiais: Breath weapon (60 ft. line of lightning 6d8, DC 18). Qualidades especiais: Blindsense 60 ft., create/destroy water, darkvision 120 ft., immunity to electricity, immunity to sleep and paralysis, keen senses.",
     "descriptionEn": "Blue Dragon, Young (Medium Dragon, CR 6). HD 12d12+24 (102 hp); AC 21 (+11 natural), touch 10, flat-footed 21; Atk Bite +16 (1d8+3) melee; Full Atk Bite +16 (1d8+3) melee, 2 Claws +16 (1d6+1) melee, 2 Wings +15 (1d4+1) melee; SA Breath weapon (60 ft. line of lightning 6d8, DC 18); SQ Blindsense 60 ft., create/destroy water, darkvision 120 ft., immunity to electricity, immunity to sleep and paralysis, keen senses; SV Fort +10, Ref +8, Will +9; Str 17, Dex 10, Con 15, Int 12, Wis 13, Cha 12.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 6,
@@ -5875,7 +5878,8 @@
       "ref": 8,
       "will": 9
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (60 ft. line of lightning 6d8, DC 18)",
     "specialQualitiesText": "Blindsense 60 ft., create/destroy water, darkvision 120 ft., immunity to electricity, immunity to sleep and paralysis, keen senses"
@@ -14091,7 +14095,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -14108,14 +14113,13 @@
     "summaryPt": "ND 7 · Animal · PV 104 · CA 15 · BBA +8.",
     "descriptionPt": "Elefante (Animal, ND 7). PV 104, CA 15, Deslocamento 40 ft. (8 squares), Fort +12, Ref +7, Von +6. Ataques especiais: Trample 2d8+15. Qualidades especiais: Low-light vision, scent.",
     "descriptionEn": "Elephant (Huge Animal, CR 7). HD 11d8+55 (104 hp); AC 15 (-2 size, +7 natural), touch 8, flat-footed 15; Atk Gore +16 melee (2d8+15); Full Atk Slam +16 melee (2d6+10) and 2 stamps +11 melee (2d6+5); or gore +16 melee (2d8+15); SA Trample 2d8+15; SQ Low-light vision, scent; SV Fort +12, Ref +7, Will +6; Str 30, Dex 10, Con 21, Int 2, Wis 13, Cha 7.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 7,
@@ -14131,7 +14135,8 @@
       "ref": 7,
       "will": 6
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "generic",
     "specialAttacksText": "Trample 2d8+15",
     "specialQualitiesText": "Low-light vision, scent"
@@ -14449,6 +14454,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -14466,14 +14472,13 @@
     "summaryPt": "ND 3 · Aberration · PV 27 · CA 14 · BBA +3.",
     "descriptionPt": "Ettercap (Aberration, ND 3). PV 27, CA 14, Deslocamento 30 ft. (6 squares), climb 30 ft., Fort +4, Ref +4, Von +6. Ataques especiais: Poison, web. Qualidades especiais: Low-light vision.",
     "descriptionEn": "Ettercap (Medium Aberration, CR 3). HD 5d8+5 (27 hp); AC 14 (+3 Dex, +1 natural), touch 13, flat-footed 11; Atk Bite +5 melee (1d8+2 plus poison) and 2 claws +3 melee (1d3+1); Full Atk None; SA Poison, web; SQ Low-light vision; SV Fort +4, Ref +4, Will +6; Str 14, Dex 17, Con 13, Int 6, Wis 15, Cha 8.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
@@ -14489,7 +14494,8 @@
       "ref": 4,
       "will": 6
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Low-light vision"
@@ -15182,7 +15188,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -15221,7 +15228,8 @@
       "ref": 5,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "generic",
     "specialQualitiesText": "Darkvision 60 ft., fast healing 15, low-light vision, scent"
   },
@@ -16782,7 +16790,7 @@
     "summaryPt": "ND 3 · Ooze · PV 54 · CA 3 · BBA +3.",
     "descriptionPt": "Cubo gelatinoso (Ooze, ND 3). PV 54, CA 3, Deslocamento 15 ft. (3 squares), Fort +9, Ref -4, Von -4. Ataques especiais: Acid, engulf, paralysis. Qualidades especiais: Blindsight 60 ft., immunity to electricity, ooze traits, transparent.",
     "descriptionEn": "Gelatinous Cube (Huge Ooze, CR 3). HD 4d10+32 (54 hp); AC 3 (-2 size, -5 Dex), touch 3, flat-footed 3; Atk Slam +1 melee (1d6 plus 1d6 acid); Full Atk Slam +1 melee (1d6 plus 1d6 acid); SA Acid, engulf, paralysis; SQ Blindsight 60 ft., immunity to electricity, ooze traits, transparent; SV Fort +9, Ref -4, Will -4; Str 10, Dex 1, Con 26, Int -, Wis 1, Cha 1.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -18956,7 +18964,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -18973,14 +18982,13 @@
     "summaryPt": "ND 8 · Magical Beast · PV 85 · CA 20 · BBA +8.",
     "descriptionPt": "Górgona (Magical Beast, ND 8). PV 85, CA 20, Deslocamento 30 ft. (6 squares), Fort +11, Ref +6, Von +5. Ataques especiais: Breath weapon, trample 1d8+7. Qualidades especiais: Darkvision 60 ft., low-light vision, scent.",
     "descriptionEn": "Gorgon (Large Magical Beast, CR 8). HD 8d10+40 (85 hp); AC 20 (-1 size, +11 natural), touch 9, flat-footed 20; Atk Gore +12 melee (1d8+7); Full Atk Gore +12 melee (1d8+7); SA Breath weapon, trample 1d8+7; SQ Darkvision 60 ft., low-light vision, scent; SV Fort +11, Ref +6, Will +5; Str 21, Dex 10, Con 21, Int 2, Wis 12, Cha 9.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 8,
@@ -18996,7 +19004,8 @@
       "ref": 6,
       "will": 5
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "generic",
     "specialAttacksText": "Breath weapon, trample 1d8+7",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision, scent"
@@ -20064,6 +20073,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -20081,14 +20091,13 @@
     "summaryPt": "ND 5 · Dragon · PV 93 · CA 20 · BBA +11.",
     "descriptionPt": "Dragão verde jovem (Dragon, ND 5). PV 93, CA 20, Deslocamento 40 ft., fly 150 ft. (poor), swim 40 ft, Fort +9, Ref +7, Von +8. Ataques especiais: Breath weapon (30 ft. cone of corrosive (acid) gas 6d6, DC 17). Qualidades especiais: Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing.",
     "descriptionEn": "Green Dragon, Young (Medium Dragon, CR 5). HD 11d12+22 (93 hp); AC 20 (+10 natural), touch 10, flat-footed 20; Atk Bite +15 (1d8+3) melee; Full Atk Bite +15 (1d8+3) melee, 2 Claws +14 (1d6+1) melee, 2 Wings +14 (1d4+1) melee; SA Breath weapon (30 ft. cone of corrosive (acid) gas 6d6, DC 17); SQ Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing; SV Fort +9, Ref +7, Will +8; Str 17, Dex 10, Con 15, Int 12, Wis 13, Cha 12.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 5,
@@ -20104,7 +20113,8 @@
       "ref": 7,
       "will": 8
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (30 ft. cone of corrosive (acid) gas 6d6, DC 17)",
     "specialQualitiesText": "Blindsense 60 ft., darkvision 120 ft., immunity to acid, immunity to sleep and paralysis, keen senses, water breathing"
@@ -21141,7 +21151,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21158,14 +21169,13 @@
     "summaryPt": "ND 3 · Outsider · PV 22 · CA 16 · BBA +4.",
     "descriptionPt": "Cão infernal (Outsider, ND 3). PV 22, CA 16, Deslocamento 40 ft. (8 squares), Fort +5, Ref +5, Von +4. Ataques especiais: Breath weapon, fiery bite. Qualidades especiais: Darkvision 60 ft., immunity to fire, scent, vulnerability to cold.",
     "descriptionEn": "Hellhound (Medium Outsider, CR 3). HD 4d8+4 (22 hp); AC 16 (+1 Dex, +5 natural), touch 11, flat-footed 15; Atk Bite +5 melee (1d8+1 plus 1d6 fire); Full Atk Bite +5 melee (1d8+1 plus 1d6 fire); SA Breath weapon, fiery bite; SQ Darkvision 60 ft., immunity to fire, scent, vulnerability to cold; SV Fort +5, Ref +5, Will +4; Str 13, Dex 13, Con 13, Int 6, Wis 10, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
@@ -21181,7 +21191,8 @@
       "ref": 5,
       "will": 4
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "pack",
     "tokenStatus": "generic",
     "specialAttacksText": "Breath weapon, fiery bite",
     "specialQualitiesText": "Darkvision 60 ft., immunity to fire, scent, vulnerability to cold"
@@ -23911,7 +23922,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -23928,14 +23940,13 @@
     "summaryPt": "ND 2 · Animal · PV 19 · CA 15 · BBA +2.",
     "descriptionPt": "Leopardo (Animal, ND 2). PV 19, CA 15, Deslocamento 40 ft (8 squares), climb 20 ft., Fort +5, Ref +7, Von +2. Ataques especiais: Improved grab, pounce, rake 1d3+1. Qualidades especiais: Low-light vision, scent.",
     "descriptionEn": "Leopard (Medium Animal, CR 2). HD 3d8+6 (19 hp); AC 15 (+4 Dex, +1 natural), touch 14, flat-footed 11; Atk Bite +6 melee (1d6+3); Full Atk Bite +6 melee (1d6+3) and 2 claws +1 melee (1d3+1); SA Improved grab, pounce, rake 1d3+1; SQ Low-light vision, scent; SV Fort +5, Ref +7, Will +2; Str 16, Dex 19, Con 15, Int 2, Wis 12, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 2,
@@ -23951,7 +23962,8 @@
       "ref": 7,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Improved grab, pounce, rake 1d3+1",
     "specialQualitiesText": "Low-light vision, scent"
@@ -24089,7 +24101,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24106,14 +24119,13 @@
     "summaryPt": "ND 3 · Animal · PV 32 · CA 15 · BBA +3.",
     "descriptionPt": "Leão (Animal, ND 3). PV 32, CA 15, Deslocamento 40 ft. (8 squares), Fort +6, Ref +7, Von +2. Ataques especiais: Pounce, improved grab, rake 1d4+2. Qualidades especiais: Low-light vision, scent.",
     "descriptionEn": "Lion (Large Animal, CR 3). HD 5d8+10 (32 hp); AC 15 (-1 size, +3 Dex, +3 natural), touch 12, flat-footed 12; Atk Claw +7 melee (1d4+5); Full Atk 2 claws +7 melee (1d4+5) and bite +2 melee (1d8+2); SA Pounce, improved grab, rake 1d4+2; SQ Low-light vision, scent; SV Fort +6, Ref +7, Will +2; Str 21, Dex 17, Con 15, Int 2, Wis 12, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
@@ -24129,7 +24141,8 @@
       "ref": 7,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Pounce, improved grab, rake 1d4+2",
     "specialQualitiesText": "Low-light vision, scent"
@@ -25280,6 +25293,7 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -25297,14 +25311,13 @@
     "summaryPt": "ND 4 · Monstrous Humanoid · PV 39 · CA 14 · BBA +6.",
     "descriptionPt": "Minotauro (Monstrous Humanoid, ND 4). PV 39, CA 14, Deslocamento 30 ft. (6 squares), Fort +6, Ref +5, Von +5. Ataques especiais: Powerful charge 4d6+6. Qualidades especiais: Darkvision 60 ft., natural cunning, scent.",
     "descriptionEn": "Minotaur (Large Monstrous Humanoid, CR 4). HD 6d8+12 (39 hp); AC 14 (-1 size, +5 natural), touch 9, flat-footed 14; Atk Greataxe +9 melee (3d6+6/x3) or gore +9 melee (1d8+4); Full Atk Greataxe +9/+4 melee (3d6+6/x3) and gore +4 melee (1d8+2); SA Powerful charge 4d6+6; SQ Darkvision 60 ft., natural cunning, scent; SV Fort +6, Ref +5, Will +5; Str 19, Dex 10, Con 15, Int 7, Wis 10, Cha 8.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 4,
@@ -25320,7 +25333,8 @@
       "ref": 5,
       "will": 5
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Powerful charge 4d6+6",
     "specialQualitiesText": "Darkvision 60 ft., natural cunning, scent"
@@ -26614,6 +26628,7 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -26631,14 +26646,13 @@
     "summaryPt": "ND 2 · Vermin · PV 22 · CA 14 · BBA +3.",
     "descriptionPt": "Aranha monstruosa grande (Vermin, ND 2). PV 22, CA 14, Deslocamento 30 ft. (6 squares), climb 20 ft., Fort +5, Ref +4, Von +1. Ataques especiais: Poison, web. Qualidades especiais: Darkvision 60 ft., tremorsense 60 ft., vermin traits.",
     "descriptionEn": "Monstrous Spider, Large (Large Vermin, CR 2). HD 4d8+4 (22 hp); AC 14 (-1 size, +3 Dex, +2 natural), touch 12, flat-footed 11; Atk Bite +4 melee (1d8+3 plus poison); Full Atk Bite +4 melee (1d8+3 plus poison); SA Poison, web; SQ Darkvision 60 ft., tremorsense 60 ft., vermin traits; SV Fort +5, Ref +4, Will +1; Str 15, Dex 17, Con 12, Int -, Wis 10, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 2,
@@ -26654,7 +26668,8 @@
       "ref": 4,
       "will": 1
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
@@ -26676,6 +26691,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -26693,14 +26709,13 @@
     "summaryPt": "ND 1 · Vermin · PV 11 · CA 14 · BBA +1.",
     "descriptionPt": "Aranha monstruosa média (Vermin, ND 1). PV 11, CA 14, Deslocamento 30 ft. (6 squares), climb 20 ft., Fort +4, Ref +3, Von +0. Ataques especiais: Poison, web. Qualidades especiais: Darkvision 60 ft., tremorsense 60 ft., vermin traits.",
     "descriptionEn": "Monstrous Spider, Medium (Medium Vermin, CR 1). HD 2d8+2 (11 hp); AC 14 (+3 Dex, +1 natural), touch 13, flat-footed 11; Atk Bite +4 melee (1d6 plus poison); Full Atk Bite +4 melee (1d6 plus poison); SA Poison, web; SQ Darkvision 60 ft., tremorsense 60 ft., vermin traits; SV Fort +4, Ref +3, Will +0; Str 11, Dex 17, Con 12, Int -, Wis 10, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 1,
@@ -26716,7 +26731,8 @@
       "ref": 3,
       "will": 0
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "unique",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
@@ -26737,7 +26753,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26754,14 +26771,13 @@
     "summaryPt": "ND 1/2 · Vermin · PV 4 · CA 14 · BBA +0.",
     "descriptionPt": "Aranha monstruosa pequena (Vermin, ND 1/2). PV 4, CA 14, Deslocamento 30 ft. (6 squares), climb 20 ft., Fort +2, Ref +3, Von +0. Ataques especiais: Poison, web. Qualidades especiais: Darkvision 60 ft., tremorsense 60 ft., vermin traits.",
     "descriptionEn": "Monstrous Spider, Small (Small Vermin, CR 1/2). HD 1d8 (4 hp); AC 14 (+1 size, +3 Dex), touch 14, flat-footed 11; Atk Bite +4 melee (1d4-2 plus poison); Full Atk Bite +4 melee (1d4-2 plus poison); SA Poison, web; SQ Darkvision 60 ft., tremorsense 60 ft., vermin traits; SV Fort +2, Ref +3, Will +0; Str 7, Dex 17, Con 10, Int -, Wis 10, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 0.5,
@@ -26777,7 +26793,8 @@
       "ref": 3,
       "will": 0
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "controller",
     "tokenStatus": "generic",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
@@ -26977,7 +26994,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26994,7 +27012,7 @@
     "summaryPt": "ND 5 · Undead · PV 55 · CA 20 · BBA +4.",
     "descriptionPt": "Múmia (Undead, ND 5). PV 55, CA 20, Deslocamento 20 ft. (4 squares), Fort +4, Ref +2, Von +8. Ataques especiais: Despair, mummy rot. Qualidades especiais: Damage reduction 5/-, darkvision 60 ft., undead traits, vulnerability to fire.",
     "descriptionEn": "Mummy (Medium Undead, CR 5). HD 8d12+3 (55 hp); AC 20 (+10 natural), touch 10, flat-footed 20; Atk Slam +11 melee (1d6+10 plus mummy rot); Full Atk Slam +11 melee (1d6+10 plus mummy rot); SA Despair, mummy rot; SQ Damage reduction 5/-, darkvision 60 ft., undead traits, vulnerability to fire; SV Fort +4, Ref +2, Will +8; Str 24, Dex 10, Con -, Int 6, Wis 14, Cha 15.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -27017,7 +27035,8 @@
       "ref": 2,
       "will": 8
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "generic",
     "specialAttacksText": "Despair, mummy rot",
     "specialQualitiesText": "Damage reduction 5/-, darkvision 60 ft., undead traits, vulnerability to fire"
@@ -28720,7 +28739,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -28737,14 +28757,13 @@
     "summaryPt": "ND 4 · Magical Beast · PV 52 · CA 15 · BBA +5.",
     "descriptionPt": "Urso-coruja (Magical Beast, ND 4). PV 52, CA 15, Deslocamento 30 ft. (6 squares), Fort +9, Ref +5, Von +2. Ataques especiais: Improved grab. Qualidades especiais: Scent.",
     "descriptionEn": "Owlbear (Large Magical Beast, CR 4). HD 5d10+25 (52 hp); AC 15 (-1 size, +1 Dex, +5 natural), touch 10, flat-footed 14; Atk Claw +9 melee (1d6+5); Full Atk 2 claws +9 melee (1d6+5) and bite +4 melee (1d8+2); SA Improved grab; SQ Scent; SV Fort +9, Ref +5, Will +2; Str 21, Dex 12, Con 21, Int 2, Wis 12, Cha 10.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 4,
@@ -28760,7 +28779,8 @@
       "ref": 5,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "generic",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Scent"
@@ -31115,6 +31135,7 @@
       "bestiario",
       "core",
       "huge",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -31132,14 +31153,13 @@
     "summaryPt": "ND 15 · Dragon · PV 253 · CA 29 · BBA +22.",
     "descriptionPt": "Dragão vermelho adulto (Dragon, ND 15). PV 253, CA 29, Deslocamento 40 ft., fly 150 ft. (poor), Fort +18, Ref +13, Von +17. Ataques especiais: Breath weapon (50 ft. cone of fire 12d10, DC 26), crush 2d8+16 (DC 26), frightful presence (DC 24). Qualidades especiais: Blindsense 60 ft., damage reduction 5/magic, darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, locate object, spell resistance 21, spells (caster level 7th), vulnerability to cold.",
     "descriptionEn": "Red Dragon, Adult (Huge Dragon, CR 15). HD 22d12+110 (253 hp); AC 29 (-2 size, +21 natural), touch 8, flat-footed 29; Atk Bite +32 (2d8+11) melee; Full Atk Bite +32 (2d8+11) melee, 2 Claws +32 (2d6+5) melee, 2 Wings +31 (1d8+5) melee, Tail Slap +31 (2d6+16) melee; SA Breath weapon (50 ft. cone of fire 12d10, DC 26), crush 2d8+16 (DC 26), frightful presence (DC 24); SQ Blindsense 60 ft., damage reduction 5/magic, darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, locate object, spell resistance 21, spells (caster level 7th), vulnerability to cold; SV Fort +18, Ref +13, Will +17; Str 33, Dex 10, Con 21, Int 16, Wis 19, Cha 16.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 15,
@@ -31155,7 +31175,8 @@
       "ref": 13,
       "will": 17
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (50 ft. cone of fire 12d10, DC 26), crush 2d8+16 (DC 26), frightful presence (DC 24)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 5/magic, darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, locate object, spell resistance 21, spells (caster level 7th), vulnerability to cold"
@@ -31673,6 +31694,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -31690,14 +31712,13 @@
     "summaryPt": "ND 4 · Dragon · PV 59 · CA 16 · BBA +7.",
     "descriptionPt": "Dragão vermelho filhote (Dragon, ND 4). PV 59, CA 16, Deslocamento 40 ft., fly 150 ft. (poor), Fort +7, Ref +5, Von +5. Ataques especiais: Breath weapon (30 ft. cone of fire 2d10, DC 15). Qualidades especiais: Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, vulnerability to cold.",
     "descriptionEn": "Red Dragon, Wyrmling (Medium Dragon, CR 4). HD 7d12+14 (59 hp); AC 16 (+6 natural), touch 10, flat-footed 16; Atk Bite +10 (1d8+3) melee; Full Atk Bite +10 (1d8+3) melee, 2 Claws +10 (1d6+1) melee, 2 Wings +10 (1d4+1) melee; SA Breath weapon (30 ft. cone of fire 2d10, DC 15); SQ Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, vulnerability to cold; SV Fort +7, Ref +5, Will +5; Str 17, Dex 10, Con 15, Int 10, Wis 11, Cha 10.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 4,
@@ -31713,7 +31734,8 @@
       "ref": 5,
       "will": 5
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (30 ft. cone of fire 2d10, DC 15)",
     "specialQualitiesText": "Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, vulnerability to cold"
@@ -31735,6 +31757,7 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -31752,14 +31775,13 @@
     "summaryPt": "ND 7 · Dragon · PV 123 · CA 21 · BBA +13.",
     "descriptionPt": "Dragão vermelho jovem (Dragon, ND 7). PV 123, CA 21, Deslocamento 40 ft., fly 150 ft. (poor), Fort +11, Ref +8, Von +9. Ataques especiais: Breath weapon (40 ft. cone of fire 6d10, DC 19). Qualidades especiais: Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, spells (caster level 1st), vulnerability to cold.",
     "descriptionEn": "Red Dragon, Young (Large Dragon, CR 7). HD 13d12+39 (123 hp); AC 21 (-1 size, +12 natural), touch 9, flat-footed 21; Atk Bite +20 (2d6+7) melee; Full Atk Bite +20 (2d6+7) melee, 2 Claws +20 (1d8+3) melee, 2 Wings +19 (1d6+3) melee, Tail Slap +19 (1d8+10) melee; SA Breath weapon (40 ft. cone of fire 6d10, DC 19); SQ Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, spells (caster level 1st), vulnerability to cold; SV Fort +11, Ref +8, Will +9; Str 25, Dex 10, Con 17, Int 12, Wis 13, Cha 12.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 7,
@@ -31775,7 +31797,8 @@
       "ref": 8,
       "will": 9
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (40 ft. cone of fire 6d10, DC 19)",
     "specialQualitiesText": "Blindsense 60 ft., darkvision 120 ft., immunity to fire, immunity to sleep and paralysis, keen senses, spells (caster level 1st), vulnerability to cold"
@@ -34223,7 +34246,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34240,14 +34264,13 @@
     "summaryPt": "ND 3 · Animal · PV 33 · CA 15 · BBA +4.",
     "descriptionPt": "Víbora enorme (Animal, ND 3). PV 33, CA 15, Deslocamento 20 ft. (4 squares), climb 20 ft., swim 20 ft., Fort +6, Ref +7, Von +3. Ataques especiais: Poison. Qualidades especiais: Scent.",
     "descriptionEn": "Snake, Huge Viper (Huge Animal, CR 3). HD 6d8+6 (33 hp); AC 15 (-2 size, +2 Dex, +5 natural), touch 10, flat-footed 15; Atk Bite +6 melee (1d6+4 plus poison); Full Atk Bite +6 melee (1d6+4 plus poison); SA Poison; SQ Scent; SV Fort +6, Ref +7, Will +3; Str 16, Dex 15, Con 13, Int 1, Wis 12, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
@@ -34263,7 +34286,8 @@
       "ref": 7,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
@@ -34284,7 +34308,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34301,14 +34326,13 @@
     "summaryPt": "ND 2 · Animal · PV 13 · CA 15 · BBA +2.",
     "descriptionPt": "Víbora grande (Animal, ND 2). PV 13, CA 15, Deslocamento 20 ft. (4 squares), climb 20 ft., swim 20 ft., Fort +3, Ref +6, Von +2. Ataques especiais: Poison. Qualidades especiais: Scent.",
     "descriptionEn": "Snake, Large Viper (Large Animal, CR 2). HD 3d8 (13 hp); AC 15 (-1 size, +3 Dex, +3 natural), touch 12, flat-footed 12; Atk Bite +4 melee (1d4 plus poison); Full Atk Bite +4 melee (1d4 plus poison); SA Poison; SQ Scent; SV Fort +3, Ref +6, Will +2; Str 10, Dex 17, Con 11, Int 1, Wis 12, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 2,
@@ -34324,7 +34348,8 @@
       "ref": 6,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
@@ -34345,7 +34370,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34362,14 +34388,13 @@
     "summaryPt": "ND 1 · Animal · PV 9 · CA 16 · BBA +1.",
     "descriptionPt": "Víbora média (Animal, ND 1). PV 9, CA 16, Deslocamento 20 ft. (4 squares), climb 20 ft., swim 20 ft., Fort +3, Ref +6, Von +1. Ataques especiais: Poison. Qualidades especiais: Scent.",
     "descriptionEn": "Snake, Medium Viper (Medium Animal, CR 1). HD 2d8 (9 hp); AC 16 (+3 Dex, +3 natural), touch 13, flat-footed 13; Atk Bite +4 melee (1d4-1 plus poison); Full Atk Bite +4 melee (1d4-1 plus poison); SA Poison; SQ Scent; SV Fort +3, Ref +6, Will +1; Str 8, Dex 17, Con 11, Int 1, Wis 12, Cha 2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 1,
@@ -34385,7 +34410,8 @@
       "ref": 6,
       "will": 1
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
@@ -36039,7 +36065,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36056,14 +36083,13 @@
     "summaryPt": "ND 4 · Animal · PV 45 · CA 14 · BBA +4.",
     "descriptionPt": "Tigre (Animal, ND 4). PV 45, CA 14, Deslocamento 40 ft. (8 squares), Fort +8, Ref +7, Von +3. Ataques especiais: Improved grab, pounce, rake 1d8+3. Qualidades especiais: Low-light vision, scent.",
     "descriptionEn": "Tiger (Large Animal, CR 4). HD 6d8+18 (45 hp); AC 14 (-1 size, +2 Dex, +3 natural), touch 11, flat-footed 12; Atk Claw +9 melee (1d8+6); Full Atk 2 claws +9 melee (1d8+6) and bite +4 melee (2d6+3); SA Improved grab, pounce, rake 1d8+3; SQ Low-light vision, scent; SV Fort +8, Ref +7, Will +3; Str 23, Dex 15, Con 17, Int 2, Wis 12, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 4,
@@ -36079,7 +36105,8 @@
       "ref": 7,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Improved grab, pounce, rake 1d8+3",
     "specialQualitiesText": "Low-light vision, scent"
@@ -36638,6 +36665,7 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -36655,14 +36683,13 @@
     "summaryPt": "ND 5 · Giant · PV 63 · CA 16 · BBA +4.",
     "descriptionPt": "Troll (Giant, ND 5). PV 63, CA 16, Deslocamento 30 ft. (6 squares), Fort +11, Ref +4, Von +3. Ataques especiais: Rend 2d6+9. Qualidades especiais: Darkvision 90 ft., low-light vision, regeneration 5, scent.",
     "descriptionEn": "Troll (Large Giant, CR 5). HD 6d8+36 (63 hp); AC 16 (-1 size, +2 Dex, +5 natural), touch 11, flat-footed 14; Atk Claw +9 melee (1d6+6); Full Atk 2 claws +9 melee (1d6+6) and bite +4 melee (1d6+3); SA Rend 2d6+9; SQ Darkvision 90 ft., low-light vision, regeneration 5, scent; SV Fort +11, Ref +4, Will +3; Str 23, Dex 14, Con 23, Int 6, Wis 9, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 5,
@@ -36678,7 +36705,8 @@
       "ref": 4,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Rend 2d6+9",
     "specialQualitiesText": "Darkvision 90 ft., low-light vision, regeneration 5, scent"
@@ -37296,7 +37324,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37313,7 +37342,7 @@
     "summaryPt": "ND 4 · Undead · PV 29 · CA 15 · BBA +2.",
     "descriptionPt": "Cria de vampiro (Undead, ND 4). PV 29, CA 15, Deslocamento 30 ft. (6 squares), Fort +1, Ref +5, Von +5. Ataques especiais: Blood drain, domination, energy drain. Qualidades especiais: +2 turn resistance, damage reduction 5/silver, darkvision 60 ft., fast healing 2, gaseous form, cold resistance 10, electricity resistance 10, spider climb, undead traits.",
     "descriptionEn": "Vampire Spawn (Medium Undead, CR 4). HD 4d12+3 (29 hp); AC 15 (+2 Dex, +3 natural), touch 12, flat-footed 13; Atk Slam +5 melee (1d6+4 plus energy drain); Full Atk Slam +5 melee (1d6+4 plus energy drain); SA Blood drain, domination, energy drain; SQ +2 turn resistance, damage reduction 5/silver, darkvision 60 ft., fast healing 2, gaseous form, cold resistance 10, electricity resistance 10, spider climb, undead traits; SV Fort +1, Ref +5, Will +5; Str 16, Dex 14, Con -, Int 13, Wis 13, Cha 14.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -37336,7 +37365,8 @@
       "ref": 5,
       "will": 5
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Blood drain, domination, energy drain",
     "specialQualitiesText": "+2 turn resistance, damage reduction 5/silver, darkvision 60 ft., fast healing 2, gaseous form, cold resistance 10, electricity resistance 10, spider climb, undead traits"
@@ -40036,6 +40066,7 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "source": {
@@ -40053,14 +40084,13 @@
     "summaryPt": "ND 4 · Dragon · PV 76 · CA 18 · BBA +9.",
     "descriptionPt": "Dragão branco jovem (Dragon, ND 4). PV 76, CA 18, Deslocamento 60 ft., burrow 30 ft., fly 200 ft. (poor), swim 60 ft., Fort +8, Ref +6, Von +6. Ataques especiais: Breath weapon (30 ft. cone of cold 3d6, DC 16). Qualidades especiais: Blindsense 60 ft., darkvision 120 ft., icewalking, immunity to cold, immunity to sleep and paralysis, keen senses, vulnerability to fire.",
     "descriptionEn": "White Dragon, Young (Medium Dragon, CR 4). HD 9d12+18 (76 hp); AC 18 (+8 natural), touch 10, flat-footed 18; Atk Bite +12 (1d8+2) melee; Full Atk Bite +12 (1d8+2) melee, 2 Claws +11 (1d6+1) melee, 2 Wings +11 (1d4+1) melee; SA Breath weapon (30 ft. cone of cold 3d6, DC 16); SQ Blindsense 60 ft., darkvision 120 ft., icewalking, immunity to cold, immunity to sleep and paralysis, keen senses, vulnerability to fire; SV Fort +8, Ref +6, Will +6; Str 15, Dex 10, Con 15, Int 6, Wis 11, Cha 6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 4,
@@ -40076,7 +40106,8 @@
       "ref": 6,
       "will": 6
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
     "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (30 ft. cone of cold 3d6, DC 16)",
     "specialQualitiesText": "Blindsense 60 ft., darkvision 120 ft., icewalking, immunity to cold, immunity to sleep and paralysis, keen senses, vulnerability to fire"
@@ -40277,7 +40308,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -40294,14 +40326,13 @@
     "summaryPt": "ND 5 · Magical Beast · PV 51 · CA 15 · BBA +6.",
     "descriptionPt": "Lobo invernal (Magical Beast, ND 5). PV 51, CA 15, Deslocamento 50 ft. (10 squares), Fort +8, Ref +6, Von +3. Ataques especiais: Breath weapon, freezing bite, trip. Qualidades especiais: Darkvision 60 ft., immunity to cold, low-light vision, scent, vulnerability to fire.",
     "descriptionEn": "Winter Wolf (Large Magical Beast, CR 5). HD 6d10+18 (51 hp); AC 15 (-1 size, +1 Dex, +5 natural), touch 10, flat-footed 14; Atk Bite +9 melee (1d8+6 plus 1d6 cold); Full Atk Bite +9 melee (1d8+6 plus 1d6 cold); SA Breath weapon, freezing bite, trip; SQ Darkvision 60 ft., immunity to cold, low-light vision, scent, vulnerability to fire; SV Fort +8, Ref +6, Will +3; Str 18, Dex 13, Con 16, Int 9, Wis 13, Cha 10.",
-    "support": "partial",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 5,
@@ -40317,7 +40348,8 @@
       "ref": 6,
       "will": 3
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "pack",
     "tokenStatus": "generic",
     "specialAttacksText": "Breath weapon, freezing bite, trip",
     "specialQualitiesText": "Darkvision 60 ft., immunity to cold, low-light vision, scent, vulnerability to fire"
@@ -40760,7 +40792,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -40777,14 +40810,13 @@
     "summaryPt": "ND 6 · Dragon · PV 59 · CA 18 · BBA +7.",
     "descriptionPt": "Viverna (Dragon, ND 6). PV 59, CA 18, Deslocamento 20 ft. (4 squares), fly 60 ft. (poor), Fort +7, Ref +6, Von +6. Ataques especiais: Poison, improved grab. Qualidades especiais: Darkvision 60 ft., immunity to sleep and paralysis, low-light vision, scent.",
     "descriptionEn": "Wyvern (Large Dragon, CR 6). HD 7d12+14 (59 hp); AC 18 (-1 size, +1 Dex, +8 natural), touch 10, flat-footed 17; Atk Sting +10 melee (1d6+4 plus poison) or talon +10 melee (2d6+4) or bite +10 melee (2d8+4); Full Atk Sting +10 melee (1d6+4 plus poison) and bite +8 melee (2d8+4) and 2 wings +8 melee (1d8+2) and 2 talons +8 melee (2d6+4); SA Poison, improved grab; SQ Darkvision 60 ft., immunity to sleep and paralysis, low-light vision, scent; SV Fort +7, Ref +6, Will +6; Str 19, Dex 12, Con 15, Int 6, Wis 12, Cha 9.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
       "story",
       "mesa"
     ],
-    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
     "relatedIds": [],
     "kind": "monster",
     "cr": 6,
@@ -40800,7 +40832,8 @@
       "ref": 6,
       "will": 6
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Poison, improved grab",
     "specialQualitiesText": "Darkvision 60 ft., immunity to sleep and paralysis, low-light vision, scent"

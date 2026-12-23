@@ -124,8 +124,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
-  test("subconjunto leve de runtime (72 entradas) é idêntico às entradas canônicas dos shards completos", () => {
-    expect(rawLegacySubset).toHaveLength(72);
+  test("subconjunto leve de runtime (102 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(102);
     for (const row of rawLegacySubset) {
       const canonical = resolveCompendiumEntry(row.id);
       expect(row).toEqual(canonical);
@@ -191,7 +191,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(27);
+    expect(SPELLS).toHaveLength(57);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
       expect(comp.kind).toBe("spell");
@@ -248,10 +248,14 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // Apenas as 27 magias do motor recebem selo automated/partial; as 581 demais são honestamente reference
+    // Apenas as 57 magias do motor recebem selo automated/partial; as 551 demais são honestamente reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
-    expect(supportedSpells).toHaveLength(27);
-    expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("partial");
+    expect(supportedSpells).toHaveLength(57);
+    expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("shield", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("scorching-ray", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("lightning-bolt", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("fireball", "spell").support).toBe("partial");
     expect(resolveCompendiumEntry("wish", "spell").support).toBe("reference");
 
     // Herança de magias derivadas (Greater / Mass)
@@ -562,7 +566,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(27);
+    expect(audit.currentInventory.spells).toBe(57);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

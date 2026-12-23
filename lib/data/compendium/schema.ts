@@ -433,7 +433,7 @@ export const SpellEntrySchema = CompendiumBaseSchema.extend({
     .object({
       target: z.enum(["enemy", "ally", "self", "area"]),
       rangeFeet: z.number().int().min(0),
-      shape: z.enum(["cone", "burst"]).optional(),
+      shape: z.enum(["cone", "burst", "line"]).optional(),
       radiusFeet: z.number().int().min(0).optional(),
     })
     .optional(),

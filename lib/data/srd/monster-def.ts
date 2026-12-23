@@ -2,6 +2,7 @@ import type {
   AbilityScores,
   AbilitySpec,
   AttackProfile,
+  DamageType,
   NaturalSlot,
   Size,
   TacticalProfile,
@@ -47,4 +48,7 @@ export interface MonsterDef {
   tripStabilityBonus?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
+  damageImmunities?: DamageType[];
+  damageVulnerabilities?: DamageType[];
+  damageResistances?: Partial<Record<DamageType, number>>;
 }

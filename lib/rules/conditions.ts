@@ -16,7 +16,8 @@ export function isHelpless(c: Pick<Combatant, "conditions">): boolean {
   return (
     c.conditions.includes("sleeping") ||
     c.conditions.includes("unconscious") ||
-    c.conditions.includes("paralyzed")
+    c.conditions.includes("paralyzed") ||
+    c.conditions.includes("petrified")
   );
 }
 
@@ -27,13 +28,19 @@ export function isOutOfFight(c: Combatant): boolean {
     hasCondition(c, "stable") ||
     hasCondition(c, "unconscious") ||
     hasCondition(c, "sleeping") ||
+    hasCondition(c, "petrified") ||
     c.hp <= -10 ||
     (c.kind === "monster" && c.hp <= 0)
   );
 }
 
 export function canAct(c: Combatant): boolean {
-  return !isOutOfFight(c) && !hasCondition(c, "dazed") && !hasCondition(c, "paralyzed");
+  return (
+    !isOutOfFight(c) &&
+    !hasCondition(c, "dazed") &&
+    !hasCondition(c, "paralyzed") &&
+    !hasCondition(c, "petrified")
+  );
 }
 
 export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
@@ -102,25 +109,32 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
 
 export function applyDamage(c: Combatant, amount: number): number {
   if (hasCondition(c, "dead")) return 0;
-  const dealt = Math.max(0, amount - c.damageReduction);
-  c.hp -= dealt;
+  const afterDr = Math.max(0, amount - c.damageReduction);
+  let remaining = afterDr;
+  if ((c.tempHp ?? 0) > 0 && remaining > 0) {
+    const absorbed = Math.min(c.tempHp ?? 0, remaining);
+    c.tempHp = (c.tempHp ?? 0) - absorbed;
+    remaining -= absorbed;
+  }
+  c.hp -= remaining;
   if (c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
     c.conditions = ["dead"];
     c.activeEffects = [];
-    return dealt;
+    c.engulfedById = undefined;
+    return afterDr;
   }
   if (c.hp < 0) {
     removeCondition(c, "disabled");
     removeCondition(c, "stable");
     addCondition(c, "dying");
     addCondition(c, "unconscious");
-    return dealt;
+    return afterDr;
   }
   if (c.hp === 0) {
     removeCondition(c, "dying");
     addCondition(c, "disabled");
   }
-  return dealt;
+  return afterDr;
 }
 
 export function heal(c: Combatant, amount: number): void {

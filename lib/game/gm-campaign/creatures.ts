@@ -79,6 +79,9 @@ function combatantFromMonsterDef(
     tripStabilityBonus: def.tripStabilityBonus,
     incorporeal: def.incorporeal,
     extraStandardPerRound: def.extraStandardPerRound,
+    damageImmunities: def.damageImmunities,
+    damageVulnerabilities: def.damageVulnerabilities,
+    damageResistances: def.damageResistances,
   });
   combatant.saves = { ...def.saves };
   if (def.archetype === "caster" && combatant.spells.length === 0) {

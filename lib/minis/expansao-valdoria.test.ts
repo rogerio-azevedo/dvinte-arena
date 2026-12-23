@@ -24,6 +24,7 @@ const matrix = [
     squares: 1,
     reachFeet: 5,
     hp: 16,
+    expectedAttacks: 1,
     attackId: "morningstar",
     attackKind: "melee",
     feetNames: ["Bugbear_Foot_L", "Bugbear_Foot_R"],
@@ -36,6 +37,7 @@ const matrix = [
     squares: 1,
     reachFeet: 5,
     hp: 27,
+    expectedAttacks: 3,
     attackId: "bite",
     attackKind: "natural",
     feetNames: ["Ettercap_Foot_L", "Ettercap_Foot_R"],
@@ -48,7 +50,8 @@ const matrix = [
     squares: 2,
     reachFeet: 10,
     hp: 63,
-    attackId: "claw",
+    expectedAttacks: 3,
+    attackId: "claw-left",
     attackKind: "natural",
     feetNames: ["Troll_Foot_L", "Troll_Foot_R"],
   },
@@ -60,6 +63,7 @@ const matrix = [
     squares: 2,
     reachFeet: 10,
     hp: 39,
+    expectedAttacks: 2,
     attackId: "greataxe",
     attackKind: "melee",
     feetNames: ["Minotaur_Hoof_L", "Minotaur_Hoof_R"],
@@ -70,7 +74,7 @@ const catalog = listMonsterCatalog();
 
 test.each(matrix)(
   "$id ($tokenId) preserves SRD rules, self-contained GLB contract, cue timing, and grounded poses",
-  async ({ id, tokenId, cr, size, squares, reachFeet, hp, attackId, attackKind, feetNames }) => {
+  async ({ id, tokenId, cr, size, squares, reachFeet, hp, expectedAttacks, attackId, attackKind, feetNames }) => {
     const monster = getMonster(id);
     const token = resolveMonsterToken(id)!;
     expect(token.id).toBe(tokenId);
@@ -79,8 +83,8 @@ test.each(matrix)(
     expect(sizeGridSquares(monster.size)).toBe(squares);
     expect(catalog.find((e) => e.id === id)?.token).toBe("unique");
 
-    // Executable attack profile matches sheet without inventing unsupported ranged/special profiles
-    expect(monster.attacks).toHaveLength(1);
+    // Executable attack profile matches curated SRD sheet
+    expect(monster.attacks).toHaveLength(expectedAttacks);
     expect(monster.attacks[0]).toMatchObject({ id: attackId, kind: attackKind });
     expect(token.projectileSocket).toBeUndefined();
     expect(isEmbeddedMonster(id)).toBe(true);

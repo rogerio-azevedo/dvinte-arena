@@ -47,6 +47,8 @@ export type Condition =
   | "sleeping"
   | "dazed"
   | "paralyzed"
+  | "petrified"
+  | "engulfed"
   | "shaken"
   | "frightened"
   | "panicked"
@@ -133,6 +135,47 @@ export interface ActiveEffect {
   conditions: Condition[];
   dc?: number;
   label?: string;
+  /** Metadados opcionais para efeitos de magia / dissipação (Fase 5). */
+  casterLevel?: number;
+  dispellable?: boolean;
+  school?: string;
+  blocksMagicMissile?: boolean;
+  attackBonus?: number;
+  acBonus?: number;
+  deflectionBonus?: number;
+  naturalArmorBonus?: number;
+  armorBonus?: number;
+  saveBonus?: number;
+  fearSaveBonus?: number;
+  refBonus?: number;
+  speedBonus?: number;
+  slowed?: boolean;
+  extraAttack?: boolean;
+  abilityBonus?: Partial<AbilityScores>;
+  dotDamageDice?: string;
+  dotDamageType?: DamageType;
+  escapeDc?: number;
+}
+
+export interface CombatConsumable {
+  instanceId?: string;
+  itemId: string;
+  namePt: string;
+  kind: "potion" | "scroll" | "wand" | "alchemical";
+  spellId?: string;
+  casterLevel?: number;
+  charges: number;
+  maxCharges: number;
+}
+
+export interface CombatZone {
+  id: string;
+  kind: "difficult-terrain" | "web";
+  cells: string[];
+  expiresRound: number;
+  sourceActorId: string;
+  dc?: number;
+  label?: string;
 }
 
 export interface HeroVitals {
@@ -190,10 +233,23 @@ export interface AbilitySpec {
       | "adhesive"
       | "save-effect"
       | "quickness"
-      | "stability";
+      | "stability"
+      | "pounce"
+      | "rend"
+      | "powerful-charge"
+      | "trample"
+      | "engulf"
+      | "poison"
+      | "breath-weapon"
+      | "gaze"
+      | "web"
+      | "frightful-presence"
+      | "regeneration"
+      | "fast-healing";
     memberHoldAllowed?: boolean;
     memberHoldPenalty?: number;
     damage?: string;
+    damageType?: DamageType;
     extraDamage?: ExtraDamageSpec;
     checkBonus?: number;
     blocksVerbal?: boolean;
@@ -209,6 +265,30 @@ export interface AbilitySpec {
       immuneCreatureTypes?: string[];
       immuneRaces?: string[];
     };
+    /** M2/M3: área/alcance de sopro, olhar, teia e presença aterradora. */
+    shape?: "cone" | "line" | "burst";
+    rangeFeet?: number;
+    radiusFeet?: number;
+    /** M2: Dilacerar (mínimo de acertos das garras) e Investida Poderosa. */
+    minHits?: number;
+    bonusAttack?: number;
+    /** M2: Engolfar (ácido + paralisia recorrente). */
+    engulfAcidDice?: string;
+    engulfParalysisDc?: number;
+    engulfParalysisDurationDice?: string;
+    /** M3: Veneno (dano inicial de atributo). */
+    ability?: Ability;
+    abilityDamageDice?: string;
+    /** M3: Medo / Presença Aterradora. */
+    fearCondition?: "shaken" | "frightened" | "panicked";
+    durationDice?: string;
+    durationRounds?: number;
+    maxTargetHd?: number;
+    /** M3: Regeneração / Cura Acelerada. */
+    healAmount?: number;
+    bypassDamageTypes?: DamageType[];
+    /** M3: Teia. */
+    entangleEscapeDc?: number;
   };
   uses?: { max: number; refresh: "encounter" | "rest" };
   cooldownRounds?: number;
@@ -382,6 +462,7 @@ export type CombatActionType =
   | "grapple-escape"
   | "grapple-damage"
   | "grapple-release"
+  | "monster-ability"
   | "end-turn"
   | "aoo"
   | "decline-aoo"
@@ -399,6 +480,10 @@ export interface CombatAction {
   attackId?: string;
   spellId?: string;
   itemId?: string;
+  /** ID de instância de inventário ao usar consumível com cargas (poção/pergaminho/varinha). */
+  consumableInstanceId?: string;
+  /** ID da habilidade especial de monstro em ações `monster-ability`. */
+  abilityId?: string;
   /** Na troca de arma: larga a arma atual no chão em vez de guardá-la. */
   drop?: boolean;
   destination?: Position;
@@ -514,6 +599,22 @@ export interface Combatant {
   spellShieldBonus?: number;
   consumables?: string[];
   usedItems?: string[];
+  /** Consumíveis instanciados com cargas (poções, pergaminhos, varinhas, alquímicos). */
+  consumableInstances?: CombatConsumable[];
+  /** Registro detalhado de cargas consumidas durante o combate para reconciliação pós-luta. */
+  usedItemInstances?: { instanceId?: string; itemId: string; chargesSpent: number }[];
+  /** Dano temporário em atributos (venenos, drenos) — reduz modificadores e pode incapacitar em 0. */
+  abilityDamage?: Partial<AbilityScores>;
+  /** Pontos de vida temporários (Ajuda, Toque Vampírico, etc.), absorvidos antes dos PV reais. */
+  tempHp?: number;
+  /** Imunidades, vulnerabilidades (+50%) e resistências elementais (Fase 5). */
+  damageImmunities?: DamageType[];
+  damageVulnerabilities?: DamageType[];
+  damageResistances?: Partial<Record<DamageType, number>>;
+  /** Rodada até a qual Regeneração está suprimida por fogo/ácido. */
+  regenSuppressedUntilRound?: number;
+  /** ID da criatura que engolfou este combatente (ex.: Cubo Gelatinoso). */
+  engulfedById?: string;
   burning?: number;
   position: Position;
   /** Direção visual em graus. 0 olha para +Y do mapa. */
@@ -670,6 +771,8 @@ export interface CombatState {
   nextHoldSeq?: number;
   /** Política de encerramento: "auto" (padrão Arena/História) ou "manual-gm" (Mestre encerra). */
   endPolicy?: "auto" | "manual-gm";
+  /** Zonas ativas no grid (ex.: terreno difícil de Tempestade Glacial, zona de Teia). */
+  zones?: CombatZone[];
 }
 
 export type GearKey =

@@ -25,6 +25,13 @@ import {
   tripAttackerBonus,
   tripDefenderBonus,
 } from "@/lib/rules/combat/maneuvers";
+import {
+  estimateBreathVictims,
+  findPoisonAbilities,
+  findPounceAbility,
+  findPowerfulChargeAbility,
+  findRendAbility,
+} from "@/lib/rules/combat/monster-specials";
 import { distanceFeet, keyOf, neighbors } from "@/lib/rules/grid";
 import {
   canMeleeReach,
@@ -232,6 +239,7 @@ function actionTieBreakKey(action: CombatAction): string {
     : "";
   return [
     action.type,
+    action.abilityId ?? "",
     action.targetId ?? "",
     action.attackId ?? "",
     action.spellId ?? "",
@@ -453,6 +461,29 @@ function scoreAttackHitValue(
   let value = avgDmg * (0.4 + hitProb * 0.6);
   reasons.push(`danoEsperado=${avgDmg.toFixed(1)} pAcerto=${hitProb.toFixed(2)}`);
 
+  // Onda M2: Bote (Pounce) e Investida Poderosa valorizam MUITO a investida!
+  if (opts.charge) {
+    if (findPounceAbility(actor) && (actor.naturalSlots?.length ?? 0) > 1) {
+      const pounceExtra = avgDmg * ((actor.naturalSlots?.length ?? 2) - 1) * 0.85 + 14;
+      value += pounceExtra;
+      reasons.push(`bote=+${pounceExtra.toFixed(1)}`);
+    }
+    const pCharge = findPowerfulChargeAbility(actor);
+    if (pCharge?.effect.damage) {
+      const pcDmg = averageDiceExpr(pCharge.effect.damage);
+      const gain = Math.max(8, (pcDmg - avgDmg) * (0.5 + hitProb * 0.5) + 12);
+      value += gain;
+      reasons.push(`investidaPoderosa=+${gain.toFixed(1)}`);
+    }
+  }
+
+  // Onda M3: Veneno pós-acerto valoriza alvos vivos não imunes.
+  const poisons = findPoisonAbilities(actor, attack.id);
+  if (poisons.length > 0 && !target.undead && !target.construct) {
+    value += hitProb * 9 * weights.control;
+    reasons.push("veneno");
+  }
+
   if (avgDmg >= target.hp) {
     value += 6 * weights.focus;
     reasons.push("finalizacao");
@@ -656,6 +687,90 @@ function scoreAction(
     return { action, score, reasons: [`agarrarBasico p=${winProb.toFixed(2)}`] };
   }
 
+  if (action.type === "monster-ability" && action.abilityId) {
+    const spec = (actor.abilitiesSpec ?? []).find((s) => s.id === action.abilityId);
+    if (!spec) return { action, score: 0, reasons: ["habilidadeInvalida"] };
+
+    if (spec.effect.kind === "breath-weapon") {
+      const target = enemies.find((e) => e.id === action.targetId);
+      if (!target) return { action, score: 0, reasons: ["semAlvoSopro"] };
+      const { enemies: hitEnemies, allies: hitAllies } = estimateBreathVictims(
+        state,
+        actor,
+        spec,
+        target.position,
+      );
+      if (hitEnemies.length === 0) return { action, score: 0, reasons: ["soproVazio"] };
+      const avgBreath = spec.effect.damage ? averageDiceExpr(spec.effect.damage) : 26;
+      const friendlyPenalty = level === "smart" ? hitAllies.length * avgBreath * 0.9 : hitAllies.length * 4;
+      const multiBonus = hitEnemies.length >= 2 ? 16 * (hitEnemies.length - 1) : 0;
+      const petrifyBonus = spec.effect.onFail?.condition === "petrified" ? 20 * hitEnemies.length : 0;
+      const score = 38 + hitEnemies.length * avgBreath * 0.8 + multiBonus + petrifyBonus - friendlyPenalty;
+      return {
+        action,
+        score,
+        reasons: [`sopro(${spec.name}) alvos=${hitEnemies.length}`],
+      };
+    }
+
+    if (spec.effect.kind === "web") {
+      const target = enemies.find((e) => e.id === action.targetId);
+      if (!target) return { action, score: 0, reasons: ["semAlvoTeia"] };
+      if (hasCondition(target, "entangled")) return { action, score: 4, reasons: ["jaEnredado"] };
+      const dist = combatDistanceFeet(state, actor, target);
+      const outOfMeleeBonus = dist > reach ? 18 : 6;
+      const priority = targetPriorityValue(target, difficulty, level);
+      const score = 36 + outOfMeleeBonus + 10 * priority * weights.control;
+      return { action, score, reasons: [`teia->${target.id}`] };
+    }
+
+    if (spec.effect.kind === "gaze") {
+      const target = enemies.find((e) => e.id === action.targetId);
+      if (!target || target.undead || target.construct || hasCondition(target, "petrified")) {
+        return { action, score: 0, reasons: ["alvoImuneOlhar"] };
+      }
+      const dc = spec.effect.saveDc ?? 13;
+      const failProb = Math.max(0.1, Math.min(0.95, (dc - target.saves.fort - 1) / 20));
+      const score = 44 + failProb * 28 * targetPriorityValue(target, difficulty, level) * weights.control;
+      return { action, score, reasons: [`olharPetrificante pFalha=${failProb.toFixed(2)}`] };
+    }
+
+    if (spec.effect.kind === "frightful-presence") {
+      const radius = spec.effect.radiusFeet ?? 30;
+      const unfeared = enemies.filter(
+        (e) =>
+          !e.undead &&
+          !e.construct &&
+          !hasCondition(e, "shaken") &&
+          !hasCondition(e, "frightened") &&
+          !hasCondition(e, "panicked") &&
+          combatDistanceFeet(state, actor, e) <= radius,
+      );
+      if (unfeared.length === 0) return { action, score: 0, reasons: ["todosComMedo"] };
+      const score = 42 + unfeared.length * 14 * weights.control;
+      return { action, score, reasons: [`presencaAterradora alvos=${unfeared.length}`] };
+    }
+
+    if (spec.effect.kind === "engulf") {
+      const pathKeys = new Set((action.path ?? []).slice(1).map(keyOf));
+      const engulfedCount = enemies.filter((e) => pathKeys.has(keyOf(e.position))).length;
+      if (engulfedCount === 0) return { action, score: 0, reasons: ["engolfarVazio"] };
+      const score = 50 + engulfedCount * 18;
+      return { action, score, reasons: [`engolfar alvos=${engulfedCount}`] };
+    }
+
+    if (spec.effect.kind === "trample") {
+      const pathKeys = new Set((action.path ?? []).slice(1).map(keyOf));
+      const trampledCount = enemies.filter((e) => pathKeys.has(keyOf(e.position))).length;
+      if (trampledCount === 0) return { action, score: 0, reasons: ["atropelarVazio"] };
+      const avgTrample = spec.effect.damage ? averageDiceExpr(spec.effect.damage) : 14;
+      const score = 42 + trampledCount * (avgTrample * 0.85 + 8);
+      return { action, score, reasons: [`atropelar alvos=${trampledCount}`] };
+    }
+
+    return { action, score: 25, reasons: [`habilidade:${spec.id}`] };
+  }
+
   if (action.type === "cast" && action.spellId) {
     let spell;
     try {
@@ -734,6 +849,24 @@ function scoreAction(
         // Controlador multi-membro dividindo controle e pressão contra 2 heróis!
         total += (hasMemberHoldStep ? 11 : 7) * weights.multiLimb;
         reasons.push("multiAlvo");
+      }
+      const rend = findRendAbility(actor);
+      if (rend?.effect.damage) {
+        const rendCounts = new Map<string, number>();
+        for (const step of action.sequence) {
+          if (!rend.attackIds || rend.attackIds.includes(step.attackId)) {
+            rendCounts.set(step.targetId, (rendCounts.get(step.targetId) ?? 0) + 1);
+          }
+        }
+        const minHits = rend.effect.minHits ?? 2;
+        for (const count of rendCounts.values()) {
+          if (count >= minHits) {
+            const rendBonus = averageDiceExpr(rend.effect.damage) * 0.75 + 6;
+            total += rendBonus;
+            reasons.push(`dilacerar=+${rendBonus.toFixed(1)}`);
+            break;
+          }
+        }
       }
       if (holdsByGrappler(state, actor.id).length > 0) {
         // Já segura A com um membro; usar membros livres contra B é taticamente excelente.
@@ -940,6 +1073,7 @@ export function evaluateMonsterActions(
   if (actor.intelligence <= 3) {
     const topAction = scored[0]!;
     if (
+      topAction.action.type === "monster-ability" ||
       topAction.action.type === "grapple-escape" ||
       topAction.action.type === "grapple-damage" ||
       topAction.action.type === "grapple-release"
@@ -949,7 +1083,8 @@ export function evaluateMonsterActions(
     const attack = scored.find(
       (entry) =>
         entry.score > 0 &&
-        (entry.action.type === "full-attack" ||
+        (entry.action.type === "monster-ability" ||
+          entry.action.type === "full-attack" ||
           entry.action.type === "attack" ||
           entry.action.type === "charge" ||
           entry.action.type === "grapple-damage"),

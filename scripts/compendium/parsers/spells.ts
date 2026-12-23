@@ -23,13 +23,13 @@ interface LegacySpellMeta {
   legacyCombat: {
     target: "enemy" | "ally" | "self" | "area";
     rangeFeet: number;
-    shape?: "cone" | "burst";
+    shape?: "cone" | "burst" | "line";
     radiusFeet?: number;
   };
 }
 
 /**
- * As 27 magias já executadas pelo motor de combate atual (`lib/rules/combat/engine.ts`).
+ * As 57 magias executadas pelo motor de combate atual (`lib/rules/combat/engine.ts` + `lib/rules/spells/effects.ts`).
  * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
  */
 const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
@@ -70,9 +70,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   shield: {
     namePt: "Escudo Arcano",
-    summaryPt: "+4 de bônus de escudo.",
-    support: "partial",
-    limitationsPt: "Concede +4 de escudo na CA; bloqueio automático de Mísseis Mágicos entra na Fase 5.",
+    summaryPt: "+4 de bônus de escudo na CA e bloqueia Mísseis Mágicos.",
+    support: "automated",
     effectRef: "spell.abjuration.shield",
     legacyCombat: { target: "self", rangeFeet: 0 },
   },
@@ -92,9 +91,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   bless: {
     namePt: "Bênção",
-    summaryPt: "+1 de moral em jogadas de ataque.",
-    support: "partial",
-    limitationsPt: "+1 de moral em ataque ativo; bônus contra medo e expiração por minutos entram na Fase 5.",
+    summaryPt: "+1 de moral em jogadas de ataque e resistências contra medo (1 min/NC).",
+    support: "automated",
     effectRef: "spell.enchantment.bless",
     legacyCombat: { target: "ally", rangeFeet: 50 },
   },
@@ -128,10 +126,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   "touch-of-fatigue": {
     namePt: "Toque da Fadiga",
-    summaryPt: "Ataque de toque. O alvo fica fatigado (−2 Força e Destreza).",
-    support: "partial",
-    limitationsPt:
-      "Ataque de toque e condição fatigado ativos; teste de Fortitude para anular entra na Fase 5.",
+    summaryPt: "Ataque de toque. Fortitude anula ou alvo fica fatigado (1 rodada/NC).",
+    support: "automated",
     effectRef: "spell.necromancy.touch-of-fatigue",
     legacyCombat: { target: "enemy", rangeFeet: 5 },
   },
@@ -144,9 +140,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   "scorching-ray": {
     namePt: "Raio Ardente",
-    summaryPt: "4d6 de fogo, ataque de toque à distância.",
-    support: "partial",
-    limitationsPt: "Primeiro raio (4d6) ativo; múltiplos raios em NC 7/11 entram na Fase 5.",
+    summaryPt: "4d6 de fogo por raio (1 raio; 2 em NC 7; 3 em NC 11), ataque de toque à distância.",
+    support: "automated",
     effectRef: "spell.evocation.scorching-ray",
     legacyCombat: { target: "enemy", rangeFeet: 25 },
   },
@@ -166,9 +161,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   "shield-of-faith": {
     namePt: "Escudo da Fé",
-    summaryPt: "+2 de bônus de deflexão na CA.",
-    support: "partial",
-    limitationsPt: "Concede +2 de deflexão na CA; escalonamento até +5 em NC 6/12/18 entra na Fase 5.",
+    summaryPt: "+2 de deflexão na CA (+1 a cada 6 NC, máx. +5 em NC 18).",
+    support: "automated",
     effectRef: "spell.abjuration.shield-of-faith",
     legacyCombat: { target: "ally", rangeFeet: 5 },
   },
@@ -197,9 +191,8 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
   },
   "ice-storm": {
     namePt: "Tempestade Glacial",
-    summaryPt: "Cilindro de 6 m. 3d6 de concussão e 2d6 de frio, sem teste de resistência.",
-    support: "partial",
-    limitationsPt: "Dano em área e RM ativos; penalidade de Ouvir e terreno difícil entram na Fase 5.",
+    summaryPt: "Cilindro de 6 m. 3d6 concussão + 2d6 frio (sem TR) e cria terreno difícil por 1 rodada.",
+    support: "automated",
     effectRef: "spell.evocation.ice-storm",
     legacyCombat: { target: "area", rangeFeet: 400, shape: "burst", radiusFeet: 20 },
   },
@@ -230,6 +223,217 @@ const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
     support: "automated",
     effectRef: "spell.evocation.flame-strike",
     legacyCombat: { target: "area", rangeFeet: 100, shape: "burst", radiusFeet: 10 },
+  },
+  // === Fase 5: 30 novas magias automatizadas ===
+  "lightning-bolt": {
+    namePt: "Relâmpago",
+    summaryPt: "Linha de 36 m. 1d6 de eletricidade por nível (máx. 10d6). Reflexos reduz à metade.",
+    support: "automated",
+    effectRef: "spell.evocation.lightning-bolt",
+    legacyCombat: { target: "area", rangeFeet: 120, shape: "line" },
+  },
+  "chain-lightning": {
+    namePt: "Corrente de Relâmpagos",
+    summaryPt: "1d6/NC de eletricidade (máx. 20d6) no alvo primário e metade nos secundários próximos. Reflexos metade.",
+    support: "automated",
+    effectRef: "spell.evocation.chain-lightning",
+    legacyCombat: { target: "enemy", rangeFeet: 400 },
+  },
+  "sound-burst": {
+    namePt: "Explosão Sonora",
+    summaryPt: "Explosão de 3 m. 1d8 sônico e Fortitude nega atordoamento por 1 rodada.",
+    support: "automated",
+    effectRef: "spell.evocation.sound-burst",
+    legacyCombat: { target: "area", rangeFeet: 25, shape: "burst", radiusFeet: 10 },
+  },
+  "acid-arrow": {
+    namePt: "Flecha Ácida",
+    summaryPt: "Toque à distância: 2d4 de ácido imediato + 2d4 por rodada (1 + 1 a cada 3 NC).",
+    support: "automated",
+    effectRef: "spell.conjuration.acid-arrow",
+    legacyCombat: { target: "enemy", rangeFeet: 400 },
+  },
+  "vampiric-touch": {
+    namePt: "Toque Vampírico",
+    summaryPt: "Toque: 1d6 a cada 2 NC (máx. 10d6) e concede PV temporários iguais ao dano.",
+    support: "automated",
+    effectRef: "spell.necromancy.vampiric-touch",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "ray-of-enfeeblement": {
+    namePt: "Raio do Enfraquecimento",
+    summaryPt: "Toque à distância: reduz Força do alvo em 1d6 + 1 a cada 2 NC (máx. +5).",
+    support: "automated",
+    effectRef: "spell.necromancy.ray-of-enfeeblement",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  "inflict-moderate-wounds": {
+    namePt: "Infligir Ferimentos Moderados",
+    summaryPt: "Toque, 2d8 + nível (máx. +10). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-moderate-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "inflict-serious-wounds": {
+    namePt: "Infligir Ferimentos Graves",
+    summaryPt: "Toque, 3d8 + nível (máx. +15). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-serious-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "inflict-critical-wounds": {
+    namePt: "Infligir Ferimentos Críticos",
+    summaryPt: "Toque, 4d8 + nível (máx. +20). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-critical-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  barkskin: {
+    namePt: "Pele de Árvore",
+    summaryPt: "+2 de melhoria na armadura natural (+3 em NC 6, +4 em NC 9, +5 em NC 12+).",
+    support: "automated",
+    effectRef: "spell.transmutation.barkskin",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cats-grace": {
+    namePt: "Agilidade do Gato",
+    summaryPt: "+4 de melhoria em Destreza (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.cats-grace",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "bears-endurance": {
+    namePt: "Vigor do Urso",
+    summaryPt: "+4 de melhoria em Constituição (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.bears-endurance",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "foxs-cunning": {
+    namePt: "Astúcia da Raposa",
+    summaryPt: "+4 de melhoria em Inteligência (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.foxs-cunning",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "owls-wisdom": {
+    namePt: "Sabedoria da Coruja",
+    summaryPt: "+4 de melhoria em Sabedoria (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.owls-wisdom",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "eagles-splendor": {
+    namePt: "Esplendor da Águia",
+    summaryPt: "+4 de melhoria em Carisma (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.eagles-splendor",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  haste: {
+    namePt: "Velocidade",
+    summaryPt: "Aliados próximos ganham +1 ataque/CA/Reflexos, +9 m de deslocamento e +1 ataque no ataque total.",
+    support: "automated",
+    effectRef: "spell.transmutation.haste",
+    legacyCombat: { target: "ally", rangeFeet: 25 },
+  },
+  heroism: {
+    namePt: "Heroísmo",
+    summaryPt: "+2 de moral em ataques e testes de resistência (10 min/NC).",
+    support: "automated",
+    effectRef: "spell.enchantment.heroism",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  aid: {
+    namePt: "Ajuda",
+    summaryPt: "+1 moral em ataque/vs medo e 1d8 + NC (máx. +10) PV temporários.",
+    support: "automated",
+    effectRef: "spell.enchantment.aid",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  prayer: {
+    namePt: "Oração",
+    summaryPt: "Aliados a até 12 m recebem +1 sorte em ataques/TR; inimigos sofrem −1.",
+    support: "automated",
+    effectRef: "spell.enchantment.prayer",
+    legacyCombat: { target: "self", rangeFeet: 0 },
+  },
+  "spell-heal": {
+    namePt: "Cura Completa",
+    summaryPt: "Cura 10 PV por NC (máx. 150) e remove fadiga, medo, paralisia e dano de atributo.",
+    support: "automated",
+    effectRef: "spell.conjuration.heal",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cause-fear": {
+    namePt: "Causar Medo",
+    summaryPt: "Criatura viva até 5 DV: Vontade parcial (assustado 1d4 rodadas ou abalado 1 rodada).",
+    support: "automated",
+    effectRef: "spell.necromancy.cause-fear",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  fear: {
+    namePt: "Medo",
+    summaryPt: "Cone de 9 m: Vontade parcial (apavorado por NC rodadas ou abalado 1 rodada).",
+    support: "automated",
+    effectRef: "spell.necromancy.fear",
+    legacyCombat: { target: "area", rangeFeet: 30, shape: "cone" },
+  },
+  bane: {
+    namePt: "Perdição",
+    summaryPt: "Inimigos em explosão sofrem −1 em ataques e contra medo. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.bane",
+    legacyCombat: { target: "area", rangeFeet: 50, shape: "burst", radiusFeet: 50 },
+  },
+  "hold-person": {
+    namePt: "Imobilizar Pessoa",
+    summaryPt: "Humanoide fica paralisado por 1 rodada/NC. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.hold-person",
+    legacyCombat: { target: "enemy", rangeFeet: 100 },
+  },
+  slow: {
+    namePt: "Lentidão",
+    summaryPt: "Inimigos em área sofrem −1 ataque/CA/Ref, metade do deslocamento e 1 ação/turno. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.transmutation.slow",
+    legacyCombat: { target: "area", rangeFeet: 25, shape: "burst", radiusFeet: 15 },
+  },
+  web: {
+    namePt: "Teia",
+    summaryPt: "Explosão de 6 m cria zona de teia e enreda inimigos (Reflexos anula).",
+    support: "automated",
+    effectRef: "spell.conjuration.web",
+    legacyCombat: { target: "area", rangeFeet: 100, shape: "burst", radiusFeet: 20 },
+  },
+  entangle: {
+    namePt: "Constrição",
+    summaryPt: "Explosão de 6 m cria terreno difícil e enreda inimigos (Reflexos anula).",
+    support: "automated",
+    effectRef: "spell.transmutation.entangle",
+    legacyCombat: { target: "area", rangeFeet: 400, shape: "burst", radiusFeet: 20 },
+  },
+  "dispel-magic": {
+    namePt: "Dissipar Magia",
+    summaryPt: "Teste de NC (1d20 + máx. 10 vs 11 + NC) para dissipar efeitos mágicos ativos no alvo.",
+    support: "automated",
+    effectRef: "spell.abjuration.dispel-magic",
+    legacyCombat: { target: "enemy", rangeFeet: 100 },
+  },
+  "remove-fear": {
+    namePt: "Remover Medo",
+    summaryPt: "Remove medo de aliados próximos e concede +4 moral contra medo.",
+    support: "automated",
+    effectRef: "spell.abjuration.remove-fear",
+    legacyCombat: { target: "ally", rangeFeet: 25 },
+  },
+  "neutralize-poison": {
+    namePt: "Neutralizar Veneno",
+    summaryPt: "Neutraliza efeitos de veneno ativos no alvo tocado.",
+    support: "automated",
+    effectRef: "spell.conjuration.neutralize-poison",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
   },
 };
 

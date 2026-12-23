@@ -12,6 +12,8 @@ import {
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
+import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
+import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
 import type {
   Ability,
   AbilityScores,
@@ -581,6 +583,37 @@ export function combatantFromBuild(
     ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, abilityScore)
     : spellSlotsFor(cls.id, build.level, abilityScore);
   const spells = spellCharges(normalizeSpells(build), spontaneous);
+  // Conectar magias executáveis preparadas/conhecidas do Grimório 0º–9º (Fase 4A/4B) ao combate
+  if (build.grimoire) {
+    const grimoireIds: string[] = [];
+    if (spontaneous) {
+      for (const id of build.grimoire.knownSpells ?? []) {
+        if (isEngineExecutableSpell(id) && !grimoireIds.includes(id)) grimoireIds.push(id);
+      }
+      for (const id of grimoireIds) {
+        if (!spells.some((s) => s.id === id)) {
+          spells.push({ id, remaining: 1 });
+        }
+      }
+    } else if (build.grimoire.preparedSpells) {
+      const counts = new Map<string, number>();
+      for (const list of Object.values(build.grimoire.preparedSpells)) {
+        for (const id of list) {
+          if (isEngineExecutableSpell(id)) {
+            counts.set(id, (counts.get(id) ?? 0) + 1);
+          }
+        }
+      }
+      for (const [id, count] of counts) {
+        const existing = spells.find((s) => s.id === id);
+        if (existing) {
+          existing.remaining = Math.max(existing.remaining, count);
+        } else {
+          spells.push({ id, remaining: count });
+        }
+      }
+    }
+  }
   const spellSlots = spellsPerDay.map((max, level) => ({
     level,
     remaining: max,
@@ -666,7 +699,11 @@ export function combatantFromBuild(
   }
   combatant.spareWeapons = spareWeapons;
   combatant.consumables = (build.bag ?? []).filter((id) => USABLE_GOODS.has(id));
+  combatant.consumableInstances = (build.inventoryInstances ?? [])
+    .map(resolveCombatConsumableFromInstance)
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
   combatant.usedItems = [];
+  combatant.usedItemInstances = [];
   combatant.level = totalCharacterLevel(build);
   combatant.favoredEnemy = build.favoredEnemy;
   if (barbarianLevel > 0) combatant.rageRemaining = 1;

@@ -140,6 +140,52 @@ export function effectiveSaveBreakdown(
     modifiers.push({ label: "medo", value: -2 });
   }
 
+  // Dano de atributo (veneno/dreno) reduz modificador da resistência correspondente.
+  const saveAbility = save === "fort" ? "con" : save === "ref" ? "dex" : "wis";
+  const dmgAttr = target.abilityDamage?.[saveAbility] ?? 0;
+  if (dmgAttr > 0) {
+    const baseScore = target.abilities[saveAbility];
+    const reduced = Math.max(0, baseScore - dmgAttr);
+    const delta = abilityModifier(reduced) - abilityModifier(baseScore);
+    if (delta !== 0) {
+      modifiers.push({ label: `dano de atributo (${saveAbility.toUpperCase()})`, value: delta });
+    }
+  }
+
+  // Bônus / penalidades de efeitos ativos (Bênção vs medo, Heroísmo, Velocidade, Lentidão, Perdição, Oração).
+  let activeSaveBonus = 0;
+  let activeRefBonus = 0;
+  let activeFearBonus = 0;
+  let hasSlow = false;
+  let hasBlessEffect = false;
+  for (const eff of target.activeEffects ?? []) {
+    if (eff.saveBonus) activeSaveBonus += eff.saveBonus;
+    if (eff.refBonus) activeRefBonus += eff.refBonus;
+    if (eff.fearSaveBonus) {
+      activeFearBonus = Math.max(activeFearBonus, eff.fearSaveBonus);
+      if (eff.effectSpecId === "spell:bless") hasBlessEffect = true;
+    }
+    if (eff.slowed) hasSlow = true;
+  }
+  if (activeSaveBonus !== 0) {
+    modifiers.push({ label: "efeitos ativos", value: activeSaveBonus });
+  }
+  if (save === "ref" && activeRefBonus !== 0) {
+    modifiers.push({ label: "velocidade", value: activeRefBonus });
+  }
+  if (save === "ref" && hasSlow) {
+    modifiers.push({ label: "lentidão", value: -1 });
+  }
+  if (ctx.descriptor === "fear") {
+    const fearBonus = Math.max(
+      activeFearBonus,
+      !hasBlessEffect && target.feats.includes("blessed") ? 1 : 0,
+    );
+    if (fearBonus > 0) {
+      modifiers.push({ label: "moral vs medo", value: fearBonus });
+    }
+  }
+
   // Traços raciais condicionais (PHB 3.5)
   const raceId = (target.raceId ?? "").toLowerCase();
   if (raceId === "dwarf") {

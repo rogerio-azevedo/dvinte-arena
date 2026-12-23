@@ -126,6 +126,9 @@ export function startTacticalScenarioCombat(input: {
       tripStabilityBonus: def.tripStabilityBonus,
       incorporeal: def.incorporeal,
       extraStandardPerRound: def.extraStandardPerRound,
+      damageImmunities: def.damageImmunities,
+      damageVulnerabilities: def.damageVulnerabilities,
+      damageResistances: def.damageResistances,
     });
     unit.saves = { ...def.saves };
     return unit;

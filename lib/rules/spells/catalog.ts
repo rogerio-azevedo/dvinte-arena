@@ -13,10 +13,12 @@ export interface SpellDef {
   rangeFeet: number;
   description: string;
   classes: SpellList[];
-  /** Cone na direção do alvo, ou explosão ao redor dele. */
-  shape?: "cone" | "burst";
+  /** Cone, explosão ou linha de área. */
+  shape?: "cone" | "burst" | "line";
   radiusFeet?: number;
   save?: "ref" | "will" | "fort";
+  /** Nível de círculo por lista conjuradora SRD 3.5 (todas as 9 listas + domínios). */
+  levelsByList?: Record<string, number>;
   /** Componentes de conjuração 3.5 (padrão: verbal e gestual). */
   components?: {
     verbal?: boolean;
@@ -25,7 +27,7 @@ export interface SpellDef {
   };
 }
 
-const LEGACY_SPELL_IDS = [
+export const LEGACY_SPELL_IDS = [
   "magic-missile",
   "sleep",
   "color-spray",
@@ -55,8 +57,43 @@ const LEGACY_SPELL_IDS = [
   "flame-strike",
 ] as const;
 
-/** Todas as 27 magias executadas pelo motor derivam diretamente do compêndio canônico SRD 3.5. */
-export const SPELLS: SpellDef[] = LEGACY_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id));
+export const PHASE5_SPELL_IDS = [
+  "lightning-bolt",
+  "chain-lightning",
+  "sound-burst",
+  "acid-arrow",
+  "vampiric-touch",
+  "ray-of-enfeeblement",
+  "inflict-moderate-wounds",
+  "inflict-serious-wounds",
+  "inflict-critical-wounds",
+  "barkskin",
+  "cats-grace",
+  "bears-endurance",
+  "foxs-cunning",
+  "owls-wisdom",
+  "eagles-splendor",
+  "haste",
+  "heroism",
+  "aid",
+  "prayer",
+  "spell-heal",
+  "cause-fear",
+  "fear",
+  "bane",
+  "hold-person",
+  "slow",
+  "web",
+  "entangle",
+  "dispel-magic",
+  "remove-fear",
+  "neutralize-poison",
+] as const;
+
+export const ENGINE_SPELL_IDS = [...LEGACY_SPELL_IDS, ...PHASE5_SPELL_IDS] as const;
+
+/** Todas as 57 magias executadas pelo motor derivam diretamente do compêndio canônico SRD 3.5. */
+export const SPELLS: SpellDef[] = ENGINE_SPELL_IDS.map((id) => getLegacySpellFromCompendium(id));
 
 export function getSpell(id: string): SpellDef {
   const spell = SPELLS.find((item) => item.id === id);

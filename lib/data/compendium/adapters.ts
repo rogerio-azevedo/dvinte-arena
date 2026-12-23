@@ -206,8 +206,17 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
   const order: SpellList[] = ["wizard", "sorcerer", "cleric"];
   classes.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 
-  const primaryLevel = classes.length > 0 ? entry.levelsByList[classes[0]!]! : 0;
+  const allLevels = Object.values(entry.levelsByList);
+  const primaryLevel =
+    classes.length > 0
+      ? entry.levelsByList[classes[0]!]!
+      : allLevels.length > 0
+        ? Math.min(...allLevels)
+        : 0;
+  const target = entry.legacyCombat?.target ?? "enemy";
   const legacySave =
+    target !== "ally" &&
+    target !== "self" &&
     entry.savingThrow.effect !== "harmless" &&
     (entry.savingThrow.save === "fort" ||
       entry.savingThrow.save === "ref" ||
@@ -220,10 +229,11 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
     name: entry.namePt,
     level: primaryLevel,
     school: entry.school,
-    target: entry.legacyCombat?.target ?? "enemy",
+    target,
     rangeFeet: entry.legacyCombat?.rangeFeet ?? entry.range.baseFeet ?? 0,
     description: entry.summaryPt,
     classes,
+    levelsByList: { ...entry.levelsByList },
     ...(entry.legacyCombat?.shape ? { shape: entry.legacyCombat.shape } : {}),
     ...(entry.legacyCombat?.radiusFeet !== undefined
       ? { radiusFeet: entry.legacyCombat.radiusFeet }

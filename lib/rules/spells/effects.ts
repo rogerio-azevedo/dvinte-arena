@@ -1,0 +1,590 @@
+import type { Ability, Condition, DamageType, SaveType } from "../types";
+
+export type SpellEffectFamily =
+  | { kind: "magic-missile" }
+  | {
+      kind: "cure";
+      dice: string;
+      maxCasterBonus: number;
+      flatAmount?: number;
+      /** Cura Completa (`spell-heal`): 10 × NC (máx. 150) + limpa condições. */
+      perCasterLevel?: number;
+      maxFlatHeal?: number;
+      clearsConditions?: Condition[];
+      clearsAbilityDamage?: boolean;
+    }
+  | {
+      kind: "buff";
+      effectId: string;
+      label: string;
+      /** Duração em rodadas por NC (ou fixa). */
+      roundsPerCl?: number;
+      fixedRounds?: number;
+      alliesInRadiusFeet?: number;
+      armorBonus?: number;
+      shieldBonus?: number;
+      blocksMagicMissile?: boolean;
+      deflectionBase?: number;
+      /** Escalonamento +1 a cada N níveis a partir de `deflectionStepStart` (ex.: Escudo da Fé). */
+      deflectionStep?: { every: number; maxBonus: number };
+      naturalArmorBase?: number;
+      naturalArmorStep?: { startCl: number; every: number; maxBonus: number };
+      abilityBonus?: Partial<Record<Ability, number>>;
+      attackBonus?: number;
+      acBonus?: number;
+      saveBonus?: number;
+      fearSaveBonus?: number;
+      refBonus?: number;
+      speedBonus?: number;
+      extraAttack?: boolean;
+      tempHpDice?: string;
+      tempHpMaxCl?: number;
+      legacyFeat?: "blessed" | "resistance";
+      clearsConditions?: Condition[];
+      /** Efeito adverso simétrico em inimigos no mesmo raio (ex.: Oração). */
+      enemyPenalty?: {
+        attackBonus: number;
+        saveBonus: number;
+      };
+    }
+  | {
+      kind: "ray-or-touch";
+      touch: boolean;
+      damageDice?: string;
+      /** Dado por NC (ex.: Toque Chocante 1d6/NC máx. 5d6; Toque Vampírico 1d6 cada 2 NC máx. 10d6). */
+      dicePerCl?: { die: number; stepCl: number; maxDice: number };
+      damageBonusMaxCl?: number;
+      damageType: DamageType;
+      /** Múltiplos raios escalando por NC (ex.: Raio Ardente: 1 em NC 1, 2 em NC 7, 3 em NC 11). */
+      rayThresholds?: number[];
+      undeadOnly?: boolean;
+      save?: SaveType;
+      onSave?: "half" | "negates";
+      applyCondition?: Condition;
+      conditionRoundsPerCl?: number;
+      /** Dano contínuo (Flecha Ácida): aplica `dotDice` por `1 + floor(NC/3)` rodadas. */
+      dot?: { dice: string; damageType: DamageType; roundsDivisor: number; maxRounds: number };
+      /** Concede PV temporários iguais ao dano causado (Toque Vampírico). */
+      grantTempHpFromDamage?: boolean;
+      /** Penalidade temporária de atributo (Raio do Enfraquecimento): não reduz abaixo de 1. */
+      abilityPenalty?: { ability: Ability; dice: string; bonusDivisor: number; maxBonus: number; roundsPerCl: number };
+    }
+  | {
+      kind: "area-damage";
+      damageType: DamageType;
+      secondaryDamage?: { dice: string; type: DamageType };
+      dice?: string;
+      dicePerCl?: { die: number; maxDice: number };
+      save?: SaveType;
+      onSave?: "half" | "negates";
+      evasionEligible?: boolean;
+      sourceLabelPt: string;
+      /** Cria zona de terreno difícil após o impacto (Tempestade Glacial). */
+      createsDifficultTerrain?: boolean;
+      /** Efeito secundário em caso de falha na resistência (ex.: Explosão Sonora → atordoado 1 rodada). */
+      secondarySaveCondition?: {
+        save: SaveType;
+        condition: Condition;
+        rounds: number;
+      };
+      /** Corrente de Relâmpagos: acerta alvos secundários a até 9 m com metade do dano. */
+      chainSecondaryRadiusFeet?: number;
+    }
+  | {
+      kind: "control";
+      effectId: string;
+      label: string;
+      save: SaveType;
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis";
+      humanoidOnly?: boolean;
+      maxTargetHd?: number;
+      livingOnly?: boolean;
+      /** Modo Sono (orçamento de DV). */
+      hdBudget?: number;
+      /** Modo Leque Cromático (efeito escalonado por DV). */
+      colorSpray?: boolean;
+      onFailCondition?: Condition;
+      onFailRoundsDice?: string;
+      onFailRoundsPerCl?: number;
+      onFailFixedRounds?: number;
+      onSaveCondition?: Condition;
+      onSaveRounds?: number;
+      onFailAttackPenalty?: number;
+      onFailFearSavePenalty?: number;
+      onFailSlowed?: boolean;
+      createsZone?: "web" | "difficult-terrain";
+      zoneRoundsPerCl?: number;
+    }
+  | {
+      kind: "dispel";
+      maxClBonus: number;
+    }
+  | {
+      kind: "cleanse";
+      label: string;
+      alliesInRadiusFeet?: number;
+      clearsConditions: Condition[];
+      clearsPoisonEffects?: boolean;
+      grantFearSaveBonus?: { bonus: number; rounds: number };
+    };
+
+/**
+ * Registro declarativo e 100% tipado dos efeitos de combate das magias executáveis no DVinte.
+ * Zero `eval`, zero parsing de texto em runtime.
+ */
+export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
+  // === 27 magias originais (com todas as 6 lacunas parciais fechadas) ===
+  "magic-missile": { kind: "magic-missile" },
+  "cure-minor-wounds": { kind: "cure", dice: "1d1", maxCasterBonus: 0, flatAmount: 1 },
+  "cure-light-wounds": { kind: "cure", dice: "1d8", maxCasterBonus: 5 },
+  "cure-moderate-wounds": { kind: "cure", dice: "2d8", maxCasterBonus: 10 },
+  "cure-serious-wounds": { kind: "cure", dice: "3d8", maxCasterBonus: 15 },
+  "cure-critical-wounds": { kind: "cure", dice: "4d8", maxCasterBonus: 20 },
+  "mage-armor": {
+    kind: "buff",
+    effectId: "spell:mage-armor",
+    label: "Armadura Arcana",
+    roundsPerCl: 600,
+    armorBonus: 4,
+  },
+  shield: {
+    kind: "buff",
+    effectId: "spell:shield",
+    label: "Escudo Arcano",
+    roundsPerCl: 10,
+    shieldBonus: 4,
+    blocksMagicMissile: true,
+  },
+  bless: {
+    kind: "buff",
+    effectId: "spell:bless",
+    label: "Bênção",
+    roundsPerCl: 10,
+    alliesInRadiusFeet: 50,
+    attackBonus: 1,
+    fearSaveBonus: 1,
+    legacyFeat: "blessed",
+  },
+  resistance: {
+    kind: "buff",
+    effectId: "spell:resistance",
+    label: "Resistência",
+    fixedRounds: 10,
+    saveBonus: 1,
+    legacyFeat: "resistance",
+  },
+  "shield-of-faith": {
+    kind: "buff",
+    effectId: "spell:shield-of-faith",
+    label: "Escudo da Fé",
+    roundsPerCl: 10,
+    deflectionBase: 2,
+    deflectionStep: { every: 6, maxBonus: 5 },
+  },
+  "bulls-strength": {
+    kind: "buff",
+    effectId: "spell:bulls-strength",
+    label: "Força do Touro",
+    roundsPerCl: 10,
+    abilityBonus: { str: 4 },
+  },
+  "ray-of-frost": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageDice: "1d3",
+    damageType: "cold",
+  },
+  "acid-splash": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageDice: "1d3",
+    damageType: "acid",
+  },
+  "disrupt-undead": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageDice: "1d6",
+    damageType: "force",
+    undeadOnly: true,
+  },
+  "shocking-grasp": {
+    kind: "ray-or-touch",
+    touch: true,
+    dicePerCl: { die: 6, stepCl: 1, maxDice: 5 },
+    damageType: "electricity",
+  },
+  "scorching-ray": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageDice: "4d6",
+    damageType: "fire",
+    rayThresholds: [1, 7, 11],
+  },
+  "touch-of-fatigue": {
+    kind: "ray-or-touch",
+    touch: true,
+    damageType: "force",
+    save: "fort",
+    onSave: "negates",
+    applyCondition: "fatigued",
+    conditionRoundsPerCl: 1,
+  },
+  "inflict-light-wounds": {
+    kind: "ray-or-touch",
+    touch: true,
+    damageDice: "1d8",
+    damageBonusMaxCl: 5,
+    damageType: "force",
+    save: "will",
+    onSave: "half",
+  },
+  daze: {
+    kind: "control",
+    effectId: "spell:daze",
+    label: "Pasmar",
+    save: "will",
+    descriptor: "mind-affecting",
+    humanoidOnly: true,
+    maxTargetHd: 4,
+    onFailCondition: "dazed",
+    onFailFixedRounds: 1,
+  },
+  sleep: {
+    kind: "control",
+    effectId: "spell:sleep",
+    label: "Sono",
+    save: "will",
+    descriptor: "sleep",
+    livingOnly: true,
+    hdBudget: 4,
+    maxTargetHd: 4,
+  },
+  "color-spray": {
+    kind: "control",
+    effectId: "spell:color-spray",
+    label: "Leque Cromático",
+    save: "will",
+    descriptor: "mind-affecting",
+    colorSpray: true,
+  },
+  "burning-hands": {
+    kind: "area-damage",
+    damageType: "fire",
+    dicePerCl: { die: 4, maxDice: 5 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "fogo",
+  },
+  fireball: {
+    kind: "area-damage",
+    damageType: "fire",
+    dicePerCl: { die: 6, maxDice: 10 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "fogo",
+  },
+  "ice-storm": {
+    kind: "area-damage",
+    damageType: "bludgeoning",
+    dice: "3d6",
+    secondaryDamage: { dice: "2d6", type: "cold" },
+    sourceLabelPt: "gelo",
+    createsDifficultTerrain: true,
+  },
+  "cone-of-cold": {
+    kind: "area-damage",
+    damageType: "cold",
+    dicePerCl: { die: 6, maxDice: 15 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "frio",
+  },
+  "flame-strike": {
+    kind: "area-damage",
+    damageType: "fire",
+    dicePerCl: { die: 6, maxDice: 15 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "fogo divino",
+  },
+
+  // === Fase 5: 30 novas magias SRD 3.5 tipadas ===
+  "lightning-bolt": {
+    kind: "area-damage",
+    damageType: "electricity",
+    dicePerCl: { die: 6, maxDice: 10 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "eletricidade",
+  },
+  "chain-lightning": {
+    kind: "area-damage",
+    damageType: "electricity",
+    dicePerCl: { die: 6, maxDice: 20 },
+    save: "ref",
+    onSave: "half",
+    evasionEligible: true,
+    sourceLabelPt: "eletricidade",
+    chainSecondaryRadiusFeet: 30,
+  },
+  "sound-burst": {
+    kind: "area-damage",
+    damageType: "sonic",
+    dice: "1d8",
+    sourceLabelPt: "sônico",
+    secondarySaveCondition: {
+      save: "fort",
+      condition: "dazed",
+      rounds: 1,
+    },
+  },
+  "acid-arrow": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageDice: "2d4",
+    damageType: "acid",
+    dot: { dice: "2d4", damageType: "acid", roundsDivisor: 3, maxRounds: 6 },
+  },
+  "vampiric-touch": {
+    kind: "ray-or-touch",
+    touch: true,
+    dicePerCl: { die: 6, stepCl: 2, maxDice: 10 },
+    damageType: "force",
+    grantTempHpFromDamage: true,
+  },
+  "ray-of-enfeeblement": {
+    kind: "ray-or-touch",
+    touch: false,
+    damageType: "force",
+    abilityPenalty: {
+      ability: "str",
+      dice: "1d6",
+      bonusDivisor: 2,
+      maxBonus: 5,
+      roundsPerCl: 10,
+    },
+  },
+  "inflict-moderate-wounds": {
+    kind: "ray-or-touch",
+    touch: true,
+    damageDice: "2d8",
+    damageBonusMaxCl: 10,
+    damageType: "force",
+    save: "will",
+    onSave: "half",
+  },
+  "inflict-serious-wounds": {
+    kind: "ray-or-touch",
+    touch: true,
+    damageDice: "3d8",
+    damageBonusMaxCl: 15,
+    damageType: "force",
+    save: "will",
+    onSave: "half",
+  },
+  "inflict-critical-wounds": {
+    kind: "ray-or-touch",
+    touch: true,
+    damageDice: "4d8",
+    damageBonusMaxCl: 20,
+    damageType: "force",
+    save: "will",
+    onSave: "half",
+  },
+  barkskin: {
+    kind: "buff",
+    effectId: "spell:barkskin",
+    label: "Pele de Árvore",
+    roundsPerCl: 100,
+    naturalArmorBase: 2,
+    naturalArmorStep: { startCl: 3, every: 3, maxBonus: 5 },
+  },
+  "cats-grace": {
+    kind: "buff",
+    effectId: "spell:cats-grace",
+    label: "Agilidade do Gato",
+    roundsPerCl: 10,
+    abilityBonus: { dex: 4 },
+  },
+  "bears-endurance": {
+    kind: "buff",
+    effectId: "spell:bears-endurance",
+    label: "Vigor do Urso",
+    roundsPerCl: 10,
+    abilityBonus: { con: 4 },
+  },
+  "foxs-cunning": {
+    kind: "buff",
+    effectId: "spell:foxs-cunning",
+    label: "Astúcia da Raposa",
+    roundsPerCl: 10,
+    abilityBonus: { int: 4 },
+  },
+  "owls-wisdom": {
+    kind: "buff",
+    effectId: "spell:owls-wisdom",
+    label: "Sabedoria da Coruja",
+    roundsPerCl: 10,
+    abilityBonus: { wis: 4 },
+  },
+  "eagles-splendor": {
+    kind: "buff",
+    effectId: "spell:eagles-splendor",
+    label: "Esplendor da Águia",
+    roundsPerCl: 10,
+    abilityBonus: { cha: 4 },
+  },
+  haste: {
+    kind: "buff",
+    effectId: "spell:haste",
+    label: "Velocidade",
+    roundsPerCl: 1,
+    alliesInRadiusFeet: 30,
+    attackBonus: 1,
+    acBonus: 1,
+    refBonus: 1,
+    speedBonus: 30,
+    extraAttack: true,
+  },
+  heroism: {
+    kind: "buff",
+    effectId: "spell:heroism",
+    label: "Heroísmo",
+    roundsPerCl: 100,
+    attackBonus: 2,
+    saveBonus: 2,
+  },
+  aid: {
+    kind: "buff",
+    effectId: "spell:aid",
+    label: "Ajuda",
+    roundsPerCl: 10,
+    attackBonus: 1,
+    fearSaveBonus: 1,
+    tempHpDice: "1d8",
+    tempHpMaxCl: 10,
+  },
+  prayer: {
+    kind: "buff",
+    effectId: "spell:prayer",
+    label: "Oração",
+    roundsPerCl: 1,
+    alliesInRadiusFeet: 40,
+    attackBonus: 1,
+    saveBonus: 1,
+    enemyPenalty: { attackBonus: -1, saveBonus: -1 },
+  },
+  "spell-heal": {
+    kind: "cure",
+    dice: "1d1",
+    maxCasterBonus: 0,
+    perCasterLevel: 10,
+    maxFlatHeal: 150,
+    clearsConditions: ["fatigued", "shaken", "frightened", "panicked", "dazed", "paralyzed"],
+    clearsAbilityDamage: true,
+  },
+  "cause-fear": {
+    kind: "control",
+    effectId: "spell:cause-fear",
+    label: "Causar Medo",
+    save: "will",
+    descriptor: "fear",
+    livingOnly: true,
+    maxTargetHd: 5,
+    onFailCondition: "frightened",
+    onFailRoundsDice: "1d4",
+    onSaveCondition: "shaken",
+    onSaveRounds: 1,
+  },
+  fear: {
+    kind: "control",
+    effectId: "spell:fear",
+    label: "Medo",
+    save: "will",
+    descriptor: "fear",
+    livingOnly: true,
+    onFailCondition: "panicked",
+    onFailRoundsPerCl: 1,
+    onSaveCondition: "shaken",
+    onSaveRounds: 1,
+  },
+  bane: {
+    kind: "control",
+    effectId: "spell:bane",
+    label: "Perdição",
+    save: "will",
+    descriptor: "fear",
+    livingOnly: true,
+    onFailAttackPenalty: -1,
+    onFailFearSavePenalty: -1,
+    onFailRoundsPerCl: 10,
+  },
+  "hold-person": {
+    kind: "control",
+    effectId: "spell:hold-person",
+    label: "Imobilizar Pessoa",
+    save: "will",
+    descriptor: "mind-affecting",
+    humanoidOnly: true,
+    onFailCondition: "paralyzed",
+    onFailRoundsPerCl: 1,
+  },
+  slow: {
+    kind: "control",
+    effectId: "spell:slow",
+    label: "Lentidão",
+    save: "will",
+    onFailSlowed: true,
+    onFailRoundsPerCl: 1,
+  },
+  web: {
+    kind: "control",
+    effectId: "spell:web",
+    label: "Teia",
+    save: "ref",
+    onFailCondition: "entangled",
+    onFailRoundsPerCl: 100,
+    createsZone: "web",
+    zoneRoundsPerCl: 100,
+  },
+  entangle: {
+    kind: "control",
+    effectId: "spell:entangle",
+    label: "Constrição",
+    save: "ref",
+    onFailCondition: "entangled",
+    onFailRoundsPerCl: 10,
+    createsZone: "difficult-terrain",
+    zoneRoundsPerCl: 10,
+  },
+  "dispel-magic": {
+    kind: "dispel",
+    maxClBonus: 10,
+  },
+  "remove-fear": {
+    kind: "cleanse",
+    label: "Remover Medo",
+    alliesInRadiusFeet: 30,
+    clearsConditions: ["shaken", "frightened", "panicked"],
+    grantFearSaveBonus: { bonus: 4, rounds: 100 },
+  },
+  "neutralize-poison": {
+    kind: "cleanse",
+    label: "Neutralizar Veneno",
+    clearsConditions: [],
+    clearsPoisonEffects: true,
+  },
+};
+
+export function getSpellEffect(spellId: string): SpellEffectFamily | undefined {
+  return SPELL_EFFECTS[spellId];
+}
+
+export function isEngineExecutableSpell(spellId: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SPELL_EFFECTS, spellId);
+}

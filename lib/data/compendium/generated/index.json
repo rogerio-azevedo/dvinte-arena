@@ -2553,10 +2553,11 @@
     "id": "acid-arrow",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Acid Arrow",
+    "namePt": "Flecha Ácida",
     "nameEn": "Acid Arrow",
     "aliases": [
-      "acid arrow"
+      "acid arrow",
+      "flecha ácida"
     ],
     "tags": [
       "magia",
@@ -2564,11 +2565,13 @@
       "acid",
       "circulo-2"
     ],
-    "summaryPt": "Conjuração [Ácido] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Toque à distância: 2d4 de ácido imediato + 2d4 por rodada (1 + 1 a cada 3 NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -2577,7 +2580,7 @@
       "sorcerer": 2,
       "wizard": 2
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -2876,11 +2879,13 @@
       "mind-affecting",
       "circulo-2"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "+1 moral em ataque/vs medo e 1d8 + NC (máx. +10) PV temporários.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -4642,10 +4647,11 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 28 · CA 18 · BBA +3.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -6865,11 +6871,13 @@
       "mind-affecting",
       "circulo-1"
     ],
-    "summaryPt": "Encantamento [Medo, Afeta a Mente] · 1 ação padrão · Alcance: 15 m (50 pés) · Resistência: Vontade anula.",
-    "support": "reference",
+    "summaryPt": "Inimigos em explosão sofrem −1 em ataques e contra medo. Vontade anula.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -7104,11 +7112,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "+2 de melhoria na armadura natural (+3 em NC 6, +4 em NC 9, +5 em NC 12+).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -7166,10 +7176,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Magical Beast · PV 45 · CA 16 · BBA +6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -7479,11 +7490,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+4 de melhoria em Constituição (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -8337,10 +8350,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Dragon · PV 85 · CA 19 · BBA +10.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -8586,8 +8600,8 @@
       "mind-affecting",
       "circulo-1"
     ],
-    "summaryPt": "+1 de moral em jogadas de ataque.",
-    "support": "partial",
+    "summaryPt": "+1 de moral em jogadas de ataque e resistências contra medo (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -9259,10 +9273,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Dragon · PV 102 · CA 21 · BBA +12.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -12282,11 +12297,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+4 de melhoria em Destreza (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -12351,11 +12368,13 @@
       "mind-affecting",
       "circulo-1"
     ],
-    "summaryPt": "Necromancia [Medo, Afeta a Mente] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade parcial.",
-    "support": "reference",
+    "summaryPt": "Criatura viva até 5 DV: Vontade parcial (assustado 1d4 rodadas ou abalado 1 rodada).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -12604,11 +12623,13 @@
       "electricity",
       "circulo-6"
     ],
-    "summaryPt": "Evocação [Eletricidade] · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Reflexos reduz à metade.",
-    "support": "reference",
+    "summaryPt": "1d6/NC de eletricidade (máx. 20d6) no alvo primário e metade nos secundários próximos. Reflexos metade.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -21594,11 +21615,13 @@
       "abjuration",
       "circulo-3"
     ],
-    "summaryPt": "Abjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Teste de NC (1d20 + máx. 10 vs 11 + NC) para dissipar efeitos mágicos ativos no alvo.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -23015,11 +23038,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+4 de melhoria em Carisma (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -23783,10 +23808,11 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 7 · Animal · PV 104 · CA 15 · BBA +8.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -24359,11 +24385,13 @@
       "transmutation",
       "circulo-1"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Longo (120 m + 12 m/nível) · Resistência: Reflexos parcial.",
-    "support": "reference",
+    "summaryPt": "Explosão de 6 m cria terreno difícil e enreda inimigos (Reflexos anula).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -24728,10 +24756,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Aberration · PV 27 · CA 14 · BBA +3.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -25398,11 +25427,13 @@
       "mind-affecting",
       "circulo-3"
     ],
-    "summaryPt": "Necromancia [Medo, Afeta a Mente] · 1 ação padrão · Alcance: 9 m (30 pés) · Resistência: Vontade parcial.",
-    "support": "reference",
+    "summaryPt": "Cone de 9 m: Vontade parcial (apavorado por NC rodadas ou abalado 1 rodada).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -26674,7 +26705,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 55 · CA 15 · BBA +5.",
     "support": "automated",
@@ -28002,11 +28034,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+4 de melhoria em Inteligência (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -28703,7 +28737,7 @@
       "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Ooze · PV 54 · CA 3 · BBA +3.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -30831,10 +30865,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 85 · CA 20 · BBA +8.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -31845,10 +31880,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Dragon · PV 93 · CA 20 · BBA +11.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -32990,11 +33026,13 @@
       "transmutation",
       "circulo-3"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Fortitude anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "Aliados próximos ganham +1 ataque/CA/Reflexos, +9 m de deslocamento e +1 ataque no ataque total.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -33455,10 +33493,11 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 3 · Outsider · PV 22 · CA 16 · BBA +4.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -33729,11 +33768,13 @@
       "mind-affecting",
       "circulo-2"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+2 de moral em ataques e testes de resistência (10 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -34415,11 +34456,13 @@
       "mind-affecting",
       "circulo-2"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Vontade anula.",
-    "support": "reference",
+    "summaryPt": "Humanoide fica paralisado por 1 rodada/NC. Vontade anula.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -35654,8 +35697,8 @@
       "cold",
       "circulo-4"
     ],
-    "summaryPt": "Cilindro de 6 m. 3d6 de concussão e 2d6 de frio, sem teste de resistência.",
-    "support": "partial",
+    "summaryPt": "Cilindro de 6 m. 3d6 concussão + 2d6 frio (sem TR) e cria terreno difícil por 1 rodada.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -36445,21 +36488,24 @@
     "id": "inflict-critical-wounds",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Inflict Critical Wounds",
+    "namePt": "Infligir Ferimentos Críticos",
     "nameEn": "Inflict Critical Wounds",
     "aliases": [
-      "inflict critical wounds"
+      "inflict critical wounds",
+      "infligir ferimentos críticos"
     ],
     "tags": [
       "magia",
       "necromancy",
       "circulo-4"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Vontade reduz à metade.",
-    "support": "reference",
+    "summaryPt": "Toque, 4d8 + nível (máx. +20). Vontade reduz à metade.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -36469,7 +36515,7 @@
       "domain:destruction": 4,
       "blackguard": 4
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -36598,21 +36644,24 @@
     "id": "inflict-moderate-wounds",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Inflict Moderate Wounds",
+    "namePt": "Infligir Ferimentos Moderados",
     "nameEn": "Inflict Moderate Wounds",
     "aliases": [
-      "inflict moderate wounds"
+      "inflict moderate wounds",
+      "infligir ferimentos moderados"
     ],
     "tags": [
       "magia",
       "necromancy",
       "circulo-2"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Vontade reduz à metade.",
-    "support": "reference",
+    "summaryPt": "Toque, 2d8 + nível (máx. +10). Vontade reduz à metade.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -36621,7 +36670,7 @@
       "cleric": 2,
       "blackguard": 2
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -36657,21 +36706,24 @@
     "id": "inflict-serious-wounds",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Inflict Serious Wounds",
+    "namePt": "Infligir Ferimentos Graves",
     "nameEn": "Inflict Serious Wounds",
     "aliases": [
-      "inflict serious wounds"
+      "inflict serious wounds",
+      "infligir ferimentos graves"
     ],
     "tags": [
       "magia",
       "necromancy",
       "circulo-3"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Vontade reduz à metade.",
-    "support": "reference",
+    "summaryPt": "Toque, 3d8 + nível (máx. +15). Vontade reduz à metade.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -36680,7 +36732,7 @@
       "cleric": 3,
       "blackguard": 3
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -39038,10 +39090,11 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 2 · Animal · PV 19 · CA 15 · BBA +2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -39260,11 +39313,13 @@
       "electricity",
       "circulo-3"
     ],
-    "summaryPt": "Evocação [Eletricidade] · 1 ação padrão · Alcance: 36 m (120 pés) · Resistência: Reflexos reduz à metade.",
-    "support": "reference",
+    "summaryPt": "Linha de 36 m. 1d6 de eletricidade por nível (máx. 10d6). Reflexos reduz à metade.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -39381,10 +39436,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 3 · Animal · PV 32 · CA 15 · BBA +3.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -42846,10 +42902,11 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Monstrous Humanoid · PV 39 · CA 14 · BBA +6.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -44005,10 +44062,11 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Vermin · PV 22 · CA 14 · BBA +3.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -44038,10 +44096,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 11 · CA 14 · BBA +1.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -44070,10 +44129,11 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 1/2 · Vermin · PV 4 · CA 14 · BBA +0.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -44611,10 +44671,11 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 5 · Undead · PV 55 · CA 20 · BBA +4.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -45207,11 +45268,13 @@
       "conjuration",
       "circulo-3"
     ],
-    "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "Neutraliza efeitos de veneno ativos no alvo tocado.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -46925,10 +46988,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 52 · CA 15 · BBA +5.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -46988,11 +47052,13 @@
       "transmutation",
       "circulo-2"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "+4 de melhoria em Sabedoria (1 min/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -51622,11 +51688,13 @@
       "mind-affecting",
       "circulo-3"
     ],
-    "summaryPt": "Encantamento [Afeta a Mente] · 1 ação padrão · Alcance: 12 m (40 pés) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Aliados a até 12 m recebem +1 sorte em ataques/TR; inimigos sofrem −1.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -53525,11 +53593,13 @@
       "necromancy",
       "circulo-1"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Toque à distância: reduz Força do alvo em 1d6 + 1 a cada 2 NC (máx. +5).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -53658,10 +53728,11 @@
       "bestiario",
       "core",
       "huge",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 15 · Dragon · PV 253 · CA 29 · BBA +22.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -53955,10 +54026,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Dragon · PV 59 · CA 16 · BBA +7.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -53988,10 +54060,11 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Dragon · PV 123 · CA 21 · BBA +13.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -54360,11 +54433,13 @@
       "abjuration",
       "circulo-1"
     ],
-    "summaryPt": "Abjuração · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "Remove medo de aliados próximos e concede +4 moral contra medo.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -60074,8 +60149,8 @@
       "fire",
       "circulo-2"
     ],
-    "summaryPt": "4d6 de fogo, ataque de toque à distância.",
-    "support": "partial",
+    "summaryPt": "4d6 de fogo por raio (1 raio; 2 em NC 7; 3 em NC 11), ataque de toque à distância.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -61376,8 +61451,8 @@
       "force",
       "circulo-1"
     ],
-    "summaryPt": "+4 de bônus de escudo.",
-    "support": "partial",
+    "summaryPt": "+4 de bônus de escudo na CA e bloqueia Mísseis Mágicos.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -61574,8 +61649,8 @@
       "abjuration",
       "circulo-1"
     ],
-    "summaryPt": "+2 de bônus de deflexão na CA.",
-    "support": "partial",
+    "summaryPt": "+2 de deflexão na CA (+1 a cada 6 NC, máx. +5 em NC 18).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -63226,11 +63301,13 @@
       "transmutation",
       "circulo-3"
     ],
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Vontade anula.",
-    "support": "reference",
+    "summaryPt": "Inimigos em área sofrem −1 ataque/CA/Ref, metade do deslocamento e 1 ação/turno. Vontade anula.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -63288,10 +63365,11 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 3 · Animal · PV 33 · CA 15 · BBA +4.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -63320,10 +63398,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 2 · Animal · PV 13 · CA 15 · BBA +2.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -63352,10 +63431,11 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 1 · Animal · PV 9 · CA 16 · BBA +1.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -63676,10 +63756,11 @@
     "id": "sound-burst",
     "kind": "spell",
     "editionScope": "core",
-    "namePt": "Sound Burst",
+    "namePt": "Explosão Sonora",
     "nameEn": "Sound Burst",
     "aliases": [
-      "sound burst"
+      "sound burst",
+      "explosão sonora"
     ],
     "tags": [
       "magia",
@@ -63687,11 +63768,13 @@
       "sonic",
       "circulo-2"
     ],
-    "summaryPt": "Evocação [Sônico] · 1 ação padrão · Alcance: Curto (7,5 m + 1,5 m/2 níveis) · Resistência: Fortitude parcial.",
-    "support": "reference",
+    "summaryPt": "Explosão de 3 m. 1d8 sônico e Fortitude nega atordoamento por 1 rodada.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -63700,7 +63783,7 @@
       "bard": 2,
       "cleric": 2
     },
-    "translationStatus": "structured-pt",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -66015,11 +66098,13 @@
       "conjuration",
       "circulo-6"
     ],
-    "summaryPt": "Conjuração · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "support": "reference",
+    "summaryPt": "Cura 10 PV por NC (máx. 150) e remove fadiga, medo, paralisia e dano de atributo.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -70599,10 +70684,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 4 · Animal · PV 45 · CA 14 · BBA +4.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -71358,8 +71444,8 @@
       "necromancy",
       "circulo-0"
     ],
-    "summaryPt": "Ataque de toque. O alvo fica fatigado (−2 Força e Destreza).",
-    "support": "partial",
+    "summaryPt": "Ataque de toque. Fortitude anula ou alvo fica fatigado (1 rodada/NC).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -72414,10 +72500,11 @@
       "bestiario",
       "core",
       "large",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Giant · PV 63 · CA 16 · BBA +4.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -73306,10 +73393,11 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 4 · Undead · PV 29 · CA 15 · BBA +2.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -73337,11 +73425,13 @@
       "necromancy",
       "circulo-3"
     ],
-    "summaryPt": "Necromancia · 1 ação padrão · Alcance: Toque · Resistência: Nenhum.",
-    "support": "reference",
+    "summaryPt": "Toque: 1d6 a cada 2 NC (máx. 10d6) e concede PV temporários iguais ao dano.",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -77394,11 +77484,13 @@
       "conjuration",
       "circulo-2"
     ],
-    "summaryPt": "Conjuração · 1 ação padrão · Alcance: Médio (30 m + 3 m/nível) · Resistência: Reflexos anula.",
-    "support": "reference",
+    "summaryPt": "Explosão de 6 m cria zona de teia e enreda inimigos (Reflexos anula).",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -78550,10 +78642,11 @@
       "bestiario",
       "core",
       "medium",
+      "ia-tatica-curada",
       "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Dragon · PV 76 · CA 18 · BBA +9.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -78858,10 +78951,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 5 · Magical Beast · PV 51 · CA 15 · BBA +6.",
-    "support": "partial",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
@@ -79262,10 +79356,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "ia-tatica-curada"
     ],
     "summaryPt": "ND 6 · Dragon · PV 59 · CA 18 · BBA +7.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "arena",
