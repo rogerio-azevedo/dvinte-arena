@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { AnimationMixer, LoopOnce, SkinnedMesh } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { getMonster } from "@/lib/data/srd/monsters";
@@ -73,7 +73,7 @@ test("all nine standard color variants retain the Codex rig, clips, exact ages a
   const original = originalMesh.geometry.getAttribute("color");
   for (const token of DRAGON_COLOR_TOKENS) {
     expect(token.monsterIds).toHaveLength(12);
-    expect(token.breathVisual).toBeUndefined();
+    expect(token.breathVisual).toBeDefined();
     for (const id of token.monsterIds) {
       expect(catalog.get(id)?.token).toBe("unique");
       expect(resolveMonsterToken(id)?.id).toBe(token.id);
@@ -96,3 +96,65 @@ test("all nine standard color variants retain the Codex rig, clips, exact ages a
   expect(resolveMonsterToken("force-dragon-adult")).toBeUndefined();
   expect(resolveMonsterToken("prismatic-dragon-adult")).toBeUndefined();
 }, 30000);
+
+test("all 120 standard dragon sheets show the breath forms described in their SRD text", async () => {
+  const { DRAGON_COLOR_TOKENS, attackVisual, kaykitAttackClip, resolveMonsterToken } =
+    await import("@/lib/minis/kaykit");
+  const { BREATHS } = await import("@/lib/minis/fx/fire-breath");
+  const descriptions = {
+    fire: "cone of fire",
+    fireLine: "line of fire",
+    cold: "cone of cold",
+    acid: "line of acid",
+    lightning: "line of lightning",
+    corrosive: "cone of corrosive (acid) gas",
+    sleep: "cone of sleep",
+    repulsion: "cone of repulsion gas",
+    slow: "cone of slow gas",
+    weakening: "cone of weakening gas",
+    paralysis: "cone of paralyzing gas",
+  };
+  const ids = [...RED_DRAGON_MONSTER_IDS, ...DRAGON_COLOR_TOKENS.flatMap(t => t.monsterIds)];
+  expect(new Set(ids).size).toBe(120);
+  for (const id of ids) {
+    const token = resolveMonsterToken(id)!;
+    const text = getMonster(id).specialAttacksText!;
+    const visuals = [token.breathVisual, token.alternateBreath].filter(v => v !== undefined);
+    expect(visuals, id).toHaveLength(text.includes(" or ") ? 2 : 1);
+    for (const visual of visuals) {
+      expect(text, id).toContain(descriptions[visual]);
+      const line = ["line", "bolt"].includes(BREATHS[visual].shape);
+      expect(descriptions[visual].startsWith("line"), id).toBe(line);
+    }
+    expect(token.breathReleaseMs).toBe(650);
+    for (const kind of ["ranged", "ranged-touch"] as const) {
+      expect(attackVisual(id, kind, "breath")).toBe("spell");
+      expect(kaykitAttackClip(id, kind, "breath")).toBe("Dragon_Breath");
+    }
+    expect(attackVisual(id, "natural", "bite")).toBe("melee");
+    expect(kaykitAttackClip(id, "natural", "bite")).toBe("Dragon_Bite");
+    expect(kaykitAttackClip(id, "natural", "claw")).toBe("Dragon_Claw");
+    expect(kaykitAttackClip(id, "natural", "tail")).toBe("Dragon_Tail_Slap");
+  }
+});
+
+test("animated variants keep the mouth socket without projecting the baked orange flame", async () => {
+  const { loadFigure } = await import("@/lib/minis/figure");
+  const loader = vi.spyOn(GLTFLoader.prototype, "loadAsync");
+  try {
+    for (const id of ["blue-dragon-adult", "gold-dragon-adult", "red-dragon-adult"]) {
+      const template = await parse(readFileSync("public" + miniSpec(id)!.url));
+      const breath = template.animations.find(c => c.name === "Dragon_Breath")!;
+      loader.mockResolvedValueOnce(template);
+      const model = await loadFigure(id, "monsters", "D", 1.5);
+      const motion = model.userData.motion;
+      expect(motion.play("Dragon_Breath")).toBe(true);
+      motion.mixer.update(breath.duration * 0.55);
+      const socket = model.getObjectByName("Spell_Origin")!;
+      expect(socket.scale.x > 0.1, id).toBe(id === "red-dragon-adult");
+      expect(breath.tracks.some(t => t.name === "Spell_Origin.scale")).toBe(true);
+    }
+  } finally {
+    loader.mockRestore();
+  }
+});

@@ -109,6 +109,8 @@ export function startTacticalScenarioCombat(input: {
       armorBonus: def.armorBonus,
       shieldBonus: def.shieldBonus,
       naturalArmor: def.naturalArmor,
+      deflection: def.deflectionBonus,
+      dodge: def.miscAcBonus,
       speed: def.speed,
       reachFeet: def.reachFeet || 5,
       intelligence: def.intelligence,
@@ -126,6 +128,9 @@ export function startTacticalScenarioCombat(input: {
       tripStabilityBonus: def.tripStabilityBonus,
       incorporeal: def.incorporeal,
       extraStandardPerRound: def.extraStandardPerRound,
+      damageImmunities: def.damageImmunities,
+      damageVulnerabilities: def.damageVulnerabilities,
+      damageResistances: def.damageResistances,
     });
     unit.saves = { ...def.saves };
     return unit;

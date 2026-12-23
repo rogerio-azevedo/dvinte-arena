@@ -8,6 +8,7 @@ import {
 } from "../terrain";
 import type { CombatState, Combatant, GridSize, Position, Size } from "../types";
 import { springMoveLeft } from "./feats";
+import { isDifficultTerrainCell } from "./monster-specials";
 
 export interface MovementThreatSpec {
   id: string;
@@ -281,6 +282,9 @@ export function computeReachableMoveRoutes(
         nextParity = current.parity === 0 ? 1 : 0;
       } else {
         stepCost = 5;
+      }
+      if (isDifficultTerrainCell(state, next)) {
+        stepCost *= 2;
       }
 
       const nextCost = current.cost + stepCost;

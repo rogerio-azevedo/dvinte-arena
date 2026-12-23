@@ -46,6 +46,17 @@ export const mapRefSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const gmShopPolicySchema = z.object({
+  shopEnabled: z.boolean().default(true),
+  settlementLabel: z.string().trim().max(60).optional(),
+  maxItemPriceGp: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  allowMagicItems: z.boolean().default(true),
+  allowScrolls: z.boolean().default(true),
+  allowCustomForge: z.boolean().default(true),
+  resaleRatio: z.number().min(0).max(1).default(0.5),
+  blockedItemIds: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
+});
+
 export const gmCampaignSettingsSchema = z.object({
   version: z.literal(1).default(1),
   showEnemyHpToPlayers: z.boolean().default(false),
@@ -55,6 +66,7 @@ export const gmCampaignSettingsSchema = z.object({
     .default("adventurer"),
   fogOfWarDefaultMode: z.enum(["off", "party", "individual"]).optional(),
   enforceIlluminationConcealment: z.boolean().optional(),
+  shopPolicy: gmShopPolicySchema.optional(),
 });
 
 export const createCampaignInputSchema = z.object({
@@ -227,6 +239,8 @@ const conditionEnum = z.enum([
   "blinded",
   "dazed",
   "paralyzed",
+  "petrified",
+  "engulfed",
   "shaken",
   "frightened",
   "panicked",
@@ -508,6 +522,29 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("gm_scene_clue_reveal"),
     clueId: z.string().trim().min(1).max(100),
     revealed: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("gm_grant_loot"),
+    heroId: z.string().min(1).max(80),
+    goldDeltaCp: z.number().int().min(-100_000_000).max(100_000_000).optional(),
+    itemId: z.string().trim().min(1).max(120).optional(),
+    quantity: z.number().int().min(1).max(50).default(1),
+    identified: z.boolean().default(true),
+    note: z.string().trim().max(240).optional(),
+  }),
+  z.object({
+    type: z.literal("gm_identify_item"),
+    heroId: z.string().min(1).max(80),
+    instanceId: z.string().min(1).max(120),
+    note: z.string().trim().max(240).optional(),
+  }),
+  z.object({
+    type: z.literal("gm_log_manual_effect"),
+    compendiumId: z.string().trim().min(1).max(120).optional(),
+    title: z.string().trim().min(2).max(100),
+    summary: z.string().trim().min(2).max(500),
+    rollExpr: z.string().trim().regex(/^\d{1,2}d\d{1,3}([+-]\d{1,3})?$/i).optional(),
+    visibility: z.enum(["public", "gm-secret"]).default("public"),
   }),
   z.object({ type: z.literal("close_session") }),
 ]);

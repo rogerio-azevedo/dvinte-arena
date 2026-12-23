@@ -12,6 +12,7 @@ import {
 } from "@/lib/rules/vision";
 import { projectCueForViewer, type EphemeralCueBroadcast } from "@/lib/tabletop/scene";
 import { buildCombatVisionObservers, buildSceneVisionObservers } from "./engine";
+import { redactBuildForPlayer } from "./loot";
 import { filterCustomVisualForPlayer } from "./map-draft";
 import { DEFAULT_BLANK_GRID_MAP_REF, normalizeMapRef } from "./map-ref";
 import type {
@@ -445,7 +446,10 @@ export function projectSceneForViewer(
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
-    party: structuredClone(s.party),
+    party:
+      viewerRole === "gm"
+        ? structuredClone(s.party)
+        : s.party.map((memberBuild) => redactBuildForPlayer(memberBuild)),
     placements: structuredClone(s.placements),
     partyAlerted: s.partyAlerted,
     activeAmbientLoops: [...sceneEnvelope.activeAmbientLoops],

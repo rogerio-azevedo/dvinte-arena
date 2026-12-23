@@ -102,11 +102,27 @@ describe("MonsterCatalog", () => {
     expect(screen.getByText(/Doença \(Febre da Imundície\)/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("cell", { name: "Cubo gelatinoso" }));
-    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Em implementação");
+    expect(screen.getByTestId("monster-support-badge").textContent).toBe("Parcialmente executável");
+    expect(screen.getByText(/Engolfar \+ Ácido \+ Paralisia/i)).toBeTruthy();
   });
 
   test("selects Bugbear, Ettercap, Troll, and Minotauro directly as unique animated tokens", () => {
     const ids = ["bugbear", "ettercap", "troll", "minotaur"];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(4);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
+
+  test("selects Owlbear, Harpy, Medusa, and Shambling Mound directly as unique animated tokens", () => {
+    const ids = ["owlbear", "harpy", "medusa", "shambling-mound"];
     const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
     expect(entries).toHaveLength(4);
     render(<MonsterCatalog entries={entries} />);

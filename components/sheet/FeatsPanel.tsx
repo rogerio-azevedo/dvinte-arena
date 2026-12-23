@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { FEATS, SKILLS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
 import { featBlockReason, featSlotsFor, focusWeaponsFor, replaceFeats, selectableFeats, spellSchoolsInGame, type FeatSelection } from "@/lib/game/feats";
@@ -16,6 +17,7 @@ export function FeatsPanel({
   busy: boolean;
   onSave: (selection: FeatSelection) => Promise<boolean>;
 }) {
+  const { openEntry } = useCompendium();
   const [editing, setEditing] = useState(false);
   const slots = featSlotsFor(build.raceId, build.classId, build.level);
   const open = slots - build.feats.length;
@@ -66,8 +68,19 @@ export function FeatsPanel({
                   {id === "spell-focus" && schoolName ? ` (${schoolName})` : ""}
                   {id === "skill-focus" && skillName ? ` (${skillName})` : ""}
                 </p>
-                {feat && feat.effect === "none" && <InactiveTag />}
-                {feat && feat.effect === "sheet" && <SheetTag />}
+                <div className="flex items-center gap-1.5">
+                  {feat && feat.effect === "none" && <InactiveTag />}
+                  {feat && feat.effect === "sheet" && <SheetTag />}
+                  <button
+                    type="button"
+                    aria-label={`Consultar talento ${feat?.name ?? id} no compêndio`}
+                    title="Ver regra completa no Compêndio"
+                    onClick={() => openEntry(id, { kind: "feat" })}
+                    className="rounded-full border border-[#3a2a1c] px-1.5 py-0 text-[10px] text-[#d4a054] hover:border-[#d4a054]"
+                  >
+                    ⓘ
+                  </button>
+                </div>
               </div>
               <p className="mt-1 text-xs text-[#b9a48a]">{feat?.summary}</p>
             </li>

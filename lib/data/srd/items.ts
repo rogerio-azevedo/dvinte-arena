@@ -1,3 +1,10 @@
+import {
+  getLegacyGoodsFromCompendium,
+  getLegacyPotionFromCompendium,
+  toLegacySlot,
+  typedBonusesToLegacyItemBonuses,
+} from "@/lib/data/compendium/adapters";
+import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { Ability, GearKey } from "@/lib/rules/types";
 import { ARMORS, SHIELDS, WEAPONS, getArmor, getShield, getWeapon, type ArmorDef, type WeaponDef } from "./equipment";
 import { MAGIC_ITEMS, MASTERWORK_ITEMS } from "./magic-items";
@@ -7,11 +14,15 @@ export type ItemSlot =
   | "armor"
   | "shield"
   | "head"
+  | "eyes"
   | "neck"
   | "shoulders"
+  | "body"
+  | "torso"
   | "arms"
   | "hands"
   | "ring"
+  | "waist"
   | "feet"
   | "goods";
 
@@ -28,7 +39,7 @@ export interface CatalogItem {
   price: number;
   magical: boolean;
   twoHanded?: boolean;
-  proficiency?: "simple" | "martial";
+  proficiency?: "simple" | "martial" | "exotic";
   armorKind?: ArmorDef["kind"];
   baseId?: string;
   bonuses: ItemBonus[];
@@ -72,20 +83,20 @@ const MUNDANE_ITEMS: CatalogItem[] = [
 ];
 
 export const GOODS: CatalogItem[] = [
-  { id: "potion-cure-light", name: "Poção de curar ferimentos leves", slot: "goods", summary: "Cura 1d8+1 PV.", price: 50, magical: true, bonuses: [] },
-  { id: "potion-cure-moderate", name: "Poção de curar ferimentos moderados", slot: "goods", summary: "Cura 2d8+3 PV.", price: 300, magical: true, bonuses: [] },
-  { id: "potion-cure-serious", name: "Poção de curar ferimentos graves", slot: "goods", summary: "Cura 3d8+5 PV.", price: 750, magical: true, bonuses: [] },
-  { id: "alchemists-fire", name: "Fogo alquímico", slot: "goods", summary: "Arremesso: 1d6 de fogo, e 1 de fogo no turno seguinte.", price: 20, magical: false, bonuses: [] },
-  { id: "holy-water", name: "Água benta", slot: "goods", summary: "Arremesso: 2d4 de dano em mortos-vivos e extraplanares malignos.", price: 25, magical: false, bonuses: [] },
-  { id: "healers-kit", name: "Kit de primeiros socorros", slot: "goods", summary: "+2 em Cura. Dez usos.", price: 50, magical: false, bonuses: [] },
-  { id: "thieves-tools", name: "Instrumentos de ladrão", slot: "goods", summary: "Necessários para Abrir Fechaduras e Operar Mecanismo.", price: 30, magical: false, bonuses: [] },
-  { id: "backpack", name: "Mochila", slot: "goods", summary: "Carrega o equipamento de viagem.", price: 2, magical: false, bonuses: [] },
-  { id: "rope", name: "Corda de cânhamo", slot: "goods", summary: "15 m de corda.", price: 1, magical: false, bonuses: [] },
-  { id: "rations", name: "Rações de viagem", slot: "goods", summary: "Comida para um dia.", price: 0.5, magical: false, bonuses: [] },
-  { id: "torch", name: "Tocha", slot: "goods", summary: "Luz clara 6 m e penumbra até 12 m por uma hora.", price: 0.01, magical: false, bonuses: [] },
+  getLegacyPotionFromCompendium("potion-cure-light"),
+  getLegacyPotionFromCompendium("potion-cure-moderate"),
+  getLegacyPotionFromCompendium("potion-cure-serious"),
+  getLegacyGoodsFromCompendium("alchemists-fire"),
+  getLegacyGoodsFromCompendium("holy-water"),
+  getLegacyGoodsFromCompendium("healers-kit"),
+  getLegacyGoodsFromCompendium("thieves-tools"),
+  getLegacyGoodsFromCompendium("backpack"),
+  getLegacyGoodsFromCompendium("rope"),
+  getLegacyGoodsFromCompendium("rations"),
+  getLegacyGoodsFromCompendium("torch"),
   { id: "lantern-hooded", name: "Lanterna coberta", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 7, magical: false, bonuses: [] },
   { id: "lantern-bullseye", name: "Lanterna furta-fogo", slot: "goods", summary: "Cone direcional de 18 m (luz clara) / 36 m (penumbra).", price: 12, magical: false, bonuses: [] },
-  { id: "sunrod", name: "Pedra solar", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 2, magical: false, bonuses: [] },
+  { id: "sunrod", name: "Bastão solar", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 2, magical: false, bonuses: [] },
 ];
 
 const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS];
@@ -97,6 +108,103 @@ export function getCatalogItem(id: string | null | undefined): CatalogItem | nul
 
 export function listCatalogItems(): CatalogItem[] {
   return CATALOG;
+}
+
+export function instanceToCatalogItem(inst: InventoryItemInstance): CatalogItem | null {
+  if (!inst.resolved) return getCatalogItem(inst.itemId);
+  const r = inst.resolved;
+  return {
+    id: inst.itemId,
+    name: r.namePt,
+    slot: toLegacySlot(r.slot),
+    summary: r.summaryPt,
+    price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    magical: r.magical,
+    ...(r.twoHanded !== undefined ? { twoHanded: r.twoHanded } : {}),
+    ...(r.proficiency ? { proficiency: r.proficiency } : {}),
+    ...(r.armorKind && r.armorKind !== "extra" ? { armorKind: r.armorKind } : {}),
+    ...(r.baseId ? { baseId: r.baseId } : {}),
+    bonuses: typedBonusesToLegacyItemBonuses(r.bonuses),
+  };
+}
+
+/**
+ * Resolve qualquer item de uma ficha: verifica primeiro o snapshot certificado nas instâncias do compêndio
+ * (permitindo os 1.038+ itens do SRD 3.5 sem inchar o bundle cliente) e faz fallback no catálogo legado.
+ */
+export function resolveBuildItem(
+  build: { inventoryInstances?: InventoryItemInstance[] },
+  id: string | null | undefined,
+): CatalogItem | null {
+  if (!id || id === "none") return null;
+  const inst = build.inventoryInstances?.find(
+    (entry) => entry.instanceId === id || entry.itemId === id,
+  );
+  if (inst?.resolved) return instanceToCatalogItem(inst);
+  return getCatalogItem(id);
+}
+
+function resolveInstanceForSlotOrId(
+  instances: InventoryItemInstance[] | undefined,
+  slot: string,
+  id: string | null | undefined,
+): InventoryItemInstance | undefined {
+  if (!instances || !id || id === "none") return undefined;
+  return (
+    instances.find((inst) => inst.boundSlot === slot && (inst.itemId === id || inst.instanceId === id)) ??
+    instances.find((inst) => inst.itemId === id || inst.instanceId === id)
+  );
+}
+
+function weaponDefFromInstance(inst: InventoryItemInstance | undefined, fallbackId: string): WeaponDef {
+  if (inst?.resolved?.weaponStats) {
+    const r = inst.resolved;
+    const w = r.weaponStats!;
+    return {
+      id: r.baseId ?? inst.itemId,
+      name: r.namePt,
+      proficiency: r.proficiency === "martial" ? "martial" : "simple",
+      kind: w.kind,
+      damageMedium: w.damageMedium,
+      damageSmall: w.damageSmall,
+      damageType: w.damageType,
+      critRange: w.critRange,
+      critMultiplier: w.critMultiplier,
+      rangeIncrement: w.rangeIncrement,
+      twoHanded: Boolean(r.twoHanded),
+      ...(w.light ? { light: true } : {}),
+      ...(w.finesse ? { finesse: true } : {}),
+      ...(w.crossbow ? { crossbow: true } : {}),
+      price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    };
+  }
+  return getWeapon(fallbackId);
+}
+
+function armorDefFromInstance(
+  inst: InventoryItemInstance | undefined,
+  fallbackId: string | null,
+  asShield: boolean,
+): ArmorDef {
+  if (inst?.resolved?.armorStats) {
+    const r = inst.resolved;
+    const a = r.armorStats!;
+    return {
+      id: r.baseId ?? inst.itemId,
+      name: r.namePt,
+      kind: asShield
+        ? "shield"
+        : r.armorKind && r.armorKind !== "extra" && r.armorKind !== "shield"
+          ? r.armorKind
+          : "light",
+      armorBonus: a.armorBonus,
+      maxDex: a.maxDex,
+      checkPenalty: a.checkPenalty,
+      spellFailure: a.spellFailure,
+      price: r.priceCp !== null ? r.priceCp / 100 : 0,
+    };
+  }
+  return asShield ? getShield(fallbackId) : getArmor(fallbackId);
 }
 
 function bonusAmount(item: CatalogItem | null, kind: "enhancement" | "masterwork"): number {
@@ -134,13 +242,26 @@ export function resolveLoadout(build: {
   armorId: string | null;
   shieldId: string | null;
   gear?: Partial<Record<GearKey, string>>;
+  inventoryInstances?: InventoryItemInstance[];
 }): Loadout {
-  const weaponItem = getCatalogItem(build.weaponId);
-  const armorItem = getCatalogItem(build.armorId);
-  const shieldItem = getCatalogItem(build.shieldId);
-  const weapon = getWeapon(weaponItem?.baseId ?? build.weaponId);
-  const armor = getArmor(armorItem?.baseId ?? build.armorId);
-  const shield = getShield(shieldItem?.baseId ?? build.shieldId);
+  const weaponInst = resolveInstanceForSlotOrId(build.inventoryInstances, "weapon", build.weaponId);
+  const armorInst = resolveInstanceForSlotOrId(build.inventoryInstances, "armor", build.armorId);
+  const shieldInst = resolveInstanceForSlotOrId(build.inventoryInstances, "shield", build.shieldId);
+
+  const weaponItem = weaponInst?.resolved
+    ? instanceToCatalogItem(weaponInst)
+    : getCatalogItem(build.weaponId);
+  const armorItem = armorInst?.resolved
+    ? instanceToCatalogItem(armorInst)
+    : getCatalogItem(build.armorId);
+  const shieldItem = shieldInst?.resolved
+    ? instanceToCatalogItem(shieldInst)
+    : getCatalogItem(build.shieldId);
+
+  const weapon = weaponDefFromInstance(weaponInst, weaponItem?.baseId ?? build.weaponId);
+  const armor = armorDefFromInstance(armorInst, armorItem?.baseId ?? build.armorId, false);
+  const shield = armorDefFromInstance(shieldInst, shieldItem?.baseId ?? build.shieldId, true);
+
   const abilities: Partial<Record<Ability, number>> = {};
   const skills: Record<string, number> = {};
   let natural = 0;
@@ -150,8 +271,10 @@ export function resolveLoadout(build: {
   let extraArmor = 0;
   let extraShield = 0;
 
-  for (const id of Object.values(build.gear ?? {})) {
-    const item = getCatalogItem(id);
+  for (const [slotKey, id] of Object.entries(build.gear ?? {})) {
+    if (!id) continue;
+    const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
+    const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
     if (!item) continue;
     for (const bonus of item.bonuses) {
       if (bonus.kind === "ability") {

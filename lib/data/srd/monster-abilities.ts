@@ -2,11 +2,13 @@ import type {
   AbilitySpec,
   AttackProfile,
   CatalogSupportStatus,
+  DamageType,
   MonsterAbilityBadge,
   NaturalSlot,
   TacticalProfile,
 } from "@/lib/rules/types";
 import type { MonsterDef } from "./monster-def";
+import { PHASE5_MONSTER_OVERLAYS } from "./monster-abilities-phase5";
 
 /** Versão congelada do catálogo curado de habilidades e perfis táticos. */
 export const MONSTER_CATALOG_REVISION = "checks-v3.0";
@@ -22,6 +24,9 @@ export interface CuratedMonsterOverlay {
   tripStabilityBonus?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
+  damageImmunities?: DamageType[];
+  damageVulnerabilities?: DamageType[];
+  damageResistances?: Partial<Record<DamageType, number>>;
   /** Lista honesta de habilidades para selos do Bestiário. */
   catalogBadges?: MonsterAbilityBadge[];
 }
@@ -941,12 +946,74 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
   {
     canonicalId: "gelatinous-cube",
     tacticalProfile: "mindless",
+    damageImmunities: ["electricity"],
+    attacks: [
+      {
+        id: "slam",
+        name: "Pancada ácida",
+        kind: "natural",
+        damage: "1d6",
+        damageType: "bludgeoning",
+        critRange: 20,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 10,
+        attackBonus: 0,
+        damageBonus: 0,
+        slotId: "slam",
+        naturalRole: "primary",
+        strMultiplier: 1,
+        extraDamage: { dice: "1d6", type: "acid", label: "ácido" },
+      },
+    ],
+    abilitiesSpec: [
+      {
+        id: "cube-engulf",
+        name: "Engolfar",
+        trigger: "active",
+        cost: "standard",
+        target: { maxAbsoluteSize: "medium" },
+        effect: {
+          kind: "engulf",
+          save: "ref",
+          saveDc: 13,
+          escapeDc: 13,
+          engulfAcidDice: "1d6",
+          engulfParalysisDc: 20,
+          engulfParalysisDurationDice: "3d6",
+        },
+      },
+      {
+        id: "cube-paralysis",
+        name: "Paralisia",
+        trigger: "on-hit",
+        attackIds: ["slam"],
+        cost: "free-on-hit",
+        effect: {
+          kind: "save-effect",
+          save: "fort",
+          saveDc: 20,
+          onSave: "negates",
+          onFail: {
+            condition: "paralyzed",
+            durationDice: "3d6",
+            immuneCreatureTypes: ["undead", "construct"],
+          },
+        },
+      },
+    ],
     catalogBadges: [
       {
         id: "cube-engulf",
-        label: "Engolfar / Paralisia / Ácido",
+        label: "Engolfar + Ácido + Paralisia (Ref CD 13 / Fort CD 20)",
+        status: "executable",
+        detail: "Avança engolfando alvos Médios ou menores com ácido recorrente e paralisia.",
+      },
+      {
+        id: "cube-transparent",
+        label: "Transparência (Observar CD 15)",
         status: "pending",
-        detail: "Engolfar e paralisia possuem mecânica própria na Fase D (não é agarrar).",
+        detail: "Detecção pré-combate de transparência fica a cargo do mestre.",
       },
     ],
   },
@@ -1009,8 +1076,13 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
   },
 ];
 
+const ALL_OVERLAYS: readonly CuratedMonsterOverlay[] = [
+  ...OVERLAYS,
+  ...PHASE5_MONSTER_OVERLAYS,
+];
+
 export const CURATED_MONSTER_OVERLAYS: ReadonlyMap<string, CuratedMonsterOverlay> = new Map(
-  OVERLAYS.map((overlay) => [overlay.canonicalId, overlay]),
+  ALL_OVERLAYS.map((overlay) => [overlay.canonicalId, overlay]),
 );
 
 export function getCuratedMonsterOverlay(canonicalId: string): CuratedMonsterOverlay | undefined {
@@ -1035,6 +1107,13 @@ export function applyCuratedMonsterOverlay(base: MonsterDef): MonsterDef {
     tripStabilityBonus: overlay.tripStabilityBonus ?? base.tripStabilityBonus,
     incorporeal: inferredIncorporeal,
     extraStandardPerRound: overlay.extraStandardPerRound ?? base.extraStandardPerRound,
+    damageImmunities: overlay.damageImmunities ? [...overlay.damageImmunities] : base.damageImmunities,
+    damageVulnerabilities: overlay.damageVulnerabilities
+      ? [...overlay.damageVulnerabilities]
+      : base.damageVulnerabilities,
+    damageResistances: overlay.damageResistances
+      ? { ...overlay.damageResistances }
+      : base.damageResistances,
   };
 }
 
@@ -1107,7 +1186,7 @@ export function describeMonsterSupport(monster: MonsterDef): MonsterSupportSumma
 export function validateCuratedMonsterOverlays(catalog: readonly MonsterDef[]): string[] {
   const errors: string[] = [];
   const byId = new Map(catalog.map((m) => [m.id, m]));
-  for (const overlay of OVERLAYS) {
+  for (const overlay of ALL_OVERLAYS) {
     const monster = byId.get(overlay.canonicalId);
     if (!monster) {
       errors.push(`Overlay referencia monstro inexistente: ${overlay.canonicalId}`);

@@ -1,0 +1,946 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DESCRIPTOR_PT, SCHOOL_PT } from "@/lib/data/compendium/glossary";
+import {
+  COMPENDIUM_RULESET,
+  COMPENDIUM_RULES_VERSION,
+  SRD_UPSTREAM_SOURCE,
+} from "@/lib/data/compendium/legal";
+import {
+  SpellEntrySchema,
+  type SpellEntry,
+  type SupportLevel,
+} from "@/lib/data/compendium/schema";
+import { SPELL_NAMES_PT, TRANSLATIONS_PT_BR } from "../translations/pt-br";
+import { slugify } from "./shared";
+
+interface LegacySpellMeta {
+  namePt: string;
+  summaryPt: string;
+  support: SupportLevel;
+  limitationsPt?: string;
+  effectRef: string;
+  legacyCombat: {
+    target: "enemy" | "ally" | "self" | "area";
+    rangeFeet: number;
+    shape?: "cone" | "burst" | "line";
+    radiusFeet?: number;
+  };
+}
+
+/**
+ * As 57 magias executadas pelo motor de combate atual (`lib/rules/combat/engine.ts` + `lib/rules/spells/effects.ts`).
+ * Nenhuma outra magia recebe selo `automated` ou `partial` sem implementação + teste no motor.
+ */
+const LEGACY_ENGINE_SPELLS: Readonly<Record<string, LegacySpellMeta>> = {
+  "magic-missile": {
+    namePt: "Mísseis Mágicos",
+    summaryPt: "1d4+1 de dano de energia, acerto automático.",
+    support: "automated",
+    effectRef: "spell.evocation.magic-missile",
+    legacyCombat: { target: "enemy", rangeFeet: 100 },
+  },
+  sleep: {
+    namePt: "Sono",
+    summaryPt: "Adormece 4 DV de criaturas vivas a até 3 m do alvo. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.sleep",
+    legacyCombat: { target: "area", rangeFeet: 100, shape: "burst", radiusFeet: 10 },
+  },
+  "color-spray": {
+    namePt: "Leque Cromático",
+    summaryPt: "Cone de 4,5 m. Vontade anula: até 2 DV cai inconsciente, até 4 DV fica atordoado.",
+    support: "automated",
+    effectRef: "spell.illusion.color-spray",
+    legacyCombat: { target: "area", rangeFeet: 15, shape: "cone" },
+  },
+  "burning-hands": {
+    namePt: "Mãos Flamejantes",
+    summaryPt: "Cone de 4,5 m. 1d4 de fogo por nível de conjurador, Reflexos reduz à metade.",
+    support: "automated",
+    effectRef: "spell.evocation.burning-hands",
+    legacyCombat: { target: "area", rangeFeet: 15, shape: "cone" },
+  },
+  "mage-armor": {
+    namePt: "Armadura Arcana",
+    summaryPt: "+4 de bônus de armadura.",
+    support: "automated",
+    effectRef: "spell.conjuration.mage-armor",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  shield: {
+    namePt: "Escudo Arcano",
+    summaryPt: "+4 de bônus de escudo na CA e bloqueia Mísseis Mágicos.",
+    support: "automated",
+    effectRef: "spell.abjuration.shield",
+    legacyCombat: { target: "self", rangeFeet: 0 },
+  },
+  "ray-of-frost": {
+    namePt: "Raio de Gelo",
+    summaryPt: "1d3 de dano de frio, ataque de toque à distância.",
+    support: "automated",
+    effectRef: "spell.evocation.ray-of-frost",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  "cure-light-wounds": {
+    namePt: "Curar Ferimentos Leves",
+    summaryPt: "Cura 1d8 + nível de conjurador (máx. +5).",
+    support: "automated",
+    effectRef: "spell.conjuration.cure-light-wounds",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  bless: {
+    namePt: "Bênção",
+    summaryPt: "+1 de moral em jogadas de ataque e resistências contra medo (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.enchantment.bless",
+    legacyCombat: { target: "ally", rangeFeet: 50 },
+  },
+  "disrupt-undead": {
+    namePt: "Romper Mortos-Vivos",
+    summaryPt: "1d6 de dano positivo em mortos-vivos.",
+    support: "automated",
+    effectRef: "spell.necromancy.disrupt-undead",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  "acid-splash": {
+    namePt: "Raio de Ácido",
+    summaryPt: "1d3 de dano de ácido, ataque de toque à distância.",
+    support: "automated",
+    effectRef: "spell.conjuration.acid-splash",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  daze: {
+    namePt: "Pasmar",
+    summaryPt: "Humanoide de até 4 DV perde o próximo turno. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.daze",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  resistance: {
+    namePt: "Resistência",
+    summaryPt: "+1 em todos os testes de resistência.",
+    support: "automated",
+    effectRef: "spell.abjuration.resistance",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "touch-of-fatigue": {
+    namePt: "Toque da Fadiga",
+    summaryPt: "Ataque de toque. Fortitude anula ou alvo fica fatigado (1 rodada/NC).",
+    support: "automated",
+    effectRef: "spell.necromancy.touch-of-fatigue",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "shocking-grasp": {
+    namePt: "Toque Chocante",
+    summaryPt: "1d6 de eletricidade por nível (máx. 5d6), ataque de toque.",
+    support: "automated",
+    effectRef: "spell.evocation.shocking-grasp",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "scorching-ray": {
+    namePt: "Raio Ardente",
+    summaryPt: "4d6 de fogo por raio (1 raio; 2 em NC 7; 3 em NC 11), ataque de toque à distância.",
+    support: "automated",
+    effectRef: "spell.evocation.scorching-ray",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  "bulls-strength": {
+    namePt: "Força do Touro",
+    summaryPt: "+4 de Força.",
+    support: "automated",
+    effectRef: "spell.transmutation.bulls-strength",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cure-minor-wounds": {
+    namePt: "Curar Ferimentos Mínimos",
+    summaryPt: "Cura 1 ponto de vida.",
+    support: "automated",
+    effectRef: "spell.conjuration.cure-minor-wounds",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "shield-of-faith": {
+    namePt: "Escudo da Fé",
+    summaryPt: "+2 de deflexão na CA (+1 a cada 6 NC, máx. +5 em NC 18).",
+    support: "automated",
+    effectRef: "spell.abjuration.shield-of-faith",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "inflict-light-wounds": {
+    namePt: "Infligir Ferimentos Leves",
+    summaryPt: "Toque, 1d8 + nível. Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-light-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "cure-moderate-wounds": {
+    namePt: "Curar Ferimentos Moderados",
+    summaryPt: "Cura 2d8 + nível de conjurador (máx. +10).",
+    support: "automated",
+    effectRef: "spell.conjuration.cure-moderate-wounds",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  fireball: {
+    namePt: "Bola de Fogo",
+    summaryPt: "Explosão de 6 m. 1d6 de fogo por nível (máx. 10d6). Reflexos reduz à metade.",
+    support: "partial",
+    limitationsPt:
+      "Dano em área (1d6/NC máx. 10d6), Reflexos metade, Evasão e RM são automáticos; detecção de fresta estreita, incêndio de objetos e derretimento de metais são arbitrados pelo mestre.",
+    effectRef: "spell.evocation.fireball",
+    legacyCombat: { target: "area", rangeFeet: 400, shape: "burst", radiusFeet: 20 },
+  },
+  "ice-storm": {
+    namePt: "Tempestade Glacial",
+    summaryPt: "Cilindro de 6 m. 3d6 concussão + 2d6 frio (sem TR) e cria terreno difícil por 1 rodada.",
+    support: "automated",
+    effectRef: "spell.evocation.ice-storm",
+    legacyCombat: { target: "area", rangeFeet: 400, shape: "burst", radiusFeet: 20 },
+  },
+  "cone-of-cold": {
+    namePt: "Cone Glacial",
+    summaryPt: "Cone de 18 m. 1d6 de frio por nível (máx. 15d6). Reflexos reduz à metade.",
+    support: "automated",
+    effectRef: "spell.evocation.cone-of-cold",
+    legacyCombat: { target: "area", rangeFeet: 60, shape: "cone" },
+  },
+  "cure-serious-wounds": {
+    namePt: "Curar Ferimentos Graves",
+    summaryPt: "Cura 3d8 + nível de conjurador (máx. +15).",
+    support: "automated",
+    effectRef: "spell.conjuration.cure-serious-wounds",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cure-critical-wounds": {
+    namePt: "Curar Ferimentos Críticos",
+    summaryPt: "Cura 4d8 + nível de conjurador (máx. +20).",
+    support: "automated",
+    effectRef: "spell.conjuration.cure-critical-wounds",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "flame-strike": {
+    namePt: "Coluna de Chamas",
+    summaryPt: "Cilindro de 3 m. 1d6 por nível (máx. 15d6), metade fogo. Reflexos reduz à metade.",
+    support: "automated",
+    effectRef: "spell.evocation.flame-strike",
+    legacyCombat: { target: "area", rangeFeet: 100, shape: "burst", radiusFeet: 10 },
+  },
+  // === Fase 5: 30 novas magias automatizadas ===
+  "lightning-bolt": {
+    namePt: "Relâmpago",
+    summaryPt: "Linha de 36 m. 1d6 de eletricidade por nível (máx. 10d6). Reflexos reduz à metade.",
+    support: "automated",
+    effectRef: "spell.evocation.lightning-bolt",
+    legacyCombat: { target: "area", rangeFeet: 120, shape: "line" },
+  },
+  "chain-lightning": {
+    namePt: "Corrente de Relâmpagos",
+    summaryPt: "1d6/NC de eletricidade (máx. 20d6) no alvo primário e metade nos secundários próximos. Reflexos metade.",
+    support: "automated",
+    effectRef: "spell.evocation.chain-lightning",
+    legacyCombat: { target: "enemy", rangeFeet: 400 },
+  },
+  "sound-burst": {
+    namePt: "Explosão Sonora",
+    summaryPt: "Explosão de 3 m. 1d8 sônico e Fortitude nega atordoamento por 1 rodada.",
+    support: "automated",
+    effectRef: "spell.evocation.sound-burst",
+    legacyCombat: { target: "area", rangeFeet: 25, shape: "burst", radiusFeet: 10 },
+  },
+  "acid-arrow": {
+    namePt: "Flecha Ácida",
+    summaryPt: "Toque à distância: 2d4 de ácido imediato + 2d4 por rodada (1 + 1 a cada 3 NC).",
+    support: "automated",
+    effectRef: "spell.conjuration.acid-arrow",
+    legacyCombat: { target: "enemy", rangeFeet: 400 },
+  },
+  "vampiric-touch": {
+    namePt: "Toque Vampírico",
+    summaryPt: "Toque: 1d6 a cada 2 NC (máx. 10d6) e concede PV temporários iguais ao dano.",
+    support: "automated",
+    effectRef: "spell.necromancy.vampiric-touch",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "ray-of-enfeeblement": {
+    namePt: "Raio do Enfraquecimento",
+    summaryPt: "Toque à distância: reduz Força do alvo em 1d6 + 1 a cada 2 NC (máx. +5).",
+    support: "automated",
+    effectRef: "spell.necromancy.ray-of-enfeeblement",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  "inflict-moderate-wounds": {
+    namePt: "Infligir Ferimentos Moderados",
+    summaryPt: "Toque, 2d8 + nível (máx. +10). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-moderate-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "inflict-serious-wounds": {
+    namePt: "Infligir Ferimentos Graves",
+    summaryPt: "Toque, 3d8 + nível (máx. +15). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-serious-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  "inflict-critical-wounds": {
+    namePt: "Infligir Ferimentos Críticos",
+    summaryPt: "Toque, 4d8 + nível (máx. +20). Vontade reduz à metade.",
+    support: "automated",
+    effectRef: "spell.necromancy.inflict-critical-wounds",
+    legacyCombat: { target: "enemy", rangeFeet: 5 },
+  },
+  barkskin: {
+    namePt: "Pele de Árvore",
+    summaryPt: "+2 de melhoria na armadura natural (+3 em NC 6, +4 em NC 9, +5 em NC 12+).",
+    support: "automated",
+    effectRef: "spell.transmutation.barkskin",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cats-grace": {
+    namePt: "Agilidade do Gato",
+    summaryPt: "+4 de melhoria em Destreza (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.cats-grace",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "bears-endurance": {
+    namePt: "Vigor do Urso",
+    summaryPt: "+4 de melhoria em Constituição (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.bears-endurance",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "foxs-cunning": {
+    namePt: "Astúcia da Raposa",
+    summaryPt: "+4 de melhoria em Inteligência (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.foxs-cunning",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "owls-wisdom": {
+    namePt: "Sabedoria da Coruja",
+    summaryPt: "+4 de melhoria em Sabedoria (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.owls-wisdom",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "eagles-splendor": {
+    namePt: "Esplendor da Águia",
+    summaryPt: "+4 de melhoria em Carisma (1 min/NC).",
+    support: "automated",
+    effectRef: "spell.transmutation.eagles-splendor",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  haste: {
+    namePt: "Velocidade",
+    summaryPt: "Aliados próximos ganham +1 ataque/CA/Reflexos, +9 m de deslocamento e +1 ataque no ataque total.",
+    support: "automated",
+    effectRef: "spell.transmutation.haste",
+    legacyCombat: { target: "ally", rangeFeet: 25 },
+  },
+  heroism: {
+    namePt: "Heroísmo",
+    summaryPt: "+2 de moral em ataques e testes de resistência (10 min/NC).",
+    support: "automated",
+    effectRef: "spell.enchantment.heroism",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  aid: {
+    namePt: "Ajuda",
+    summaryPt: "+1 moral em ataque/vs medo e 1d8 + NC (máx. +10) PV temporários.",
+    support: "automated",
+    effectRef: "spell.enchantment.aid",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  prayer: {
+    namePt: "Oração",
+    summaryPt: "Aliados a até 12 m recebem +1 sorte em ataques/TR; inimigos sofrem −1.",
+    support: "automated",
+    effectRef: "spell.enchantment.prayer",
+    legacyCombat: { target: "self", rangeFeet: 0 },
+  },
+  "spell-heal": {
+    namePt: "Cura Completa",
+    summaryPt: "Cura 10 PV por NC (máx. 150) e remove fadiga, medo, paralisia e dano de atributo.",
+    support: "automated",
+    effectRef: "spell.conjuration.heal",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+  "cause-fear": {
+    namePt: "Causar Medo",
+    summaryPt: "Criatura viva até 5 DV: Vontade parcial (assustado 1d4 rodadas ou abalado 1 rodada).",
+    support: "automated",
+    effectRef: "spell.necromancy.cause-fear",
+    legacyCombat: { target: "enemy", rangeFeet: 25 },
+  },
+  fear: {
+    namePt: "Medo",
+    summaryPt: "Cone de 9 m: Vontade parcial (apavorado por NC rodadas ou abalado 1 rodada).",
+    support: "automated",
+    effectRef: "spell.necromancy.fear",
+    legacyCombat: { target: "area", rangeFeet: 30, shape: "cone" },
+  },
+  bane: {
+    namePt: "Perdição",
+    summaryPt: "Inimigos em explosão sofrem −1 em ataques e contra medo. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.bane",
+    legacyCombat: { target: "area", rangeFeet: 50, shape: "burst", radiusFeet: 50 },
+  },
+  "hold-person": {
+    namePt: "Imobilizar Pessoa",
+    summaryPt: "Humanoide fica paralisado por 1 rodada/NC. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.enchantment.hold-person",
+    legacyCombat: { target: "enemy", rangeFeet: 100 },
+  },
+  slow: {
+    namePt: "Lentidão",
+    summaryPt: "Inimigos em área sofrem −1 ataque/CA/Ref, metade do deslocamento e 1 ação/turno. Vontade anula.",
+    support: "automated",
+    effectRef: "spell.transmutation.slow",
+    legacyCombat: { target: "area", rangeFeet: 25, shape: "burst", radiusFeet: 15 },
+  },
+  web: {
+    namePt: "Teia",
+    summaryPt: "Explosão de 6 m cria zona de teia e enreda inimigos (Reflexos anula).",
+    support: "automated",
+    effectRef: "spell.conjuration.web",
+    legacyCombat: { target: "area", rangeFeet: 100, shape: "burst", radiusFeet: 20 },
+  },
+  entangle: {
+    namePt: "Constrição",
+    summaryPt: "Explosão de 6 m cria terreno difícil e enreda inimigos (Reflexos anula).",
+    support: "automated",
+    effectRef: "spell.transmutation.entangle",
+    legacyCombat: { target: "area", rangeFeet: 400, shape: "burst", radiusFeet: 20 },
+  },
+  "dispel-magic": {
+    namePt: "Dissipar Magia",
+    summaryPt: "Teste de NC (1d20 + máx. 10 vs 11 + NC) para dissipar efeitos mágicos ativos no alvo.",
+    support: "automated",
+    effectRef: "spell.abjuration.dispel-magic",
+    legacyCombat: { target: "enemy", rangeFeet: 100 },
+  },
+  "remove-fear": {
+    namePt: "Remover Medo",
+    summaryPt: "Remove medo de aliados próximos e concede +4 moral contra medo.",
+    support: "automated",
+    effectRef: "spell.abjuration.remove-fear",
+    legacyCombat: { target: "ally", rangeFeet: 25 },
+  },
+  "neutralize-poison": {
+    namePt: "Neutralizar Veneno",
+    summaryPt: "Neutraliza efeitos de veneno ativos no alvo tocado.",
+    support: "automated",
+    effectRef: "spell.conjuration.neutralize-poison",
+    legacyCombat: { target: "ally", rangeFeet: 5 },
+  },
+};
+
+function parseSpellLevelList(raw: string): Record<string, number> {
+  const map: Record<string, number> = {};
+  const classAliases: Record<string, string[]> = {
+    "sor/wiz": ["sorcerer", "wizard"],
+    wiz: ["wizard"],
+    sor: ["sorcerer"],
+    clr: ["cleric"],
+    drd: ["druid"],
+    brd: ["bard"],
+    pal: ["paladin"],
+    rgr: ["ranger"],
+    asn: ["assassin"],
+    blk: ["blackguard"],
+  };
+  for (const part of raw.split(",")) {
+    const match = part.trim().match(/^(.+?)\s+(\d+)$/);
+    if (!match) continue;
+    const key = match[1]!.trim().toLowerCase();
+    const level = Number(match[2]);
+    const expanded = classAliases[key];
+    if (expanded) {
+      for (const cls of expanded) map[cls] = level;
+    } else {
+      map[`domain:${slugify(key)}`] = level;
+    }
+  }
+  return map;
+}
+
+function parsePrestigeSpellLists(srdDir: string): Map<string, Record<string, number>> {
+  const md = fs.readFileSync(
+    path.join(srdDir, "basic-rules-and-legal/prestige-classes.md"),
+    "utf8",
+  );
+  const extraBySpellId = new Map<string, Record<string, number>>();
+  const lists: { heading: string; classId: string }[] = [
+    { heading: "### Assassin Spell List", classId: "assassin" },
+    { heading: "### Blackguard Spell List", classId: "blackguard" },
+  ];
+
+  for (const spec of lists) {
+    const section = md.split(spec.heading)[1]?.split(/^#{2,3}\s+/m)[0] ?? "";
+    for (const line of section.split(/\r?\n/)) {
+      const m = line.match(/^(\d)(?:st|nd|rd|th)\s+Level:\s*(.+)$/i);
+      if (!m) continue;
+      const circle = Number(m[1]);
+      const spellsRaw = m[2]!.replace(/_/g, "").replace(/\.$/, "");
+      for (const rawName of spellsRaw.split(",")) {
+        const cleaned = rawName.replace(/\([^)]+\)/g, "").trim();
+        if (!cleaned) continue;
+        // Normaliza "greater invisibility" -> "invisibility-greater" quando aplicável
+        const directSlug = slugify(cleaned);
+        const candidates = [directSlug];
+        const modMatch = cleaned.match(/^(greater|lesser|mass)\s+(.+)$/i);
+        if (modMatch) {
+          candidates.push(slugify(`${modMatch[2]} ${modMatch[1]}`));
+        }
+        for (const id of candidates) {
+          const current = extraBySpellId.get(id) ?? {};
+          current[spec.classId] = circle;
+          extraBySpellId.set(id, current);
+        }
+      }
+    }
+  }
+  return extraBySpellId;
+}
+
+function parseRange(raw: string): SpellEntry["range"] {
+  const lower = raw.toLowerCase();
+  if (/^personal/.test(lower)) return { kind: "personal", baseFeet: 0, textPt: "Pessoal" };
+  if (/^touch/.test(lower)) return { kind: "touch", baseFeet: 5, textPt: "Toque" };
+  if (/^close/.test(lower)) {
+    return {
+      kind: "close",
+      baseFeet: 25,
+      perLevelFeet: 5,
+      stepLevels: 2,
+      textPt: "Curto (7,5 m + 1,5 m/2 níveis)",
+    };
+  }
+  if (/^medium/.test(lower)) {
+    return {
+      kind: "medium",
+      baseFeet: 100,
+      perLevelFeet: 10,
+      stepLevels: 1,
+      textPt: "Médio (30 m + 3 m/nível)",
+    };
+  }
+  if (/^long/.test(lower)) {
+    return {
+      kind: "long",
+      baseFeet: 400,
+      perLevelFeet: 40,
+      stepLevels: 1,
+      textPt: "Longo (120 m + 12 m/nível)",
+    };
+  }
+  if (/unlimited/.test(lower)) return { kind: "unlimited", textPt: "Ilimitado" };
+  const ft = raw.match(/(\d+)\s*ft/i);
+  if (ft) {
+    const feet = Number(ft[1]);
+    return { kind: "fixed", baseFeet: feet, textPt: `${(feet / 5) * 1.5} m (${feet} pés)` };
+  }
+  return { kind: "special", textPt: raw };
+}
+
+function parseCastingTimePt(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower === "1 standard action") return "1 ação padrão";
+  if (lower === "1 full-round action" || lower === "1 round") return "1 rodada completa";
+  if (lower === "1 free action") return "1 ação livre";
+  if (lower === "1 swift action") return "1 ação rápida";
+  if (lower === "1 immediate action") return "1 ação imediata";
+  if (/^1 minute/.test(lower)) return "1 minuto";
+  if (/^10 minutes/.test(lower)) return "10 minutos";
+  if (/^1 hour/.test(lower)) return "1 hora";
+  if (/see text/.test(lower)) return "Veja o texto";
+  return raw;
+}
+
+function parseTargeting(section: string): SpellEntry["targeting"] | null {
+  const area = section.match(/\*\*Area:\*\*\s*(.+)/i)?.[1]?.trim();
+  const target = section.match(/\*\*Targets?(?: or Area| or Effect)?:\*\*\s*(.+)/i)?.[1]?.trim();
+  const effect = section.match(/\*\*Effect:\*\*\s*(.+)/i)?.[1]?.trim();
+
+  if (area) {
+    const lower = area.toLowerCase();
+    const radiusMatch = area.match(/(\d+)-ft\.-radius/i);
+    const shape: SpellEntry["targeting"]["shape"] = lower.includes("cone")
+      ? "cone"
+      : lower.includes("line")
+        ? "line"
+        : lower.includes("cylinder")
+          ? "cylinder"
+          : lower.includes("sphere")
+            ? "sphere"
+            : lower.includes("emanation")
+              ? "emanation"
+              : lower.includes("spread")
+                ? "spread"
+                : lower.includes("burst")
+                  ? "burst"
+                  : "special";
+    return {
+      kind: "area",
+      shape,
+      ...(radiusMatch ? { radiusFeet: Number(radiusMatch[1]) } : {}),
+      textPt: area,
+    };
+  }
+  if (target) {
+    return {
+      kind: /^you$/i.test(target) ? "self" : "target",
+      textPt: /^you$/i.test(target) ? "Você" : target,
+    };
+  }
+  if (effect) {
+    return { kind: "effect", textPt: effect };
+  }
+  return null;
+}
+
+function parseDuration(raw: string): SpellEntry["duration"] {
+  const lower = raw.toLowerCase();
+  const dismissible = /\(d\)/i.test(raw);
+  const perLevel = /\/level/i.test(raw);
+  if (/^instantaneous/.test(lower)) {
+    return { kind: "instantaneous", textPt: "Instantânea" };
+  }
+  if (/^permanent/.test(lower)) {
+    return { kind: "permanent", dismissible, textPt: dismissible ? "Permanente (D)" : "Permanente" };
+  }
+  if (/^concentration/.test(lower)) {
+    return { kind: "concentration", perLevel, dismissible, textPt: raw };
+  }
+  if (/round/.test(lower)) {
+    return { kind: "rounds", perLevel, dismissible, textPt: raw };
+  }
+  if (/min/.test(lower)) {
+    return { kind: "minutes", perLevel, dismissible, textPt: raw };
+  }
+  if (/hour/.test(lower)) {
+    return { kind: "hours", perLevel, dismissible, textPt: raw };
+  }
+  if (/day/.test(lower)) {
+    return { kind: "days", perLevel, dismissible, textPt: raw };
+  }
+  return { kind: "special", perLevel, dismissible, textPt: raw };
+}
+
+function parseSavingThrow(raw: string): SpellEntry["savingThrow"] {
+  const lower = raw.toLowerCase();
+  if (/^none/.test(lower)) {
+    return { save: "none", effect: "none", textPt: "Nenhum" };
+  }
+  const save: SpellEntry["savingThrow"]["save"] = lower.includes("fortitude")
+    ? "fort"
+    : lower.includes("reflex")
+      ? "ref"
+      : lower.includes("will")
+        ? "will"
+        : "special";
+  const effect: SpellEntry["savingThrow"]["effect"] = lower.includes("harmless")
+    ? "harmless"
+    : lower.includes("half")
+      ? "half"
+      : lower.includes("negates")
+        ? "negates"
+        : lower.includes("partial")
+          ? "partial"
+          : lower.includes("disbelief")
+            ? "disbelief"
+            : "special";
+  const savePt =
+    save === "fort"
+      ? "Fortitude"
+      : save === "ref"
+        ? "Reflexos"
+        : save === "will"
+          ? "Vontade"
+          : raw;
+  const effPt =
+    effect === "half"
+      ? "reduz à metade"
+      : effect === "negates"
+        ? "anula"
+        : effect === "partial"
+          ? "parcial"
+          : effect === "disbelief"
+            ? "acreditar (anula)"
+            : effect === "harmless"
+              ? "anula (inofensivo)"
+              : "";
+  return {
+    save,
+    effect,
+    textPt: effPt && save !== "special" ? `${savePt} ${effPt}` : raw,
+  };
+}
+
+function parseSpellResistance(raw: string): SpellEntry["spellResistance"] {
+  const lower = raw.toLowerCase();
+  const applies = /^yes/.test(lower);
+  const harmless = /harmless/.test(lower);
+  return {
+    applies,
+    ...(harmless ? { harmless: true } : {}),
+    textPt: applies ? (harmless ? "Sim (inofensivo)" : "Sim") : /^no/.test(lower) ? "Não" : raw,
+  };
+}
+
+function parseComponents(raw: string): SpellEntry["components"] {
+  const tokens = raw
+    .split(/[,\s/]+/)
+    .map((t) => t.trim().toUpperCase())
+    .filter(Boolean);
+  return {
+    verbal: tokens.includes("V"),
+    somatic: tokens.includes("S"),
+    material: tokens.includes("M"),
+    focus: tokens.includes("F") || tokens.includes("AF"),
+    divineFocus: tokens.includes("DF"),
+    xpCost: tokens.includes("XP"),
+  };
+}
+
+interface RawParsedSpell {
+  id: string;
+  file: string;
+  nameEn: string;
+  school: string;
+  subschool?: string;
+  descriptors: string[];
+  levelsByList: Record<string, number>;
+  components?: SpellEntry["components"];
+  castingTimePt?: string;
+  range?: SpellEntry["range"];
+  targeting?: SpellEntry["targeting"];
+  duration?: SpellEntry["duration"];
+  savingThrow?: SpellEntry["savingThrow"];
+  spellResistance?: SpellEntry["spellResistance"];
+  bodyEn: string;
+  inheritsFrom?: string;
+}
+
+export function extractAllSpells(srdDir: string): SpellEntry[] {
+  const spellsDir = path.join(srdDir, "spells");
+  const files = fs
+    .readdirSync(spellsDir)
+    .filter((f) => f.startsWith("spells-") && f.endsWith(".md"))
+    .sort();
+  const prestigeSpellLists = parsePrestigeSpellLists(srdDir);
+
+  const rawList: RawParsedSpell[] = [];
+
+  for (const file of files) {
+    const relFile = `spells/${file}`;
+    const md = fs.readFileSync(path.join(spellsDir, file), "utf8");
+    const sections = md.split(/^## /m).slice(1);
+
+    for (const sec of sections) {
+      const lines = sec.trim().split(/\r?\n/);
+      const nameEn = lines[0]!.trim();
+      const rawSlug = slugify(nameEn);
+      const id =
+        rawSlug === "heal" || rawSlug === "jump" || rawSlug === "nightmare"
+          ? `spell-${rawSlug}`
+          : rawSlug;
+
+      const schoolLine = lines.slice(1).find((l) => l.trim().length > 0 && !l.startsWith("**"))?.trim() ?? "Universal";
+      const schoolMatch = schoolLine.match(
+        /^([A-Za-z]+)(?:\s*\(([^)]+)\))?(?:\s*\\?\[([^\]]+)\\?\])?/,
+      );
+      const school = schoolMatch?.[1]?.toLowerCase() ?? "universal";
+      const subschool = schoolMatch?.[2]?.toLowerCase();
+      const descriptors = schoolMatch?.[3]
+        ? schoolMatch[3]
+            .split(",")
+            .map((d) => slugify(d.replace(/\\/g, "")))
+            .filter(Boolean)
+        : [];
+
+      const field = (label: string): string | undefined =>
+        sec.match(new RegExp(`\\*\\*${label}:\\*\\*\\s*(.+)`, "i"))?.[1]?.trim();
+
+      const levelRaw = field("Level") ?? "";
+      const levelsByList = {
+        ...parseSpellLevelList(levelRaw),
+        ...(prestigeSpellLists.get(id) ?? {}),
+      };
+
+      const compRaw = field("Components");
+      const castRaw = field("Casting Time");
+      const rangeRaw = field("Range");
+      const durRaw = field("Duration");
+      const saveRaw = field("Saving Throw");
+      const srRaw = field("Spell Resistance");
+
+      // Extrai corpo descritivo removendo as linhas de cabeçalho de metadados
+      const bodyLines = lines
+        .slice(1)
+        .filter((l, idx) => {
+          const t = l.trim();
+          if (idx === 0 && t === schoolLine) return false;
+          if (/^\*\*(Level|Components|Casting Time|Range|Target|Targets|Area|Effect|Target or Area|Targets or Area|Duration|Saving Throw|Spell Resistance):\*\*/i.test(t)) {
+            return false;
+          }
+          if (t === schoolLine) return false;
+          return true;
+        });
+      const bodyEn = bodyLines
+        .join(" ")
+        .replace(/<table[\s\S]*?<\/table>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/_/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+
+      // Detecta herança SRD: "This spell functions like _base spell_, except..."
+      const inheritMatch = sec.match(/functions like\s+_([^_]+)_/i);
+      const inheritsFrom = inheritMatch ? slugify(inheritMatch[1]!) : undefined;
+
+      rawList.push({
+        id,
+        file: relFile,
+        nameEn,
+        school,
+        subschool,
+        descriptors,
+        levelsByList,
+        components: compRaw ? parseComponents(compRaw) : undefined,
+        castingTimePt: castRaw ? parseCastingTimePt(castRaw) : undefined,
+        range: rangeRaw ? parseRange(rangeRaw) : undefined,
+        targeting: parseTargeting(sec) ?? undefined,
+        duration: durRaw ? parseDuration(durRaw) : undefined,
+        savingThrow: saveRaw ? parseSavingThrow(saveRaw) : undefined,
+        spellResistance: srRaw ? parseSpellResistance(srRaw) : undefined,
+        bodyEn: bodyEn || `${nameEn} (${school}).`,
+        inheritsFrom,
+      });
+    }
+  }
+
+  const byId = new Map(rawList.map((r) => [r.id, r]));
+
+  const resolveBase = (item: RawParsedSpell, depth = 0): RawParsedSpell | undefined => {
+    if (!item.inheritsFrom || depth > 3) return undefined;
+    const direct = byId.get(item.inheritsFrom);
+    if (direct) return direct;
+    // Tenta forma invertida ("greater X" -> "x-greater")
+    const baseWithoutSuffix = item.id.replace(/-(greater|lesser|mass)$/, "");
+    return byId.get(baseWithoutSuffix);
+  };
+
+  const entries: SpellEntry[] = [];
+
+  for (const raw of rawList) {
+    const base = resolveBase(raw);
+    const tr = TRANSLATIONS_PT_BR[raw.id];
+    const legacy = LEGACY_ENGINE_SPELLS[raw.id];
+
+    const components = raw.components ??
+      base?.components ?? {
+        verbal: true,
+        somatic: true,
+        material: false,
+        focus: false,
+        divineFocus: false,
+        xpCost: false,
+      };
+    const castingTimePt = tr?.spellExtra?.castingTimePt ?? raw.castingTimePt ?? base?.castingTimePt ?? "1 ação padrão";
+    const range = raw.range ?? base?.range ?? { kind: "special" as const, textPt: "Veja o texto" };
+    const targeting = raw.targeting ?? base?.targeting ?? { kind: "target" as const, textPt: "Veja o texto" };
+    const duration = raw.duration ?? base?.duration ?? { kind: "special" as const, textPt: "Veja o texto" };
+    const savingThrow = raw.savingThrow ?? base?.savingThrow ?? { save: "none" as const, effect: "none" as const, textPt: "Nenhum" };
+    const spellResistance = raw.spellResistance ?? base?.spellResistance ?? { applies: false, textPt: "Não" };
+
+    const namePt = tr?.namePt ?? legacy?.namePt ?? SPELL_NAMES_PT[raw.id] ?? raw.nameEn;
+    const schoolPt = SCHOOL_PT[raw.school] ?? raw.school;
+    const descPtTags = raw.descriptors.map((d) => DESCRIPTOR_PT[d] ?? d).join(", ");
+    const minCircle = Math.min(...Object.values(raw.levelsByList), 9);
+
+    const summaryPt =
+      tr?.summaryPt ??
+      legacy?.summaryPt ??
+      `${schoolPt}${descPtTags ? ` [${descPtTags}]` : ""} · ${castingTimePt} · Alcance: ${range.textPt} · Resistência: ${savingThrow.textPt}.`;
+
+    const descriptionPt =
+      tr?.descriptionPt ??
+      `${namePt} (${schoolPt}${descPtTags ? ` [${descPtTags}]` : ""}). Tempo: ${castingTimePt}. Alcance: ${range.textPt}. Duração: ${duration.textPt}. Teste de resistência: ${savingThrow.textPt}. RM: ${spellResistance.textPt}.${legacy ? ` ${legacy.summaryPt}` : ""}`;
+
+    const aliases = [
+      ...(tr?.aliases ?? []),
+      raw.nameEn.toLowerCase(),
+      namePt.toLowerCase(),
+    ].filter((v, i, arr) => v.length > 0 && arr.indexOf(v) === i);
+
+    entries.push(
+      SpellEntrySchema.parse({
+        id: raw.id,
+        kind: "spell",
+        ruleset: COMPENDIUM_RULESET,
+        rulesVersion: COMPENDIUM_RULES_VERSION,
+        editionScope: "core",
+        namePt,
+        nameEn: raw.nameEn,
+        aliases,
+        tags: [
+          "magia",
+          raw.school,
+          ...raw.descriptors,
+          ...(Number.isFinite(minCircle) ? [`circulo-${minCircle}`] : []),
+        ],
+        source: {
+          collection: SRD_UPSTREAM_SOURCE.collection,
+          file: raw.file,
+          anchor: raw.id,
+          commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+          license: SRD_UPSTREAM_SOURCE.license,
+          oglStatus: "open-game-content",
+        },
+        translation: {
+          status: tr?.status ?? (legacy || SPELL_NAMES_PT[raw.id] ? "reviewed-pt" : "structured-pt"),
+          wave: tr?.wave ?? (legacy ? 1 : SPELL_NAMES_PT[raw.id] ? 1 : 2),
+        },
+        summaryPt,
+        descriptionPt,
+        descriptionEn: raw.bodyEn,
+        support: legacy?.support ?? "reference",
+        supportedModes: legacy
+          ? ["compendium", "sheet", "arena", "story", "mesa"]
+          : ["compendium", "sheet", "mesa"],
+        ...(legacy?.limitationsPt ? { limitationsPt: legacy.limitationsPt } : {}),
+        ...(legacy?.effectRef ? { effectRef: legacy.effectRef } : {}),
+        relatedIds: base && base.id !== raw.id ? [base.id] : [],
+        school: raw.school,
+        ...(raw.subschool ? { subschool: raw.subschool } : {}),
+        descriptors: raw.descriptors,
+        levelsByList: raw.levelsByList,
+        ...(base && base.id !== raw.id ? { baseSpellId: base.id } : {}),
+        components: {
+          ...components,
+          ...(tr?.spellExtra?.materialTextPt ? { materialTextPt: tr.spellExtra.materialTextPt } : {}),
+        },
+        castingTimePt,
+        range: tr?.spellExtra?.rangeTextPt ? { ...range, textPt: tr.spellExtra.rangeTextPt } : range,
+        targeting: tr?.spellExtra?.targetingTextPt
+          ? { ...targeting, textPt: tr.spellExtra.targetingTextPt }
+          : targeting,
+        duration: tr?.spellExtra?.durationTextPt
+          ? { ...duration, textPt: tr.spellExtra.durationTextPt }
+          : duration,
+        savingThrow: tr?.spellExtra?.savingThrowTextPt
+          ? { ...savingThrow, textPt: tr.spellExtra.savingThrowTextPt }
+          : savingThrow,
+        spellResistance: tr?.spellExtra?.spellResistanceTextPt
+          ? { ...spellResistance, textPt: tr.spellExtra.spellResistanceTextPt }
+          : spellResistance,
+        ...(legacy?.legacyCombat ? { legacyCombat: legacy.legacyCombat } : {}),
+      }),
+    );
+  }
+
+  return entries.sort((a, b) => a.id.localeCompare(b.id));
+}

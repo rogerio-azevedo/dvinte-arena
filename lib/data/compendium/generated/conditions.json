@@ -1,0 +1,1598 @@
+[
+  {
+    "id": "condition-ability-damaged",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Dano de Atributo",
+    "nameEn": "Ability Damaged",
+    "aliases": [
+      "ability-damaged",
+      "ability damaged",
+      "dano de atributo"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#ability-damaged",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Redução temporária em um valor de atributo.",
+    "descriptionPt": "Dano de Atributo: Redução temporária em um valor de atributo. Recalcula modificadores derivados enquanto durar o dano.",
+    "descriptionEn": "The character has temporarily lost 1 or more ability score points. Lost points return at a rate of 1 per day unless noted otherwise by the condition dealing the damage. A character with Strength 0 falls to the ground and is helpless. A character with Dexterity 0 is paralyzed. A character with Constitution 0 is dead. A character with Intelligence, Wisdom, or Charisma 0 is unconscious. Ability damage is different from penalties to ability scores, which go away when the conditions causing them go away.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Recalcula modificadores derivados enquanto durar o dano."
+    ]
+  },
+  {
+    "id": "condition-ability-drained",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Dreno de Atributo",
+    "nameEn": "Ability Drained",
+    "aliases": [
+      "ability-drained",
+      "ability drained",
+      "dreno de atributo"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#ability-drained",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Redução permanente em um valor de atributo até restauração mágica.",
+    "descriptionPt": "Dreno de Atributo: Redução permanente em um valor de atributo até restauração mágica. Exige Restauração ou efeito equivalente para recuperar.",
+    "descriptionEn": "The character has permanently lost 1 or more ability score points. The character can regain these points only through magical means. A character with Strength 0 falls to the ground and is helpless. A character with Dexterity 0 is paralyzed. A character with Constitution 0 is dead. A character with Intelligence, Wisdom, or Charisma 0 is unconscious.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Exige Restauração ou efeito equivalente para recuperar."
+    ]
+  },
+  {
+    "id": "condition-blinded",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cego",
+    "nameEn": "Blinded",
+    "aliases": [
+      "blinded",
+      "cego"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#blinded",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−2 na CA, perde bônus de Destreza na CA, 50% de chance de falha e metade do deslocamento.",
+    "descriptionPt": "Cego: −2 na CA, perde bônus de Destreza na CA, 50% de chance de falha e metade do deslocamento. −2 na CA e sem bônus de Destreza Oponentes têm camuflagem total (50% de falha) −4 em Procurar e perícias de For/Des",
+    "descriptionEn": "The character cannot see. He takes a –2 penalty to Armor Class, loses his Dexterity bonus to AC (if any), moves at half speed, and takes a –4 penalty on Search checks and on most Strength- and Dexterity-based skill checks. All checks and activities that rely on vision (such as reading and Spot checks) automatically fail. All opponents are considered to have total concealment (50% miss chance) to the blinded character. Characters who remain blinded for a long time grow accustomed to these drawbacks and can overcome some of them.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−2 na CA e sem bônus de Destreza",
+      "Oponentes têm camuflagem total (50% de falha)",
+      "−4 em Procurar e perícias de For/Des"
+    ]
+  },
+  {
+    "id": "condition-blown-away",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arremessado pelo Vento",
+    "nameEn": "Blown Away",
+    "aliases": [
+      "blown-away",
+      "blown away",
+      "arremessado pelo vento"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#blown-away",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Empurrado e derrubado por ventos extremos.",
+    "descriptionPt": "Arremessado pelo Vento: Empurrado e derrubado por ventos extremos. Derrubado e deslocado pelo vento; pode sofrer dano de concussão.",
+    "descriptionEn": "Depending on its size, a creature can be blown away by winds of high velocity. A creature on the ground that is blown away is knocked down and rolls 1d4 x 10 feet, taking 1d4 points of nonlethal damage per 10 feet. A flying creature that is blown away is blown back 2d6 x 10 feet and takes 2d6 points of nonlethal damage due to battering and buffering.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Derrubado e deslocado pelo vento; pode sofrer dano de concussão."
+    ]
+  },
+  {
+    "id": "condition-checked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Detido",
+    "nameEn": "Checked",
+    "aliases": [
+      "checked",
+      "detido"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#checked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Impedido de avançar contra vento ou força contrária.",
+    "descriptionPt": "Detido: Impedido de avançar contra vento ou força contrária. Não pode avançar contra a direção do vento.",
+    "descriptionEn": "Prevented from achieving forward motion by an applied force, such as wind. Checked creatures on the ground merely stop. Checked flying creatures move back a distance specified in the description of the effect. **_Confused:_** A _confused_ character’s actions are determined by rolling d% at the beginning of his turn: 01–10, attack caster with melee or ranged weapons (or close with caster if attacking is not possible); 11–20, act normally; 21–50, do nothing but babble incoherently; 51–70, flee away from caster at top possible speed; 71–100, attack nearest creature (for this purpose, a familiar counts as part of the subject’s self ). A _confused_ character who can’t carry out the indicated action does nothing but babble incoherently. Attackers are not at any special advantage when attacking a _confused_ character. Any _confused_ character who is attacked automatically attacks its attackers on its next turn, as long as it is still _confused_ when its turn comes. A _confused_ character does not make attacks of opportunity against any creature that it is not already devoted to attacking (either because of its most recent action or because it has just been attacked).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Não pode avançar contra a direção do vento."
+    ]
+  },
+  {
+    "id": "condition-cowering",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Encolhido",
+    "nameEn": "Cowering",
+    "aliases": [
+      "cowering",
+      "encolhido"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#cowering",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Paralisado de medo: não age, −2 na CA e perde Destreza na CA.",
+    "descriptionPt": "Encolhido: Paralisado de medo: não age, −2 na CA e perde Destreza na CA. Sem ações −2 na CA e perde bônus de Destreza na CA",
+    "descriptionEn": "The character is frozen in fear and can take no actions. A cowering character takes a –2 penalty to Armor Class and loses her Dexterity bonus (if any).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Sem ações",
+      "−2 na CA e perde bônus de Destreza na CA"
+    ]
+  },
+  {
+    "id": "condition-dazed",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Pasmo",
+    "nameEn": "Dazed",
+    "aliases": [
+      "dazed",
+      "pasmo"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#dazed",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Não pode realizar ações, mas mantém CA normal.",
+    "descriptionPt": "Pasmo: Não pode realizar ações, mas mantém CA normal. Perde ações na rodada Sem penalidade na CA",
+    "descriptionEn": "The creature is unable to act normally. A dazed creature can take no actions, but has no penalty to AC. A dazed condition typically lasts 1 round.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.dazed",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "dazed",
+    "mechanicalEffectsPt": [
+      "Perde ações na rodada",
+      "Sem penalidade na CA"
+    ]
+  },
+  {
+    "id": "condition-dazzled",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Ofuscado",
+    "nameEn": "Dazzled",
+    "aliases": [
+      "dazzled",
+      "ofuscado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#dazzled",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−1 nas jogadas de ataque, Procurar e Observar.",
+    "descriptionPt": "Ofuscado: −1 nas jogadas de ataque, Procurar e Observar. −1 em ataques, Procurar e Observar.",
+    "descriptionEn": "The creature is unable to see well because of overstimulation of the eyes. A dazzled creature takes a –1 penalty on attack rolls, Search checks, and Spot checks.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−1 em ataques, Procurar e Observar."
+    ]
+  },
+  {
+    "id": "condition-dead",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Morto",
+    "nameEn": "Dead",
+    "aliases": [
+      "dead",
+      "morto"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#dead",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "PV em −10 ou menos; personagem fora de combate.",
+    "descriptionPt": "Morto: PV em −10 ou menos; personagem fora de combate. Sem ações; exige magia de ressurreição.",
+    "descriptionEn": "The character’s hit points are reduced to –10, his Constitution drops to 0, or he is killed outright by a spell or effect. The character’s soul leaves his body. Dead characters cannot benefit from normal or magical healing, but they can be restored to life via magic. A dead body decays normally unless magically preserved, but magic that restores a dead character to life also restores the body either to full health or to its condition at the time of death (depending on the spell or device). Either way, resurrected characters need not worry about rigor mortis, decomposition, and other conditions that affect dead bodies.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.dead",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "dead",
+    "mechanicalEffectsPt": [
+      "Sem ações; exige magia de ressurreição."
+    ]
+  },
+  {
+    "id": "condition-deafened",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Surdo",
+    "nameEn": "Deafened",
+    "aliases": [
+      "deafened",
+      "surdo"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#deafened",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−4 na iniciativa, falha em Ouvir e 20% de falha em magias verbais.",
+    "descriptionPt": "Surdo: −4 na iniciativa, falha em Ouvir e 20% de falha em magias verbais. −4 em iniciativa 20% de falha ao conjurar magias com componente verbal",
+    "descriptionEn": "A deafened character cannot hear. She takes a –4 penalty on initiative checks, automatically fails Listen checks, and has a 20% chance of spell failure when casting spells with verbal components. Characters who remain deafened for a long time grow accustomed to these drawbacks and can overcome some of them.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−4 em iniciativa",
+      "20% de falha ao conjurar magias com componente verbal"
+    ]
+  },
+  {
+    "id": "condition-disabled",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Incapacitado",
+    "nameEn": "Disabled",
+    "aliases": [
+      "disabled",
+      "incapacitado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#disabled",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "0 PV: apenas 1 ação padrão ou de movimento por turno.",
+    "descriptionPt": "Incapacitado: 0 PV: apenas 1 ação padrão ou de movimento por turno. Ação extenuante causa 1 ponto de dano e leva a Morrendo.",
+    "descriptionEn": "A character with 0 hit points, or one who has negative hit points but has become stable and conscious, is disabled. A disabled character may take a single move action or standard action each round (but not both, nor can she take full-round actions). She moves at half speed. Taking move actions doesn’t risk further injury, but performing any standard action (or any other action the DM deems strenuous, including some free actions such as casting a quickened spell) deals 1 point of damage after the completion of the act. Unless the action increased the disabled character’s hit points, she is now in negative hit points and dying. A disabled character with negative hit points recovers hit points naturally if she is being helped. Otherwise, each day she has a 10% chance to start recovering hit points naturally (starting with that day); otherwise, she loses 1 hit point. Once an unaided character starts recovering hit points naturally, she is no longer in danger of losing hit points (even if her current hit points are negative).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.disabled",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "disabled",
+    "mechanicalEffectsPt": [
+      "Ação extenuante causa 1 ponto de dano e leva a Morrendo."
+    ]
+  },
+  {
+    "id": "condition-dying",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Morrendo",
+    "nameEn": "Dying",
+    "aliases": [
+      "dying",
+      "morrendo"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#dying",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Entre −1 e −9 PV: inconsciente e perde 1 PV/rodada até estabilizar.",
+    "descriptionPt": "Morrendo: Entre −1 e −9 PV: inconsciente e perde 1 PV/rodada até estabilizar. Inconsciente 10% de chance por rodada de estabilizar (ou teste de Cura CD 15)",
+    "descriptionEn": "A dying character is unconscious and near death. She has –1 to –9 current hit points. A dying character can take no actions and is unconscious. At the end of each round (starting with the round in which the character dropped below 0 hit points), the character rolls d% to see whether she becomes stable. She has a 10% chance to become stable. If she does not, she loses 1 hit point. If a dying character reaches –10 hit points, she is dead.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.dying",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "dying",
+    "mechanicalEffectsPt": [
+      "Inconsciente",
+      "10% de chance por rodada de estabilizar (ou teste de Cura CD 15)"
+    ]
+  },
+  {
+    "id": "condition-energy-drained",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Energia Drenada",
+    "nameEn": "Energy Drained",
+    "aliases": [
+      "energy-drained",
+      "energy drained",
+      "energia drenada"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#energy-drained",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Recebe níveis negativos (−1 em testes/ataques/resistências e −5 PV por nível).",
+    "descriptionPt": "Energia Drenada: Recebe níveis negativos (−1 em testes/ataques/resistências e −5 PV por nível). −1 em ataques, testes de resistência, perícias e NC por nível negativo.",
+    "descriptionEn": "The character gains one or more negative levels, which might permanently drain the character’s levels. If the subject has at least as many negative levels as Hit Dice, he dies. Each negative level gives a creature the following penalties: –1 penalty on attack rolls, saving throws, skill checks, ability checks; loss of 5 hit points; and –1 to effective level (for determining the power, duration, DC, and other details of spells or special abilities). In addition, a spellcaster loses one spell or spell slot from the highest spell level castable.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−1 em ataques, testes de resistência, perícias e NC por nível negativo."
+    ]
+  },
+  {
+    "id": "condition-entangled",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Enredado",
+    "nameEn": "Entangled",
+    "aliases": [
+      "entangled",
+      "enredado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#entangled",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Deslocamento pela metade, −2 em ataque, −4 em Destreza e Concentração para conjurar.",
+    "descriptionPt": "Enredado: Deslocamento pela metade, −2 em ataque, −4 em Destreza e Concentração para conjurar. Metade do deslocamento, sem corrida ou investida −2 em ataque e −4 em Destreza Concentração CD 15 + nível da magia para conjurar",
+    "descriptionEn": "The character is ensnared. Being entangled impedes movement, but does not entirely prevent it unless the bonds are anchored to an immobile object or tethered by an opposing force. An entangled creature moves at half speed, cannot run or charge, and takes a –2 penalty on all attack rolls and a –4 penalty to Dexterity. An entangled character who attempts to cast a spell must make a Concentration check (DC 15 + the spell’s level) or lose the spell.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.entangled",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "entangled",
+    "mechanicalEffectsPt": [
+      "Metade do deslocamento, sem corrida ou investida",
+      "−2 em ataque e −4 em Destreza",
+      "Concentração CD 15 + nível da magia para conjurar"
+    ]
+  },
+  {
+    "id": "condition-exhausted",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Exausto",
+    "nameEn": "Exhausted",
+    "aliases": [
+      "exhausted",
+      "exausto"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#exhausted",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Metade do deslocamento, −6 em Força e Destreza; sem corrida ou investida.",
+    "descriptionPt": "Exausto: Metade do deslocamento, −6 em Força e Destreza; sem corrida ou investida. −6 em Força e Destreza Metade do deslocamento",
+    "descriptionEn": "An exhausted character moves at half speed and takes a –6 penalty to Strength and Dexterity. After 1 hour of complete rest, an exhausted character becomes fatigued. A fatigued character becomes exhausted by doing something else that would normally cause fatigue.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−6 em Força e Destreza",
+      "Metade do deslocamento"
+    ]
+  },
+  {
+    "id": "condition-fascinated",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Fascinado",
+    "nameEn": "Fascinated",
+    "aliases": [
+      "fascinated",
+      "fascinado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#fascinated",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Hipnotizado observando o efeito; −4 em Observar e Ouvir.",
+    "descriptionPt": "Fascinado: Hipnotizado observando o efeito; −4 em Observar e Ouvir. Permanece imóvel observando até ameaça óbvia.",
+    "descriptionEn": "A fascinated creature is entranced by a supernatural or spell effect. The creature stands or sits quietly, taking no actions other than to pay attention to the fascinating effect, for as long as the effect lasts. It takes a –4 penalty on skill checks made as reactions, such as Listen and Spot checks. Any potential threat, such as a hostile creature approaching, allows the fascinated creature a new saving throw against the fascinating effect. Any obvious threat, such as someone drawing a weapon, casting a spell, or aiming a ranged weapon at the fascinated creature, automatically breaks the effect. A fascinated creature’s ally may shake it free of the spell as a standard action.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Permanece imóvel observando até ameaça óbvia."
+    ]
+  },
+  {
+    "id": "condition-fatigued",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Fatigado",
+    "nameEn": "Fatigued",
+    "aliases": [
+      "fatigued",
+      "fatigado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#fatigued",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−2 em Força e Destreza; não pode correr nem fazer investida.",
+    "descriptionPt": "Fatigado: −2 em Força e Destreza; não pode correr nem fazer investida. −2 em Força e Destreza Sem corrida ou investida",
+    "descriptionEn": "A fatigued character can neither run nor charge and takes a –2 penalty to Strength and Dexterity. Doing anything that would normally cause fatigue causes the fatigued character to become exhausted. After 8 hours of complete rest, fatigued characters are no longer fatigued.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.fatigued",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "fatigued",
+    "mechanicalEffectsPt": [
+      "−2 em Força e Destreza",
+      "Sem corrida ou investida"
+    ]
+  },
+  {
+    "id": "condition-flat-footed",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Surpreso",
+    "nameEn": "Flat-Footed",
+    "aliases": [
+      "flat-footed",
+      "surpreso"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#flat-footed",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Perde bônus de Destreza na CA e não realiza ataques de oportunidade.",
+    "descriptionPt": "Surpreso: Perde bônus de Destreza na CA e não realiza ataques de oportunidade. Sem bônus de Destreza na CA Sem ataques de oportunidade (exceto Reflexos em Combate)",
+    "descriptionEn": "A character who has not yet acted during a combat is flat-footed, not yet reacting normally to the situation. A flat-footed character loses his Dexterity bonus to AC (if any) and cannot make attacks of opportunity.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.flat-footed",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "flat-footed",
+    "mechanicalEffectsPt": [
+      "Sem bônus de Destreza na CA",
+      "Sem ataques de oportunidade (exceto Reflexos em Combate)"
+    ]
+  },
+  {
+    "id": "condition-frightened",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Amedrontado",
+    "nameEn": "Frightened",
+    "aliases": [
+      "frightened",
+      "amedrontado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#frightened",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Foge da fonte do medo e sofre −2 em ataques, resistências e perícias.",
+    "descriptionPt": "Amedrontado: Foge da fonte do medo e sofre −2 em ataques, resistências e perícias. Deve fugir da fonte do medo −2 em ataques, resistências e testes",
+    "descriptionEn": "A frightened creature flees from the source of its fear as best it can. If unable to flee, it may fight. A frightened creature takes a –2 penalty on all attack rolls, saving throws, skill checks, and ability checks. A frightened creature can use special abilities, including spells, to flee; indeed, the creature must use such means if they are the only way to escape. Frightened is like shaken, except that the creature must flee if possible. Panicked is a more extreme state of fear.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.frightened",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "frightened",
+    "mechanicalEffectsPt": [
+      "Deve fugir da fonte do medo",
+      "−2 em ataques, resistências e testes"
+    ]
+  },
+  {
+    "id": "condition-grappling",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Agarrando",
+    "nameEn": "Grappling",
+    "aliases": [
+      "grappling",
+      "agarrando"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#grappling",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Engajado em agarrar: sem ameaça, perde Destreza contra terceiros e ações limitadas.",
+    "descriptionPt": "Agarrando: Engajado em agarrar: sem ameaça, perde Destreza contra terceiros e ações limitadas. Sem área de ameaça −4 em ataques com arma leve/natural Concentração CD 20 + círculo para conjurar",
+    "descriptionEn": "Engaged in wrestling or some other form of hand-to-hand struggle with one or more attackers. A grappling character can undertake only a limited number of actions. He does not threaten any squares, and loses his Dexterity bonus to AC (if any) against opponents he isn’t grappling.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.grappled",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "grappled",
+    "mechanicalEffectsPt": [
+      "Sem área de ameaça",
+      "−4 em ataques com arma leve/natural",
+      "Concentração CD 20 + círculo para conjurar"
+    ]
+  },
+  {
+    "id": "condition-helpless",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Indefeso",
+    "nameEn": "Helpless",
+    "aliases": [
+      "helpless",
+      "indefeso"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#helpless",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia.",
+    "descriptionPt": "Indefeso: Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia. Des 0 (−5 mod.) Vulnerável a Golpe de Misericórdia",
+    "descriptionEn": "A helpless character is paralyzed, _held_, bound, sleeping, unconscious, or otherwise completely at an opponent’s mercy. A helpless target is treated as having a Dexterity of 0 (–5 modifier). Melee attacks against a helpless target get a +4 bonus (equivalent to attacking a prone target). Ranged attacks gets no special bonus against helpless targets. Rogues can sneak attack helpless targets. As a full-round action, an enemy can use a melee weapon to deliver a coup de grace to a helpless foe. An enemy can also use a bow or crossbow, provided he is adjacent to the target. The attacker automatically hits and scores a critical hit. (A rogue also gets her sneak attack damage bonus against a helpless foe when delivering a coup de grace.) If the defender survives, he must make a Fortitude save (DC 10 + damage dealt) or die. Delivering a coup de grace provokes attacks of opportunity. Creatures that are immune to critical hits do not take critical damage, nor do they need to make Fortitude saves to avoid being killed by a coup de grace.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Des 0 (−5 mod.)",
+      "Vulnerável a Golpe de Misericórdia"
+    ]
+  },
+  {
+    "id": "condition-incorporeal",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Incorpóreo",
+    "nameEn": "Incorporeal",
+    "aliases": [
+      "incorporeal",
+      "incorpóreo"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#incorporeal",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Sem corpo físico; imune a ataques não mágicos e 50% de chance contra magia/armas mágicas.",
+    "descriptionPt": "Incorpóreo: Sem corpo físico; imune a ataques não mágicos e 50% de chance contra magia/armas mágicas. Imune a ataques mundanos e manobras físicas de agarrar/derrubar.",
+    "descriptionEn": "Having no physical body. Incorporeal creatures are immune to all nonmagical attack forms. They can be harmed only by other incorporeal creatures, +1 or better magic weapons, spells, spell-like effects, or supernatural effects.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Imune a ataques mundanos e manobras físicas de agarrar/derrubar."
+    ]
+  },
+  {
+    "id": "condition-invisible",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Invisível",
+    "nameEn": "Invisible",
+    "aliases": [
+      "invisible",
+      "invisível"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#invisible",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 em ataques, ignora Destreza do alvo na CA e 50% de camuflagem total.",
+    "descriptionPt": "Invisível: +2 em ataques, ignora Destreza do alvo na CA e 50% de camuflagem total. +2 no ataque contra criaturas que não podem vê-lo Alvo perde bônus de Destreza na CA",
+    "descriptionEn": "Visually undetectable. An invisible creature gains a +2 bonus on attack rolls against sighted opponents, and ignores its opponents’ Dexterity bonuses to AC (if any). (See Invisibility, under Special Abilities.)",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "+2 no ataque contra criaturas que não podem vê-lo",
+      "Alvo perde bônus de Destreza na CA"
+    ]
+  },
+  {
+    "id": "condition-knocked-down",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Derrubado pelo Vento",
+    "nameEn": "Knocked Down",
+    "aliases": [
+      "knocked-down",
+      "knocked down",
+      "derrubado pelo vento"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#knocked-down",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Lançado ao chão (Caído) ou empurrado no ar.",
+    "descriptionPt": "Derrubado pelo Vento: Lançado ao chão (Caído) ou empurrado no ar. Fica Caído no solo.",
+    "descriptionEn": "Depending on their size, creatures can be knocked down by winds of high velocity. Creatures on the ground are knocked prone by the force of the wind. Flying creatures are instead blown back 1d6 x 10 feet.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Fica Caído no solo."
+    ]
+  },
+  {
+    "id": "condition-nauseated",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Enjoado",
+    "nameEn": "Nauseated",
+    "aliases": [
+      "nauseated",
+      "enjoado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#nauseated",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Incapaz de atacar, conjurar ou concentrar; apenas 1 ação de movimento por turno.",
+    "descriptionPt": "Enjoado: Incapaz de atacar, conjurar ou concentrar; apenas 1 ação de movimento por turno. Apenas 1 ação de movimento por turno.",
+    "descriptionEn": "Experiencing stomach distress. Nauseated creatures are unable to attack, cast spells, concentrate on spells, or do anything else requiring attention. The only action such a character can take is a single move action per turn.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Apenas 1 ação de movimento por turno."
+    ]
+  },
+  {
+    "id": "condition-panicked",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Em Pânico",
+    "nameEn": "Panicked",
+    "aliases": [
+      "panicked",
+      "em pânico"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#panicked",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Larga itens nas mãos, foge em velocidade máxima e sofre −2 em testes.",
+    "descriptionPt": "Em Pânico: Larga itens nas mãos, foge em velocidade máxima e sofre −2 em testes. Larga objetos segurados e foge −2 em resistências e perícias",
+    "descriptionEn": "A panicked creature must drop anything it holds and flee at top speed from the source of its fear, as well as any other dangers it encounters, along a random path. It can’t take any other actions. In addition, the creature takes a –2 penalty on all saving throws, skill checks, and ability checks. If cornered, a panicked creature cowers and does not attack, typically using the total defense action in combat. A panicked creature can use special abilities, including spells, to flee; indeed, the creature must use such means if they are the only way to escape. Panicked is a more extreme state of fear than shaken or frightened.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.panicked",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "panicked",
+    "mechanicalEffectsPt": [
+      "Larga objetos segurados e foge",
+      "−2 em resistências e perícias"
+    ]
+  },
+  {
+    "id": "condition-paralyzed",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Paralisado",
+    "nameEn": "Paralyzed",
+    "aliases": [
+      "paralyzed",
+      "paralisado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#paralyzed",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Força e Destreza efetivas 0; indefeso e incapaz de ações físicas.",
+    "descriptionPt": "Paralisado: Força e Destreza efetivas 0; indefeso e incapaz de ações físicas. Indefeso (For 0, Des 0) Não realiza ações físicas",
+    "descriptionEn": "A paralyzed character is frozen in place and unable to move or act. A paralyzed character has effective Dexterity and Strength scores of 0 and is helpless, but can take purely mental actions. A winged creature flying in the air at the time that it becomes paralyzed cannot flap its wings and falls. A paralyzed swimmer can’t swim and may drown. A creature can move through a space occupied by a paralyzed creature—ally or not. Each square occupied by a paralyzed creature, however, counts as 2 squares.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.paralyzed",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "paralyzed",
+    "mechanicalEffectsPt": [
+      "Indefeso (For 0, Des 0)",
+      "Não realiza ações físicas"
+    ]
+  },
+  {
+    "id": "condition-petrified",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Petrificado",
+    "nameEn": "Petrified",
+    "aliases": [
+      "petrified",
+      "petrificado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#petrified",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Transformado em pedra; inconsciente e considerado objeto com dureza 8.",
+    "descriptionPt": "Petrificado: Transformado em pedra; inconsciente e considerado objeto com dureza 8. Inconsciente; peso multiplicado por 10.",
+    "descriptionEn": "A petrified character has been turned to stone and is considered unconscious. If a petrified character cracks or breaks, but the broken pieces are joined with the body as he returns to flesh, he is unharmed. If the character’s petrified body is incomplete when it returns to flesh, the body is likewise incomplete and there is some amount of permanent hit point loss and/or debilitation.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Inconsciente; peso multiplicado por 10."
+    ]
+  },
+  {
+    "id": "condition-pinned",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Imobilizado",
+    "nameEn": "Pinned",
+    "aliases": [
+      "pinned",
+      "imobilizado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#pinned",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza.",
+    "descriptionPt": "Imobilizado: Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza. Imóvel, −4 na CA e sem Destreza contra terceiros.",
+    "descriptionEn": "Held immobile (but not helpless) in a grapple.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Imóvel, −4 na CA e sem Destreza contra terceiros."
+    ]
+  },
+  {
+    "id": "condition-prone",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Caído",
+    "nameEn": "Prone",
+    "aliases": [
+      "prone",
+      "caído"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#prone",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−4 em ataques corpo a corpo, −4 na CA corpo a corpo, +4 na CA contra distância.",
+    "descriptionPt": "Caído: −4 em ataques corpo a corpo, −4 na CA corpo a corpo, +4 na CA contra distância. −4 em ataque corpo a corpo (bestas funcionam à distância) −4 CA vs. corpo a corpo; +4 CA vs. distância Levantar-se é ação de movimento que provoca AoO",
+    "descriptionEn": "The character is on the ground. An attacker who is prone has a –4 penalty on melee attack rolls and cannot use a ranged weapon (except for a crossbow). A defender who is prone gains a +4 bonus to Armor Class against ranged attacks, but takes a –4 penalty to AC against melee attacks. Standing up is a move-equivalent action that provokes an attack of opportunity.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.prone",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "prone",
+    "mechanicalEffectsPt": [
+      "−4 em ataque corpo a corpo (bestas funcionam à distância)",
+      "−4 CA vs. corpo a corpo; +4 CA vs. distância",
+      "Levantar-se é ação de movimento que provoca AoO"
+    ]
+  },
+  {
+    "id": "condition-shaken",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Abalado",
+    "nameEn": "Shaken",
+    "aliases": [
+      "shaken",
+      "abalado"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#shaken",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−2 nas jogadas de ataque, resistências, perícias e testes de atributo.",
+    "descriptionPt": "Abalado: −2 nas jogadas de ataque, resistências, perícias e testes de atributo. −2 em ataques, resistências, perícias e testes de atributo.",
+    "descriptionEn": "A shaken character takes a –2 penalty on attack rolls, saving throws, skill checks, and ability checks. Shaken is a less severe state of fear than frightened or panicked.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.shaken",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "shaken",
+    "mechanicalEffectsPt": [
+      "−2 em ataques, resistências, perícias e testes de atributo."
+    ]
+  },
+  {
+    "id": "condition-sickened",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Adoentado",
+    "nameEn": "Sickened",
+    "aliases": [
+      "sickened",
+      "adoentado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#sickened",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "−2 nas jogadas de ataque, dano de arma, resistências e perícias.",
+    "descriptionPt": "Adoentado: −2 nas jogadas de ataque, dano de arma, resistências e perícias. −2 em ataques, dano, resistências e perícias.",
+    "descriptionEn": "The character takes a –2 penalty on all attack rolls, weapon damage rolls, saving throws, skill checks, and ability checks.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "−2 em ataques, dano, resistências e perícias."
+    ]
+  },
+  {
+    "id": "condition-stable",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Estável",
+    "nameEn": "Stable",
+    "aliases": [
+      "stable",
+      "estável"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#stable",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "PV negativos mas sem sangramento ativo; ainda inconsciente.",
+    "descriptionPt": "Estável: PV negativos mas sem sangramento ativo; ainda inconsciente. Não perde 1 PV/rodada automaticamente.",
+    "descriptionEn": "A character who was dying but who has stopped losing hit points and still has negative hit points is stable. The character is no longer dying, but is still unconscious. If the character has become stable because of aid from another character (such as a Heal check or magical healing), then the character no longer loses hit points. He has a 10% chance each hour of becoming conscious and disabled (even though his hit points are still negative). If the character became stable on his own and hasn’t had help, he is still at risk of losing hit points. Each hour, he has a 10% chance of becoming conscious and disabled. Otherwise he loses 1 hit point.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.stable",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "stable",
+    "mechanicalEffectsPt": [
+      "Não perde 1 PV/rodada automaticamente."
+    ]
+  },
+  {
+    "id": "condition-staggered",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cambaleante",
+    "nameEn": "Staggered",
+    "aliases": [
+      "staggered",
+      "cambaleante"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#staggered",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Limitado a 1 ação de movimento ou 1 ação padrão por turno.",
+    "descriptionPt": "Cambaleante: Limitado a 1 ação de movimento ou 1 ação padrão por turno. Não pode realizar ações de rodada completa.",
+    "descriptionEn": "A character whose nonlethal damage exactly equals his current hit points is staggered. A staggered character may take a single move action or standard action each round (but not both, nor can she take full-round actions). A character whose current hit points exceed his nonlethal damage is no longer staggered; a character whose nonlethal damage exceeds his hit points becomes unconscious.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Não pode realizar ações de rodada completa."
+    ]
+  },
+  {
+    "id": "condition-stunned",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Atordoado",
+    "nameEn": "Stunned",
+    "aliases": [
+      "stunned",
+      "atordoado"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#stunned",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Larga itens segurados, não age, −2 na CA e perde bônus de Destreza na CA.",
+    "descriptionPt": "Atordoado: Larga itens segurados, não age, −2 na CA e perde bônus de Destreza na CA. Larga objetos e perde ações −2 na CA e perde Destreza na CA",
+    "descriptionEn": "A stunned creature drops everything held, can’t take actions, takes a –2 penalty to AC, and loses his Dexterity bonus to AC (if any).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Larga objetos e perde ações",
+      "−2 na CA e perde Destreza na CA"
+    ]
+  },
+  {
+    "id": "condition-turned",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Expulso",
+    "nameEn": "Turned",
+    "aliases": [
+      "turned",
+      "expulso"
+    ],
+    "tags": [
+      "condicao"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#turned",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Morto-vivo foge do clérigo que o expulsou ou fica encolhido se encurralado.",
+    "descriptionPt": "Expulso: Morto-vivo foge do clérigo que o expulsou ou fica encolhido se encurralado. Foge do conjurador por 10 rodadas.",
+    "descriptionEn": "Affected by a turn undead attempt. Turned undead flee for 10 rounds (1 minute) by the best and fastest means available to them. If they cannot flee, they cower.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "condition",
+    "mechanicalEffectsPt": [
+      "Foge do conjurador por 10 rodadas."
+    ]
+  },
+  {
+    "id": "condition-unconscious",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Inconsciente",
+    "nameEn": "Unconscious",
+    "aliases": [
+      "unconscious",
+      "inconsciente"
+    ],
+    "tags": [
+      "condicao",
+      "motor-ativo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/special-abilities-and-conditions.md",
+      "anchor": "conditions#unconscious",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Nocauteado e indefeso; não pode agir.",
+    "descriptionPt": "Inconsciente: Nocauteado e indefeso; não pode agir. Indefeso e sem ações.",
+    "descriptionEn": "Knocked out and helpless. Unconsciousness can result from having current hit points between –1 and –9, or from nonlethal damage in excess of current hit points.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "condition.unconscious",
+    "relatedIds": [],
+    "kind": "condition",
+    "engineConditionId": "unconscious",
+    "mechanicalEffectsPt": [
+      "Indefeso e sem ações."
+    ]
+  }
+]

@@ -75,6 +75,14 @@ export function equipmentForSave(
       spellFocusSchool: existing.spellFocusSchool,
       skillFocusId: existing.skillFocusId,
       goldCp: existing.goldCp,
+      inventoryInstances: existing.inventoryInstances,
+      shopRevision: existing.shopRevision,
+      processedEconomyKeys: existing.processedEconomyKeys,
+      economyLog: existing.economyLog,
+      rulesVersion: existing.rulesVersion,
+      grimoire: existing.grimoire,
+      domains: existing.domains ?? incoming.domains,
+      classes: existing.classes ?? incoming.classes,
     },
   };
 }

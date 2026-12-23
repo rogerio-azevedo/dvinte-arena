@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import type { GmCustomMapSummary } from "@/lib/game/gm-campaign/map-draft";
 import { DEFAULT_THEATER_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import type { GmCampaignOverview } from "@/lib/game/gm-campaign/organizer";
-import type {
-  GmCampaignSettings,
-  GmCreatureSpec,
-  GmMapRef,
+import {
+  DEFAULT_GM_SHOP_POLICY,
+  type GmCampaignSettings,
+  type GmCreatureSpec,
+  type GmMapRef,
+  type GmShopPolicySettings,
 } from "@/lib/game/gm-campaign/types";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CampaignJournalPanel } from "./CampaignJournalPanel";
@@ -114,6 +116,31 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
   const [sessionTitle, setSessionTitle] = useState("");
   const [sessionMapRef, setSessionMapRef] = useState<GmMapRef>(DEFAULT_THEATER_MAP_REF);
   const [busy, setBusy] = useState(false);
+  const [shopNotice, setShopNotice] = useState<string | null>(null);
+
+  async function handleSaveShopPolicy(nextPolicy: GmShopPolicySettings) {
+    if (!detail) return;
+    setBusy(true);
+    setShopNotice(null);
+    setError(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}`, {
+        method: "PATCH",
+        json: {
+          settings: {
+            ...detail.settings,
+            shopPolicy: nextPolicy,
+          },
+        },
+      });
+      await load();
+      setShopNotice(`Política de loja atualizada (${nextPolicy.settlementLabel ?? "Customizada"}).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao salvar política de loja.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const loadOverview = useCallback(async () => {
     try {
@@ -651,6 +678,160 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
               </div>
             )}
           </section>
+
+          {/* Política de Loja da Campanha (Fase 6) */}
+          {isGm && (
+            <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
+              {(() => {
+                const policy: GmShopPolicySettings = {
+                  ...DEFAULT_GM_SHOP_POLICY,
+                  ...(detail.settings.shopPolicy ?? {}),
+                };
+                const presets: Array<{ label: string; value: GmShopPolicySettings }> = [
+                  {
+                    label: "Livre (SRD completo)",
+                    value: {
+                      ...DEFAULT_GM_SHOP_POLICY,
+                      settlementLabel: "Livre",
+                    },
+                  },
+                  {
+                    label: "Aldeia (≤ 100 PO, sem mágicos)",
+                    value: {
+                      shopEnabled: true,
+                      settlementLabel: "Aldeia",
+                      maxItemPriceGp: 100,
+                      allowMagicItems: false,
+                      allowScrolls: false,
+                      allowCustomForge: false,
+                      resaleRatio: 0.5,
+                      blockedItemIds: policy.blockedItemIds,
+                    },
+                  },
+                  {
+                    label: "Vila (≤ 800 PO)",
+                    value: {
+                      shopEnabled: true,
+                      settlementLabel: "Vila",
+                      maxItemPriceGp: 800,
+                      allowMagicItems: true,
+                      allowScrolls: true,
+                      allowCustomForge: false,
+                      resaleRatio: 0.5,
+                      blockedItemIds: policy.blockedItemIds,
+                    },
+                  },
+                  {
+                    label: "Cidade (≤ 3.000 PO)",
+                    value: {
+                      shopEnabled: true,
+                      settlementLabel: "Cidade",
+                      maxItemPriceGp: 3000,
+                      allowMagicItems: true,
+                      allowScrolls: true,
+                      allowCustomForge: true,
+                      resaleRatio: 0.5,
+                      blockedItemIds: policy.blockedItemIds,
+                    },
+                  },
+                  {
+                    label: "Loja Fechada (em masmorra)",
+                    value: {
+                      ...policy,
+                      shopEnabled: false,
+                      settlementLabel: "Masmorra (fechada)",
+                    },
+                  },
+                ];
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#f0c36a]">
+                          Política de Loja da Campanha
+                        </h2>
+                        <p className="text-xs text-[#b9a48a]">
+                          Atual:{" "}
+                          <strong className="text-[#f3e6d0]">
+                            {policy.shopEnabled
+                              ? `${policy.settlementLabel ?? "Customizada"} · ${
+                                  policy.maxItemPriceGp
+                                    ? `teto ${policy.maxItemPriceGp.toLocaleString("pt-BR")} PO`
+                                    : "sem teto de PO"
+                                } · revenda ${Math.round(policy.resaleRatio * 100)}%`
+                              : "Loja fechada"}
+                          </strong>
+                        </p>
+                      </div>
+                      {shopNotice && (
+                        <span className="text-xs text-emerald-300">{shopNotice}</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {presets.map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleSaveShopPolicy(preset.value)}
+                          className="rounded-lg border border-[#3a2a1c] bg-[#18110d] px-3 py-1.5 text-xs text-[#f3e6d0] hover:border-[#d4a054]/70 disabled:opacity-50"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#d6c3a9]">
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={policy.allowMagicItems}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleSaveShopPolicy({
+                              ...policy,
+                              allowMagicItems: e.target.checked,
+                            })
+                          }
+                          className="accent-[#c45c26]"
+                        />
+                        Permitir itens mágicos
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={policy.allowScrolls}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleSaveShopPolicy({
+                              ...policy,
+                              allowScrolls: e.target.checked,
+                            })
+                          }
+                          className="accent-[#c45c26]"
+                        />
+                        Permitir pergaminhos
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={policy.allowCustomForge}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleSaveShopPolicy({
+                              ...policy,
+                              allowCustomForge: e.target.checked,
+                            })
+                          }
+                          className="accent-[#c45c26]"
+                        />
+                        Permitir forja sob medida
+                      </label>
+                    </div>
+                  </>
+                );
+              })()}
+            </section>
+          )}
         </div>
       )}
 

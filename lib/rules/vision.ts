@@ -1028,8 +1028,9 @@ export function buildViewerVisionProjection(input: {
     cells,
     visibleLightSources,
     observerSummary: {
-      heroId: input.heroSummary?.heroId ?? primary?.id ?? null,
-      heroName: input.heroSummary?.heroName ?? primary?.name ?? null,
+      heroId: input.heroSummary !== undefined ? input.heroSummary.heroId : (primary?.id ?? null),
+      heroName:
+        input.heroSummary !== undefined ? input.heroSummary.heroName : (primary?.name ?? null),
       badges,
       ...(input.observers.length === 1 && primary?.profile.blindedReason
         ? { blindedReason: primary.profile.blindedReason }

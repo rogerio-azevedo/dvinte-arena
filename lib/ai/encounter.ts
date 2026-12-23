@@ -180,6 +180,8 @@ export function buildEncounter(input: {
       armorBonus: def.armorBonus,
       shieldBonus: def.shieldBonus,
       naturalArmor: def.naturalArmor,
+      deflection: def.deflectionBonus,
+      dodge: def.miscAcBonus,
       speed: def.speed,
       reachFeet: def.reachFeet || 5,
       intelligence: def.intelligence,
@@ -197,6 +199,9 @@ export function buildEncounter(input: {
       tripStabilityBonus: def.tripStabilityBonus,
       incorporeal: def.incorporeal,
       extraStandardPerRound: def.extraStandardPerRound,
+      damageImmunities: def.damageImmunities,
+      damageVulnerabilities: def.damageVulnerabilities,
+      damageResistances: def.damageResistances,
     });
     combatant.saves = def.saves;
     if (def.archetype === "caster") {

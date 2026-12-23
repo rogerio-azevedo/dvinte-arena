@@ -170,7 +170,6 @@ void main() {
 `;
 
 const VEIL_FRAGMENT_SHADER = /* glsl */ `
-precision mediump float;
 varying vec2 vWorldXZ;
 varying vec2 vBoardUv;
 
@@ -261,7 +260,6 @@ void main() {
 `;
 
 const CLOUD_FRAGMENT_SHADER = /* glsl */ `
-precision mediump float;
 varying vec2 vWorldXZ;
 varying vec2 vBoardUv;
 varying float vLift;

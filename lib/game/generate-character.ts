@@ -62,6 +62,9 @@ const CLASS_PRIORITY: Record<string, Ability[]> = {
   barbarian: ["str", "con", "dex", "wis", "cha", "int"],
   paladin: ["str", "cha", "con", "wis", "dex", "int"],
   sorcerer: ["cha", "dex", "con", "wis", "int", "str"],
+  bard: ["cha", "dex", "int", "con", "wis", "str"],
+  druid: ["wis", "con", "dex", "int", "str", "cha"],
+  monk: ["dex", "wis", "str", "con", "int", "cha"],
 };
 
 const CLASS_FEATS: Record<string, string[]> = {
@@ -120,6 +123,9 @@ const CLASS_FEATS: Record<string, string[]> = {
   barbarian: ["power-attack", "cleave", "toughness", "weapon-focus", "improved-initiative", "dodge", "combat-reflexes"],
   paladin: ["power-attack", "weapon-focus", "toughness", "improved-initiative", "dodge", "combat-reflexes", "cleave"],
   sorcerer: ["combat-casting", "spell-focus", "spell-penetration", "improved-initiative", "toughness", "dodge"],
+  bard: ["combat-casting", "dodge", "improved-initiative", "spell-focus", "toughness", "weapon-finesse"],
+  druid: ["combat-casting", "spell-focus", "toughness", "improved-initiative", "dodge", "iron-will"],
+  monk: ["dodge", "weapon-finesse", "improved-initiative", "toughness", "combat-reflexes", "mobility"],
 };
 
 const NAMES: Record<string, string[]> = {
@@ -279,7 +285,9 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
   const gear = assignGear(rng, classId, input.level);
   const alignments = ALIGNMENTS.filter((alignment) => {
     if (classId === "paladin") return alignment === "LB";
-    if (classId === "barbarian") return !alignment.startsWith("L");
+    if (classId === "barbarian" || classId === "bard") return !alignment.startsWith("L");
+    if (classId === "monk") return alignment.startsWith("L");
+    if (classId === "druid") return alignment.includes("N");
     return true;
   });
   const spellScore = cls.spellAbility

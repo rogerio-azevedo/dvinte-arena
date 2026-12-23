@@ -10,6 +10,8 @@
     "test": "vitest run",
     "tokens:build": "tsx scripts/tokens/build.ts && tsx scripts/tokens/monsters/build.ts",
     "tokens:monsters": "tsx scripts/tokens/monsters/build.ts",
+    "compendium:audit": "tsx scripts/compendium/audit-current.ts",
+    "compendium:build": "tsx scripts/compendium/import-srd.ts",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

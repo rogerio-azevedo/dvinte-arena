@@ -1011,6 +1011,20 @@ export function CampSceneClient() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setFogLens("hero");
+                  setSenseOverride("human");
+                  setAmbientLight("darkness");
+                  setCampfireLit(false);
+                  setHeroTorchActive(false);
+                  setExploredByKey({});
+                }}
+                className="w-full rounded-lg border border-red-500/40 bg-red-950/35 px-2 py-1.5 text-[11px] font-medium text-red-200 hover:border-red-400"
+              >
+                🌑 Testar breu total (Humano sem fogo)
+              </button>
+              <button
+                type="button"
                 onClick={() => setExploredByKey({})}
                 className="rounded-lg border border-[#2a374a] bg-[#141b26] px-2 py-1.5 text-[10px] text-[#9eb2cc] hover:border-[#7aa6df]/60"
                 title="Resetar células memorizadas"

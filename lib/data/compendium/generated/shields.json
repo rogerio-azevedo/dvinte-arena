@@ -1,0 +1,405 @@
+[
+  {
+    "id": "buckler",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Broquel",
+    "nameEn": "Buckler",
+    "aliases": [
+      "buckler",
+      "broquel"
+    ],
+    "tags": [
+      "escudo",
+      "buckler",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#buckler",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de escudo na CA, penalidade -1, falha arcana 5%.",
+    "descriptionPt": "Escudo (Broquel). Concede +1 de bônus de escudo na CA, penalidade de armadura -1, chance de falha arcana de 5% e peso 5 lb.",
+    "descriptionEn": "Buckler: Shield bonus +1, armor check penalty -1, arcane spell failure 5%, weight 5 lb., cost 15 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "buckler",
+    "shieldBonus": 1,
+    "maxDex": null,
+    "checkPenalty": -1,
+    "spellFailure": 5,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "heavy-steel",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo pesado de aço",
+    "nameEn": "Shield, heavy steel",
+    "aliases": [
+      "shield, heavy steel",
+      "escudo pesado de aço",
+      "shield-heavy-steel"
+    ],
+    "tags": [
+      "escudo",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#heavy-steel",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de escudo na CA, penalidade -2, falha arcana 15%.",
+    "descriptionPt": "Escudo (Escudo pesado de aço). Concede +2 de bônus de escudo na CA, penalidade de armadura -2, chance de falha arcana de 15% e peso 15 lb.",
+    "descriptionEn": "Shield, heavy steel: Shield bonus +2, armor check penalty -2, arcane spell failure 15%, weight 15 lb., cost 20 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "heavy",
+    "shieldBonus": 2,
+    "maxDex": null,
+    "checkPenalty": -2,
+    "spellFailure": 15,
+    "weightLb": 15,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "light-wooden",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo leve de madeira",
+    "nameEn": "Shield, light wooden",
+    "aliases": [
+      "shield, light wooden",
+      "escudo leve de madeira",
+      "shield-light-wooden"
+    ],
+    "tags": [
+      "escudo",
+      "light",
+      "wood"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#light-wooden",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de escudo na CA, penalidade -1, falha arcana 5%.",
+    "descriptionPt": "Escudo (Escudo leve de madeira). Concede +1 de bônus de escudo na CA, penalidade de armadura -1, chance de falha arcana de 5% e peso 5 lb.",
+    "descriptionEn": "Shield, light wooden: Shield bonus +1, armor check penalty -1, arcane spell failure 5%, weight 5 lb., cost 3 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "light",
+    "shieldBonus": 1,
+    "maxDex": null,
+    "checkPenalty": -1,
+    "spellFailure": 5,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300
+    },
+    "materialBase": "wood",
+    "bonuses": []
+  },
+  {
+    "id": "shield-heavy-wooden",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo pesado de madeira",
+    "nameEn": "Shield, heavy wooden",
+    "aliases": [
+      "shield, heavy wooden",
+      "escudo pesado de madeira",
+      "shield-heavy-wooden"
+    ],
+    "tags": [
+      "escudo",
+      "heavy",
+      "wood"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#shield-heavy-wooden",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de escudo na CA, penalidade -2, falha arcana 15%.",
+    "descriptionPt": "Escudo (Escudo pesado de madeira). Concede +2 de bônus de escudo na CA, penalidade de armadura -2, chance de falha arcana de 15% e peso 10 lb.",
+    "descriptionEn": "Shield, heavy wooden: Shield bonus +2, armor check penalty -2, arcane spell failure 15%, weight 10 lb., cost 7 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "heavy",
+    "shieldBonus": 2,
+    "maxDex": null,
+    "checkPenalty": -2,
+    "spellFailure": 15,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 700
+    },
+    "materialBase": "wood",
+    "bonuses": []
+  },
+  {
+    "id": "shield-light-steel",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo leve de aço",
+    "nameEn": "Shield, light steel",
+    "aliases": [
+      "shield, light steel",
+      "escudo leve de aço",
+      "shield-light-steel"
+    ],
+    "tags": [
+      "escudo",
+      "light",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#shield-light-steel",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de escudo na CA, penalidade -1, falha arcana 5%.",
+    "descriptionPt": "Escudo (Escudo leve de aço). Concede +1 de bônus de escudo na CA, penalidade de armadura -1, chance de falha arcana de 5% e peso 6 lb.",
+    "descriptionEn": "Shield, light steel: Shield bonus +1, armor check penalty -1, arcane spell failure 5%, weight 6 lb., cost 9 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "light",
+    "shieldBonus": 1,
+    "maxDex": null,
+    "checkPenalty": -1,
+    "spellFailure": 5,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 900
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "shield-spikes",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espinhos para escudo",
+    "nameEn": "Shield spikes",
+    "aliases": [
+      "shield spikes",
+      "espinhos para escudo",
+      "shield-spikes"
+    ],
+    "tags": [
+      "escudo",
+      "extra",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#shield-spikes",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Acessório acoplado ao escudo para ataques perfurantes.",
+    "descriptionPt": "Espinhos metálicos acoplados a um escudo leve ou pesado, elevando o dano de ataque com escudo em uma categoria de tamanho e mudando-o para perfurante.",
+    "descriptionEn": "Shield spikes: Shield bonus +0, armor check penalty 0, arcane spell failure 0%, weight 5 lb., cost +10 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "extra",
+    "shieldBonus": 0,
+    "maxDex": null,
+    "checkPenalty": 0,
+    "spellFailure": 0,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "shield-tower",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo de corpo",
+    "nameEn": "Shield, tower",
+    "aliases": [
+      "shield, tower",
+      "escudo de corpo",
+      "shield-tower"
+    ],
+    "tags": [
+      "escudo",
+      "tower",
+      "wood"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#shield-tower",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de escudo na CA, penalidade -10, falha arcana 50%.",
+    "descriptionPt": "Escudo (Escudo de corpo). Concede +4 de bônus de escudo na CA, penalidade de armadura -10, chance de falha arcana de 50% e peso 45 lb. Pode ser usado para cobertura total (penalidade −2 em ataques quando usado normalmente).",
+    "descriptionEn": "Shield, tower: Shield bonus +4, armor check penalty -10, arcane spell failure 50%, weight 45 lb., cost 30 gp.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Bônus de CA, Des máxima e penalidade executam automaticamente; ação de cobertura total do escudo de corpo fica para a Fase 5 ou mestre.",
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "tower",
+    "shieldBonus": 4,
+    "maxDex": 2,
+    "checkPenalty": -10,
+    "spellFailure": 50,
+    "weightLb": 45,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "materialBase": "wood",
+    "bonuses": []
+  }
+]

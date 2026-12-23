@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
+import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
 import {
   character,
@@ -45,6 +46,11 @@ import {
   validateEncounterDraft,
 } from "@/lib/game/gm-campaign/engine";
 import {
+  applyGmGrantLootToBuild,
+  applyGmIdentifyItemOnBuild,
+  redactBuildForPlayer,
+} from "@/lib/game/gm-campaign/loot";
+import {
   DEFAULT_BLANK_GRID_MAP_REF,
   DEFAULT_THEATER_MAP_REF,
   MapResolutionError,
@@ -73,8 +79,10 @@ import {
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
 import { currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { createRng, rollDice } from "@/lib/rules/dice";
 import type { CharacterBuild, CombatAction, SaveType } from "@/lib/rules/types";
 import { ownsCharacter } from "@/lib/server/character-owner";
+import { writeBuildAndSnapshot } from "@/lib/server/owned-build";
 import {
   alertCampParty,
   buildSoundCueSpec,
@@ -496,7 +504,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 name: ownHero.name,
                 classId: ownHero.classId,
                 level: ownHero.level,
-                build: ownHero.build,
+                build: redactBuildForPlayer(ownHero.build),
                 vitals: ownHero.vitals,
               }
             : null,
@@ -2835,6 +2843,183 @@ export async function executeGmSessionCommand(
           actorUserId: userId,
           summary,
         });
+        break;
+      }
+
+      case "gm_grant_loot": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode conceder saque ou ouro.", 403);
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)));
+        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+        if (!cmd.itemId && !cmd.goldDeltaCp) {
+          throw new GmCampaignError("Informe ouro ou um item do compêndio para conceder.", 400);
+        }
+        const entry = cmd.itemId ? findCompendiumEntry(cmd.itemId) : null;
+        if (cmd.itemId && !entry) {
+          throw new GmCampaignError(`Item desconhecido no compêndio: ${cmd.itemId}`, 400);
+        }
+        let granted;
+        try {
+          granted = applyGmGrantLootToBuild(heroRow.build, {
+            campaignId,
+            goldDeltaCp: cmd.goldDeltaCp,
+            ...(entry ? { entry } : {}),
+            quantity: cmd.quantity,
+            identified: cmd.identified,
+            note: cmd.note,
+            nowIso,
+          });
+        } catch (err) {
+          throw new GmCampaignError(
+            err instanceof Error ? err.message : "Não foi possível conceder este item.",
+            400,
+          );
+        }
+
+        await tx
+          .update(gmHero)
+          .set({ build: granted.build, updatedAt: now })
+          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
+
+        if (heroRow.sourceCharacterId) {
+          const [sourceChar] = await tx
+            .select()
+            .from(character)
+            .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
+          if (sourceChar) {
+            await writeBuildAndSnapshot(tx, {
+              ...granted.build,
+              id: sourceChar.id,
+              ownerId: sourceChar.ownerId,
+            });
+          }
+        }
+
+        nextScene = {
+          ...nextScene,
+          sceneState: {
+            ...nextScene.sceneState,
+            party: nextScene.sceneState.party.map((p) =>
+              p.id === heroRow.id ? granted.build : p,
+            ),
+          },
+        };
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "gm-intervention",
+          actorUserId: userId,
+          summary: `${heroRow.name} recebeu ${granted.publicLabel}${cmd.note ? ` (${cmd.note})` : ""}.`,
+          payload: {
+            heroId: heroRow.id,
+            goldDeltaCp: granted.goldDeltaCp,
+            identified: cmd.identified !== false,
+            grantedCount: granted.grantedInstances.length,
+          },
+        });
+        if (cmd.identified === false && granted.grantedInstances.length > 0) {
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "gm-secret",
+            kind: "gm-intervention",
+            actorUserId: userId,
+            summary: `[Segredo] Item real concedido a ${heroRow.name}: ${granted.secretLabel}.`,
+            payload: {
+              heroId: heroRow.id,
+              instanceIds: granted.grantedInstances.map((i) => i.instanceId),
+              itemId: entry?.id,
+            },
+          });
+        }
+        extraReceipt.grantedInstanceIds = granted.grantedInstances.map((i) => i.instanceId);
+        break;
+      }
+
+      case "gm_identify_item": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode identificar itens.", 403);
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)));
+        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+
+        const identified = applyGmIdentifyItemOnBuild(heroRow.build, cmd.instanceId);
+        if (!identified.ok) throw new GmCampaignError(identified.error, 400);
+
+        await tx
+          .update(gmHero)
+          .set({ build: identified.build, updatedAt: now })
+          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
+
+        if (heroRow.sourceCharacterId) {
+          const [sourceChar] = await tx
+            .select()
+            .from(character)
+            .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
+          if (sourceChar) {
+            await writeBuildAndSnapshot(tx, {
+              ...identified.build,
+              id: sourceChar.id,
+              ownerId: sourceChar.ownerId,
+            });
+          }
+        }
+
+        nextScene = {
+          ...nextScene,
+          sceneState: {
+            ...nextScene.sceneState,
+            party: nextScene.sceneState.party.map((p) =>
+              p.id === heroRow.id ? identified.build : p,
+            ),
+          },
+        };
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "gm-intervention",
+          actorUserId: userId,
+          summary: `Item identificado em ${heroRow.name}: ${identified.itemNamePt}${cmd.note ? ` (${cmd.note})` : ""}.`,
+          payload: {
+            heroId: heroRow.id,
+            instanceId: cmd.instanceId,
+            itemNamePt: identified.itemNamePt,
+          },
+        });
+        extraReceipt.itemNamePt = identified.itemNamePt;
+        break;
+      }
+
+      case "gm_log_manual_effect": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode registrar arbitragem manual.", 403);
+        let rollSummary = "";
+        let rollPayload: Record<string, unknown> | undefined;
+        if (cmd.rollExpr) {
+          const rng = createRng(randomInt(1, 2_147_483_647));
+          const rolled = rollDice(rng, cmd.rollExpr);
+          rollSummary = ` · Rolagem ${cmd.rollExpr} = ${rolled.total} [${rolled.rolls.join(", ")}]`;
+          rollPayload = { expr: cmd.rollExpr, total: rolled.total, rolls: rolled.rolls };
+        }
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: cmd.visibility,
+          kind: "gm-intervention",
+          actorUserId: userId,
+          summary: `[Arbitragem] ${cmd.title}: ${cmd.summary}${rollSummary}`,
+          payload: {
+            ...(cmd.compendiumId ? { compendiumId: cmd.compendiumId } : {}),
+            ...(rollPayload ? { roll: rollPayload } : {}),
+          },
+        });
+        if (rollPayload) extraReceipt.roll = rollPayload;
         break;
       }
 

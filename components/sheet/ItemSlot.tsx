@@ -1,9 +1,10 @@
-import { getCatalogItem, type CatalogItem } from "@/lib/data/srd";
-import type { EquipSlot } from "@/lib/rules/types";
+import { resolveBuildItem, type CatalogItem } from "@/lib/data/srd";
+import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { itemSlotLabel } from "@/lib/game/inventory";
 import { ItemIcon } from "./ItemIcon";
 
 export function ItemSlot({
+  build,
   slot,
   itemId,
   selected,
@@ -11,6 +12,7 @@ export function ItemSlot({
   onSelect,
   onDropItem,
 }: {
+  build?: Pick<CharacterBuild, "inventoryInstances">;
   slot: EquipSlot;
   itemId: string | null;
   selected: boolean;
@@ -18,7 +20,7 @@ export function ItemSlot({
   onSelect: () => void;
   onDropItem?: (itemId: string) => void;
 }) {
-  const item: CatalogItem | null = itemId ? getCatalogItem(itemId) : null;
+  const item: CatalogItem | null = itemId ? resolveBuildItem(build ?? {}, itemId) : null;
   return (
     <button
       type="button"

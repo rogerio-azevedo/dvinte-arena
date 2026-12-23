@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "ruleset": "srd-3.5",
+  "rulesVersion": "srd-3.5-v1",
+  "slice": "phase-1c-full-srd-3.5-open-base",
+  "shards": [
+    "weapons",
+    "armors",
+    "shields",
+    "materials",
+    "goods",
+    "potions",
+    "magic-items",
+    "equipment-abilities",
+    "spells",
+    "feats",
+    "skills",
+    "classes",
+    "prestige-classes",
+    "races",
+    "conditions",
+    "rules",
+    "monsters"
+  ],
+  "source": {
+    "collection": "Revised System Reference Document v3.5",
+    "repoUrl": "https://github.com/olimot/srd-v3.5-md",
+    "archiveUrl": "https://archive.org/details/dnd35srd",
+    "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+    "license": "OGL-1.0a"
+  },
+  "contentSha256": "4c408b06e694c20a6abbc87cfdcd2d205f147cf87293abaf8aeca597f68a3c72",
+  "countsByKind": {
+    "monster": 682,
+    "equipment-ability": 75,
+    "spell": 608,
+    "goods": 192,
+    "feat": 110,
+    "magic-item": 581,
+    "skill": 36,
+    "prestige-class": 15,
+    "armor": 14,
+    "weapon": 77,
+    "class": 11,
+    "shield": 7,
+    "condition": 37,
+    "race": 7,
+    "special-material": 6,
+    "potion": 85,
+    "rule": 41
+  },
+  "countsBySupport": {
+    "automated": 407,
+    "partial": 111,
+    "manual": 59,
+    "reference": 2007
+  },
+  "countsByTranslation": {
+    "reviewed-pt": 1227,
+    "structured-pt": 1357,
+    "en-fallback": 0
+  },
+  "explicitExclusions": [
+    {
+      "name": "Product Identity (OGL 1.0a Seção 1(e)/7)",
+      "reason": "Excluído por licença (ex.: beholder, mind flayer, yuan-ti, marcas e cenários)."
+    },
+    {
+      "name": "PDFs comerciais em livros/",
+      "reason": "Material comercial local fora de distribuição e ignorado no Git."
+    },
+    {
+      "name": "Linhas duplicadas de munição em Table: Weapons",
+      "reason": "Flechas (20), virotes (10), virotes de repetição (5) e balas de funda (10) deduplicados em entradas canônicas únicas."
+    },
+    {
+      "name": "Linhas 'Roll again twice' em tabelas de geração aleatória",
+      "reason": "Instruções de rolagem de tesouro, não são propriedades de item."
+    },
+    {
+      "name": "Pergaminhos individuais das tabelas aleatórias (780 linhas)",
+      "reason": "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir das 608 magias do compêndio."
+    },
+    {
+      "name": "Psicrystal (PsionicMonsters)",
+      "reason": "Companheiro psiônico sem ND/ataque próprio ('Included with master'); entra como recurso da expansão psiônica futura."
+    }
+  ],
+  "crossRefErrors": []
+}

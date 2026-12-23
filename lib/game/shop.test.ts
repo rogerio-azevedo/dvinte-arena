@@ -31,7 +31,19 @@ describe("shop", () => {
   });
 
   test("suggested kits fit the level 1 budget", () => {
-    for (const classId of ["fighter", "cleric", "rogue", "wizard", "ranger", "barbarian", "paladin", "sorcerer"]) {
+    for (const classId of [
+      "fighter",
+      "cleric",
+      "rogue",
+      "wizard",
+      "ranger",
+      "barbarian",
+      "paladin",
+      "sorcerer",
+      "bard",
+      "druid",
+      "monk",
+    ]) {
       const bought = purchaseFromKit(classId, 1);
       expect(spentCp(kitItemIds(classId))).toBeLessThanOrEqual(budgetCp(classId, 1));
       expect(bought.goldCp).toBe(budgetCp(classId, 1) - spentCp(kitItemIds(classId)));

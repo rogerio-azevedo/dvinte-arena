@@ -1,0 +1,595 @@
+import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types";
+
+export type PrestigeSpellAdvancement =
+  | "none"
+  | "full-arcane"
+  | "arcane-from-2nd"
+  | "full-any"
+  | "dual-arcane-divine"
+  | "own-list";
+
+export interface PrestigeClassRequirements {
+  alignment?: "lawful" | "non-lawful" | "evil";
+  raceIds?: string[];
+  minBab?: number;
+  skills?: { skillId: string; ranks: number }[];
+  feats?: string[];
+  minArcaneCircle?: number;
+  minDivineCircle?: number;
+  minAnyCircle?: number;
+  requiresSpontaneousArcane?: boolean;
+  requiresMartialWeaponProficiency?: boolean;
+  minSneakDice?: number;
+  specialNotePt?: string;
+}
+
+export interface PrestigeClassDef {
+  id: string;
+  name: string;
+  maxLevels: 5 | 10;
+  hitDie: number;
+  bab: BabProgression;
+  fort: SaveProgression;
+  ref: SaveProgression;
+  will: SaveProgression;
+  skillPoints: number;
+  classSkills: string[];
+  weaponProficiency?: "simple" | "martial";
+  armorProficiency?: "none" | "light" | "medium" | "heavy";
+  shield?: boolean;
+  bonusFeatLevels: number[];
+  sneakAttack: number[];
+  spellcastingAdvancement: PrestigeSpellAdvancement;
+  ownSpellCaster?: "arcane" | "divine";
+  ownSpellCasting?: "prepared" | "spontaneous";
+  ownSpellAbility?: Ability;
+  spellsPerDay?: Record<number, number[]>;
+  spellsKnown?: Record<number, number[]>;
+  requirements: PrestigeClassRequirements;
+  summaryPt: string;
+}
+
+function table(rows: number[][]): Record<number, number[]> {
+  return Object.fromEntries(rows.map((row, index) => [index + 1, row]));
+}
+
+const NO_SNEAK_10 = Array.from({ length: 10 }, () => 0);
+const NO_SNEAK_5 = Array.from({ length: 5 }, () => 0);
+
+/** Tabela oficial SRD 3.5 de magias/dia de Assassino e Algoz (1º–4º círculo, níveis 1–10). */
+const ASSASSIN_BLACKGUARD_SPELLS = table([
+  [0, 0],
+  [0, 1],
+  [0, 2, 0],
+  [0, 3, 1],
+  [0, 3, 2, 0],
+  [0, 3, 3, 1],
+  [0, 3, 3, 2, 0],
+  [0, 3, 3, 3, 1],
+  [0, 3, 3, 3, 2],
+  [0, 3, 3, 3, 3],
+]);
+
+/** Tabela oficial SRD 3.5 de magias conhecidas do Assassino (espontânea baseada em Int). */
+const ASSASSIN_KNOWN = table([
+  [0, 2],
+  [0, 3],
+  [0, 3, 2],
+  [0, 4, 3],
+  [0, 4, 3, 2],
+  [0, 4, 4, 3],
+  [0, 4, 4, 3, 2],
+  [0, 4, 4, 4, 3],
+  [0, 4, 4, 4, 3],
+  [0, 4, 4, 4, 4],
+]);
+
+/** Todas as 15 Classes de Prestígio abertas do Revised SRD 3.5 (OGL 1.0a). */
+export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
+  {
+    id: "arcane-archer",
+    name: "Arqueiro Arcano",
+    maxLevels: 10,
+    hitDie: 8,
+    bab: "full",
+    fort: "good",
+    ref: "good",
+    will: "poor",
+    skillPoints: 4,
+    classSkills: ["craft", "hide", "listen", "move-silently", "ride", "spot", "survival", "use-rope"],
+    weaponProficiency: "martial",
+    armorProficiency: "medium",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      raceIds: ["elf", "half-elf"],
+      minBab: 6,
+      feats: ["point-blank-shot", "precise-shot", "weapon-focus"],
+      minArcaneCircle: 1,
+    },
+    summaryPt: "Mestre élfico do arco que imbui flechas com aprimoramentos e magias de área.",
+  },
+  {
+    id: "arcane-trickster",
+    name: "Trapaceiro Arcano",
+    maxLevels: 10,
+    hitDie: 4,
+    bab: "half",
+    fort: "poor",
+    ref: "good",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "appraise",
+      "balance",
+      "bluff",
+      "climb",
+      "concentration",
+      "craft",
+      "decipher-script",
+      "diplomacy",
+      "disable-device",
+      "disguise",
+      "escape-artist",
+      "gather-information",
+      "hide",
+      "jump",
+      "knowledge",
+      "listen",
+      "move-silently",
+      "open-lock",
+      "profession",
+      "search",
+      "sense-motive",
+      "sleight-of-hand",
+      "spellcraft",
+      "spot",
+      "swim",
+      "tumble",
+      "use-rope",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: [0, 1, 1, 2, 2, 3, 3, 4, 4, 5],
+    spellcastingAdvancement: "full-arcane",
+    requirements: {
+      alignment: "non-lawful",
+      skills: [
+        { skillId: "decipher-script", ranks: 7 },
+        { skillId: "disable-device", ranks: 7 },
+        { skillId: "escape-artist", ranks: 7 },
+        { skillId: "knowledge", ranks: 4 },
+      ],
+      minArcaneCircle: 3,
+      minSneakDice: 2,
+    },
+    summaryPt: "Combina conjuração arcana plena (+10/10) com Ataque Furtivo (+5d6) e truques mágicos.",
+  },
+  {
+    id: "archmage",
+    name: "Arquimago",
+    maxLevels: 5,
+    hitDie: 4,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: ["concentration", "craft", "knowledge", "profession", "search", "spellcraft"],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_5,
+    spellcastingAdvancement: "full-arcane",
+    requirements: {
+      skills: [
+        { skillId: "knowledge", ranks: 15 },
+        { skillId: "spellcraft", ranks: 15 },
+      ],
+      feats: ["skill-focus", "spell-focus"],
+      minArcaneCircle: 7,
+      specialNotePt: "Conhecimento de magias de 5º círculo ou superior em 5 escolas.",
+    },
+    summaryPt: "Ápice da alta arcana (+5/5 conjuração) com domínio de modelagem, elementos e poder arcano.",
+  },
+  {
+    id: "assassin",
+    name: "Assassino",
+    maxLevels: 10,
+    hitDie: 6,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "good",
+    will: "poor",
+    skillPoints: 4,
+    classSkills: [
+      "balance",
+      "bluff",
+      "climb",
+      "craft",
+      "decipher-script",
+      "diplomacy",
+      "disable-device",
+      "disguise",
+      "escape-artist",
+      "forgery",
+      "gather-information",
+      "hide",
+      "intimidate",
+      "jump",
+      "listen",
+      "move-silently",
+      "open-lock",
+      "search",
+      "sense-motive",
+      "sleight-of-hand",
+      "spot",
+      "swim",
+      "tumble",
+      "use-magic-device",
+      "use-rope",
+    ],
+    armorProficiency: "light",
+    bonusFeatLevels: [],
+    sneakAttack: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5],
+    spellcastingAdvancement: "own-list",
+    ownSpellCaster: "arcane",
+    ownSpellCasting: "spontaneous",
+    ownSpellAbility: "int",
+    spellsPerDay: ASSASSIN_BLACKGUARD_SPELLS,
+    spellsKnown: ASSASSIN_KNOWN,
+    requirements: {
+      alignment: "evil",
+      skills: [
+        { skillId: "disguise", ranks: 4 },
+        { skillId: "hide", ranks: 8 },
+        { skillId: "move-silently", ranks: 8 },
+      ],
+      specialNotePt: "Iniciação de guilda (arbitrada pelo mestre em campanha).",
+    },
+    summaryPt: "Especialista letal em Ataque Mortal, venenos, Ataque Furtivo (+5d6) e lista arcana própria (1º–4º).",
+  },
+  {
+    id: "blackguard",
+    name: "Algoz",
+    maxLevels: 10,
+    hitDie: 10,
+    bab: "full",
+    fort: "good",
+    ref: "poor",
+    will: "poor",
+    skillPoints: 2,
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "handle-animal",
+      "heal",
+      "hide",
+      "intimidate",
+      "knowledge",
+      "profession",
+      "ride",
+    ],
+    weaponProficiency: "martial",
+    armorProficiency: "heavy",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: [0, 0, 0, 1, 1, 1, 2, 2, 2, 3],
+    spellcastingAdvancement: "own-list",
+    ownSpellCaster: "divine",
+    ownSpellCasting: "prepared",
+    ownSpellAbility: "wis",
+    spellsPerDay: ASSASSIN_BLACKGUARD_SPELLS,
+    requirements: {
+      alignment: "evil",
+      minBab: 6,
+      skills: [
+        { skillId: "hide", ranks: 5 },
+        { skillId: "knowledge", ranks: 2 },
+      ],
+      feats: ["cleave", "improved-sunder", "power-attack"],
+      specialNotePt: "Pacto com extraplanar maligno (arbitrado pelo mestre em campanha).",
+    },
+    summaryPt: "Campeão sombrio com BBA cheio, Bênção Sombria (Car nas resistências), Destruir o Bem e magias divinas próprias.",
+  },
+  {
+    id: "dragon-disciple",
+    name: "Discípulo do Dragão",
+    maxLevels: 10,
+    hitDie: 12,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "escape-artist",
+      "gather-information",
+      "knowledge",
+      "listen",
+      "profession",
+      "search",
+      "speak-language",
+      "spellcraft",
+      "spot",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      skills: [{ skillId: "knowledge", ranks: 8 }],
+      requiresSpontaneousArcane: true,
+      specialNotePt: "Escolhe linhagem dracônica ao entrar na classe (ganha For +8, Con +2, Int +2, Car +2 e Armadura Natural +4 até o 10º nível).",
+    },
+    summaryPt: "Desperta sangue dracônico: d12, garras/mordida, sopro elemental, armadura natural até +4 e bônus de atributos.",
+  },
+  {
+    id: "duelist",
+    name: "Duelista",
+    maxLevels: 10,
+    hitDie: 10,
+    bab: "full",
+    fort: "poor",
+    ref: "good",
+    will: "poor",
+    skillPoints: 4,
+    classSkills: [
+      "balance",
+      "bluff",
+      "escape-artist",
+      "jump",
+      "listen",
+      "perform",
+      "sense-motive",
+      "spot",
+      "tumble",
+    ],
+    weaponProficiency: "martial",
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      minBab: 6,
+      skills: [
+        { skillId: "perform", ranks: 3 },
+        { skillId: "tumble", ranks: 5 },
+      ],
+      feats: ["dodge", "mobility", "weapon-finesse"],
+    },
+    summaryPt: "Esgrimista ágil com Defesa Astuta (Inteligência na CA sem armadura), Golpe Preciso e iniciativa aprimorada.",
+  },
+  {
+    id: "dwarven-defender",
+    name: "Defensor Anão",
+    maxLevels: 10,
+    hitDie: 12,
+    bab: "full",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: ["craft", "listen", "sense-motive", "spot"],
+    weaponProficiency: "martial",
+    armorProficiency: "heavy",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      raceIds: ["dwarf"],
+      alignment: "lawful",
+      minBab: 7,
+      feats: ["dodge", "endurance", "toughness"],
+    },
+    summaryPt: "Bastião anão d12 com Postura Defensiva, bônus de CA até +4 e Redução de Dano.",
+  },
+  {
+    id: "eldritch-knight",
+    name: "Cavaleiro Arcano",
+    maxLevels: 10,
+    hitDie: 6,
+    bab: "full",
+    fort: "good",
+    ref: "poor",
+    will: "poor",
+    skillPoints: 2,
+    classSkills: ["concentration", "craft", "decipher-script", "jump", "knowledge", "ride", "sense-motive", "spellcraft", "swim"],
+    bonusFeatLevels: [1],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "arcane-from-2nd",
+    requirements: {
+      minArcaneCircle: 3,
+      requiresMartialWeaponProficiency: true,
+    },
+    summaryPt: "Combina BBA cheio (+10/10), talento bônus de Guerreiro no 1º nível e avanço arcano de 9/10 níveis.",
+  },
+  {
+    id: "hierophant",
+    name: "Hierofante",
+    maxLevels: 5,
+    hitDie: 8,
+    bab: "half",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: ["concentration", "craft", "diplomacy", "heal", "knowledge", "profession", "spellcraft"],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_5,
+    spellcastingAdvancement: "none",
+    requirements: {
+      skills: [{ skillId: "knowledge", ranks: 15 }],
+      minDivineCircle: 7,
+      specialNotePt: "Soma níveis de Hierofante ao Nível de Conjurador divino para efeitos dependentes de NC.",
+    },
+    summaryPt: "Mestre divino de 5 níveis focado em habilidades especiais de alcance, poder de fé e domínio de energia.",
+  },
+  {
+    id: "horizon-walker",
+    name: "Andarilho do Horizonte",
+    maxLevels: 10,
+    hitDie: 8,
+    bab: "full",
+    fort: "good",
+    ref: "poor",
+    will: "poor",
+    skillPoints: 4,
+    classSkills: [
+      "balance",
+      "climb",
+      "diplomacy",
+      "handle-animal",
+      "hide",
+      "knowledge",
+      "listen",
+      "move-silently",
+      "profession",
+      "ride",
+      "speak-language",
+      "spot",
+      "survival",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      skills: [{ skillId: "knowledge", ranks: 8 }],
+      feats: ["endurance"],
+    },
+    summaryPt: "Explorador marcial com BBA cheio e domínio de terrenos mundanos e planares (incluindo Porta Dimensional).",
+  },
+  {
+    id: "loremaster",
+    name: "Mestre do Conhecimento",
+    maxLevels: 10,
+    hitDie: 4,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "appraise",
+      "concentration",
+      "craft",
+      "decipher-script",
+      "gather-information",
+      "handle-animal",
+      "heal",
+      "knowledge",
+      "perform",
+      "profession",
+      "speak-language",
+      "spellcraft",
+      "use-magic-device",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "full-any",
+    requirements: {
+      skills: [{ skillId: "knowledge", ranks: 10 }],
+      feats: ["skill-focus"],
+      minAnyCircle: 3,
+      specialNotePt: "Capaz de conjurar sete magias de Adivinhação diferentes (ao menos uma de 3º+ círculo).",
+    },
+    summaryPt: "Erudito conjurador (+10/10 em classe conjuradora existente) com Segredos, Conhecimento e Idiomas bônus.",
+  },
+  {
+    id: "mystic-theurge",
+    name: "Teurgo Místico",
+    maxLevels: 10,
+    hitDie: 4,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: ["concentration", "craft", "decipher-script", "knowledge", "sense-motive", "spellcraft"],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "dual-arcane-divine",
+    requirements: {
+      skills: [{ skillId: "knowledge", ranks: 6 }],
+      minArcaneCircle: 2,
+      minDivineCircle: 2,
+    },
+    summaryPt: "Avança simultaneamente +1 nível de conjuração arcana E +1 nível de conjuração divina em todos os 10 níveis.",
+  },
+  {
+    id: "shadowdancer",
+    name: "Dançarino das Sombras",
+    maxLevels: 10,
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "good",
+    will: "poor",
+    skillPoints: 6,
+    classSkills: [
+      "balance",
+      "bluff",
+      "decipher-script",
+      "diplomacy",
+      "disguise",
+      "escape-artist",
+      "hide",
+      "jump",
+      "listen",
+      "move-silently",
+      "perform",
+      "profession",
+      "search",
+      "sleight-of-hand",
+      "spot",
+      "tumble",
+      "use-rope",
+    ],
+    armorProficiency: "light",
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      skills: [
+        { skillId: "move-silently", ranks: 8 },
+        { skillId: "hide", ranks: 10 },
+        { skillId: "perform", ranks: 5 },
+      ],
+      feats: ["combat-reflexes", "dodge", "mobility"],
+    },
+    summaryPt: "Mestre das sombras com Esconder-se à Plena Vista, Salto nas Sombras, Evasão e Esquiva Sobrenatural.",
+  },
+  {
+    id: "thaumaturgist",
+    name: "Taumaturgo",
+    maxLevels: 5,
+    hitDie: 4,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: ["concentration", "craft", "diplomacy", "knowledge", "profession", "sense-motive", "spellcraft"],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_5,
+    spellcastingAdvancement: "full-any",
+    requirements: {
+      feats: ["spell-focus"],
+      minDivineCircle: 4,
+      specialNotePt: "Capaz de conjurar Aliado Planar Menor (4º círculo divino).",
+    },
+    summaryPt: "Invocador planar (+5/5 conjuração) com Convocação Aprimorada, Convocação Estendida e Aliado Planar.",
+  },
+];
+
+const PRESTIGE_MAP = new Map(PRESTIGE_CLASSES.map((p) => [p.id, p]));
+
+export function isPrestigeClassId(id: string): boolean {
+  return PRESTIGE_MAP.has(id);
+}
+
+export function getPrestigeClass(id: string): PrestigeClassDef | null {
+  return PRESTIGE_MAP.get(id) ?? null;
+}

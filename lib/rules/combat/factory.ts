@@ -25,6 +25,8 @@ export function makeCombatant(input: {
   armorBonus?: number;
   shieldBonus?: number;
   naturalArmor?: number;
+  deflection?: number;
+  dodge?: number;
   maxDex?: number | null;
   speed?: number;
   reachFeet?: number;
@@ -74,6 +76,9 @@ export function makeCombatant(input: {
   evasion?: boolean;
   improvedEvasion?: boolean;
   activeEffects?: Combatant["activeEffects"];
+  damageImmunities?: Combatant["damageImmunities"];
+  damageVulnerabilities?: Combatant["damageVulnerabilities"];
+  damageResistances?: Combatant["damageResistances"];
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -92,8 +97,8 @@ export function makeCombatant(input: {
     armorBonus: input.armorBonus ?? 0,
     shieldBonus: input.shieldBonus ?? 0,
     naturalArmor: input.naturalArmor ?? 0,
-    deflection: 0,
-    dodge: 0,
+    deflection: input.deflection ?? 0,
+    dodge: input.dodge ?? 0,
     maxDex: input.maxDex ?? null,
     bab: input.bab,
     initiativeBonus: dexMod + (input.feats?.includes("improved-initiative") ? 4 : 0),
@@ -161,6 +166,9 @@ export function makeCombatant(input: {
     evasion: input.evasion ?? false,
     improvedEvasion: input.improvedEvasion ?? false,
     activeEffects: input.activeEffects ? structuredClone(input.activeEffects) : [],
+    ...(input.damageImmunities?.length ? { damageImmunities: [...input.damageImmunities] } : {}),
+    ...(input.damageVulnerabilities?.length ? { damageVulnerabilities: [...input.damageVulnerabilities] } : {}),
+    ...(input.damageResistances ? { damageResistances: { ...input.damageResistances } } : {}),
     powerAttack: 0,
     combatExpertise: 0,
     cleavesUsed: 0,

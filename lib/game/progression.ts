@@ -28,20 +28,66 @@ export function mergeProgress(
   xpGain: number,
   loot: string[],
   usedItems: string[] = [],
+  usedItemInstances: { instanceId?: string; itemId: string; chargesSpent: number }[] = [],
 ): CharacterBuild {
   const xp = stored.xp + xpGain;
   const level = Math.min(20, Math.max(stored.level, levelFromXp(xp)));
   const bag = [...(stored.bag ?? [])];
-  for (const id of usedItems) {
-    const index = bag.indexOf(id);
-    if (index >= 0) bag.splice(index, 1);
+  const inventoryInstances = stored.inventoryInstances
+    ? stored.inventoryInstances.map((inst) => ({ ...inst }))
+    : undefined;
+
+  if (usedItemInstances.length > 0 && inventoryInstances) {
+    for (const usage of usedItemInstances) {
+      const idx = inventoryInstances.findIndex(
+        (inst) =>
+          !inst.boundSlot &&
+          (usage.instanceId ? inst.instanceId === usage.instanceId : inst.itemId === usage.itemId),
+      );
+      if (idx < 0) continue;
+      const inst = inventoryInstances[idx]!;
+      const curCharges = inst.charges ?? inst.quantity ?? 1;
+      const nextCharges = curCharges - Math.max(1, usage.chargesSpent);
+      if (nextCharges <= 0) {
+        inventoryInstances.splice(idx, 1);
+        const bagIdx = bag.indexOf(inst.itemId);
+        if (bagIdx >= 0) bag.splice(bagIdx, 1);
+      } else if (inst.charges !== undefined) {
+        inventoryInstances[idx] = { ...inst, charges: nextCharges };
+      } else {
+        inventoryInstances[idx] = { ...inst, quantity: nextCharges };
+      }
+    }
+  } else {
+    for (const id of usedItems) {
+      const index = bag.indexOf(id);
+      if (index >= 0) bag.splice(index, 1);
+      if (inventoryInstances) {
+        const instIdx = inventoryInstances.findIndex(
+          (inst) => !inst.boundSlot && inst.itemId === id,
+        );
+        if (instIdx >= 0) {
+          const inst = inventoryInstances[instIdx]!;
+          const curCharges = inst.charges ?? inst.quantity ?? 1;
+          if (curCharges <= 1) {
+            inventoryInstances.splice(instIdx, 1);
+          } else if (inst.charges !== undefined) {
+            inventoryInstances[instIdx] = { ...inst, charges: curCharges - 1 };
+          } else {
+            inventoryInstances[instIdx] = { ...inst, quantity: curCharges - 1 };
+          }
+        }
+      }
+    }
   }
+
   return {
     ...stored,
     xp,
     level,
     spells: level > stored.level ? normalizeSpells({ ...stored, level }) : stored.spells,
     bag: [...bag, ...loot],
+    ...(inventoryInstances ? { inventoryInstances } : {}),
   };
 }
 
