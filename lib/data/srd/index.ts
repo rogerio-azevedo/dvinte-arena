@@ -1,5 +1,16 @@
 export { RACES, getRace } from "./races";
 export { CLASSES, SKILLS, WEALTH_BY_LEVEL, getClass, wealthForLevel } from "./classes";
+export type { ClassDef, SkillDef } from "./classes";
+export {
+  PRESTIGE_CLASSES,
+  getPrestigeClass,
+  isPrestigeClassId,
+} from "./prestige-classes";
+export type {
+  PrestigeClassDef,
+  PrestigeClassRequirements,
+  PrestigeSpellAdvancement,
+} from "./prestige-classes";
 export { FEATS, getFeat } from "./feats";
 export type { FeatDef, FeatEffect, FeatPrereq } from "./feats";
 export { featHasEffect } from "./feats";

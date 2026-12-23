@@ -1,7 +1,8 @@
-import { getClass, resolveBuildItem, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
+import { resolveBuildItem, type CatalogItem, type ItemSlot } from "@/lib/data/srd";
 import type { InventoryItemInstance } from "@/lib/data/compendium/schema";
 import type { CharacterBuild, EquipSlot, GearKey } from "@/lib/rules/types";
 import { focusedWeaponId, summarizeBuild } from "./build-character";
+import { multiclassProficiencies } from "./multiclass";
 
 export interface EquipResult {
   ok: true;
@@ -51,7 +52,7 @@ export function withoutOne(bag: string[], itemId: string): string[] {
 }
 
 function proficiencyError(build: CharacterBuild, item: CatalogItem): string | null {
-  const cls = getClass(build.classId);
+  const prof = multiclassProficiencies(build);
   if (item.slot === "weapon") {
     const baseWeaponId = item.baseId ?? item.id;
     if (item.proficiency === "exotic") {
@@ -59,19 +60,19 @@ function proficiencyError(build: CharacterBuild, item: CatalogItem): string | nu
     }
     if (
       item.proficiency === "martial" &&
-      cls.weaponProficiency !== "martial" &&
-      !cls.extraWeaponProficiencies?.includes(baseWeaponId)
+      prof.weaponProficiency !== "martial" &&
+      !prof.extraWeaponProficiencies.has(baseWeaponId)
     ) {
       return "Esta classe não usa armas marciais.";
     }
   }
   if (item.slot === "armor") {
     const kind = item.armorKind;
-    if (cls.armorProficiency === "none") return "Esta classe não usa armadura.";
-    if (cls.armorProficiency === "light" && kind !== "light") return "Esta classe só usa armadura leve.";
-    if (cls.armorProficiency === "medium" && kind === "heavy") return "Esta classe não usa armadura pesada.";
+    if (prof.armorProficiency === "none") return "Esta classe não usa armadura.";
+    if (prof.armorProficiency === "light" && kind !== "light") return "Esta classe só usa armadura leve.";
+    if (prof.armorProficiency === "medium" && kind === "heavy") return "Esta classe não usa armadura pesada.";
   }
-  if (item.slot === "shield" && !cls.shield) return "Esta classe não usa escudo.";
+  if (item.slot === "shield" && !prof.shield) return "Esta classe não usa escudo.";
   return null;
 }
 

@@ -443,8 +443,11 @@ export function SpellsPanel({
             )}
           </div>
           <ul className="grid gap-1.5">
-            {Object.entries(preparedMap).flatMap(([circleKey, list]) =>
-              list.map((id, idx) => {
+            {Object.entries(preparedMap).flatMap(([circleKey, list]) => {
+              const parts = circleKey.split(":");
+              const circleNum = Number(parts[parts.length - 1]);
+              const listPrefix = parts.length > 1 ? `${formatSpellListPt(parts[0]!)} · ` : "";
+              return list.map((id, idx) => {
                 const snap = snapshots[id];
                 const label = snap?.namePt ?? id;
                 return (
@@ -455,7 +458,7 @@ export function SpellsPanel({
                     <div className="min-w-0">
                       <span className="font-medium text-[#f0e2c0]">{label}</span>
                       <span className="ml-2 text-[10px] text-[#d4a054]">
-                        Espaço {circleKey}º
+                        {listPrefix}Espaço {circleNum}º
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -473,7 +476,7 @@ export function SpellsPanel({
                           disabled={busy}
                           onClick={() =>
                             void runGrimoire(
-                              { action: "unprepare", spellId: id, slotCircle: Number(circleKey) },
+                              { action: "unprepare", spellId: id, slotCircle: circleNum },
                               `${label} despreparada`,
                             )
                           }
@@ -485,8 +488,8 @@ export function SpellsPanel({
                     </div>
                   </li>
                 );
-              }),
-            )}
+              });
+            })}
           </ul>
         </section>
       )}

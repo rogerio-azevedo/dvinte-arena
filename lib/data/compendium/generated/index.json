@@ -4976,9 +4976,10 @@
       "marcial"
     ],
     "summaryPt": "Mestre elfo/meio-elfo do arco que imbui flechas com aprimoramento mágico e magias de área.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -5152,9 +5153,10 @@
       "conjurador"
     ],
     "summaryPt": "Combina progressão arcana completa (10/10), Ataque Furtivo (+5d6) e Ladinagem à Distância.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -5178,9 +5180,10 @@
       "conjurador"
     ],
     "summaryPt": "Alta Arcana de 5 níveis com progressão completa de conjuração (Moldar Magia, Maestria nos Elementos, Fogo Arcano).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -5858,9 +5861,10 @@
       "conjurador"
     ],
     "summaryPt": "Especialista letal com Ataque Mortal, Ataque Furtivo, Uso de Venenos e lista arcana própria (1–4º círculo).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -8461,9 +8465,10 @@
       "conjurador"
     ],
     "summaryPt": "Campeão profano com Destruir o Bem, Bênção Sombria, Aura de Desespero, Servo Abissal e lista divina própria (1–4º).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -22218,9 +22223,10 @@
       "conjurador"
     ],
     "summaryPt": "Desperta linhagem dracônica com d12 PV, bônus de atributos/armadura natural, arma de sopro, asas e modelo Meio-Dragão.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -22618,9 +22624,10 @@
       "marcial"
     ],
     "summaryPt": "Esgrimista ágil sem armadura que soma Inteligência na CA (Defesa Astuta) e causa Golpe Preciso.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -22919,9 +22926,10 @@
       "marcial"
     ],
     "summaryPt": "Bastião anão de d12 PV com Postura Defensiva, bônus de CA crescente, Esquiva Sobrenatural e Redução de Dano.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -23685,9 +23693,10 @@
       "conjurador"
     ],
     "summaryPt": "Híbrido marcial-arcano com BBA cheio (10/10) e +9 níveis de progressão de conjuração arcana.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -33967,9 +33976,10 @@
       "marcial"
     ],
     "summaryPt": "Conjurador divino de elite (5 níveis) com Alcance Divino, Poder Mágico e habilidades especiais de canalização.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -34780,9 +34790,10 @@
       "marcial"
     ],
     "summaryPt": "Explorador de terrenos naturais e planares com Maestria de Terreno e Maestria Planar (Porta Dimensional, resistências).",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -39938,9 +39949,10 @@
       "conjurador"
     ],
     "summaryPt": "Sábio com progressão completa de conjuração (10/10), Segredos permanentes e Tradição.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -44721,9 +44733,10 @@
       "conjurador"
     ],
     "summaryPt": "Avança simultaneamente +1 nível de conjuração arcana E +1 nível de conjuração divina em todos os 10 níveis.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -61076,9 +61089,10 @@
       "marcial"
     ],
     "summaryPt": "Mestre da furtividade com Esconder-se à Plena Vista, Salto nas Sombras, Invocar Sombra e Evasão.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,
@@ -70279,9 +70293,10 @@
       "conjurador"
     ],
     "summaryPt": "Especialista em invocação planar (5 níveis) com progressão completa de conjuração e Aliado Planar.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
+      "sheet",
       "mesa"
     ],
     "priceCp": null,

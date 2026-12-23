@@ -697,6 +697,8 @@ export interface StageReward {
 export interface ClassLevelEntry {
   classId: string;
   level: number;
+  /** Para classes de prestígio que avançam "+1 nível de classe conjuradora existente". */
+  advancesClassId?: string;
 }
 
 export interface GrimoireSpellSnapshot {

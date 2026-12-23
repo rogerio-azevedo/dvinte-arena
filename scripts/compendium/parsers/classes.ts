@@ -622,10 +622,10 @@ export function extractAllPrestigeClasses(srdDir: string): PrestigeClassEntry[] 
         summaryPt: meta.summaryPt,
         descriptionPt: `${meta.namePt} (Classe de Prestígio · ${meta.maxLevels} níveis · d${meta.hitDie} PV · ${meta.skillPoints} + Int perícias/nível). ${meta.summaryPt}`,
         descriptionEn: bodyEn,
-        support: "reference",
-        supportedModes: ["compendium", "mesa"],
+        support: "partial",
+        supportedModes: ["compendium", "sheet", "mesa"],
         limitationsPt:
-          "Requisitos, tabela de progressão e habilidades disponíveis para consulta e mesa; seleção multiclasse/prestígio na ficha entra na Fase 4B.",
+          "Pré-requisitos, BBA, resistências, PV, perícias, avanço de conjuração e passivos ativos na ficha; habilidades ativas especiais de prestígio em combate entram na Fase 5.",
         relatedIds: [],
         maxLevels: meta.maxLevels,
         hitDie: meta.hitDie,

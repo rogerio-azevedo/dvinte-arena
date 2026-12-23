@@ -7,9 +7,6 @@ import {
   applyLevelScores,
   applyRacialScores,
   armoredSpeed,
-  baseAttackBonus,
-  baseSave,
-  hitPoints,
   pointBuyTotal,
 } from "@/lib/rules/character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -25,6 +22,17 @@ import type {
 } from "@/lib/rules/types";
 import { featBlockReason } from "./feats";
 import { ABILITY_LABEL } from "./labels";
+import {
+  classLevelOf,
+  effectiveCasterProgressions,
+  multiclassBab,
+  multiclassBaseSaves,
+  multiclassClassSkills,
+  multiclassHitPoints,
+  multiclassSneakDice,
+  prestigePassiveBonuses,
+  totalCharacterLevel,
+} from "./multiclass";
 
 export const POINT_BUY_BUDGET = 25;
 
@@ -79,9 +87,8 @@ export function hasArenaSpellList(classId: string): boolean {
   return SPELLS.some((spell) => spell.classes.includes(classId as SpellList));
 }
 
-export function spellSlotsFor(classId: string, level: number, abilityScore: number): number[] {
-  const cls = getClass(classId);
-  const base = [...(cls.spellsPerDay[level] ?? [])];
+export function applyAbilityBonusSlots(baseSlots: readonly number[], abilityScore: number): number[] {
+  const base = [...baseSlots];
   const modifier = abilityModifier(abilityScore);
   for (let spellLevel = 1; spellLevel < base.length; spellLevel += 1) {
     if (abilityScore < 10 + spellLevel) {
@@ -92,6 +99,11 @@ export function spellSlotsFor(classId: string, level: number, abilityScore: numb
     base[spellLevel] = (base[spellLevel] ?? 0) + bonus;
   }
   return base;
+}
+
+export function spellSlotsFor(classId: string, level: number, abilityScore: number): number[] {
+  const cls = getClass(classId);
+  return applyAbilityBonusSlots(cls.spellsPerDay[level] ?? [], abilityScore);
 }
 
 function spellCharges(ids: string[], spontaneous: boolean): Combatant["spells"] {
@@ -324,61 +336,78 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const race = getRace(build.raceId);
   const cls = getClass(build.classId);
   const loadout = resolveLoadout(build);
-  const scores = addScores(abilityScoresFor(build), loadout.abilities);
-  const bab = baseAttackBonus(cls.bab, build.level);
+  const baseAndGearScores = addScores(abilityScoresFor(build), loadout.abilities);
+  const unarmoredNoShield = loadout.armor.id === "none" && loadout.shield.id === "none";
+  const prestigePassives = prestigePassiveBonuses(build, baseAndGearScores, unarmoredNoShield);
+  const scores = addScores(baseAndGearScores, prestigePassives.abilityMods);
+  const bab = multiclassBab(build);
   const dodge = build.feats.includes("dodge") ? 1 : 0;
   const dexMod = abilityModifier(scores.dex);
-  const monkUnarmored =
-    cls.id === "monk" && loadout.armor.id === "none" && loadout.shield.id === "none";
+  const monkLevel = classLevelOf(build, "monk");
+  const monkUnarmored = monkLevel > 0 && unarmoredNoShield;
   const monkAcBonus = monkUnarmored
-    ? Math.max(0, abilityModifier(scores.wis)) + Math.floor(build.level / 5)
+    ? Math.max(0, abilityModifier(scores.wis)) + Math.floor(monkLevel / 5)
     : 0;
+  const naturalTotal = loadout.natural + prestigePassives.naturalArmor;
   const acParts: RollModifier[] = [
     { label: "base", value: 10 },
     { label: "armadura", value: loadout.armorBonus },
     { label: "escudo", value: loadout.shieldBonus },
     { label: "Destreza", value: loadout.armor.maxDex === null ? dexMod : Math.min(dexMod, loadout.armor.maxDex) },
     { label: "tamanho", value: SIZE_ATTACK_MOD[race.size] },
-    { label: "natural", value: loadout.natural },
+    { label: "natural", value: naturalTotal },
     { label: "deflexão", value: loadout.deflection },
     { label: "esquiva", value: dodge },
     ...(monkAcBonus > 0 ? [{ label: "Monge (Sab/Nv)", value: monkAcBonus }] : []),
+    ...(prestigePassives.acBonus > 0
+      ? [{ label: prestigePassives.acBonusLabel ?? "Prestígio", value: prestigePassives.acBonus }]
+      : []),
   ];
   const touchAc = totalOf(acParts.filter((part) => !["armadura", "escudo", "natural"].includes(part.label)));
   const flatFootedAc = totalOf(acParts.map((part) => (part.label === "Destreza" ? { ...part, value: 0 } : part)));
-  const hp = hitPoints({
-    hitDie: cls.hitDie,
-    level: build.level,
-    conMod: abilityModifier(scores.con),
-    toughness: build.feats.filter((id) => id === "toughness").length,
-  });
+  const hp = multiclassHitPoints(
+    build,
+    abilityModifier(scores.con),
+    build.feats.filter((id) => id === "toughness").length,
+  );
   const racialSave = race.id === "halfling" ? 1 : 0;
+  const paladinLevel = classLevelOf(build, "paladin");
   const divineGrace =
-    cls.id === "paladin" && build.level >= 2 ? Math.max(0, abilityModifier(scores.cha)) : 0;
+    paladinLevel >= 2 ? Math.max(0, abilityModifier(scores.cha)) : 0;
+  const baseSaves = multiclassBaseSaves(build);
   const saveParts = {
     fort: [
-      { label: "base", value: baseSave(cls.fort, build.level) },
+      { label: "base", value: baseSaves.fort },
       { label: "Constituição", value: abilityModifier(scores.con) },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("great-fortitude") ? 2 : 0 },
       ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
+      ...(prestigePassives.saveBonus > 0
+        ? [{ label: prestigePassives.saveBonusLabel ?? "Prestígio", value: prestigePassives.saveBonus }]
+        : []),
     ],
     ref: [
-      { label: "base", value: baseSave(cls.ref, build.level) },
+      { label: "base", value: baseSaves.ref },
       { label: "Destreza", value: dexMod },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("lightning-reflexes") ? 2 : 0 },
       ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
+      ...(prestigePassives.saveBonus > 0
+        ? [{ label: prestigePassives.saveBonusLabel ?? "Prestígio", value: prestigePassives.saveBonus }]
+        : []),
     ],
     will: [
-      { label: "base", value: baseSave(cls.will, build.level) },
+      { label: "base", value: baseSaves.will },
       { label: "Sabedoria", value: abilityModifier(scores.wis) },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("iron-will") ? 2 : 0 },
       ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
+      ...(prestigePassives.saveBonus > 0
+        ? [{ label: prestigePassives.saveBonusLabel ?? "Prestígio", value: prestigePassives.saveBonus }]
+        : []),
     ],
   };
   const initiativeParts: RollModifier[] = [
@@ -407,6 +436,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     { label: "especialização", value: specialization },
     { label: "aprimoramento", value: loadout.weaponDamage },
   ];
+  const allClassSkills = multiclassClassSkills(build);
   const skills: SkillLine[] = SKILLS.map((skill) => {
     const ranks = build.skillRanks[skill.id] ?? 0;
     const racial = race.skillMods[skill.id] ?? 0;
@@ -428,7 +458,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       name: skill.name,
       ability: skill.ability,
       ranks,
-      classSkill: cls.classSkills.includes(skill.id),
+      classSkill: allClassSkills.has(skill.id),
       total: totalOf(parts),
       parts,
     };
@@ -460,8 +490,8 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     speed:
       armoredSpeed(
         race.speed +
-          (cls.id === "barbarian" && loadout.armor.kind !== "heavy" ? 10 : 0) +
-          (monkUnarmored ? Math.floor(build.level / 3) * 10 : 0),
+          (classLevelOf(build, "barbarian") > 0 && loadout.armor.kind !== "heavy" ? 10 : 0) +
+          (monkUnarmored ? Math.floor(monkLevel / 3) * 10 : 0),
         loadout.armor.kind,
         race.id,
       ) + loadout.speedBonus,
@@ -473,7 +503,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     dodge,
     armorBonus: loadout.armorBonus,
     shieldBonus: loadout.shieldBonus,
-    naturalArmor: loadout.natural,
+    naturalArmor: naturalTotal,
     deflection: loadout.deflection,
     weaponAttack: loadout.weaponAttack,
     weaponDamage: loadout.weaponDamage,
@@ -533,14 +563,23 @@ export function combatantFromBuild(
   const { race, cls, scores, weapon, armor, bab, hp } = summary;
   const held = attackFromItem(build, build.weaponId);
   const attack = held.attack;
-  const sneak = cls.sneakAttack[build.level - 1] ?? 0;
+  const sneak = multiclassSneakDice(build);
   const feats = [...build.feats];
-  if (cls.id === "ranger" && build.level >= 2 && !feats.includes("point-blank-shot")) {
+  const rangerLevel = classLevelOf(build, "ranger");
+  if (rangerLevel >= 2 && !feats.includes("point-blank-shot")) {
     feats.push("point-blank-shot");
   }
-  const spontaneous = cls.casting === "spontaneous";
-  const abilityScore = scores[cls.spellAbility ?? "int"];
-  const spellsPerDay = spellSlotsFor(cls.id, build.level, abilityScore);
+  const progressions = effectiveCasterProgressions(build);
+  const primaryProgression =
+    progressions.find((p) => p.listId === cls.id) ?? progressions[0] ?? null;
+  const spontaneous = primaryProgression
+    ? primaryProgression.casting === "spontaneous"
+    : cls.casting === "spontaneous";
+  const effectiveAbility = primaryProgression?.spellAbility ?? cls.spellAbility ?? "int";
+  const abilityScore = scores[effectiveAbility];
+  const spellsPerDay = primaryProgression
+    ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, abilityScore)
+    : spellSlotsFor(cls.id, build.level, abilityScore);
   const spells = spellCharges(normalizeSpells(build), spontaneous);
   const spellSlots = spellsPerDay.map((max, level) => ({
     level,
@@ -553,6 +592,15 @@ export function combatantFromBuild(
   const armorCategory =
     !build.armorId || armor.id === "none" || armor.kind === "shield" ? "none" : armor.kind;
   const loadout = resolveLoadout(build);
+  const prestigePassives = prestigePassiveBonuses(
+    build,
+    scores,
+    loadout.armor.id === "none" && loadout.shield.id === "none",
+  );
+  const rogueLevel = classLevelOf(build, "rogue");
+  const monkLevel = classLevelOf(build, "monk");
+  const barbarianLevel = classLevelOf(build, "barbarian");
+  const paladinLevel = classLevelOf(build, "paladin");
   const combatant = makeCombatant({
     id: build.id,
     name: build.name,
@@ -575,9 +623,9 @@ export function combatantFromBuild(
     intelligence: scores.int,
     spells,
     spellSlots,
-    casterLevel: casterLevelForClass(cls.id, build.level),
-    spellcasting: cls.casting ?? "none",
-    spellAbility: cls.spellAbility ?? "int",
+    casterLevel: primaryProgression?.casterLevel ?? casterLevelForClass(cls.id, build.level),
+    spellcasting: primaryProgression?.casting ?? cls.casting ?? "none",
+    spellAbility: effectiveAbility,
     spellFocusSchool: build.spellFocusSchool,
     spellPenetration: 0,
     concentration:
@@ -592,11 +640,12 @@ export function combatantFromBuild(
     armorCategory,
     saveParts: summary.saveParts,
     evasion:
-      (cls.id === "rogue" && build.level >= 2) ||
-      (cls.id === "monk" && build.level >= 2) ||
-      (cls.id === "ranger" && build.level >= 9),
+      rogueLevel >= 2 ||
+      monkLevel >= 2 ||
+      rangerLevel >= 9 ||
+      prestigePassives.evasion,
     improvedEvasion:
-      (cls.id === "rogue" && build.level >= 10) || (cls.id === "monk" && build.level >= 9),
+      rogueLevel >= 10 || monkLevel >= 9 || prestigePassives.improvedEvasion,
   });
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;
@@ -618,17 +667,17 @@ export function combatantFromBuild(
   combatant.spareWeapons = spareWeapons;
   combatant.consumables = (build.bag ?? []).filter((id) => USABLE_GOODS.has(id));
   combatant.usedItems = [];
-  combatant.level = build.level;
+  combatant.level = totalCharacterLevel(build);
   combatant.favoredEnemy = build.favoredEnemy;
-  if (cls.id === "barbarian") combatant.rageRemaining = 1;
-  if ((cls.id === "barbarian" && build.level >= 2) || (cls.id === "rogue" && build.level >= 4)) {
+  if (barbarianLevel > 0) combatant.rageRemaining = 1;
+  if (barbarianLevel >= 2 || rogueLevel >= 4 || prestigePassives.uncannyDodge) {
     combatant.uncannyDodge = true;
   }
-  if (cls.id === "paladin") {
+  if (paladinLevel > 0) {
     combatant.smiteRemaining = 1;
-    if (build.level >= 2) {
+    if (paladinLevel >= 2) {
       const grace = Math.max(0, abilityModifier(scores.cha));
-      combatant.layOnHands = grace * build.level;
+      combatant.layOnHands = grace * paladinLevel;
     }
   }
   return combatant;

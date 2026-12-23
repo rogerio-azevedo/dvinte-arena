@@ -9,11 +9,13 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
+import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
 import { ItemCompare } from "./ItemCompare";
 import { PaperDoll } from "./PaperDoll";
@@ -23,7 +25,7 @@ import { StatBlock } from "./StatBlock";
 import { TokenPanel } from "./TokenPanel";
 import { UniversalShopPanel } from "@/components/UniversalShopPanel";
 
-type Tab = "bag" | "shop" | "feats" | "skills" | "spells" | "token";
+type Tab = "bag" | "shop" | "classes" | "feats" | "skills" | "spells" | "token";
 
 export interface SheetCombat {
   hp: number;
@@ -117,7 +119,7 @@ export function CharacterSheet({
           <div>
             <h2 className="text-2xl text-[#d4a054]">{build.name}</h2>
             <p className="text-sm text-[#b9a48a]">
-              {summary.race.name} {summary.cls.name} {build.level} · {ALIGNMENT_LABEL[build.alignment]}
+              {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
             </p>
           </div>
           <p className="text-sm text-[#f3e6d0]">
@@ -183,6 +185,7 @@ export function CharacterSheet({
             [
               ["bag", "Mochila"],
               ["shop", "Loja"],
+              ["classes", "Classes"],
               ["feats", "Talentos"],
               ["skills", "Perícias"],
               ["spells", "Magias"],
@@ -222,6 +225,9 @@ export function CharacterSheet({
             onChanged={onChanged}
             onEquipItem={(itemId) => void run({ action: "equip", itemId })}
           />
+        )}
+        {tab === "classes" && (
+          <ClassesPanel build={build} editable={editable} onChanged={onChanged} />
         )}
         {tab === "feats" && (
           <FeatsPanel

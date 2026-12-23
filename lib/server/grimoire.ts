@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import type { SpellEntry } from "@/lib/data/compendium/schema";
-import { getClass } from "@/lib/data/srd";
+import { summarizeBuild } from "@/lib/game/build-character";
 import {
-  casterLevelForClass,
-  spellSlotsFor,
-  spellsKnownFor,
-  summarizeBuild,
-} from "@/lib/game/build-character";
+  classLevelOf,
+  effectiveCasterProgressions,
+  type ActiveCasterProgression,
+} from "@/lib/game/multiclass";
+import { abilityModifier } from "@/lib/rules/character";
 import type {
   CharacterBuild,
   CharacterGrimoire,
@@ -42,10 +42,29 @@ export const CLERIC_DOMAINS = [
 
 const VALID_DOMAINS = new Set<string>(CLERIC_DOMAINS);
 
+const BONUS_SPELLS = [
+  [],
+  [1],
+  [1, 1],
+  [1, 1, 1],
+  [1, 1, 1, 1],
+  [2, 1, 1, 1, 1],
+  [2, 2, 1, 1, 1, 1],
+  [2, 2, 2, 1, 1, 1, 1],
+  [2, 2, 2, 2, 1, 1, 1, 1],
+  [3, 2, 2, 2, 2, 1, 1, 1, 1],
+  [3, 3, 2, 2, 2, 2, 1, 1, 1],
+  [3, 3, 3, 2, 2, 2, 2, 1, 1],
+  [3, 3, 3, 3, 2, 2, 2, 2, 1],
+  [4, 3, 3, 3, 3, 2, 2, 2, 2],
+  [4, 4, 3, 3, 3, 3, 2, 2, 2],
+];
+
 export const GrimoireCommandSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("learn"),
     spellId: z.string().min(1),
+    listId: z.string().min(1).optional(),
   }),
   z.object({
     action: z.literal("forget"),
@@ -55,6 +74,7 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("prepare"),
     spellId: z.string().min(1),
     slotCircle: z.number().int().min(0).max(9).optional(),
+    listId: z.string().min(1).optional(),
   }),
   z.object({
     action: z.literal("unprepare"),
@@ -92,15 +112,49 @@ function snapshotSpell(spell: SpellEntry, circle: number): GrimoireSpellSnapshot
   };
 }
 
-/** Retorna o círculo da magia para a classe (e domínios do clérigo, quando aplicável). */
-function resolveSpellCircleForBuild(
+function slotsForProgression(
+  progression: ActiveCasterProgression,
+  abilityScore: number,
+  hasClericDomains: boolean,
+): number[] {
+  const slots = [...progression.baseSlotsPerDay];
+  const mod = abilityModifier(abilityScore);
+  for (let circle = 1; circle < slots.length; circle += 1) {
+    if (abilityScore < 10 + circle) {
+      slots[circle] = 0;
+      continue;
+    }
+    const bonus = BONUS_SPELLS[Math.min(Math.max(mod, 0), BONUS_SPELLS.length - 1)]?.[circle - 1] ?? 0;
+    const domainBonus = progression.listId === "cleric" && hasClericDomains ? 1 : 0;
+    slots[circle] = (slots[circle] ?? 0) + bonus + domainBonus;
+  }
+  return slots;
+}
+
+/**
+ * Calcula espaços diários totais por círculo para uma lista ativa do personagem
+ * (suporta monoclasse, multiclasse, Teurgo Místico, Cavaleiro Arcano, Assassino, Algoz e Domínios).
+ */
+export function dailyGrimoireSlots(build: CharacterBuild, listId?: string): number[] {
+  const progressions = effectiveCasterProgressions(build);
+  const prog = listId
+    ? progressions.find((p) => p.listId === listId)
+    : progressions.find((p) => p.listId === build.classId) ?? progressions[0];
+  if (!prog) return [];
+  const summary = summarizeBuild(build);
+  const score = summary.scores[prog.spellAbility];
+  return slotsForProgression(prog, score, (build.domains?.length ?? 0) > 0);
+}
+
+function resolveSpellForProgression(
   spell: SpellEntry,
+  prog: ActiveCasterProgression,
   build: CharacterBuild,
 ): { circle: number; viaDomain: boolean } | null {
-  if (spell.levelsByList[build.classId] !== undefined) {
-    return { circle: spell.levelsByList[build.classId]!, viaDomain: false };
+  if (spell.levelsByList[prog.listId] !== undefined) {
+    return { circle: spell.levelsByList[prog.listId]!, viaDomain: false };
   }
-  if (build.classId === "cleric" && build.domains?.length) {
+  if (prog.listId === "cleric" && build.domains?.length) {
     for (const dom of build.domains) {
       if (spell.levelsByList[dom] !== undefined) {
         return { circle: spell.levelsByList[dom]!, viaDomain: true };
@@ -110,36 +164,35 @@ function resolveSpellCircleForBuild(
   return null;
 }
 
-/**
- * Calcula espaços diários totais por círculo (incluindo espaços bônus por atributo
- * e +1 espaço de domínio por círculo >= 1 para Clérigo com domínios selecionados).
- */
-export function dailyGrimoireSlots(build: CharacterBuild): number[] {
-  const cls = getClass(build.classId);
-  if (!cls.casting || !cls.spellAbility) return [];
-  const summary = summarizeBuild(build);
-  const score = summary.scores[cls.spellAbility];
-  const base = spellSlotsFor(cls.id, build.level, score);
-  if (cls.id === "cleric" && (build.domains?.length ?? 0) > 0) {
-    return base.map((count, circle) =>
-      circle >= 1 && score >= 10 + circle ? count + 1 : count,
-    );
+function pickProgression(
+  build: CharacterBuild,
+  spell: SpellEntry | null,
+  requestedListId?: string,
+  requiredCasting?: "prepared" | "spontaneous",
+): ActiveCasterProgression | null {
+  const progressions = effectiveCasterProgressions(build);
+  if (requestedListId) {
+    return progressions.find((p) => p.listId === requestedListId) ?? null;
   }
-  return base;
+  if (spell) {
+    for (const prog of progressions) {
+      if (requiredCasting && prog.casting !== requiredCasting) continue;
+      if (resolveSpellForProgression(spell, prog, build)) return prog;
+    }
+  }
+  return progressions.find((p) => p.listId === build.classId) ?? progressions[0] ?? null;
 }
 
 /**
- * Executa operações do Grimório SRD 3.5 (0º–9º círculo, 608 magias) com validação formal no servidor:
- * lista de classe/domínios, nível mínimo, atributo mínimo (10 + círculo), limites de conhecidas/preparadas e descanso.
+ * Executa operações do Grimório SRD 3.5 (0º–9º círculo, 608 magias + listas de Assassino/Algoz + domínios)
+ * com validação formal de multiclasse e progressão de Classes de Prestígio no servidor.
  */
 export function applyGrimoireCommand(
   current: CharacterBuild,
   command: GrimoireCommand,
 ): GrimoireResult {
-  const cls = getClass(current.classId);
-
   if (command.action === "set-domains") {
-    if (cls.id !== "cleric") {
+    if (classLevelOf(current, "cleric") <= 0) {
       return { ok: false, error: "Apenas Clérigos escolhem domínios divinos.", status: 400 };
     }
     const unique = [...new Set(command.domains)];
@@ -148,22 +201,14 @@ export function applyGrimoireCommand(
         return { ok: false, error: `Domínio inválido: ${dom}`, status: 400 };
       }
     }
-    return {
-      ok: true,
-      build: {
-        ...current,
-        domains: unique,
-      },
-    };
+    return { ok: true, build: { ...current, domains: unique } };
   }
 
-  if (cls.caster === "none" || !cls.casting || !cls.spellAbility) {
-    return { ok: false, error: `${cls.name} não possui conjuração de classe.`, status: 400 };
+  const progressions = effectiveCasterProgressions(current);
+  if (progressions.length === 0) {
+    return { ok: false, error: "Este personagem não possui classes conjuradoras.", status: 400 };
   }
 
-  const casterLevel = casterLevelForClass(cls.id, current.level);
-  const summary = summarizeBuild(current);
-  const spellAbilityScore = summary.scores[cls.spellAbility];
   const grimoire: CharacterGrimoire = {
     spellbook: [...(current.grimoire?.spellbook ?? [])],
     knownSpells: [...(current.grimoire?.knownSpells ?? [])],
@@ -175,43 +220,43 @@ export function applyGrimoireCommand(
   };
 
   if (command.action === "rest") {
-    if (command.clearPrepared) {
-      grimoire.preparedSpells = {};
-    }
+    if (command.clearPrepared) grimoire.preparedSpells = {};
     return { ok: true, build: { ...current, grimoire } };
   }
 
-  // Busca canônica no shard completo de 608 magias
   const spellEntry = findCompendiumEntry(command.spellId, "spell") as SpellEntry | null;
   if (!spellEntry) {
     return { ok: false, error: `Magia desconhecida no compêndio: ${command.spellId}`, status: 400 };
   }
 
-  const circleHit = resolveSpellCircleForBuild(spellEntry, current);
+  const summary = summarizeBuild(current);
 
-  // --- APRENDER (FEITICEIRO/BARDO) OU INSCREVER NO GRIMÓRIO (MAGO) ---
   if (command.action === "learn") {
+    const prog = pickProgression(current, spellEntry, command.listId);
+    if (!prog) {
+      return { ok: false, error: "Nenhuma lista conjuradora compatível encontrada.", status: 400 };
+    }
+    const circleHit = resolveSpellForProgression(spellEntry, prog, current);
     if (!circleHit) {
       return {
         ok: false,
-        error: `${spellEntry.namePt} não pertence à lista de magias de ${cls.name}.`,
+        error: `${spellEntry.namePt} não pertence à lista de magias de ${prog.labelPt}.`,
         status: 400,
       };
     }
     const { circle } = circleHit;
+    const score = summary.scores[prog.spellAbility];
 
-    // Conjurador espontâneo (Feiticeiro / Bardo): limite rigoroso por círculo + atributo >= 10 + círculo
-    if (cls.casting === "spontaneous") {
-      const budget = spellsKnownFor(cls.id, current.level);
-      const cap = budget[circle] ?? 0;
+    if (prog.casting === "spontaneous") {
+      const cap = prog.spellsKnown?.[circle] ?? 0;
       if (cap <= 0) {
         return {
           ok: false,
-          error: `Seu nível (${current.level}º) como ${cls.name} ainda não libera magias conhecidas de ${circle}º círculo.`,
+          error: `Seu nível efetivo (${prog.effectiveTableLevel}º) como ${prog.labelPt} ainda não libera magias conhecidas de ${circle}º círculo.`,
           status: 400,
         };
       }
-      if (spellAbilityScore < 10 + circle) {
+      if (score < 10 + circle) {
         return {
           ok: false,
           error: `Atributo de conjuração insuficiente (requer ${10 + circle} para o ${circle}º círculo).`,
@@ -222,11 +267,12 @@ export function applyGrimoireCommand(
         return { ok: false, error: `${spellEntry.namePt} já está nas suas magias conhecidas.`, status: 400 };
       }
 
-      // Conta quantas magias do mesmo círculo já são conhecidas
       let knownAtCircle = 0;
       for (const id of grimoire.knownSpells!) {
         const existing = findCompendiumEntry(id, "spell") as SpellEntry | null;
-        const existingCircle = existing ? resolveSpellCircleForBuild(existing, current)?.circle : undefined;
+        const existingCircle = existing
+          ? resolveSpellForProgression(existing, prog, current)?.circle
+          : undefined;
         if (existingCircle === circle) knownAtCircle += 1;
       }
       if (knownAtCircle >= cap) {
@@ -242,8 +288,7 @@ export function applyGrimoireCommand(
       return { ok: true, build: { ...current, grimoire } };
     }
 
-    // Mago: inscreve no grimório (não permite lista errada nem duplicatas)
-    if (cls.id === "wizard") {
+    if (prog.listId === "wizard") {
       if (grimoire.spellbook!.includes(spellEntry.id)) {
         return { ok: false, error: `${spellEntry.namePt} já está inscrita no grimório.`, status: 400 };
       }
@@ -254,24 +299,17 @@ export function applyGrimoireCommand(
 
     return {
       ok: false,
-      error: `${cls.name} tem acesso direto à lista divina completa; use Preparar em vez de Aprender.`,
+      error: `${prog.labelPt} tem acesso direto à lista divina completa; use Preparar em vez de Aprender.`,
       status: 400,
     };
   }
 
-  // --- ESQUECER / REMOVER DO GRIMÓRIO ---
   if (command.action === "forget") {
-    if (cls.casting === "spontaneous") {
-      if (!grimoire.knownSpells!.includes(spellEntry.id)) {
-        return { ok: false, error: "Magia não está nas magias conhecidas.", status: 400 };
-      }
+    if (grimoire.knownSpells!.includes(spellEntry.id)) {
       grimoire.knownSpells = grimoire.knownSpells!.filter((id) => id !== spellEntry.id);
       return { ok: true, build: { ...current, grimoire } };
     }
-    if (cls.id === "wizard") {
-      if (!grimoire.spellbook!.includes(spellEntry.id)) {
-        return { ok: false, error: "Magia não está no grimório.", status: 400 };
-      }
+    if (grimoire.spellbook!.includes(spellEntry.id)) {
       grimoire.spellbook = grimoire.spellbook!.filter((id) => id !== spellEntry.id);
       for (const key of Object.keys(grimoire.preparedSpells!)) {
         grimoire.preparedSpells![key] = grimoire.preparedSpells![key]!.filter(
@@ -280,29 +318,30 @@ export function applyGrimoireCommand(
       }
       return { ok: true, build: { ...current, grimoire } };
     }
-    return { ok: false, error: "Ação indisponível para conjuradores divinos.", status: 400 };
+    return { ok: false, error: "Magia não está registrada no grimório.", status: 400 };
   }
 
-  // --- PREPARAR MAGIA NO ESPAÇO DIÁRIO ---
   if (command.action === "prepare") {
-    if (cls.casting !== "prepared") {
+    const prog = pickProgression(current, spellEntry, command.listId, "prepared");
+    if (!prog || prog.casting !== "prepared") {
       return {
         ok: false,
-        error: `${cls.name} conjura espontaneamente — gerencie suas Magias Conhecidas.`,
+        error: "Este personagem não possui lista de conjuração preparada compatível.",
         status: 400,
       };
     }
-    if (casterLevel <= 0) {
+    if (prog.casterLevel <= 0) {
       return {
         ok: false,
-        error: `${cls.name} só desbloqueia conjuração a partir do 4º nível.`,
+        error: `${prog.labelPt} só desbloqueia conjuração a partir do 4º nível.`,
         status: 400,
       };
     }
+    const circleHit = resolveSpellForProgression(spellEntry, prog, current);
     if (!circleHit) {
       return {
         ok: false,
-        error: `${spellEntry.namePt} não pertence à lista de ${cls.name}${current.domains?.length ? " nem aos seus domínios" : ""}.`,
+        error: `${spellEntry.namePt} não pertence à lista de ${prog.labelPt}${current.domains?.length ? " nem aos seus domínios" : ""}.`,
         status: 400,
       };
     }
@@ -316,7 +355,8 @@ export function applyGrimoireCommand(
         status: 400,
       };
     }
-    if (spellAbilityScore < 10 + targetCircle) {
+    const score = summary.scores[prog.spellAbility];
+    if (score < 10 + targetCircle) {
       return {
         ok: false,
         error: `Atributo de conjuração insuficiente (requer ${10 + targetCircle} para preparar no ${targetCircle}º círculo).`,
@@ -324,7 +364,7 @@ export function applyGrimoireCommand(
       };
     }
     if (
-      cls.id === "wizard" &&
+      prog.listId === "wizard" &&
       spellCircle > 0 &&
       !grimoire.spellbook!.includes(spellEntry.id) &&
       !current.spells.includes(spellEntry.id)
@@ -336,7 +376,7 @@ export function applyGrimoireCommand(
       };
     }
 
-    const slots = dailyGrimoireSlots(current);
+    const slots = slotsForProgression(prog, score, (current.domains?.length ?? 0) > 0);
     const maxSlots = slots[targetCircle] ?? 0;
     if (maxSlots <= 0) {
       return {
@@ -346,12 +386,12 @@ export function applyGrimoireCommand(
       };
     }
 
-    const key = String(targetCircle);
+    const key = progressions.length > 1 ? `${prog.listId}:${targetCircle}` : String(targetCircle);
     const currentPrepared = grimoire.preparedSpells![key] ?? [];
     if (currentPrepared.length >= maxSlots) {
       return {
         ok: false,
-        error: `Todos os espaços do ${targetCircle}º círculo já estão preenchidos (${currentPrepared.length}/${maxSlots}).`,
+        error: `Todos os espaços do ${targetCircle}º círculo (${prog.labelPt}) já estão preenchidos (${currentPrepared.length}/${maxSlots}).`,
         status: 400,
       };
     }
@@ -361,15 +401,17 @@ export function applyGrimoireCommand(
     return { ok: true, build: { ...current, grimoire } };
   }
 
-  // --- DESPREPARAR MAGIA ---
   if (command.action === "unprepare") {
-    const key = String(command.slotCircle);
-    const list = grimoire.preparedSpells![key] ?? [];
-    const idx = list.indexOf(spellEntry.id);
-    if (idx < 0) {
+    const candidateKeys = Object.keys(grimoire.preparedSpells!).filter(
+      (k) => k === String(command.slotCircle) || k.endsWith(`:${command.slotCircle}`),
+    );
+    const hitKey = candidateKeys.find((k) => grimoire.preparedSpells![k]!.includes(spellEntry.id));
+    if (!hitKey) {
       return { ok: false, error: "Magia não está preparada neste círculo.", status: 400 };
     }
-    grimoire.preparedSpells![key] = [...list.slice(0, idx), ...list.slice(idx + 1)];
+    const list = grimoire.preparedSpells![hitKey]!;
+    const idx = list.indexOf(spellEntry.id);
+    grimoire.preparedSpells![hitKey] = [...list.slice(0, idx), ...list.slice(idx + 1)];
     return { ok: true, build: { ...current, grimoire } };
   }
 
