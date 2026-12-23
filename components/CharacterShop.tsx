@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { getCatalogItem, type CatalogItem } from "@/lib/data/srd";
 import { budgetCp, formatCp, ownedIds, priceCp, shopItems, spentCp } from "@/lib/game/shop";
 
@@ -38,6 +39,7 @@ export function CharacterShop({
   bag: string[];
   onChange: (next: { weaponId: string; armorId: string | null; shieldId: string | null; bag: string[] }) => void;
 }) {
+  const { openEntry } = useCompendium();
   const [tab, setTab] = useState<Tab>("weapon");
   const budget = budgetCp(classId, level);
   const owned = ownedIds({ weaponId, armorId, shieldId, bag });
@@ -124,7 +126,16 @@ export function CharacterShop({
                     {row.label} · {formatCp(priceCp(row.id))}
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label={`Consultar ${item?.name ?? row.id} no compêndio`}
+                    title="Ver detalhes completos no Compêndio"
+                    onClick={() => openEntry(row.id)}
+                    className="rounded-full border border-[#3a2a1c] px-1.5 py-0 text-[10px] text-[#b9a48a] hover:border-[#d4a054] hover:text-[#d4a054]"
+                  >
+                    ⓘ
+                  </button>
                   {row.where === "bag" && item && (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") && (
                     <button type="button" className="text-xs text-[#d4a054]" onClick={() => equip(row.id)}>
                       Equipar
@@ -159,19 +170,32 @@ export function CharacterShop({
         {items.map((item) => {
           const cost = priceCp(item.id);
           return (
-            <button
+            <div
               key={item.id}
-              type="button"
-              disabled={cost > left}
-              className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3 text-left disabled:opacity-40"
-              onClick={() => buy(item)}
+              className="flex items-stretch rounded-xl border border-[#3a2a1c] bg-[#140f0c]"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm text-[#f0e2c0]">{item.name}</span>
-                <span className="text-xs text-[#d4a054]">{formatCp(cost)}</span>
-              </div>
-              <div className="mt-1 text-xs text-[#b9a48a]">{item.summary}</div>
-            </button>
+              <button
+                type="button"
+                disabled={cost > left}
+                className="flex-1 px-3 py-3 text-left disabled:opacity-40"
+                onClick={() => buy(item)}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-[#f0e2c0]">{item.name}</span>
+                  <span className="text-xs text-[#d4a054]">{formatCp(cost)}</span>
+                </div>
+                <div className="mt-1 text-xs text-[#b9a48a]">{item.summary}</div>
+              </button>
+              <button
+                type="button"
+                aria-label={`Consultar ${item.name} no compêndio`}
+                title="Consultar regra no Compêndio"
+                onClick={() => openEntry(item.id)}
+                className="border-l border-[#2a1f16] px-2.5 text-xs text-[#b9a48a] hover:text-[#d4a054]"
+              >
+                ⓘ
+              </button>
+            </div>
           );
         })}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
@@ -47,6 +48,7 @@ export function HeroCard({
   combat?: CombatState;
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
+  const { openEntry } = useCompendium();
   if (!actor || actor.team !== "party") return null;
   const attack = actor.attacks[0];
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
@@ -84,8 +86,9 @@ export function HeroCard({
         {holdBadge && (
           <p
             role="status"
-            title={holdBadge.tooltip}
-            className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
+            title={`${holdBadge.tooltip} Clique para ver a regra de Agarrar no Compêndio.`}
+            onClick={() => openEntry("rule-grapple", { kind: "rule" })}
+            className="mt-1.5 cursor-pointer rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc] hover:brightness-110"
           >
             ⛓ {holdBadge.label}
           </p>
@@ -93,8 +96,9 @@ export function HeroCard({
         {isProne && (
           <p
             role="status"
-            title="Caído: −4 em ataques corpo a corpo; armas à distância bloqueadas (exceto bestas); CA −4 contra corpo a corpo e +4 contra distância. Levantar usa ação de movimento e provoca AoO."
-            className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
+            title="Caído: −4 em ataques corpo a corpo; armas à distância bloqueadas (exceto bestas); CA −4 contra corpo a corpo e +4 contra distância. Levantar usa ação de movimento e provoca AoO. Clique para abrir no Compêndio."
+            onClick={() => openEntry("condition-prone", { kind: "condition" })}
+            className="mt-1.5 cursor-pointer rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc] hover:brightness-110"
           >
             ↓ Caído · −4 ataque · CA {rangedAc} dist.
           </p>

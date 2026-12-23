@@ -1,0 +1,97 @@
+import { NextRequest } from "next/server";
+import { describe, expect, test } from "vitest";
+import type {
+  CompendiumEntryApiResponse,
+  CompendiumSearchApiResponse,
+} from "@/lib/data/compendium/display";
+import { GET as searchGet } from "./route";
+import { GET as entryGet } from "./[id]/route";
+
+function makeReq(pathAndQuery: string): NextRequest {
+  return new NextRequest(`http://localhost:3000${pathAndQuery}`);
+}
+
+async function callEntry(id: string, query = "") {
+  const req = makeReq(`/api/compendium/${encodeURIComponent(id)}${query}`);
+  return entryGet(req, { params: Promise.resolve({ id }) });
+}
+
+describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
+  test("busca paginada bilíngue, filtros por domínio/círculo/preço/ND/escopo e metadados", async () => {
+    const res = await searchGet(makeReq("/api/compendium?q=bola+de+fogo&kind=spell&includeMeta=1"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as CompendiumSearchApiResponse;
+    expect(data.items[0]?.id).toBe("fireball");
+    expect(data.meta?.totalEntries).toBe(2584);
+    expect(data.meta?.countsByKind.spell).toBe(608);
+    expect(data.meta?.countsByKind["prestige-class"]).toBe(15);
+    expect(data.meta?.countsByKind.monster).toBe(682);
+
+    // Filtro por lista + círculo de magia (Assassino 4º círculo)
+    const asnRes = await searchGet(
+      makeReq("/api/compendium?kind=spell&spellList=assassin&spellLevel=4"),
+    );
+    const asnData = (await asnRes.json()) as CompendiumSearchApiResponse;
+    expect(asnData.total).toBeGreaterThanOrEqual(5);
+    expect(asnData.items.every((item) => item.spellLevels?.assassin === 4)).toBe(true);
+
+    // Filtro de monstros por ND e escopo + ordenação
+    const monRes = await searchGet(
+      makeReq("/api/compendium?kind=monster&editionScope=core&minCr=1&maxCr=3&sort=cr-desc&pageSize=10"),
+    );
+    const monData = (await monRes.json()) as CompendiumSearchApiResponse;
+    expect(monData.items).toHaveLength(10);
+    expect(monData.items.every((m) => m.editionScope === "core" && (m.cr ?? 0) >= 1 && (m.cr ?? 99) <= 3)).toBe(
+      true,
+    );
+    expect((monData.items[0]?.cr ?? 0) >= (monData.items[9]?.cr ?? 0)).toBe(true);
+
+    // Filtro de itens mágicos comercializáveis por preço crescente
+    const ringRes = await searchGet(
+      makeReq("/api/compendium?kind=magic-item&category=ring&pricedOnly=1&maxPriceCp=500000&sort=price-asc"),
+    );
+    const ringData = (await ringRes.json()) as CompendiumSearchApiResponse;
+    expect(ringData.total).toBeGreaterThan(0);
+    expect(ringData.items.every((r) => r.priced && (r.priceCp ?? Infinity) <= 500_000)).toBe(true);
+    for (let i = 1; i < ringData.items.length; i += 1) {
+      expect((ringData.items[i]!.priceCp ?? 0) >= (ringData.items[i - 1]!.priceCp ?? 0)).toBe(true);
+    }
+  });
+
+  test("detalhe por ID suporta aliases legados, desambiguação por kind, itens compostos e 404 estrito", async () => {
+    // Alias legado
+    const maceRes = await callEntry("heavy-mace");
+    expect(maceRes.status).toBe(200);
+    const maceData = (await maceRes.json()) as CompendiumEntryApiResponse;
+    expect(maceData.entry.id).toBe("mace");
+    expect(maceData.oglNoticePt).toMatch(/Open Game License/i);
+
+    // Desambiguação por domínio (skill "heal" vs magia "spell-heal")
+    const skillHealRes = await callEntry("heal");
+    expect(((await skillHealRes.json()) as CompendiumEntryApiResponse).entry.kind).toBe("skill");
+
+    const spellHealRes = await callEntry("heal", "?kind=spell");
+    const spellHeal = (await spellHealRes.json()) as CompendiumEntryApiResponse;
+    expect(spellHeal.entry.kind).toBe("spell");
+    expect(spellHeal.entry.id).toBe("spell-heal");
+
+    // Item composto legado (plus1-longsword -> base longsword + decomposição SRD 3.5)
+    const plus1Res = await callEntry("plus1-longsword");
+    expect(plus1Res.status).toBe(200);
+    const plus1Data = (await plus1Res.json()) as CompendiumEntryApiResponse;
+    expect(plus1Data.entry.id).toBe("longsword");
+    expect(plus1Data.composed?.totalPriceCp).toBe(231_500);
+    expect(plus1Data.composed?.priceBreakdown.length).toBeGreaterThanOrEqual(3);
+
+    // Referências cruzadas resolvidas (potion-cure-light -> cure-light-wounds)
+    const potionRes = await callEntry("potion-cure-light");
+    const potionData = (await potionRes.json()) as CompendiumEntryApiResponse;
+    expect(potionData.related.some((r) => r.id === "cure-light-wounds")).toBe(true);
+
+    // 404 estrito sem fallback silencioso
+    const missingRes = await callEntry("item-totalmente-inexistente");
+    expect(missingRes.status).toBe(404);
+    const missingBody = (await missingRes.json()) as { error: string; requestedId: string };
+    expect(missingBody.requestedId).toBe("item-totalmente-inexistente");
+  });
+});

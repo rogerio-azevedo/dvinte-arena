@@ -1,3 +1,6 @@
+"use client";
+
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import type { ItemComparison } from "@/lib/game/inventory";
 import { formatSigned } from "@/lib/game/labels";
 
@@ -16,12 +19,22 @@ export function ItemCompare({
   onEquip: (slot?: "weapon" | "weapon2") => void;
   onUnequip: () => void;
 }) {
+  const { openEntry } = useCompendium();
   if (!comparison) return <p className="text-sm text-[#b9a48a]">Escolha um item para ver o que muda.</p>;
   const delta = comparison.ac.to - comparison.ac.from;
   const weapon = comparison.item.slot === "weapon";
   return (
     <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3">
-      <p className="text-sm text-[#f0e2c0]">{comparison.item.name}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm text-[#f0e2c0]">{comparison.item.name}</p>
+        <button
+          type="button"
+          onClick={() => openEntry(comparison.item.id)}
+          className="shrink-0 rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#d4a054] hover:border-[#d4a054]"
+        >
+          Ver no compêndio
+        </button>
+      </div>
       <p className="mt-1 text-xs text-[#b9a48a]">{comparison.item.summary}</p>
       <p className="mt-2 text-xs text-[#b9a48a]">
         {comparison.equipped?.id === comparison.item.id

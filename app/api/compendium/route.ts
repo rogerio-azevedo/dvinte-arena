@@ -1,0 +1,142 @@
+import type { NextRequest } from "next/server";
+import type { CompendiumMetaPayload, CompendiumSearchApiResponse } from "@/lib/data/compendium/display";
+import {
+  getCompendiumManifest,
+  searchCompendium,
+  type CompendiumSortOption,
+} from "@/lib/data/compendium/query";
+import {
+  CompendiumKindSchema,
+  EditionScopeSchema,
+  SupportedModeSchema,
+  SupportLevelSchema,
+  type CompendiumKind,
+  type EditionScope,
+  type SupportedMode,
+  type SupportLevel,
+} from "@/lib/data/compendium/schema";
+
+const VALID_SORTS = new Set<CompendiumSortOption>([
+  "relevance",
+  "name",
+  "price-asc",
+  "price-desc",
+  "cr-asc",
+  "cr-desc",
+]);
+
+function splitList(params: URLSearchParams, key: string): string[] {
+  return params
+    .getAll(key)
+    .flatMap((v) => v.split(","))
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
+function parseOptionalInt(value: string | null): number | undefined {
+  if (value === null || value.trim() === "") return undefined;
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.trunc(num) : undefined;
+}
+
+function parseOptionalFloat(value: string | null): number | undefined {
+  if (value === null || value.trim() === "") return undefined;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : undefined;
+}
+
+export async function GET(request: NextRequest) {
+  const params = request.nextUrl.searchParams;
+
+  const query = params.get("q")?.trim() || undefined;
+
+  const rawKinds = splitList(params, "kind");
+  const kinds: CompendiumKind[] = [];
+  for (const item of rawKinds) {
+    const parsed = CompendiumKindSchema.safeParse(item);
+    if (parsed.success) kinds.push(parsed.data);
+  }
+
+  const categories = splitList(params, "category");
+
+  const rawScopes = splitList(params, "editionScope");
+  const editionScopes: EditionScope[] = [];
+  for (const item of rawScopes) {
+    const parsed = EditionScopeSchema.safeParse(item);
+    if (parsed.success) editionScopes.push(parsed.data);
+  }
+
+  const rawSupport = splitList(params, "support");
+  const support: SupportLevel[] = [];
+  for (const item of rawSupport) {
+    const parsed = SupportLevelSchema.safeParse(item);
+    if (parsed.success) support.push(parsed.data);
+  }
+
+  const modeRaw = params.get("mode");
+  const modeParsed = modeRaw ? SupportedModeSchema.safeParse(modeRaw) : null;
+  const mode: SupportedMode | undefined = modeParsed?.success ? modeParsed.data : undefined;
+
+  const pricedOnlyParam = params.get("pricedOnly");
+  const pricedOnly = pricedOnlyParam === "true" || pricedOnlyParam === "1";
+
+  const minPriceCp = parseOptionalInt(params.get("minPriceCp"));
+  const maxPriceCp = parseOptionalInt(params.get("maxPriceCp"));
+  const spellList = params.get("spellList")?.trim() || undefined;
+  const spellLevel = parseOptionalInt(params.get("spellLevel"));
+  const minCr = parseOptionalFloat(params.get("minCr"));
+  const maxCr = parseOptionalFloat(params.get("maxCr"));
+
+  const sortRaw = params.get("sort");
+  const sort: CompendiumSortOption =
+    sortRaw && VALID_SORTS.has(sortRaw as CompendiumSortOption)
+      ? (sortRaw as CompendiumSortOption)
+      : "relevance";
+
+  const page = parseOptionalInt(params.get("page")) ?? 1;
+  const pageSize = parseOptionalInt(params.get("pageSize")) ?? 24;
+
+  const result = searchCompendium({
+    query,
+    kinds: kinds.length > 0 ? kinds : undefined,
+    categories: categories.length > 0 ? categories : undefined,
+    editionScopes: editionScopes.length > 0 ? editionScopes : undefined,
+    support: support.length > 0 ? support : undefined,
+    mode,
+    pricedOnly: pricedOnly || undefined,
+    minPriceCp,
+    maxPriceCp,
+    spellList,
+    spellLevel,
+    minCr,
+    maxCr,
+    sort,
+    page,
+    pageSize,
+  });
+
+  const payload: CompendiumSearchApiResponse = { ...result };
+
+  if (params.get("includeMeta") === "1" || params.get("includeMeta") === "true") {
+    const manifest = getCompendiumManifest();
+    const totalEntries = Object.values(manifest.countsByKind).reduce((sum, n) => sum + n, 0);
+    const meta: CompendiumMetaPayload = {
+      rulesVersion: manifest.rulesVersion,
+      slice: manifest.slice,
+      totalEntries,
+      countsByKind: manifest.countsByKind,
+      countsBySupport: manifest.countsBySupport,
+      countsByTranslation: manifest.countsByTranslation,
+      source: manifest.source,
+      explicitExclusions: manifest.explicitExclusions,
+    };
+    payload.meta = meta;
+  }
+
+  return Response.json(payload, {
+    headers: {
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=3600",
+    },
+  });
+}
+

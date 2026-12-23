@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
 import { changeToken } from "@/lib/client/token";
+import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
+import { abilityModifier } from "@/lib/rules/character";
 import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -61,6 +63,15 @@ export function CharacterSheet({
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const summary = summarizeBuild(build);
+  const spellAbility = summary.cls.spellAbility;
+  const characterContext: CompendiumCharacterContext = {
+    name: build.name,
+    classId: build.classId,
+    level: build.level,
+    casterLevel: build.level,
+    ...(spellAbility ? { spellAbilityMod: abilityModifier(summary.scores[spellAbility]) } : {}),
+    ...(build.spellFocusSchool ? { spellFocusSchool: build.spellFocusSchool } : {}),
+  };
   const comparison = selectedView(build, selectedSlot, selectedBagId);
   const savedTokenId = build.tokenId ?? defaultTokenForClass(build.classId);
   const pendingTokenId =
@@ -213,7 +224,13 @@ export function CharacterSheet({
           />
         )}
         {tab === "skills" && <SkillsPanel skills={summary.skills} />}
-        {tab === "spells" && <SpellsPanel spells={build.spells} remaining={combat?.spells} />}
+        {tab === "spells" && (
+          <SpellsPanel
+            spells={build.spells}
+            remaining={combat?.spells}
+            character={characterContext}
+          />
+        )}
         {tab === "token" && (
           <TokenPanel
             key={build.id}

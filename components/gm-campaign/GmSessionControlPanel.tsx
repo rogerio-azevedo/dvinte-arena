@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCompendium } from "@/components/compendium/CompendiumContext";
 import {
   ORIGIN_PRESETS,
   SoundboardPanel,
@@ -63,6 +64,7 @@ export function GmSessionControlPanel({
   onTogglePickSoundOrigin,
   onSend,
 }: GmSessionControlPanelProps) {
+  const { openSearch } = useCompendium();
   const [subTab, setSubTab] = useState<"director" | "intervene" | "checks" | "sound">("director");
 
   // Director state
@@ -130,6 +132,16 @@ export function GmSessionControlPanel({
 
   return (
     <div className="space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#1a120e] px-2.5 py-1.5">
+        <span className="text-[11px] text-[#b9a48a]">Consulta rápida SRD 3.5</span>
+        <button
+          type="button"
+          onClick={() => openSearch({ kind: "rule" })}
+          className="rounded-full border border-[#a67c37]/70 bg-[#2a1d12] px-2.5 py-0.5 text-[11px] font-medium text-[#f0c36a] hover:border-[#f0c36a]"
+        >
+          Compêndio ↗
+        </button>
+      </div>
       <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
         {(
           [

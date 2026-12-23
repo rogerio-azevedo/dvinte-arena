@@ -55,6 +55,10 @@ export function getCompendiumIndex(): readonly CompendiumIndexEntry[] {
   return INDEX;
 }
 
+export function getCompendiumIndexEntry(id: string): CompendiumIndexEntry | null {
+  return INDEX_BY_ID.get(normalizeCompendiumId(id)) ?? null;
+}
+
 export function listCompendiumEntries(): readonly CompendiumEntry[] {
   return getAllShardedEntries();
 }
@@ -142,6 +146,14 @@ export function resolveComposedProtectionById(id: string): ComposedProtectionRes
   );
 }
 
+export type CompendiumSortOption =
+  | "relevance"
+  | "name"
+  | "price-asc"
+  | "price-desc"
+  | "cr-asc"
+  | "cr-desc";
+
 export interface CompendiumSearchOptions {
   query?: string;
   kinds?: CompendiumKind[];
@@ -156,6 +168,7 @@ export interface CompendiumSearchOptions {
   spellLevel?: number;
   minCr?: number;
   maxCr?: number;
+  sort?: CompendiumSortOption;
   page?: number;
   pageSize?: number;
 }
@@ -242,7 +255,33 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
     scored.push({ entry, score });
   }
 
-  scored.sort((a, b) => b.score - a.score || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR"));
+  const sort = options.sort ?? "relevance";
+  scored.sort((a, b) => {
+    if (sort === "name") {
+      return a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    if (sort === "price-asc") {
+      const pa = a.entry.priceCp ?? Number.MAX_SAFE_INTEGER;
+      const pb = b.entry.priceCp ?? Number.MAX_SAFE_INTEGER;
+      return pa - pb || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    if (sort === "price-desc") {
+      const pa = a.entry.priceCp ?? -1;
+      const pb = b.entry.priceCp ?? -1;
+      return pb - pa || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    if (sort === "cr-asc") {
+      const ca = a.entry.cr ?? Number.MAX_SAFE_INTEGER;
+      const cb = b.entry.cr ?? Number.MAX_SAFE_INTEGER;
+      return ca - cb || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    if (sort === "cr-desc") {
+      const ca = a.entry.cr ?? -1;
+      const cb = b.entry.cr ?? -1;
+      return cb - ca || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+    }
+    return b.score - a.score || a.entry.namePt.localeCompare(b.entry.namePt, "pt-BR");
+  });
   const start = (page - 1) * pageSize;
 
   return {
