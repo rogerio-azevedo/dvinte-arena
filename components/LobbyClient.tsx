@@ -20,7 +20,7 @@ const filters = {
   status: [
     "Status",
     {
-      all: "Todos",
+      all: "Ativas",
       open: "Aguardando",
       full: "Cheia",
       running: "Em andamento",
@@ -40,38 +40,48 @@ const initial = {
   page: "1",
 };
 
-function RoomCard({ room }: { room: RoomSummary }) {
+function RoomRow({ room }: { room: RoomSummary }) {
   const canEnter =
     room.status !== "closed" && (room.member || room.status === "open");
+  const isWaiting = room.status === "open" || room.status === "full";
+  const statusClass =
+    room.status === "open"
+      ? styles.statusOpen
+      : room.status === "closed"
+        ? styles.statusClosed
+        : styles.statusBusy;
+  const playersLabel =
+    room.status === "closed"
+      ? "—"
+      : room.status === "running"
+        ? `${room.occupancy}/${room.capacity} na arena`
+        : `${room.occupancy}/${room.capacity} ${room.occupancy === 1 ? "jogador" : "jogadores"}`;
   return (
-    <article className={styles.card}>
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span
-          className={
-            room.status === "open" ? "text-[#9cd5aa]" : "text-[#d4a054]"
-          }
-        >
-          {filters.status[1][room.status]}
-        </span>
-        <span>
-          {room.onlineCount !== null && room.onlineCount !== undefined && <>{room.onlineCount} online · </>}{room.occupancy}/{room.capacity} vagas ocupadas
-        </span>
+    <article className={styles.roomRow}>
+      <div className={styles.roomInfo}>
+        <h3 className={styles.roomName}>{room.name}</h3>
+        <p className={styles.roomMeta}>
+          Arena de Desafios · Padrão da arena ·{" "}
+          {room.protected ? (
+            <>
+              <span aria-hidden>🔒</span> Com senha
+            </>
+          ) : (
+            "Sem senha · Anfitrião " + room.hostAlias
+          )}
+        </p>
       </div>
-      <h3 className="mt-4 text-xl">{room.name}</h3>
-      <p>Arena de Desafios · Padrão da arena</p>
-      <p className="mb-5">
-        {room.protected ? (
-          <>
-            <span aria-hidden>🔒</span> Com senha
-          </>
-        ) : (
-          "Sem senha · Anfitrião " + room.hostAlias
+      <span className={styles.roomCode}>{room.code}</span>
+      <span className={styles.roomPlayers}>
+        {isWaiting && room.occupancy > 0 && (
+          <span className={styles.onlineDot} aria-hidden="true" />
         )}
-      </p>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#483425] pt-3">
-        <span className="font-mono tracking-[.2em] text-[#ebbe79]">
-          {room.code}
-        </span>
+        {playersLabel}
+      </span>
+      <span className={`${styles.roomStatus} ${statusClass}`}>
+        {filters.status[1][room.status]}
+      </span>
+      <div className={styles.roomAction}>
         {canEnter && (
           <Link
             className={styles.action}
@@ -171,9 +181,16 @@ function RoomList() {
             )}
           </p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={styles.roomList}>
+            <div className={styles.roomListHeader} aria-hidden="true">
+              <span>Sala</span>
+              <span>Código</span>
+              <span>Jogadores</span>
+              <span>Status</span>
+              <span />
+            </div>
             {result.rooms.map((room) => (
-              <RoomCard key={room.code} room={room} />
+              <RoomRow key={room.code} room={room} />
             ))}
           </div>
         )}

@@ -40,7 +40,7 @@ async function run() {
     await api(base + "/character", p.cookie, {characterId:p.hero.id});
   }
   await api(base + "/presence", outsider.cookie, {}, 404);
-  assert.equal((await api(base, host.cookie)).body.onlineCount, 0);
+  assert.equal((await api(base, host.cookie)).body.onlineCount, teamCount);
   for (const p of members) await api(base + "/presence", p.cookie, {});
   assert.equal((await api(base, host.cookie)).body.onlineCount, teamCount);
   await api(base + "/ready", second.cookie, {});
@@ -54,15 +54,14 @@ async function run() {
   execFileSync("psql", [db.href, "-v", "ON_ERROR_STOP=1", "-c", `update lobby_player set last_seen_at=now()-interval '3 minutes' where lobby_id='${room.id}' and user_id='${second.id}'`]);
   const {body: expired} = await api(base, host.cookie);
   assert.equal(expired.onlineCount, teamCount - 1);
-  assert(expired.playerIds.includes(second.id));
+  assert(!expired.playerIds.includes(second.id));
   assert(!expired.readyIds.includes(second.id));
   assert.equal(expired.hostId, host.id);
-  await api(base + "/start", host.cookie, {}, 409);
-  const reconnect = await api(base + "/presence", second.cookie, {});
-  assert.equal(reconnect.body.onlineCount, teamCount);
-  assert(!reconnect.body.readyIds.includes(second.id));
-  await api(base + "/presence", second.cookie, {});
-  await api(base + "/ready", second.cookie, {});
+  await api(base + "/start", host.cookie, {}, 400);
+  await api("/api/lobby/join", second.cookie, { code: room.code });
+  await api(base + "/character", second.cookie, { characterId: second.hero.id });
+  await api(base + "/pvp", host.cookie, { characterId: "balanced" });
+  for (const p of members) await api(base + "/ready", p.cookie, {});
 
   const {body: running} = await api(base + "/start", host.cookie, {});
   await api(base + "/pvp", host.cookie, {characterId:"random"}, 409);

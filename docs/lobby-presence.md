@@ -1,7 +1,9 @@
 # Presença no lobby
 
-Vaga ocupada é inscrição e continua reservada mesmo sem conexão. Online significa que uma aba autenticada da sala registrou um pulso nos últimos 125 segundos. A contagem é de contas, não de abas. Uma aba fechada não faz logout nem altera anfitrião. SSE solicita pulsos em segundo plano; polling e retomada online também recuperam. Aba suspensa pelo sistema, máquina desligada ou perda de conexão fazem o pulso expirar. Um pronto antigo deixa de aparecer e é zerado no primeiro pulso após expirar. O host não pode iniciar se algum inscrito estiver offline.
+Online significa que uma aba autenticada da sala registrou presença nos últimos 125 segundos (inicializada ao criar, entrar ou abrir revanche, e renovada por heartbeat). A contagem é de contas, não de abas. SSE solicita pulsos em segundo plano; polling e retomada online também recuperam.
+
+Quando um jogador perde conexão e o pulso expira em uma sala aberta (`open`), sua inscrição expirada é removida automaticamente. Se restarem outros jogadores ativos, o posto de anfitrião é transferido ao próximo por ordem de chegada quando necessário (e times PvP / prontidão são redefinidos). Se nenhum jogador ativo restar — ou quando o último participante clica em Sair — a sala aberta vazia é apagada do banco. Criar ou entrar em outra sala aberta também remove o jogador da sala aberta anterior, apagando-a caso fique vazia. Salas em andamento (`running`) preservam seus participantes durante o combate.
 
 ## Deploy
 
-A migração só adiciona `lobby_player.last_seen_at timestamptz` anulável. Não faz backfill: ninguém está online até abrir a sala. Deploy antigo ignora a coluna. Novo deploy necessita da coluna; aplicar a migração no ambiente alvo antes de promover, usando `npm run db:migrate` depois de validar o journal. Quando integrado após PvP (0007), esta mudança entra como 0008. Nada remove inscrições ou altera saves.
+A coluna `lobby_player.last_seen_at timestamptz` (migração 0008) já é utilizada sem necessidade de nova migração de schema. Salas abertas antigas sem presença ativa são removidas automaticamente na leitura da lista ou no cron de limpeza.

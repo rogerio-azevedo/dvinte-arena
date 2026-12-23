@@ -85,3 +85,124 @@
   cursor: default;
   opacity: 0.5;
 }
+.roomList {
+  background: linear-gradient(135deg, #291d15, #1d1510);
+  border: 1px solid #513925;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.roomListHeader {
+  display: none;
+}
+.roomRow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "info info status"
+    "code players action";
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  padding: 0.95rem 1rem;
+  transition: background-color 140ms ease;
+}
+.roomRow + .roomRow {
+  border-top: 1px solid #483425;
+}
+.roomRow:hover {
+  background: rgba(235, 190, 121, 0.05);
+}
+.roomInfo {
+  grid-area: info;
+  min-width: 0;
+}
+.roomName {
+  color: #f3e6d0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lobby .roomMeta {
+  margin-top: 0.2rem;
+  color: #b9a48a;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.roomCode {
+  grid-area: code;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.9rem;
+  letter-spacing: 0.2em;
+  color: #ebbe79;
+}
+.roomPlayers {
+  grid-area: players;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #f3e6d0;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.onlineDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: #67c587;
+  box-shadow: 0 0 0 2px rgba(103, 197, 135, 0.2);
+  flex-shrink: 0;
+}
+.roomStatus {
+  grid-area: status;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.statusOpen {
+  color: #9cd5aa;
+  background: rgba(156, 213, 170, 0.1);
+  border-color: rgba(156, 213, 170, 0.28);
+}
+.statusBusy {
+  color: #ebbe79;
+  background: rgba(235, 190, 121, 0.1);
+  border-color: rgba(235, 190, 121, 0.28);
+}
+.statusClosed {
+  color: #a59380;
+  background: rgba(165, 147, 128, 0.1);
+  border-color: rgba(165, 147, 128, 0.24);
+}
+.roomAction {
+  grid-area: action;
+  justify-self: end;
+}
+@media (min-width: 768px) {
+  .roomListHeader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem 9.5rem 8.5rem 7.5rem;
+    gap: 1rem;
+    align-items: center;
+    padding: 0.7rem 1.25rem;
+    border-bottom: 1px solid #483425;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: #b9a48a;
+  }
+  .roomRow {
+    grid-template-columns: minmax(0, 1fr) 6rem 9.5rem 8.5rem 7.5rem;
+    grid-template-areas: "info code players status action";
+    gap: 1rem;
+    padding: 0.95rem 1.25rem;
+  }
+  .roomStatus {
+    justify-self: start;
+  }
+}

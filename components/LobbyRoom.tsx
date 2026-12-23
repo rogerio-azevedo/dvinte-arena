@@ -396,7 +396,8 @@ export function LobbyRoom({ code }: { code: string }) {
         <div>
           <h1 className="text-3xl text-[#d4a054]">{lobby.name}</h1>
           <p className="mt-1 text-sm text-[#b9a48a]">
-            {lobby.onlineCount} online · {lobby.players.length}/{lobby.maxPlayers} vagas ocupadas · escolha o
+            {lobby.players.length}/{lobby.maxPlayers}{" "}
+            {lobby.players.length === 1 ? "jogador" : "jogadores"} · escolha o
             herói e marque pronto
           </p>
         </div>

@@ -7,6 +7,7 @@ import {
   arenaParticipant,
   lobby,
   lobbyAttempt,
+  lobbyPlayer,
   user,
 } from "@/lib/db/schema";
 import {
@@ -137,6 +138,82 @@ async function run() {
   const closed = await roomDetails(c, { id: stale.id });
   assert(
     "version" in closed && closed.version === 2 && closed.status === "closed",
+  );
+  assert(
+    !(await listRooms(c, new URLSearchParams())).rooms.some(
+      (r) => r.code === stale.code,
+    ),
+  );
+  assert(
+    (await listRooms(c, new URLSearchParams("status=closed"))).rooms.some(
+      (r) => r.code === stale.code && r.occupancy === 0,
+    ),
+  );
+
+  // Last player leaving deletes the lobby completely.
+  const soloLeave = await createLobby(c, { name: "Solo Sair" });
+  assert.equal(soloLeave.onlineCount, 1);
+  await changeRoom(c, soloLeave.id, "leave");
+  await assert.rejects(roomDetails(c, { id: soloLeave.id }), { status: 404 });
+  assert.equal(
+    (await db.select().from(lobby).where(eq(lobby.id, soloLeave.id))).length,
+    0,
+  );
+
+  // Closing a solo room returns closed view and deletes the empty room.
+  const soloClose = await createLobby(c, { name: "Solo Fechar" });
+  const closedSolo = await changeRoom(c, soloClose.id, "close");
+  assert("status" in closedSolo && closedSolo.status === "closed");
+  assert.equal(
+    (await db.select().from(lobby).where(eq(lobby.id, soloClose.id))).length,
+    0,
+  );
+
+  // Creating a new room leaves and deletes the previous empty open room.
+  const firstRoom = await createLobby(c, { name: "Antiga" });
+  const secondRoom = await createLobby(c, { name: "Nova" });
+  assert.equal(
+    (await db.select().from(lobby).where(eq(lobby.id, firstRoom.id))).length,
+    0,
+  );
+  assert.equal(
+    (await db.select().from(lobby).where(eq(lobby.id, secondRoom.id))).length,
+    1,
+  );
+
+  // Expired host is removed and host transfers to remaining active guest.
+  const d = ids[3];
+  await enterRoom(d, { code: secondRoom.code });
+  await db
+    .update(lobbyPlayer)
+    .set({ lastSeenAt: sql`clock_timestamp() - interval '3 minutes'` })
+    .where(eq(lobbyPlayer.userId, c));
+  const afterHostExpiry = await listRooms(d, new URLSearchParams());
+  const activeEntry = afterHostExpiry.rooms.find(
+    (r) => r.code === secondRoom.code,
+  );
+  assert(activeEntry);
+  assert.equal(activeEntry.occupancy, 1);
+  assert.equal(activeEntry.onlineCount, 1);
+  const transferred = await roomDetails(d, { id: secondRoom.id });
+  assert(
+    "hostId" in transferred &&
+      transferred.hostId === d &&
+      transferred.players.length === 1,
+  );
+
+  // When the last remaining player also expires, the empty lobby is deleted.
+  await db
+    .update(lobbyPlayer)
+    .set({ lastSeenAt: sql`clock_timestamp() - interval '3 minutes'` })
+    .where(eq(lobbyPlayer.userId, d));
+  const afterAllExpired = await listRooms(d, new URLSearchParams());
+  assert(
+    !afterAllExpired.rooms.some((r) => r.code === secondRoom.code),
+  );
+  assert.equal(
+    (await db.select().from(lobby).where(eq(lobby.id, secondRoom.id))).length,
+    0,
   );
   console.log("PostgreSQL lobby checks passed");
 }
