@@ -300,7 +300,7 @@ export function ArenaClient({
     };
   }, []);
 
-  const presenting = animating || view.playing;
+  const presenting = animating || view.playing || view.fx.length > 0;
   const heroIds = builds.map((build) => build.id);
   const [heldLog, setHeldLog] = useState(combat.log);
   const nextHeldLog = heldDamageLog(
@@ -397,6 +397,7 @@ export function ArenaClient({
   }, [aooKey, animating, view.playing, canReact, reactorId, sendAoo]);
 
   const idleActorId = actor?.id;
+  const idleTurnKey = `${combat.round}:${combat.turnIndex}:${combat.log.length}`;
   const idleReady = Boolean(
     playerTurn && idleActorId && !presenting && onlyEndTurnRemains(combat, idleActorId),
   );
@@ -406,7 +407,7 @@ export function ArenaClient({
       void Promise.resolve(onActionRef.current({ type: "end-turn", actorId: idleActorId }));
     }, IDLE_END_TURN_MS);
     return () => window.clearTimeout(timer);
-  }, [idleReady, idleActorId, combat]);
+  }, [idleReady, idleActorId, idleTurnKey]);
 
   const highlights = useMemo(() => {
     if (!ownTurn || !actor) return [];

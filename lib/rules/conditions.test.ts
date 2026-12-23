@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { makeCombatant } from "./combat/factory";
-import { applyDamage, canAct, isOutOfFight } from "./conditions";
+import { applyDamage, canAct, formatDrLabel, isOutOfFight } from "./conditions";
 
 const club = {
   id: "club",
@@ -75,6 +75,31 @@ describe("applyDamage", () => {
     foe.damageReduction = 5;
     expect(applyDamage(foe, 8)).toBe(3);
     expect(foe.hp).toBe(2);
+  });
+
+  test("bypasses damage reduction for matching magic, damage type, or spells", () => {
+    const grick = goblin();
+    grick.hp = 20;
+    grick.maxHp = 20;
+    grick.damageReduction = 10;
+    grick.damageReductionBypass = "magic";
+    expect(applyDamage(grick, 4, { damageType: "slashing", magical: false })).toBe(0);
+    expect(applyDamage(grick, 12, { damageType: "slashing", magical: false })).toBe(2);
+    expect(applyDamage(grick, 6, { damageType: "slashing", magical: true })).toBe(6);
+    expect(applyDamage(grick, 5, { ignoreDr: true })).toBe(5);
+
+    const skeleton = goblin();
+    skeleton.hp = 20;
+    skeleton.maxHp = 20;
+    skeleton.damageReduction = 5;
+    skeleton.damageReductionBypass = "bludgeoning";
+    expect(applyDamage(skeleton, 6, { damageType: "slashing" })).toBe(1);
+    expect(applyDamage(skeleton, 6, { damageType: "bludgeoning" })).toBe(6);
+
+    expect(formatDrLabel(10, "magic")).toBe("RD 10/mágico");
+    expect(formatDrLabel(5, "bludgeoning")).toBe("RD 5/concussão");
+    expect(formatDrLabel(5, "cold iron or good")).toBe("RD 5/ferro frio ou bom");
+    expect(formatDrLabel(5)).toBe("RD 5");
   });
 
   test("returns the full blow even when it exceeds remaining hit points", () => {

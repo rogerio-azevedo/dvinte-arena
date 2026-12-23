@@ -8,6 +8,9 @@ export interface AttackFx {
   attackKind?: AttackKind;
   outcome: AttackOutcome;
   damage?: number;
+  /** Verdadeiro quando Redução de Dano absorveu parte ou todo o golpe. */
+  drReduced?: boolean;
+  drLabel?: string;
   healed?: number;
   killed: boolean;
   /** Gesto de conjuração, sem projétil e sem dano no alvo. */
@@ -55,8 +58,15 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
       continue;
     }
     if (event.type === "damage" && event.targetId) {
+      const effectiveDamage = event.dealt ?? event.total;
+      const drReduced =
+        event.dealt !== undefined && event.total !== undefined && event.dealt < event.total;
       if (open && open.targetId === event.targetId) {
-        open.damage = event.total;
+        open.damage = effectiveDamage;
+        if (drReduced) {
+          open.drReduced = true;
+          if (event.drLabel) open.drLabel = event.drLabel;
+        }
         if (!sawDown) close();
         continue;
       }
@@ -66,7 +76,8 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
         targetId: event.targetId,
         attackKind: event.attackKind,
         outcome: "hit",
-        damage: event.total,
+        damage: effectiveDamage,
+        ...(drReduced ? { drReduced: true, ...(event.drLabel ? { drLabel: event.drLabel } : {}) } : {}),
         killed: false,
       };
       if (!sawDown) close();

@@ -144,10 +144,19 @@ function withHp(text: string, hp: number | undefined): string {
 export function damageText(input: {
   name: string;
   amount: number;
+  dealt?: number;
+  drLabel?: string;
   source?: string;
   hp?: number;
 }): string {
   const source = input.source ? ` de ${input.source}` : " de dano";
+  if (input.dealt !== undefined && input.dealt < input.amount) {
+    const dr = input.drLabel ?? "RD";
+    if (input.dealt === 0) {
+      return `${withHp(`${input.name} não sofre dano (${input.amount} absorvido por ${dr})`, input.hp)}.`;
+    }
+    return `${withHp(`${input.name} sofre ${input.dealt}${source} (${input.amount} − ${dr})`, input.hp)}.`;
+  }
   return `${withHp(`${input.name} sofre ${input.amount}${source}`, input.hp)}.`;
 }
 

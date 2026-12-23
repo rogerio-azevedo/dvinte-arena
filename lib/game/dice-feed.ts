@@ -41,6 +41,9 @@ export interface DiceStage {
   natural?: 1 | 20;
   saveType?: SaveType;
   appliedSummary?: string;
+  /** Dano efetivo após Redução de Dano, quando menor que o dano rolado. */
+  dealt?: number;
+  drLabel?: string;
 }
 
 export interface DiceBatch {
@@ -120,7 +123,11 @@ export function stageSummary(stage: DiceStage): string {
       : stage.natural === 1
         ? " · 1 natural"
         : "";
-  return `${rolled}${bonus} = ${stage.total}${vs}${nat}`.trim();
+  const drNote =
+    stage.dealt !== undefined
+      ? ` → ${stage.dealt} (${stage.drLabel ?? "RD"})`
+      : "";
+  return `${rolled}${bonus} = ${stage.total}${drNote}${vs}${nat}`.trim();
 }
 
 function attackLabel(actor: string, target: string): string {
@@ -457,12 +464,17 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       const sneak = open!.stages.find((stage) => stage.kind === "sneak");
       const sneakTotal = event.type === "constrict" ? 0 : (sneak?.total ?? 0);
       const total = (event.total ?? 0) - sneakTotal;
+      const drReduced =
+        event.dealt !== undefined &&
+        event.total !== undefined &&
+        event.dealt < event.total;
       open!.stages.push({
         kind: "damage",
         dice: event.dice,
         bonus: (event.bonus ?? 0) - sneakTotal,
         total,
         label: event.type === "constrict" ? "Constrição" : "Dano",
+        ...(drReduced ? { dealt: event.dealt, drLabel: event.drLabel } : {}),
       });
       const fxEvents: CombatEvent[] = [];
       const attack = open!.stages.find((stage) => stage.kind === "attack");
@@ -485,6 +497,8 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         targetId: open!.targetId,
         attackKind: event.attackKind ?? attack?.attackKind,
         total: event.total,
+        dealt: event.dealt,
+        drLabel: event.drLabel,
         message: "",
       });
       const next = events[index + 1];

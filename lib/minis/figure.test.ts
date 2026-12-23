@@ -20,10 +20,15 @@ describe("token health", () => {
     expect(showsHpNumbers("monsters")).toBe(false);
   });
 
-  test("token nameplate keeps the full combatant name", () => {
+  test("token nameplate keeps the full combatant name without verbose level suffixes", () => {
     expect(tokenStatusLabel("Centopeia monstruosa minúscula 2")).toBe(
       "Centopeia monstruosa minúscula 2",
     );
+    expect(tokenStatusLabel("Hobgoblin guerreiro de 1º nível")).toBe("Hobgoblin guerreiro");
+    expect(tokenStatusLabel("Orc guerreiro de 1º nível 1")).toBe("Orc guerreiro 1");
+    expect(tokenStatusLabel("Ogro bárbaro de 4° nível 2")).toBe("Ogro bárbaro 2");
+    expect(tokenStatusLabel("Blue psion de 1º nível (telepata)")).toBe("Blue psion (telepata)");
+    expect(tokenStatusLabel("Construto astral de 9º nível")).toBe("Construto astral");
   });
 
   test("long names widen the nameplate instead of clipping", () => {

@@ -2,7 +2,7 @@ import { getOneShotSounds, getSoundEntry } from "@/lib/audio/sound-catalog";
 import { getMonster } from "@/lib/data/srd";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
-import { makeCombatant } from "@/lib/rules/combat/factory";
+import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { addCondition } from "@/lib/rules/conditions";
 import { createRng, rollD20 } from "@/lib/rules/dice";
 import type {
@@ -869,8 +869,9 @@ export function transitionSceneToCombat(
     ...partyCombatants.map((c) => `${c.position.x},${c.position.y}`),
   ]);
 
-  const monsters: Combatant[] = templateIds.map((templateId, index) => {
-    const def = getMonster(templateId);
+  const defs = templateIds.map((templateId) => getMonster(templateId));
+  const monsterNames = numberedMonsterNames(defs.map((def) => def.name));
+  const monsters: Combatant[] = defs.map((def, index) => {
     let pos = AMBUSH_SPAWNS[index % AMBUSH_SPAWNS.length]!;
     if (occupied.has(`${pos.x},${pos.y}`)) {
       for (let x = 1; x < state.map.width - 1; x += 1) {
@@ -883,7 +884,7 @@ export function transitionSceneToCombat(
     occupied.add(`${pos.x},${pos.y}`);
     const combatant = makeCombatant({
       id: `camp-ambush-${index + 1}-${def.id}`,
-      name: `${def.name} ${index + 1}`,
+      name: monsterNames[index]!,
       team: "monsters",
       kind: "monster",
       miniId: def.id,
@@ -902,6 +903,7 @@ export function transitionSceneToCombat(
       intelligence: def.intelligence,
       cr: def.cr,
       damageReduction: def.damageReduction,
+      damageReductionBypass: def.damageReductionBypass,
       spellResistance: def.spellResistance,
       undead: def.undead,
       construct: def.construct,

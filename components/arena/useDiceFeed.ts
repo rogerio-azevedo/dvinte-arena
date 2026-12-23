@@ -71,6 +71,10 @@ function playDiceSound(muted: boolean) {
   void audio.play().catch(() => {});
 }
 
+function isDamageStage(stage: DiceStage): boolean {
+  return stage.kind === "damage" || stage.kind === "sneak";
+}
+
 function throwsFrom(stages: DiceStage[]): TrayThrow[] {
   return stages.flatMap((stage) =>
     stage.dice.map((die: DieRoll) => ({ sides: die.sides, value: die.value, kind: stage.kind })),
@@ -162,59 +166,151 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
   const playBatch = async (batch: DiceBatch, hasMore: boolean, token: number) => {
     const attack = batch.stages.filter((stage) => stage.kind === "attack" || stage.kind === "confirm");
     const rest = batch.stages.filter((stage) => stage.kind !== "attack" && stage.kind !== "confirm");
+    const pushFx = (current: DiceFeedView) => (batch.fx ? [...current.fx, batch.fx] : current.fx);
 
     if (attack.length > 0) {
-      playDiceSound(mutedRef.current);
-      setView((current) => ({
-        ...current,
-        batch,
-        visibleStages: attack.slice(0, 1),
-        throws: throwsFrom(attack.slice(0, 1)),
-        fading: false,
-        playing: true,
-      }));
-      await waitSettled();
-      if (token !== generation.current) return;
-      if (batch.fx) {
-        setView((current) => ({ ...current, fx: [...current.fx, batch.fx!] }));
-      }
-      if (attack.length > 1) {
+      const firstAttack = attack[0]!;
+      const hasConfirm = attack.length > 1;
+      const hasDamage = batchNeedsDamagePause(batch) && rest.length > 0;
+      const attackThrows = throwsFrom([firstAttack]);
+
+      if (attackThrows.length > 0) {
         playDiceSound(mutedRef.current);
         setView((current) => ({
           ...current,
-          visibleStages: attack,
-          throws: throwsFrom(attack),
+          batch,
+          visibleStages: [],
+          throws: attackThrows,
+          fading: false,
+          playing: true,
         }));
         await waitSettled();
-      if (token !== generation.current) return;
+        if (token !== generation.current) return;
       }
-    } else if (batch.fx) {
-      setView((current) => ({ ...current, fx: [...current.fx, batch.fx!] }));
-    }
 
-    if (batchNeedsDamagePause(batch) && rest.length > 0) {
-      await wait(350);
-      if (token !== generation.current) return;
-      playDiceSound(mutedRef.current);
-      setView((current) => ({
-        ...current,
-        visibleStages: [...attack, ...rest],
-        throws: throwsFrom([...attack, ...rest]),
-      }));
-      await waitSettled();
-      if (token !== generation.current) return;
-    } else if (attack.length === 0 && rest.length > 0) {
-      playDiceSound(mutedRef.current);
+      const revealedAttack: DiceStage =
+        hasConfirm && firstAttack.outcome === "crit"
+          ? { ...firstAttack, outcome: "hit" }
+          : firstAttack;
       setView((current) => ({
         ...current,
         batch,
-        visibleStages: rest,
-        throws: throwsFrom(rest),
+        visibleStages: [revealedAttack],
+        throws: attackThrows,
         fading: false,
         playing: true,
+        fx: !hasConfirm && !hasDamage ? pushFx(current) : current.fx,
       }));
-      await waitSettled();
-      if (token !== generation.current) return;
+
+      if (hasConfirm) {
+        const confirmThrows = throwsFrom(attack);
+        if (confirmThrows.length > attackThrows.length) {
+          playDiceSound(mutedRef.current);
+          setView((current) => ({
+            ...current,
+            throws: confirmThrows,
+          }));
+          await waitSettled();
+          if (token !== generation.current) return;
+        }
+        setView((current) => ({
+          ...current,
+          visibleStages: attack,
+          fx: !hasDamage ? pushFx(current) : current.fx,
+        }));
+      }
+
+      if (hasDamage) {
+        await wait(350);
+        if (token !== generation.current) return;
+        const allThrows = throwsFrom([...attack, ...rest]);
+        if (allThrows.length > throwsFrom(attack).length) {
+          playDiceSound(mutedRef.current);
+          setView((current) => ({
+            ...current,
+            throws: allThrows,
+          }));
+          await waitSettled();
+          if (token !== generation.current) return;
+        }
+        setView((current) => ({
+          ...current,
+          visibleStages: [...attack, ...rest],
+          fx: pushFx(current),
+        }));
+      }
+    } else if (rest.length > 0) {
+      const lead = rest.filter((stage) => !isDamageStage(stage));
+      const damage = rest.filter(isDamageStage);
+
+      if (lead.length > 0 && damage.length > 0) {
+        const leadThrows = throwsFrom(lead);
+        if (leadThrows.length > 0) {
+          playDiceSound(mutedRef.current);
+          setView((current) => ({
+            ...current,
+            batch,
+            visibleStages: [],
+            throws: leadThrows,
+            fading: false,
+            playing: true,
+          }));
+          await waitSettled();
+          if (token !== generation.current) return;
+        }
+        setView((current) => ({
+          ...current,
+          batch,
+          visibleStages: lead,
+          throws: leadThrows,
+          fading: false,
+          playing: true,
+        }));
+
+        await wait(350);
+        if (token !== generation.current) return;
+        const allThrows = throwsFrom(rest);
+        if (allThrows.length > leadThrows.length) {
+          playDiceSound(mutedRef.current);
+          setView((current) => ({
+            ...current,
+            throws: allThrows,
+          }));
+          await waitSettled();
+          if (token !== generation.current) return;
+        }
+        setView((current) => ({
+          ...current,
+          visibleStages: rest,
+          fx: pushFx(current),
+        }));
+      } else {
+        const restThrows = throwsFrom(rest);
+        if (restThrows.length > 0) {
+          playDiceSound(mutedRef.current);
+          setView((current) => ({
+            ...current,
+            batch,
+            visibleStages: [],
+            throws: restThrows,
+            fading: false,
+            playing: true,
+          }));
+          await waitSettled();
+          if (token !== generation.current) return;
+        }
+        setView((current) => ({
+          ...current,
+          batch,
+          visibleStages: rest,
+          throws: restThrows,
+          fading: false,
+          playing: true,
+          fx: pushFx(current),
+        }));
+      }
+    } else if (batch.fx) {
+      setView((current) => ({ ...current, fx: pushFx(current) }));
     }
 
     if (hasMore) await wait(1500);

@@ -2,7 +2,7 @@ import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { getMonster } from "@/lib/data/srd";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
-import { makeCombatant } from "@/lib/rules/combat/factory";
+import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { hasCondition } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
@@ -90,11 +90,12 @@ export function startTacticalScenarioCombat(input: {
   const party = input.builds.map((build, index) =>
     combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
   );
-  const monsters = scenario.monsterIds.map((monsterId, index) => {
-    const def = getMonster(monsterId);
+  const monsterDefs = scenario.monsterIds.map((monsterId) => getMonster(monsterId));
+  const monsterNames = numberedMonsterNames(monsterDefs.map((def) => def.name));
+  const monsters = monsterDefs.map((def, index) => {
     const unit = makeCombatant({
       id: `lab-${scenario.id}-${index + 1}`,
-      name: scenario.monsterIds.length > 1 ? `${def.name} ${index + 1}` : def.name,
+      name: monsterNames[index]!,
       team: "monsters",
       kind: "monster",
       miniId: def.id,
@@ -113,6 +114,7 @@ export function startTacticalScenarioCombat(input: {
       intelligence: def.intelligence,
       cr: def.cr,
       damageReduction: def.damageReduction,
+      damageReductionBypass: def.damageReductionBypass,
       spellResistance: def.spellResistance,
       undead: def.undead,
       construct: def.construct,
@@ -227,17 +229,19 @@ export function expiredDisabledTurn(
 
 export const IDLE_END_TURN_MS = 5_000;
 
+const NON_BLOCKING_IDLE_ACTIONS = new Set<CombatAction["type"]>([
+  "end-turn",
+  "swap-weapon",
+  "grapple-release",
+  "power-attack",
+  "combat-expertise",
+  "rage",
+  "smite",
+]);
+
 export function onlyEndTurnRemains(combat: CombatState, actorId: string): boolean {
   const legal = getLegalActions(combat, actorId);
-  return (
-    legal.length > 0 &&
-    legal.every(
-      (action) =>
-        action.type === "end-turn" ||
-        action.type === "swap-weapon" ||
-        action.type === "grapple-release",
-    )
-  );
+  return legal.length > 0 && legal.every((action) => NON_BLOCKING_IDLE_ACTIONS.has(action.type));
 }
 
 export function expiredIdleTurn(

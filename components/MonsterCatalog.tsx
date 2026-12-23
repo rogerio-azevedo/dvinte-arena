@@ -6,6 +6,7 @@ import type { CatalogSupportStatus } from "@/lib/rules/types";
 import { ABILITIES, formatSigned, formatSpeed } from "@/lib/game/labels";
 import { sizeSpec } from "@/lib/minis/manifest";
 import { abilityModifier, SIZE_AC_MOD } from "@/lib/rules/character";
+import { formatDrLabel } from "@/lib/rules/conditions";
 import { MonsterTokenPreview } from "./MonsterTokenPreview";
 import { MonsterTokenShowcase } from "./MonsterTokenShowcase";
 
@@ -200,7 +201,9 @@ export function MonsterCatalog({ entries }: { entries: MonsterCatalogEntry[] }) 
                 <span className="font-medium text-[#d4a054]">BBA / Resistências:</span>{" "}
                 {formatSigned(selected.bab)} · Fort {formatSigned(selected.saves.fort)} · Ref{" "}
                 {formatSigned(selected.saves.ref)} · Von {formatSigned(selected.saves.will)}
-                {selected.damageReduction > 0 ? ` · RD ${selected.damageReduction}` : ""}
+                {selected.damageReduction > 0
+                  ? ` · ${formatDrLabel(selected.damageReduction, selected.damageReductionBypass)}`
+                  : ""}
                 {selected.spellResistance > 0 ? ` · RM ${selected.spellResistance}` : ""}
               </div>
               {selected.fullAttackText ? (
