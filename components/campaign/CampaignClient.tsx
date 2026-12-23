@@ -2,8 +2,16 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
+import { CharacterWizard } from "@/components/CharacterWizard";
 import { stepMonsterAction } from "@/lib/ai/tactics";
-import { loadLegacyCharacters } from "@/lib/client/characters";
+import {
+  EMPTY_CHARACTERS,
+  getCharactersAuthStatus,
+  loadCharacters,
+  loadLegacyCharacters,
+  refreshCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
 import { planCampaignEncounter } from "@/lib/campaign/encounter";
 import {
@@ -14,6 +22,7 @@ import {
 import { applyExplorationOutcome } from "@/lib/campaign/exploration";
 import {
   buildPilotRoster,
+  campaignHeroCopyId,
   cloneCharacterForCampaign,
   createCampaignPilotHero,
 } from "@/lib/campaign/party";
@@ -107,24 +116,55 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     getLegacyCharactersSnapshot,
     () => EMPTY_LEGACY,
   );
+  const accountCharacters = useSyncExternalStore(
+    subscribeCharacters,
+    loadCharacters,
+    () => EMPTY_CHARACTERS,
+  );
+  const charactersAuthStatus = useSyncExternalStore(
+    subscribeCharacters,
+    getCharactersAuthStatus,
+    () => "unknown" as const,
+  );
 
   const save = snapshot.save;
   const [extraHeroes, setExtraHeroes] = useState<CharacterBuild[]>([]);
   const [heroSeedCounter, setHeroSeedCounter] = useState(1);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [partyNotice, setPartyNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
+  useEffect(() => {
+    void refreshCharacters();
+  }, []);
+
   const settings = save.settings ?? DEFAULT_CAMPAIGN_SETTINGS;
   const setupLocked = campaignSetupLocked(save);
   const baseRoster = useMemo(() => buildPilotRoster(settings.startingLevel), [settings.startingLevel]);
+  const accountCopyIds = useMemo(
+    () => new Set(accountCharacters.map((hero) => campaignHeroCopyId(hero.id))),
+    [accountCharacters],
+  );
+  const localCustomHeroes = useMemo(() => {
+    const byId = new Map<string, CharacterBuild>();
+    for (const hero of [...extraHeroes, ...save.party]) {
+      if (hero.id.startsWith("valdoria-copy-") && !accountCopyIds.has(hero.id)) {
+        byId.set(hero.id, hero);
+      }
+    }
+    return [...byId.values()];
+  }, [extraHeroes, save.party, accountCopyIds]);
   const roster = useMemo(() => {
     const byId = new Map<string, CharacterBuild>();
     for (const hero of baseRoster) byId.set(hero.id, hero);
-    for (const hero of extraHeroes) byId.set(hero.id, hero);
+    for (const hero of extraHeroes) {
+      if (!hero.id.startsWith("valdoria-copy-")) byId.set(hero.id, hero);
+    }
     for (const hero of save.party) {
-      byId.set(hero.id, hero);
+      if (!hero.id.startsWith("valdoria-copy-")) byId.set(hero.id, hero);
     }
     return [...byId.values()];
   }, [baseRoster, extraHeroes, save.party]);
@@ -178,6 +218,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
 
   function handleGenerateHero(classId: string) {
     if (partyLocked) return;
+    setPartyNotice(null);
     const nextCounter = heroSeedCounter + 1;
     setHeroSeedCounter(nextCounter);
     const created = createCampaignPilotHero(classId, 700 + nextCounter * 37, settings.startingLevel);
@@ -189,6 +230,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
 
   function handleImportLegacyHero(hero: CharacterBuild) {
     if (partyLocked) return;
+    setPartyNotice(null);
     if (save.party.length >= MAX_PARTY_SIZE) return;
     const cloned = cloneCharacterForCampaign(hero);
     if (save.party.some((existing) => existing.id === cloned.id)) return;
@@ -196,6 +238,67 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       current.some((existing) => existing.id === cloned.id) ? current : [...current, cloned],
     );
     commitCampaignSave(setCampaignParty(save, [...save.party, cloned]));
+  }
+
+  function handleToggleAccountHero(hero: CharacterBuild) {
+    if (partyLocked) return;
+    setPartyNotice(null);
+    const copyId = campaignHeroCopyId(hero.id);
+    if (save.party.some((existing) => existing.id === copyId)) {
+      if (save.party.length <= 1) return;
+      commitCampaignSave(
+        setCampaignParty(
+          save,
+          save.party.filter((existing) => existing.id !== copyId),
+        ),
+      );
+      return;
+    }
+    if (save.party.length >= MAX_PARTY_SIZE) return;
+    const cloned = cloneCharacterForCampaign(hero);
+    commitCampaignSave(setCampaignParty(save, [...save.party, cloned]));
+  }
+
+  function handleUseMyCharacters(heroes: CharacterBuild[]) {
+    if (partyLocked || heroes.length === 0) return;
+    setPartyNotice(null);
+    const cloned = heroes.slice(0, MAX_PARTY_SIZE).map(cloneCharacterForCampaign);
+    commitCampaignSave(setCampaignParty(save, cloned));
+  }
+
+  function handleWizardComplete({
+    build,
+    savedToAccount,
+  }: {
+    build: CharacterBuild;
+    savedToAccount: boolean;
+  }) {
+    const current = getClientCampaignSnapshot().save;
+    const cloned = cloneCharacterForCampaign(build);
+    setExtraHeroes((list) =>
+      list.some((existing) => existing.id === cloned.id) ? list : [...list, cloned],
+    );
+    const lockedNow =
+      hasJourneyProgress(current) || Boolean(current.settings && campaignSetupLocked(current));
+    if (
+      !lockedNow &&
+      current.party.length < MAX_PARTY_SIZE &&
+      !current.party.some((existing) => existing.id === cloned.id)
+    ) {
+      commitCampaignSave(setCampaignParty(current, [...current.party, cloned]));
+      setPartyNotice(
+        savedToAccount
+          ? `${build.name} foi salvo em Meus personagens e adicionado ao grupo da campanha.`
+          : `${build.name} foi criado e adicionado ao grupo desta partida local.`,
+      );
+    } else {
+      setPartyNotice(
+        savedToAccount
+          ? `${build.name} foi salvo em Meus personagens. Desmarque outro herói para incluí-lo no grupo (máximo ${MAX_PARTY_SIZE}).`
+          : `${build.name} foi criado para esta partida. Desmarque outro herói para incluí-lo no grupo (máximo ${MAX_PARTY_SIZE}).`,
+      );
+    }
+    setWizardOpen(false);
   }
 
   function handleStartOrContinueChapter(chapterId: string) {
@@ -554,6 +657,25 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   }
 
   // Fase: Visão geral / Hub da campanha
+  if (wizardOpen && !partyLocked) {
+    return (
+      <main className="mx-auto max-w-6xl px-2 py-4 sm:px-4">
+        <CharacterWizard
+          initialLevel={settings.startingLevel}
+          submitLabel="Salvar e adicionar à campanha"
+          allowLocalFallback
+          contextHint={
+            charactersAuthStatus === "guest"
+              ? "Sem conta conectada: o herói será criado para esta partida local. Entre na sua conta para salvá-lo também em Meus personagens."
+              : "O herói será salvo em Meus personagens e copiado de forma isolada para esta campanha."
+          }
+          onCancel={() => setWizardOpen(false)}
+          onComplete={handleWizardComplete}
+        />
+      </main>
+    );
+  }
+
   const hasActiveCombat = Boolean(save.activeCombat && save.activeCombat.status === "active");
   const ch1Completed = save.completedChapterIds.includes(FIRST_CHAPTER_ID);
 
@@ -689,13 +811,26 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         setupLocked={setupLocked}
         onSettings={value=>handleJourneyAction(current=>configureCampaign(current,value))}
         roster={roster}
+        accountCharacters={accountCharacters}
+        localCustomHeroes={localCustomHeroes}
+        authStatus={charactersAuthStatus}
         legacyRoster={legacyRoster}
         selectedParty={save.party}
+        notice={partyNotice}
         encounterPreview={{
           summaryLabel: encounterPreview.summaryLabel,
           difficultyLabel: encounterPreview.difficultyLabel,
         }}
-        onChangeParty={(party) => commitCampaignSave(setCampaignParty(save, party))}
+        onChangeParty={(party) => {
+          setPartyNotice(null);
+          commitCampaignSave(setCampaignParty(save, party));
+        }}
+        onToggleAccountHero={handleToggleAccountHero}
+        onUseMyCharacters={handleUseMyCharacters}
+        onOpenWizard={() => {
+          setPartyNotice(null);
+          setWizardOpen(true);
+        }}
         onGenerateHero={handleGenerateHero}
         onImportLegacyHero={handleImportLegacyHero}
       />

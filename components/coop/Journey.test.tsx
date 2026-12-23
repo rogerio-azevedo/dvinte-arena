@@ -64,8 +64,8 @@ function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
       participants: ["host-1", "guest-2"],
     },
     members: [
-      { userId: "host-1", cohost: false, alias: "Ney", classId: "fighter" },
-      { userId: "guest-2", cohost: false, alias: "Kronos", classId: "wizard" },
+      { userId: "host-1", cohost: false, alias: "Ney", classId: "fighter", heroName: save.party[0]?.name ?? null, heroLevel: save.party[0]?.level ?? null },
+      { userId: "guest-2", cohost: false, alias: "Kronos", classId: "wizard", heroName: null, heroLevel: null },
     ],
     reward: null,
     hero: save.party[0] ?? null,

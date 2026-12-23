@@ -83,17 +83,22 @@ const action = z.strictObject({
   accelerated: z.boolean().optional(),
   expectedRevision: revisionToken.optional(),
 });
-export const createInput = z.strictObject({
-  key,
-  alias,
-  title: alias,
-  classId: token,
-  settings: z.strictObject({
-    version: z.literal(1),
-    difficulty: z.enum(["explorer", "adventurer", "heroic", "nightmare"]),
-    startingLevel: z.int().min(1).max(20),
-  }),
-});
+export const createInput = z
+  .strictObject({
+    key,
+    alias,
+    title: alias,
+    classId: token.optional(),
+    characterId: token.optional(),
+    settings: z.strictObject({
+      version: z.literal(1),
+      difficulty: z.enum(["explorer", "adventurer", "heroic", "nightmare"]),
+      startingLevel: z.int().min(1).max(20),
+    }),
+  })
+  .refine((data) => Boolean(data.characterId) !== Boolean(data.classId), {
+    message: "Escolha um personagem salvo ou uma classe.",
+  });
 const command = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.enum([
@@ -115,7 +120,8 @@ const command = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("accept"),
     inviteId: z.uuid(),
-    classId: token,
+    classId: token.optional(),
+    characterId: token.optional(),
   }),
   z.strictObject({
     type: z.literal("delegate"),
@@ -144,7 +150,12 @@ const command = z.discriminatedUnion("type", [
     type: z.literal("token"),
     tokenId: token,
   }),
-]) satisfies z.ZodType<CampaignRequest["command"]>;
+])
+  .refine(
+    (cmd) =>
+      cmd.type !== "accept" || Boolean(cmd.characterId) !== Boolean(cmd.classId),
+    { message: "Escolha um personagem salvo ou uma classe." },
+  ) satisfies z.ZodType<CampaignRequest["command"]>;
 export const onlineInput = z.union([
   z.strictObject({ type: z.literal("request"), alias }),
   z.strictObject({ type: z.literal("presence"), sessionId }),

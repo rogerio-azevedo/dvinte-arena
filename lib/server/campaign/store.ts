@@ -9,11 +9,15 @@ import {
   campaignMember,
   campaignReward,
   campaignSession,
+  character,
 } from "@/lib/db/schema";
 import type { CampaignSettings } from "@/lib/campaign/types";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { ownsCharacter } from "../character-owner";
 import {
   CampaignError,
+  cloneHeroForCoop,
   initialSave,
   newHero,
   requireRule,
@@ -31,10 +35,19 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Command =
   | GameCommand
   | { type: "invite" | "revoke"; userId: string; requestId?: string }
-  | { type: "accept"; inviteId: string; classId: string }
+  | {
+      type: "accept";
+      inviteId: string;
+      classId?: string;
+      characterId?: string;
+    }
   | { type: "delegate"; userId: string; cohost: boolean }
   | { type: "open" | "join" | "close" | "pass" }
   | { type: "roster"; userIds: string[] };
+
+export type CoopHeroChoice =
+  | string
+  | { classId?: string; characterId?: string };
 
 export type CampaignRequest = {
   campaignId: string;
@@ -46,6 +59,15 @@ export type CampaignRequest = {
 
 function generate(person: HeroOwner, level: number) {
   return newHero(person, level, randomUUID(), randomInt(1, 2147483647));
+}
+
+async function cloneOwnedHero(tx: Tx, actorId: string, characterId: string) {
+  const [row] = await tx
+    .select()
+    .from(character)
+    .where(and(eq(character.id, characterId), isNull(character.deletedAt)));
+  requireRule(row && ownsCharacter(row.ownerId, actorId), "denied");
+  return cloneHeroForCoop(row.build, actorId, randomUUID());
 }
 
 function memberKey(id: string, userId: string) {
@@ -106,20 +128,33 @@ async function previous(
 export async function createCampaign(
   actorId: string,
   key: string,
-  classId: string,
+  choice: CoopHeroChoice,
   settings: CampaignSettings,
   identity?: { title: string; alias: string },
 ) {
   validateKey(key);
-  validClass(classId);
+  const classId = typeof choice === "string" ? choice : choice.classId;
+  const characterId = typeof choice === "string" ? undefined : choice.characterId;
+  requireRule(Boolean(characterId) !== Boolean(classId));
+  if (classId) validClass(classId);
   const config = parseCampaignSettings(settings);
   requireRule(config);
-  const command = { type: "create", classId, settings: config, ...identity };
+  const command = characterId
+    ? { type: "create", characterId, settings: config, ...identity }
+    : { type: "create", classId, settings: config, ...identity };
   return db.transaction(async (tx) => {
-    const hero = generate(
-      { userId: actorId, classId, hero: null },
-      config.startingLevel,
-    );
+    const [already] = await tx
+      .select({ id: campaign.id })
+      .from(campaign)
+      .where(and(eq(campaign.ownerId, actorId), eq(campaign.creationKey, key)));
+    if (already) {
+      requireRule(await previous(tx, already.id, actorId, key, command), "conflict");
+      return already.id;
+    }
+    const hero = characterId
+      ? await cloneOwnedHero(tx, actorId, characterId)
+      : generate({ userId: actorId, classId: classId!, hero: null }, config.startingLevel);
+    const heroClassId = hero.classId;
     const id = randomUUID(),
       now = new Date();
     const [created] = await tx
@@ -130,7 +165,11 @@ export async function createCampaign(
         ownerId: actorId,
         creationKey: key,
         revision: 1,
-        snapshot: snapshot(initialSave(hero, config, now.toISOString())),
+        snapshot: snapshot(
+          initialSave(hero, config, now.toISOString(), {
+            allowAnyLevel: Boolean(characterId),
+          }),
+        ),
       })
       .onConflictDoNothing({ target: [campaign.ownerId, campaign.creationKey] })
       .returning({ id: campaign.id });
@@ -153,7 +192,7 @@ export async function createCampaign(
       alias: identity?.alias,
       acceptedAt: now,
       hero,
-      classId,
+      classId: heroClassId,
     });
     await tx.insert(campaignEvent).values({
       campaignId: id,
@@ -227,6 +266,8 @@ export async function readCampaign(actorId: string, id: string) {
           cohost: m.cohost,
           alias: m.alias,
           classId: m.classId,
+          heroName: m.hero?.name ?? null,
+          heroLevel: m.hero?.level ?? null,
         })),
         reward:
           save.checkpoint?.plan && save.activeCombat?.status === "party_won"
@@ -276,7 +317,8 @@ export async function executeCampaign(
     cmd.type === "accept"
       ? {
           type: cmd.type,
-          classId: cmd.classId,
+          ...(cmd.classId ? { classId: cmd.classId } : {}),
+          ...(cmd.characterId ? { characterId: cmd.characterId } : {}),
           digest: createHash("sha256").update(cmd.inviteId).digest("hex"),
         }
       : cmd;
@@ -363,18 +405,28 @@ export async function executeCampaign(
         break;
       }
       case "accept": {
-        validClass(cmd.classId);
+        requireRule(Boolean(cmd.characterId) !== Boolean(cmd.classId));
         requireRule(
           !actor.acceptedAt &&
             actor.inviteId &&
             actor.inviteId === cmd.inviteId,
           "denied",
         );
+        let acceptedClassId: string;
+        let acceptedHero: CharacterBuild | null = null;
+        if (cmd.characterId) {
+          acceptedHero = await cloneOwnedHero(tx, actorId, cmd.characterId);
+          acceptedClassId = acceptedHero.classId;
+        } else {
+          validClass(cmd.classId ?? null);
+          acceptedClassId = cmd.classId!;
+        }
         const joined = await tx
           .update(campaignMember)
           .set({
             acceptedAt: now,
-            classId: cmd.classId,
+            classId: acceptedClassId,
+            ...(acceptedHero ? { hero: acceptedHero } : {}),
             inviteId: null,
             expiresAt: null,
           })

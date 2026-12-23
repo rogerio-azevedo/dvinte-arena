@@ -28,7 +28,11 @@ import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpF
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
 import { ABILITIES, ABILITY_LABEL, ALIGNMENTS, formatSigned } from "@/lib/game/labels";
-import { upsertCharacter } from "@/lib/client/characters";
+import {
+  CharacterRequestError,
+  getCharactersAuthStatus,
+  upsertCharacter,
+} from "@/lib/client/characters";
 import {
   HERO_TOKENS,
   defaultTokenForClass,
@@ -84,7 +88,7 @@ function skillSpent(ranks: Record<string, number>): number {
 }
 
 function newCharacterId(): string {
-  return `pc_${Date.now().toString(36)}`;
+  return `pc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
 const CLASS_PRIMARY: Record<string, Ability> = {
@@ -118,13 +122,53 @@ function clampSkills(
   return next;
 }
 
-export function CharacterWizard() {
+export interface CharacterWizardProps {
+  initialLevel?: number;
+  lockLevel?: boolean;
+  submitLabel?: string;
+  contextHint?: string;
+  onCancel?: () => void;
+  onComplete?: (result: { build: CharacterBuild; savedToAccount: boolean }) => void | Promise<void>;
+  allowLocalFallback?: boolean;
+}
+
+export function CharacterWizard(props: CharacterWizardProps = {}) {
+  if (props.onComplete) {
+    return <CharacterWizardInner {...props} onComplete={props.onComplete} />;
+  }
+  return <CharacterWizardWithRouter {...props} />;
+}
+
+function CharacterWizardWithRouter(props: CharacterWizardProps) {
   const router = useRouter();
+  return (
+    <CharacterWizardInner
+      {...props}
+      onComplete={() => {
+        router.push("/characters");
+      }}
+    />
+  );
+}
+
+function CharacterWizardInner({
+  initialLevel = 1,
+  lockLevel = false,
+  submitLabel = "Salvar personagem",
+  contextHint,
+  onCancel,
+  onComplete,
+  allowLocalFallback = false,
+}: CharacterWizardProps & {
+  onComplete: (result: { build: CharacterBuild; savedToAccount: boolean }) => void | Promise<void>;
+}) {
+  const safeInitialLevel = Math.max(1, Math.min(20, Math.floor(initialLevel)));
+  const initialGear = purchaseFromKit("fighter", safeInitialLevel);
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [raceId, setRaceId] = useState("human");
   const [classId, setClassId] = useState("fighter");
-  const [level, setLevel] = useState(1);
+  const [level, setLevel] = useState(safeInitialLevel);
   const [alignment, setAlignment] = useState<Alignment>("NB");
   const [scores, setScores] = useState<AbilityScores>(emptyScores);
   const [skillRanks, setSkillRanks] = useState<Record<string, number>>({});
@@ -132,10 +176,10 @@ export function CharacterWizard() {
   const [weaponFocusId, setWeaponFocusId] = useState("");
   const [spellFocusSchool, setSpellFocusSchool] = useState("");
   const [skillFocusId, setSkillFocusId] = useState("");
-  const [weaponId, setWeaponId] = useState("longsword");
-  const [armorId, setArmorId] = useState<string | null>("chain-shirt");
-  const [shieldId, setShieldId] = useState<string | null>("heavy-steel");
-  const [bag, setBag] = useState<string[]>([]);
+  const [weaponId, setWeaponId] = useState(initialGear.weaponId);
+  const [armorId, setArmorId] = useState<string | null>(initialGear.armorId);
+  const [shieldId, setShieldId] = useState<string | null>(initialGear.shieldId);
+  const [bag, setBag] = useState<string[]>(initialGear.bag);
   const [spells, setSpells] = useState<string[]>([]);
   const [spellsTouched, setSpellsTouched] = useState(false);
   const [favoredEnemy, setFavoredEnemy] = useState("humanoid");
@@ -145,6 +189,7 @@ export function CharacterWizard() {
   const [skillQuery, setSkillQuery] = useState("");
   const [featQuery, setFeatQuery] = useState("");
   const [buildPane, setBuildPane] = useState<"skills" | "feats">("feats");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const spent = pointBuyTotal(scores);
@@ -370,6 +415,7 @@ export function CharacterWizard() {
   }
 
   async function save() {
+    if (saving) return;
     const build: CharacterBuild = {
       id: newCharacterId(),
       name: name.trim(),
@@ -403,11 +449,23 @@ export function CharacterWizard() {
       setError("A compra passou do dinheiro disponível.");
       return;
     }
+    setSaving(true);
+    setError(null);
     try {
-      await upsertCharacter(build);
-      router.push("/characters");
+      if (allowLocalFallback && getCharactersAuthStatus() === "guest") {
+        await onComplete({ build, savedToAccount: false });
+        return;
+      }
+      const saved = await upsertCharacter(build);
+      await onComplete({ build: saved, savedToAccount: true });
     } catch (err) {
+      if (allowLocalFallback && err instanceof CharacterRequestError && err.status === 401) {
+        await onComplete({ build, savedToAccount: false });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Não foi possível salvar o personagem.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -425,8 +483,20 @@ export function CharacterWizard() {
   return (
     <div className="mx-auto grid max-w-6xl gap-5 px-3 py-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <section className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-4 sm:p-6">
-        <p className="text-xs uppercase tracking-[0.28em] text-[#c45c26]">Criação de herói · {step + 1} de {steps.length}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs uppercase tracking-[0.28em] text-[#c45c26]">Criação de herói · {step + 1} de {steps.length}</p>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]"
+            >
+              ← Voltar
+            </button>
+          )}
+        </div>
         <h1 className="mt-2 text-3xl text-[#d4a054]">{stepName}</h1>
+        {contextHint && <p className="mt-1.5 text-xs text-[#b9a48a]">{contextHint}</p>}
         <ol className="mt-4 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {steps.map((label, index) => {
             const active = index === step;
@@ -473,7 +543,8 @@ export function CharacterWizard() {
             <label className="grid gap-1 text-sm">
               Nível
               <select
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 disabled:opacity-60"
+                disabled={lockLevel}
                 value={level}
                 onChange={(e) => applyLevel(Number(e.target.value))}
               >
@@ -915,7 +986,7 @@ export function CharacterWizard() {
                 ? assigned[slotLevel] ?? []
                 : spells.filter((id) => getSpell(id).level === slotLevel);
               return (
-                <div key={level}>
+                <div key={slotLevel}>
                   <p className="mb-2 text-sm text-[#d4a054]">
                     {slotLevel === 0 ? "Truques" : `${slotLevel}º nível`} · {chosen.length}/{count}
                   </p>
@@ -1012,10 +1083,11 @@ export function CharacterWizard() {
           ) : (
             <button
               type="button"
-              className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white"
+              disabled={saving}
+              className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white disabled:opacity-50"
               onClick={() => void save()}
             >
-              Salvar personagem
+              {saving ? "Salvando..." : submitLabel}
             </button>
           )}
         </div>

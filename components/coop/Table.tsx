@@ -6,16 +6,24 @@ import {
   useEffectEvent,
   useCallback,
   useRef,
+  useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { CharacterWizard } from "@/components/CharacterWizard";
+import {
+  EMPTY_CHARACTERS,
+  loadCharacters,
+  refreshCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
 import { roomMessage, RoomRequestError } from "@/lib/client/lobby";
-import { PILOT_CLASS_OPTIONS } from "@/lib/campaign/party";
+import { isValidCampaignHero, PILOT_CLASS_OPTIONS } from "@/lib/campaign/party";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { CampaignInventory } from "@/components/campaign/CampaignInventory";
 import {
   api,
   Alias,
-  Classes,
+  CoopHeroPicker,
   root,
   type Entry,
   type TableState,
@@ -35,8 +43,32 @@ export function Table({ id }: { id: string }) {
   const [offline, disconnect] = useState(false);
   const [busy, lock] = useState(false);
   const [group, show] = useState(false);
+  const [heroMode, setHeroMode] = useState<"character" | "class">("class");
+  const [modeTouched, setModeTouched] = useState(false);
+  const [characterId, setCharacterId] = useState("");
+  const [classId, setClassId] = useState("fighter");
+  const [wizardOpen, setWizardOpen] = useState(false);
   const active = useRef(false);
   const generation = useRef(0);
+  const characters = useSyncExternalStore(
+    subscribeCharacters,
+    loadCharacters,
+    () => EMPTY_CHARACTERS,
+  );
+  const validCharacters = characters.filter(isValidCampaignHero);
+  const effectiveMode: "character" | "class" = modeTouched
+    ? heroMode
+    : validCharacters.length > 0
+      ? "character"
+      : "class";
+  const effectiveCharacterId =
+    validCharacters.find((c) => c.id === characterId)?.id ??
+    validCharacters[0]?.id ??
+    "";
+
+  useEffect(() => {
+    if (entry?.inviteId) void refreshCharacters();
+  }, [entry?.inviteId]);
   const refresh = useCallback(async () => {
     const tick = ++generation.current;
     try {
@@ -138,13 +170,25 @@ export function Table({ id }: { id: string }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
-    if (entry?.inviteId)
-      void play({
-        type: "accept",
-        inviteId: entry.inviteId,
-        classId: String(fields.get("classId")),
-      });
-    else void send({ type: "request", alias: fields.get("alias") });
+    if (entry?.inviteId) {
+      if (effectiveMode === "character") {
+        if (!effectiveCharacterId) {
+          fail("Crie um personagem no wizard ou escolha uma classe para continuar.");
+          return;
+        }
+        void play({
+          type: "accept",
+          inviteId: entry.inviteId,
+          characterId: effectiveCharacterId,
+        });
+      } else {
+        void play({
+          type: "accept",
+          inviteId: entry.inviteId,
+          classId,
+        });
+      }
+    } else void send({ type: "request", alias: fields.get("alias") });
   }
   const member = state?.members.find((m) => m.userId === state.you);
   const admin = !!state && (state.ownerId === state.you || !!member?.cohost);
@@ -152,6 +196,23 @@ export function Table({ id }: { id: string }) {
     ? "Sincronização interrompida. Tentando reconectar…"
     : error;
   const combat = state?.session && state.progress.activeCombat;
+  if (wizardOpen && !state && entry?.inviteId)
+    return (
+      <main className={s.page}>
+        <CharacterWizard
+          submitLabel="Salvar e escolher herói"
+          contextHint="O herói será salvo em Meus personagens e selecionado para aceitar este convite."
+          onCancel={() => setWizardOpen(false)}
+          onComplete={({ build }) => {
+            setModeTouched(true);
+            setHeroMode("character");
+            setCharacterId(build.id);
+            setWizardOpen(false);
+            fail("");
+          }}
+        />
+      </main>
+    );
   if (state && combat && !group)
     return (
       <>
@@ -232,11 +293,39 @@ export function Table({ id }: { id: string }) {
           ) : entry.inviteId ? (
             <>
               <p>
-                Entrada aprovada. Escolha sua classe permanente. Novos heróis
-                entram entre encontros, sem prêmios anteriores.
+                Entrada aprovada. Escolha um de seus personagens, crie um no
+                wizard ou selecione uma classe para gerar um herói permanente.
+                Novos heróis entram entre encontros, sem prêmios anteriores.
               </p>
-              <Classes />
-              <button disabled={busy}>Aceitar convite</button>
+              <CoopHeroPicker
+                characters={validCharacters}
+                mode={effectiveMode}
+                characterId={effectiveCharacterId}
+                classId={classId}
+                disabled={busy}
+                onModeChange={(nextMode) => {
+                  setModeTouched(true);
+                  setHeroMode(nextMode);
+                }}
+                onCharacterChange={(hero) => {
+                  setModeTouched(true);
+                  setHeroMode("character");
+                  setCharacterId(hero.id);
+                }}
+                onClassChange={setClassId}
+                onOpenWizard={() => {
+                  fail("");
+                  setWizardOpen(true);
+                }}
+              />
+              <button
+                disabled={
+                  busy ||
+                  (effectiveMode === "character" && !effectiveCharacterId)
+                }
+              >
+                Aceitar convite
+              </button>
             </>
           ) : (
             <button
@@ -468,8 +557,10 @@ function Group({
                   <br />
                   {hero
                     ? hero.name + " · nv. " + hero.level
-                    : PILOT_CLASS_OPTIONS.find((c) => c.id === m.classId)
-                        ?.label + " · reserva"}
+                    : m.heroName
+                      ? m.heroName + " · nv. " + (m.heroLevel ?? 1) + " · reserva"
+                      : PILOT_CLASS_OPTIONS.find((c) => c.id === m.classId)
+                          ?.label + " · reserva"}
                   {state.session &&
                     (pulse?.online.includes(m.userId)
                       ? " · online"

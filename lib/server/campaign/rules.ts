@@ -14,6 +14,7 @@ import {
 } from "@/lib/campaign/journey";
 import {
   createCampaignPilotHero,
+  isValidCampaignHero,
   PILOT_CLASS_OPTIONS,
 } from "@/lib/campaign/party";
 import {
@@ -195,13 +196,40 @@ export function newHero(
   };
 }
 
+export function cloneHeroForCoop(
+  source: CharacterBuild,
+  ownerId: string,
+  id: string,
+): CharacterBuild {
+  requireRule(isValidCampaignHero(source));
+  validClass(source.classId);
+  return {
+    ...source,
+    id,
+    ownerId,
+    baseScores: { ...source.baseScores },
+    skillRanks: { ...source.skillRanks },
+    feats: [...source.feats],
+    spells: [...source.spells],
+    bag: source.bag ? [...source.bag] : [],
+    gear: source.gear ? { ...source.gear } : undefined,
+    levelScores: source.levelScores ? { ...source.levelScores } : undefined,
+  };
+}
+
 export function initialSave(
   hero: CharacterBuild,
   settings: CampaignSettings,
   now: string,
+  options?: { allowAnyLevel?: boolean },
 ) {
   const parsed = parseCampaignSettings(settings);
-  requireRule(parsed && hero.level === parsed.startingLevel);
+  requireRule(
+    parsed &&
+      (options?.allowAnyLevel
+        ? hero.level >= 1 && hero.level <= 20
+        : hero.level === parsed.startingLevel),
+  );
   return { ...createInitialCampaignSave([hero], now), settings: parsed };
 }
 

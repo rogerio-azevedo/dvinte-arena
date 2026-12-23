@@ -4,8 +4,8 @@ import type { CharacterBuild } from "@/lib/rules/types";
 
 export async function GET() {
   const user = await getSessionUser();
-  if (!user) return Response.json({ characters: [] });
-  return Response.json({ characters: await listCharacters(user.id) });
+  if (!user) return Response.json({ characters: [], authenticated: false });
+  return Response.json({ characters: await listCharacters(user.id), authenticated: true });
 }
 
 export async function POST(request: Request) {

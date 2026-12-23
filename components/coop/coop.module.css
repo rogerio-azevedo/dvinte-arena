@@ -267,6 +267,92 @@
   text-transform: uppercase;
   color: #dab47b;
 }
+.heroPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid #60462f;
+  border-radius: 0.85rem;
+  background: #17110d;
+}
+.heroPickerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.heroPickerHeader strong {
+  color: #ffebcb;
+  font-size: 0.95rem;
+}
+.heroTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.page .tabBtn {
+  min-height: 36px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #e6c69c;
+  background: #2b1f16;
+  border: 1px solid #735538;
+}
+.page .tabBtn[aria-pressed="true"] {
+  background: #e5b46e;
+  color: #251609;
+  border-color: #e5b46e;
+  font-weight: 600;
+}
+.heroList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.page .heroOption {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #60462f;
+  border-radius: 0.65rem;
+  background: #120f0c;
+  cursor: pointer;
+}
+.page .heroOptionSelected {
+  border-color: #e5b46e;
+  background: #2b1c14;
+}
+.page .heroOption input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.2rem;
+  flex: none;
+  accent-color: #e5b46e;
+}
+.heroOptionMeta {
+  display: block;
+  font-size: 0.8rem;
+  color: #c9b399;
+}
+.heroHint {
+  font-size: 0.8rem;
+  color: #c9b399;
+}
+.page .wizardBtn {
+  min-height: 38px;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.85rem;
+  background: #c45c26;
+  color: #fff;
+  border: 1px solid #d47a44;
+}
 @media (max-width: 720px) {
   .columns {
     grid-template-columns: 1fr;

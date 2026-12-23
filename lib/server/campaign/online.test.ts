@@ -51,6 +51,44 @@ test("commands cannot supply an identity, save, reward or unrequested invitation
   expect(createInput.safeParse(valid).success).toBe(true);
   expect(createInput.safeParse({ ...valid, ownerId: "u" }).success).toBe(false);
   expect(
+    createInput.safeParse({
+      key,
+      alias: "Íris",
+      title: "A vigília",
+      characterId: "pc_hero_1",
+      settings: { version: 1, startingLevel: 3, difficulty: "explorer" },
+    }).success,
+  ).toBe(true);
+  expect(
+    createInput.safeParse({ ...valid, characterId: "pc_hero_1" }).success,
+  ).toBe(false);
+  expect(
+    createInput.safeParse({
+      key,
+      alias: "Íris",
+      title: "A vigília",
+      settings: { version: 1, startingLevel: 1, difficulty: "explorer" },
+    }).success,
+  ).toBe(false);
+  expect(
+    onlineInput.safeParse(
+      command({ type: "accept", inviteId: key, characterId: "pc_hero_1" }),
+    ).success,
+  ).toBe(true);
+  expect(
+    onlineInput.safeParse(
+      command({
+        type: "accept",
+        inviteId: key,
+        classId: "fighter",
+        characterId: "pc_hero_1",
+      }),
+    ).success,
+  ).toBe(false);
+  expect(
+    onlineInput.safeParse(command({ type: "accept", inviteId: key })).success,
+  ).toBe(false);
+  expect(
     onlineInput.safeParse(command({ type: "token", tokenId: "solar-fighter-f" })).success,
   ).toBe(true);
   expect(

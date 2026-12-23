@@ -8,16 +8,22 @@ export function GET(request: Request) {
 }
 export function POST(request: Request) {
   return coopApi(request, async (userId) => {
-    const { key, classId, settings, title, alias } = await parse(
+    const { key, classId, characterId, settings, title, alias } = await parse(
       request,
       createInput,
     );
     await reserveAttempt(userId);
     return {
-      id: await createCampaign(userId, key, classId, settings, {
-        title,
-        alias,
-      }),
+      id: await createCampaign(
+        userId,
+        key,
+        { classId, characterId },
+        settings,
+        {
+          title,
+          alias,
+        },
+      ),
     };
   });
 }
