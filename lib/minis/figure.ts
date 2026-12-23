@@ -74,11 +74,14 @@ function attachMotion(
   model: THREE.Object3D,
   clips: Map<string, THREE.AnimationClip>,
   preferredIdle: readonly string[] = ["Idle_A", "Idle"],
+  strikes: readonly string[] = [],
 ): void {
   const mixer = new THREE.AnimationMixer(model);
   const actions = new Map<string, THREE.AnimationAction>();
   for (const [name, clip] of clips) actions.set(name, mixer.clipAction(clip));
   let active: THREE.AnimationAction | undefined;
+  // One visible attack per request. Alternate same-duration takes per figure, never globally.
+  let strikeIndex = 0;
   const motion: FigureMotion = {
     mixer,
     clips: [...clips.keys()],
@@ -86,9 +89,11 @@ function attachMotion(
       return actions.get(name)?.getClip().duration ?? 0;
     },
     play(name, options) {
-      const next = actions.get(name);
+      const alternate = name === strikes[0];
+      const next = actions.get(alternate ? strikes[strikeIndex] : name);
       if (!next) return false;
       if (active === next && next.isRunning() && !options?.restart) return true;
+      if (alternate) strikeIndex = (strikeIndex + 1) % strikes.length;
       active?.fadeOut(0.08);
       next.reset().setEffectiveWeight(1);
       const once = !isLoopingClip(name);
@@ -271,7 +276,9 @@ export async function loadFigure(
           clips.set(breath.name, new THREE.AnimationClip(breath.name, breath.duration, pose));
         }
         const preferredIdle = monsterMotionClips(miniId).idle;
-        attachMotion(figure, model, clips, preferredIdle);
+        const attacks = token?.attackClips;
+        const strikes = attacks?.meleeVariants ? [attacks.melee, ...attacks.meleeVariants] : [];
+        attachMotion(figure, model, clips, preferredIdle, strikes);
       } else if (isKaykitFigure(miniId)) {
         await attachLoadout(model, miniId!, gear);
         attachMotion(figure, model, await loadKaykitClips());

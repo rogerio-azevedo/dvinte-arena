@@ -1,3 +1,4 @@
+import { LEGENDARY_BEASTS } from "./feras";
 import { FORGE_TOKENS } from "./forja";
 import type { BreathVisual } from "./fx/fire-breath";
 import type { Size } from "@/lib/rules/types";
@@ -15,6 +16,8 @@ export interface MonsterTokenClips {
 
 export interface MonsterAttackClips {
   melee: string;
+  /** Alternativas visuais do mesmo golpe, com duração e impacto idênticos. */
+  meleeVariants?: readonly string[];
   natural?: string;
   claw?: string;
   tail?: string;
@@ -47,6 +50,8 @@ export interface MonsterToken {
   /** Modelos com superfície animada precisam de bounds pela pose real e ordem de mistura. */
   alphaLayers?: Readonly<Record<string, number>>;
   facingOffsetRad?: number;
+  /** Ângulo inicial da câmera de inspeção, em radianos. */
+  previewYaw?: number;
   attack: MonsterAttackVisual;
   clips: MonsterTokenClips;
   attackClips: MonsterAttackClips;
@@ -853,4 +858,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...BATCH6_TOKENS,
   ...EXPANSAO_VALDORIA_TOKENS,
   ...FORGE_TOKENS,
+  ...LEGENDARY_BEASTS,
 ];

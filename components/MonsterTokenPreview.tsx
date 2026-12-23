@@ -263,7 +263,7 @@ export function MonsterTokenPreview({
     scene.add(fxGroup);
 
     // Controle de órbita da câmera
-    const defaultYaw = 0.18; // close to frontal: reference left, monster right
+    const defaultYaw = monsterTok?.previewYaw ?? 0.18;
     const defaultPitch = Math.PI / 6; // 30° tabletop perspective
     const defaultTarget = new THREE.Vector3(showReference ? refOffsetX * 0.16 : 0, targetHeight * 0.48, 0);
     let defaultDistance = Math.max(3.2, targetHeight * 2.55, squares * 1.45 + (showReference ? 1.0 : 0.4));
@@ -474,6 +474,10 @@ export function MonsterTokenPreview({
           (right - left) * 1.28,
           squares * 1.55,
         );
+        // A three-quarter view brings the reference knight closer to the camera.
+        if (showReference && monsterTok?.previewYaw !== undefined) {
+          defaultDistance *= 1 + 0.24 * Math.abs(Math.sin(defaultYaw));
+        }
         distance = defaultDistance;
         applyCamera();
       },

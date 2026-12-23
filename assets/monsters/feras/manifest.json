@@ -1,0 +1,153 @@
+[
+  {
+    "id": "five-headed-hydra",
+    "label": "Hidra de cinco cabeças",
+    "url": "/minis/tokens/monsters/five-headed-hydra.glb",
+    "monsterIds": [
+      "five-headed-hydra"
+    ],
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "previewYaw": -1.02,
+    "targetHeight": 2.15,
+    "scale": 1,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "meleeVariants": [
+        "Attack_Head1",
+        "Attack_Head5",
+        "Attack_Head2",
+        "Attack_Head4"
+      ]
+    },
+    "impactCueMs": 520,
+    "bytes": 1819336,
+    "sha256": "21e7efec6f9ac271923ac21e291a309015919b0df80f3acc935577b8035edd19",
+    "seconds": {
+      "Idle": 2.66,
+      "Walk": 1.145,
+      "Attack": 1.04,
+      "Hit": 0.525,
+      "Death": 1.495,
+      "Attack_Head1": 1.04,
+      "Attack_Head5": 1.04,
+      "Attack_Head2": 1.04,
+      "Attack_Head4": 1.04
+    }
+  },
+  {
+    "id": "chimera",
+    "label": "Quimera",
+    "url": "/minis/tokens/monsters/chimera.glb",
+    "monsterIds": [
+      "chimera"
+    ],
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "previewYaw": -1.02,
+    "targetHeight": 1.56,
+    "scale": 1.04,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 465,
+    "embeddedFlight": true,
+    "bytes": 956716,
+    "sha256": "e834883c7cdc027fdc59bfab5d7c5efa60422dd9b27c8bd5efbf4f955ed00bdf",
+    "seconds": {
+      "Idle": 2.66,
+      "Walk": 1.73,
+      "Attack": 0.93,
+      "Hit": 0.525,
+      "Death": 1.495
+    }
+  },
+  {
+    "id": "wyvern",
+    "label": "Viverna",
+    "url": "/minis/tokens/monsters/wyvern.glb",
+    "monsterIds": [
+      "wyvern"
+    ],
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "previewYaw": -0.49,
+    "targetHeight": 1.57,
+    "scale": 1.0466666666666666,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 590,
+    "embeddedFlight": true,
+    "bytes": 675408,
+    "sha256": "ea1ffa7cfe195dd277b38ead8c1abe562c119c464a3aa2576049e2f2e383073a",
+    "seconds": {
+      "Idle": 2.66,
+      "Walk": 1.73,
+      "Attack": 1.18,
+      "Hit": 0.525,
+      "Death": 1.495
+    }
+  },
+  {
+    "id": "bulette",
+    "label": "Bulette",
+    "url": "/minis/tokens/monsters/bulette.glb",
+    "monsterIds": [
+      "bulette"
+    ],
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "previewYaw": -0.49,
+    "targetHeight": 1.64,
+    "scale": 0.7627906976744185,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 640,
+    "bytes": 635836,
+    "sha256": "36d5bf3e730f4382f73ffa82226bfc4b894f820287acf3d9a922f565440a4b7a",
+    "seconds": {
+      "Idle": 2.66,
+      "Walk": 1.456,
+      "Attack": 1.28,
+      "Hit": 0.525,
+      "Death": 1.495
+    }
+  }
+]
