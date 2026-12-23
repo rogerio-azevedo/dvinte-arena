@@ -80,6 +80,9 @@ export function equipmentForSave(
       processedEconomyKeys: existing.processedEconomyKeys,
       economyLog: existing.economyLog,
       rulesVersion: existing.rulesVersion,
+      grimoire: existing.grimoire,
+      domains: existing.domains ?? incoming.domains,
+      classes: existing.classes ?? incoming.classes,
     },
   };
 }

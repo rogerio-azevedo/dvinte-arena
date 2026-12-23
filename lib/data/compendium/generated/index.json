@@ -7014,9 +7014,12 @@
       "conjurador"
     ],
     "summaryPt": "Conjurador arcano espontâneo (0–6º círculo), Música de Bardo, Conhecimento de Bardo e muitas perícias.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -22525,9 +22528,12 @@
       "conjurador"
     ],
     "summaryPt": "Conjurador divino da natureza (0–9º círculo) com Companheiro Animal, Forma Selvagem e invocação espontânea.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -43353,9 +43359,12 @@
       "marcial"
     ],
     "summaryPt": "Artista marcial sem armadura com Rajada de Golpes, bônus de Sabedoria na CA, Evasão e três resistências boas.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,

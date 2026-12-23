@@ -53,10 +53,15 @@ export function withoutOne(bag: string[], itemId: string): string[] {
 function proficiencyError(build: CharacterBuild, item: CatalogItem): string | null {
   const cls = getClass(build.classId);
   if (item.slot === "weapon") {
+    const baseWeaponId = item.baseId ?? item.id;
     if (item.proficiency === "exotic") {
       return "Requer Proficiência em Arma Exótica para equipar sem penalidade.";
     }
-    if (item.proficiency === "martial" && cls.weaponProficiency !== "martial") {
+    if (
+      item.proficiency === "martial" &&
+      cls.weaponProficiency !== "martial" &&
+      !cls.extraWeaponProficiencies?.includes(baseWeaponId)
+    ) {
       return "Esta classe não usa armas marciais.";
     }
   }

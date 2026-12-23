@@ -67,6 +67,18 @@ export function maxSkillRanks(level: number, classSkill: boolean): number {
   return classSkill ? max : Math.floor(max / 2);
 }
 
+/** Nível de conjurador oficial SRD 3.5 (Paladino/Ranger: metade do nível a partir do 4º; demais conjuradores: nível completo). */
+export function casterLevelForClass(classId: string, level: number): number {
+  const cls = getClass(classId);
+  if (cls.caster === "none") return 0;
+  if (cls.halfCaster) return level >= 4 ? Math.floor(level / 2) : 0;
+  return Math.max(0, level);
+}
+
+export function hasArenaSpellList(classId: string): boolean {
+  return SPELLS.some((spell) => spell.classes.includes(classId as SpellList));
+}
+
 export function spellSlotsFor(classId: string, level: number, abilityScore: number): number[] {
   const cls = getClass(classId);
   const base = [...(cls.spellsPerDay[level] ?? [])];
@@ -142,13 +154,21 @@ export function validateBuild(build: CharacterBuild): string[] {
     if (cls.id === "paladin" && build.alignment !== "LB") {
       errors.push("Paladino precisa ser Leal e Bom.");
     }
-    if (cls.id === "barbarian" && build.alignment.startsWith("L")) {
-      errors.push("Bárbaro não pode ser Leal.");
+    if ((cls.id === "barbarian" || cls.id === "bard") && build.alignment.startsWith("L")) {
+      errors.push(
+        cls.id === "bard" ? "Bardo não pode ser Leal." : "Bárbaro não pode ser Leal.",
+      );
+    }
+    if (cls.id === "monk" && !build.alignment.startsWith("L")) {
+      errors.push("Monge precisa ser Leal.");
+    }
+    if (cls.id === "druid" && !build.alignment.includes("N")) {
+      errors.push("Druida precisa ter componente Neutro na tendência.");
     }
     if (cls.id === "ranger" && !build.favoredEnemy) {
       errors.push("Escolha o Inimigo Predileto.");
     }
-    if (cls.casting && cls.spellAbility) {
+    if (cls.casting && cls.spellAbility && hasArenaSpellList(cls.id)) {
       const score = abilityScoresFor(build)[cls.spellAbility];
       const expected =
         cls.casting === "spontaneous"
@@ -308,6 +328,11 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const bab = baseAttackBonus(cls.bab, build.level);
   const dodge = build.feats.includes("dodge") ? 1 : 0;
   const dexMod = abilityModifier(scores.dex);
+  const monkUnarmored =
+    cls.id === "monk" && loadout.armor.id === "none" && loadout.shield.id === "none";
+  const monkAcBonus = monkUnarmored
+    ? Math.max(0, abilityModifier(scores.wis)) + Math.floor(build.level / 5)
+    : 0;
   const acParts: RollModifier[] = [
     { label: "base", value: 10 },
     { label: "armadura", value: loadout.armorBonus },
@@ -317,6 +342,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     { label: "natural", value: loadout.natural },
     { label: "deflexão", value: loadout.deflection },
     { label: "esquiva", value: dodge },
+    ...(monkAcBonus > 0 ? [{ label: "Monge (Sab/Nv)", value: monkAcBonus }] : []),
   ];
   const touchAc = totalOf(acParts.filter((part) => !["armadura", "escudo", "natural"].includes(part.label)));
   const flatFootedAc = totalOf(acParts.map((part) => (part.label === "Destreza" ? { ...part, value: 0 } : part)));
@@ -389,7 +415,9 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     const talent = skillFeatBonus(build, skill.id);
     const parts = [
       { label: "graduação", value: ranks },
-      { label: ABILITY_LABEL[skill.ability], value: abilityModifier(scores[skill.ability]) },
+      ...(skill.noAbilityMod
+        ? []
+        : [{ label: ABILITY_LABEL[skill.ability], value: abilityModifier(scores[skill.ability]) }]),
       { label: "raça", value: racial },
       { label: "item", value: item },
       { label: "talento", value: talent },
@@ -431,7 +459,9 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     initiativeParts,
     speed:
       armoredSpeed(
-        race.speed + (cls.id === "barbarian" && loadout.armor.kind !== "heavy" ? 10 : 0),
+        race.speed +
+          (cls.id === "barbarian" && loadout.armor.kind !== "heavy" ? 10 : 0) +
+          (monkUnarmored ? Math.floor(build.level / 3) * 10 : 0),
         loadout.armor.kind,
         race.id,
       ) + loadout.speedBonus,
@@ -545,7 +575,7 @@ export function combatantFromBuild(
     intelligence: scores.int,
     spells,
     spellSlots,
-    casterLevel: cls.caster === "none" ? 0 : build.level,
+    casterLevel: casterLevelForClass(cls.id, build.level),
     spellcasting: cls.casting ?? "none",
     spellAbility: cls.spellAbility ?? "int",
     spellFocusSchool: build.spellFocusSchool,
@@ -561,8 +591,12 @@ export function combatantFromBuild(
     classId: cls.id,
     armorCategory,
     saveParts: summary.saveParts,
-    evasion: (cls.id === "rogue" && build.level >= 2) || (cls.id === "ranger" && build.level >= 9),
-    improvedEvasion: cls.id === "rogue" && build.level >= 10,
+    evasion:
+      (cls.id === "rogue" && build.level >= 2) ||
+      (cls.id === "monk" && build.level >= 2) ||
+      (cls.id === "ranger" && build.level >= 9),
+    improvedEvasion:
+      (cls.id === "rogue" && build.level >= 10) || (cls.id === "monk" && build.level >= 9),
   });
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;
@@ -689,10 +723,11 @@ export function assignPreparedSlots(spellIds: string[], slots: number[]): string
 
 export function defaultSpellsForClass(classId: string, level: number, abilityScore = 12): string[] {
   const cls = getClass(classId);
-  if (!cls.casting) return [];
+  if (!cls.casting || !hasArenaSpellList(classId)) return [];
   const available = SPELLS.filter((spell) => spell.classes.includes(classId as SpellList)).sort(
     (a, b) => PREFERRED_SPELLS.indexOf(a.id) - PREFERRED_SPELLS.indexOf(b.id),
   );
+  if (available.length === 0) return [];
   if (cls.casting === "spontaneous") {
     const counts = knownSpellBudget(classId, level);
     const chosen: string[] = [];
@@ -725,7 +760,7 @@ export function defaultSpellsForClass(classId: string, level: number, abilitySco
 
 export function normalizeSpells(build: CharacterBuild): string[] {
   const cls = getClass(build.classId);
-  if (!cls.casting || !cls.spellAbility) return [];
+  if (!cls.casting || !cls.spellAbility || !hasArenaSpellList(cls.id)) return [];
   const score = abilityScoresFor(build)[cls.spellAbility];
   if (cls.casting === "spontaneous") {
     const expected = knownSpellBudget(cls.id, build.level);

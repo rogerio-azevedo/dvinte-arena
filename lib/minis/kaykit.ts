@@ -262,6 +262,9 @@ export const CLASS_DEFAULT_TOKEN: Record<string, string> = {
   barbarian: "barbarian",
   paladin: "knight",
   sorcerer: "mage",
+  bard: "solar-bard-m",
+  druid: "solar-druid-m",
+  monk: "solar-monk-m",
 };
 
 export const KAYKIT_GENERIC_ENEMY = `${SKELETONS}/characters/gltf/Skeleton_Minion.glb`;

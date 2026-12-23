@@ -1,4 +1,4 @@
-import type { BabProgression, SaveProgression } from "@/lib/rules/types";
+import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types";
 
 export interface ClassDef {
   id: string;
@@ -11,6 +11,8 @@ export interface ClassDef {
   skillPoints: number;
   classSkills: string[];
   weaponProficiency: "simple" | "martial";
+  /** Proficiências nominais de arma específicas da classe (ex.: Bardo: rapieira, espada longa, arco curto). */
+  extraWeaponProficiencies?: string[];
   armorProficiency: "none" | "light" | "medium" | "heavy";
   shield: boolean;
   bonusFeatLevels: number[];
@@ -18,8 +20,10 @@ export interface ClassDef {
   caster: "none" | "arcane" | "divine";
   casting?: "prepared" | "spontaneous";
   spellAbility?: "int" | "wis" | "cha";
+  /** Para Paladino e Ranger (SRD 3.5), o nível de conjurador é metade do nível da classe a partir do 4º nível. */
+  halfCaster?: boolean;
   spellsPerDay: Record<number, number[]>;
-  /** Magias conhecidas do feiticeiro, no mesmo formato de spellsPerDay. */
+  /** Magias conhecidas (Feiticeiro e Bardo), no mesmo formato de spellsPerDay. */
   spellsKnown?: Record<number, number[]>;
   startingGold: number;
 }
@@ -51,7 +55,7 @@ const WIZARD_SPELLS = table([
   [4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
 ]);
 
-/** Tabela 3-6 sem o espaço extra de domínio, como no restante do jogo. */
+/** Tabela 3-6 sem o espaço extra de domínio (espaço de domínio é somado no grimório quando há domínios). */
 const CLERIC_SPELLS = table([
   [3, 1],
   [4, 2],
@@ -74,6 +78,8 @@ const CLERIC_SPELLS = table([
   [6, 5, 5, 5, 5, 5, 4, 4, 3, 3],
   [6, 5, 5, 5, 5, 5, 4, 4, 4, 4],
 ]);
+
+const DRUID_SPELLS = CLERIC_SPELLS;
 
 const SORCERER_SPELLS = table([
   [5, 3],
@@ -121,6 +127,77 @@ const SORCERER_KNOWN = table([
   [9, 5, 5, 4, 4, 4, 3, 3, 3, 3],
 ]);
 
+/** Tabela oficial SRD 3.5 do Bardo (círculos 0–6; `0` desbloqueado recebe espaços bônus de Carisma). */
+const BARD_SPELLS = table([
+  [2],
+  [3, 0],
+  [3, 1],
+  [3, 2, 0],
+  [3, 3, 1],
+  [3, 3, 2],
+  [3, 3, 2, 0],
+  [3, 3, 3, 1],
+  [3, 3, 3, 2],
+  [3, 3, 3, 2, 0],
+  [3, 3, 3, 3, 1],
+  [3, 3, 3, 3, 2],
+  [3, 3, 3, 3, 2, 0],
+  [4, 3, 3, 3, 3, 1],
+  [4, 4, 3, 3, 3, 2],
+  [4, 4, 4, 3, 3, 2, 0],
+  [4, 4, 4, 4, 3, 3, 1],
+  [4, 4, 4, 4, 4, 3, 2],
+  [4, 4, 4, 4, 4, 4, 3],
+  [4, 4, 4, 4, 4, 4, 4],
+]);
+
+const BARD_KNOWN = table([
+  [4],
+  [5, 2],
+  [6, 3],
+  [6, 3, 2],
+  [6, 4, 3],
+  [6, 4, 3],
+  [6, 4, 4, 2],
+  [6, 4, 4, 3],
+  [6, 4, 4, 3],
+  [6, 4, 4, 4, 2],
+  [6, 4, 4, 4, 3],
+  [6, 4, 4, 4, 3],
+  [6, 4, 4, 4, 4, 2],
+  [6, 4, 4, 4, 4, 3],
+  [6, 4, 4, 4, 4, 3],
+  [6, 4, 4, 4, 4, 4, 2],
+  [6, 4, 4, 4, 4, 4, 3],
+  [6, 4, 4, 4, 4, 4, 3],
+  [6, 4, 4, 4, 4, 4, 4],
+  [6, 4, 4, 4, 4, 4, 4],
+]);
+
+/** Tabela oficial SRD 3.5 de Paladino e Ranger (sem truques; inicia no 4º nível com `0` base + bônus de Sabedoria). */
+const PALADIN_RANGER_SPELLS = table([
+  [],
+  [],
+  [],
+  [0, 0],
+  [0, 0],
+  [0, 1],
+  [0, 1],
+  [0, 1, 0],
+  [0, 1, 0],
+  [0, 1, 1],
+  [0, 1, 1, 0],
+  [0, 1, 1, 1],
+  [0, 1, 1, 1],
+  [0, 2, 1, 1, 0],
+  [0, 2, 1, 1, 1],
+  [0, 2, 2, 1, 1],
+  [0, 2, 2, 2, 1],
+  [0, 3, 2, 2, 1],
+  [0, 3, 3, 3, 2],
+  [0, 3, 3, 3, 3],
+]);
+
 const NO_SNEAK = Array.from({ length: 20 }, () => 0);
 const ROGUE_SNEAK = Array.from({ length: 20 }, (_, index) => Math.ceil((index + 1) / 2));
 const FIGHTER_BONUS_FEATS = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
@@ -136,7 +213,7 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "poor",
     skillPoints: 2,
-    classSkills: ["climb", "jump", "intimidate", "ride", "swim"],
+    classSkills: ["climb", "craft", "handle-animal", "intimidate", "jump", "ride", "swim"],
     weaponProficiency: "martial",
     armorProficiency: "heavy",
     shield: true,
@@ -155,7 +232,7 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "heal", "knowledge", "diplomacy"],
+    classSkills: ["concentration", "craft", "diplomacy", "heal", "knowledge", "profession", "spellcraft"],
     weaponProficiency: "simple",
     armorProficiency: "heavy",
     shield: true,
@@ -177,17 +254,38 @@ export const CLASSES: ClassDef[] = [
     will: "poor",
     skillPoints: 8,
     classSkills: [
+      "appraise",
+      "balance",
+      "bluff",
+      "climb",
+      "craft",
+      "decipher-script",
+      "diplomacy",
+      "disable-device",
+      "disguise",
       "escape-artist",
+      "forgery",
+      "gather-information",
       "hide",
+      "intimidate",
+      "jump",
+      "knowledge",
+      "listen",
       "move-silently",
       "open-lock",
+      "perform",
+      "profession",
       "search",
-      "tumble",
-      "disable-device",
-      "bluff",
       "sense-motive",
+      "sleight-of-hand",
+      "spot",
+      "swim",
+      "tumble",
+      "use-magic-device",
+      "use-rope",
     ],
     weaponProficiency: "simple",
+    extraWeaponProficiencies: ["rapier", "shortbow"],
     armorProficiency: "light",
     shield: false,
     bonusFeatLevels: [],
@@ -205,7 +303,7 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "knowledge", "spellcraft"],
+    classSkills: ["concentration", "craft", "decipher-script", "knowledge", "profession", "spellcraft"],
     weaponProficiency: "simple",
     armorProficiency: "none",
     shield: false,
@@ -227,25 +325,34 @@ export const CLASSES: ClassDef[] = [
     will: "poor",
     skillPoints: 6,
     classSkills: [
-      "concentration",
-      "heal",
       "climb",
+      "concentration",
+      "craft",
+      "handle-animal",
+      "heal",
       "hide",
-      "move-silently",
-      "swim",
-      "spot",
-      "listen",
-      "search",
       "jump",
+      "knowledge",
+      "listen",
+      "move-silently",
+      "profession",
       "ride",
+      "search",
+      "spot",
+      "survival",
+      "swim",
+      "use-rope",
     ],
     weaponProficiency: "martial",
     armorProficiency: "light",
     shield: true,
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK,
-    caster: "none",
-    spellsPerDay: {},
+    caster: "divine",
+    casting: "prepared",
+    spellAbility: "wis",
+    halfCaster: true,
+    spellsPerDay: PALADIN_RANGER_SPELLS,
     startingGold: 150,
   },
   {
@@ -257,7 +364,17 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "poor",
     skillPoints: 4,
-    classSkills: ["climb", "jump", "intimidate", "ride", "swim", "listen"],
+    classSkills: [
+      "climb",
+      "craft",
+      "handle-animal",
+      "intimidate",
+      "jump",
+      "listen",
+      "ride",
+      "survival",
+      "swim",
+    ],
     weaponProficiency: "martial",
     armorProficiency: "medium",
     shield: true,
@@ -276,14 +393,27 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "poor",
     skillPoints: 2,
-    classSkills: ["concentration", "heal", "diplomacy", "ride", "sense-motive"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "handle-animal",
+      "heal",
+      "knowledge",
+      "profession",
+      "ride",
+      "sense-motive",
+    ],
     weaponProficiency: "martial",
     armorProficiency: "heavy",
     shield: true,
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK,
-    caster: "none",
-    spellsPerDay: {},
+    caster: "divine",
+    casting: "prepared",
+    spellAbility: "wis",
+    halfCaster: true,
+    spellsPerDay: PALADIN_RANGER_SPELLS,
     startingGold: 150,
   },
   {
@@ -295,7 +425,7 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "knowledge", "spellcraft", "bluff"],
+    classSkills: ["bluff", "concentration", "craft", "knowledge", "profession", "spellcraft"],
     weaponProficiency: "simple",
     armorProficiency: "none",
     shield: false,
@@ -307,6 +437,127 @@ export const CLASSES: ClassDef[] = [
     spellsPerDay: SORCERER_SPELLS,
     spellsKnown: SORCERER_KNOWN,
     startingGold: 75,
+  },
+  {
+    id: "bard",
+    name: "Bardo",
+    hitDie: 6,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "good",
+    will: "good",
+    skillPoints: 6,
+    classSkills: [
+      "appraise",
+      "balance",
+      "bluff",
+      "climb",
+      "concentration",
+      "craft",
+      "decipher-script",
+      "diplomacy",
+      "disguise",
+      "escape-artist",
+      "gather-information",
+      "hide",
+      "jump",
+      "knowledge",
+      "listen",
+      "move-silently",
+      "perform",
+      "profession",
+      "sense-motive",
+      "sleight-of-hand",
+      "speak-language",
+      "spellcraft",
+      "swim",
+      "tumble",
+      "use-magic-device",
+    ],
+    weaponProficiency: "simple",
+    extraWeaponProficiencies: ["rapier", "longsword", "shortbow"],
+    armorProficiency: "light",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK,
+    caster: "arcane",
+    casting: "spontaneous",
+    spellAbility: "cha",
+    spellsPerDay: BARD_SPELLS,
+    spellsKnown: BARD_KNOWN,
+    startingGold: 100,
+  },
+  {
+    id: "druid",
+    name: "Druida",
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "handle-animal",
+      "heal",
+      "knowledge",
+      "listen",
+      "profession",
+      "ride",
+      "spellcraft",
+      "spot",
+      "survival",
+      "swim",
+    ],
+    weaponProficiency: "simple",
+    armorProficiency: "medium",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK,
+    caster: "divine",
+    casting: "prepared",
+    spellAbility: "wis",
+    spellsPerDay: DRUID_SPELLS,
+    startingGold: 50,
+  },
+  {
+    id: "monk",
+    name: "Monge",
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "good",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "balance",
+      "climb",
+      "concentration",
+      "craft",
+      "diplomacy",
+      "escape-artist",
+      "hide",
+      "jump",
+      "knowledge",
+      "listen",
+      "move-silently",
+      "perform",
+      "profession",
+      "sense-motive",
+      "spot",
+      "swim",
+      "tumble",
+    ],
+    weaponProficiency: "simple",
+    armorProficiency: "none",
+    shield: false,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK,
+    caster: "none",
+    spellsPerDay: {},
+    startingGold: 12,
   },
 ];
 
@@ -327,19 +578,29 @@ export function getClass(id: string): ClassDef {
   return cls;
 }
 
-export const SKILLS = [
+export interface SkillDef {
+  readonly id: string;
+  readonly name: string;
+  readonly ability: Ability;
+  readonly armorCheck: 0 | 1 | 2;
+  readonly trainedOnly?: boolean;
+  readonly noAbilityMod?: boolean;
+}
+
+/** Todas as 36 perícias core do SRD 3.5 (mantendo as 21 legadas intactas no início). */
+export const SKILLS: readonly SkillDef[] = [
   { id: "climb", name: "Escalar", ability: "str", armorCheck: 1 },
   { id: "jump", name: "Saltar", ability: "str", armorCheck: 1 },
   { id: "swim", name: "Natação", ability: "str", armorCheck: 2 },
   { id: "hide", name: "Esconder-se", ability: "dex", armorCheck: 1 },
   { id: "move-silently", name: "Furtividade", ability: "dex", armorCheck: 1 },
-  { id: "tumble", name: "Acrobacia", ability: "dex", armorCheck: 1 },
+  { id: "tumble", name: "Acrobacia", ability: "dex", armorCheck: 1, trainedOnly: true },
   { id: "escape-artist", name: "Arte da Fuga", ability: "dex", armorCheck: 1 },
-  { id: "open-lock", name: "Abrir Fechaduras", ability: "dex", armorCheck: 0 },
+  { id: "open-lock", name: "Abrir Fechaduras", ability: "dex", armorCheck: 0, trainedOnly: true },
   { id: "concentration", name: "Concentração", ability: "con", armorCheck: 0 },
   { id: "search", name: "Procurar", ability: "int", armorCheck: 0 },
-  { id: "knowledge", name: "Conhecimento", ability: "int", armorCheck: 0 },
-  { id: "spellcraft", name: "Identificar Magia", ability: "int", armorCheck: 0 },
+  { id: "knowledge", name: "Conhecimento", ability: "int", armorCheck: 0, trainedOnly: true },
+  { id: "spellcraft", name: "Identificar Magia", ability: "int", armorCheck: 0, trainedOnly: true },
   { id: "heal", name: "Cura", ability: "wis", armorCheck: 0 },
   { id: "listen", name: "Ouvir", ability: "wis", armorCheck: 0 },
   { id: "spot", name: "Observar", ability: "wis", armorCheck: 0 },
@@ -347,6 +608,22 @@ export const SKILLS = [
   { id: "bluff", name: "Blefar", ability: "cha", armorCheck: 0 },
   { id: "intimidate", name: "Intimidar", ability: "cha", armorCheck: 0 },
   { id: "sense-motive", name: "Sentir Motivação", ability: "wis", armorCheck: 0 },
-  { id: "disable-device", name: "Operar Mecanismo", ability: "int", armorCheck: 0 },
+  { id: "disable-device", name: "Operar Mecanismo", ability: "int", armorCheck: 0, trainedOnly: true },
   { id: "ride", name: "Cavalgar", ability: "dex", armorCheck: 0 },
-] as const;
+  // 15 perícias core SRD 3.5 adicionadas na Fase 4A
+  { id: "appraise", name: "Avaliação", ability: "int", armorCheck: 0 },
+  { id: "balance", name: "Equilíbrio", ability: "dex", armorCheck: 1 },
+  { id: "craft", name: "Ofícios", ability: "int", armorCheck: 0 },
+  { id: "decipher-script", name: "Decifrar Escrita", ability: "int", armorCheck: 0, trainedOnly: true },
+  { id: "disguise", name: "Disfarce", ability: "cha", armorCheck: 0 },
+  { id: "forgery", name: "Falsificação", ability: "int", armorCheck: 0 },
+  { id: "gather-information", name: "Obter Informação", ability: "cha", armorCheck: 0 },
+  { id: "handle-animal", name: "Adestrar Animais", ability: "cha", armorCheck: 0, trainedOnly: true },
+  { id: "perform", name: "Atuação", ability: "cha", armorCheck: 0 },
+  { id: "profession", name: "Profissão", ability: "wis", armorCheck: 0, trainedOnly: true },
+  { id: "sleight-of-hand", name: "Prestidigitação", ability: "dex", armorCheck: 1, trainedOnly: true },
+  { id: "speak-language", name: "Falar Idioma", ability: "int", armorCheck: 0, trainedOnly: true, noAbilityMod: true },
+  { id: "survival", name: "Sobrevivência", ability: "wis", armorCheck: 0 },
+  { id: "use-magic-device", name: "Usar Instrumento Mágico", ability: "cha", armorCheck: 0, trainedOnly: true },
+  { id: "use-rope", name: "Usar Cordas", ability: "dex", armorCheck: 0 },
+];

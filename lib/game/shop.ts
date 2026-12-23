@@ -16,6 +16,9 @@ export const SUGGESTED_KITS: Record<string, ShopKit> = {
   barbarian: { weaponId: "battleaxe", armorId: "leather", shieldId: null },
   paladin: { weaponId: "longsword", armorId: "chain-shirt", shieldId: "heavy-steel" },
   sorcerer: { weaponId: "quarterstaff", armorId: null, shieldId: null },
+  bard: { weaponId: "rapier", armorId: "leather", shieldId: null },
+  druid: { weaponId: "quarterstaff", armorId: "leather", shieldId: null },
+  monk: { weaponId: "quarterstaff", armorId: null, shieldId: null },
 };
 
 const KIT_EXTRAS: Record<string, string[]> = {
@@ -74,7 +77,15 @@ export function spentCp(ids: string[]): number {
 export function shopItems(classId: string): CatalogItem[] {
   const cls = getClass(classId);
   return listCatalogItems().filter((item) => {
-    if (item.slot === "weapon" && item.proficiency === "martial" && cls.weaponProficiency !== "martial") return false;
+    const baseWeaponId = item.baseId ?? item.id;
+    if (
+      item.slot === "weapon" &&
+      item.proficiency === "martial" &&
+      cls.weaponProficiency !== "martial" &&
+      !cls.extraWeaponProficiencies?.includes(baseWeaponId)
+    ) {
+      return false;
+    }
     if (item.slot === "armor") {
       if (cls.armorProficiency === "none") return false;
       if (cls.armorProficiency === "light" && item.armorKind !== "light") return false;

@@ -38,11 +38,14 @@ describe("SRD subset", () => {
     expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(61);
   });
 
-  test("has the eight basic classes", () => {
+  test("has all eleven SRD 3.5 base classes", () => {
     expect(CLASSES.map((c) => c.id).sort()).toEqual([
       "barbarian",
+      "bard",
       "cleric",
+      "druid",
       "fighter",
+      "monk",
       "paladin",
       "ranger",
       "rogue",

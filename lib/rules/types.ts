@@ -694,12 +694,50 @@ export interface StageReward {
   items: Record<string, string[]>;
 }
 
+export interface ClassLevelEntry {
+  classId: string;
+  level: number;
+}
+
+export interface GrimoireSpellSnapshot {
+  id: string;
+  namePt: string;
+  nameEn: string;
+  school: string;
+  circle: number;
+  support: "automated" | "partial" | "manual" | "reference";
+  summaryPt: string;
+  castingTimePt: string;
+  rangeTextPt: string;
+  saveTextPt: string;
+  srTextPt: string;
+}
+
+export interface CharacterGrimoire {
+  /** Magias inscritas no grimório (Mago). */
+  spellbook?: string[];
+  /** Magias conhecidas (Feiticeiro, Bardo e conjuradores espontâneos). */
+  knownSpells?: string[];
+  /** Magias preparadas por círculo ("0".."9") para conjuradores preparados (Mago, Clérigo, Druida, Paladino, Ranger). */
+  preparedSpells?: Record<string, string[]>;
+  /** Snapshots leves certificados pelo servidor (evita empacotar 608 magias no bundle cliente). */
+  spellSnapshots?: Record<string, GrimoireSpellSnapshot>;
+  /** Revisão monotônica do grimório. */
+  revision?: number;
+}
+
 export interface CharacterBuild {
   id: string;
   name: string;
   raceId: string;
   classId: string;
   level: number;
+  /** Pilha de classes para multiclasse e classes de prestígio (aditivo e retrocompatível com classId/level). */
+  classes?: ClassLevelEntry[];
+  /** Domínios escolhidos (Clérigo — até 2 domínios SRD 3.5, ex.: ["domain:fire", "domain:healing"]). */
+  domains?: string[];
+  /** Grimório completo 0º–9º círculo (todas as 608 magias SRD 3.5). */
+  grimoire?: CharacterGrimoire;
   alignment: Alignment;
   baseScores: AbilityScores;
   skillRanks: Record<string, number>;

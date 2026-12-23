@@ -240,6 +240,9 @@ export function CharacterSheet({
             spells={build.spells}
             remaining={combat?.spells}
             character={characterContext}
+            build={build}
+            editable={editable}
+            onChanged={onChanged}
           />
         )}
         {tab === "token" && (

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ARMORS, CLASSES, FEATS, SHIELDS, SKILLS, WEAPONS, getClass, getRace } from "@/lib/data/srd";
 import { applyLevelScores, applyRacialScores, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
-import { skillBudgetFor, validateBuild } from "./build-character";
+import { hasArenaSpellList, skillBudgetFor, validateBuild } from "./build-character";
 import { featSlotsFor, replaceFeats } from "./feats";
 import { generateCharacter } from "./generate-character";
 
@@ -104,7 +104,7 @@ describe("generateCharacter", () => {
           expect(rank).toBeLessThanOrEqual(max);
         }
 
-        if (cls.caster === "none") expect(build.spells).toEqual([]);
+        if (cls.caster === "none" || !hasArenaSpellList(cls.id)) expect(build.spells).toEqual([]);
         else expect(build.spells.length).toBeGreaterThan(0);
       }
     }
