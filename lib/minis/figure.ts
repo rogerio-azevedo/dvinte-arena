@@ -382,8 +382,10 @@ export const STATUS_PLATE_MIN_WIDTH = 256;
 const STATUS_PLATE_PAD = 16;
 const STATUS_PLATE_BASE_SCALE = 1.3;
 
+const TOKEN_LEVEL_SUFFIX = /\s+de\s+\d+[º°]\s+n[íi]vel\b/gi;
+
 export function tokenStatusLabel(name: string): string {
-  return name;
+  return name.replace(TOKEN_LEVEL_SUFFIX, "").replace(/\s{2,}/g, " ").trim();
 }
 
 export function statusPlateWidth(textWidth: number): number {

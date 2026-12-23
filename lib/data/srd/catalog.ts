@@ -34,6 +34,7 @@ export interface MonsterCatalogEntry {
   abilities: AbilityScores;
   saves: { fort: number; ref: number; will: number };
   damageReduction: number;
+  damageReductionBypass?: string;
   spellResistance: number;
   attacks: MonsterCatalogAttack[];
   hitDice?: string;
@@ -85,6 +86,7 @@ export function listMonsterCatalog(): MonsterCatalogEntry[] {
       abilities: monster.abilities,
       saves: monster.saves,
       damageReduction: monster.damageReduction,
+      damageReductionBypass: monster.damageReductionBypass,
       spellResistance: monster.spellResistance,
       attacks: monster.attacks.map((attack) => ({
         id: attack.id,

@@ -147,4 +147,23 @@ describe("buildAttackFx", () => {
       },
     ]);
   });
+
+  test("uses effective dealt damage and marks DR reduction when absorbed", () => {
+    const events: CombatEvent[] = [
+      { type: "hit", actorId: "pc", targetId: "gob", attackKind: "melee", dice: [{ sides: 20, value: 15 }], message: "" },
+      { type: "damage", actorId: "pc", targetId: "gob", total: 12, dealt: 2, drLabel: "RD 10/mágico", message: "" },
+    ];
+    expect(buildAttackFx(events, combatants)).toEqual([
+      {
+        actorId: "pc",
+        targetId: "gob",
+        attackKind: "melee",
+        outcome: "hit",
+        damage: 2,
+        drReduced: true,
+        drLabel: "RD 10/mágico",
+        killed: false,
+      },
+    ]);
+  });
 });

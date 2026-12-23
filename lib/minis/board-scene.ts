@@ -392,6 +392,7 @@ export class BoardScene {
       this.syncPathPreview();
     }
 
+    const wasPrimed = this.primed;
     const incomingMove =
       previous.combat !== combat && shouldAnimateMove(previous.combat.lastMove, combat.lastMove)
         ? combat.lastMove!
@@ -404,8 +405,14 @@ export class BoardScene {
       this.syncMinis();
     }
 
-    if (props.fx.length > previous.fx.length || (props.fx.length > 0 && previous.fx.length === 0)) {
-      for (const fx of props.fx.slice(Math.max(0, previous.fx.length))) this.fxQueue.push(fx);
+    const initialFx = !wasPrimed && props.fx.length > 0;
+    if (
+      initialFx ||
+      props.fx.length > previous.fx.length ||
+      (props.fx.length > 0 && previous.fx.length === 0)
+    ) {
+      const start = initialFx ? 0 : Math.max(0, previous.fx.length);
+      for (const fx of props.fx.slice(start)) this.fxQueue.push(fx);
       void this.runFxQueue();
     }
     if (props.liveCue && !this.playedCueIds.has(props.liveCue.cueOccurrenceId)) {
@@ -1673,7 +1680,17 @@ export class BoardScene {
     if (crit) this.shake = 1;
     else if (customMonster?.heavyImpactShake) this.shake = Math.max(this.shake, customMonster.heavyImpactShake);
     if (fx.damage !== undefined) {
-      this.floatText(targetPos, `${crit ? "Crítico! " : ""}-${fx.damage}`, crit ? "#f0c36a" : "#ff6b5a", crit ? 1.3 : 1);
+      if (fx.drReduced && fx.damage === 0) {
+        this.floatText(targetPos, `0 (${fx.drLabel ?? "RD"})`, "#c9b8a0", 0.95);
+      } else {
+        const drSuffix = fx.drReduced ? " (RD)" : "";
+        this.floatText(
+          targetPos,
+          `${crit ? "Crítico! " : ""}-${fx.damage}${drSuffix}`,
+          crit ? "#f0c36a" : "#ff6b5a",
+          crit ? 1.3 : 1,
+        );
+      }
     }
     const reaction = targetReactionClip(target.fallen, fx.outcome, target.prone);
     if (reaction === "none") {

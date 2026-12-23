@@ -375,6 +375,8 @@ export interface AttackProfile {
   extraDamage?: ExtraDamageSpec;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
+  /** Ataque mágico (+1 ou superior) que supera RD/mágico. */
+  magical?: boolean;
 }
 
 export interface SpellSlotState {
@@ -553,6 +555,8 @@ export interface CombatEvent {
   modifiers?: RollModifier[];
   cover?: number;
   dealt?: number;
+  /** Rótulo da Redução de Dano aplicada (ex.: "RD 10/mágico"). */
+  drLabel?: string;
   holdId?: string;
   sourceAbilityId?: string;
   opposed?: OpposedCheckSummary;
@@ -643,6 +647,7 @@ export interface Combatant {
   intelligence: number;
   cr: number;
   damageReduction: number;
+  damageReductionBypass?: string;
   undead: boolean;
   construct: boolean;
   /** Resistência à Magia. Ausente ou 0: sem resistência. */

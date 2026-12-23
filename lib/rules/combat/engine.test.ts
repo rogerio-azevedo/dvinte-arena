@@ -1842,8 +1842,59 @@ describe("dealt damage", () => {
       expect(damage.dealt).toBe(Math.max(0, (damage.total ?? 0) - 5));
       expect(damage.dealt).toBe(before - after.hp);
       expect(damage.total).toBeGreaterThan(damage.dealt ?? 0);
+      expect(damage.drLabel).toBe("RD 5");
+      expect(damage.message).toContain("RD 5");
     }
     expect(found).toBe(true);
+  });
+
+  test("magical weapons and spells bypass DR/magic while mundane weapons log DR absorption", () => {
+    let checkedMundane = false;
+    let checkedMagic = false;
+    for (let seed = 1; seed < 40 && (!checkedMundane || !checkedMagic); seed++) {
+      const mundane = adjacentDuel(seed, "pc-1");
+      const foeM = mundane.combatants.find((c) => c.id === "m-1")!;
+      foeM.damageReduction = 10;
+      foeM.damageReductionBypass = "magic";
+      foeM.hp = 40;
+      foeM.maxHp = 40;
+      const resM = applyAction(mundane, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const dmgM = resM.log.find((e) => e.type === "damage" && e.actorId === "pc-1");
+      if (dmgM && !checkedMundane && (dmgM.total ?? 0) <= 10) {
+        checkedMundane = true;
+        expect(dmgM.dealt).toBe(0);
+        expect(dmgM.drLabel).toBe("RD 10/mágico");
+        expect(dmgM.message).toContain("RD 10/mágico");
+      }
+
+      const magic = adjacentDuel(seed, "pc-1");
+      const hero = magic.combatants.find((c) => c.id === "pc-1")!;
+      hero.attacks[0] = { ...hero.attacks[0]!, magical: true };
+      const foeG = magic.combatants.find((c) => c.id === "m-1")!;
+      foeG.damageReduction = 10;
+      foeG.damageReductionBypass = "magic";
+      foeG.hp = 40;
+      foeG.maxHp = 40;
+      const resG = applyAction(magic, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const dmgG = resG.log.find((e) => e.type === "damage" && e.actorId === "pc-1");
+      if (dmgG && !checkedMagic) {
+        checkedMagic = true;
+        expect(dmgG.dealt).toBe(dmgG.total);
+        expect(dmgG.drLabel).toBeUndefined();
+      }
+    }
+    expect(checkedMundane).toBe(true);
+    expect(checkedMagic).toBe(true);
   });
 
   test("a critical sneak attack records the combined damage as dealt", () => {

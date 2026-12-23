@@ -136,6 +136,12 @@ describe("log text", () => {
   test("monster damage and falls omit remaining hit points", () => {
     expect(damageText({ name: "Rato atroz 4", amount: 7 })).toBe("Rato atroz 4 sofre 7 de dano.");
     expect(damageText({ name: "Thorin", amount: 7, hp: 5 })).toBe("Thorin sofre 7 de dano (PV 5).");
+    expect(
+      damageText({ name: "Grick 1", amount: 3, dealt: 0, drLabel: "RD 10/mágico" }),
+    ).toBe("Grick 1 não sofre dano (3 absorvido por RD 10/mágico).");
+    expect(
+      damageText({ name: "Grick 1", amount: 12, dealt: 2, drLabel: "RD 10/mágico" }),
+    ).toBe("Grick 1 sofre 2 de dano (12 − RD 10/mágico).");
     expect(downText({ name: "Rato atroz 4", dead: false })).toBe("Rato atroz 4 caiu, morrendo.");
     expect(downText({ name: "Rato atroz 4", dead: true })).toBe("Rato atroz 4 morreu.");
   });

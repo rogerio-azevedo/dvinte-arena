@@ -68,7 +68,11 @@ export function DiceResultLine({ stages }: { stages: DiceStage[] }) {
   const badge = resultBadge(stages);
   const extras = rest
     .filter((stage) => stage.kind !== "confirm")
-    .map((stage) => `${stage.label} ${stage.total}`);
+    .map((stage) =>
+      stage.dealt !== undefined
+        ? `${stage.label} ${stage.dealt} (${stage.drLabel ?? "RD"})`
+        : `${stage.label} ${stage.total}`,
+    );
 
   return (
     <div
