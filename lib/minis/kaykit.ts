@@ -42,7 +42,7 @@ export const RED_DRAGON_MONSTER_IDS = [
 const redDragon: MonsterToken = {
   id: "dragao-vermelho",
   label: "Dragão vermelho",
-  url: `${MONSTER_TOKENS_DIR}/dragao-vermelho.glb`,
+  url: `${MONSTER_TOKENS_DIR}/dragao-codex.glb`,
   kind: "embedded",
   size: "large",
   footprintLabel: "Escala dinâmica por idade",
@@ -65,14 +65,14 @@ const redDragon: MonsterToken = {
   },
   breathReleaseMs: 650,
   breathVisual: "fire",
-  monsterIds: RED_DRAGON_MONSTER_IDS,
+  monsterIds: [...RED_DRAGON_MONSTER_IDS, "young-adult-red-dragon"],
 };
 
 // Only the default token claims the SRD ids. The catalog selects Codex explicitly.
 export const CODEX_DRAGON: MonsterToken = {
   ...redDragon,
   id: "dragao-codex",
-  label: "Dragão vermelho Codex",
+  label: "Dragão vermelho",
   url: `${MONSTER_TOKENS_DIR}/dragao-codex.glb`,
   monsterIds: [],
 };
@@ -88,10 +88,23 @@ export const OPUS_DRAGON: MonsterToken = {
   monsterIds: [],
 };
 
+// All ten standard SRD dragon families share the Codex rig. Epic forms remain generic.
+export const DRAGON_COLOR_TOKENS: MonsterToken[] = ([
+  ["black", "negro"], ["blue", "azul"], ["green", "verde"], ["white", "branco"],
+  ["brass", "de latão"], ["bronze", "de bronze"], ["copper", "de cobre"],
+  ["gold", "dourado"], ["silver", "prateado"],
+] as const).map(([family, color]) => ({
+  ...redDragon,
+  id: `dragao-codex-${family}`,
+  label: `Dragão ${color}`,
+  url: `${MONSTER_TOKENS_DIR}/dragao-codex-${family}.glb`,
+  monsterIds: RED_DRAGON_MONSTER_IDS.map(id => id.replace(/^red-/, `${family}-`)),
+  // Color is visual only; never display the red fire effect for other families.
+  breathVisual: undefined,
+}));
 export const MONSTER_TOKENS: MonsterToken[] = [
   redDragon,
-  CODEX_DRAGON,
-  OPUS_DRAGON,
+  ...DRAGON_COLOR_TOKENS,
   ...CAMPAIGN_MONSTER_TOKENS,
 ];
 
@@ -302,6 +315,7 @@ export function heroToken(miniId: string | undefined): HeroToken | undefined {
 
 export function monsterToken(miniId: string | undefined): MonsterToken | undefined {
   if (!miniId) return undefined;
+  if (miniId === CODEX_DRAGON.id || miniId === OPUS_DRAGON.id) return redDragon;
   return MONSTER_TOKEN_BY_ID.get(miniId) ?? MONSTER_TOKEN_BY_MONSTER.get(miniId);
 }
 

@@ -22,30 +22,20 @@ afterEach(() => {
 });
 
 describe("MonsterCatalog", () => {
-  test("switches preview models without changing the selected sheet or other monsters", () => {
-    const entries = listMonsterCatalog().filter(({ id }) =>
-      ["red-dragon-adult", "red-dragon-wyrmling", "troll"].includes(id),
-    );
+  test("uses one canonical dragon preview and switches directly between color and age sheets", () => {
+    const ids = ["red-dragon-adult", "red-dragon-wyrmling", "blue-dragon-adult", "gold-dragon-adult", "troll"];
+    const entries = listMonsterCatalog().filter(({ id }) => ids.includes(id));
     render(<MonsterCatalog entries={entries} />);
-    const preview = screen.getByTestId("monster-preview");
-    const choose = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-
-    choose("Codex");
-    expect(preview.getAttribute("data-monster")).toBe("dragao-codex");
-    expect(preview.getAttribute("data-size")).toBe("huge");
-    fireEvent.click(screen.getByRole("button", { name: /filhote/i }));
-    expect(preview.getAttribute("data-monster")).toBe("dragao-codex");
-    expect(preview.getAttribute("data-size")).toBe("medium");
-    choose("Neon");
-    expect(preview.getAttribute("data-monster")).toBe("red-dragon-wyrmling");
-    choose("Opus");
-    expect(preview.getAttribute("data-monster")).toBe("dragao-opus");
-    expect(preview.getAttribute("data-size")).toBe("medium");
-    choose("Codex");
-    fireEvent.click(screen.getByText("Troll"));
-    expect(preview.getAttribute("data-monster")).toBe("troll");
-    expect(screen.queryByRole("button", { name: "Codex" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Opus" })).toBeNull();
+    for (const id of ids) {
+      const entry = entries.find(e => e.id === id)!;
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+    for (const name of ["Neon", "Codex", "Opus", "Comparar"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
   });
 
   test("directly selects all new catalog sheets including both spider sizes", () => {
@@ -53,12 +43,12 @@ describe("MonsterCatalog", () => {
     const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
     expect(entries).toHaveLength(4);
     render(<MonsterCatalog entries={entries} />);
-    const preview = screen.getByTestId("monster-preview");
     for (const id of [...ids, ids[0]]) {
       const entry = entries.find((entry) => entry.id === id)!;
       expect(entry.token).toBe("unique");
       const cell = screen.getByRole("cell", { name: entry.name });
       fireEvent.click(cell);
+      const preview = screen.getByTestId("monster-preview");
       expect(preview.getAttribute("data-monster")).toBe(id);
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
@@ -75,20 +65,20 @@ describe("MonsterCatalog", () => {
   });
 
   test("selects the adult red dragon by default and updates the 3D preview size across ages", () => {
-    const entries = listMonsterCatalog();
+    const entries = listMonsterCatalog().filter(e=>["red-dragon-adult","red-dragon-wyrmling","red-dragon-great-wyrm"].includes(e.id));
     render(<MonsterCatalog entries={entries} />);
 
     const preview = screen.getByTestId("monster-preview");
     expect(preview.getAttribute("data-monster")).toBe("red-dragon-adult");
     expect(preview.getAttribute("data-size")).toBe("huge");
 
-    fireEvent.click(screen.getByRole("button", { name: /filhote/i }));
-    expect(preview.getAttribute("data-monster")).toBe("red-dragon-wyrmling");
-    expect(preview.getAttribute("data-size")).toBe("medium");
+    fireEvent.click(screen.getByRole("cell", { name: entries.find(e=>e.id==="red-dragon-wyrmling")!.name }));
+    expect(screen.getByTestId("monster-preview").getAttribute("data-monster")).toBe("red-dragon-wyrmling");
+    expect(screen.getByTestId("monster-preview").getAttribute("data-size")).toBe("medium");
 
-    fireEvent.click(screen.getByRole("button", { name: /grande wyrm/i }));
-    expect(preview.getAttribute("data-monster")).toBe("red-dragon-great-wyrm");
-    expect(preview.getAttribute("data-size")).toBe("colossal");
+    fireEvent.click(screen.getByRole("cell", { name: entries.find(e=>e.id==="red-dragon-great-wyrm")!.name }));
+    expect(screen.getByTestId("monster-preview").getAttribute("data-monster")).toBe("red-dragon-great-wyrm");
+    expect(screen.getByTestId("monster-preview").getAttribute("data-size")).toBe("colossal");
   });
 
   test("displays honest executable/partial/pending ability support badges for curated monsters", () => {

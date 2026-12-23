@@ -39,3 +39,9 @@ A comparação sincroniza a fração percorrida de cada clipe pela duração do 
 Na raiz do aplicativo, execute `pnpm exec tsx assets/dragao-codex/build.ts`. O gerador atualiza o GLB desta pasta e sua cópia pública em `public/minis/tokens/monsters/dragao-codex.glb`. O modelo padrão da arena tem outro arquivo.
 
 Execute `pnpm exec vitest run assets/dragao-codex/dragon.test.ts` para verificar os clipes, a cópia pública, o apoio no chão e a escala das patas nas 12 fichas.
+
+## Catálogo unificado
+
+Codex é o único dragão ativo no bestiário e na arena. O original vermelho continua byte a byte.
+`python3 assets/dragao-codex/recolor.py` gera nove GLBs das famílias cromáticas e metálicas SRD, substituindo apenas as cores de pele/asa selecionadas no atributo COLOR_0; preserva anatomia, clipes, osso, olhos, garras e chifres. As 12 idades de cada família mantêm ficha e tamanho já cadastrados. Force/Prismatic não são mapeados. Variantes não vermelhas reproduzem o gesto de sopro sem fingir um efeito de fogo; a habilidade e dano dependem exclusivamente do motor.
+Os protótipos de Neon e Opus permanecem guardados, mas aliases legados resolvem o Codex e não aparecem na rota de monstros.

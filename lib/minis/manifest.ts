@@ -187,5 +187,5 @@ export const MINI_MANIFEST: Record<string, MiniSpec> = {
 
 export function miniSpec(miniId: string | undefined): MiniSpec | null {
   if (!miniId) return null;
-  return MINI_MANIFEST[miniId] ?? null;
+  return MINI_MANIFEST[miniId] ?? (miniId === "dragao-codex" || miniId === "dragao-opus" ? MINI_MANIFEST["dragao-vermelho"] : null);
 }

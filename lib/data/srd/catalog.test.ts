@@ -6,6 +6,7 @@ import {
   CAMPAIGN_MONSTER_TOKENS,
   KAYKIT_GENERIC_ENEMY,
   RED_DRAGON_MONSTER_IDS,
+  DRAGON_COLOR_TOKENS,
 } from "@/lib/minis/kaykit";
 
 describe("SRD monster catalog", () => {
@@ -44,6 +45,7 @@ describe("SRD monster catalog", () => {
     const catalog = listMonsterCatalog();
     const expectedUniqueIds = new Set<string>([
       ...RED_DRAGON_MONSTER_IDS,
+      ...DRAGON_COLOR_TOKENS.flatMap(t => t.monsterIds),
       ...CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]).filter((id) =>
         catalog.some((entry) => entry.id === id),
       ),
@@ -59,7 +61,7 @@ describe("SRD monster catalog", () => {
     ).toBe(true);
     expect(new Set(catalog.map((entry) => entry.id)).size).toBe(catalog.length);
     expect(miniSpec("troll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("red-dragon-adult")?.url).toBe("/minis/tokens/monsters/dragao-vermelho.glb");
+    expect(miniSpec("red-dragon-adult")?.url).toBe("/minis/tokens/monsters/dragao-codex.glb");
     expect(miniSpec("wolf")?.url).toBe("/minis/tokens/monsters/lobo.glb");
     expect(catalog.some((entry) => entry.cr >= 8)).toBe(true);
   });

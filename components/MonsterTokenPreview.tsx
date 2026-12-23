@@ -38,7 +38,7 @@ const CLIP_LABELS: Record<string, string> = {
   Dragon_Bite: "Mordida",
   Dragon_Claw: "Garras",
   Dragon_Tail_Slap: "Cauda",
-  Dragon_Breath: "Sopro de Fogo",
+  Dragon_Breath: "Sopro",
   Hit_A: "Dano",
   Hit: "Dano",
   Dodge_Backward: "Esquiva",
@@ -394,7 +394,7 @@ export function MonsterTokenPreview({
       clearBreath();
       setActiveClip(clipName);
 
-      if (clipName === "Dragon_Breath") {
+      if (clipName === "Dragon_Breath" && monsterTok?.breathVisual === "fire") {
         const scaleFactor = Math.max(0.75, Math.min(2.6, targetHeight / 1.35));
         const charge = fireBreathCharge(scaleFactor);
         fxGroup.add(charge.group);
@@ -637,7 +637,7 @@ export function MonsterTokenPreview({
           <div className="flex flex-wrap gap-1.5">
             {clips.map((clip) => {
               const selected = activeClip === clip;
-              const isBreath = clip === "Dragon_Breath";
+              const isBreath = clip === "Dragon_Breath" && monsterTok?.breathVisual === "fire";
               return (
                 <button
                   key={clip}

@@ -43,8 +43,8 @@ function skinnedBounds(scene: { updateMatrixWorld: (force?: boolean) => void; tr
 describe("red dragon opus", () => {
   test("ships the source GLB with the arena clip names and its own palette", async () => {
     expect(source.equals(published)).toBe(true);
-    expect(miniSpec(OPUS_DRAGON.id)?.url).toBe(OPUS_DRAGON.url);
-    expect(miniSpec(OPUS_DRAGON.id)?.scale).toBe(1);
+    expect(miniSpec(OPUS_DRAGON.id)?.url).toBe("/minis/tokens/monsters/dragao-codex.glb");
+    expect(miniSpec(OPUS_DRAGON.id)?.scale).toBe(1.08);
     expect(isEmbeddedFigure(OPUS_DRAGON.id)).toBe(true);
     expect(OPUS_DRAGON.monsterIds).toEqual([]);
     const jsonLen = source.readUInt32LE(12);
@@ -75,7 +75,7 @@ describe("red dragon opus", () => {
         const size = box.getSize(new Vector3());
         for (const id of RED_DRAGON_MONSTER_IDS) {
           const { height, gridSquares } = sizeSpec(getMonster(id).size);
-          const scale = (height * miniSpec(OPUS_DRAGON.id)!.scale) / bindHeight;
+          const scale = (height * OPUS_DRAGON.scale) / bindHeight;
           expect(size.x * scale, `${name} ${id}`).toBeLessThanOrEqual(gridSquares);
           expect(size.z * scale, `${name} ${id}`).toBeLessThanOrEqual(gridSquares);
         }
