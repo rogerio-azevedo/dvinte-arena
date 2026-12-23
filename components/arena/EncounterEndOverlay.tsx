@@ -21,6 +21,8 @@ export function EncounterEndOverlay({
   accumulatedDamage = {},
   reward = null,
   onNextStage,
+  onReturn,
+  onRematch,
   onAdjust,
   onTrade,
   tradeNotice = null,
@@ -33,6 +35,8 @@ export function EncounterEndOverlay({
   accumulatedDamage?: DamageTally;
   reward?: StageReward | null;
   onNextStage?: () => void;
+  onReturn?: () => void;
+  onRematch?: () => void;
   onAdjust?: () => void;
   onTrade?: () => void;
   tradeNotice?: string | null;
@@ -110,12 +114,23 @@ export function EncounterEndOverlay({
               Próxima etapa
             </button>
           )}
+          {combat.status === "party_lost" && onRematch && (
+            <button type="button" className="rounded-full bg-[#c45c26] px-4 py-2 text-sm text-white" onClick={onRematch}>
+              Revanche
+            </button>
+          )}
+          {onReturn ? (
+            <button type="button" onClick={onReturn} className="rounded-full bg-[#3a2a1c] px-4 py-2 text-sm text-[#f3e6d0]">
+              Voltar ao lobby
+            </button>
+          ) : (
           <Link
             href="/lobby"
             className="rounded-full bg-[#3a2a1c] px-4 py-2 text-sm text-[#f3e6d0]"
           >
             Voltar ao lobby
           </Link>
+          )}
         </div>
       </div>
     </div>

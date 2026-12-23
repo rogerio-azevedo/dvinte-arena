@@ -93,6 +93,8 @@ export function ArenaClient({
   busy,
   onAction,
   onNextStage,
+  onReturn,
+  onRematch,
   onPresentingChange,
   reward = null,
   canEditBuild,
@@ -115,6 +117,8 @@ export function ArenaClient({
   busy?: boolean;
   onAction: (action: CombatAction) => void | Promise<void>;
   onNextStage?: () => void;
+  onReturn?: () => void;
+  onRematch?: () => void;
   onPresentingChange?: (presenting: boolean) => void;
   reward?: StageReward | null;
   canEditBuild?: (build: CharacterBuild) => boolean;
@@ -891,6 +895,8 @@ export function ArenaClient({
                 accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
                 reward={reward}
                 onNextStage={onNextStage}
+                onReturn={onReturn}
+                onRematch={onRematch}
                 onAdjust={
                   combat.status === "party_won"
                     ? () => {

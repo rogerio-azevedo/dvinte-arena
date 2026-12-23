@@ -2,8 +2,10 @@
  * @vitest-environment jsdom
  */
 import type { ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { resetCharactersCache } from "@/lib/client/characters";
+import { generateCharacter } from "@/lib/game/generate-character";
 import {
   commitCampaignSave,
   createInitialCampaignSave,
@@ -17,7 +19,13 @@ import {
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
 import { advanceJourneyScene, advanceJourneyEncounter, chooseJourneyOption } from "@/lib/campaign/journey";
-import type { CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+
+vi.mock("@/components/TokenPreview", () => ({
+  TokenPreview: ({ tokenId }: { tokenId: string }) => (
+    <div data-testid="mock-token-preview">{tokenId}</div>
+  ),
+}));
 
 vi.mock("@/components/ArenaClient", () => ({
   ArenaClient: ({
@@ -92,12 +100,15 @@ describe("CampaignClient vertical slice flow", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetCampaignStore();
+    resetCharactersCache();
   });
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     window.localStorage.clear();
     resetCampaignStore();
+    resetCharactersCache();
   });
 
   test("walks through hub, prologue skip, chapter 1 intro, reload recovery, victory, and unlocked chapter 2", () => {
@@ -315,6 +326,154 @@ describe("CampaignClient vertical slice flow", () => {
     fireEvent.click(screen.getByRole("button",{name:/Campanha/}));
     expect(screen.getByLabelText("Nível inicial").hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button",{name:/Pesadelo/}).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("lets the player choose their own saved account characters and keeps originals isolated", async () => {
+    const lyra: CharacterBuild = {
+      ...generateCharacter({ level: 3, classId: "ranger", seed: 901 }),
+      id: "pc_lyra",
+      name: "Lyra Ventoforte",
+    };
+    const vesper: CharacterBuild = {
+      ...generateCharacter({ level: 2, classId: "wizard", seed: 902 }),
+      id: "pc_vesper",
+      name: "Vesper Arcano",
+    };
+    const originalLyra = structuredClone(lyra);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input) === "/api/characters") {
+        return new Response(
+          JSON.stringify({ characters: [lyra, vesper], authenticated: true }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(<CampaignClient />);
+    expect(await screen.findByText("Lyra Ventoforte")).toBeTruthy();
+    expect(screen.getByText("Vesper Arcano")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar só meus personagens" }));
+    const party = getClientCampaignSnapshot().save.party;
+    expect(party.map((h) => h.id)).toEqual(["valdoria-copy-pc_lyra", "valdoria-copy-pc_vesper"]);
+    expect(party.map((h) => h.level)).toEqual([3, 2]);
+    expect(lyra).toEqual(originalLyra);
+
+    // Changing starting level for generated heroes preserves copied hero levels.
+    fireEvent.change(screen.getByLabelText("Nível inicial"), { target: { value: "8" } });
+    expect(getClientCampaignSnapshot().save.party.map((h) => h.level)).toEqual([3, 2]);
+
+    // Can toggle individual saved hero out while >= 1 hero remains.
+    fireEvent.click(screen.getByLabelText(/Vesper Arcano/i));
+    expect(getClientCampaignSnapshot().save.party.map((h) => h.id)).toEqual([
+      "valdoria-copy-pc_lyra",
+    ]);
+  });
+
+  test("creates a hero inline in the CharacterWizard, saves to account, and adds it to the campaign party", async () => {
+    const stored: CharacterBuild[] = [];
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({ characters: stored, authenticated: true }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        stored.push(body);
+        return new Response(
+          JSON.stringify({ character: body }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(<CampaignClient />);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/characters", { cache: "no-store" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Criar herói no wizard" }));
+    expect(screen.getByRole("heading", { name: "Identidade" })).toBeTruthy();
+
+    // Passo 1: Identidade
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
+      target: { value: "Kaelen da Vigília" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 2: Raça e classe (Humano Guerreiro padrão)
+    expect(screen.getByRole("heading", { name: "Raça e classe" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 3: Atributos
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 4: Perícias e talentos (Humano Guerreiro Nv 1 precisa de 3 talentos; Vitalidade já vem marcado)
+    fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 5: Equipamento
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 6: Aparência
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Passo 7: Revisão -> Salvar e adicionar à campanha
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e adicionar à campanha" }));
+
+    expect(
+      await screen.findByText(/Kaelen da Vigília foi salvo em Meus personagens e adicionado ao grupo/i),
+    ).toBeTruthy();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.name).toBe("Kaelen da Vigília");
+    expect(getClientCampaignSnapshot().save.party.some((h) => h.name === "Kaelen da Vigília")).toBe(
+      true,
+    );
+  });
+
+  test("creates a local hero inline in the CharacterWizard when playing without an account", async () => {
+    const postSpy = vi.fn();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({ characters: [], authenticated: false }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      postSpy(input, init);
+      return new Response(JSON.stringify({ error: "Não autenticado" }), { status: 401 });
+    });
+
+    render(<CampaignClient />);
+    expect(await screen.findByText(/entre na sua conta/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Criar herói no wizard" }));
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
+      target: { value: "Doran Solitário" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e adicionar à campanha" }));
+
+    expect(
+      await screen.findByText(/Doran Solitário foi criado e adicionado ao grupo desta partida local/i),
+    ).toBeTruthy();
+    expect(postSpy).not.toHaveBeenCalled();
+    expect(getClientCampaignSnapshot().save.party.some((h) => h.name === "Doran Solitário")).toBe(
+      true,
+    );
+    expect(screen.getByText("Nesta partida")).toBeTruthy();
   });
 
 });

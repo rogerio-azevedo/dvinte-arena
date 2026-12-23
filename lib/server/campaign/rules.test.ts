@@ -3,7 +3,9 @@ import { expect, test } from "vitest";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { xpForLevel } from "@/lib/rules/character";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
+import { generateCharacter } from "@/lib/game/generate-character";
 import {
+  cloneHeroForCoop,
   initialSave,
   newHero,
   restore,
@@ -189,4 +191,58 @@ test("players can change their own hero token between encounters and it survives
   expect(
     combat.activeCombat!.combatants.find((c) => c.id === restored.party[0]!.id)?.miniId,
   ).toBe("solar-fighter-f");
+});
+
+test("custom characters can be cloned cleanly into coop campaigns at their real level without mutating the source", () => {
+  const source = {
+    ...generateCharacter({ level: 4, classId: "wizard", seed: 555 }),
+    id: "pc_source",
+    name: "Mirella",
+  };
+  const copy = cloneHeroForCoop(source, "user-a", "coop-hero-1");
+  expect(copy.id).toBe("coop-hero-1");
+  expect(copy.ownerId).toBe("user-a");
+  expect(copy.name).toBe("Mirella");
+  expect(copy.level).toBe(4);
+  copy.bag?.push("potion-cure-light");
+  expect(source.bag).not.toContain("potion-cure-light");
+
+  // Default initialSave still enforces startingLevel match for generated heroes.
+  expect(() =>
+    initialSave(copy, { version: 1, difficulty: "adventurer", startingLevel: 1 }, now),
+  ).toThrow("invalid");
+  // Custom heroes may preserve their real level in initialSave and survive roster + restore.
+  const save = initialSave(
+    copy,
+    { version: 1, difficulty: "adventurer", startingLevel: 1 },
+    now,
+    { allowAnyLevel: true },
+  );
+  const friendSource = {
+    ...generateCharacter({ level: 2, classId: "cleric", seed: 777 }),
+    id: "pc_friend",
+    name: "Breno",
+  };
+  const friendHero = cloneHeroForCoop(friendSource, "user-b", "coop-hero-2");
+  const updated = selectRoster(
+    save,
+    [
+      { userId: "user-a", classId: copy.classId, hero: copy },
+      { userId: "user-b", classId: friendHero.classId, hero: friendHero },
+    ],
+    (member, level) => build(member.userId, level, 9),
+  );
+  expect(updated.party.map((h) => [h.name, h.level])).toEqual([
+    ["Mirella", 4],
+    ["Breno", 2],
+  ]);
+  const restored = restore(
+    JSON.parse(JSON.stringify(snapshot(updated))),
+    2,
+    [
+      { userId: "user-a", classId: copy.classId, hero: copy },
+      { userId: "user-b", classId: friendHero.classId, hero: friendHero },
+    ],
+  );
+  expect(restored.party.map((h) => h.id)).toEqual(["coop-hero-1", "coop-hero-2"]);
 });

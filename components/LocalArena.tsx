@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
 import {
   EMPTY_CHARACTERS,
@@ -32,6 +33,7 @@ function monstersActing(combat: CombatState | null): boolean {
 }
 
 export function LocalArena() {
+  const router = useRouter();
   const roster = useSyncExternalStore(
     subscribeCharacters,
     loadCharacters,
@@ -48,6 +50,8 @@ export function LocalArena() {
   const [presenting, setPresenting] = useState(false);
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
   const [tacticalMode, setTacticalMode] = useState(false);
+  const [scenarioId, setScenarioId] = useState<TacticalScenarioId | null>(null);
+  const [sessionId, setSessionId] = useState(0);
   const busy = monstersActing(combat);
   const claimed = useRef<string | null>(null);
 
@@ -63,6 +67,27 @@ export function LocalArena() {
     });
   }
 
+  function resetPresentation() {
+    setPresenting(false);
+    setSessionId((id) => id + 1);
+  }
+
+  function returnToSelection() {
+    setCombat(null);
+    setReward(null);
+    setError(null);
+    setStage(1);
+    setDamageHistory({});
+    setTacticalMode(false);
+    setScenarioId(null);
+    resetPresentation();
+  }
+
+  function returnToLobby() {
+    returnToSelection();
+    router.push("/lobby");
+  }
+
   function start(nextStage = 1, party = builds) {
     const seed = Date.now() % 100000;
     const started = startArenaCombat({
@@ -76,6 +101,8 @@ export function LocalArena() {
     setError(null);
     setReward(null);
     setTacticalMode(false);
+    setScenarioId(null);
+    resetPresentation();
     setCombat(started.combat);
   }
 
@@ -87,10 +114,10 @@ export function LocalArena() {
     start(1, party);
   }
 
-  function startTactical(scenarioId: TacticalScenarioId) {
+  function startTactical(scenarioId: TacticalScenarioId, retryParty?: CharacterBuild[]) {
     const chosen = roster.filter((c) => selected.includes(c.id));
-    const party = chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2);
-    const seed = 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === scenarioId) * 17;
+    const party = retryParty ?? (chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2));
+    const seed = retryParty ? ((combat?.seed ?? 0) + 1) % 100000 : 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === scenarioId) * 17;
     const started = startTacticalScenarioCombat({
       scenarioId,
       builds: party,
@@ -105,7 +132,19 @@ export function LocalArena() {
     setError(null);
     setReward(null);
     setTacticalMode(true);
+    setScenarioId(scenarioId);
+    resetPresentation();
     setCombat(started.combat);
+  }
+
+  function rematch() {
+    if (!combat || combat.status !== "party_lost") return;
+    if (scenarioId) {
+      startTactical(scenarioId, builds);
+    } else {
+      setDamageHistory({});
+      start(1, builds);
+    }
   }
 
   function handleAction(action: CombatAction) {
@@ -125,7 +164,7 @@ export function LocalArena() {
     const delay = 700;
     const timer = window.setTimeout(() => {
       setCombat((current) =>
-        current ? stepMonsterAction(current, { aooMode: "prompt" }) : current,
+        current === combat && monstersActing(current) ? stepMonsterAction(current, { aooMode: "prompt" }) : current,
       );
     }, delay);
     return () => window.clearTimeout(timer);
@@ -259,6 +298,10 @@ export function LocalArena() {
     <>
       {error && <p className="px-4 pt-4 text-sm text-[#e08a7a]">{error}</p>}
       <ArenaClient
+        key={sessionId}
+        shell={{ exitLabel: "Voltar à seleção", onExit: returnToSelection }}
+        onReturn={returnToLobby}
+        onRematch={rematch}
         title={title}
         combat={combat}
         builds={builds}

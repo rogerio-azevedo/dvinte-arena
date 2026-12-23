@@ -60,6 +60,10 @@ export function createCampaignPilotHero(classId: string, seed: number, level = 1
   };
 }
 
+export function campaignHeroCopyId(id: string): string {
+  return id.startsWith("valdoria-") ? id : `valdoria-copy-${id}`;
+}
+
 /**
  * Clona uma ficha local existente para uso isolado na campanha,
  * garantindo novo ID de campanha e nunca alterando a ficha original.
@@ -67,7 +71,7 @@ export function createCampaignPilotHero(classId: string, seed: number, level = 1
 export function cloneCharacterForCampaign(build: CharacterBuild): CharacterBuild {
   const clone: CharacterBuild = {
     ...build,
-    id: build.id.startsWith("valdoria-") ? build.id : `valdoria-copy-${build.id}`,
+    id: campaignHeroCopyId(build.id),
     baseScores: { ...build.baseScores },
     skillRanks: { ...build.skillRanks },
     feats: [...build.feats],

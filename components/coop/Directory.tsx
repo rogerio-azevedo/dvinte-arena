@@ -1,17 +1,65 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
+import { CharacterWizard } from "@/components/CharacterWizard";
+import {
+  EMPTY_CHARACTERS,
+  loadCharacters,
+  refreshCharacters,
+  subscribeCharacters,
+} from "@/lib/client/characters";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { isValidCampaignHero } from "@/lib/campaign/party";
 import { roomMessage } from "@/lib/client/lobby";
-import { api, root, Alias, Classes, type Entry } from "./shared";
+import { api, root, Alias, CoopHeroPicker, type Entry } from "./shared";
 import s from "./coop.module.css";
+
 export function CampaignDirectory() {
   const router = useRouter();
   const attempt = useRef<{ form: string; key: string } | null>(null);
   const [entries, set] = useState<Entry[]>();
   const [error, fail] = useState("");
   const [busy, lock] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [alias, setAlias] = useState("");
+  const [difficulty, setDifficulty] = useState("adventurer");
+  const [level, setLevel] = useState(1);
+  const [levelTouched, setLevelTouched] = useState(false);
+  const [heroMode, setHeroMode] = useState<"character" | "class">("class");
+  const [modeTouched, setModeTouched] = useState(false);
+  const [characterId, setCharacterId] = useState("");
+  const [classId, setClassId] = useState("fighter");
+  const [wizardOpen, setWizardOpen] = useState(false);
+
+  const characters = useSyncExternalStore(
+    subscribeCharacters,
+    loadCharacters,
+    () => EMPTY_CHARACTERS,
+  );
+  const validCharacters = characters.filter(isValidCampaignHero);
+
+  useEffect(() => {
+    void refreshCharacters();
+  }, []);
+
+  const effectiveMode: "character" | "class" =
+    modeTouched ? heroMode : validCharacters.length > 0 ? "character" : "class";
+  const selectedCharacter =
+    validCharacters.find((c) => c.id === characterId) ?? validCharacters[0];
+  const effectiveCharacterId = selectedCharacter?.id ?? "";
+  const effectiveLevel =
+    !levelTouched && effectiveMode === "character" && selectedCharacter
+      ? selectedCharacter.level
+      : level;
+
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -29,11 +77,27 @@ export function CampaignDirectory() {
       clearInterval(interval);
     };
   }, []);
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const fields = new FormData(event.currentTarget);
-    const form = JSON.stringify([...fields]);
+    if (effectiveMode === "character" && !effectiveCharacterId) {
+      fail("Crie um personagem no wizard ou escolha uma classe para gerar um herói.");
+      return;
+    }
+    const payload = {
+      title,
+      alias,
+      ...(effectiveMode === "character"
+        ? { characterId: effectiveCharacterId }
+        : { classId }),
+      settings: {
+        version: 1,
+        difficulty,
+        startingLevel: effectiveLevel,
+      },
+    };
+    const form = JSON.stringify(payload);
     if (attempt.current?.form !== form)
       attempt.current = { form, key: crypto.randomUUID() };
     lock(true);
@@ -41,14 +105,7 @@ export function CampaignDirectory() {
     try {
       const { id } = await api<{ id: string }>("", {
         key: attempt.current.key,
-        title: fields.get("title"),
-        alias: fields.get("alias"),
-        classId: fields.get("classId"),
-        settings: {
-          version: 1,
-          difficulty: fields.get("difficulty"),
-          startingLevel: Number(fields.get("level")),
-        },
+        ...payload,
       });
       attempt.current = null;
       router.push(root + "/" + id);
@@ -58,6 +115,29 @@ export function CampaignDirectory() {
       lock(false);
     }
   }
+
+  if (wizardOpen) {
+    return (
+      <main className={s.page}>
+        <CharacterWizard
+          initialLevel={effectiveLevel}
+          submitLabel="Salvar e usar na campanha"
+          contextHint="O herói será salvo em Meus personagens e selecionado para esta campanha cooperativa."
+          onCancel={() => setWizardOpen(false)}
+          onComplete={({ build }) => {
+            setModeTouched(true);
+            setHeroMode("character");
+            setCharacterId(build.id);
+            setLevel(build.level);
+            setLevelTouched(true);
+            setWizardOpen(false);
+            fail("");
+          }}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className={s.page}>
       <nav>
@@ -108,15 +188,46 @@ export function CampaignDirectory() {
               name="title"
               minLength={2}
               maxLength={30}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               placeholder="A guarda de Valdória"
             />
           </label>
-          <Alias />
-          <Classes />
+          <Alias value={alias} onChange={setAlias} disabled={busy} />
+          <CoopHeroPicker
+            characters={validCharacters}
+            mode={effectiveMode}
+            characterId={effectiveCharacterId}
+            classId={classId}
+            disabled={busy}
+            onModeChange={(nextMode) => {
+              setModeTouched(true);
+              setHeroMode(nextMode);
+              if (nextMode === "character" && selectedCharacter && !levelTouched) {
+                setLevel(selectedCharacter.level);
+              }
+            }}
+            onCharacterChange={(hero) => {
+              setModeTouched(true);
+              setHeroMode("character");
+              setCharacterId(hero.id);
+              setLevel(hero.level);
+              setLevelTouched(true);
+            }}
+            onClassChange={setClassId}
+            onOpenWizard={() => {
+              fail("");
+              setWizardOpen(true);
+            }}
+          />
           <div className={s.row}>
             <label>
               Dificuldade
-              <select name="difficulty" defaultValue="adventurer">
+              <select
+                name="difficulty"
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+              >
                 {DIFFICULTIES.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.label}
@@ -131,13 +242,23 @@ export function CampaignDirectory() {
                 type="number"
                 min={1}
                 max={20}
-                defaultValue={1}
+                value={effectiveLevel}
+                onChange={(e) => {
+                  setLevelTouched(true);
+                  setLevel(Number(e.target.value));
+                }}
                 required
               />
             </label>
           </div>
           <p>O desafio se ajusta à formação no início de cada encontro.</p>
-          <button disabled={busy}>Criar campanha</button>
+          <button
+            disabled={
+              busy || (effectiveMode === "character" && !effectiveCharacterId)
+            }
+          >
+            Criar campanha
+          </button>
         </form>
       </div>
     </main>
