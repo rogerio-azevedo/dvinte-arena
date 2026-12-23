@@ -1,0 +1,251 @@
+[
+  {
+    "id": "shield-guardian",
+    "label": "Guardião de escudo",
+    "url": "/minis/tokens/monsters/shield-guardian.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 550,
+    "monsterIds": [
+      "shield-guardian"
+    ],
+    "bytes": 685500,
+    "sha256": "c4e0373b065cf07a66c5281b90e0559cd15d054279dc5c514d4a5b2df8f82d76"
+  },
+  {
+    "id": "astral-construct",
+    "label": "Construto astral",
+    "url": "/minis/tokens/monsters/astral-construct.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 400,
+    "monsterIds": [
+      "5th-level-astral-construct",
+      "1st-level-astral-construct",
+      "2nd-level-astral-construct",
+      "3rd-level-astral-construct",
+      "4th-level-astral-construct",
+      "6th-level-astral-construct",
+      "7th-level-astral-construct",
+      "8th-level-astral-construct",
+      "9th-level-astral-construct"
+    ],
+    "bytes": 230708,
+    "sha256": "88be55200e250dd4ede9d1072b8240c3eef4f34f11e6e02bb32cd599c248ebaa"
+  },
+  {
+    "id": "stone-golem",
+    "label": "Golem de pedra",
+    "url": "/minis/tokens/monsters/stone-golem.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.06,
+    "targetHeight": 1.59,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 710,
+    "monsterIds": [
+      "stone-golem",
+      "greater-stone-golem"
+    ],
+    "bytes": 731436,
+    "sha256": "5910e6be63c7ddaa94cd34547d04721b1773dc07aa8fa3ea6f1cb8fab0d5b7c9"
+  },
+  {
+    "id": "iron-golem",
+    "label": "Golem de ferro",
+    "url": "/minis/tokens/monsters/iron-golem.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.12,
+    "targetHeight": 1.6800000000000002,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 650,
+    "monsterIds": [
+      "iron-golem"
+    ],
+    "bytes": 880248,
+    "sha256": "8237af75adaf2c3846b10348425afc2108c1fcb8fee3b9c60b4a528ba77fa9ff"
+  },
+  {
+    "id": "fire-elemental",
+    "label": "Elemental do fogo",
+    "url": "/minis/tokens/monsters/fire-elemental.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 360,
+    "monsterIds": [
+      "fire-elemental-large",
+      "fire-elemental-small",
+      "fire-elemental-medium",
+      "fire-elemental-huge",
+      "fire-elemental-greater",
+      "fire-elemental-elder",
+      "fire-elemental-primal"
+    ],
+    "bytes": 875052,
+    "sha256": "4d047fcb58b71547a3b539c5a19797de40b721cbed8323795336b34610f2061f"
+  },
+  {
+    "id": "water-elemental",
+    "label": "Elemental da água",
+    "url": "/minis/tokens/monsters/water-elemental.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 500,
+    "monsterIds": [
+      "water-elemental-large",
+      "water-elemental-small",
+      "water-elemental-medium",
+      "water-elemental-huge",
+      "water-elemental-greater",
+      "water-elemental-elder",
+      "water-elemental-primal"
+    ],
+    "bytes": 782940,
+    "sha256": "fb9add6bc104492a53f626a13d9f235eda23f601afc17816961017c225090da2"
+  },
+  {
+    "id": "air-elemental",
+    "label": "Elemental do ar",
+    "url": "/minis/tokens/monsters/air-elemental.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 340,
+    "monsterIds": [
+      "air-elemental-large",
+      "air-elemental-small",
+      "air-elemental-medium",
+      "air-elemental-huge",
+      "air-elemental-greater",
+      "air-elemental-elder",
+      "air-elemental-primal"
+    ],
+    "bytes": 836540,
+    "sha256": "9d4c816a20bed59d119f9faa89df8a111ae78a0c84b5625f7b0256644bebbe67"
+  },
+  {
+    "id": "earth-elemental",
+    "label": "Elemental da terra",
+    "url": "/minis/tokens/monsters/earth-elemental.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1,
+    "targetHeight": 1.5,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "natural": "Attack",
+      "melee": "Attack"
+    },
+    "impactCueMs": 660,
+    "monsterIds": [
+      "earth-elemental-large",
+      "earth-elemental-small",
+      "earth-elemental-medium",
+      "earth-elemental-huge",
+      "earth-elemental-greater",
+      "earth-elemental-elder",
+      "earth-elemental-primal"
+    ],
+    "bytes": 198100,
+    "sha256": "2493662c00ca48fb66f2ee8fda534b14d66045312d22b40c02f8299a21620bab"
+  }
+]

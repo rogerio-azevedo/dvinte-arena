@@ -1,3 +1,4 @@
+import { FORGE_TOKENS } from "./forja";
 import type { Size } from "@/lib/rules/types";
 
 export const MONSTER_TOKENS_DIR = "/minis/tokens/monsters";
@@ -848,4 +849,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   MIMICO_CAIXOTE_TOKEN,
   ...BATCH6_TOKENS,
   ...EXPANSAO_VALDORIA_TOKENS,
+  ...FORGE_TOKENS,
 ];
