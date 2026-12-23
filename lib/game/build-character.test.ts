@@ -95,6 +95,19 @@ describe("validateBuild", () => {
   test("a pending ability point after play does not invalidate the sheet", () => {
     expect(validateBuild({ ...fighter, level: 4, xp: 6000 })).toEqual([]);
   });
+
+  test("validates extra level ability increases against level budget", () => {
+    expect(validateBuild({ ...fighter, level: 16, xp: 120000, levelScores: { str: 2, con: 2 } })).toEqual([]);
+    expect(validateBuild({ ...fighter, level: 1, levelScores: { str: 1 } })).toContain(
+      "Os pontos extras de nível passaram do limite permitido.",
+    );
+    expect(validateBuild({ ...fighter, level: 16, xp: 120000, levelScores: { str: 3, con: 2 } })).toContain(
+      "Os pontos extras de nível passaram do limite permitido.",
+    );
+    expect(validateBuild({ ...fighter, level: 16, xp: 120000, levelScores: { str: -1 } })).toContain(
+      "Pontos extras de nível inválidos.",
+    );
+  });
 });
 
 describe("summarizeBuild", () => {

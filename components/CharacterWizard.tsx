@@ -81,6 +81,15 @@ const emptyScores: AbilityScores = {
   cha: 8,
 };
 
+const emptyLevelBonuses: AbilityScores = {
+  str: 0,
+  dex: 0,
+  con: 0,
+  int: 0,
+  wis: 0,
+  cha: 0,
+};
+
 function formatMod(score: number): string {
   const mod = abilityModifier(score);
   return mod >= 0 ? `+${mod}` : `${mod}`;
@@ -94,21 +103,37 @@ function newCharacterId(): string {
   return `pc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
 
-const CLASS_PRIMARY: Record<string, Ability> = {
-  fighter: "str",
-  cleric: "wis",
-  rogue: "dex",
-  wizard: "int",
-  ranger: "dex",
-  barbarian: "str",
-  paladin: "str",
-  sorcerer: "cha",
-};
+function levelBonusTotal(bonuses: AbilityScores): number {
+  return Object.values(bonuses).reduce((sum, value) => sum + value, 0);
+}
 
-function levelScoresFor(classId: string, level: number): CharacterBuild["levelScores"] {
-  const increases = abilityIncreasesAt(level);
-  if (increases <= 0) return undefined;
-  return { [CLASS_PRIMARY[classId] ?? "str"]: increases };
+function toLevelScores(bonuses: AbilityScores): CharacterBuild["levelScores"] {
+  const entries = (Object.entries(bonuses) as [Ability, number][]).filter(([, value]) => value > 0);
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries);
+}
+
+function clampLevelBonuses(bonuses: AbilityScores, budget: number): AbilityScores {
+  if (budget <= 0) return emptyLevelBonuses;
+  let excess = levelBonusTotal(bonuses) - budget;
+  if (excess <= 0) return bonuses;
+  const next = { ...bonuses };
+  for (let index = ABILITIES.length - 1; index >= 0 && excess > 0; index -= 1) {
+    const id = ABILITIES[index]!.id;
+    const cut = Math.min(next[id], excess);
+    next[id] -= cut;
+    excess -= cut;
+  }
+  return next;
+}
+
+function levelBonusSummary(level: number, budget: number): string {
+  const milestones = Array.from({ length: budget }, (_, index) => (index + 1) * 4);
+  if (milestones.length === 1) {
+    return `Nível ${level} concede 1 ponto extra de atributo (+1 no 4º nível).`;
+  }
+  const list = `${milestones.slice(0, -1).join(", ")} e ${milestones[milestones.length - 1]}`;
+  return `Nível ${level} concede ${budget} pontos extras de atributo (+1 nos níveis ${list}).`;
 }
 
 function clampSkills(
@@ -174,6 +199,7 @@ function CharacterWizardInner({
   const [level, setLevel] = useState(safeInitialLevel);
   const [alignment, setAlignment] = useState<Alignment>("NB");
   const [scores, setScores] = useState<AbilityScores>(emptyScores);
+  const [levelBonuses, setLevelBonuses] = useState<AbilityScores>(emptyLevelBonuses);
   const [skillRanks, setSkillRanks] = useState<Record<string, number>>({});
   const [feats, setFeats] = useState<string[]>(["toughness"]);
   const [weaponFocusId, setWeaponFocusId] = useState("");
@@ -197,10 +223,13 @@ function CharacterWizardInner({
 
   const spent = pointBuyTotal(scores);
   const remaining = POINT_BUY_BUDGET - spent;
+  const levelPointBudget = abilityIncreasesAt(level);
+  const levelBonusSpent = levelBonusTotal(levelBonuses);
+  const levelBonusRemaining = levelPointBudget - levelBonusSpent;
   const race = RACES.find((item) => item.id === raceId)!;
   const cls = CLASSES.find((item) => item.id === classId)!;
   const featSlots = featSlotsFor(raceId, classId, level);
-  const levelScores = levelScoresFor(classId, level);
+  const levelScores = useMemo(() => toLevelScores(levelBonuses), [levelBonuses]);
   const skillScores = abilityScoresFor({
     id: "draft",
     name: "Prévia",
@@ -242,7 +271,7 @@ function CharacterWizardInner({
       level,
       alignment,
       baseScores: scores,
-      levelScores: levelScoresFor(classId, level),
+      levelScores,
       skillRanks,
       feats,
       weaponId,
@@ -261,9 +290,15 @@ function CharacterWizardInner({
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, scores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
+  }, [name, raceId, classId, level, alignment, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
 
-  function fillSpells(nextClassId: string, nextScores: AbilityScores, nextRaceId = raceId, nextLevel = level) {
+  function fillSpells(
+    nextClassId: string,
+    nextScores: AbilityScores,
+    nextRaceId = raceId,
+    nextLevel = level,
+    nextLevelBonuses = levelBonuses,
+  ) {
     const nextClass = CLASSES.find((item) => item.id === nextClassId);
     const nextRace = RACES.find((item) => item.id === nextRaceId);
     if (!nextClass?.casting || !nextRace) {
@@ -285,13 +320,15 @@ function CharacterWizardInner({
       shieldId,
       spells,
       xp: 0,
-      levelScores: levelScoresFor(nextClassId, nextLevel),
+      levelScores: toLevelScores(nextLevelBonuses),
     })[nextClass.spellAbility ?? "int"];
     setSpells(defaultSpellsForClass(nextClassId, nextLevel, score));
   }
 
   function applyLevel(next: number) {
+    const nextLevelBonuses = clampLevelBonuses(levelBonuses, abilityIncreasesAt(next));
     setLevel(next);
+    setLevelBonuses(nextLevelBonuses);
     const gear = purchaseFromKit(classId, next);
     setWeaponId(gear.weaponId);
     setArmorId(gear.armorId);
@@ -300,7 +337,7 @@ function CharacterWizardInner({
     setSkillRanks((current) => clampSkills(current, classId, next));
     setFeats((current) => current.slice(0, featSlotsFor(raceId, classId, next)));
     setSpellsTouched(false);
-    fillSpells(classId, scores, raceId, next);
+    fillSpells(classId, scores, raceId, next, nextLevelBonuses);
   }
 
   function applyRace(next: string) {
@@ -308,7 +345,7 @@ function CharacterWizardInner({
     setFeats((current) => current.slice(0, featSlotsFor(next, classId, level)));
     setSkillRanks((current) => clampSkills(current, classId, level));
     setSpellsTouched(false);
-    fillSpells(classId, scores, next);
+    fillSpells(classId, scores, next, level, levelBonuses);
   }
 
   function applyClass(next: string) {
@@ -324,12 +361,13 @@ function CharacterWizardInner({
     const allowed = alignmentsFor(next);
     setAlignment((current) => (allowed.some((item) => item.id === current) ? current : allowed[0]!.id));
     setSpellsTouched(false);
-    fillSpells(next, scores);
+    fillSpells(next, scores, raceId, level, levelBonuses);
   }
 
   function assignScores(next: AbilityScores) {
+    setError(null);
     setScores(next);
-    if (!spellsTouched) fillSpells(classId, next);
+    if (!spellsTouched) fillSpells(classId, next, raceId, level, levelBonuses);
   }
 
   function bump(ability: Ability, delta: number) {
@@ -338,6 +376,17 @@ function CharacterWizardInner({
     const candidate = { ...scores, [ability]: next };
     if (pointBuyTotal(candidate) > POINT_BUY_BUDGET) return;
     assignScores(candidate);
+  }
+
+  function bumpLevelBonus(ability: Ability, delta: number) {
+    const next = levelBonuses[ability] + delta;
+    if (next < 0) return;
+    if (delta > 0 && levelBonusRemaining <= 0) return;
+    const candidate = { ...levelBonuses, [ability]: next };
+    if (levelBonusTotal(candidate) > levelPointBudget) return;
+    setError(null);
+    setLevelBonuses(candidate);
+    if (!spellsTouched) fillSpells(classId, scores, raceId, level, candidate);
   }
 
   function toggleFeat(id: string) {
@@ -386,6 +435,11 @@ function CharacterWizardInner({
     const label = steps[index];
     if (label === "Identidade" && !name.trim()) return "Dê um nome ao personagem.";
     if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${POINT_BUY_BUDGET}.`;
+    if (label === "Atributos" && levelBonusRemaining !== 0) {
+      return levelPointBudget === 1
+        ? "Distribua o ponto extra de nível."
+        : `Distribua os ${levelPointBudget} pontos extras de nível.`;
+    }
     if (label === "Perícias e talentos" && feats.length < featSlots) {
       return `Escolha ${featSlots} talento${featSlots > 1 ? "s" : ""}.`;
     }
@@ -545,21 +599,28 @@ function CharacterWizardInner({
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <label className="grid gap-1 text-sm">
-              Nível
-              <select
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 disabled:opacity-60"
-                disabled={lockLevel}
-                value={level}
-                onChange={(e) => applyLevel(Number(e.target.value))}
-              >
-                {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="grid gap-1">
+              <label className="grid gap-1 text-sm">
+                Nível
+                <select
+                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 disabled:opacity-60"
+                  disabled={lockLevel}
+                  value={level}
+                  onChange={(e) => applyLevel(Number(e.target.value))}
+                >
+                  {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {levelPointBudget > 0 && (
+                <p className="text-xs text-[#b9a48a]">
+                  {levelBonusSummary(level, levelPointBudget)}
+                </p>
+              )}
+            </div>
           </div>
         )}
         {stepName === "Raça e classe" && (
@@ -657,60 +718,203 @@ function CharacterWizardInner({
                 Compra de pontos: restam <strong className="text-[#f3e6d0]">{remaining}</strong> de{" "}
                 {POINT_BUY_BUDGET}.
               </p>
-              <button
-                type="button"
-                className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054]"
-                onClick={() => assignScores(STANDARD_ARRAY)}
-              >
-                Usar matriz 15–8
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {levelPointBudget > 0 && (
+                  <span
+                    className={`rounded-full border px-3 py-1 text-xs ${
+                      levelBonusRemaining > 0
+                        ? "border-[#c45c26] bg-[#2a1c14] text-[#f3e6d0]"
+                        : "border-[#3a2a1c] bg-[#140f0c] text-[#d4a054]"
+                    }`}
+                  >
+                    Extras de nível: restam{" "}
+                    <strong className={levelBonusRemaining > 0 ? "text-[#efc383]" : "text-[#f3e6d0]"}>
+                      {levelBonusRemaining}
+                    </strong>{" "}
+                    de {levelPointBudget}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054]"
+                  onClick={() => assignScores(STANDARD_ARRAY)}
+                >
+                  Usar matriz 15–8
+                </button>
+              </div>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
-              <div
-                className="h-full bg-[#c45c26]"
-                style={{ width: `${Math.min(100, (spent / POINT_BUY_BUDGET) * 100)}%` }}
-              />
-            </div>
+            {levelPointBudget > 0 ? (
+              <div className="space-y-1.5">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px]">
+                  <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
+                    <div
+                      className="h-full bg-[#c45c26]"
+                      style={{ width: `${Math.min(100, (spent / POINT_BUY_BUDGET) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
+                    <div
+                      className="h-full bg-[#d4a054]"
+                      style={{ width: `${Math.min(100, (levelBonusSpent / levelPointBudget) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-[#b9a48a]">
+                  {levelBonusSummary(level, levelPointBudget)}
+                </p>
+              </div>
+            ) : (
+              <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
+                <div
+                  className="h-full bg-[#c45c26]"
+                  style={{ width: `${Math.min(100, (spent / POINT_BUY_BUDGET) * 100)}%` }}
+                />
+              </div>
+            )}
+            {levelPointBudget > 0 && (
+              <div className="hidden items-center justify-between px-3 text-[10px] uppercase tracking-wider text-[#b9a48a] sm:flex">
+                <span>Atributo</span>
+                <div className="flex items-center gap-3">
+                  <span className="w-[120px] text-center">Compra (base)</span>
+                  <span className="w-[128px] text-center">Extra de nível</span>
+                  <span className="w-14 text-right">Final</span>
+                </div>
+              </div>
+            )}
             <div className="grid gap-3">
               {ABILITIES.map((ability) => {
                 const score = scores[ability.id];
                 const racial = race.abilityMods[ability.id] ?? 0;
-                const finalScore = score + racial;
+                const levelBonus = levelBonuses[ability.id];
+                const finalScore = score + racial + levelBonus;
+                const canDecreaseBase = score > 8;
+                const canIncreaseBase =
+                  score < 18 && POINT_BUY_COST[score + 1] - POINT_BUY_COST[score] <= remaining;
+                const canDecreaseLevel = levelBonus > 0;
+                const canIncreaseLevel = levelBonusRemaining > 0;
                 return (
                   <div
                     key={ability.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3"
+                    className={`flex gap-3 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3 ${
+                      levelPointBudget > 0
+                        ? "flex-col sm:flex-row sm:items-center sm:justify-between"
+                        : "items-center justify-between"
+                    }`}
                   >
-                    <div>
-                      <div className="text-sm text-[#f0e2c0]">{ability.label}</div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-[#f0e2c0]">{ability.label}</span>
+                        {levelPointBudget > 0 && racial !== 0 && (
+                          <span className="rounded-full bg-[#2a1c14] px-2 py-0.5 text-[10px] text-[#d4a054]">
+                            raça {formatSigned(racial)}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-xs text-[#b9a48a]">{ability.hint}</div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        className="h-8 w-8 rounded-lg bg-[#3a2a1c]"
-                        onClick={() => bump(ability.id, -1)}
-                      >
-                        −
-                      </button>
-                      <div className="w-16 text-center">
-                        <div className="text-lg text-[#f3e6d0]">{score}</div>
-                        <div className="text-xs text-[#d4a054]">
-                          {formatMod(finalScore)}
-                          {racial !== 0 ? ` (${racial > 0 ? "+" : ""}${racial})` : ""}
+                    {levelPointBudget > 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                        <div className="flex w-[120px] items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            aria-label={`Diminuir ${ability.label} base`}
+                            disabled={!canDecreaseBase}
+                            className="h-8 w-8 rounded-lg bg-[#3a2a1c] disabled:opacity-30"
+                            onClick={() => bump(ability.id, -1)}
+                          >
+                            −
+                          </button>
+                          <div className="w-11 text-center">
+                            <div className="text-base text-[#f3e6d0]">{score}</div>
+                            <div className="text-[10px] text-[#b9a48a]">
+                              {POINT_BUY_COST[score]} pt
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Aumentar ${ability.label} base`}
+                            disabled={!canIncreaseBase}
+                            className="h-8 w-8 rounded-lg bg-[#3a2a1c] disabled:opacity-30"
+                            onClick={() => bump(ability.id, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div
+                          className={`flex w-[128px] items-center justify-between gap-1.5 rounded-lg border px-2 py-1 ${
+                            levelBonus > 0
+                              ? "border-[#c45c26] bg-[#2a1c14]"
+                              : "border-[#3a2a1c] bg-[#1a120e]"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            aria-label={`Remover ponto extra de nível em ${ability.label}`}
+                            disabled={!canDecreaseLevel}
+                            className="h-7 w-7 rounded-md bg-[#3a2a1c] text-xs disabled:opacity-30"
+                            onClick={() => bumpLevelBonus(ability.id, -1)}
+                          >
+                            −
+                          </button>
+                          <div className="w-11 text-center">
+                            <div
+                              className={`text-sm font-medium ${
+                                levelBonus > 0 ? "text-[#efc383]" : "text-[#b9a48a]"
+                              }`}
+                            >
+                              +{levelBonus}
+                            </div>
+                            <div className="text-[10px] text-[#b9a48a]">nível</div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Adicionar ponto extra de nível em ${ability.label}`}
+                            disabled={!canIncreaseLevel}
+                            className="h-7 w-7 rounded-md bg-[#3a2a1c] text-xs disabled:opacity-30"
+                            onClick={() => bumpLevelBonus(ability.id, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <div className="w-14 text-right">
+                          <div className="text-lg font-medium text-[#f3e6d0]">{finalScore}</div>
+                          <div className="text-xs text-[#d4a054]">{formatMod(finalScore)}</div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="h-8 w-8 rounded-lg bg-[#3a2a1c]"
-                        onClick={() => bump(ability.id, 1)}
-                      >
-                        +
-                      </button>
-                      <span className="w-10 text-right text-xs text-[#b9a48a]">
-                        {POINT_BUY_COST[score]} pt
-                      </span>
-                    </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label={`Diminuir ${ability.label}`}
+                          disabled={!canDecreaseBase}
+                          className="h-8 w-8 rounded-lg bg-[#3a2a1c] disabled:opacity-30"
+                          onClick={() => bump(ability.id, -1)}
+                        >
+                          −
+                        </button>
+                        <div className="w-16 text-center">
+                          <div className="text-lg text-[#f3e6d0]">{score}</div>
+                          <div className="text-xs text-[#d4a054]">
+                            {formatMod(finalScore)}
+                            {racial !== 0 ? ` (${racial > 0 ? "+" : ""}${racial})` : ""}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Aumentar ${ability.label}`}
+                          disabled={!canIncreaseBase}
+                          className="h-8 w-8 rounded-lg bg-[#3a2a1c] disabled:opacity-30"
+                          onClick={() => bump(ability.id, 1)}
+                        >
+                          +
+                        </button>
+                        <span className="w-10 text-right text-xs text-[#b9a48a]">
+                          {POINT_BUY_COST[score]} pt
+                        </span>
+                      </div>
+                    )}
                   </div>
                 );
               })}

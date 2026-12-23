@@ -2,6 +2,7 @@ import { FEATS, getCatalogItem, getClass, getRace, resolveLoadout, SKILLS } from
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   SIZE_ATTACK_MOD,
+  abilityIncreasesAt,
   abilityModifier,
   applyLevelScores,
   applyRacialScores,
@@ -90,6 +91,24 @@ function spellCharges(ids: string[], spontaneous: boolean): Combatant["spells"] 
   return [...counts].map(([id, remaining]) => ({ id, remaining: spontaneous ? 1 : remaining }));
 }
 
+const VALID_ABILITIES = new Set<Ability>(["str", "dex", "con", "int", "wis", "cha"]);
+
+function levelScoresError(level: number, levelScores?: Partial<AbilityScores>): string | null {
+  if (!levelScores) return null;
+  let total = 0;
+  for (const [key, value] of Object.entries(levelScores)) {
+    if (value === undefined) continue;
+    if (!VALID_ABILITIES.has(key as Ability) || !Number.isInteger(value) || value < 0) {
+      return "Pontos extras de nível inválidos.";
+    }
+    total += value;
+  }
+  if (total > abilityIncreasesAt(level)) {
+    return "Os pontos extras de nível passaram do limite permitido.";
+  }
+  return null;
+}
+
 export function validateBuild(build: CharacterBuild): string[] {
   const errors: string[] = [];
   try {
@@ -98,6 +117,10 @@ export function validateBuild(build: CharacterBuild): string[] {
     }
   } catch (error) {
     errors.push(error instanceof Error ? error.message : "Atributos inválidos");
+  }
+  if (build.level >= 1 && build.level <= 20) {
+    const levelError = levelScoresError(build.level, build.levelScores);
+    if (levelError) errors.push(levelError);
   }
   if (!build.name.trim()) errors.push("Dê um nome ao personagem.");
   try {
