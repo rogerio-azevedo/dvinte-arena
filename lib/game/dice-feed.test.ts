@@ -585,4 +585,36 @@ describe("saves, opposed checks, SR, concentration, and stabilization in dice-fe
     expect(batches[2]!.stages[0]!.kind).toBe("special");
     expect(stageSummary(batches[2]!.stages[0]!)).toBe("1d100 (7) · meta ≤ 10%");
   });
+
+  test("shows effective damage and DR label in dice stage and fx when damage reduction applies", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "melee",
+        dice: [{ sides: 20, value: 15 }],
+        bonus: 6,
+        total: 21,
+        dc: 16,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 6, value: 2 }],
+        bonus: 1,
+        total: 3,
+        dealt: 0,
+        drLabel: "RD 10/mágico",
+        message: "",
+      },
+    ];
+    const batch = segmentByTurn(events, combatants)[0]!.batches[0]!;
+    expect(stageSummary(batch.stages[1]!)).toBe("1d6 (2) + 1 = 3 → 0 (RD 10/mágico)");
+    expect(batch.fx?.damage).toBe(0);
+    expect(batch.fx?.drReduced).toBe(true);
+    expect(batch.fx?.drLabel).toBe("RD 10/mágico");
+  });
 });

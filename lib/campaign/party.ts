@@ -6,17 +6,18 @@ interface PresetHeroSeed {
   id: string;
   name: string;
   classId: string;
+  tokenId: string;
   seed: number;
   defaultSelected: boolean;
 }
 
 const PILOT_PRESET_SEEDS: PresetHeroSeed[] = [
-  { id: "valdoria-hero-aldric", name: "Aldric", classId: "fighter", seed: 101, defaultSelected: true },
-  { id: "valdoria-hero-helena", name: "Helena", classId: "cleric", seed: 202, defaultSelected: true },
-  { id: "valdoria-hero-milo", name: "Milo", classId: "rogue", seed: 303, defaultSelected: true },
-  { id: "valdoria-hero-lirael", name: "Lirael", classId: "wizard", seed: 404, defaultSelected: true },
-  { id: "valdoria-hero-theren", name: "Theren", classId: "ranger", seed: 505, defaultSelected: false },
-  { id: "valdoria-hero-grom", name: "Grom", classId: "barbarian", seed: 606, defaultSelected: false },
+  { id: "valdoria-hero-aldric", name: "Aldric", classId: "fighter", tokenId: "solar-fighter-m", seed: 101, defaultSelected: true },
+  { id: "valdoria-hero-helena", name: "Helena", classId: "cleric", tokenId: "solar-cleric-f", seed: 202, defaultSelected: true },
+  { id: "valdoria-hero-milo", name: "Milo", classId: "rogue", tokenId: "solar-rogue-m", seed: 303, defaultSelected: true },
+  { id: "valdoria-hero-lirael", name: "Lirael", classId: "wizard", tokenId: "solar-wizard-f", seed: 404, defaultSelected: true },
+  { id: "valdoria-hero-theren", name: "Theren", classId: "ranger", tokenId: "solar-ranger-m", seed: 505, defaultSelected: false },
+  { id: "valdoria-hero-grom", name: "Grom", classId: "barbarian", tokenId: "solar-barbarian-m", seed: 606, defaultSelected: false },
 ];
 
 export const PILOT_CLASS_OPTIONS = [
@@ -41,6 +42,7 @@ export function buildPilotRoster(level = 1): CharacterBuild[] {
       ...generated,
       id: preset.id,
       name: preset.name,
+      tokenId: preset.tokenId,
     };
   });
 }

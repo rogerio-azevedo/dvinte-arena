@@ -491,6 +491,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       light: weapon.light,
       twoHanded: weapon.twoHanded,
       crossbow: weapon.crossbow,
+      magical: Boolean(getCatalogItem(itemId)?.magical) || undefined,
     },
   };
 }
@@ -628,6 +629,11 @@ const PREFERRED_SPELLS = [
   "cone-of-cold",
   "flame-strike",
   "disrupt-undead",
+  "light",
+  "darkvision",
+  "darkness",
+  "see-invisibility",
+  "daylight",
 ];
 
 export function spellsKnownFor(classId: string, level: number): number[] {

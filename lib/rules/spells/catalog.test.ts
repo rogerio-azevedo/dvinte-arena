@@ -24,5 +24,12 @@ describe("spell catalog", () => {
     expect(byId["flame-strike"]).toMatchObject({ level: 5, classes: ["cleric"], shape: "burst" });
     expect(byId["disrupt-undead"]?.classes).not.toContain("cleric");
     expect(getSpell("acid-splash").name).toBe("Raio de Ácido");
+
+    // F3: magias de iluminação e visão 3.5
+    expect(byId["light"]).toMatchObject({ level: 0, target: "ally", classes: ["wizard", "sorcerer", "cleric"] });
+    expect(byId["darkvision"]).toMatchObject({ level: 2, target: "ally", classes: ["wizard", "sorcerer"] });
+    expect(byId["darkness"]).toMatchObject({ level: 2, target: "ally", classes: ["wizard", "sorcerer", "cleric"] });
+    expect(byId["see-invisibility"]).toMatchObject({ level: 2, target: "self", classes: ["wizard", "sorcerer"] });
+    expect(byId["daylight"]).toMatchObject({ level: 3, target: "ally", classes: ["wizard", "sorcerer", "cleric"] });
   });
 });

@@ -10,7 +10,12 @@ import {
 } from "@/lib/minis/campaign-battle-presets";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import type { ArenaMap, Position } from "@/lib/rules/types";
-import { CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
+import {
+  LIGHT_SOURCE_PRESETS,
+  type AmbientLightLevel,
+  type LightSource,
+} from "@/lib/rules/vision";
+import { CAMPFIRE_CELL, CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
 
 export interface GmMapPreset {
   id: string;
@@ -20,6 +25,8 @@ export interface GmMapPreset {
   hasVerticality: boolean;
   map: ArenaMap;
   scenePreset?: BoardScenePreset;
+  defaultAmbientLight: AmbientLightLevel;
+  defaultLightSources: LightSource[];
   defaultPartySpawns: Position[];
   defaultEnemySpawns: Position[];
 }
@@ -59,16 +66,41 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
   },
 };
 
-function defaultGridSpawns(width: number, height: number, walls: string[], side: "left" | "right"): Position[] {
+export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
+  camp: "Acampamento & Exploração",
+  vertical: "Verticalidade & Elevação",
+  arena: "Arenas Genéricas",
+  valdoria: "Biblioteca de Cenários (Valdória)",
+};
+
+export function defaultGridSpawns(
+  width: number,
+  height: number,
+  walls: readonly string[],
+  side: "left" | "right",
+): Position[] {
   const blocked = new Set(walls);
-  const cols = side === "left" ? [2, 3, 1, 4] : [width - 3, width - 4, width - 2, width - 5];
+  const cols =
+    side === "left"
+      ? [2, 3, 1, 4, 0]
+      : [width - 3, width - 4, width - 2, width - 5, width - 1];
   const out: Position[] = [];
   for (const x of cols) {
-    for (let y = 2; y < height - 1; y += 2) {
+    for (let y = 1; y < height - 1; y += 2) {
       if (x >= 0 && x < width && !blocked.has(`${x},${y}`)) {
         out.push({ x, y });
       }
       if (out.length >= 8) return out;
+    }
+  }
+  if (out.length < 8) {
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (!blocked.has(`${x},${y}`) && !out.some((p) => p.x === x && p.y === y)) {
+          out.push({ x, y });
+          if (out.length >= 8) return out;
+        }
+      }
     }
   }
   return out;
@@ -79,6 +111,7 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
 ).map(([id, spec]) => {
   const walls = spec.walls.map((w) => w.blockedCell).filter((cell): cell is string => Boolean(cell));
   const meta = VALDORIA_LABELS[id];
+  const isUnderground = id.startsWith("valdoria-ch03-") || id.startsWith("valdoria-ch04-");
   return {
     id,
     name: meta.name,
@@ -86,6 +119,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     description: meta.desc,
     hasVerticality: false,
     scenePreset: id,
+    defaultAmbientLight: isUnderground ? "darkness" : "bright",
+    defaultLightSources: [],
     map: {
       width: spec.width,
       height: spec.height,
@@ -105,6 +140,8 @@ const ARENA_PRESETS: GmMapPreset[] = ARENA_SCENARIOS.map((scenario) => {
     category: "arena",
     description: `Tabuleiro 16×12 com cobertura central em ${scenario.name.toLowerCase()}.`,
     hasVerticality: false,
+    defaultAmbientLight: "bright",
+    defaultLightSources: [],
     map: {
       width: 16,
       height: 12,
@@ -125,6 +162,8 @@ export const GM_MAP_PRESETS: readonly GmMapPreset[] = [
     description:
       "Caixotes 1,2m (Escalar CD 5), patamar 1,5m com rampa caminhável e torre 3m para arqueiros.",
     hasVerticality: true,
+    defaultAmbientLight: "bright",
+    defaultLightSources: [],
     map: structuredClone(VERTICAL_ARENA_MAP),
     defaultPartySpawns: VERTICAL_ARENA_PARTY_SPAWNS.map((p) => ({ ...p })),
     defaultEnemySpawns: [
@@ -142,6 +181,19 @@ export const GM_MAP_PRESETS: readonly GmMapPreset[] = [
       "Fogueira central animada, iluminação noturna, formação de vigia e emboscada pela orla.",
     hasVerticality: false,
     scenePreset: "camp-night",
+    defaultAmbientLight: "darkness",
+    defaultLightSources: [
+      {
+        id: "camp-campfire",
+        label: LIGHT_SOURCE_PRESETS.campfire.label,
+        kind: "campfire",
+        anchor: { kind: "cell", position: { ...CAMPFIRE_CELL } },
+        brightFeet: LIGHT_SOURCE_PRESETS.campfire.brightFeet,
+        dimFeet: LIGHT_SOURCE_PRESETS.campfire.dimFeet,
+        active: true,
+        colorHex: LIGHT_SOURCE_PRESETS.campfire.colorHex,
+      },
+    ],
     map: structuredClone(CAMPFIRE_CLEARING_MAP),
     defaultPartySpawns: [
       { x: 7, y: 3 },
@@ -166,8 +218,16 @@ export const GM_MAP_PRESETS: readonly GmMapPreset[] = [
 
 const PRESET_MAP = new Map(GM_MAP_PRESETS.map((preset) => [preset.id, preset]));
 
+export function findGmMapPreset(id: string): GmMapPreset | null {
+  return PRESET_MAP.get(id) ?? null;
+}
+
 export function getGmMapPreset(id: string): GmMapPreset {
-  return PRESET_MAP.get(id) ?? GM_MAP_PRESETS[0]!;
+  const preset = PRESET_MAP.get(id);
+  if (!preset) {
+    throw new Error(`Modelo de mapa desconhecido: ${id}`);
+  }
+  return preset;
 }
 
 export function hasGmMapPreset(id: string): boolean {

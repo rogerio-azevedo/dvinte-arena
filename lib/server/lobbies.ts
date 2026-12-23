@@ -481,12 +481,40 @@ export async function enterRoom(userId: string, data: Record<string, unknown>) {
   return entered.view;
 }
 
-export async function heartbeatRoom(userId: string, id: string) {
+export async function heartbeatRoom(
+  userId: string,
+  id: string,
+  active = true,
+) {
   return db.transaction(async (tx) => {
     const initial = await readRoom(tx, eq(lobby.id, id), true);
     let { row, room, nowMs } = initial;
     if (!room.playerIds.includes(userId)) missing();
-    if (room.status !== "open") return view(tx, room, userId, nowMs);
+    if (room.status === "closed") return view(tx, room, userId, nowMs);
+    if (room.status === "running") {
+      if (!active) {
+        await tx
+          .update(lobbyPlayer)
+          .set({ lastSeenAt: null })
+          .where(
+            and(eq(lobbyPlayer.lobbyId, id), eq(lobbyPlayer.userId, userId)),
+          );
+        if (room.lastSeenAt) delete room.lastSeenAt[userId];
+        return view(tx, room, userId, nowMs);
+      }
+      const last = room.lastSeenAt?.[userId];
+      if (last === undefined || nowMs - last >= LOBBY_HEARTBEAT_MS / 2) {
+        await tx
+          .update(lobbyPlayer)
+          .set({ lastSeenAt: sql`clock_timestamp()` })
+          .where(
+            and(eq(lobbyPlayer.lobbyId, id), eq(lobbyPlayer.userId, userId)),
+          );
+        room.lastSeenAt = { ...room.lastSeenAt, [userId]: nowMs };
+      }
+      return view(tx, room, userId, nowMs);
+    }
+    if (!active) return view(tx, room, userId, nowMs);
     const last = room.lastSeenAt?.[userId];
     if (last === undefined || nowMs - last >= LOBBY_HEARTBEAT_MS / 2) {
       const stale = !isLobbyOnline(last, nowMs);
@@ -510,6 +538,44 @@ export async function heartbeatRoom(userId: string, id: string) {
       ({ room, nowMs } = await readRoom(tx, eq(lobby.id, id)));
     }
     return view(tx, room, userId, nowMs);
+  });
+}
+
+export async function deleteRoom(
+  userId: string,
+  key: { code: string } | { id: string },
+): Promise<{ deleted: true; code: string }> {
+  const byCode = "code" in key;
+  const where = byCode
+    ? eq(lobby.code, roomCode(key.code))
+    : eq(lobby.id, key.id);
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(lobby).where(where).for("update");
+    if (!row) missing();
+    if (row.hostId !== userId) {
+      if (!byCode) {
+        const [member] = await tx
+          .select({ userId: lobbyPlayer.userId })
+          .from(lobbyPlayer)
+          .where(
+            and(
+              eq(lobbyPlayer.lobbyId, row.id),
+              eq(lobbyPlayer.userId, userId),
+            ),
+          );
+        if (!member) missing();
+      }
+      throw new LobbyError(
+        "Apenas quem criou a sala pode excluí-la.",
+        403,
+      );
+    }
+    if (row.arenaId) {
+      await tx.delete(arenaTable).where(eq(arenaTable.id, row.arenaId));
+    }
+    await tx.delete(arenaTable).where(eq(arenaTable.lobbyId, row.id));
+    await tx.delete(lobby).where(eq(lobby.id, row.id));
+    return { deleted: true, code: row.code };
   });
 }
 

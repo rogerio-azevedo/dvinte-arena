@@ -6,12 +6,14 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { CombatState } from "@/lib/rules/types";
+import { CELL_VISION_CODE, type ViewerVisionProjection } from "@/lib/rules/vision";
 import type { EphemeralCueBroadcast } from "@/lib/tabletop/scene";
 
 const lastBoardProps: {
   liveCue?: EphemeralCueBroadcast | null;
   sceneMode?: string;
   dice?: BoardDiceState;
+  vision?: ViewerVisionProjection | null;
   onDiceSettled?: () => void;
 } = {};
 
@@ -20,16 +22,19 @@ vi.mock("@/components/ArenaBoard3D", () => ({
     liveCue,
     sceneMode,
     dice,
+    vision,
     onDiceSettled,
   }: {
     liveCue?: EphemeralCueBroadcast | null;
     sceneMode?: string;
     dice?: BoardDiceState;
+    vision?: ViewerVisionProjection | null;
     onDiceSettled?: () => void;
   }) => {
     lastBoardProps.liveCue = liveCue;
     lastBoardProps.sceneMode = sceneMode;
     lastBoardProps.dice = dice;
+    lastBoardProps.vision = vision;
     lastBoardProps.onDiceSettled = onDiceSettled;
     return (
       <div
@@ -37,6 +42,7 @@ vi.mock("@/components/ArenaBoard3D", () => ({
         data-scene-mode={sceneMode ?? ""}
         data-live-cue={liveCue?.visual?.effect ?? ""}
         data-dice-value={dice?.throws[0]?.value ?? ""}
+        data-vision-enabled={vision?.enabled ? "1" : "0"}
       />
     );
   },
@@ -69,6 +75,7 @@ describe("CampSceneClient live tabletop perception, 48-sound catalog & combat tr
     lastBoardProps.liveCue = undefined;
     lastBoardProps.sceneMode = undefined;
     lastBoardProps.dice = undefined;
+    lastBoardProps.vision = undefined;
     lastBoardProps.onDiceSettled = undefined;
   });
 
@@ -136,5 +143,39 @@ describe("CampSceneClient live tabletop perception, 48-sound catalog & combat tr
     fireEvent.click(screen.getByRole("button", { name: "Iniciar emboscada neste mapa" }));
     expect(screen.getByTestId("mock-camp-combat").getAttribute("data-preset")).toBe("camp-night");
     expect(screen.getByTestId("prone-count").textContent).toBe("3");
+  });
+
+  test("Cloud of War compares Human, Elf (Low-Light x2), and Dwarf (Darkvision 18m) live around the campfire", () => {
+    render(<CampSceneClient />);
+    expect(lastBoardProps.vision?.enabled).toBe(true);
+
+    const countVisible = (v: ViewerVisionProjection | null | undefined) =>
+      (v?.cells ?? []).filter((c) => c >= CELL_VISION_CODE["visible-darkvision"]).length;
+
+    // Humano vê apenas o raio normal da fogueira
+    fireEvent.click(screen.getByRole("button", { name: "Humano" }));
+    const humanVisible = countVisible(lastBoardProps.vision);
+    expect(humanVisible).toBeGreaterThan(10);
+
+    // Elfo (×2) dobra o raio da fogueira e abre muito mais células em cores
+    fireEvent.click(screen.getByRole("button", { name: "Elfo ×2" }));
+    const elfVisible = countVisible(lastBoardProps.vision);
+    expect(elfVisible).toBeGreaterThan(humanVisible);
+
+    // Apagar a fogueira no breu: Humano fica cego além da própria célula, mas Anão mantém Visão no Escuro 18m
+    fireEvent.click(screen.getByRole("button", { name: "Fogueira: Acesa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Humano" }));
+    expect(countVisible(lastBoardProps.vision)).toBe(1);
+    expect(lastBoardProps.vision?.visibleLightSources).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Anão 18m" }));
+    const dwarfDarkvisionCells = (lastBoardProps.vision?.cells ?? []).filter(
+      (c) => c === CELL_VISION_CODE["visible-darkvision"],
+    ).length;
+    expect(dwarfDarkvisionCells).toBeGreaterThan(60);
+
+    // Mestre livre desliga o Cloud of War
+    fireEvent.click(screen.getByRole("button", { name: "Mestre livre" }));
+    expect(lastBoardProps.vision?.enabled).toBe(false);
   });
 });

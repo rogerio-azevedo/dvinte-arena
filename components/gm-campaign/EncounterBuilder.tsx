@@ -1,21 +1,35 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D } from "@/components/ArenaBoard3D";
 import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
-import { GM_MAP_PRESETS, getGmMapPreset } from "@/lib/game/gm-campaign/presets";
+import { validateEncounterDraft } from "@/lib/game/gm-campaign/engine";
+import {
+  resolvedMapFromRevision,
+  type GmCustomMapSummary,
+  type GmMapRevisionData,
+} from "@/lib/game/gm-campaign/map-draft";
+import {
+  DEFAULT_BLANK_GRID_MAP_REF,
+  legacyMapPresetIdOf,
+  normalizeMapRef,
+  resolveMapRef,
+  type ResolvedGmMap,
+} from "@/lib/game/gm-campaign/map-ref";
 import type {
   GmCreatureSpec,
   GmDifficultyAssessment,
   GmEncounterDraft,
   GmEncounterRunData,
   GmEncounterUnitSpec,
+  GmMapRef,
 } from "@/lib/game/gm-campaign/types";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { elevationAt } from "@/lib/rules/terrain";
 import type { AiDifficulty, CharacterBuild, CombatState } from "@/lib/rules/types";
+import { MapRefPicker } from "./MapRefPicker";
 import { gmFetch } from "./client-api";
 
 export interface SavedEncounterSummary {
@@ -32,6 +46,7 @@ interface EncounterBuilderProps {
   partyBuilds: CharacterBuild[];
   creatures: GmCreatureSpec[];
   encounters: SavedEncounterSummary[];
+  customMaps?: GmCustomMapSummary[];
   onChanged: () => Promise<void>;
 }
 
@@ -49,6 +64,7 @@ export function EncounterBuilder({
   partyBuilds,
   creatures,
   encounters,
+  customMaps = [],
   onChanged,
 }: EncounterBuilderProps) {
   const catalog = useMemo(() => listMonsterCatalog(), []);
@@ -58,37 +74,56 @@ export function EncounterBuilder({
   );
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState("Emboscada no Patamar");
-  const [objective, setObjective] = useState("Derrotar ou repelir a patrulha");
+  const [title, setTitle] = useState("");
+  const [objective, setObjective] = useState("");
   const [publicDescription, setPublicDescription] = useState("");
   const [privateNotes, setPrivateNotes] = useState("");
-  const [mapPresetId, setMapPresetId] = useState("vertical-arena");
+  const [mapRef, setMapRef] = useState<GmMapRef>(DEFAULT_BLANK_GRID_MAP_REF);
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>("heroic");
-  const [units, setUnits] = useState<GmEncounterUnitSpec[]>([
-    {
-      unitId: "u-1",
-      label: "Hobgoblin Vigia 1",
-      source: { kind: "srd", templateId: "hobgoblin-1st-level-warrior" },
-      team: "monsters",
-      position: { x: 9, y: 2 },
-      control: "auto",
-    },
-    {
-      unitId: "u-2",
-      label: "Lobo de Caça",
-      source: { kind: "srd", templateId: "wolf" },
-      team: "monsters",
-      position: { x: 8, y: 6 },
-      control: "auto",
-    },
-  ]);
-  const unitSeqRef = useRef(10);
-  const [selectedUnitId, setSelectedUnitId] = useState<string | null>("u-1");
+  const [units, setUnits] = useState<GmEncounterUnitSpec[]>([]);
+  const unitSeqRef = useRef(1);
+  const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [srdSearch, setSrdSearch] = useState("");
   const [srdPickId, setSrdPickId] = useState("wolf");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [savedSnapshotJson, setSavedSnapshotJson] = useState<string | null>(null);
+  const [customMapCache, setCustomMapCache] = useState<Record<string, ResolvedGmMap>>({});
+  const [customMapLoadError, setCustomMapLoadError] = useState<string | null>(null);
+
+  const customMapKey =
+    mapRef.kind === "custom" ? `${mapRef.mapId}:${mapRef.revisionId ?? "latest"}` : null;
+
+  useEffect(() => {
+    if (mapRef.kind !== "custom" || !customMapKey) return;
+    if (customMapCache[customMapKey]) return;
+    let active = true;
+    const revId =
+      mapRef.revisionId ??
+      customMaps.find((m) => m.id === mapRef.mapId)?.latestRevisionId ??
+      null;
+    if (!revId) return;
+
+    gmFetch<{ id: string; mapId: string; data: GmMapRevisionData }>(
+      `/api/mesa/${campaignId}/maps/${mapRef.mapId}/revisions/${revId}`,
+    )
+      .then((res) => {
+        if (!active) return;
+        const resolved = resolvedMapFromRevision(res.mapId, res.id, res.data);
+        setCustomMapCache((prev) => ({ ...prev, [customMapKey]: resolved }));
+        setCustomMapLoadError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCustomMapLoadError(
+          err instanceof Error ? err.message : "Revisão do mapa customizado indisponível.",
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, customMapCache, customMapKey, customMaps, mapRef]);
 
   // Dry-run modal state (completamente em memória, sem gravar na campanha!)
   const [dryRun, setDryRun] = useState<{
@@ -98,26 +133,79 @@ export function EncounterBuilder({
     scenePreset?: GmEncounterRunData["scenePreset"];
   } | null>(null);
 
-  const preset = useMemo(() => getGmMapPreset(mapPresetId), [mapPresetId]);
-  const wallSet = useMemo(() => new Set(preset.map.walls), [preset.map.walls]);
+  const mapResolution = useMemo<{
+    resolved: ResolvedGmMap | null;
+    error: string | null;
+  }>(() => {
+    if (mapRef.kind === "custom") {
+      const cached = customMapKey ? customMapCache[customMapKey] : undefined;
+      if (cached) return { resolved: cached, error: null };
+      if (customMapLoadError) return { resolved: null, error: customMapLoadError };
+      const summary = customMaps.find((m) => m.id === mapRef.mapId);
+      if (summary && !summary.latestRevisionId && !mapRef.revisionId) {
+        return {
+          resolved: null,
+          error: `O mapa "${summary.title}" ainda não possui uma revisão publicada. Publique-o em Mapas e Cenas.`,
+        };
+      }
+      return { resolved: null, error: null };
+    }
+    try {
+      return {
+        resolved: resolveMapRef(mapRef, { requireTactical: true }),
+        error: null,
+      };
+    } catch (err) {
+      return {
+        resolved: null,
+        error: err instanceof Error ? err.message : "Mapa indisponível.",
+      };
+    }
+  }, [customMapCache, customMapKey, customMapLoadError, customMaps, mapRef]);
+
+  const resolvedMap = mapResolution.resolved;
+  const wallSet = useMemo(
+    () => new Set(resolvedMap?.map.walls ?? []),
+    [resolvedMap],
+  );
 
   const currentDraft: GmEncounterDraft = useMemo(
     () => ({
       schemaVersion: 1,
-      title,
+      title: title.trim() || "Novo Encontro",
       objective,
       publicDescription,
       privateNotes: privateNotes || undefined,
-      mapPresetId,
+      mapRef,
+      mapPresetId: legacyMapPresetIdOf(mapRef),
       aiDifficulty,
       units,
     }),
-    [title, objective, publicDescription, privateNotes, mapPresetId, aiDifficulty, units],
+    [title, objective, publicDescription, privateNotes, mapRef, aiDifficulty, units],
+  );
+
+  const draftJson = useMemo(() => JSON.stringify(currentDraft), [currentDraft]);
+  const isDirty = savedSnapshotJson !== null && draftJson !== savedSnapshotJson;
+
+  const draftValidationErrors = useMemo(
+    () =>
+      validateEncounterDraft(
+        currentDraft,
+        creaturesMap,
+        resolvedMap ? { customResolver: () => resolvedMap } : undefined,
+      ),
+    [currentDraft, creaturesMap, resolvedMap],
   );
 
   const assessment = useMemo(
-    () => evaluateEncounterDifficulty(currentDraft, partyBuilds, creaturesMap, preset.map),
-    [currentDraft, partyBuilds, creaturesMap, preset.map],
+    () =>
+      evaluateEncounterDifficulty(
+        currentDraft,
+        partyBuilds,
+        creaturesMap,
+        resolvedMap?.map ?? { width: 16, height: 12, walls: [] },
+      ),
+    [currentDraft, partyBuilds, creaturesMap, resolvedMap],
   );
 
   const filteredSrd = useMemo(() => {
@@ -131,33 +219,94 @@ export function EncounterBuilder({
   }, [catalog, srdSearch]);
 
   function loadEncounter(enc: SavedEncounterSummary) {
+    const normalizedRef = normalizeMapRef(
+      { mapRef: enc.draft.mapRef, mapPresetId: enc.draft.mapPresetId },
+      DEFAULT_BLANK_GRID_MAP_REF,
+    );
+    const clonedUnits = structuredClone(enc.draft.units);
     setEditingId(enc.id);
     setTitle(enc.draft.title);
     setObjective(enc.draft.objective);
     setPublicDescription(enc.draft.publicDescription);
     setPrivateNotes(enc.draft.privateNotes ?? "");
-    setMapPresetId(enc.draft.mapPresetId);
+    setMapRef(normalizedRef);
     setAiDifficulty(enc.draft.aiDifficulty);
-    setUnits(structuredClone(enc.draft.units));
-    setSelectedUnitId(enc.draft.units[0]?.unitId ?? null);
+    setUnits(clonedUnits);
+    setSelectedUnitId(clonedUnits[0]?.unitId ?? null);
+    setSavedSnapshotJson(
+      JSON.stringify({
+        schemaVersion: 1,
+        title: enc.draft.title,
+        objective: enc.draft.objective,
+        publicDescription: enc.draft.publicDescription,
+        privateNotes: enc.draft.privateNotes || undefined,
+        mapRef: normalizedRef,
+        mapPresetId: legacyMapPresetIdOf(normalizedRef),
+        aiDifficulty: enc.draft.aiDifficulty,
+        units: clonedUnits,
+      }),
+    );
     setFeedback(null);
     setError(null);
   }
 
+  function resetNewEncounter() {
+    setEditingId(null);
+    setTitle("");
+    setObjective("");
+    setPublicDescription("");
+    setPrivateNotes("");
+    setMapRef(DEFAULT_BLANK_GRID_MAP_REF);
+    setAiDifficulty("heroic");
+    setUnits([]);
+    setSelectedUnitId(null);
+    setSavedSnapshotJson(null);
+    setFeedback(null);
+    setError(null);
+  }
+
+  function handleMapRefChange(nextRef: GmMapRef) {
+    setMapRef(nextRef);
+    setCustomMapLoadError(null);
+    if (nextRef.kind === "custom") return;
+    try {
+      const nextResolved = resolveMapRef(nextRef, { requireTactical: true });
+      const nextWalls = new Set(nextResolved.map.walls);
+      setUnits((prev) =>
+        prev.map((u) => {
+          const inRange =
+            u.position.x >= 0 &&
+            u.position.y >= 0 &&
+            u.position.x < nextResolved.map.width &&
+            u.position.y < nextResolved.map.height &&
+            !nextWalls.has(`${u.position.x},${u.position.y}`);
+          if (inRange) return u;
+          const clampedX = Math.max(0, Math.min(nextResolved.map.width - 1, u.position.x));
+          const clampedY = Math.max(0, Math.min(nextResolved.map.height - 1, u.position.y));
+          return { ...u, position: { x: clampedX, y: clampedY } };
+        }),
+      );
+    } catch {
+      // Erro será exibido explicitamente no banner de resolução de mapa.
+    }
+  }
+
   function nextFreeSpawn() {
+    const map = resolvedMap?.map ?? { width: 16, height: 12, walls: [] };
+    const defaultSpawns = resolvedMap?.defaultEnemySpawns ?? [];
     const taken = new Set([
-      ...preset.map.walls,
+      ...map.walls,
       ...units.map((u) => `${u.position.x},${u.position.y}`),
     ]);
-    for (const spot of preset.defaultEnemySpawns) {
+    for (const spot of defaultSpawns) {
       if (!taken.has(`${spot.x},${spot.y}`)) return { ...spot };
     }
-    for (let x = preset.map.width - 2; x >= 1; x -= 1) {
-      for (let y = 1; y < preset.map.height - 1; y += 1) {
+    for (let x = map.width - 2; x >= 1; x -= 1) {
+      for (let y = 1; y < map.height - 1; y += 1) {
         if (!taken.has(`${x},${y}`)) return { x, y };
       }
     }
-    return { x: 8, y: 5 };
+    return { x: Math.max(0, Math.floor(map.width / 2)), y: Math.max(0, Math.floor(map.height / 2)) };
   }
 
   function addSrdUnit() {
@@ -208,6 +357,10 @@ export function EncounterBuilder({
   }
 
   async function handleSaveDraft(): Promise<string | null> {
+    if (!title.trim()) {
+      setError("Informe um nome para o encontro antes de salvar.");
+      return null;
+    }
     setSaving(true);
     setError(null);
     setFeedback(null);
@@ -220,6 +373,7 @@ export function EncounterBuilder({
         json: currentDraft,
       });
       setEditingId(saved.id);
+      setSavedSnapshotJson(draftJson);
       setFeedback("Rascunho salvo.");
       await onChanged();
       return saved.id;
@@ -232,20 +386,39 @@ export function EncounterBuilder({
   }
 
   async function handlePublish(targetId?: string) {
-    const id = targetId ?? editingId ?? (await handleSaveDraft());
-    if (!id) return;
+    if (!title.trim()) {
+      setError("Informe um nome para o encontro antes de publicar.");
+      return;
+    }
+    if (units.length === 0) {
+      setError("Adicione ao menos uma unidade antes de publicar.");
+      return;
+    }
     setSaving(true);
     setError(null);
     setFeedback(null);
     try {
+      let id = targetId ?? editingId;
+      if (!id) {
+        const created = await gmFetch<{ id: string }>(`/api/mesa/${campaignId}/encontros`, {
+          method: "POST",
+          json: currentDraft,
+        });
+        id = created.id;
+        setEditingId(id);
+      }
+      // Envia o draft atual do formulário para salvar e publicar atomicamente a última edição!
       const res = await gmFetch<{ revisionNumber: number }>(
         `/api/mesa/${campaignId}/encontros/${id}`,
         {
           method: "POST",
-          json: { action: "publish" },
+          json: { action: "publish", draft: currentDraft },
         },
       );
-      setFeedback(`Revisão v${res.revisionNumber} publicada e pronta para iniciar em sessão!`);
+      setSavedSnapshotJson(draftJson);
+      setFeedback(
+        `Revisão v${res.revisionNumber} salva e publicada com a edição atual — pronta para a sessão!`,
+      );
       await onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao publicar encontro.");
@@ -255,18 +428,30 @@ export function EncounterBuilder({
   }
 
   async function handleDryRun(targetId?: string) {
-    const id = targetId ?? editingId ?? (await handleSaveDraft());
-    if (!id) return;
+    if (units.length === 0) {
+      setError("Adicione ao menos uma unidade para ensaiar o encontro.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const res = await gmFetch<{
-        simulatedParty: boolean;
-        run: GmEncounterRunData;
-      }>(`/api/mesa/${campaignId}/encontros/${id}`, {
-        method: "POST",
-        json: { action: "dry-run" },
-      });
+      const id = targetId ?? editingId;
+      // Sempre ensaia a edição atual do formulário (cópia descartável em memória, sem usar rascunho velho!).
+      const res = id
+        ? await gmFetch<{
+            simulatedParty: boolean;
+            run: GmEncounterRunData;
+          }>(`/api/mesa/${campaignId}/encontros/${id}`, {
+            method: "POST",
+            json: { action: "dry-run", draft: currentDraft },
+          })
+        : await gmFetch<{
+            simulatedParty: boolean;
+            run: GmEncounterRunData;
+          }>(`/api/mesa/${campaignId}/encontros/dry-run`, {
+            method: "POST",
+            json: currentDraft,
+          });
       setDryRun({
         title: res.run.title,
         simulatedParty: res.simulatedParty,
@@ -302,15 +487,23 @@ export function EncounterBuilder({
           ))}
           <button
             type="button"
-            onClick={() => {
-              setEditingId(null);
-              setTitle("Novo Encontro");
-              setFeedback(null);
-            }}
+            onClick={resetNewEncounter}
             className="rounded-lg border border-dashed border-[#3a2a1c] px-3 py-1.5 text-xs text-[#d4a054]"
           >
             + Novo
           </button>
+        </div>
+      )}
+
+      {isDirty && (
+        <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-2 text-xs text-amber-200">
+          Alterações não salvas no formulário — publicar ou ensaiar usará esta edição atual.
+        </div>
+      )}
+
+      {mapResolution.error && (
+        <div className="rounded-xl border border-red-700/60 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+          {mapResolution.error}
         </div>
       )}
 
@@ -334,91 +527,93 @@ export function EncounterBuilder({
               <input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex.: Emboscada na Ponte Quebrada"
                 className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-              Mapa Preset (inclui verticalidade e 3D)
-              <select
-                value={mapPresetId}
-                onChange={(e) => setMapPresetId(e.target.value)}
-                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
-              >
-                {GM_MAP_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.hasVerticality ? "⛰ " : ""}
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <MapRefPicker
+              value={mapRef}
+              onChange={handleMapRefChange}
+              customMaps={customMaps}
+              allowTheater={false}
+              label="Mapa do encontro (quadro vazio, mapa da campanha ou modelo opcional)"
+            />
           </div>
-          <p className="text-xs text-[#8f7b65]">{preset.description}</p>
+          {resolvedMap && (
+            <p className="text-xs text-[#8f7b65]">{resolvedMap.description}</p>
+          )}
 
           {/* Grid tático 2D interativo */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
-              <span>
-                Clique em uma unidade e depois em um quadrado livre para posicionar ({preset.map.width}×{preset.map.height})
-              </span>
-              <span className="text-[#8f7b65]">
-                Azul: spawn heróis · Vermelho: inimigos · Roxo: oculto · Amarelo: terreno elevado
-              </span>
-            </div>
-            <div
-              className="grid gap-0.5 overflow-x-auto rounded-xl border border-[#3a2a1c] bg-[#120d0a] p-2"
-              style={{
-                gridTemplateColumns: `repeat(${preset.map.width}, minmax(22px, 1fr))`,
-              }}
-            >
-              {Array.from({ length: preset.map.height }, (_, y) =>
-                Array.from({ length: preset.map.width }, (_, x) => {
-                  const key = `${x},${y}`;
-                  const isWall = wallSet.has(key);
-                  const elev = elevationAt(preset.map, { x, y });
-                  const unit = units.find((u) => u.position.x === x && u.position.y === y);
-                  const isPartySpawn = preset.defaultPartySpawns.some(
-                    (p) => p.x === x && p.y === y,
-                  );
-                  const isSelected = unit && unit.unitId === selectedUnitId;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={isWall}
-                      onClick={() => handleCellClick(x, y)}
-                      title={`(${x},${y})${elev > 0 ? ` · ${elev} pés` : ""}${unit ? ` · ${unit.label}` : ""}`}
-                      className={`relative flex h-6 items-center justify-center rounded text-[10px] font-bold transition ${
-                        isWall
-                          ? "cursor-not-allowed bg-[#3a2a1c]/80 text-[#6e5642]"
+          {resolvedMap ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
+                <span>
+                  Clique em uma unidade e depois em um quadrado livre para posicionar (
+                  {resolvedMap.map.width}×{resolvedMap.map.height})
+                </span>
+                <span className="text-[#8f7b65]">
+                  Azul: spawn heróis · Vermelho: inimigos · Roxo: oculto · Amarelo: terreno elevado
+                </span>
+              </div>
+              <div
+                className="grid gap-0.5 overflow-x-auto rounded-xl border border-[#3a2a1c] bg-[#120d0a] p-2"
+                style={{
+                  gridTemplateColumns: `repeat(${resolvedMap.map.width}, minmax(22px, 1fr))`,
+                }}
+              >
+                {Array.from({ length: resolvedMap.map.height }, (_, y) =>
+                  Array.from({ length: resolvedMap.map.width }, (_, x) => {
+                    const key = `${x},${y}`;
+                    const isWall = wallSet.has(key);
+                    const elev = elevationAt(resolvedMap.map, { x, y });
+                    const unit = units.find((u) => u.position.x === x && u.position.y === y);
+                    const isPartySpawn = resolvedMap.defaultPartySpawns.some(
+                      (p) => p.x === x && p.y === y,
+                    );
+                    const isSelected = unit && unit.unitId === selectedUnitId;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={isWall}
+                        onClick={() => handleCellClick(x, y)}
+                        title={`(${x},${y})${elev > 0 ? ` · ${elev} pés` : ""}${unit ? ` · ${unit.label}` : ""}`}
+                        className={`relative flex h-6 items-center justify-center rounded text-[10px] font-bold transition ${
+                          isWall
+                            ? "cursor-not-allowed bg-[#3a2a1c]/80 text-[#6e5642]"
+                            : unit
+                              ? unit.hidden
+                                ? "bg-purple-800/80 text-purple-100"
+                                : unit.team === "party"
+                                  ? "bg-emerald-700 text-white"
+                                  : "bg-[#c45c26] text-white"
+                              : elev > 0
+                                ? "bg-amber-900/45 text-amber-200 hover:bg-amber-800/60"
+                                : isPartySpawn
+                                  ? "bg-sky-950/60 text-sky-300 hover:bg-sky-900/60"
+                                  : "bg-[#1e1510] text-[#6d5948] hover:bg-[#2c2017]"
+                        } ${isSelected ? "ring-2 ring-[#f0c36a]" : ""}`}
+                      >
+                        {isWall
+                          ? "■"
                           : unit
-                            ? unit.hidden
-                              ? "bg-purple-800/80 text-purple-100"
-                              : unit.team === "party"
-                                ? "bg-emerald-700 text-white"
-                                : "bg-[#c45c26] text-white"
+                            ? unit.label.slice(0, 2).toUpperCase()
                             : elev > 0
-                              ? "bg-amber-900/45 text-amber-200 hover:bg-amber-800/60"
+                              ? `${elev}'`
                               : isPartySpawn
-                                ? "bg-sky-950/60 text-sky-300 hover:bg-sky-900/60"
-                                : "bg-[#1e1510] text-[#6d5948] hover:bg-[#2c2017]"
-                      } ${isSelected ? "ring-2 ring-[#f0c36a]" : ""}`}
-                    >
-                      {isWall
-                        ? "■"
-                        : unit
-                          ? unit.label.slice(0, 2).toUpperCase()
-                          : elev > 0
-                            ? `${elev}'`
-                            : isPartySpawn
-                              ? "H"
-                              : ""}
-                    </button>
-                  );
-                }),
-              )}
+                                ? "H"
+                                : ""}
+                      </button>
+                    );
+                  }),
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-red-800/60 bg-red-950/20 p-6 text-center text-xs text-red-200">
+              Mapa indisponível para edição. Escolha um quadro vazio ou outro mapa válido acima.
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
@@ -523,6 +718,11 @@ export function EncounterBuilder({
 
             {/* Lista de unidades colocadas */}
             <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+              {units.length === 0 && (
+                <p className="rounded-xl border border-dashed border-[#3a2a1c] bg-[#16100c] p-3 text-xs text-[#8f7b65]">
+                  Nenhuma unidade adicionada ainda. Escolha uma criatura da campanha ou do bestiário SRD acima.
+                </p>
+              )}
               {units.map((u) => (
                 <div
                   key={u.unitId}
@@ -604,10 +804,16 @@ export function EncounterBuilder({
               ))}
             </div>
 
+            {draftValidationErrors.length > 0 && (
+              <div className="rounded-lg border border-amber-700/60 bg-amber-950/35 px-3 py-2 text-[11px] text-amber-200">
+                {draftValidationErrors[0]}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2 border-t border-[#3a2a1c] pt-3">
               <button
                 type="button"
-                disabled={saving || units.length === 0}
+                disabled={saving || !resolvedMap || draftValidationErrors.length > 0}
                 onClick={() => void handleSaveDraft()}
                 className="rounded-lg border border-[#d4a054]/60 px-3.5 py-2 text-xs font-medium text-[#f0c36a] disabled:opacity-50"
               >
@@ -615,7 +821,7 @@ export function EncounterBuilder({
               </button>
               <button
                 type="button"
-                disabled={saving || units.length === 0}
+                disabled={saving || !resolvedMap || units.length === 0 || draftValidationErrors.length > 0}
                 onClick={() => void handlePublish()}
                 className="rounded-lg bg-[#c45c26] px-4 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
               >
@@ -623,7 +829,7 @@ export function EncounterBuilder({
               </button>
               <button
                 type="button"
-                disabled={saving || units.length === 0}
+                disabled={saving || !resolvedMap || units.length === 0 || draftValidationErrors.length > 0}
                 onClick={() => void handleDryRun()}
                 className="rounded-lg border border-emerald-700/60 bg-emerald-950/40 px-3.5 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-900/50 disabled:opacity-50"
               >

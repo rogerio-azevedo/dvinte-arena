@@ -215,9 +215,26 @@ function fallbackProp(spec: SceneryProp): THREE.Group {
 /**
  * Updates the flickering campfire light and subtle flame sway each animation frame.
  */
-export function updateCampFireFlicker(handle: CampFireFlickerHandle, timeSec: number, reducedMotion: boolean): void {
+export function updateCampFireFlicker(
+  handle: CampFireFlickerHandle,
+  timeSec: number,
+  reducedMotion: boolean,
+  lit = true,
+): void {
+  if (!lit) {
+    handle.light.intensity = 0;
+    handle.embers.emissiveIntensity = 0.04;
+    for (const flame of handle.flames) {
+      flame.visible = false;
+    }
+    return;
+  }
+  for (const flame of handle.flames) {
+    flame.visible = true;
+  }
   if (reducedMotion) {
     handle.light.intensity = handle.baseIntensity;
+    handle.embers.emissiveIntensity = 1.35;
     return;
   }
   const wave =

@@ -68,6 +68,7 @@ function combatantFromMonsterDef(
     intelligence: def.intelligence,
     cr: def.cr,
     damageReduction: def.damageReduction,
+    damageReductionBypass: def.damageReductionBypass,
     spellResistance: def.spellResistance,
     undead: def.undead,
     construct: def.construct,

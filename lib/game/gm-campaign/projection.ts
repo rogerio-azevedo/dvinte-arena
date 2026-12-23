@@ -1,12 +1,25 @@
+import { summarizeBuild } from "@/lib/game/build-character";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
-import type { CombatAction, CombatState, Combatant, HeroVitals } from "@/lib/rules/types";
-import { projectCueForViewer } from "@/lib/tabletop/scene";
+import { distanceFeet } from "@/lib/rules/grid";
+import type { CombatAction, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
+import {
+  buildViewerVisionProjection,
+  collectSpellLightSources,
+  evaluateSpotVsHide,
+  isPositionVisibleInProjection,
+  type ViewerVisionProjection,
+} from "@/lib/rules/vision";
+import { projectCueForViewer, type EphemeralCueBroadcast } from "@/lib/tabletop/scene";
+import { buildCombatVisionObservers, buildSceneVisionObservers } from "./engine";
+import { filterCustomVisualForPlayer } from "./map-draft";
+import { DEFAULT_BLANK_GRID_MAP_REF, normalizeMapRef } from "./map-ref";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
   GmEventEntry,
   GmMemberRole,
+  GmSceneMode,
   GmSessionPhase,
   GmSessionSceneState,
   GmSessionSnapshot,
@@ -214,13 +227,40 @@ export function projectCombatForPlayer(
   };
 }
 
+function stripHiddenCombatantsForLegalActions(
+  combat: CombatState,
+  hiddenIds: ReadonlySet<string>,
+): CombatState {
+  if (hiddenIds.size === 0) return combat;
+  const combatants = combat.combatants.filter((c) => !hiddenIds.has(c.id));
+  const visibleIds = new Set(combatants.map((c) => c.id));
+  const initiative = combat.initiative.filter((e) => visibleIds.has(e.id));
+  const currentId = combat.initiative[combat.turnIndex]?.id;
+  const turnIndex = Math.max(
+    0,
+    initiative.findIndex((e) => e.id === currentId),
+  );
+  return {
+    ...combat,
+    combatants,
+    initiative,
+    turnIndex,
+  };
+}
+
 function computeLegalActionsForViewer(
   combat: CombatState,
   viewerRole: GmMemberRole,
   viewerUserId: string,
   paused: boolean,
+  hiddenIds: ReadonlySet<string> = new Set(),
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
+  const effectiveCombat =
+    viewerRole === "player" && hiddenIds.size > 0
+      ? stripHiddenCombatantsForLegalActions(combat, hiddenIds)
+      : combat;
+
   if (combat.pendingAoo) {
     const reactor = combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId);
     if (!reactor) return [];
@@ -229,7 +269,7 @@ function computeLegalActionsForViewer(
         ? !reactor.ownerId || reactor.team === "monsters"
         : reactor.ownerId === viewerUserId;
     if (!allowed) return [];
-    return getLegalActions(combat, reactor.id);
+    return getLegalActions(effectiveCombat, reactor.id);
   }
   const actor = currentActor(combat);
   if (viewerRole === "gm") {
@@ -237,7 +277,30 @@ function computeLegalActionsForViewer(
     return getLegalActions(combat, actor.id);
   }
   if (actor.ownerId !== viewerUserId) return [];
-  return getLegalActions(combat, actor.id);
+  return getLegalActions(effectiveCombat, actor.id);
+}
+
+function filterLiveCueByVision(
+  cue: EphemeralCueBroadcast | null,
+  vision: ViewerVisionProjection | undefined,
+): EphemeralCueBroadcast | null {
+  if (!cue || !cue.visual || !vision?.enabled) return cue;
+  const seesOrigin = isPositionVisibleInProjection(vision, cue.origin);
+  const seesFrom = isPositionVisibleInProjection(vision, cue.visual.from);
+  const seesTo = cue.visual.to ? isPositionVisibleInProjection(vision, cue.visual.to) : false;
+  if (seesOrigin || seesFrom || seesTo) return cue;
+  // Estímulo visual fora do campo de visão: preserva apenas o áudio se houver
+  if (cue.soundId) {
+    return {
+      cueOccurrenceId: cue.cueOccurrenceId,
+      firedAt: cue.firedAt,
+      kind: "sound",
+      soundId: cue.soundId,
+      origin: { ...cue.origin },
+      ...(cue.accessibleAmbientText ? { accessibleAmbientText: cue.accessibleAmbientText } : {}),
+    };
+  }
+  return null;
 }
 
 export function projectSceneForViewer(
@@ -248,7 +311,58 @@ export function projectSceneForViewer(
   includeAmbientCaptions = false,
 ): ProjectedSceneView {
   const s = sceneEnvelope.sceneState;
-  const liveCue =
+  const mapRef = normalizeMapRef({
+    mapRef: sceneEnvelope.mapRef,
+    mapPresetId: sceneEnvelope.mapPresetId,
+  });
+  const sceneMode: GmSceneMode =
+    sceneEnvelope.sceneMode ??
+    (mapRef.kind === "blank" && mapRef.mode === "theater" ? "theater" : "tactical");
+
+  let vision: ViewerVisionProjection | undefined;
+  if (sceneEnvelope.vision && sceneMode !== "theater") {
+    const allObservers = buildSceneVisionObservers(s);
+    const actorPositions = new Map<string, Position>();
+    const actorFacings = new Map<string, number>();
+    for (const [id, p] of Object.entries(s.placements)) {
+      actorPositions.set(id, p.position);
+      actorFacings.set(id, p.facing);
+    }
+
+    if (viewerRole === "gm") {
+      vision = buildViewerVisionProjection({
+        map: s.map,
+        vision: sceneEnvelope.vision,
+        observers: allObservers,
+        actorPositions,
+        actorFacings,
+        exploredKey: "party",
+        gmTranslucentOverlay: true,
+      });
+    } else {
+      const heroSet = new Set(viewerHeroIds);
+      const observers =
+        sceneEnvelope.vision.mode === "individual"
+          ? allObservers.filter((o) => heroSet.has(o.id))
+          : allObservers;
+      const primary = observers[0];
+      vision = buildViewerVisionProjection({
+        map: s.map,
+        vision: sceneEnvelope.vision,
+        observers,
+        actorPositions,
+        actorFacings,
+        exploredKey:
+          sceneEnvelope.vision.mode === "individual" ? (viewerHeroIds[0] ?? "party") : "party",
+        heroSummary:
+          sceneEnvelope.vision.mode === "individual" && primary
+            ? { heroId: primary.id, heroName: primary.name ?? null }
+            : { heroId: null, heroName: null },
+      });
+    }
+  }
+
+  const rawLiveCue =
     viewerRole === "gm"
       ? (s.activeCue?.broadcast ?? null)
       : projectCueForViewer(s.activeCue, viewerHeroIds, {
@@ -256,10 +370,78 @@ export function projectSceneForViewer(
           nowMs,
           maxReplayAgeMs: 25_000,
         });
+  const liveCue =
+    viewerRole === "gm" ? rawLiveCue : filterLiveCueByVision(rawLiveCue, vision);
+
+  const projectedCustomVisual = sceneEnvelope.customVisual
+    ? viewerRole === "gm"
+      ? structuredClone(sceneEnvelope.customVisual)
+      : filterCustomVisualForPlayer(sceneEnvelope.customVisual)
+    : undefined;
+
+  const rawNpcs = sceneEnvelope.sceneNpcs ?? [];
+  const projectedNpcs =
+    viewerRole === "gm"
+      ? structuredClone(rawNpcs)
+      : rawNpcs
+          .filter((npc) => {
+            if (npc.hidden) return false;
+            if (vision?.enabled && !isPositionVisibleInProjection(vision, npc.position, npc.size)) {
+              return false;
+            }
+            return true;
+          })
+          .map((npc) => {
+            const clean = structuredClone(npc);
+            delete clean.notes;
+            return clean;
+          });
+
+  const rawClues = sceneEnvelope.sceneClues ?? [];
+  const projectedClues =
+    viewerRole === "gm"
+      ? structuredClone(rawClues)
+      : rawClues
+          .filter((c) => c.revealed)
+          .map((c) => ({ id: c.id, title: c.title, text: c.text, revealed: true }));
+
+  const rawTraps = sceneEnvelope.sceneTraps ?? [];
+  const projectedTraps =
+    viewerRole === "gm"
+      ? structuredClone(rawTraps)
+      : rawTraps
+          .filter((t) => !t.hidden)
+          .map((t) => ({
+            id: t.id,
+            name: t.name,
+            ...(t.cell ? { cell: t.cell } : {}),
+            trigger: "",
+            detectionDc: 0,
+            saveOrSkill: "",
+            damageOrEffect: "",
+            hidden: false,
+            triggered: t.triggered,
+          }));
 
   return {
     mapPresetId: sceneEnvelope.mapPresetId,
+    mapRef,
+    sceneMode,
     ...(sceneEnvelope.scenePreset ? { scenePreset: sceneEnvelope.scenePreset } : {}),
+    ...(projectedCustomVisual ? { customVisual: projectedCustomVisual } : {}),
+    ...(sceneEnvelope.activeSceneId ? { activeSceneId: sceneEnvelope.activeSceneId } : {}),
+    ...(sceneEnvelope.publicDescription
+      ? { publicDescription: sceneEnvelope.publicDescription }
+      : {}),
+    ...(viewerRole === "gm" && sceneEnvelope.gmSceneNotes
+      ? { gmSceneNotes: sceneEnvelope.gmSceneNotes }
+      : {}),
+    sceneNpcs: projectedNpcs,
+    sceneClues: projectedClues,
+    sceneTraps: projectedTraps,
+    ...(viewerRole === "gm" && sceneEnvelope.sceneCues
+      ? { sceneCues: structuredClone(sceneEnvelope.sceneCues) }
+      : {}),
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
@@ -271,6 +453,10 @@ export function projectSceneForViewer(
     liveCue,
     ...(viewerRole === "gm" ? { gmActiveCue: structuredClone(s.activeCue) } : {}),
     checks: structuredClone(s.checks),
+    ...(vision ? { vision } : {}),
+    ...(viewerRole === "gm" && sceneEnvelope.vision
+      ? { gmVisionState: structuredClone(sceneEnvelope.vision) }
+      : {}),
   };
 }
 
@@ -314,6 +500,8 @@ export function projectSessionSnapshot(input: {
   revision: number;
   viewerRole: GmMemberRole;
   viewingAsPlayer?: boolean;
+  /** Apenas GM + viewingAsPlayer: simula a visão exata pelos olhos de um herói específico. */
+  inspectHeroId?: string | null;
   viewerUserId: string;
   settings: GmCampaignSettings;
   members: Array<{
@@ -329,6 +517,11 @@ export function projectSessionSnapshot(input: {
   scene: GmSessionSceneState;
   run: GmEncounterRunData | null;
   publishedEncounters: GmSessionSnapshot["publishedEncounters"];
+  customMaps?: GmSessionSnapshot["customMaps"];
+  campaignScenes?: GmSessionSnapshot["campaignScenes"];
+  campaignCreatures?: GmSessionSnapshot["campaignCreatures"];
+  campaignChapters?: GmSessionSnapshot["campaignChapters"];
+  planSnapshot?: GmSessionSnapshot["planSnapshot"];
   events: readonly GmEventEntry[];
   nowMs: number;
 }): GmSessionSnapshot | PlayerSessionSnapshot {
@@ -336,7 +529,38 @@ export function projectSessionSnapshot(input: {
     input.viewerRole === "gm" && input.viewingAsPlayer ? "player" : input.viewerRole;
   const paused = input.phase === "paused";
   const yourMember = input.members.find((m) => m.userId === input.viewerUserId);
-  const viewerHeroIds = yourMember?.heroId ? [yourMember.heroId] : [];
+
+  // Apenas o GM em modo "Ver como jogador" pode escolher qual herói inspecionar
+  const validPartyHeroIds = new Set<string>([
+    ...input.scene.sceneState.party.map((h) => h.id),
+    ...(input.run?.combat.combatants.filter((c) => c.team === "party").map((c) => c.id) ?? []),
+  ]);
+  const allowedInspectHeroId =
+    input.viewerRole === "gm" &&
+    input.viewingAsPlayer &&
+    input.inspectHeroId &&
+    validPartyHeroIds.has(input.inspectHeroId)
+      ? input.inspectHeroId
+      : null;
+
+  const fallbackGmPreviewHeroId =
+    input.viewerRole === "gm" && input.viewingAsPlayer && !allowedInspectHeroId
+      ? (input.scene.sceneState.party[0]?.id ??
+          input.run?.combat.combatants.find((c) => c.team === "party")?.id ??
+          null)
+      : null;
+
+  const effectiveInspectHeroId = allowedInspectHeroId ?? fallbackGmPreviewHeroId;
+  const viewerHeroIds =
+    effectiveRole === "player"
+      ? effectiveInspectHeroId
+        ? [effectiveInspectHeroId]
+        : yourMember?.heroId
+          ? [yourMember.heroId]
+          : []
+      : yourMember?.heroId
+        ? [yourMember.heroId]
+        : [];
 
   const projectedScene = projectSceneForViewer(
     input.scene,
@@ -354,6 +578,74 @@ export function projectSessionSnapshot(input: {
     let encounter: PlayerSessionSnapshot["encounter"] = null;
     if (input.run) {
       const hiddenIds = new Set(input.run.hiddenUnits.map((u) => u.unitId));
+      let encounterVision: ViewerVisionProjection | undefined;
+      if (input.run.vision) {
+        const allObservers = buildCombatVisionObservers(input.run.combat);
+        const actorPositions = new Map<string, Position>();
+        const actorFacings = new Map<string, number>();
+        for (const c of input.run.combat.combatants) {
+          actorPositions.set(c.id, c.position);
+          if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+        }
+        const spellLights = collectSpellLightSources(input.run.combat.combatants);
+        const heroSet = new Set(viewerHeroIds);
+        const observers =
+          input.run.vision.mode === "individual"
+            ? allObservers.filter((o) => heroSet.has(o.id))
+            : allObservers;
+        const primary = observers[0];
+        encounterVision = buildViewerVisionProjection({
+          map: input.run.combat.map,
+          vision: input.run.vision,
+          observers,
+          actorPositions,
+          actorFacings,
+          extraLightSources: spellLights,
+          exploredKey:
+            input.run.vision.mode === "individual" ? (viewerHeroIds[0] ?? "party") : "party",
+          heroSummary:
+            input.run.vision.mode === "individual" && primary
+              ? { heroId: primary.id, heroName: primary.name ?? null }
+              : { heroId: null, heroName: null },
+        });
+        if (encounterVision.enabled) {
+          const spotBonusByHero = new Map<string, number>();
+          for (const build of input.scene.sceneState.party) {
+            const spot = summarizeBuild(build).skills.find((sk) => sk.id === "spot")?.total ?? 0;
+            spotBonusByHero.set(build.id, spot);
+          }
+          const stealthedUnits = input.run.vision.stealthedUnits ?? {};
+          for (const c of input.run.combat.combatants) {
+            if (c.team === "party") continue;
+            if (!isPositionVisibleInProjection(encounterVision, c.position, c.size)) {
+              hiddenIds.add(c.id);
+              continue;
+            }
+            const stealth = stealthedUnits[c.id];
+            if (stealth) {
+              const spottedBySet = new Set(stealth.spottedByHeroIds ?? []);
+              const detected = observers.some((obs) => {
+                if (obs.profile.blinded) return false;
+                if (spottedBySet.has(obs.id)) return true;
+                const dist = distanceFeet(obs.position, c.position);
+                if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) {
+                  return true;
+                }
+                const spotBonus = spotBonusByHero.get(obs.id) ?? 0;
+                return evaluateSpotVsHide({
+                  observerSpotBonus: spotBonus,
+                  targetHideTotal: stealth.hideTotal,
+                  distanceFeet: dist,
+                }).spotted;
+              });
+              if (!detected) {
+                hiddenIds.add(c.id);
+              }
+            }
+          }
+        }
+      }
+
       const { combat, enemyVitality } = projectCombatForPlayer(
         input.run.combat,
         input.settings,
@@ -364,18 +656,27 @@ export function projectSessionSnapshot(input: {
         "player",
         input.viewerUserId,
         paused,
+        hiddenIds,
       );
       encounter = {
         title: input.run.title,
         mapPresetId: input.run.mapPresetId,
+        mapRef: normalizeMapRef(
+          { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
+          DEFAULT_BLANK_GRID_MAP_REF,
+        ),
         ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
+        ...(input.run.customVisual
+          ? { customVisual: filterCustomVisualForPlayer(input.run.customVisual) }
+          : {}),
         combat,
         enemyVitality,
         legalActions,
-        yourHeroId: yourMember?.heroId ?? null,
+        yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
         paused,
         ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
         ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
+        ...(encounterVision ? { vision: encounterVision } : {}),
       };
     }
 
@@ -387,6 +688,7 @@ export function projectSessionSnapshot(input: {
       revision: input.revision,
       viewerRole: "player",
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
+      ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
       settings: structuredClone(input.settings),
       members: structuredClone(input.members),
@@ -404,13 +706,41 @@ export function projectSessionSnapshot(input: {
       input.viewerUserId,
       paused,
     );
+    let gmEncounterVision: ViewerVisionProjection | undefined;
+    if (input.run.vision) {
+      const allObservers = buildCombatVisionObservers(input.run.combat);
+      const actorPositions = new Map<string, Position>();
+      const actorFacings = new Map<string, number>();
+      for (const c of input.run.combat.combatants) {
+        actorPositions.set(c.id, c.position);
+        if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+      }
+      const spellLights = collectSpellLightSources(input.run.combat.combatants);
+      gmEncounterVision = buildViewerVisionProjection({
+        map: input.run.combat.map,
+        vision: input.run.vision,
+        observers: allObservers,
+        actorPositions,
+        actorFacings,
+        extraLightSources: spellLights,
+        exploredKey: "party",
+        gmTranslucentOverlay: true,
+      });
+    }
     gmEncounter = {
       encounterId: input.run.encounterId,
       revisionId: input.run.revisionId,
       revisionNumber: input.run.revisionNumber,
       title: input.run.title,
       mapPresetId: input.run.mapPresetId,
+      mapRef: normalizeMapRef(
+        { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
+        DEFAULT_BLANK_GRID_MAP_REF,
+      ),
       ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
+      ...(input.run.customVisual
+        ? { customVisual: structuredClone(input.run.customVisual) }
+        : {}),
       combat: structuredClone(input.run.combat),
       unitControl: { ...input.run.unitControl },
       hiddenUnits: structuredClone(input.run.hiddenUnits),
@@ -418,6 +748,8 @@ export function projectSessionSnapshot(input: {
       paused,
       ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
       ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
+      ...(gmEncounterVision ? { vision: gmEncounterVision } : {}),
+      ...(input.run.vision ? { visionState: structuredClone(input.run.vision) } : {}),
     };
   }
 
@@ -436,6 +768,15 @@ export function projectSessionSnapshot(input: {
     scene: projectedScene,
     events: projectedEvents,
     publishedEncounters: structuredClone(input.publishedEncounters),
+    ...(input.customMaps ? { customMaps: structuredClone(input.customMaps) } : {}),
+    ...(input.campaignScenes ? { campaignScenes: structuredClone(input.campaignScenes) } : {}),
+    ...(input.campaignCreatures
+      ? { campaignCreatures: structuredClone(input.campaignCreatures) }
+      : {}),
+    ...(input.campaignChapters
+      ? { campaignChapters: structuredClone(input.campaignChapters) }
+      : {}),
+    ...(input.planSnapshot ? { planSnapshot: structuredClone(input.planSnapshot) } : {}),
     encounter: gmEncounter,
   };
 }

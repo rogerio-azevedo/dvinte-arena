@@ -12,11 +12,14 @@ export function GET(request: Request, ctx: Context) {
     const { campaignId, sessionId } = await ctx.params;
     const url = new URL(request.url);
     const viewAsPlayer = url.searchParams.get("viewAs") === "player";
+    const rawAsHeroId = url.searchParams.get("asHeroId")?.trim() || undefined;
+    const asHeroId =
+      rawAsHeroId && /^[a-zA-Z0-9_-]{1,80}$/.test(rawAsHeroId) ? rawAsHeroId : undefined;
     return readGmSessionSnapshot(
       userId,
       assertCampaignUuid(campaignId),
       assertEntityUuid(sessionId, "Sessão"),
-      { viewAsPlayer },
+      { viewAsPlayer, asHeroId },
     );
   });
 }

@@ -14,6 +14,7 @@ import {
   unlockSceneAudio,
 } from "@/lib/audio/scene-cues";
 import { combatantFromBuild } from "@/lib/game/build-character";
+import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import type {
   GmSessionCommand,
   GmSessionSnapshot,
@@ -21,12 +22,14 @@ import type {
 } from "@/lib/game/gm-campaign/types";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
+import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import {
   isCellWalkableInScene,
   type HeroSceneStance,
   type TableSceneState,
 } from "@/lib/tabletop/scene";
-import { GmSessionControlPanel } from "./GmSessionControlPanel";
+import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
+import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
 
 type AnySnapshot = GmSessionSnapshot | PlayerSessionSnapshot;
@@ -38,7 +41,7 @@ const STANCE_LABELS: Record<HeroSceneStance, string> = {
 };
 
 function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
-  const combatants = scene.party.map((hero) => {
+  const heroCombatants = scene.party.map((hero) => {
     const placement = scene.placements[hero.id] ?? {
       heroId: hero.id,
       position: { x: 6, y: 6 },
@@ -49,13 +52,68 @@ function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
     c.facing = placement.facing;
     return c;
   });
+  const npcCombatants = (scene.sceneNpcs ?? []).map((npc) => ({
+    id: npc.id,
+    name: npc.hidden ? `${npc.name} (oculto)` : npc.name,
+    team: npc.team,
+    kind: "monster" as const,
+    miniId: npc.miniId ?? "goblin",
+    size: npc.size,
+    reachFeet: 5,
+    abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    hp: 10,
+    maxHp: 10,
+    armorBonus: 0,
+    shieldBonus: 0,
+    naturalArmor: 0,
+    deflection: 0,
+    dodge: 0,
+    maxDex: null,
+    bab: 0,
+    initiativeBonus: 0,
+    saves: { fort: 0, ref: 0, will: 0 },
+    speed: 30,
+    attacks: [],
+    position: { ...npc.position },
+    facing: 180,
+    conditions: [],
+    feats: [],
+    sneakAttackDice: 0,
+    spells: [],
+    spellSlots: [],
+    casterLevel: 0,
+    spellcasting: "none" as const,
+    spellAbility: "int" as const,
+    creatureType: "humanoid" as const,
+    level: 1,
+    rageRemaining: 0,
+    rageRounds: 0,
+    rageHpBonus: 0,
+    smiteRemaining: 0,
+    smiteArmed: false,
+    layOnHands: 0,
+    uncannyDodge: false,
+    intelligence: 10,
+    cr: 1,
+    damageReduction: 0,
+    undead: false,
+    construct: false,
+    aooRemaining: 0,
+    usedStandard: false,
+    usedMove: false,
+    usedFullRound: false,
+    fiveFootStepUsed: false,
+    movedThisTurn: false,
+    movedFeet: 0,
+    flatFooted: false,
+  }));
   return {
     seed: 0,
     rngState: 0,
     round: 0,
     turnIndex: 0,
     initiative: [],
-    combatants,
+    combatants: [...heroCombatants, ...npcCombatants],
     map: scene.map,
     log: [],
     status: "active",
@@ -116,6 +174,9 @@ export function SessionTableClient({
 }) {
   const [snapshot, setSnapshot] = useState<AnySnapshot | null>(null);
   const [viewAsPlayer, setViewAsPlayer] = useState(false);
+  const [viewAsHeroId, setViewAsHeroId] = useState<string | null>(null);
+  const [gmFogContour, setGmFogContour] = useState(true);
+  const [visionTool, setVisionTool] = useState<GmVisionBoardTool>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +191,7 @@ export function SessionTableClient({
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [perceptionReady, setPerceptionReady] = useState(false);
   const [freeDiceExpr, setFreeDiceExpr] = useState("1d20");
+  const [showWrapUp, setShowWrapUp] = useState(false);
 
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const revisionRef = useRef(0);
@@ -137,9 +199,14 @@ export function SessionTableClient({
   const playedCueRef = useRef<Set<string>>(new Set());
 
   const loadSnapshot = useCallback(
-    async (asPlayer = viewAsPlayer) => {
+    async (asPlayer = viewAsPlayer, asHeroId = viewAsHeroId) => {
       try {
-        const qs = asPlayer ? "?viewAs=player" : "";
+        const params = new URLSearchParams();
+        if (asPlayer) {
+          params.set("viewAs", "player");
+          if (asHeroId) params.set("asHeroId", asHeroId);
+        }
+        const qs = params.toString() ? `?${params.toString()}` : "";
         const data = await gmFetch<AnySnapshot>(
           `/api/mesa/${campaignId}/sessoes/${sessionId}/snapshot${qs}`,
         );
@@ -152,12 +219,17 @@ export function SessionTableClient({
         setLoading(false);
       }
     },
-    [campaignId, sessionId, viewAsPlayer],
+    [campaignId, sessionId, viewAsPlayer, viewAsHeroId],
   );
 
   useEffect(() => {
     let active = true;
-    const qs = viewAsPlayer ? "?viewAs=player" : "";
+    const params = new URLSearchParams();
+    if (viewAsPlayer) {
+      params.set("viewAs", "player");
+      if (viewAsHeroId) params.set("asHeroId", viewAsHeroId);
+    }
+    const qs = params.toString() ? `?${params.toString()}` : "";
     gmFetch<AnySnapshot>(`/api/mesa/${campaignId}/sessoes/${sessionId}/snapshot${qs}`)
       .then((data) => {
         if (!active) return;
@@ -175,7 +247,7 @@ export function SessionTableClient({
     return () => {
       active = false;
     };
-  }, [campaignId, sessionId, viewAsPlayer]);
+  }, [campaignId, sessionId, viewAsPlayer, viewAsHeroId]);
 
   // SSE adaptativo: recarrega snapshot sempre que a revisão no servidor avançar
   useEffect(() => {
@@ -185,13 +257,13 @@ export function SessionTableClient({
     source.onmessage = (ev) => {
       const nextRev = Number(ev.data);
       if (Number.isFinite(nextRev) && nextRev > revisionRef.current) {
-        void loadSnapshot(viewAsPlayer);
+        void loadSnapshot(viewAsPlayer, viewAsHeroId);
       }
     };
     return () => {
       source.close();
     };
-  }, [campaignId, sessionId, loadSnapshot, viewAsPlayer]);
+  }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
 
   // Sincronização de áudio de ambiente e estímulos efêmeros (toca 1x por cueOccurrenceId)
   useEffect(() => {
@@ -253,11 +325,11 @@ export function SessionTableClient({
         } else if (res.summary) {
           setToast(res.summary);
         }
-        await loadSnapshot(viewAsPlayer);
+        await loadSnapshot(viewAsPlayer, viewAsHeroId);
       } catch (err) {
         if (err instanceof GmApiClientError && err.status === 409) {
           setToast("Mesa atualizada por outro participante — sincronizado.");
-          await loadSnapshot(viewAsPlayer);
+          await loadSnapshot(viewAsPlayer, viewAsHeroId);
         } else {
           setError(err instanceof Error ? err.message : "Comando recusado.");
         }
@@ -265,7 +337,7 @@ export function SessionTableClient({
         setBusy(false);
       }
     },
-    [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer],
+    [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer, viewAsHeroId],
   );
 
   const isTrueGm = Boolean(
@@ -348,6 +420,43 @@ export function SessionTableClient({
       setPickingSoundOrigin(false);
       return;
     }
+    if (visionTool && isGmUi) {
+      if (visionTool.kind === "place-light") {
+        const preset = LIGHT_SOURCE_PRESETS[visionTool.lightKind];
+        void sendCommand({
+          type: "vision_upsert_light",
+          source: {
+            id: `gm-light-${Date.now().toString(36)}`,
+            label: preset.label,
+            kind: preset.kind,
+            anchor: { kind: "cell", position: pos },
+            brightFeet: preset.brightFeet,
+            dimFeet: preset.dimFeet,
+            active: true,
+            colorHex: preset.colorHex,
+          },
+        });
+        setVisionTool(null);
+      } else {
+        const map = snapshot.encounter ? snapshot.encounter.combat.map : snapshot.scene.map;
+        const cells: Position[] = [];
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            const cx = pos.x + dx;
+            const cy = pos.y + dy;
+            if (cx >= 0 && cy >= 0 && cx < map.width && cy < map.height) {
+              cells.push({ x: cx, y: cy });
+            }
+          }
+        }
+        void sendCommand({
+          type: "vision_gm_brush",
+          action: visionTool.kind === "brush-reveal" ? "reveal" : "hide",
+          cells,
+        });
+      }
+      return;
+    }
     if (pickingMoveTargetId && isGmUi) {
       void sendCommand({
         type: "gm_intervene",
@@ -421,6 +530,7 @@ export function SessionTableClient({
     );
   }
 
+  const isTheaterMode = !snapshot.encounter && snapshot.scene.sceneMode === "theater";
   const activeActor =
     snapshot.encounter && snapshot.encounter.combat.initiative.length > 0
       ? currentActor(snapshot.encounter.combat)
@@ -447,6 +557,23 @@ export function SessionTableClient({
       ? (snapshot.encounter.unitControl[activeActor.id] ?? "auto")
       : null;
 
+  const rawVision = snapshot.encounter ? snapshot.encounter.vision : snapshot.scene.vision;
+  const boardVision =
+    rawVision && isGmUi && !gmFogContour
+      ? { ...rawVision, enabled: false }
+      : (rawVision ?? null);
+  const myHeroBuild = myHeroId
+    ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
+    : null;
+  const heroLightItems = (
+    [
+      { id: "torch", label: "Tocha (6m / 12m)" },
+      { id: "lantern-hooded", label: "Lanterna coberta (9m / 18m)" },
+      { id: "lantern-bullseye", label: "Lanterna furta-fogo (cone 18m)" },
+      { id: "sunrod", label: "Pedra solar (9m / 18m)" },
+    ] as const
+  ).filter((item) => Boolean(myHeroBuild?.bag?.includes(item.id)));
+
   return (
     <div
       className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#140f0c] text-[#f3e6d0]"
@@ -471,7 +598,9 @@ export function SessionTableClient({
             <p className="truncate text-[10px] text-[#b9a48a]">
               {snapshot.encounter
                 ? `Combate · Rodada ${snapshot.encounter.combat.round}${activeActor ? ` · Vez de ${activeActor.name}` : ""}`
-                : `Cena 3D · ${snapshot.scene.title}`}
+                : isTheaterMode
+                  ? `Espaço livre · ${snapshot.scene.title}`
+                  : `Cena 3D · ${snapshot.scene.title}`}
             </p>
           </div>
         </div>
@@ -494,18 +623,36 @@ export function SessionTableClient({
               Ativar áudio
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => boardRef.current?.resetCamera()}
-            className="rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a]"
-          >
-            Câmera
-          </button>
+          {!isTheaterMode && (
+            <button
+              type="button"
+              onClick={() => boardRef.current?.resetCamera()}
+              className="rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a]"
+            >
+              Câmera
+            </button>
+          )}
+          {rawVision?.enabled && (
+            <span className="rounded-full border border-[#5d7ba3]/60 bg-[#141d29] px-2 py-0.5 text-[10px] font-medium text-[#b8d2f4]">
+              {isGmUi
+                ? gmFogContour
+                  ? "Fog (Contorno GM)"
+                  : "Fog (GM Livre)"
+                : `${rawVision.observerSummary.heroName ? `${rawVision.observerSummary.heroName} · ` : ""}${rawVision.observerSummary.badges.join(" · ")}`}
+            </span>
+          )}
           {isTrueGm && (
             <>
               <button
                 type="button"
-                onClick={() => setViewAsPlayer((v) => !v)}
+                onClick={() => {
+                  if (viewAsPlayer) {
+                    setViewAsPlayer(false);
+                    setViewAsHeroId(null);
+                  } else {
+                    setViewAsPlayer(true);
+                  }
+                }}
                 className={`rounded border px-2 py-1 text-[11px] font-medium ${
                   viewAsPlayer
                     ? "border-sky-500 bg-sky-900/50 text-sky-100"
@@ -534,6 +681,15 @@ export function SessionTableClient({
               )}
             </>
           )}
+          {(isTrueGm || snapshot.phase === "closed") && (
+            <button
+              type="button"
+              onClick={() => setShowWrapUp(true)}
+              className="rounded border border-[#d4a054]/50 bg-[#261a12] px-2 py-1 text-[11px] font-medium text-[#f0c36a]"
+            >
+              {snapshot.phase === "closed" ? "Ver Recap" : "Pós-sessão"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMobilePanelOpen((v) => !v)}
@@ -544,39 +700,178 @@ export function SessionTableClient({
         </div>
       </header>
 
-      {/* Corpo principal: Tabuleiro 3D + Painel lateral (desktop) / Bottom sheet (mobile) */}
+      {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Bottom sheet (mobile) */}
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Tabuleiro 3D */}
+        {/* Tabuleiro 3D ou Espaço Livre (Teatro da Mente) */}
         <div className="relative min-h-[42dvh] flex-1">
-          <ArenaBoard3D
-            ref={boardRef}
-            combat={boardCombat}
-            scenePreset={
-              snapshot.encounter ? snapshot.encounter.scenePreset : snapshot.scene.scenePreset
-            }
-            sceneMode={snapshot.encounter ? "combat" : "exploration"}
-            heroStances={snapshot.encounter ? undefined : heroStances}
-            liveCue={snapshot.scene.liveCue}
-            showEnemyHpNumbers={isGmUi}
-            currentId={activeActor?.id}
-            selectedId={effectiveSceneHeroId ?? undefined}
-            highlights={combatHighlights}
-            canDragCurrent={!snapshot.encounter && Boolean(effectiveSceneHeroId)}
-            fx={[]}
-            onSquare={handleSquareClick}
-            onToken={handleTokenClick}
-            onDrop={(pos) => {
-              handleSquareClick(pos);
-              return true;
-            }}
-            onDropToken={(id, pos) => {
-              if (!snapshot.encounter && (isGmUi || id === myHeroId)) {
-                void sendCommand({ type: "scene_move_hero", heroId: id, position: pos });
-                return true;
+          {isTheaterMode ? (
+            <div className="flex h-full w-full flex-col justify-between overflow-y-auto bg-[radial-gradient(circle_at_top,#2a1d14_0%,#140f0c_68%)] p-5 sm:p-8">
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+                <div className="space-y-2 rounded-2xl border border-[#3a2a1c] bg-[#1d140f]/90 p-5 shadow-xl">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#d4a054]/20 px-3 py-0.5 text-[11px] font-medium text-[#f0c36a]">
+                      Espaço livre · Interpretação (sem mapa)
+                    </span>
+                    {snapshot.scene.activeAmbientLoops.length > 0 && (
+                      <span className="text-[11px] text-emerald-300">
+                        ● Áudio ambiente ativo ({snapshot.scene.activeAmbientLoops.length})
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="text-xl font-semibold text-[#f3e6d0] sm:text-2xl">
+                    {snapshot.scene.title}
+                  </h2>
+                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#b9a48a]">
+                    {snapshot.scene.publicDescription ||
+                      "Cena aberta para narração, diálogo, testes de perícia/resistência e soundboard sem grade tática obrigatória. Quando precisar de posicionamento, abra um quadro tático vazio ou um mapa da biblioteca."}
+                  </p>
+                  {snapshot.scene.sceneClues.length > 0 && (
+                    <div className="space-y-1.5 border-t border-[#3a2a1c] pt-2.5">
+                      <p className="text-[11px] font-semibold text-[#f0c36a]">Pistas descobertas</p>
+                      {snapshot.scene.sceneClues.map((clue) => (
+                        <div
+                          key={clue.id}
+                          className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-2 text-xs text-[#e6d7be]"
+                        >
+                          <strong>{clue.title}:</strong> {clue.text}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {isGmUi && (
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <button
+                        type="button"
+                        disabled={busy || snapshot.phase === "paused"}
+                        onClick={() =>
+                          void sendCommand({
+                            type: "scene_set_map",
+                            mapRef: DEFAULT_BLANK_GRID_MAP_REF,
+                          })
+                        }
+                        className="rounded-lg bg-[#c45c26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                      >
+                        Abrir quadro tático vazio (16×12)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSideTab("gm");
+                          setMobilePanelOpen(true);
+                        }}
+                        className="rounded-lg border border-[#d4a054]/60 px-3.5 py-2 text-xs font-medium text-[#f0c36a] hover:bg-[#d4a054]/10"
+                      >
+                        Escolher mapa / iniciar encontro
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Elenco na cena */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+                    Grupo na mesa ({snapshot.members.filter((m) => m.heroId).length} herói(s))
+                  </h3>
+                  {snapshot.members.filter((m) => m.heroId).length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#3a2a1c] bg-[#18110d]/80 p-4 text-xs text-[#8f7b65]">
+                      Nenhum herói vinculado ainda. Você pode usar o Soundboard, rolar dados ou
+                      convidar jogadores no painel da campanha.
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {snapshot.members
+                        .filter((m) => m.heroId)
+                        .map((m) => {
+                          const stance =
+                            (m.heroId && snapshot.scene.placements[m.heroId]?.stance) || "awake";
+                          return (
+                            <div
+                              key={m.userId}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-[#3a2a1c] bg-[#1b130f]/90 p-3.5"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-[#f3e6d0]">
+                                  {m.heroName}
+                                </p>
+                                <p className="text-[11px] text-[#b9a48a]">
+                                  {m.alias} · Nv {m.heroLevel} · {STANCE_LABELS[stance]}
+                                </p>
+                              </div>
+                              <div className="text-right text-xs">
+                                <p className="font-semibold text-emerald-300">
+                                  {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"} PV
+                                </p>
+                                <p className="text-[10px] text-[#8f7b65]">
+                                  {m.online ? "● Online" : "Offline"}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <ArenaBoard3D
+              ref={boardRef}
+              combat={boardCombat}
+              scenePreset={
+                snapshot.encounter ? snapshot.encounter.scenePreset : snapshot.scene.scenePreset
               }
-              return false;
-            }}
-          />
+              customVisual={
+                snapshot.encounter ? snapshot.encounter.customVisual : snapshot.scene.customVisual
+              }
+              sceneMode={snapshot.encounter ? "combat" : "exploration"}
+              heroStances={snapshot.encounter ? undefined : heroStances}
+              liveCue={snapshot.scene.liveCue}
+              vision={boardVision}
+              showEnemyHpNumbers={isGmUi}
+              currentId={activeActor?.id}
+              selectedId={effectiveSceneHeroId ?? undefined}
+              highlights={combatHighlights}
+              canDragCurrent={!snapshot.encounter && Boolean(effectiveSceneHeroId)}
+              fx={[]}
+              onSquare={handleSquareClick}
+              onToken={handleTokenClick}
+              onDrop={(pos) => {
+                handleSquareClick(pos);
+                return true;
+              }}
+              onDropToken={(id, pos) => {
+                if (!snapshot.encounter && (isGmUi || id === myHeroId)) {
+                  void sendCommand({ type: "scene_move_hero", heroId: id, position: pos });
+                  return true;
+                }
+                return false;
+              }}
+            />
+          )}
+
+          {/* Barra rápida quando o GM está vendo pelos olhos de um jogador */}
+          {isTrueGm && viewAsPlayer && snapshot.scene.party.length > 0 && (
+            <div className="absolute left-3 top-3 z-30 flex flex-wrap items-center gap-1.5 rounded-xl border border-sky-500/60 bg-[#101824]/92 px-3 py-1.5 text-[11px] text-sky-100 shadow-lg backdrop-blur-sm">
+              <span className="font-semibold text-sky-300">Olhos de:</span>
+              {snapshot.scene.party.map((hero) => {
+                const active = (snapshot.viewingAsHeroId ?? viewAsHeroId) === hero.id;
+                return (
+                  <button
+                    key={hero.id}
+                    type="button"
+                    onClick={() => setViewAsHeroId(hero.id)}
+                    className={`rounded-md px-2 py-0.5 text-[11px] ${
+                      active
+                        ? "bg-sky-600 font-semibold text-white"
+                        : "bg-sky-950/70 text-sky-200 hover:bg-sky-800/70"
+                    }`}
+                  >
+                    {hero.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Overlays de alerta / erro / pausa / AoO */}
           {snapshot.phase === "paused" && !isGmUi && (
@@ -683,10 +978,14 @@ export function SessionTableClient({
                   <>
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
                       <p className="font-semibold text-[#f0c36a]">
-                        Formação & Postura na Cena 3D
+                        {isTheaterMode
+                          ? "Postura na Cena (Espaço livre)"
+                          : "Formação & Postura na Cena 3D"}
                       </p>
                       <p className="text-[11px] text-[#b9a48a]">
-                        Toque em um quadrado destacado para mover seu token no mapa 3D.
+                        {isTheaterMode
+                          ? "Defina a postura do personagem durante a interpretação ou vigília."
+                          : "Toque em um quadrado destacado para mover seu token no mapa 3D."}
                       </p>
                       {effectiveSceneHeroId && (
                         <div className="flex gap-1.5 pt-1">
@@ -866,6 +1165,41 @@ export function SessionTableClient({
                   </>
                 )}
 
+                {/* Fontes de luz da mochila do herói quando Cloud of War estiver ativo */}
+                {!isGmUi && myHeroId && heroLightItems.length > 0 && rawVision?.enabled && (
+                  <div className="space-y-1.5">
+                    {heroLightItems.map((item) => {
+                      const isLit = Boolean(
+                        rawVision.visibleLightSources.some(
+                          (s) => s.id === `hero-light:${myHeroId}:${item.id}`,
+                        ),
+                      );
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={busy || snapshot.phase === "paused"}
+                          onClick={() =>
+                            void sendCommand({
+                              type: "hero_toggle_light",
+                              heroId: myHeroId,
+                              itemId: item.id,
+                              active: !isLit,
+                            })
+                          }
+                          className={`w-full rounded-xl border py-2 text-xs font-semibold transition ${
+                            isLit
+                              ? "border-[#d97736] bg-[#361d10] text-[#ffd4ad]"
+                              : "border-[#3a2a1c] bg-[#221812] text-[#f0c36a] hover:border-[#d4a054]"
+                          }`}
+                        >
+                          {isLit ? `🔥 Apagar ${item.label}` : `🔥 Acender ${item.label}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* Rolagem livre rápida para jogador */}
                 {!isGmUi && snapshot.settings.allowPlayerFreeRoll && (
                   <div className="flex gap-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
@@ -993,6 +1327,20 @@ export function SessionTableClient({
                 pickingSoundOrigin={pickingSoundOrigin}
                 customSoundOrigin={customSoundOrigin}
                 onTogglePickSoundOrigin={() => setPickingSoundOrigin((v) => !v)}
+                gmFogContour={gmFogContour}
+                onToggleGmFogContour={() => setGmFogContour((v) => !v)}
+                visionTool={visionTool}
+                onSelectVisionTool={(tool) => {
+                  setPickingMoveTargetId(null);
+                  setPickingSoundOrigin(false);
+                  setVisionTool(tool);
+                }}
+                onInspectAsHero={(heroId) => {
+                  setVisionTool(null);
+                  setViewAsHeroId(heroId);
+                  setViewAsPlayer(true);
+                }}
+                onOpenWrapUp={() => setShowWrapUp(true)}
                 onSend={sendCommand}
               />
             )}
@@ -1032,6 +1380,22 @@ export function SessionTableClient({
           </div>
         </aside>
       </div>
+      {showWrapUp && (
+        <SessionWrapUpModal
+          campaignId={campaignId}
+          sessionId={sessionId}
+          isGm={isTrueGm}
+          sessionClosed={snapshot.phase === "closed"}
+          chapters={snapshot.viewerRole === "gm" ? snapshot.campaignChapters : undefined}
+          proposedRewards={
+            snapshot.viewerRole === "gm" ? snapshot.planSnapshot?.proposedRewards : undefined
+          }
+          onCloseSession={async () => {
+            await sendCommand({ type: "close_session" });
+          }}
+          onDismiss={() => setShowWrapUp(false)}
+        />
+      )}
     </div>
   );
 }

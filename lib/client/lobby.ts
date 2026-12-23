@@ -11,17 +11,21 @@ export async function roomRequest<T>(
   path: string,
   body?: Record<string, unknown>,
   signal?: AbortSignal,
+  method?: "GET" | "POST" | "DELETE",
 ): Promise<T> {
+  const resolvedMethod = method ?? (body ? "POST" : "GET");
   const response = await fetch("/api/lobby" + path, {
     cache: "no-store",
     signal: signal ?? AbortSignal.timeout(15000),
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
+    ...(resolvedMethod === "GET"
+      ? {}
+      : body
+        ? {
+            method: resolvedMethod,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : { method: resolvedMethod }),
   });
   const result = await response.json();
   if (!response.ok) {

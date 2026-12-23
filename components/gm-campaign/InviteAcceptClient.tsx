@@ -6,11 +6,20 @@ import { useRouter } from "next/navigation";
 import { CLASSES } from "@/lib/data/srd";
 import { gmFetch, newIdempotencyKey } from "./client-api";
 
+interface ClaimableRosterItem {
+  id: string;
+  name: string;
+  classId: string;
+  level: number;
+  expectedPlayerAlias: string;
+}
+
 interface InvitePreview {
   valid: boolean;
   campaignTitle?: string;
   role?: "player";
   expiresAt?: string;
+  claimableRoster?: ClaimableRosterItem[];
 }
 
 interface SavedCharacterItem {
@@ -24,7 +33,8 @@ export function InviteAcceptClient({ token }: { token: string }) {
   const router = useRouter();
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [characters, setCharacters] = useState<SavedCharacterItem[]>([]);
-  const [mode, setMode] = useState<"existing" | "quick">("quick");
+  const [mode, setMode] = useState<"roster" | "existing" | "quick">("quick");
+  const [rosterId, setRosterId] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [alias, setAlias] = useState("");
   const [quickName, setQuickName] = useState("");
@@ -47,7 +57,11 @@ export function InviteAcceptClient({ token }: { token: string }) {
         setPreview(inv);
         const list = Array.isArray(chars) ? (chars as SavedCharacterItem[]) : [];
         setCharacters(list);
-        if (list.length > 0) {
+        const openRoster = inv.claimableRoster ?? [];
+        if (openRoster.length > 0) {
+          setMode("roster");
+          setRosterId(openRoster[0]!.id);
+        } else if (list.length > 0) {
           setMode("existing");
           setCharacterId(list[0]!.id);
         }
@@ -69,13 +83,15 @@ export function InviteAcceptClient({ token }: { token: string }) {
         method: "POST",
         json: {
           alias: alias.trim() || undefined,
-          ...(mode === "existing" && characterId
-            ? { characterId }
-            : {
-                quickClassId,
-                quickLevel,
-                quickName: quickName.trim() || undefined,
-              }),
+          ...(mode === "roster" && rosterId
+            ? { rosterId }
+            : mode === "existing" && characterId
+              ? { characterId }
+              : {
+                  quickClassId,
+                  quickLevel,
+                  quickName: quickName.trim() || undefined,
+                }),
           idempotencyKey: newIdempotencyKey("acc"),
         },
       });
@@ -141,7 +157,20 @@ export function InviteAcceptClient({ token }: { token: string }) {
             />
           </label>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {(preview.claimableRoster?.length ?? 0) > 0 && (
+              <button
+                type="button"
+                onClick={() => setMode("roster")}
+                className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium ${
+                  mode === "roster"
+                    ? "border-[#d4a054] bg-[#2e2012] text-[#f0c36a]"
+                    : "border-[#3a2a1c] bg-[#16100c] text-[#b9a48a]"
+                }`}
+              >
+                Reivindicar ficha da campanha ({preview.claimableRoster!.length})
+              </button>
+            )}
             {characters.length > 0 && (
               <button
                 type="button"
@@ -168,7 +197,23 @@ export function InviteAcceptClient({ token }: { token: string }) {
             </button>
           </div>
 
-          {mode === "existing" && characters.length > 0 ? (
+          {mode === "roster" && (preview.claimableRoster?.length ?? 0) > 0 ? (
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Escolha sua ficha pré-cadastrada pelo mestre
+              <select
+                value={rosterId}
+                onChange={(e) => setRosterId(e.target.value)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
+              >
+                {preview.claimableRoster!.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} · Nv {r.level} ({r.classId})
+                    {r.expectedPlayerAlias ? ` · para ${r.expectedPlayerAlias}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : mode === "existing" && characters.length > 0 ? (
             <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
               Escolha o personagem (cópia independente para esta campanha)
               <select

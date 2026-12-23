@@ -1,20 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { GM_MAP_PRESETS } from "@/lib/game/gm-campaign/presets";
-import type { GmCampaignSettings, GmCreatureSpec } from "@/lib/game/gm-campaign/types";
+import type { GmCustomMapSummary } from "@/lib/game/gm-campaign/map-draft";
+import { DEFAULT_THEATER_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
+import type { GmCampaignOverview } from "@/lib/game/gm-campaign/organizer";
+import type {
+  GmCampaignSettings,
+  GmCreatureSpec,
+  GmMapRef,
+} from "@/lib/game/gm-campaign/types";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
+import { CampaignJournalPanel } from "./CampaignJournalPanel";
+import { CampaignOverviewPanel } from "./CampaignOverviewPanel";
+import { ChapterOrganizer } from "./ChapterOrganizer";
 import { CreatureBuilder } from "./CreatureBuilder";
 import { EncounterBuilder, type SavedEncounterSummary } from "./EncounterBuilder";
-import { gmFetch } from "./client-api";
+import { MapLibraryPanel } from "./MapLibraryPanel";
+import { MapRefPicker } from "./MapRefPicker";
+import { NpcLocationPanel } from "./NpcLocationPanel";
+import { SceneCreatorPanel } from "./SceneCreatorPanel";
+import { SessionPrepPanel } from "./SessionPrepPanel";
+import { GmApiClientError, gmFetch } from "./client-api";
 
 interface CampaignDetail {
   id: string;
   title: string;
   description: string;
   status: "draft" | "active" | "archived";
+  revision: number;
   settings: GmCampaignSettings;
   role: "gm" | "player";
   you: string;
@@ -30,6 +45,7 @@ interface CampaignDetail {
       classId: string;
       level: number;
       vitals: HeroVitals;
+      build?: CharacterBuild;
     } | null;
   }>;
   sessions: Array<{
@@ -61,17 +77,62 @@ interface CampaignDetail {
   } | null;
 }
 
+type HubGroup = "table" | "story" | "prep";
+type HubSection =
+  | "overview"
+  | "sessions"
+  | "chapters"
+  | "world"
+  | "journal"
+  | "creatures"
+  | "encounters"
+  | "maps"
+  | "session-prep";
+
+function groupForSection(section: HubSection): HubGroup {
+  if (section === "overview" || section === "sessions") return "table";
+  if (section === "chapters" || section === "world" || section === "journal") return "story";
+  return "prep";
+}
+
 export function CampaignHubClient({ campaignId }: { campaignId: string }) {
   const router = useRouter();
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
+  const [overview, setOverview] = useState<GmCampaignOverview | null>(null);
+  const [organizerNotice, setOrganizerNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"overview" | "creatures" | "encounters">("overview");
+
+  const [section, setSection] = useState<HubSection>("overview");
+  const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
+  const [customMaps, setCustomMaps] = useState<GmCustomMapSummary[]>([]);
+  const [journalInitialSubView, setJournalInitialSubView] = useState<"entries" | "import">(
+    "entries",
+  );
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sessionTitle, setSessionTitle] = useState("");
-  const [sessionMapPreset, setSessionMapPreset] = useState("camp-night");
+  const [sessionMapRef, setSessionMapRef] = useState<GmMapRef>(DEFAULT_THEATER_MAP_REF);
   const [busy, setBusy] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    try {
+      const ov = await gmFetch<GmCampaignOverview>(`/api/mesa/${campaignId}/overview`);
+      setOverview(ov);
+      setOrganizerNotice(null);
+    } catch (err) {
+      if (err instanceof GmApiClientError && err.status === 503) {
+        setOrganizerNotice(err.message);
+        setOverview(null);
+        setSection((cur) => (cur === "overview" ? "sessions" : cur));
+      }
+    }
+    gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`)
+      .then((list) => {
+        if (Array.isArray(list)) setCustomMaps(list);
+      })
+      .catch(() => undefined);
+  }, [campaignId]);
 
   const load = useCallback(async () => {
     try {
@@ -83,19 +144,41 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
     } finally {
       setLoading(false);
     }
-  }, [campaignId]);
+    await loadOverview();
+  }, [campaignId, loadOverview]);
 
   useEffect(() => {
     let active = true;
-    gmFetch<CampaignDetail>(`/api/mesa/${campaignId}`)
-      .then((data) => {
+    Promise.allSettled([
+      gmFetch<CampaignDetail>(`/api/mesa/${campaignId}`),
+      gmFetch<GmCampaignOverview>(`/api/mesa/${campaignId}/overview`),
+      gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`),
+    ])
+      .then(([detailRes, overviewRes, mapsRes]) => {
         if (!active) return;
-        setDetail(data);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : "Falha ao carregar campanha.");
+        if (detailRes.status === "fulfilled") {
+          setDetail(detailRes.value);
+          setError(null);
+        } else {
+          setError(
+            detailRes.reason instanceof Error
+              ? detailRes.reason.message
+              : "Falha ao carregar campanha.",
+          );
+        }
+        if (overviewRes.status === "fulfilled") {
+          setOverview(overviewRes.value);
+          setOrganizerNotice(null);
+        } else if (
+          overviewRes.reason instanceof GmApiClientError &&
+          overviewRes.reason.status === 503
+        ) {
+          setOrganizerNotice(overviewRes.reason.message);
+          setSection("sessions");
+        }
+        if (mapsRes.status === "fulfilled" && Array.isArray(mapsRes.value)) {
+          setCustomMaps(mapsRes.value);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -145,7 +228,7 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
         method: "POST",
         json: {
           title: sessionTitle.trim() || undefined,
-          mapPresetId: sessionMapPreset,
+          mapRef: sessionMapRef,
         },
       });
       router.push(`/mesa/${campaignId}/sessao/${res.sessionId}`);
@@ -161,7 +244,10 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
     try {
       await gmFetch(`/api/mesa/${campaignId}`, {
         method: "PATCH",
-        json: { status: detail.status === "archived" ? "active" : "archived" },
+        json: {
+          status: detail.status === "archived" ? "active" : "archived",
+          expectedRevision: detail.revision,
+        },
       });
       await load();
     } catch (err) {
@@ -170,6 +256,36 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
       setBusy(false);
     }
   }
+
+  const partyBuilds: CharacterBuild[] = useMemo(() => {
+    if (!detail) return [];
+    const joined = detail.members
+      .filter((m) => m.hero)
+      .map(
+        (m) =>
+          m.hero!.build ?? {
+            id: m.hero!.id,
+            name: m.hero!.name,
+            raceId: "human",
+            classId: m.hero!.classId,
+            level: m.hero!.level,
+            alignment: "N" as const,
+            baseScores: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
+            skillRanks: {},
+            feats: [],
+            weaponId: "longsword",
+            armorId: null,
+            shieldId: null,
+            spells: [],
+            xp: 0,
+          },
+      );
+    const linkedIds = new Set(joined.map((b) => b.id));
+    const preRegistered = (overview?.roster ?? [])
+      .filter((r) => !r.linkedHeroId || !linkedIds.has(r.linkedHeroId))
+      .map((r) => r.build);
+    return [...joined, ...preRegistered];
+  }, [detail, overview]);
 
   if (loading) {
     return (
@@ -191,30 +307,80 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
   }
 
   const isGm = detail.role === "gm";
-  const partyBuilds: CharacterBuild[] = detail.members
-    .filter((m) => m.hero)
-    .map((m) => ({
-      id: m.hero!.id,
-      name: m.hero!.name,
-      raceId: "human",
-      classId: m.hero!.classId,
-      level: m.hero!.level,
-      alignment: "N",
-      baseScores: { str: 12, dex: 12, con: 12, int: 10, wis: 10, cha: 10 },
-      skillRanks: {},
-      feats: [],
-      weaponId: "longsword",
-      armorId: null,
-      shieldId: null,
-      spells: [],
-      xp: 0,
-    }));
+  const activeGroup = groupForSection(section);
+
+  const groupItems: Record<
+    HubGroup,
+    Array<{ id: HubSection; label: string; count?: number; gmOnly?: boolean }>
+  > = {
+    table: [
+      { id: "overview", label: "Visão geral" },
+      { id: "sessions", label: "Sessões & Grupo", count: detail.sessions.length },
+    ],
+    story: [
+      { id: "chapters", label: "História e capítulos", count: overview?.counts.chapters },
+      {
+        id: "world",
+        label: "NPCs e locais",
+        count:
+          overview !== null ? overview.counts.npcs + overview.counts.locations : undefined,
+      },
+      { id: "journal", label: "Diário e arquivos", count: overview?.counts.entries },
+    ],
+    prep: [
+      {
+        id: "creatures",
+        label: "Vilões & Monstros",
+        count: detail.creatures?.length ?? 0,
+        gmOnly: true,
+      },
+      {
+        id: "encounters",
+        label: "Encontros & Ensaio",
+        count: detail.encounters?.length ?? 0,
+        gmOnly: true,
+      },
+      { id: "maps", label: "Mapas e Cenas", gmOnly: true },
+      { id: "session-prep", label: "Preparar sessões", gmOnly: true },
+    ],
+  };
+
+  const visibleSubItems = groupItems[activeGroup].filter((item) => !item.gmOnly || isGm);
+
+  function selectGroup(group: HubGroup) {
+    const first = groupItems[group].find((item) => !item.gmOnly || isGm);
+    if (first) setSection(first.id);
+  }
+
+  function handleNavigateFromOverview(
+    target:
+      | "sessions"
+      | "chapters"
+      | "world"
+      | "journal"
+      | "import"
+      | "encounters"
+      | "creatures",
+  ) {
+    if (target === "import") {
+      setJournalInitialSubView("import");
+      setSection("journal");
+      return;
+    }
+    if (target === "journal") {
+      setJournalInitialSubView("entries");
+    }
+    setSection(target);
+  }
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
-          <Link href="/mesa" className="text-xs uppercase tracking-[0.2em] text-[#b9a48a] hover:text-[#d4a054]">
+          <Link
+            href="/mesa"
+            className="text-xs uppercase tracking-[0.2em] text-[#b9a48a] hover:text-[#d4a054]"
+          >
             ← Minhas campanhas
           </Link>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -250,44 +416,73 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
         </div>
       )}
 
-      {/* Abas */}
-      <div className="flex flex-wrap gap-2 border-b border-[#3a2a1c] pb-2">
-        <button
-          type="button"
-          onClick={() => setTab("overview")}
-          className={`rounded-lg px-4 py-2 text-sm font-medium ${
-            tab === "overview" ? "bg-[#c45c26] text-white" : "text-[#b9a48a] hover:text-[#f3e6d0]"
-          }`}
-        >
-          Sessões & Grupo
-        </button>
-        {isGm && (
-          <>
-            <button
-              type="button"
-              onClick={() => setTab("creatures")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                tab === "creatures" ? "bg-[#c45c26] text-white" : "text-[#b9a48a] hover:text-[#f3e6d0]"
-              }`}
-            >
-              Vilões & Monstros ({detail.creatures?.length ?? 0})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("encounters")}
-              className={`rounded-lg px-4 py-2 text-sm font-medium ${
-                tab === "encounters"
-                  ? "bg-[#c45c26] text-white"
-                  : "text-[#b9a48a] hover:text-[#f3e6d0]"
-              }`}
-            >
-              Encontros & Ensaio ({detail.encounters?.length ?? 0})
-            </button>
-          </>
-        )}
-      </div>
+      {organizerNotice && (
+        <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-2.5 text-xs text-amber-200">
+          {organizerNotice} As abas de Sessões, Vilões e Encontros seguem funcionando normalmente.
+        </div>
+      )}
 
-      {tab === "overview" && (
+      {/* Navegação agrupada (3 grupos principais + sub-abas leves; responsiva no mobile) */}
+      <nav aria-label="Navegação da campanha" className="space-y-2.5 border-b border-[#3a2a1c] pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              ["table", "Mesa & Visão Geral"],
+              ["story", "História & Mundo"],
+              ...(isGm ? ([["prep", "Tático & Preparo"]] as const) : []),
+            ] as const
+          ).map(([groupId, label]) => (
+            <button
+              key={groupId}
+              type="button"
+              onClick={() => selectGroup(groupId)}
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                activeGroup === groupId
+                  ? "bg-[#c45c26] text-white shadow"
+                  : "border border-[#3a2a1c] bg-[#1a120e] text-[#b9a48a] hover:text-[#f3e6d0]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {visibleSubItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                if (item.id === "journal") setJournalInitialSubView("entries");
+                setSection(item.id);
+              }}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                section === item.id
+                  ? "border border-[#d4a054] bg-[#2c1f16] text-[#f0c36a]"
+                  : "border border-transparent bg-[#18110d] text-[#b9a48a] hover:border-[#3a2a1c] hover:text-[#f3e6d0]"
+              }`}
+            >
+              {item.label}
+              {item.count !== undefined ? ` (${item.count})` : ""}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* VISÃO GERAL */}
+      {section === "overview" && overview && (
+        <CampaignOverviewPanel
+          campaignId={detail.id}
+          isGm={isGm}
+          overview={overview}
+          joinedMembers={detail.members}
+          onRefresh={load}
+          onNavigate={handleNavigateFromOverview}
+        />
+      )}
+
+      {/* SESSÕES & GRUPO (preservada) */}
+      {section === "sessions" && (
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Sessões */}
           <section className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
@@ -297,26 +492,22 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
                 onSubmit={handleOpenSession}
                 className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-4"
               >
-                <p className="text-xs font-medium text-[#d4a054]">Abrir nova sessão 3D</p>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <input
-                    value={sessionTitle}
-                    onChange={(e) => setSessionTitle(e.target.value)}
-                    placeholder="Ex.: Sessão 01 · A Vigília"
-                    className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]"
-                  />
-                  <select
-                    value={sessionMapPreset}
-                    onChange={(e) => setSessionMapPreset(e.target.value)}
-                    className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-                  >
-                    {GM_MAP_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        Cena inicial: {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <p className="text-xs font-medium text-[#d4a054]">Abrir nova sessão ao vivo</p>
+                <input
+                  value={sessionTitle}
+                  onChange={(e) => setSessionTitle(e.target.value)}
+                  placeholder="Ex.: Sessão 01 · Prólogo ou Improviso"
+                  className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]"
+                />
+                <MapRefPicker
+                  value={sessionMapRef}
+                  onChange={setSessionMapRef}
+                  customMaps={customMaps}
+                  allowTheater={true}
+                  disabled={busy}
+                  compact={true}
+                  label="Espaço inicial (opcional — pode trocar a qualquer momento na mesa)"
+                />
                 <button
                   type="submit"
                   disabled={busy}
@@ -442,7 +633,9 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
                   >
                     <span>
                       Usos {inv.usesCount}/{inv.maxUses} ·{" "}
-                      {inv.revokedAt ? "Revogado" : `Expira ${new Date(inv.expiresAt).toLocaleDateString("pt-BR")}`}
+                      {inv.revokedAt
+                        ? "Revogado"
+                        : `Expira ${new Date(inv.expiresAt).toLocaleDateString("pt-BR")}`}
                     </span>
                     {!inv.revokedAt && (
                       <button
@@ -461,7 +654,38 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
         </div>
       )}
 
-      {tab === "creatures" && isGm && (
+      {/* HISTÓRIA E CAPÍTULOS */}
+      {section === "chapters" && (
+        <ChapterOrganizer
+          campaignId={detail.id}
+          isGm={isGm}
+          encounters={(detail.encounters ?? []).map((e) => ({ id: e.id, title: e.title }))}
+          onOverviewChanged={loadOverview}
+        />
+      )}
+
+      {/* NPCS E LOCAIS */}
+      {section === "world" && (
+        <NpcLocationPanel
+          campaignId={detail.id}
+          isGm={isGm}
+          creatures={detail.creatures ?? []}
+          onOverviewChanged={loadOverview}
+        />
+      )}
+
+      {/* DIÁRIO E ARQUIVOS */}
+      {section === "journal" && (
+        <CampaignJournalPanel
+          campaignId={detail.id}
+          isGm={isGm}
+          initialSubView={journalInitialSubView}
+          onOverviewChanged={loadOverview}
+        />
+      )}
+
+      {/* VILÕES & MONSTROS (preservada) */}
+      {section === "creatures" && isGm && (
         <CreatureBuilder
           campaignId={detail.id}
           creatures={detail.creatures ?? []}
@@ -469,13 +693,72 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
         />
       )}
 
-      {tab === "encounters" && isGm && (
+      {/* ENCONTROS & ENSAIO (preservada + suporte a mapas próprios da campanha) */}
+      {section === "encounters" && isGm && (
         <EncounterBuilder
           campaignId={detail.id}
           partyBuilds={partyBuilds}
           creatures={detail.creatures ?? []}
           encounters={detail.encounters ?? []}
+          customMaps={customMaps}
           onChanged={load}
+        />
+      )}
+
+      {/* MAPAS E CENAS (Biblioteca própria + Editor Manual C1/C2 + Criador de Cenas D) */}
+      {section === "maps" && isGm && (
+        <div className="space-y-4">
+          <div className="inline-flex rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setMapsSubView("maps")}
+              className={`rounded-lg px-3.5 py-1.5 font-medium ${
+                mapsSubView === "maps" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+              }`}
+            >
+              Biblioteca de Mapas ({customMaps.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapsSubView("scenes")}
+              className={`rounded-lg px-3.5 py-1.5 font-medium ${
+                mapsSubView === "scenes" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+              }`}
+            >
+              Cenas da Campanha
+            </button>
+          </div>
+
+          {mapsSubView === "maps" ? (
+            <MapLibraryPanel campaignId={detail.id} onMapsChanged={loadOverview} />
+          ) : (
+            <SceneCreatorPanel
+              campaignId={detail.id}
+              encounters={(detail.encounters ?? []).map((e) => ({ id: e.id, title: e.title }))}
+              onChanged={loadOverview}
+            />
+          )}
+        </div>
+      )}
+
+      {/* PREPARAR SESSÕES (Onda D — Planos de sessão salváveis e abertura ao vivo) */}
+      {section === "session-prep" && isGm && (
+        <SessionPrepPanel
+          campaignId={detail.id}
+          encounters={(detail.encounters ?? []).map((e) => ({
+            id: e.id,
+            title: e.title,
+            latestRevisionNumber: e.latestRevisionNumber,
+          }))}
+          onJumpToSection={(target) => {
+            if (target === "scenes") {
+              setMapsSubView("scenes");
+              setSection("maps");
+            } else {
+              setSection(target);
+            }
+          }}
+          onSessionsChanged={load}
         />
       )}
     </main>

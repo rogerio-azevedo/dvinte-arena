@@ -33,6 +33,7 @@ export function makeCombatant(input: {
   intelligence?: number;
   cr?: number;
   damageReduction?: number;
+  damageReductionBypass?: string;
   undead?: boolean;
   construct?: boolean;
   spells?: Combatant["spells"];
@@ -131,6 +132,7 @@ export function makeCombatant(input: {
     intelligence: input.intelligence ?? input.abilities.int,
     cr: input.cr ?? 1,
     damageReduction: input.damageReduction ?? 0,
+    damageReductionBypass: input.damageReductionBypass,
     undead: input.undead ?? false,
     construct: input.construct ?? false,
     spellResistance: input.spellResistance ?? 0,
@@ -174,4 +176,22 @@ export function makeCombatant(input: {
     standardSpentByMove: false,
     flatFooted: true,
   };
+}
+
+/**
+ * Numera monstros com o mesmo nome-base (1, 2, ...) apenas quando há repetição
+ * no encontro; exemplares únicos mantêm o nome sem sufixo numérico.
+ */
+export function numberedMonsterNames(baseNames: readonly string[]): string[] {
+  const totals = new Map<string, number>();
+  for (const name of baseNames) {
+    totals.set(name, (totals.get(name) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return baseNames.map((name) => {
+    if ((totals.get(name) ?? 0) <= 1) return name;
+    const index = (seen.get(name) ?? 0) + 1;
+    seen.set(name, index);
+    return `${name} ${index}`;
+  });
 }

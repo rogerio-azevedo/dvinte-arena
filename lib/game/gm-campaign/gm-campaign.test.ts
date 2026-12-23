@@ -1,19 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { generateCharacter } from "@/lib/game/generate-character";
+import { applyAction, getLegalActions } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
+import { CELL_VISION_CODE } from "@/lib/rules/vision";
 import { fireSceneCue } from "@/lib/tabletop/scene";
 import { evaluateEncounterDifficulty } from "./difficulty";
 import {
   applyGmIntervention,
+  applyVisionCommandToState,
   buildPublishedRevision,
   buildSessionSceneState,
+  combatConcealmentForAttack,
   initialHeroVitals,
   resolveAdHocCheck,
+  resolveCombatActionWithFogBump,
   startEncounterFromRevision,
+  syncRunVisionMemory,
+  toggleHeroLightInVision,
   validateEncounterDraft,
 } from "./engine";
-import { getGmMapPreset } from "./presets";
+import {
+  DEFAULT_BLANK_GRID_MAP_REF,
+  DEFAULT_THEATER_MAP_REF,
+  MapResolutionError,
+  clonePresetAsIndependentMap,
+  normalizeMapRef,
+  resolveMapRef,
+} from "./map-ref";
+import { GM_MAP_PRESETS, findGmMapPreset, getGmMapPreset } from "./presets";
 import { projectSessionSnapshot } from "./projection";
+import { encounterDraftSchema, gmSessionCommandSchema } from "./schemas";
 import {
   DEFAULT_GM_CAMPAIGN_SETTINGS,
   type GmCreatureSpec,
@@ -396,5 +412,800 @@ describe("Domínio puro · Campanha com Mestre", () => {
     if (playerSnap.viewerRole === "player") {
       expect(playerSnap.encounter!.enemyVitality["u-guard"]?.band).toBe("unhurt");
     }
+  });
+
+  it("resolve MapRef (blank theater, blank grid, preset legado e custom) sem fallback silencioso para Arena Vertical", () => {
+    // 1) Nunca faz fallback silencioso para vertical-arena em ID desconhecido
+    expect(findGmMapPreset("nao-existe")).toBeNull();
+    expect(() => getGmMapPreset("nao-existe")).toThrow(/desconhecido/i);
+    expect(() =>
+      resolveMapRef({ kind: "preset", presetId: "nao-existe" }),
+    ).toThrow(MapResolutionError);
+
+    // 2) Mapa customizado indisponível dispara erro explícito, nunca vertical-arena
+    expect(() =>
+      resolveMapRef({ kind: "custom", mapId: "map-123", revisionId: "rev-9" }),
+    ).toThrow(/Mapa customizado indisponível/);
+
+    // 3) Espaço livre (teatro da mente) resolve para cena, mas é bloqueado como mapa tático de combate
+    const theater = resolveMapRef(DEFAULT_THEATER_MAP_REF);
+    expect(theater.sceneMode).toBe("theater");
+    expect(theater.map.walls).toEqual([]);
+    expect(theater.scenePreset).toBeUndefined();
+    expect(() =>
+      resolveMapRef(DEFAULT_THEATER_MAP_REF, { requireTactical: true }),
+    ).toThrow(MapResolutionError);
+
+    // 4) Quadro tático vazio com dimensões livres
+    const grid = resolveMapRef({
+      kind: "blank",
+      mode: "grid",
+      width: 24,
+      height: 18,
+      title: "Masmorra Limpa",
+    });
+    expect(grid.sceneMode).toBe("tactical");
+    expect(grid.map.width).toBe(24);
+    expect(grid.map.height).toBe(18);
+    expect(grid.map.walls).toEqual([]);
+    expect(grid.legacyMapPresetId).toBe("blank:grid:24x18");
+
+    // 5) Cópia independente de preset não muta o modelo global
+    const cloned = clonePresetAsIndependentMap("valdoria-ch02-ambush", "Estrada Custom");
+    const originalPreset = GM_MAP_PRESETS.find((p) => p.id === "valdoria-ch02-ambush")!;
+    cloned.map.walls.push("0,0");
+    expect(originalPreset.map.walls).not.toContain("0,0");
+    expect(cloned.title).toBe("Estrada Custom");
+  });
+
+  it("permite abrir sessão em espaço livre (0 heróis), validar rascunho em quadro vazio e transicionar para combate tático", () => {
+    const emptyTheaterScene = buildSessionSceneState(DEFAULT_THEATER_MAP_REF, [], 101);
+    expect(emptyTheaterScene.sceneMode).toBe("theater");
+    expect(emptyTheaterScene.mapPresetId).toBe("blank:theater");
+    expect(emptyTheaterScene.activeAmbientLoops).toEqual([]);
+    expect(emptyTheaterScene.sceneState.party).toEqual([]);
+
+    const heroes = makeParty(4);
+    const partyTheaterScene = buildSessionSceneState(DEFAULT_THEATER_MAP_REF, heroes, 202);
+    expect(partyTheaterScene.sceneMode).toBe("theater");
+
+    const parsedDraft = encounterDraftSchema.parse({
+      title: "Emboscada em Quadro Vazio",
+      mapRef: { kind: "blank", mode: "grid", width: 20, height: 14 },
+      units: [
+        {
+          unitId: "u-wolf-1",
+          label: "Lobo 1",
+          source: { kind: "srd", templateId: "wolf" },
+          team: "monsters",
+          position: { x: 15, y: 6 },
+          control: "auto",
+        },
+      ],
+    });
+    expect(parsedDraft.mapPresetId).toBe("blank:grid:20x14");
+    expect(validateEncounterDraft(parsedDraft, {}, { requireUnits: true })).toEqual([]);
+
+    // Rascunho sem unidades pode ser salvo, mas não publicado/ensaiado
+    const emptyUnitsDraft = encounterDraftSchema.parse({
+      title: "Rascunho Inicial",
+      mapRef: DEFAULT_BLANK_GRID_MAP_REF,
+      units: [],
+    });
+    expect(validateEncounterDraft(emptyUnitsDraft, {})).toEqual([]);
+    expect(validateEncounterDraft(emptyUnitsDraft, {}, { requireUnits: true })).toHaveLength(1);
+
+    // Transição de cena theater para combate usa automaticamente o mapa tático do encontro
+    const rev = buildPublishedRevision({
+      encounterId: "enc-blank",
+      revisionNumber: 1,
+      draft: parsedDraft,
+      creatures: {},
+      publishedAt: "2026-12-23T15:00:00.000Z",
+    });
+    const run = startEncounterFromRevision({
+      revisionId: "rev-blank-1",
+      revision: rev,
+      heroes,
+      seed: 5555,
+      currentScene: partyTheaterScene,
+      fromCurrentScene: true,
+    });
+    expect(run.combat.map.width).toBe(20);
+    expect(run.combat.map.height).toBe(14);
+    expect(run.mapRef).toEqual({
+      kind: "blank",
+      mode: "grid",
+      width: 20,
+      height: 14,
+    });
+
+    // Compatibilidade legada em scene_set_map e normalizeMapRef
+    expect(normalizeMapRef({ mapPresetId: "valdoria-ch04-skeletons" })).toEqual({
+      kind: "preset",
+      presetId: "valdoria-ch04-skeletons",
+    });
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "scene_set_map",
+        mapRef: { kind: "blank", mode: "theater" },
+      }).success,
+    ).toBe(true);
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "scene_set_map",
+        mapPresetId: "camp-night",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("Cloud of War (F2): projeta inimigos no escuro apenas para quem enxerga (Anão vs Humano), bloqueia ?asHeroId de jogador e libera para GM", () => {
+    const now = "2026-12-23T18:00:00.000Z";
+    const humanBuild = {
+      ...generateCharacter({ classId: "fighter", level: 4, seed: 101 }),
+      name: "Alden",
+      raceId: "human",
+      bag: ["torch"],
+    };
+    const dwarfBuild = {
+      ...generateCharacter({ classId: "fighter", level: 4, seed: 202 }),
+      name: "Thorin",
+      raceId: "dwarf",
+    };
+    const elfBuild = {
+      ...generateCharacter({ classId: "ranger", level: 4, seed: 303 }),
+      name: "Lyra",
+      raceId: "elf",
+    };
+
+    const heroes: GmHeroMemberView[] = [
+      {
+        heroId: "hero-human",
+        userId: "user-human",
+        alias: "João",
+        build: humanBuild,
+        vitals: initialHeroVitals(humanBuild, now),
+      },
+      {
+        heroId: "hero-dwarf",
+        userId: "user-dwarf",
+        alias: "Davi",
+        build: dwarfBuild,
+        vitals: initialHeroVitals(dwarfBuild, now),
+      },
+      {
+        heroId: "hero-elf",
+        userId: "user-elf",
+        alias: "Elena",
+        build: elfBuild,
+        vitals: initialHeroVitals(elfBuild, now),
+      },
+    ];
+
+    const fogSettings = {
+      ...DEFAULT_GM_CAMPAIGN_SETTINGS,
+      fogOfWarDefaultMode: "individual" as const,
+    };
+    const scene = buildSessionSceneState("camp-night", heroes, 7701, { settings: fogSettings });
+    // Todos acordados e posicionados perto da fogueira (7,3 / 8,3 / 6,3)
+    scene.sceneState.placements["hero-human"] = {
+      heroId: "hero-human",
+      position: { x: 7, y: 3 },
+      facing: 90,
+      stance: "watch",
+    };
+    scene.sceneState.placements["hero-dwarf"] = {
+      heroId: "hero-dwarf",
+      position: { x: 8, y: 3 },
+      facing: 90,
+      stance: "watch",
+    };
+    scene.sceneState.placements["hero-elf"] = {
+      heroId: "hero-elf",
+      position: { x: 6, y: 3 },
+      facing: 90,
+      stance: "watch",
+    };
+
+    // Inimigo escondido na orla leste escura (14,5): 35 pés da fogueira (breu p/ Humano, penumbra p/ Elfa, darkvision p/ Anão!)
+    const draft: GmEncounterDraft = {
+      schemaVersion: 1,
+      title: "Sombra na Orla",
+      objective: "",
+      publicDescription: "",
+      mapPresetId: "camp-night",
+      aiDifficulty: "adventurer",
+      units: [
+        {
+          unitId: "u-lurker",
+          label: "ESPREITADOR_LESTE_SECRETO",
+          source: { kind: "srd", templateId: "wolf" },
+          team: "monsters",
+          position: { x: 14, y: 5 },
+          control: "auto",
+        },
+      ],
+    };
+    const rev = buildPublishedRevision({
+      encounterId: "enc-fog",
+      revisionNumber: 1,
+      draft,
+      creatures: {},
+      publishedAt: now,
+    });
+    const run = startEncounterFromRevision({
+      revisionId: "rev-fog",
+      revision: rev,
+      heroes,
+      seed: 12345,
+      currentScene: scene,
+      fromCurrentScene: true,
+      settings: fogSettings,
+    });
+
+    const members = [
+      {
+        userId: "user-gm",
+        role: "gm" as const,
+        alias: "Mestre",
+        heroId: null,
+        heroName: null,
+        heroLevel: null,
+        vitals: null,
+        online: true,
+      },
+      ...heroes.map((h) => ({
+        userId: h.userId,
+        role: "player" as const,
+        alias: h.alias,
+        heroId: h.heroId,
+        heroName: h.build.name,
+        heroLevel: h.build.level,
+        vitals: h.vitals,
+        online: true,
+      })),
+    ];
+
+    // 1) Anão enxerga o inimigo em Visão no Escuro (código 2)
+    const dwarfSnap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "player",
+      viewerUserId: "user-dwarf",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(dwarfSnap.encounter!.combat.combatants.some((c) => c.id === "u-lurker")).toBe(true);
+    expect(dwarfSnap.encounter!.vision!.cells[5 * 16 + 14]).toBe(
+      CELL_VISION_CODE["visible-darkvision"],
+    );
+
+    // 2) Elfa (Visão na Penumbra ×2) enxerga o inimigo na penumbra estendida da fogueira
+    const elfSnap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "player",
+      viewerUserId: "user-elf",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(elfSnap.encounter!.combat.combatants.some((c) => c.id === "u-lurker")).toBe(true);
+
+    // 3) Humano NÃO recebe o inimigo em lugar nenhum do JSON — mesmo tentando forjar inspectHeroId do Anão!
+    const humanSnap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "player",
+      viewingAsPlayer: true,
+      inspectHeroId: "hero-dwarf", // tentativa de escalada por jogador deve ser ignorada!
+      viewerUserId: "user-human",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    const humanJson = JSON.stringify(humanSnap);
+    expect(humanJson).not.toContain("ESPREITADOR_LESTE_SECRETO");
+    expect(humanJson).not.toContain("u-lurker");
+
+    // 4) Mestre usando ?viewAs=player&asHeroId=... enxerga exatamente o que cada herói vê
+    const gmAsDwarf = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "gm",
+      viewingAsPlayer: true,
+      inspectHeroId: "hero-dwarf",
+      viewerUserId: "user-gm",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    const gmAsHuman = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "gm",
+      viewingAsPlayer: true,
+      inspectHeroId: "hero-human",
+      viewerUserId: "user-gm",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(gmAsDwarf.encounter!.combat.combatants.some((c) => c.id === "u-lurker")).toBe(true);
+    expect(gmAsHuman.encounter!.combat.combatants.some((c) => c.id === "u-lurker")).toBe(false);
+
+    // 5) Estímulo visual na orla leste escura (14,5) é omitido para Humano e entregue para Elfa (×2)
+    const visualInDark = fireSceneCue(
+      scene.sceneState,
+      {
+        id: "dark-bush",
+        version: 1,
+        labelInternal: "Arbusto no breu",
+        kind: "silhouette_pass",
+        visual: {
+          effect: "silhouette_pass",
+          from: { x: 14, y: 5 },
+          to: { x: 14, y: 6 },
+          durationMs: 1200,
+        },
+        origin: { x: 14, y: 5 },
+        defaultAudience: { kind: "all" },
+        eligibleSkills: ["spot"],
+        baseDc: 13,
+        noticeWindowMs: 25_000,
+        accessibleAmbientText: "Sombra no canto",
+        successNarrative: "ok",
+        failureNarrative: "fail",
+      },
+      2000,
+    );
+    const sceneWithCue = { ...scene, sceneState: visualInDark.state };
+    const humanCueSnap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "scene",
+      revision: 3,
+      viewerRole: "player",
+      viewerUserId: "user-human",
+      settings: fogSettings,
+      members,
+      scene: sceneWithCue,
+      run: null,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 3000,
+    });
+    const elfCueSnap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "scene",
+      revision: 3,
+      viewerRole: "player",
+      viewerUserId: "user-elf",
+      settings: fogSettings,
+      members,
+      scene: sceneWithCue,
+      run: null,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 3000,
+    });
+    expect(humanCueSnap.scene.liveCue).toBeNull();
+    expect(elfCueSnap.scene.liveCue?.visual?.effect).toBe("silhouette_pass");
+  });
+
+  it("Cloud of War (F2): evita vazamento de 'buraco' no movimento e aplica bump-reveal ao esbarrar em inimigo oculto", () => {
+    const now = "2026-12-23T18:10:00.000Z";
+    const humanBuild = {
+      ...generateCharacter({ classId: "fighter", level: 4, seed: 404 }),
+      name: "Alden",
+      raceId: "human",
+      bag: ["torch"],
+    };
+    const heroes: GmHeroMemberView[] = [
+      {
+        heroId: "hero-h",
+        userId: "user-h",
+        alias: "João",
+        build: humanBuild,
+        vitals: initialHeroVitals(humanBuild, now),
+      },
+    ];
+    const draft: GmEncounterDraft = {
+      schemaVersion: 1,
+      title: "Corredor Escuro",
+      objective: "",
+      publicDescription: "",
+      mapPresetId: "blank:grid",
+      mapRef: DEFAULT_BLANK_GRID_MAP_REF,
+      aiDifficulty: "adventurer",
+      partySpawns: [{ x: 2, y: 2 }],
+      units: [
+        {
+          unitId: "u-ambusher",
+          label: "Emboscador no Breu",
+          source: { kind: "srd", templateId: "wolf" },
+          team: "monsters",
+          position: { x: 4, y: 2 },
+          control: "auto",
+        },
+      ],
+    };
+    const rev = buildPublishedRevision({
+      encounterId: "enc-bump",
+      revisionNumber: 1,
+      draft,
+      creatures: {},
+      publishedAt: now,
+    });
+    const run = startEncounterFromRevision({
+      revisionId: "rev-bump",
+      revision: rev,
+      heroes,
+      seed: 555,
+      settings: { ...DEFAULT_GM_CAMPAIGN_SETTINGS, fogOfWarDefaultMode: "individual" },
+    });
+    // Colocar em escuridão total e garantir turno do Humano
+    run.vision = applyVisionCommandToState(run.vision, run.combat.map, {
+      type: "vision_configure",
+      enabled: true,
+      mode: "individual",
+      ambientLight: "darkness",
+    }).vision;
+    run.combat.turnIndex = run.combat.initiative.findIndex((i) => i.id === "hero-h");
+
+    const scene = buildSessionSceneState(DEFAULT_BLANK_GRID_MAP_REF, heroes, 555);
+    const snap = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 1,
+      viewerRole: "player",
+      viewerUserId: "user-h",
+      settings: { ...DEFAULT_GM_CAMPAIGN_SETTINGS, fogOfWarDefaultMode: "individual" },
+      members: [
+        {
+          userId: "user-h",
+          role: "player",
+          alias: "João",
+          heroId: "hero-h",
+          heroName: "Alden",
+          heroLevel: 4,
+          vitals: heroes[0]!.vitals,
+          online: true,
+        },
+      ],
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+
+    // Não vaza o inimigo nem cria buraco vazio em (4,2) nas ações legais de movimento!
+    expect(snap.encounter!.combat.combatants.some((c) => c.id === "u-ambusher")).toBe(false);
+    expect(snap.encounter!.legalActions.some((a) => a.type === "attack")).toBe(false);
+    const moveIntoAmbusher = snap.encounter!.legalActions.find(
+      (a) => a.type === "move" && a.destination?.x === 4 && a.destination?.y === 2,
+    );
+    expect(moveIntoAmbusher).toBeDefined();
+
+    // Ao tentar andar até (4,2), o servidor interrompe em (3,2) e registra o esbarrão!
+    const bumpResult = resolveCombatActionWithFogBump({
+      combat: run.combat,
+      action: moveIntoAmbusher!,
+      vision: run.vision,
+      applyOpts: { aooMode: "auto" },
+    });
+    expect(bumpResult.bumped).toBe(true);
+    expect(bumpResult.bumpedEnemyName).toBe("Emboscador no Breu");
+    const movedHero = bumpResult.combat.combatants.find((c) => c.id === "hero-h")!;
+    expect(movedHero.position).toEqual({ x: 3, y: 2 });
+    expect(bumpResult.combat.log.some((e) => e.message.includes("esbarra subitamente"))).toBe(true);
+
+    // Acender Tocha no herói abre o fog e valida schemas dos comandos de visão
+    const lit = toggleHeroLightInVision(run.vision, "hero-h", "Alden", "torch", true);
+    expect(lit.vision.lightSources.some((s) => s.id === "hero-light:hero-h:torch")).toBe(true);
+    const synced = syncRunVisionMemory({ ...run, combat: bumpResult.combat, vision: lit.vision });
+    expect(synced.vision!.exploredByKey["hero-h"]).toBeTruthy();
+
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "vision_configure",
+        enabled: true,
+        mode: "individual",
+        ambientLight: "darkness",
+      }).success,
+    ).toBe(true);
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "vision_gm_brush",
+        action: "reveal",
+        cells: [{ x: 4, y: 2 }],
+      }).success,
+    ).toBe(true);
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "hero_toggle_light",
+        heroId: "hero-h",
+        itemId: "torch",
+        active: true,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("Cloud of War (F3): magias Luz/Visão no Escuro, furtividade (Observar vs Esconder-se) e camuflagem 3.5 em combate", () => {
+    const now = "2026-12-23T18:45:00.000Z";
+    const humanWizBuild = {
+      ...generateCharacter({ classId: "wizard", level: 4, seed: 707 }),
+      name: "Merlin",
+      raceId: "human",
+      skillRanks: { spot: 0 },
+      bag: ["lantern-bullseye"],
+    };
+    const elfRangerBuild = {
+      ...generateCharacter({ classId: "ranger", level: 4, seed: 808 }),
+      name: "Sylva",
+      raceId: "elf",
+      skillRanks: { spot: 7 }, // +2 elfo +7 ranks + sabedoria -> Observar alto!
+    };
+    const heroes: GmHeroMemberView[] = [
+      {
+        heroId: "hero-wiz",
+        userId: "user-wiz",
+        alias: "Mago",
+        build: humanWizBuild,
+        vitals: initialHeroVitals(humanWizBuild, now),
+      },
+      {
+        heroId: "hero-elf",
+        userId: "user-elf",
+        alias: "Elfa",
+        build: elfRangerBuild,
+        vitals: initialHeroVitals(elfRangerBuild, now),
+      },
+    ];
+    const draft: GmEncounterDraft = {
+      schemaVersion: 1,
+      title: "Câmara Sombria",
+      objective: "",
+      publicDescription: "",
+      mapPresetId: "blank:grid",
+      mapRef: DEFAULT_BLANK_GRID_MAP_REF,
+      aiDifficulty: "adventurer",
+      partySpawns: [
+        { x: 2, y: 5 },
+        { x: 2, y: 6 },
+      ],
+      units: [
+        {
+          unitId: "u-sneak",
+          label: "LADINO_FURTIVO_XYZ",
+          source: { kind: "srd", templateId: "wolf" },
+          team: "monsters",
+          position: { x: 5, y: 5 }, // 15 pés de distância
+          control: "auto",
+        },
+      ],
+    };
+    const rev = buildPublishedRevision({
+      encounterId: "enc-f3",
+      revisionNumber: 1,
+      draft,
+      creatures: {},
+      publishedAt: now,
+    });
+    const fogSettings = {
+      ...DEFAULT_GM_CAMPAIGN_SETTINGS,
+      fogOfWarDefaultMode: "individual" as const,
+      enforceIlluminationConcealment: true,
+    };
+    const run = startEncounterFromRevision({
+      revisionId: "rev-f3",
+      revision: rev,
+      heroes,
+      seed: 999,
+      settings: fogSettings,
+    });
+    // Garantir magias light e darkvision preparadas no Mago para o teste
+    const wiz = run.combat.combatants.find((c) => c.id === "hero-wiz")!;
+    wiz.spells = [
+      { id: "light", remaining: 1 },
+      { id: "darkvision", remaining: 1 },
+    ];
+    run.combat.turnIndex = run.combat.initiative.findIndex((i) => i.id === "hero-wiz");
+
+    // 1) Em escuridão total, Mago humano não vê o inimigo em (5,5); ao conjurar "Luz", o inimigo se revela!
+    run.vision = applyVisionCommandToState(run.vision, run.combat.map, {
+      type: "vision_configure",
+      enabled: true,
+      mode: "individual",
+      ambientLight: "darkness",
+      enforceConcealment: true,
+    }).vision;
+
+    const scene = buildSessionSceneState(DEFAULT_BLANK_GRID_MAP_REF, heroes, 999);
+    const members = heroes.map((h) => ({
+      userId: h.userId,
+      role: "player" as const,
+      alias: h.alias,
+      heroId: h.heroId,
+      heroName: h.build.name,
+      heroLevel: h.build.level,
+      vitals: h.vitals,
+      online: true,
+    }));
+
+    const beforeLight = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 1,
+      viewerRole: "player",
+      viewerUserId: "user-wiz",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(beforeLight.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(false);
+
+    // Mago conjura "Luz" em si mesmo -> gera ActiveEffect spell:light e ilumina 20/40 pés!
+    run.combat = applyAction(run.combat, {
+      type: "cast",
+      actorId: "hero-wiz",
+      spellId: "light",
+      targetId: "hero-wiz",
+    });
+    const afterLight = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 2,
+      viewerRole: "player",
+      viewerUserId: "user-wiz",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(afterLight.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(true);
+
+    // 2) Mestre marca o inimigo como Furtivo (Esconder-se 16): Mago (Observar baixo) deixa de vê-lo,
+    //    mas Elfa Patrulheira (Observar alto) continua enxergando!
+    run.vision = applyVisionCommandToState(run.vision, run.combat.map, {
+      type: "vision_set_stealth",
+      combatantId: "u-sneak",
+      stealthed: true,
+      hideTotal: 16,
+    }).vision;
+
+    const wizVsStealth = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 3,
+      viewerRole: "player",
+      viewerUserId: "user-wiz",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    const elfVsStealth = projectSessionSnapshot({
+      campaignId: "c1",
+      campaignTitle: "Mesa",
+      sessionId: "s1",
+      phase: "combat",
+      revision: 3,
+      viewerRole: "player",
+      viewerUserId: "user-elf",
+      settings: fogSettings,
+      members,
+      scene,
+      run,
+      publishedEncounters: [],
+      events: [],
+      nowMs: 1000,
+    });
+    expect(wizVsStealth.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(false);
+    expect(elfVsStealth.encounter!.combat.combatants.some((c) => c.id === "u-sneak")).toBe(true);
+
+    // 3) Camuflagem 3.5 em combate: mover alvo para a penumbra da magia Luz (30 pés -> x=8, y=5)
+    //    dá 20% de camuflagem para o Mago humano e 0% para a Elfa (Visão na Penumbra)!
+    const sneak = run.combat.combatants.find((c) => c.id === "u-sneak")!;
+    sneak.position = { x: 8, y: 5 };
+    const elfCombatant = run.combat.combatants.find((c) => c.id === "hero-elf")!;
+    expect(combatConcealmentForAttack(run, wiz, sneak, fogSettings)).toBe(20);
+    expect(combatConcealmentForAttack(run, elfCombatant, sneak, fogSettings)).toBe(0);
+
+    // Testar rolagem d% de camuflagem no motor de ataque (forçando 100% para acerto sempre falhar na camuflagem)
+    const adjCombat = structuredClone(run.combat);
+    const adjWiz = adjCombat.combatants.find((c) => c.id === "hero-wiz")!;
+    const adjEnemy = adjCombat.combatants.find((c) => c.id === "u-sneak")!;
+    adjWiz.usedStandard = false;
+    adjWiz.bab = 20; // garante acerto na CA
+    adjEnemy.position = { x: 3, y: 5 };
+    const beforeEnemyHp = adjEnemy.hp;
+    const legalAtk = getLegalActions(adjCombat, "hero-wiz").find(
+      (a) => a.type === "attack" && a.targetId === "u-sneak",
+    );
+    expect(legalAtk).toBeDefined();
+    const concealedResult = applyAction(adjCombat, legalAtk!, {
+      getConcealmentPercent: () => 100,
+    });
+    expect(concealedResult.combatants.find((c) => c.id === "u-sneak")!.hp).toBe(beforeEnemyHp);
+    expect(
+      concealedResult.log.some((e) => e.message.includes("Camuflagem") && e.type === "miss"),
+    ).toBe(true);
+
+    // Schemas F3 aceitam lantern-bullseye e vision_set_stealth
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "hero_toggle_light",
+        heroId: "hero-wiz",
+        itemId: "lantern-bullseye",
+        active: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      gmSessionCommandSchema.safeParse({
+        type: "vision_set_stealth",
+        combatantId: "u-sneak",
+        stealthed: true,
+        hideTotal: 18,
+      }).success,
+    ).toBe(true);
   });
 });

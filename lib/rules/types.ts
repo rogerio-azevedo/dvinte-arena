@@ -43,6 +43,7 @@ export type Condition =
   | "disabled"
   | "unconscious"
   | "sleeping"
+  | "blinded"
   | "dazed"
   | "paralyzed"
   | "shaken"
@@ -293,6 +294,8 @@ export interface AttackProfile {
   extraDamage?: ExtraDamageSpec;
   /** Arma natural/desarmada para fins de agarrar. */
   unarmed?: boolean;
+  /** Ataque mágico (+1 ou superior) que supera RD/mágico. */
+  magical?: boolean;
 }
 
 export interface SpellSlotState {
@@ -466,6 +469,8 @@ export interface CombatEvent {
   modifiers?: RollModifier[];
   cover?: number;
   dealt?: number;
+  /** Rótulo da Redução de Dano aplicada (ex.: "RD 10/mágico"). */
+  drLabel?: string;
   holdId?: string;
   sourceAbilityId?: string;
   opposed?: OpposedCheckSummary;
@@ -540,6 +545,7 @@ export interface Combatant {
   intelligence: number;
   cr: number;
   damageReduction: number;
+  damageReductionBypass?: string;
   undead: boolean;
   construct: boolean;
   /** Resistência à Magia. Ausente ou 0: sem resistência. */
@@ -615,6 +621,10 @@ export interface ArenaMap {
   width: number;
   height: number;
   walls: string[];
+  /** Células em walls que bloqueiam movimento mas NÃO bloqueiam visão/luz (ex.: fogueira, barril baixo). */
+  transparentWalls?: string[];
+  /** Override explícito das células opacas à visão/luz (quando distinto de walls). */
+  visionWalls?: string[];
   background?: string;
   scenarioName?: string;
   /** Geometria vertical opt-in versionada. Ausente em mapas planos legados. */

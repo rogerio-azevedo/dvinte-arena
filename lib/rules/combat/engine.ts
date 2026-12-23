@@ -8,13 +8,16 @@ import {
   addCondition,
   applyActiveEffect,
   applyDamage,
+  bypassesDamageReduction,
   canAct,
+  formatDrLabel,
   hasCondition,
   heal,
   isHelpless,
   isOutOfFight,
   removeCondition,
   tickActiveEffects,
+  type DamageOptions,
 } from "../conditions";
 import {
   SAVE_LABEL,
@@ -25,7 +28,7 @@ import {
   resolveSavingThrow,
   type SaveContext,
 } from "../checks";
-import { createRng, parseDice, restoreRng, rollD20, rollDice, type Rng } from "../dice";
+import { createRng, parseDice, restoreRng, rollD20, rollDice, rollDie, type Rng } from "../dice";
 import {
   countPathDiagonals,
   distanceFeet,
@@ -160,6 +163,8 @@ export interface ApplyActionOptions {
   shouldPromptAoo?: (reactor: Combatant) => boolean;
   /** Controla se o PV numérico de um combatente aparece nas mensagens de log do motor. */
   revealHpInLog?: (target: Combatant) => boolean;
+  /** Regra opcional D&D 3.5 (F3): retorna 0, 20 ou 50 (% de falha por camuflagem de iluminação). */
+  getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -698,7 +703,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     if ((actor.burning ?? 0) > 0) {
-      const burned = hurt(state, actor, 1);
+      const burned = hurt(state, actor, 1, { ignoreDr: true });
       actor.burning = 0;
       log(state, {
         type: "damage",
@@ -794,9 +799,37 @@ function noteDown(state: CombatState, target: Combatant, hpBefore: number): void
   }
 }
 
-function hurt(state: CombatState, target: Combatant, amount: number): number {
+function hasMagicNaturalAttacks(attacker: Combatant): boolean {
+  return (
+    attacker.damageReduction > 0 &&
+    Boolean(attacker.damageReductionBypass?.toLowerCase().includes("magic"))
+  );
+}
+
+function appliedDrLabel(
+  target: Combatant,
+  amount: number,
+  dealt: number,
+  options?: DamageOptions,
+): string | undefined {
+  if (
+    dealt >= amount ||
+    target.damageReduction <= 0 ||
+    bypassesDamageReduction(target.damageReductionBypass, options)
+  ) {
+    return undefined;
+  }
+  return formatDrLabel(target.damageReduction, target.damageReductionBypass);
+}
+
+function hurt(
+  state: CombatState,
+  target: Combatant,
+  amount: number,
+  options?: DamageOptions,
+): number {
   const hpBefore = target.hp;
-  const dealt = applyDamage(target, amount);
+  const dealt = applyDamage(target, amount, options);
   noteDown(state, target, hpBefore);
   return dealt;
 }
@@ -1008,7 +1041,12 @@ function applyConstrictDamage(
   const dice = diceFromRolls(parsed.sides, rolled.rolls);
   const total = Math.max(1, rolled.total);
   const bonus = total - sumDice(dice);
-  const dealt = hurt(state, target, total);
+  const constrictDamageOpts: DamageOptions = {
+    damageType: "bludgeoning",
+    magical: hasMagicNaturalAttacks(grappler),
+  };
+  const dealt = hurt(state, target, total, constrictDamageOpts);
+  const drLabel = appliedDrLabel(target, total, dealt, constrictDamageOpts);
   log(state, {
     type: "constrict",
     actorId: grappler.id,
@@ -1018,9 +1056,12 @@ function applyConstrictDamage(
     bonus,
     total,
     dealt,
+    ...(drLabel ? { drLabel } : {}),
     message: `${grappler.name} aplica ${constrict.name} em ${target.name}: ${damageText({
       name: target.name,
       amount: total,
+      dealt,
+      drLabel,
       source: constrict.name.toLowerCase(),
       hp: listedHp(target),
     })}`,
@@ -1032,7 +1073,7 @@ function applyConstrictDamage(
     const extraRolled = rollDice(rng, extra.dice);
     const extraDice = diceFromRolls(extraParsed.sides, extraRolled.rolls);
     const extraAmount = Math.max(1, extraRolled.total);
-    const extraDealt = hurt(state, target, extraAmount);
+    const extraDealt = hurt(state, target, extraAmount, { ignoreDr: true });
     log(state, {
       type: "damage",
       actorId: grappler.id,
@@ -1316,7 +1357,7 @@ function tryPostHitSaveEffect(
         const rolled = rollDice(rng, onFail.damage);
         const dice = diceFromRolls(parsed.sides, rolled.rolls);
         const amt = Math.max(1, rolled.total);
-        const dealt = hurt(state, target, amt);
+        const dealt = hurt(state, target, amt, { ignoreDr: true });
         log(state, {
           type: "damage",
           actorId: attacker.id,
@@ -1510,6 +1551,43 @@ function resolveAttack(
   if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
   if (!hits) return;
 
+  const concealment = activeActionOptions?.getConcealmentPercent?.(attacker, target, state) ?? 0;
+  if (concealment > 0) {
+    const pctRoll = rollDie(rng, 100);
+    const missedByConcealment = pctRoll <= concealment;
+    const label =
+      concealment >= 50
+        ? "Camuflagem total (escuridão 50%)"
+        : `Camuflagem (penumbra ${concealment}%)`;
+    const check = {
+      kind: "special" as const,
+      subkind: "custom" as const,
+      actorId: attacker.id,
+      targetId: target.id,
+      sourceLabel: label,
+      dice: [{ sides: 100, value: pctRoll }],
+      total: pctRoll,
+      dc: concealment,
+      status: missedByConcealment ? ("fail" as const) : ("success" as const),
+      appliedSummary: missedByConcealment ? "Erro por camuflagem" : "Supera a camuflagem",
+      rulesVersion: state.rulesVersion,
+    };
+    log(state, {
+      type: missedByConcealment ? "miss" : "check",
+      actorId: attacker.id,
+      targetId: target.id,
+      attackKind: attack.kind,
+      dice: [{ sides: 100, value: pctRoll }],
+      dc: concealment,
+      total: pctRoll,
+      check,
+      message: missedByConcealment
+        ? `${label}: d% ${pctRoll} ≤ ${concealment}% — o golpe de ${attacker.name} erra ${target.name} na baixa iluminação!`
+        : `${label}: d% ${pctRoll} > ${concealment}% — ${attacker.name} supera a camuflagem.`,
+    });
+    if (missedByConcealment) return;
+  }
+
   let multiplier = 1;
   if (threat) {
     const confirmRoll = rollD20(rng);
@@ -1573,7 +1651,12 @@ function resolveAttack(
     });
   }
 
-  const dealt = hurt(state, target, damage);
+  const attackDamageOpts: DamageOptions = {
+    damageType: attack.damageType,
+    magical: Boolean(attack.magical) || (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
+  };
+  const dealt = hurt(state, target, damage, attackDamageOpts);
+  const drLabel = appliedDrLabel(target, damage, dealt, attackDamageOpts);
   log(state, {
     type: "damage",
     actorId: attacker.id,
@@ -1582,7 +1665,8 @@ function resolveAttack(
     bonus: damage - sumDice(damageDice),
     total: damage,
     dealt,
-    message: damageText({ name: target.name, amount: damage, hp: listedHp(target) }),
+    ...(drLabel ? { drLabel } : {}),
+    message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
   });
 
   // Dano elemental adicional da ficha (ex.: ácido da Gelatina Ocre), não multiplicado em crítico.
@@ -1592,7 +1676,7 @@ function resolveAttack(
     const extraRolled = rollDice(rng, extra.dice);
     const extraDice = diceFromRolls(extraSides, extraRolled.rolls);
     const extraAmount = Math.max(1, extraRolled.total);
-    const extraDealt = hurt(state, target, extraAmount);
+    const extraDealt = hurt(state, target, extraAmount, { ignoreDr: true });
     log(state, {
       type: "damage",
       actorId: attacker.id,
@@ -2028,7 +2112,12 @@ function resolveGrappleStart(
   const sides = parseDice(unarmedExpr).sides;
   const dice = diceFromRolls(sides, rolled.rolls);
   const dmg = Math.max(1, rolled.total + strMod);
-  const dealt = hurt(state, target, dmg);
+  const grappleOpts: DamageOptions = {
+    damageType: "bludgeoning",
+    magical: hasMagicNaturalAttacks(actor),
+  };
+  const dealt = hurt(state, target, dmg, grappleOpts);
+  const drLabel = appliedDrLabel(target, dmg, dealt, grappleOpts);
   log(state, {
     type: "damage",
     actorId: actor.id,
@@ -2038,7 +2127,8 @@ function resolveGrappleStart(
     bonus: dmg - sumDice(dice),
     total: dmg,
     dealt,
-    message: damageText({ name: target.name, amount: dmg, source: "agarrar", hp: listedHp(target) }),
+    ...(drLabel ? { drLabel } : {}),
+    message: damageText({ name: target.name, amount: dmg, dealt, drLabel, source: "agarrar", hp: listedHp(target) }),
   });
 
   const constrict = findConstrictAbility(actor);
@@ -2232,7 +2322,12 @@ function resolveGrappleDamage(
       ? Math.floor(strMod * initAttack.strMultiplier)
       : strMod;
   const dmg = Math.max(1, rolled.total + (initAttack?.damageBonus ?? 0) + effectiveStr);
-  const dealt = hurt(state, opponent, dmg);
+  const grappleOpts: DamageOptions = {
+    damageType: initAttack?.damageType ?? "bludgeoning",
+    magical: Boolean(initAttack?.magical) || hasMagicNaturalAttacks(actor),
+  };
+  const dealt = hurt(state, opponent, dmg, grappleOpts);
+  const drLabel = appliedDrLabel(opponent, dmg, dealt, grappleOpts);
   log(state, {
     type: "damage",
     actorId: actor.id,
@@ -2242,7 +2337,8 @@ function resolveGrappleDamage(
     bonus: dmg - sumDice(dice),
     total: dmg,
     dealt,
-    message: damageText({ name: opponent.name, amount: dmg, source: "agarrar", hp: listedHp(opponent) }),
+    ...(drLabel ? { drLabel } : {}),
+    message: damageText({ name: opponent.name, amount: dmg, dealt, drLabel, source: "agarrar", hp: listedHp(opponent) }),
   });
   checkEnd(state);
 }
@@ -2286,7 +2382,12 @@ function resolveManyshot(
     const pointBlank =
       combatDistanceFeet(state, actor, target) <= 30 && hasFeat(actor, "point-blank-shot") ? 1 : 0;
     const damage = Math.max(1, rolled.total + attack.damageBonus + pointBlank);
-    const dealt = hurt(state, target, damage);
+    const manyshotOpts: DamageOptions = {
+      damageType: attack.damageType,
+      magical: Boolean(attack.magical),
+    };
+    const dealt = hurt(state, target, damage, manyshotOpts);
+    const drLabel = appliedDrLabel(target, damage, dealt, manyshotOpts);
     log(state, {
       type: "damage",
       actorId: actor.id,
@@ -2295,7 +2396,8 @@ function resolveManyshot(
       bonus: damage - rolled.total,
       total: damage,
       dealt,
-      message: damageText({ name: target.name, amount: damage, hp: listedHp(target) }),
+      ...(drLabel ? { drLabel } : {}),
+      message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
     });
   }
 }
@@ -2584,7 +2686,7 @@ function resolveSpell(
       missileDice.push(...diceFromRolls(4, rolled.rolls));
       damage += rolled.total;
     }
-    const dealt = hurt(state, target, damage);
+    const dealt = hurt(state, target, damage, { ignoreDr: true });
     log(state, {
       type: "damage",
       actorId: actor.id,
@@ -2669,6 +2771,43 @@ function resolveSpell(
     const target = state.combatants.find((c) => c.id === action.targetId) ?? actor;
     target.abilityBonus = { ...target.abilityBonus, str: Math.max(target.abilityBonus?.str ?? 0, 4) };
     log(state, { type: "buff", actorId: actor.id, targetId: target.id, message: `${target.name} recebe Força do Touro (+4).` });
+  } else if (
+    spell.id === "light" ||
+    spell.id === "daylight" ||
+    spell.id === "darkness" ||
+    spell.id === "darkvision" ||
+    spell.id === "see-invisibility"
+  ) {
+    const target =
+      spell.id === "see-invisibility"
+        ? actor
+        : (state.combatants.find((c) => c.id === action.targetId) ?? actor);
+    const cl = Math.max(1, actor.casterLevel);
+    const durationRounds = spell.id === "darkvision" ? cl * 600 : cl * 100;
+    const labels: Record<string, string> = {
+      light: "Luz (6 m / 12 m)",
+      daylight: "Luz do Dia (18 m / 36 m)",
+      darkness: "Escuridão (6 m)",
+      darkvision: "Visão no Escuro (18 m)",
+      "see-invisibility": "Ver o Invisível",
+    };
+    applyActiveEffect(target, {
+      id: `spell-${spell.id}-${actor.id}-${state.round}`,
+      effectSpecId: `spell:${spell.id}`,
+      rulesVersion: state.rulesVersion,
+      sourceActorId: actor.id,
+      appliedRound: state.round,
+      durationRounds,
+      remainingRounds: durationRounds,
+      conditions: [],
+      label: labels[spell.id],
+    });
+    log(state, {
+      type: "buff",
+      actorId: actor.id,
+      targetId: target.id,
+      message: `${target.name} recebe ${labels[spell.id]}.`,
+    });
   } else if (spell.id === "daze") {
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
@@ -2774,7 +2913,7 @@ function resolveSpell(
           halfOnSave: true,
         });
         const applied = saved ? Math.floor(fullDamage / 2) : fullDamage;
-        const dealt = hurt(state, target, applied);
+        const dealt = hurt(state, target, applied, { ignoreDr: true });
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -2922,7 +3061,7 @@ function resolveSpell(
           if (res.evasionApplied === "evasion") evasionNote = " (Evasão)";
           else if (res.evasionApplied === "improved-evasion") evasionNote = " (Evasão Aprimorada)";
         }
-        const dealt = dmg > 0 ? hurt(state, enemy, dmg) : 0;
+        const dealt = dmg > 0 ? hurt(state, enemy, dmg, { ignoreDr: true }) : 0;
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -2963,7 +3102,7 @@ function resolveSpell(
             dmg = Math.floor(dmg / 2);
           }
         }
-        const dealt = hurt(state, enemy, dmg);
+        const dealt = hurt(state, enemy, dmg, { ignoreDr: true });
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -3005,7 +3144,7 @@ function resolveSpell(
             : res.evasionApplied === "improved-evasion"
               ? " (Evasão Aprimorada)"
               : "";
-        const dealt = dmg > 0 ? hurt(state, enemy, dmg) : 0;
+        const dealt = dmg > 0 ? hurt(state, enemy, dmg, { ignoreDr: true }) : 0;
         log(state, {
           type: "damage",
           actorId: actor.id,
@@ -3033,7 +3172,7 @@ function resolveSpell(
             dmg += rolled.total;
           }
           if (spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school)) dmg = Math.floor(dmg / 2);
-          const dealt = hurt(state, enemy, dmg);
+          const dealt = hurt(state, enemy, dmg, { ignoreDr: true });
           log(state, {
             type: "damage",
             actorId: actor.id,
@@ -3315,7 +3454,7 @@ function resolveClimb(
   if (fall.diceCount > 0) {
     const rolled = rollDice(rng, `${fall.diceCount}d6`);
     const dice = diceFromRolls(6, rolled.rolls);
-    const dealt = hurt(state, actor, rolled.total);
+    const dealt = hurt(state, actor, rolled.total, { ignoreDr: true });
     addCondition(actor, "prone");
     log(state, {
       type: "fall",
@@ -3712,7 +3851,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
     }
     const rolled = rollDice(rng, "2d4");
     const dice = diceFromRolls(4, rolled.rolls);
-    const dealt = hurt(state, target, rolled.total);
+    const dealt = hurt(state, target, rolled.total, { ignoreDr: true });
     log(state, {
       type: "damage",
       actorId: actor.id,
@@ -3725,7 +3864,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   }
   const rolled = rollDice(rng, "1d6");
   const dice = diceFromRolls(6, rolled.rolls);
-  const dealt = hurt(state, target, rolled.total);
+  const dealt = hurt(state, target, rolled.total, { ignoreDr: true });
   target.burning = 1;
   log(state, {
     type: "damage",
@@ -3879,12 +4018,12 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       }
     }
   }
-  if (hasFeat(actor, "power-attack") && !actor.usedFullRound) {
+  if (canStandard && hasFeat(actor, "power-attack") && !actor.usedFullRound) {
     for (let amount = 0; amount <= actor.bab; amount++) {
       actions.push({ type: "power-attack", actorId: actor.id, amount });
     }
   }
-  if (hasFeat(actor, "combat-expertise") && !actor.usedFullRound) {
+  if (canStandard && hasFeat(actor, "combat-expertise") && !actor.usedFullRound) {
     for (let amount = 0; amount <= stanceCap(actor.bab); amount++) {
       actions.push({ type: "combat-expertise", actorId: actor.id, amount });
     }
@@ -4269,7 +4408,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
-  if (actor.team === "party" || actor.ownerId) {
+  if (canStandard && (actor.team === "party" || actor.ownerId)) {
     for (const ally of allies) {
       if (hasCondition(ally, "dying") && combatDistanceFeet(state, actor, ally) <= 5) {
         actions.push({ type: "stabilize", actorId: actor.id, targetId: ally.id });

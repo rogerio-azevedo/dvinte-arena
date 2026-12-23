@@ -1,10 +1,12 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { db } from "@/lib/db/client";
 import {
   character,
   gmCampaign,
+  gmCampaignRoster,
+  gmChapter,
   gmCommand,
   gmCreature,
   gmEncounter,
@@ -13,23 +15,43 @@ import {
   gmEvent,
   gmHero,
   gmInvite,
+  gmMap,
   gmMember,
+  gmNpc,
+  gmScene,
   gmSession,
+  gmSessionPlan,
 } from "@/lib/db/schema";
 import { generateCharacter } from "@/lib/game/generate-character";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
 import {
   applyGmIntervention,
+  applyVisionCommandToState,
   buildPublishedRevision,
   buildSessionSceneState,
+  combatConcealmentForAttack,
   extractHeroVitals,
   initialHeroVitals,
   resolveAdHocCheck,
+  resolveCombatActionWithFogBump,
+  spawnImprovisedNpcsInScene,
+  spawnImprovisedUnitsInCombat,
   startEncounterFromRevision,
   syncHpConditions,
+  syncRunVisionMemory,
+  syncSceneVisionMemory,
+  toggleDoorOnMapAndVisual,
+  toggleHeroLightInVision,
   validateEncounterDraft,
 } from "@/lib/game/gm-campaign/engine";
-import { getGmMapPreset, hasGmMapPreset } from "@/lib/game/gm-campaign/presets";
+import {
+  DEFAULT_BLANK_GRID_MAP_REF,
+  DEFAULT_THEATER_MAP_REF,
+  MapResolutionError,
+  normalizeMapRef,
+  resolveMapRef,
+  type CustomMapResolver,
+} from "@/lib/game/gm-campaign/map-ref";
 import { projectSessionSnapshot } from "@/lib/game/gm-campaign/projection";
 import {
   DEFAULT_GM_CAMPAIGN_SETTINGS,
@@ -41,14 +63,17 @@ import {
   type GmEventKind,
   type GmEventVisibility,
   type GmHeroMemberView,
+  type GmMapRef,
   type GmMemberRole,
+  type GmSceneNpcToken,
   type GmSessionCommand,
   type GmSessionPhase,
+  type GmSessionSceneState,
   type GmSessionSnapshot,
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
-import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
-import type { CharacterBuild, CombatAction } from "@/lib/rules/types";
+import { currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import type { CharacterBuild, CombatAction, SaveType } from "@/lib/rules/types";
 import { ownsCharacter } from "@/lib/server/character-owner";
 import {
   alertCampParty,
@@ -60,6 +85,7 @@ import {
   setHeroStance,
 } from "@/lib/tabletop/scene";
 import { GmCampaignError } from "./errors";
+import { resolveCampaignCustomMapTx } from "./map-store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -124,6 +150,102 @@ async function loadCreaturesMap(tx: Tx, campaignId: string): Promise<Record<stri
   const map: Record<string, GmCreatureSpec> = {};
   for (const row of rows) map[row.id] = row.spec;
   return map;
+}
+
+async function buildCustomResolverTx(
+  tx: Tx,
+  campaignId: string,
+  ref: GmMapRef,
+): Promise<CustomMapResolver | undefined> {
+  if (ref.kind !== "custom") return undefined;
+  const resolved = await resolveCampaignCustomMapTx(tx, campaignId, ref.mapId, ref.revisionId);
+  return (mapId, revisionId) =>
+    mapId === ref.mapId && (!revisionId || revisionId === ref.revisionId) ? resolved : null;
+}
+
+async function buildSceneFromCampaignSceneTx(
+  tx: Tx,
+  campaignId: string,
+  sceneRow: typeof gmScene.$inferSelect,
+  heroes: GmHeroMemberView[],
+  settings: GmCampaignSettings,
+  planContext?: { planId?: string; plannedSceneOrder?: string[] },
+): Promise<GmSessionSceneState> {
+  const mapRef = normalizeMapRef({ mapRef: sceneRow.mapRef }, DEFAULT_THEATER_MAP_REF);
+  const customResolver = await buildCustomResolverTx(tx, campaignId, mapRef);
+  const baseScene = buildSessionSceneState(mapRef, heroes, randomInt(1, 2147483647), {
+    customResolver,
+    settings,
+  });
+
+  // Popula tokens de NPCs vinculados à cena em quadrados livres
+  const npcTokens: GmSceneNpcToken[] = [];
+  if (sceneRow.npcIds.length > 0) {
+    const npcRows = await tx
+      .select()
+      .from(gmNpc)
+      .where(
+        and(
+          eq(gmNpc.campaignId, campaignId),
+          inArray(gmNpc.id, sceneRow.npcIds),
+          isNull(gmNpc.archivedAt),
+        ),
+      );
+    const occupied = new Set<string>([
+      ...baseScene.sceneState.map.walls,
+      ...Object.values(baseScene.sceneState.placements).map(
+        (p) => `${p.position.x},${p.position.y}`,
+      ),
+    ]);
+    let idx = 0;
+    for (const npc of npcRows) {
+      let pos = {
+        x: Math.max(0, Math.min(baseScene.sceneState.map.width - 1, baseScene.sceneState.map.width - 3 - (idx % 3))),
+        y: Math.max(0, Math.min(baseScene.sceneState.map.height - 1, 2 + idx)),
+      };
+      if (occupied.has(`${pos.x},${pos.y}`)) {
+        outer: for (let y = 1; y < baseScene.sceneState.map.height - 1; y += 1) {
+          for (let x = baseScene.sceneState.map.width - 2; x >= 1; x -= 1) {
+            if (!occupied.has(`${x},${y}`)) {
+              pos = { x, y };
+              break outer;
+            }
+          }
+        }
+      }
+      occupied.add(`${pos.x},${pos.y}`);
+      npcTokens.push({
+        id: `scene-npc-${npc.id.slice(0, 8)}-${idx}`,
+        name: npc.name,
+        team: npc.attitude === "hostile" ? "monsters" : "party",
+        position: pos,
+        size: "medium",
+        hidden: npc.visibility === "gm-secret",
+        npcId: npc.id,
+        ...(npc.creatureId
+          ? { source: { kind: "creature", creatureId: npc.creatureId } }
+          : {}),
+        ...(npc.secrets ? { notes: npc.secrets } : {}),
+      });
+      idx += 1;
+    }
+  }
+
+  baseScene.sceneState.title = sceneRow.title;
+  return syncSceneVisionMemory({
+    ...baseScene,
+    ...(planContext?.planId ? { planId: planContext.planId } : {}),
+    ...(planContext?.plannedSceneOrder
+      ? { plannedSceneOrder: [...planContext.plannedSceneOrder] }
+      : {}),
+    activeSceneId: sceneRow.id,
+    publicDescription: sceneRow.data.publicDescription || undefined,
+    gmSceneNotes: sceneRow.data.gmNotes || undefined,
+    sceneNpcs: npcTokens,
+    sceneClues: structuredClone(sceneRow.data.clues ?? []),
+    sceneTraps: structuredClone(sceneRow.data.traps ?? []),
+    sceneCues: structuredClone(sceneRow.data.cues ?? []),
+  });
 }
 
 async function appendEvent(
@@ -337,6 +459,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 classId: h.classId,
                 level: h.level,
                 vitals: h.vitals,
+                ...(member.role === "gm" ? { build: h.build } : {}),
               }
             : null,
         };
@@ -347,6 +470,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         title: camp.title,
         description: camp.description,
         status: camp.status,
+        revision: camp.revision,
         settings: camp.settings,
         role: member.role,
         you: userId,
@@ -440,6 +564,7 @@ export async function updateGmCampaign(
     privateNotes?: string;
     status?: "draft" | "active" | "archived";
     settings?: GmCampaignSettings;
+    expectedRevision?: number;
   },
 ) {
   return db.transaction(async (tx) => {
@@ -450,7 +575,18 @@ export async function updateGmCampaign(
       .where(eq(gmCampaign.id, campaignId))
       .for("update");
     if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
+    if (
+      input.expectedRevision !== undefined &&
+      camp.revision !== input.expectedRevision
+    ) {
+      throw new GmCampaignError(
+        "A campanha foi alterada em outra aba. Recarregue antes de salvar.",
+        409,
+        camp.revision,
+      );
+    }
     const now = new Date();
+    const nextRevision = camp.revision + 1;
     await tx
       .update(gmCampaign)
       .set({
@@ -459,11 +595,11 @@ export async function updateGmCampaign(
         ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.settings !== undefined ? { settings: input.settings } : {}),
-        revision: camp.revision + 1,
+        revision: nextRevision,
         updatedAt: now,
       })
       .where(eq(gmCampaign.id, campaignId));
-    return { ok: true };
+    return { ok: true, revision: nextRevision };
   });
 }
 
@@ -577,11 +713,29 @@ export async function previewGmInvite(rawToken: string) {
     return { valid: false as const };
   }
 
+  const openRoster = await db
+    .select({
+      id: gmCampaignRoster.id,
+      name: gmCampaignRoster.name,
+      classId: gmCampaignRoster.classId,
+      level: gmCampaignRoster.level,
+      expectedPlayerAlias: gmCampaignRoster.playerLabel,
+    })
+    .from(gmCampaignRoster)
+    .where(
+      and(
+        eq(gmCampaignRoster.campaignId, row.campaignId),
+        isNull(gmCampaignRoster.archivedAt),
+        isNull(gmCampaignRoster.linkedHeroId),
+      ),
+    );
+
   return {
     valid: true as const,
     campaignTitle: row.campaignTitle,
     role: "player" as const,
     expiresAt: row.expiresAt.toISOString(),
+    claimableRoster: openRoster,
   };
 }
 
@@ -592,6 +746,7 @@ export async function acceptGmInvite(
   input: {
     alias?: string;
     characterId?: string;
+    rosterId?: string;
     quickClassId?: string;
     quickLevel?: number;
     quickName?: string;
@@ -637,9 +792,38 @@ export async function acceptGmInvite(
     const nowIso = now.toISOString();
     const heroId = randomUUID();
     let heroBuild: CharacterBuild;
+    let claimedVitals: ReturnType<typeof initialHeroVitals> | null = null;
     let sourceCharacterId: string | null = null;
+    let claimedRosterId: string | null = null;
 
-    if (input.characterId) {
+    if (input.rosterId) {
+      const [rosterRow] = await tx
+        .select()
+        .from(gmCampaignRoster)
+        .where(
+          and(
+            eq(gmCampaignRoster.id, input.rosterId),
+            eq(gmCampaignRoster.campaignId, camp.id),
+            isNull(gmCampaignRoster.archivedAt),
+            isNull(gmCampaignRoster.linkedHeroId),
+          ),
+        )
+        .for("update");
+      if (!rosterRow) {
+        throw new GmCampaignError(
+          "Ficha pré-cadastrada indisponível ou já reivindicada por outro jogador.",
+          409,
+        );
+      }
+      claimedRosterId = rosterRow.id;
+      heroBuild = {
+        ...structuredClone(rosterRow.build),
+        id: heroId,
+        name: rosterRow.name,
+        ownerId: userId,
+      };
+      claimedVitals = structuredClone(rosterRow.vitals);
+    } else if (input.characterId) {
       const [owned] = await tx
         .select()
         .from(character)
@@ -667,7 +851,7 @@ export async function acceptGmInvite(
       };
     }
 
-    const vitals = initialHeroVitals(heroBuild, nowIso);
+    const vitals = claimedVitals ?? initialHeroVitals(heroBuild, nowIso);
     const alias = (input.alias?.trim() || userName || "Jogador").slice(0, 30);
 
     await tx.insert(gmMember).values({
@@ -693,6 +877,17 @@ export async function acceptGmInvite(
       createdAt: now,
       updatedAt: now,
     });
+
+    if (claimedRosterId) {
+      await tx
+        .update(gmCampaignRoster)
+        .set({
+          linkedHeroId: heroId,
+          claimedByUserId: userId,
+          updatedAt: now,
+        })
+        .where(eq(gmCampaignRoster.id, claimedRosterId));
+    }
 
     await tx
       .update(gmInvite)
@@ -849,7 +1044,12 @@ export async function saveGmEncounterDraft(
   return db.transaction(async (tx) => {
     await requireGm(tx, campaignId, userId);
     const creatures = await loadCreaturesMap(tx, campaignId);
-    const errors = validateEncounterDraft(draft, creatures);
+    const ref = normalizeMapRef(
+      { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
+      DEFAULT_BLANK_GRID_MAP_REF,
+    );
+    const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
+    const errors = validateEncounterDraft(draft, creatures, { customResolver });
     if (errors.length > 0) {
       throw new GmCampaignError(errors[0]!, 400);
     }
@@ -904,6 +1104,7 @@ export async function publishGmEncounter(
   userId: string,
   campaignId: string,
   encounterId: string,
+  draftOverride?: GmEncounterDraft,
 ) {
   return db.transaction(async (tx) => {
     await requireGm(tx, campaignId, userId);
@@ -914,6 +1115,12 @@ export async function publishGmEncounter(
       .for("update");
     if (!enc) throw new GmCampaignError("Encontro não encontrado.", 404);
     const creatures = await loadCreaturesMap(tx, campaignId);
+    const effectiveDraft = draftOverride ?? enc.draft;
+    const ref = normalizeMapRef(
+      { mapRef: effectiveDraft.mapRef, mapPresetId: effectiveDraft.mapPresetId },
+      DEFAULT_BLANK_GRID_MAP_REF,
+    );
+    const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
     const nextNumber = enc.latestRevisionNumber + 1;
     const now = new Date();
     let revisionData;
@@ -921,9 +1128,10 @@ export async function publishGmEncounter(
       revisionData = buildPublishedRevision({
         encounterId: enc.id,
         revisionNumber: nextNumber,
-        draft: enc.draft,
+        draft: effectiveDraft,
         creatures,
         publishedAt: now.toISOString(),
+        customResolver,
       });
     } catch (err) {
       throw new GmCampaignError(
@@ -944,20 +1152,105 @@ export async function publishGmEncounter(
     await tx
       .update(gmEncounter)
       .set({
+        title: revisionData.draft.title,
+        draft: revisionData.draft,
         latestRevisionId: revisionId,
         latestRevisionNumber: nextNumber,
         updatedAt: now,
       })
       .where(eq(gmEncounter.id, enc.id));
 
-    return { revisionId, revisionNumber: nextNumber, data: revisionData };
+    return {
+      encounterId: enc.id,
+      revisionId,
+      revisionNumber: nextNumber,
+      data: revisionData,
+    };
   });
+}
+
+function buildDryRunResponse(input: {
+  encounterId: string;
+  revisionNumber: number;
+  draft: GmEncounterDraft;
+  creatures: Record<string, GmCreatureSpec>;
+  heroes: GmHeroMemberView[];
+  userId: string;
+  customResolver?: CustomMapResolver;
+}) {
+  const ref = normalizeMapRef(
+    { mapRef: input.draft.mapRef, mapPresetId: input.draft.mapPresetId },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  let resolved;
+  try {
+    resolved = resolveMapRef(ref, {
+      customResolver: input.customResolver,
+      requireTactical: true,
+    });
+  } catch (err) {
+    throw new GmCampaignError(
+      err instanceof Error ? err.message : "Mapa inválido para ensaio.",
+      400,
+    );
+  }
+
+  // Se ainda não há jogadores na campanha, gera 4 heróis sintéticos nível 3 para ensaio!
+  const fallbackHeroes: GmHeroMemberView[] =
+    input.heroes.length > 0
+      ? input.heroes
+      : (["fighter", "cleric", "rogue", "wizard"] as const).map((cls, idx) => {
+          const b = generateCharacter({ classId: cls, level: 3, seed: 500 + idx });
+          return {
+            heroId: `sim-hero-${idx + 1}`,
+            userId: input.userId,
+            alias: "Simulação",
+            build: b,
+            vitals: initialHeroVitals(b, new Date().toISOString()),
+          };
+        });
+
+  let revData;
+  try {
+    revData = buildPublishedRevision({
+      encounterId: input.encounterId,
+      revisionNumber: input.revisionNumber,
+      draft: input.draft,
+      creatures: input.creatures,
+      publishedAt: new Date().toISOString(),
+      customResolver: input.customResolver,
+    });
+  } catch (err) {
+    throw new GmCampaignError(
+      err instanceof Error ? err.message : "Encontro inválido para ensaio.",
+      400,
+    );
+  }
+
+  const run = startEncounterFromRevision({
+    revisionId: `dry-run-${input.encounterId}`,
+    revision: revData,
+    heroes: fallbackHeroes,
+    seed: randomInt(1, 2147483647),
+  });
+  const difficulty = evaluateEncounterDifficulty(
+    revData.draft,
+    fallbackHeroes.map((h) => h.build),
+    input.creatures,
+    resolved.map,
+  );
+  return {
+    simulatedParty: input.heroes.length === 0,
+    difficulty,
+    run,
+  };
 }
 
 export async function buildGmEncounterDryRun(
   userId: string,
   campaignId: string,
   encounterId: string,
+  draftOverride?: GmEncounterDraft,
 ) {
   return db.transaction(
     async (tx) => {
@@ -969,47 +1262,50 @@ export async function buildGmEncounterDryRun(
       if (!enc) throw new GmCampaignError("Encontro não encontrado.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
-      const preset = getGmMapPreset(enc.draft.mapPresetId);
-
-      // Se ainda não há jogadores na campanha, gera 4 heróis sintéticos nível 3 para ensaio!
-      const fallbackHeroes: GmHeroMemberView[] =
-        heroes.length > 0
-          ? heroes
-          : (["fighter", "cleric", "rogue", "wizard"] as const).map((cls, idx) => {
-              const b = generateCharacter({ classId: cls, level: 3, seed: 500 + idx });
-              return {
-                heroId: `sim-hero-${idx + 1}`,
-                userId: userId,
-                alias: "Simulação",
-                build: b,
-                vitals: initialHeroVitals(b, new Date().toISOString()),
-              };
-            });
-
-      const revData = buildPublishedRevision({
+      const effectiveDraft = draftOverride ?? enc.draft;
+      const ref = normalizeMapRef(
+        { mapRef: effectiveDraft.mapRef, mapPresetId: effectiveDraft.mapPresetId },
+        DEFAULT_BLANK_GRID_MAP_REF,
+      );
+      const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
+      return buildDryRunResponse({
         encounterId: enc.id,
         revisionNumber: enc.latestRevisionNumber + 1,
-        draft: enc.draft,
+        draft: effectiveDraft,
         creatures,
-        publishedAt: new Date().toISOString(),
+        heroes,
+        userId,
+        customResolver,
       });
-      const run = startEncounterFromRevision({
-        revisionId: `dry-run-${enc.id}`,
-        revision: revData,
-        heroes: fallbackHeroes,
-        seed: randomInt(1, 2147483647),
-      });
-      const difficulty = evaluateEncounterDifficulty(
-        enc.draft,
-        fallbackHeroes.map((h) => h.build),
-        creatures,
-        preset.map,
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+export async function buildGmEncounterDryRunFromDraft(
+  userId: string,
+  campaignId: string,
+  draft: GmEncounterDraft,
+) {
+  return db.transaction(
+    async (tx) => {
+      await requireGm(tx, campaignId, userId);
+      const creatures = await loadCreaturesMap(tx, campaignId);
+      const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const ref = normalizeMapRef(
+        { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
+        DEFAULT_BLANK_GRID_MAP_REF,
       );
-      return {
-        simulatedParty: heroes.length === 0,
-        difficulty,
-        run,
-      };
+      const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
+      return buildDryRunResponse({
+        encounterId: "unsaved-draft",
+        revisionNumber: 1,
+        draft,
+        creatures,
+        heroes,
+        userId,
+        customResolver,
+      });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -1022,7 +1318,12 @@ export async function buildGmEncounterDryRun(
 export async function openGmSession(
   userId: string,
   campaignId: string,
-  input: { title?: string; mapPresetId?: string },
+  input: {
+    title?: string;
+    mapRef?: GmMapRef;
+    mapPresetId?: string;
+    sessionPlanId?: string;
+  },
 ) {
   return db.transaction(async (tx) => {
     await requireGm(tx, campaignId, userId);
@@ -1034,14 +1335,88 @@ export async function openGmSession(
       throw new GmCampaignError("Campanha arquivada ou indisponível.", 404);
     }
     const heroes = await loadHeroesWithMembers(tx, campaignId);
-    const presetId =
-      input.mapPresetId && hasGmMapPreset(input.mapPresetId)
-        ? input.mapPresetId
-        : "camp-night";
-    const scene = buildSessionSceneState(presetId, heroes, randomInt(1, 2147483647));
+
+    let planRow: typeof gmSessionPlan.$inferSelect | undefined;
+    if (input.sessionPlanId) {
+      const [foundPlan] = await tx
+        .select()
+        .from(gmSessionPlan)
+        .where(
+          and(
+            eq(gmSessionPlan.id, input.sessionPlanId),
+            eq(gmSessionPlan.campaignId, campaignId),
+            isNull(gmSessionPlan.archivedAt),
+          ),
+        )
+        .for("update");
+      if (!foundPlan) {
+        throw new GmCampaignError("Plano de sessão não encontrado nesta campanha.", 404);
+      }
+      if (foundPlan.linkedSessionId) {
+        return { sessionId: foundPlan.linkedSessionId };
+      }
+      planRow = foundPlan;
+    }
+
+    let scene: GmSessionSceneState;
+    try {
+      let firstSceneRow: typeof gmScene.$inferSelect | undefined;
+      if (planRow && planRow.data.sceneIds.length > 0) {
+        const [foundScene] = await tx
+          .select()
+          .from(gmScene)
+          .where(
+            and(
+              eq(gmScene.id, planRow.data.sceneIds[0]!),
+              eq(gmScene.campaignId, campaignId),
+              isNull(gmScene.archivedAt),
+            ),
+          );
+        firstSceneRow = foundScene;
+      }
+
+      if (firstSceneRow) {
+        scene = await buildSceneFromCampaignSceneTx(
+          tx,
+          campaignId,
+          firstSceneRow,
+          heroes,
+          camp.settings,
+          {
+            planId: planRow!.id,
+            plannedSceneOrder: planRow!.data.sceneIds,
+          },
+        );
+      } else {
+        const mapRef = normalizeMapRef(
+          { mapRef: input.mapRef, mapPresetId: input.mapPresetId },
+          DEFAULT_THEATER_MAP_REF,
+        );
+        const customResolver = await buildCustomResolverTx(tx, campaignId, mapRef);
+        scene = buildSessionSceneState(mapRef, heroes, randomInt(1, 2147483647), {
+          customResolver,
+          settings: camp.settings,
+        });
+        if (planRow) {
+          scene.planId = planRow.id;
+          scene.plannedSceneOrder = [...planRow.data.sceneIds];
+          if (planRow.data.startingPoint) {
+            scene.publicDescription = planRow.data.startingPoint;
+          }
+        }
+      }
+    } catch (err) {
+      throw new GmCampaignError(
+        err instanceof MapResolutionError || err instanceof Error
+          ? err.message
+          : "Referência de mapa inválida.",
+        400,
+      );
+    }
+
     const id = randomUUID();
     const now = new Date();
-    const title = input.title?.trim() || `Sessão · ${camp.title}`;
+    const title = input.title?.trim() || planRow?.title || `Sessão · ${camp.title}`;
 
     await tx.insert(gmSession).values({
       id,
@@ -1056,14 +1431,37 @@ export async function openGmSession(
       updatedAt: now,
     });
 
+    if (planRow) {
+      await tx
+        .update(gmSessionPlan)
+        .set({
+          status: "live",
+          linkedSessionId: id,
+          revision: planRow.revision + 1,
+          updatedAt: now,
+        })
+        .where(eq(gmSessionPlan.id, planRow.id));
+    }
+
     await appendEvent(tx, {
       campaignId,
       sessionId: id,
       visibility: "public",
       kind: "system",
       actorUserId: userId,
-      summary: `Sessão "${title}" aberta na cena ${scene.sceneState.title}.`,
+      summary: `Sessão "${title}" aberta em ${scene.sceneState.title}.`,
     });
+
+    if (planRow?.data.playerRecap?.trim()) {
+      await appendEvent(tx, {
+        campaignId,
+        sessionId: id,
+        visibility: "public",
+        kind: "scene",
+        actorUserId: userId,
+        summary: `Recap: ${planRow.data.playerRecap.trim()}`,
+      });
+    }
 
     return { sessionId: id };
   });
@@ -1073,7 +1471,7 @@ export async function readGmSessionSnapshot(
   userId: string,
   campaignId: string,
   sessionId: string,
-  options?: { viewAsPlayer?: boolean },
+  options?: { viewAsPlayer?: boolean; asHeroId?: string },
 ): Promise<GmSessionSnapshot | PlayerSessionSnapshot> {
   return db.transaction(
     async (tx) => {
@@ -1132,12 +1530,63 @@ export async function readGmSessionSnapshot(
       }));
 
       let publishedEncounters: GmSessionSnapshot["publishedEncounters"] = [];
+      let customMaps: GmSessionSnapshot["customMaps"];
+      let campaignScenes: GmSessionSnapshot["campaignScenes"];
+      let campaignCreatures: GmSessionSnapshot["campaignCreatures"];
+      let campaignChapters: GmSessionSnapshot["campaignChapters"];
+      let planSnapshot: GmSessionSnapshot["planSnapshot"];
+
       if (member.role === "gm") {
-        const encRows = await tx
-          .select()
-          .from(gmEncounter)
-          .where(eq(gmEncounter.campaignId, campaignId))
-          .orderBy(desc(gmEncounter.updatedAt));
+        const [encRows, mapRows, sceneRows, creatureRows, chapterRows] = await Promise.all([
+          tx
+            .select()
+            .from(gmEncounter)
+            .where(eq(gmEncounter.campaignId, campaignId))
+            .orderBy(desc(gmEncounter.updatedAt)),
+          tx
+            .select({
+              id: gmMap.id,
+              title: gmMap.title,
+              draft: gmMap.draft,
+              latestRevisionId: gmMap.latestRevisionId,
+              latestRevisionNumber: gmMap.latestRevisionNumber,
+            })
+            .from(gmMap)
+            .where(and(eq(gmMap.campaignId, campaignId), isNull(gmMap.archivedAt)))
+            .orderBy(desc(gmMap.updatedAt)),
+          tx
+            .select({
+              id: gmScene.id,
+              title: gmScene.title,
+              kind: gmScene.kind,
+              status: gmScene.status,
+              chapterId: gmScene.chapterId,
+            })
+            .from(gmScene)
+            .where(and(eq(gmScene.campaignId, campaignId), isNull(gmScene.archivedAt)))
+            .orderBy(asc(gmScene.sortOrder), desc(gmScene.updatedAt)),
+          tx
+            .select({
+              id: gmCreature.id,
+              name: gmCreature.name,
+              kind: gmCreature.kind,
+              teamDefault: gmCreature.teamDefault,
+            })
+            .from(gmCreature)
+            .where(eq(gmCreature.campaignId, campaignId))
+            .orderBy(desc(gmCreature.updatedAt)),
+          tx
+            .select({
+              id: gmChapter.id,
+              chapterNumber: gmChapter.chapterNumber,
+              title: gmChapter.title,
+              status: gmChapter.status,
+            })
+            .from(gmChapter)
+            .where(and(eq(gmChapter.campaignId, campaignId), isNull(gmChapter.archivedAt)))
+            .orderBy(asc(gmChapter.sortOrder), asc(gmChapter.chapterNumber)),
+        ]);
+
         publishedEncounters = encRows
           .filter((e) => e.latestRevisionId !== null && e.latestRevisionNumber > 0)
           .map((e) => ({
@@ -1146,8 +1595,44 @@ export async function readGmSessionSnapshot(
             revisionNumber: e.latestRevisionNumber,
             title: e.title,
             mapPresetId: e.draft.mapPresetId,
+            mapRef: normalizeMapRef(
+              { mapRef: e.draft.mapRef, mapPresetId: e.draft.mapPresetId },
+              DEFAULT_BLANK_GRID_MAP_REF,
+            ),
             unitCount: e.draft.units.length,
           }));
+        customMaps = mapRows.map((m) => ({
+          id: m.id,
+          title: m.title,
+          width: m.draft.width,
+          height: m.draft.height,
+          latestRevisionId: m.latestRevisionId,
+          latestRevisionNumber: m.latestRevisionNumber,
+        }));
+        campaignScenes = sceneRows;
+        campaignCreatures = creatureRows;
+        campaignChapters = chapterRows;
+
+        if (sess.scene.planId) {
+          const [pl] = await tx
+            .select()
+            .from(gmSessionPlan)
+            .where(
+              and(
+                eq(gmSessionPlan.id, sess.scene.planId),
+                eq(gmSessionPlan.campaignId, campaignId),
+              ),
+            );
+          if (pl) {
+            planSnapshot = {
+              planId: pl.id,
+              title: pl.title,
+              playerRecap: pl.data.playerRecap,
+              proposedRewards: structuredClone(pl.data.proposedRewards),
+              sceneIds: [...pl.data.sceneIds],
+            };
+          }
+        }
       }
 
       const nowMs = Date.now();
@@ -1160,6 +1645,8 @@ export async function readGmSessionSnapshot(
         revision: sess.revision,
         viewerRole: member.role,
         viewingAsPlayer: member.role === "gm" && Boolean(options?.viewAsPlayer),
+        inspectHeroId:
+          member.role === "gm" && options?.viewAsPlayer ? (options.asHeroId ?? null) : null,
         viewerUserId: userId,
         settings: camp.settings,
         members: members.map((m) => {
@@ -1178,6 +1665,11 @@ export async function readGmSessionSnapshot(
         scene: sess.scene,
         run: runData,
         publishedEncounters,
+        customMaps,
+        campaignScenes,
+        campaignCreatures,
+        campaignChapters,
+        planSnapshot,
         events,
         nowMs,
       });
@@ -1281,6 +1773,11 @@ export async function executeGmSessionCommand(
       "gm_intervene",
       "roll_check",
       "soundboard_set_loops",
+      "vision_configure",
+      "vision_upsert_light",
+      "vision_remove_light",
+      "vision_gm_brush",
+      "vision_set_stealth",
       "finish_encounter",
       "close_session",
     ]);
@@ -1325,6 +1822,8 @@ export async function executeGmSessionCommand(
       },
       revealHpInLog: (target) =>
         target.team === "party" || camp.settings.showEnemyHpToPlayers,
+      getConcealmentPercent: (attacker, target) =>
+        combatConcealmentForAttack(run, attacker, target, camp.settings),
     });
 
     switch (cmd.type) {
@@ -1336,6 +1835,7 @@ export async function executeGmSessionCommand(
           throw new GmCampaignError("Você só pode mover o seu próprio herói.", 403);
         }
         nextScene.sceneState = moveSceneHero(nextScene.sceneState, cmd.heroId, cmd.position);
+        nextScene = syncSceneVisionMemory(nextScene);
         break;
       }
 
@@ -1347,6 +1847,7 @@ export async function executeGmSessionCommand(
           throw new GmCampaignError("Você só pode alterar a postura do seu herói.", 403);
         }
         nextScene.sceneState = setHeroStance(nextScene.sceneState, cmd.heroId, cmd.stance);
+        nextScene = syncSceneVisionMemory(nextScene);
         break;
       }
 
@@ -1355,10 +1856,28 @@ export async function executeGmSessionCommand(
         if (sess.phase !== "scene") {
           throw new GmCampaignError("Finalize ou saia do combate antes de trocar o mapa da cena.", 409);
         }
-        if (!hasGmMapPreset(cmd.mapPresetId)) {
-          throw new GmCampaignError("Preset de mapa inválido.", 400);
+        const targetRef = normalizeMapRef(
+          { mapRef: cmd.mapRef, mapPresetId: cmd.mapPresetId },
+          DEFAULT_THEATER_MAP_REF,
+        );
+        const preservedPlanId = nextScene.planId;
+        const preservedOrder = nextScene.plannedSceneOrder;
+        try {
+          const customResolver = await buildCustomResolverTx(tx, campaignId, targetRef);
+          nextScene = buildSessionSceneState(targetRef, heroes, randomInt(1, 2147483647), {
+            customResolver,
+            settings: camp.settings,
+          });
+          if (preservedPlanId) nextScene.planId = preservedPlanId;
+          if (preservedOrder) nextScene.plannedSceneOrder = preservedOrder;
+        } catch (err) {
+          throw new GmCampaignError(
+            err instanceof MapResolutionError || err instanceof Error
+              ? err.message
+              : "Referência de mapa inválida.",
+            400,
+          );
         }
-        nextScene = buildSessionSceneState(cmd.mapPresetId, heroes, randomInt(1, 2147483647));
         await appendEvent(tx, {
           campaignId,
           sessionId,
@@ -1370,9 +1889,292 @@ export async function executeGmSessionCommand(
         break;
       }
 
+      case "scene_load_planned": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode alternar cenas.", 403);
+        if (sess.phase !== "scene") {
+          throw new GmCampaignError("Encerre o combate atual antes de trocar para outra cena.", 409);
+        }
+        const [sceneRow] = await tx
+          .select()
+          .from(gmScene)
+          .where(
+            and(
+              eq(gmScene.id, cmd.sceneId),
+              eq(gmScene.campaignId, campaignId),
+              isNull(gmScene.archivedAt),
+            ),
+          );
+        if (!sceneRow) throw new GmCampaignError("Cena não encontrada nesta campanha.", 404);
+        try {
+          nextScene = await buildSceneFromCampaignSceneTx(
+            tx,
+            campaignId,
+            sceneRow,
+            heroes,
+            camp.settings,
+            {
+              planId: nextScene.planId,
+              plannedSceneOrder: nextScene.plannedSceneOrder,
+            },
+          );
+        } catch (err) {
+          throw new GmCampaignError(
+            err instanceof Error ? err.message : "Erro ao carregar cena.",
+            400,
+          );
+        }
+        await tx
+          .update(gmScene)
+          .set({ status: "played", updatedAt: now })
+          .where(eq(gmScene.id, sceneRow.id));
+        const descSnippet = sceneRow.data.publicDescription?.trim();
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary: descSnippet
+            ? `Nova cena: ${sceneRow.title} — ${descSnippet.slice(0, 280)}`
+            : `Nova cena: ${sceneRow.title}.`,
+        });
+        break;
+      }
+
+      case "gm_spawn_unit": {
+        if (!isGm) {
+          throw new GmCampaignError("Apenas o mestre pode inserir NPCs ou monstros na mesa.", 403);
+        }
+        const creatures = await loadCreaturesMap(tx, campaignId);
+        if (activeRunRow && activeRunRow.status !== "finished") {
+          let spawned;
+          try {
+            spawned = spawnImprovisedUnitsInCombat({
+              run: activeRunRow.data,
+              label: cmd.label,
+              source: cmd.source,
+              team: cmd.team,
+              position: cmd.position,
+              control: cmd.control ?? "auto",
+              hidden: Boolean(cmd.hidden),
+              quantity: cmd.quantity ?? 1,
+              notes: cmd.notes,
+              creatures,
+            });
+          } catch (err) {
+            throw new GmCampaignError(
+              err instanceof Error ? err.message : "Não foi possível inserir unidade.",
+              400,
+            );
+          }
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: spawned.run, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+          extraReceipt = { summary: spawned.summary, spawnedIds: spawned.spawnedIds };
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: cmd.hidden ? "gm-secret" : "public",
+            kind: "combat",
+            actorUserId: userId,
+            summary: spawned.summary,
+          });
+        } else {
+          let spawned;
+          try {
+            spawned = spawnImprovisedNpcsInScene({
+              scene: nextScene,
+              label: cmd.label,
+              source: cmd.source,
+              team: cmd.team,
+              position: cmd.position,
+              hidden: Boolean(cmd.hidden),
+              quantity: cmd.quantity ?? 1,
+              notes: cmd.notes,
+              creatures,
+            });
+          } catch (err) {
+            throw new GmCampaignError(
+              err instanceof Error ? err.message : "Não foi possível inserir NPC na cena.",
+              400,
+            );
+          }
+          nextScene = spawned.scene;
+          extraReceipt = { summary: spawned.summary, spawnedIds: spawned.spawnedIds };
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: cmd.hidden ? "gm-secret" : "public",
+            kind: "scene",
+            actorUserId: userId,
+            summary: spawned.summary,
+          });
+        }
+        break;
+      }
+
+      case "gm_scene_npc_action": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre controla NPCs da cena.", 403);
+        const list = [...(nextScene.sceneNpcs ?? [])];
+        const idx = list.findIndex((n) => n.id === cmd.npcTokenId);
+        if (idx < 0) throw new GmCampaignError("Token de NPC não encontrado na cena.", 404);
+        const target = list[idx]!;
+        let summary = "";
+        if (cmd.action === "remove") {
+          list.splice(idx, 1);
+          summary = `${target.name} saiu da cena.`;
+        } else if (cmd.action === "toggle_hidden") {
+          target.hidden = !target.hidden;
+          summary = target.hidden
+            ? `[Mestre] ${target.name} foi ocultado da cena.`
+            : `${target.name} tornou-se visível na cena!`;
+        } else if (cmd.action === "move" && cmd.position) {
+          target.position = { ...cmd.position };
+          summary = `${target.name} moveu-se para (${cmd.position.x}, ${cmd.position.y}).`;
+        }
+        nextScene.sceneNpcs = list;
+        if (summary) {
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: target.hidden ? "gm-secret" : "public",
+            kind: "scene",
+            actorUserId: userId,
+            summary,
+          });
+        }
+        break;
+      }
+
+      case "gm_toggle_door": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre interage com portas do mapa.", 403);
+        let summary: string;
+        try {
+          if (activeRunRow && activeRunRow.status !== "finished") {
+            const run = structuredClone(activeRunRow.data);
+            const toggled = toggleDoorOnMapAndVisual({
+              map: run.combat.map,
+              customVisual: run.customVisual,
+              cell: cmd.cell,
+              targetState: cmd.state,
+            });
+            run.combat.map = toggled.map;
+            run.customVisual = toggled.customVisual;
+            const synced = syncRunVisionMemory(run);
+            summary = toggled.summary;
+            await tx
+              .update(gmEncounterRun)
+              .set({ data: synced, updatedAt: now })
+              .where(eq(gmEncounterRun.id, activeRunRow.id));
+          } else {
+            const toggled = toggleDoorOnMapAndVisual({
+              map: nextScene.sceneState.map,
+              customVisual: nextScene.customVisual,
+              cell: cmd.cell,
+              targetState: cmd.state,
+            });
+            nextScene.sceneState.map = toggled.map;
+            nextScene.customVisual = toggled.customVisual;
+            nextScene = syncSceneVisionMemory(nextScene);
+            summary = toggled.summary;
+          }
+        } catch (err) {
+          throw new GmCampaignError(
+            err instanceof Error ? err.message : "Erro ao alternar porta.",
+            400,
+          );
+        }
+        extraReceipt = { summary };
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary,
+        });
+        break;
+      }
+
+      case "gm_scene_trap_action": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre controla armadilhas.", 403);
+        const traps = [...(nextScene.sceneTraps ?? [])];
+        const trap = traps.find((t) => t.id === cmd.trapId);
+        if (!trap) throw new GmCampaignError("Armadilha não encontrada nesta cena.", 404);
+        let summary = "";
+        if (cmd.action === "reveal") {
+          trap.hidden = false;
+          summary = `Perigo detectado: ${trap.name}${trap.cell ? ` em (${trap.cell})` : ""}!`;
+        } else if (cmd.action === "reset") {
+          trap.triggered = false;
+          summary = `[Mestre] Armadilha "${trap.name}" rearmada.`;
+        } else {
+          trap.hidden = false;
+          trap.triggered = true;
+          summary = `Armadilha disparada: ${trap.name} (${trap.damageOrEffect})!`;
+          if (cmd.targetHeroId) {
+            const lower = trap.saveOrSkill.toLowerCase();
+            const saveType: SaveType = lower.includes("fort")
+              ? "fort"
+              : lower.includes("vont") || lower.includes("will")
+                ? "will"
+                : "ref";
+            const dcMatch = /cd\s*(\d+)/i.exec(trap.saveOrSkill);
+            const dc = dcMatch ? Number(dcMatch[1]) : trap.detectionDc;
+            const resolved = resolveAdHocCheck({
+              check: {
+                mode: "save",
+                targetId: cmd.targetHeroId,
+                saveType,
+                dc,
+                sourceLabel: trap.name,
+                visibility: "public",
+              },
+              seed: randomInt(1, 2147483647),
+              combat: activeRunRow?.data.combat ?? null,
+              heroes,
+            });
+            summary = `${summary} ${resolved.summary}`;
+          }
+        }
+        nextScene.sceneTraps = traps;
+        extraReceipt = { summary };
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: cmd.action === "reset" ? "gm-secret" : "public",
+          kind: "check",
+          actorUserId: userId,
+          summary,
+        });
+        break;
+      }
+
+      case "gm_scene_clue_reveal": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre revela pistas.", 403);
+        const clues = [...(nextScene.sceneClues ?? [])];
+        const clue = clues.find((c) => c.id === cmd.clueId);
+        if (!clue) throw new GmCampaignError("Pista não encontrada nesta cena.", 404);
+        clue.revealed = cmd.revealed;
+        nextScene.sceneClues = clues;
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: cmd.revealed ? "public" : "gm-secret",
+          kind: "scene",
+          actorUserId: userId,
+          summary: cmd.revealed
+            ? `Pista revelada — ${clue.title}: ${clue.text}`
+            : `[Mestre] Pista "${clue.title}" ocultada novamente.`,
+        });
+        break;
+      }
+
       case "scene_alert_party": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode alertar o grupo.", 403);
         nextScene.sceneState = alertCampParty(nextScene.sceneState);
+        nextScene = syncSceneVisionMemory(nextScene);
         await appendEvent(tx, {
           campaignId,
           sessionId,
@@ -1511,6 +2313,7 @@ export async function executeGmSessionCommand(
           seed: cmd.seed ?? randomInt(1, 2147483647),
           currentScene: nextScene,
           fromCurrentScene: cmd.fromCurrentScene,
+          settings: camp.settings,
         });
         const runId = randomUUID();
         await tx.insert(gmEncounterRun).values({
@@ -1579,7 +2382,26 @@ export async function executeGmSessionCommand(
 
         const prevLogLen = run.combat.log.length;
         try {
-          run.combat = applyAction(run.combat, action, combatApplyOpts(run));
+          const applied = resolveCombatActionWithFogBump({
+            combat: run.combat,
+            action,
+            vision: run.vision,
+            applyOpts: combatApplyOpts(run),
+          });
+          run.combat = applied.combat;
+          if (
+            run.vision?.stealthedUnits?.[action.actorId] &&
+            (action.type === "attack" ||
+              action.type === "full-attack" ||
+              action.type === "charge" ||
+              action.type === "cast" ||
+              action.type === "grapple-start")
+          ) {
+            delete run.vision.stealthedUnits[action.actorId];
+          }
+          if (applied.bumped) {
+            extraReceipt = { bumped: true, bumpedEnemyName: applied.bumpedEnemyName };
+          }
         } catch (err) {
           throw new GmCampaignError(
             err instanceof Error ? err.message : "Ação ilegal de combate.",
@@ -1587,13 +2409,14 @@ export async function executeGmSessionCommand(
           );
         }
 
+        const syncedRun = syncRunVisionMemory(run);
         await tx
           .update(gmEncounterRun)
-          .set({ data: run, updatedAt: now })
+          .set({ data: syncedRun, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
-        await syncCombatHeroVitals(tx, campaignId, run, nowIso);
+        await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
 
-        const newLogs = run.combat.log.slice(prevLogLen);
+        const newLogs = syncedRun.combat.log.slice(prevLogLen);
         const summaryLine = newLogs[newLogs.length - 1]?.message;
         if (summaryLine) {
           await appendEvent(tx, {
@@ -1636,13 +2459,22 @@ export async function executeGmSessionCommand(
             ? stepAiAction(run.combat, actor.id, { ...aiOpts, singleAction: true })
             : playAiUnitTurn(run.combat, actor.id, aiOpts);
 
+        const newAiLogs = run.combat.log.slice(prevLogLen);
+        if (
+          run.vision?.stealthedUnits?.[actor.id] &&
+          newAiLogs.some((e) => e.type === "hit" || e.type === "miss" || e.type === "cast")
+        ) {
+          delete run.vision.stealthedUnits[actor.id];
+        }
+
+        const syncedRun = syncRunVisionMemory(run);
         await tx
           .update(gmEncounterRun)
-          .set({ data: run, updatedAt: now })
+          .set({ data: syncedRun, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
-        await syncCombatHeroVitals(tx, campaignId, run, nowIso);
+        await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
 
-        const newLogs = run.combat.log.slice(prevLogLen);
+        const newLogs = syncedRun.combat.log.slice(prevLogLen);
         if (newLogs.length > 0) {
           await appendEvent(tx, {
             campaignId,
@@ -1693,11 +2525,12 @@ export async function executeGmSessionCommand(
             400,
           );
         }
+        const syncedRun = syncRunVisionMemory(result.run);
         await tx
           .update(gmEncounterRun)
-          .set({ data: result.run, updatedAt: now })
+          .set({ data: syncedRun, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
-        await syncCombatHeroVitals(tx, campaignId, result.run, nowIso);
+        await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
 
         await appendEvent(tx, {
           campaignId,
@@ -1911,9 +2744,112 @@ export async function executeGmSessionCommand(
         break;
       }
 
+      case "vision_configure":
+      case "vision_upsert_light":
+      case "vision_remove_light":
+      case "vision_gm_brush":
+      case "vision_set_stealth": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre controla o Cloud of War e a iluminação.", 403);
+        let summary: string;
+        if (activeRunRow && activeRunRow.status !== "finished") {
+          const run = structuredClone(activeRunRow.data);
+          const applied = applyVisionCommandToState(run.vision, run.combat.map, cmd);
+          run.vision = applied.vision;
+          const synced = syncRunVisionMemory(run);
+          summary = applied.summary;
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: synced, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+        } else {
+          const applied = applyVisionCommandToState(
+            nextScene.vision,
+            nextScene.sceneState.map,
+            cmd,
+          );
+          nextScene.vision = applied.vision;
+          nextScene = syncSceneVisionMemory(nextScene);
+          summary = applied.summary;
+        }
+        extraReceipt = { summary };
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility:
+            cmd.type === "vision_gm_brush" || cmd.type === "vision_set_stealth"
+              ? "gm-secret"
+              : "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary,
+        });
+        break;
+      }
+
+      case "hero_toggle_light": {
+        const targetHero = heroes.find((h) => h.heroId === cmd.heroId);
+        if (!targetHero) {
+          throw new GmCampaignError("Herói não encontrado na campanha.", 404);
+        }
+        if (!isGm && ownHero?.heroId !== cmd.heroId) {
+          throw new GmCampaignError("Você só pode acender ou apagar luz do seu próprio herói.", 403);
+        }
+        if (!isGm && cmd.active && !(targetHero.build.bag ?? []).includes(cmd.itemId)) {
+          throw new GmCampaignError("Seu herói não possui este item de iluminação na mochila.", 400);
+        }
+        let summary: string;
+        if (activeRunRow && activeRunRow.status !== "finished") {
+          const run = structuredClone(activeRunRow.data);
+          const toggled = toggleHeroLightInVision(
+            run.vision,
+            targetHero.heroId,
+            targetHero.build.name,
+            cmd.itemId,
+            cmd.active,
+          );
+          run.vision = toggled.vision;
+          const synced = syncRunVisionMemory(run);
+          summary = toggled.summary;
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: synced, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+        } else {
+          const toggled = toggleHeroLightInVision(
+            nextScene.vision,
+            targetHero.heroId,
+            targetHero.build.name,
+            cmd.itemId,
+            cmd.active,
+          );
+          nextScene.vision = toggled.vision;
+          nextScene = syncSceneVisionMemory(nextScene);
+          summary = toggled.summary;
+        }
+        extraReceipt = { summary };
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary,
+        });
+        break;
+      }
+
       case "close_session": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode encerrar a sessão.", 403);
         nextPhase = "closed";
+        await tx
+          .update(gmSessionPlan)
+          .set({ status: "closed", updatedAt: now })
+          .where(
+            and(
+              eq(gmSessionPlan.campaignId, campaignId),
+              eq(gmSessionPlan.linkedSessionId, sessionId),
+            ),
+          );
         await appendEvent(tx, {
           campaignId,
           sessionId,

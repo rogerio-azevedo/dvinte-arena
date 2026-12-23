@@ -1,8 +1,9 @@
+import { getRace } from "@/lib/data/srd/races";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import { resolveSavingThrow } from "@/lib/rules/checks";
-import { applyAction, currentActor, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
-import { addCondition, hasCondition, removeCondition } from "@/lib/rules/conditions";
+import { addCondition, hasCondition, isOutOfFight, removeCondition } from "@/lib/rules/conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import {
   footprintCells,
@@ -16,6 +17,7 @@ import type {
   ArenaMap,
   CharacterBuild,
   CheckOutcome,
+  CombatAction,
   CombatState,
   Combatant,
   Condition,
@@ -23,22 +25,53 @@ import type {
   Position,
 } from "@/lib/rules/types";
 import {
+  LIGHT_SOURCE_PRESETS,
+  accumulateExplored,
+  collectSpellLightSources,
+  computeLightField,
+  computeObserverVision,
+  computeTargetConcealmentPercent,
+  createInitialSessionVisionState,
+  decodeExploredBitset,
+  encodeExploredBitset,
+  getVisionOpaqueWalls,
+  mergeVisionGrids,
+  resolveVisionProfile,
+  type LightSource,
+  type SessionVisionState,
+  type VisionObserver,
+} from "@/lib/rules/vision";
+import {
   createCampSceneState,
   type TableSceneState,
 } from "@/lib/tabletop/scene";
 import { buildCombatantFromUnit, summarizeEncounterUnit } from "./creatures";
-import { getGmMapPreset, hasGmMapPreset } from "./presets";
+import type { GmMapVisualSpec } from "./map-draft";
+import {
+  DEFAULT_BLANK_GRID_MAP_REF,
+  MapResolutionError,
+  normalizeMapRef,
+  resolveMapRef,
+  type CustomMapResolver,
+  type ResolvedGmMap,
+} from "./map-ref";
 import type {
   GmAdHocCheckInput,
   GmAdHocCheckResult,
+  GmCampaignSettings,
   GmCreatureSpec,
   GmEncounterDraft,
   GmEncounterRevisionData,
   GmEncounterRunData,
+  GmEncounterUnitSpec,
   GmHeroMemberView,
   GmIntervention,
+  GmMapRef,
+  GmSceneNpcToken,
+  GmSessionCommand,
   GmSessionSceneState,
   GmUnitControl,
+  GmUnitSource,
 } from "./types";
 
 const PERSISTENT_OUT_OF_COMBAT_CONDITIONS = new Set<Condition>([
@@ -48,6 +81,7 @@ const PERSISTENT_OUT_OF_COMBAT_CONDITIONS = new Set<Condition>([
   "dead",
   "disabled",
   "unconscious",
+  "blinded",
   "fatigued",
   "paralyzed",
   "shaken",
@@ -129,14 +163,36 @@ function canPlaceOnMap(
 export function validateEncounterDraft(
   draft: GmEncounterDraft,
   creatures: Record<string, GmCreatureSpec>,
+  options?: {
+    customResolver?: CustomMapResolver;
+    requireUnits?: boolean;
+  },
 ): string[] {
   const errors: string[] = [];
-  if (!hasGmMapPreset(draft.mapPresetId)) {
-    errors.push(`Preset de mapa desconhecido: ${draft.mapPresetId}`);
+  if (options?.requireUnits && draft.units.length === 0) {
+    errors.push("Adicione ao menos uma unidade antes de publicar ou ensaiar o encontro.");
+  }
+
+  const ref = normalizeMapRef(
+    { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  let resolved: ResolvedGmMap;
+  try {
+    resolved = resolveMapRef(ref, {
+      customResolver: options?.customResolver,
+      requireTactical: true,
+    });
+  } catch (err) {
+    errors.push(
+      err instanceof MapResolutionError || err instanceof Error
+        ? err.message
+        : `Mapa inválido: ${draft.mapPresetId}`,
+    );
     return errors;
   }
-  const preset = getGmMapPreset(draft.mapPresetId);
-  const map = preset.map;
+
+  const map = resolved.map;
   const terrainErrors = validateTerrainLayout(map);
   errors.push(...terrainErrors);
 
@@ -185,14 +241,30 @@ export function buildPublishedRevision(input: {
   draft: GmEncounterDraft;
   creatures: Record<string, GmCreatureSpec>;
   publishedAt: string;
+  customResolver?: CustomMapResolver;
 }): GmEncounterRevisionData {
-  const errors = validateEncounterDraft(input.draft, input.creatures);
+  const errors = validateEncounterDraft(input.draft, input.creatures, {
+    customResolver: input.customResolver,
+    requireUnits: true,
+  });
   if (errors.length > 0) {
     throw new Error(errors[0]);
   }
-  const preset = getGmMapPreset(input.draft.mapPresetId);
+  const ref = normalizeMapRef(
+    { mapRef: input.draft.mapRef, mapPresetId: input.draft.mapPresetId },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  const resolved = resolveMapRef(ref, {
+    customResolver: input.customResolver,
+    requireTactical: true,
+  });
+  const normalizedDraft: GmEncounterDraft = {
+    ...structuredClone(input.draft),
+    mapRef: resolved.ref,
+    mapPresetId: resolved.legacyMapPresetId,
+  };
   const referenced: Record<string, GmCreatureSpec> = {};
-  for (const unit of input.draft.units) {
+  for (const unit of normalizedDraft.units) {
     if (unit.source.kind === "creature") {
       const c = input.creatures[unit.source.creatureId];
       if (c) referenced[c.id] = structuredClone(c);
@@ -203,53 +275,87 @@ export function buildPublishedRevision(input: {
     encounterId: input.encounterId,
     revisionNumber: input.revisionNumber,
     publishedAt: input.publishedAt,
-    draft: structuredClone(input.draft),
-    map: structuredClone(preset.map),
-    ...(preset.scenePreset ? { scenePreset: preset.scenePreset } : {}),
+    draft: normalizedDraft,
+    mapRef: resolved.ref,
+    map: structuredClone(resolved.map),
+    ...(resolved.scenePreset ? { scenePreset: resolved.scenePreset } : {}),
+    ...(resolved.customVisual ? { customVisual: structuredClone(resolved.customVisual) } : {}),
     creatureSnapshots: referenced,
   };
 }
 
 export function buildSessionSceneState(
-  mapPresetId: string,
+  mapRefOrPresetId: GmMapRef | string,
   heroes: readonly GmHeroMemberView[],
   seed: number,
+  options?: { customResolver?: CustomMapResolver; settings?: GmCampaignSettings },
 ): GmSessionSceneState {
-  const preset = getGmMapPreset(mapPresetId);
+  const ref =
+    typeof mapRefOrPresetId === "string"
+      ? normalizeMapRef({ mapPresetId: mapRefOrPresetId })
+      : normalizeMapRef({ mapRef: mapRefOrPresetId });
+  const resolved = resolveMapRef(ref, { customResolver: options?.customResolver });
+  const isCampNight = resolved.ref.kind === "preset" && resolved.ref.presetId === "camp-night";
   const builds = heroes.map((h) => ({ ...structuredClone(h.build), id: h.heroId, ownerId: h.userId }));
-  const baseScene = createCampSceneState(builds, seed);
-  const placements: TableSceneState["placements"] = {};
-  builds.forEach((hero, index) => {
-    const existing = baseScene.placements[hero.id];
-    const spawn =
-      mapPresetId === "camp-night" && existing
-        ? existing.position
-        : preset.defaultPartySpawns[index] ?? { x: 2 + (index % 3), y: 2 + index };
-    placements[hero.id] = {
-      heroId: hero.id,
-      position: { ...spawn },
-      facing: existing?.facing ?? 90,
-      stance: mapPresetId === "camp-night" ? (existing?.stance ?? "awake") : "awake",
+
+  let sceneState: TableSceneState;
+  if (isCampNight) {
+    const baseScene = createCampSceneState(builds, seed);
+    sceneState = {
+      ...baseScene,
+      sceneId: `scene-${resolved.legacyMapPresetId}`,
+      title: resolved.title,
+      map: structuredClone(resolved.map),
+      party: builds,
     };
-  });
+  } else {
+    const placements: TableSceneState["placements"] = {};
+    builds.forEach((hero, index) => {
+      const spawn = resolved.defaultPartySpawns[index] ?? {
+        x: Math.min(resolved.map.width - 1, 1 + (index % 3)),
+        y: Math.min(resolved.map.height - 1, 1 + index),
+      };
+      placements[hero.id] = {
+        heroId: hero.id,
+        position: { ...spawn },
+        facing: 90,
+        stance: "awake",
+      };
+    });
+    sceneState = {
+      sceneId: `scene-${resolved.legacyMapPresetId}`,
+      title: resolved.title,
+      seed,
+      map: structuredClone(resolved.map),
+      party: builds,
+      placements,
+      partyAlerted: false,
+      cueSeq: 0,
+      activeCue: null,
+      cueHistory: [],
+      declarations: [],
+      checks: [],
+    };
+  }
 
-  const sceneState: TableSceneState = {
-    ...baseScene,
-    sceneId: `scene-${mapPresetId}`,
-    title: preset.name,
-    map: structuredClone(preset.map),
-    party: builds,
-    placements,
-  };
-
-  return {
+  const vision = defaultVisionForResolvedMap(resolved, options?.settings);
+  const envelope: GmSessionSceneState = {
     schemaVersion: 1,
-    mapPresetId: preset.id,
-    ...(preset.scenePreset ? { scenePreset: preset.scenePreset } : {}),
+    mapPresetId: resolved.legacyMapPresetId,
+    mapRef: resolved.ref,
+    sceneMode: resolved.sceneMode,
+    ...(resolved.scenePreset ? { scenePreset: resolved.scenePreset } : {}),
+    ...(resolved.customVisual ? { customVisual: structuredClone(resolved.customVisual) } : {}),
+    sceneNpcs: [],
+    sceneClues: [],
+    sceneTraps: [],
+    sceneCues: [],
     sceneState,
-    activeAmbientLoops: mapPresetId === "camp-night" ? ["campfire-loop", "night-forest-loop"] : [],
+    activeAmbientLoops: isCampNight ? ["campfire-loop", "night-forest-loop"] : [],
     ambientVolume: 0.32,
+    vision,
   };
+  return syncSceneVisionMemory(envelope);
 }
 
 function findNearestFreeSquare(
@@ -285,15 +391,50 @@ export function startEncounterFromRevision(input: {
   seed: number;
   currentScene?: GmSessionSceneState | null;
   fromCurrentScene?: boolean;
+  settings?: GmCampaignSettings;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
-  const preset = getGmMapPreset(revision.draft.mapPresetId);
-  const useSceneMap = Boolean(fromCurrentScene && currentScene);
+  const revisionRef = normalizeMapRef(
+    {
+      mapRef: revision.mapRef ?? revision.draft.mapRef,
+      mapPresetId: revision.draft.mapPresetId,
+    },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  const sceneIsTheater = currentScene?.sceneMode === "theater" ||
+    (currentScene?.mapRef?.kind === "blank" && currentScene.mapRef.mode === "theater") ||
+    currentScene?.mapPresetId === "blank:theater";
+  const useSceneMap = Boolean(fromCurrentScene && currentScene && !sceneIsTheater);
+
   const map = useSceneMap
     ? structuredClone(currentScene!.sceneState.map)
     : structuredClone(revision.map);
   const scenePreset = useSceneMap ? currentScene!.scenePreset : revision.scenePreset;
+  const customVisual = useSceneMap
+    ? currentScene!.customVisual
+      ? structuredClone(currentScene!.customVisual)
+      : undefined
+    : revision.customVisual
+      ? structuredClone(revision.customVisual)
+      : undefined;
+  const mapRef = useSceneMap
+    ? normalizeMapRef({
+        mapRef: currentScene!.mapRef,
+        mapPresetId: currentScene!.mapPresetId,
+      })
+    : revisionRef;
   const mapPresetId = useSceneMap ? currentScene!.mapPresetId : revision.draft.mapPresetId;
+
+  let resolvedRevisionMap: ResolvedGmMap | null = null;
+  let defaultPartySpawns: Position[] = [];
+  if (revisionRef.kind === "preset" || revisionRef.kind === "blank") {
+    try {
+      resolvedRevisionMap = resolveMapRef(revisionRef);
+      defaultPartySpawns = resolvedRevisionMap.defaultPartySpawns;
+    } catch {
+      defaultPartySpawns = [];
+    }
+  }
 
   const occupied = new Set<string>();
   const partyCombatants: Combatant[] = [];
@@ -309,7 +450,7 @@ export function startEncounterFromRevision(input: {
     const preferred =
       scenePlacement?.position ??
       revision.draft.partySpawns?.[index] ??
-      preset.defaultPartySpawns[index] ??
+      defaultPartySpawns[index] ??
       { x: 1 + (index % 3), y: 2 + index * 2 };
     const pos = findNearestFreeSquare(map, preferred, "medium", occupied);
     const combatant = combatantFromBuild(buildCopy, pos);
@@ -372,19 +513,36 @@ export function startEncounterFromRevision(input: {
     }
   }
 
-  return {
+  const inheritedVision: SessionVisionState =
+    useSceneMap && currentScene?.vision
+      ? structuredClone(currentScene.vision)
+      : resolvedRevisionMap
+        ? defaultVisionForResolvedMap(resolvedRevisionMap, input.settings)
+        : createInitialSessionVisionState({
+            enabled: Boolean(
+              input.settings?.fogOfWarDefaultMode && input.settings.fogOfWarDefaultMode !== "off",
+            ),
+            mode: input.settings?.fogOfWarDefaultMode ?? "off",
+            ambientLight: "bright",
+          });
+
+  const runData: GmEncounterRunData = {
     schemaVersion: 1,
     encounterId: revision.encounterId,
     revisionId: input.revisionId,
     revisionNumber: revision.revisionNumber,
     title: revision.draft.title,
     mapPresetId,
+    mapRef,
     ...(scenePreset ? { scenePreset } : {}),
+    ...(customVisual ? { customVisual } : {}),
     combat,
     unitControl,
     hiddenUnits,
     creatureSnapshots: structuredClone(revision.creatureSnapshots),
+    vision: inheritedVision,
   };
+  return syncRunVisionMemory(runData);
 }
 
 /**
@@ -690,4 +848,685 @@ export function resolveAdHocCheck(input: {
     outcome,
     summary: `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total} vs CD ${check.dc} (${passed ? "Sucesso" : "Falha"})`,
   };
+}
+
+// =========================================================================
+// Cloud of War e Visão Dinâmica (F2 — Domínio puro + Memória + Bump-Reveal)
+// =========================================================================
+
+export function defaultVisionForResolvedMap(
+  resolved: Pick<ResolvedGmMap, "sceneMode" | "defaultAmbientLight" | "defaultLightSources">,
+  settings?: GmCampaignSettings,
+): SessionVisionState {
+  const defaultMode = settings?.fogOfWarDefaultMode ?? "off";
+  const enabled = resolved.sceneMode !== "theater" && defaultMode !== "off";
+  const base = createInitialSessionVisionState({
+    enabled,
+    mode: enabled ? defaultMode : "off",
+    ambientLight: resolved.defaultAmbientLight ?? "bright",
+    lightSources: resolved.defaultLightSources ?? [],
+  });
+  if (settings?.enforceIlluminationConcealment) {
+    base.enforceConcealment = true;
+  }
+  return base;
+}
+
+export function buildSceneVisionObservers(sceneState: TableSceneState): VisionObserver[] {
+  return sceneState.party.map((hero) => {
+    const placement = sceneState.placements[hero.id];
+    let size: Combatant["size"] = "medium";
+    try {
+      size = getRace(hero.raceId).size;
+    } catch {
+      size = "medium";
+    }
+    return {
+      id: hero.id,
+      name: hero.name,
+      position: placement?.position ?? { x: 0, y: 0 },
+      size,
+      profile: resolveVisionProfile({
+        raceId: hero.raceId,
+        stance: placement?.stance ?? "awake",
+      }),
+    };
+  });
+}
+
+export function buildCombatVisionObservers(combat: CombatState): VisionObserver[] {
+  return combat.combatants
+    .filter((c) => c.team === "party")
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      position: { ...c.position },
+      size: c.size,
+      prone: c.conditions.includes("prone"),
+      profile: resolveVisionProfile({
+        raceId: c.raceId,
+        conditions: c.conditions,
+        activeEffects: c.activeEffects,
+      }),
+    }));
+}
+
+function accumulateMemoryForObservers(
+  vision: SessionVisionState,
+  map: ArenaMap,
+  observers: readonly VisionObserver[],
+  actorPositions: ReadonlyMap<string, Position>,
+  actorFacings?: ReadonlyMap<string, number>,
+  extraLightSources?: readonly LightSource[],
+): SessionVisionState {
+  if (!vision.enabled || vision.mode === "off") return vision;
+  const cellCount = map.width * map.height;
+  const opaqueWalls = getVisionOpaqueWalls(map);
+  const maxMult = observers.reduce((best, o) => Math.max(best, o.profile.lowLightMultiplier), 1);
+  const allSources = extraLightSources?.length
+    ? [...vision.lightSources, ...extraLightSources]
+    : vision.lightSources;
+  const lightField = computeLightField(map, allSources, {
+    actorPositions,
+    actorFacings,
+    opaqueWalls,
+    maxMultiplier: Math.max(2, maxMult),
+  });
+
+  const nextExplored: Record<string, string> = { ...vision.exploredByKey };
+  const allGrids: Uint8Array[] = [];
+
+  for (const observer of observers) {
+    const prev = decodeExploredBitset(nextExplored[observer.id], cellCount);
+    const live = computeObserverVision(map, observer, {
+      ambientLight: vision.ambientLight,
+      lightField,
+      explored: prev,
+      gmOverride: vision.gmOverride,
+      opaqueWalls,
+    });
+    allGrids.push(live);
+    nextExplored[observer.id] = encodeExploredBitset(accumulateExplored(prev, live));
+  }
+
+  if (allGrids.length > 0) {
+    const prevParty = decodeExploredBitset(nextExplored.party, cellCount);
+    const mergedParty = mergeVisionGrids(allGrids, cellCount);
+    nextExplored.party = encodeExploredBitset(accumulateExplored(prevParty, mergedParty));
+  }
+
+  return {
+    ...vision,
+    exploredByKey: nextExplored,
+  };
+}
+
+export function syncSceneVisionMemory(scene: GmSessionSceneState): GmSessionSceneState {
+  if (!scene.vision || !scene.vision.enabled || scene.sceneMode === "theater") return scene;
+  const observers = buildSceneVisionObservers(scene.sceneState);
+  const actorPositions = new Map<string, Position>();
+  const actorFacings = new Map<string, number>();
+  for (const [id, p] of Object.entries(scene.sceneState.placements)) {
+    actorPositions.set(id, p.position);
+    actorFacings.set(id, p.facing);
+  }
+  return {
+    ...scene,
+    vision: accumulateMemoryForObservers(
+      scene.vision,
+      scene.sceneState.map,
+      observers,
+      actorPositions,
+      actorFacings,
+    ),
+  };
+}
+
+export function syncRunVisionMemory(run: GmEncounterRunData): GmEncounterRunData {
+  if (!run.vision || !run.vision.enabled) return run;
+  const observers = buildCombatVisionObservers(run.combat);
+  const actorPositions = new Map<string, Position>();
+  const actorFacings = new Map<string, number>();
+  for (const c of run.combat.combatants) {
+    actorPositions.set(c.id, c.position);
+    if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+  }
+  const spellLights = collectSpellLightSources(run.combat.combatants);
+  return {
+    ...run,
+    vision: accumulateMemoryForObservers(
+      run.vision,
+      run.combat.map,
+      observers,
+      actorPositions,
+      actorFacings,
+      spellLights,
+    ),
+  };
+}
+
+export function applyVisionCommandToState(
+  current: SessionVisionState | undefined,
+  map: ArenaMap,
+  cmd: Extract<
+    GmSessionCommand,
+    {
+      type:
+        | "vision_configure"
+        | "vision_upsert_light"
+        | "vision_remove_light"
+        | "vision_gm_brush"
+        | "vision_set_stealth";
+    }
+  >,
+): { vision: SessionVisionState; summary: string } {
+  const vision: SessionVisionState = current
+    ? structuredClone(current)
+    : createInitialSessionVisionState({ enabled: false, mode: "off", ambientLight: "bright" });
+
+  switch (cmd.type) {
+    case "vision_configure": {
+      if (cmd.mode !== undefined) {
+        vision.mode = cmd.mode;
+        vision.enabled = cmd.mode !== "off";
+      }
+      if (cmd.enabled !== undefined) {
+        vision.enabled = cmd.enabled;
+        if (cmd.enabled && vision.mode === "off") {
+          vision.mode = "individual";
+        } else if (!cmd.enabled) {
+          vision.mode = "off";
+        }
+      }
+      if (cmd.ambientLight !== undefined) {
+        vision.ambientLight = cmd.ambientLight;
+      }
+      if (cmd.enforceConcealment !== undefined) {
+        vision.enforceConcealment = cmd.enforceConcealment;
+      }
+      const modeLabel =
+        !vision.enabled || vision.mode === "off"
+          ? "desligado"
+          : vision.mode === "individual"
+            ? "individual"
+            : "compartilhado";
+      const lightLabel =
+        vision.ambientLight === "darkness"
+          ? "escuridão total"
+          : vision.ambientLight === "dim"
+            ? "penumbra/luar"
+            : "dia pleno";
+      const concealLabel = vision.enforceConcealment ? " · camuflagem 3.5 ativa" : "";
+      return {
+        vision,
+        summary: `Cloud of War ${modeLabel} · iluminação: ${lightLabel}${concealLabel}.`,
+      };
+    }
+
+    case "vision_upsert_light": {
+      const idx = vision.lightSources.findIndex((s) => s.id === cmd.source.id);
+      if (idx >= 0) {
+        vision.lightSources[idx] = structuredClone(cmd.source);
+      } else {
+        vision.lightSources.push(structuredClone(cmd.source));
+      }
+      return {
+        vision,
+        summary: `Fonte de luz "${cmd.source.label}" ${cmd.source.active ? "ativa" : "apagada"}.`,
+      };
+    }
+
+    case "vision_remove_light": {
+      const removed = vision.lightSources.find((s) => s.id === cmd.sourceId);
+      vision.lightSources = vision.lightSources.filter((s) => s.id !== cmd.sourceId);
+      return {
+        vision,
+        summary: removed ? `Fonte de luz "${removed.label}" removida.` : "Fonte de luz removida.",
+      };
+    }
+
+    case "vision_gm_brush": {
+      if (cmd.action === "reset-explored") {
+        vision.exploredByKey = {};
+        return { vision, summary: "Memória de exploração do mapa resetada pelo mestre." };
+      }
+      if (cmd.action === "clear-override") {
+        vision.gmOverride = { forcedVisible: [], forcedHidden: [] };
+        return { vision, summary: "Áreas manuais de visão do mestre limpas." };
+      }
+      const keys = (cmd.cells ?? [])
+        .filter((p) => p.x >= 0 && p.y >= 0 && p.x < map.width && p.y < map.height)
+        .map(keyOf);
+      const visibleSet = new Set(vision.gmOverride.forcedVisible);
+      const hiddenSet = new Set(vision.gmOverride.forcedHidden);
+      for (const k of keys) {
+        if (cmd.action === "reveal") {
+          hiddenSet.delete(k);
+          visibleSet.add(k);
+        } else {
+          visibleSet.delete(k);
+          hiddenSet.add(k);
+        }
+      }
+      vision.gmOverride = {
+        forcedVisible: [...visibleSet],
+        forcedHidden: [...hiddenSet],
+      };
+      return {
+        vision,
+        summary:
+          cmd.action === "reveal"
+            ? `Mestre revelou manualmente ${keys.length} célula(s).`
+            : `Mestre ocultou manualmente ${keys.length} célula(s).`,
+      };
+    }
+
+    case "vision_set_stealth": {
+      const nextStealth = { ...(vision.stealthedUnits ?? {}) };
+      if (cmd.stealthed) {
+        const hideTotal = cmd.hideTotal ?? 15;
+        nextStealth[cmd.combatantId] = { hideTotal, spottedByHeroIds: [] };
+        vision.stealthedUnits = nextStealth;
+        return {
+          vision,
+          summary: `Unidade marcada como furtiva (Esconder-se ${hideTotal}).`,
+        };
+      }
+      delete nextStealth[cmd.combatantId];
+      vision.stealthedUnits = nextStealth;
+      return {
+        vision,
+        summary: "Furtividade da unidade removida.",
+      };
+    }
+  }
+}
+
+export function toggleHeroLightInVision(
+  current: SessionVisionState | undefined,
+  heroId: string,
+  heroName: string,
+  itemId: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod",
+  active: boolean,
+): { vision: SessionVisionState; summary: string } {
+  const vision: SessionVisionState = current
+    ? structuredClone(current)
+    : createInitialSessionVisionState({ enabled: false, mode: "off", ambientLight: "bright" });
+  const sourceId = `hero-light:${heroId}:${itemId}`;
+  const preset = LIGHT_SOURCE_PRESETS[itemId];
+  const existingIdx = vision.lightSources.findIndex((s) => s.id === sourceId);
+
+  if (active) {
+    const source: LightSource = {
+      id: sourceId,
+      label: `${preset.label} (${heroName})`,
+      kind: itemId,
+      anchor: { kind: "actor", actorId: heroId },
+      brightFeet: preset.brightFeet,
+      dimFeet: preset.dimFeet,
+      active: true,
+      colorHex: preset.colorHex,
+    };
+    if (existingIdx >= 0) vision.lightSources[existingIdx] = source;
+    else vision.lightSources.push(source);
+    return { vision, summary: `${heroName} acendeu ${preset.label.toLowerCase()}.` };
+  }
+
+  if (existingIdx >= 0) {
+    vision.lightSources.splice(existingIdx, 1);
+  }
+  return { vision, summary: `${heroName} apagou ${preset.label.toLowerCase()}.` };
+}
+
+/**
+ * Executa ação de combate tratando esbarrão em inimigo oculto pelo Cloud of War (bump-reveal).
+ * Evita que o jogador precise saber onde inimigos invisíveis estão antes de caminhar até lá.
+ */
+export function resolveCombatActionWithFogBump(input: {
+  combat: CombatState;
+  action: CombatAction;
+  vision?: SessionVisionState;
+  applyOpts: ApplyActionOptions;
+}): {
+  combat: CombatState;
+  bumped: boolean;
+  bumpedEnemyId?: string;
+  bumpedEnemyName?: string;
+} {
+  const { combat, action, vision, applyOpts } = input;
+  const isMoveKind =
+    action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
+
+  if (!vision?.enabled || !isMoveKind) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const actor = combat.combatants.find((c) => c.id === action.actorId);
+  if (!actor || actor.team !== "party") {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const path: Position[] | null =
+    action.path && action.path.length >= 2
+      ? action.path
+      : action.destination
+        ? [actor.position, action.destination]
+        : null;
+
+  if (!path) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const enemyCellMap = new Map<string, Combatant>();
+  for (const c of combat.combatants) {
+    if (c.team === actor.team || isOutOfFight(c)) continue;
+    for (const cell of footprintCells(c.position, c.size)) {
+      enemyCellMap.set(keyOf(cell), c);
+    }
+  }
+
+  let collisionIndex = -1;
+  let collidedEnemy: Combatant | null = null;
+  for (let i = 1; i < path.length; i += 1) {
+    const stepPos = path[i]!;
+    for (const cell of footprintCells(stepPos, actor.size)) {
+      const hit = enemyCellMap.get(keyOf(cell));
+      if (hit) {
+        collisionIndex = i;
+        collidedEnemy = hit;
+        break;
+      }
+    }
+    if (collidedEnemy) break;
+  }
+
+  if (!collidedEnemy || collisionIndex < 1) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const truncated = path.slice(0, collisionIndex);
+  let nextCombat: CombatState;
+
+  if (truncated.length >= 2) {
+    const truncatedAction: CombatAction = {
+      type: action.type === "five-foot-step" ? "five-foot-step" : "move",
+      actorId: actor.id,
+      path: truncated,
+      destination: truncated[truncated.length - 1],
+    };
+    nextCombat = applyAction(combat, truncatedAction, applyOpts);
+  } else {
+    nextCombat = structuredClone(combat);
+    const nextActor = nextCombat.combatants.find((c) => c.id === actor.id);
+    if (nextActor) {
+      if (action.type === "five-foot-step") nextActor.fiveFootStepUsed = true;
+      else nextActor.usedMove = true;
+    }
+  }
+
+  nextCombat.log.push({
+    type: "move",
+    actorId: actor.id,
+    targetId: collidedEnemy.id,
+    message: `${actor.name} avança na escuridão e esbarra subitamente em ${collidedEnemy.name}!`,
+  });
+
+  return {
+    combat: nextCombat,
+    bumped: true,
+    bumpedEnemyId: collidedEnemy.id,
+    bumpedEnemyName: collidedEnemy.name,
+  };
+}
+
+/**
+ * Calcula a camuflagem por iluminação (0 / 20 / 50%) para um ataque em combate com Cloud of War.
+ */
+export function combatConcealmentForAttack(
+  run: Pick<GmEncounterRunData, "vision" | "combat">,
+  attacker: Combatant,
+  target: Combatant,
+  settings?: GmCampaignSettings,
+): 0 | 20 | 50 {
+  if (!run.vision?.enabled) return 0;
+  if (!run.vision.enforceConcealment && !settings?.enforceIlluminationConcealment) return 0;
+
+  const actorPositions = new Map<string, Position>();
+  const actorFacings = new Map<string, number>();
+  for (const c of run.combat.combatants) {
+    actorPositions.set(c.id, c.position);
+    if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+  }
+  const allSources = [
+    ...run.vision.lightSources,
+    ...collectSpellLightSources(run.combat.combatants),
+  ];
+  const attackerObserver: VisionObserver = {
+    id: attacker.id,
+    name: attacker.name,
+    position: { ...attacker.position },
+    size: attacker.size,
+    prone: attacker.conditions.includes("prone"),
+    profile: resolveVisionProfile({
+      raceId: attacker.raceId,
+      conditions: attacker.conditions,
+      activeEffects: attacker.activeEffects,
+    }),
+  };
+
+  return computeTargetConcealmentPercent({
+    map: run.combat.map,
+    attacker: attackerObserver,
+    target: { position: target.position, size: target.size },
+    ambientLight: run.vision.ambientLight,
+    lightSources: allSources,
+    actorPositions,
+    actorFacings,
+  });
+}
+
+// =========================================================================
+// Improviso ao Vivo (Onda D2) & Portas Interativas (Onda E)
+// =========================================================================
+
+export function spawnImprovisedUnitsInCombat(input: {
+  run: GmEncounterRunData;
+  label: string;
+  source: GmUnitSource;
+  team: "monsters" | "party";
+  position: Position;
+  control: GmUnitControl;
+  hidden: boolean;
+  quantity: number;
+  notes?: string;
+  creatures: Record<string, GmCreatureSpec>;
+}): { run: GmEncounterRunData; summary: string; spawnedIds: string[] } {
+  const next = structuredClone(input.run);
+  const combat = next.combat;
+  if (combat.pendingAoo) {
+    throw new Error("Resolva o Ataque de Oportunidade pendente antes de inserir novas unidades.");
+  }
+
+  // Snapshot da criatura se vier da biblioteca da campanha
+  if (input.source.kind === "creature") {
+    const cr = input.creatures[input.source.creatureId];
+    if (!cr) throw new Error("Criatura da campanha não encontrada.");
+    next.creatureSnapshots[cr.id] = structuredClone(cr);
+  }
+
+  const qty = Math.max(1, Math.min(6, Math.round(input.quantity)));
+  const occupied = occupiedTerrainKeys(combat);
+  const spawnedIds: string[] = [];
+  const activeId = combat.initiative[combat.turnIndex]?.id;
+  const rng = restoreRng(combat.rngState);
+
+  for (let i = 0; i < qty; i += 1) {
+    const unitId = `improv-${Date.now().toString(36)}-${i + 1}-${Math.floor(Math.random() * 999)}`;
+    const unitLabel = qty > 1 ? `${input.label} ${i + 1}` : input.label;
+    const spec: GmEncounterUnitSpec = {
+      unitId,
+      label: unitLabel,
+      source: input.source,
+      team: input.team,
+      position: { ...input.position },
+      control: input.control,
+      ...(input.hidden ? { hidden: true } : {}),
+      ...(input.notes ? { privateNotes: input.notes } : {}),
+    };
+
+    if (input.hidden) {
+      next.hiddenUnits.push(spec);
+      spawnedIds.push(unitId);
+      continue;
+    }
+
+    const base = buildCombatantFromUnit(spec, next.creatureSnapshots, input.position);
+    const pos = findNearestFreeSquare(combat.map, input.position, base.size, occupied);
+    base.position = pos;
+    base.flatFooted = true;
+    for (const cell of cellKeysFor(combat.map, pos, base.size)) {
+      occupied.add(cell);
+    }
+
+    const roll = rollD20(rng);
+    const total = roll + base.initiativeBonus;
+    combat.combatants.push(base);
+    combat.initiative.push({ id: base.id, total, dex: base.abilities.dex });
+    next.unitControl[base.id] = input.control;
+    spawnedIds.push(base.id);
+  }
+
+  combat.rngState = rng.state();
+  if (!input.hidden) {
+    combat.initiative.sort((a, b) => b.total - a.total || b.dex - a.dex);
+    const nextIdx = combat.initiative.findIndex((item) => item.id === activeId);
+    if (nextIdx >= 0) combat.turnIndex = nextIdx;
+  }
+
+  const summary = input.hidden
+    ? `[Improviso GM] ${qty}× ${input.label} adicionado(s) como reforço oculto.`
+    : `[Improviso] ${qty}× ${input.label} entrou em combate próximo a (${input.position.x}, ${input.position.y})!`;
+
+  if (!input.hidden) {
+    combat.log.push({ type: "reinforcement", message: summary });
+  }
+
+  return { run: syncRunVisionMemory(next), summary, spawnedIds };
+}
+
+export function spawnImprovisedNpcsInScene(input: {
+  scene: GmSessionSceneState;
+  label: string;
+  source: GmUnitSource;
+  team: "monsters" | "party";
+  position: Position;
+  hidden: boolean;
+  quantity: number;
+  notes?: string;
+  creatures: Record<string, GmCreatureSpec>;
+}): { scene: GmSessionSceneState; summary: string; spawnedIds: string[] } {
+  const next = structuredClone(input.scene);
+  const list = [...(next.sceneNpcs ?? [])];
+  const map = next.sceneState.map;
+
+  const occupied = new Set<string>([
+    ...map.walls,
+    ...Object.values(next.sceneState.placements).map((p) => keyOf(p.position)),
+    ...list.map((n) => keyOf(n.position)),
+  ]);
+
+  const probeSpec: GmEncounterUnitSpec = {
+    unitId: "probe",
+    label: input.label,
+    source: input.source,
+    team: input.team,
+    position: input.position,
+    control: "manual",
+  };
+  const probe = buildCombatantFromUnit(probeSpec, input.creatures, input.position);
+
+  const qty = Math.max(1, Math.min(6, Math.round(input.quantity)));
+  const spawnedIds: string[] = [];
+
+  for (let i = 0; i < qty; i += 1) {
+    const id = `npc-tok-${Date.now().toString(36)}-${i + 1}-${Math.floor(Math.random() * 999)}`;
+    const pos = findNearestFreeSquare(map, input.position, probe.size, occupied);
+    occupied.add(keyOf(pos));
+    const token: GmSceneNpcToken = {
+      id,
+      name: qty > 1 ? `${input.label} ${i + 1}` : input.label,
+      team: input.team,
+      position: pos,
+      size: probe.size,
+      ...(probe.miniId ? { miniId: probe.miniId } : {}),
+      hidden: input.hidden,
+      source: input.source,
+      ...(input.notes ? { notes: input.notes } : {}),
+    };
+    list.push(token);
+    spawnedIds.push(id);
+  }
+
+  next.sceneNpcs = list;
+  const summary = input.hidden
+    ? `[Cena GM] ${qty}× ${input.label} posicionado(s) oculto(s) na cena.`
+    : `${qty}× ${input.label} apareceu na cena em (${input.position.x}, ${input.position.y}).`;
+  return { scene: next, summary, spawnedIds };
+}
+
+/**
+ * Alterna ou define o estado de uma porta baseada em célula (Onda E) atualizando
+ * simultaneamente `customVisual.doors`, `map.walls` e `map.visionWalls` para que
+ * o Cloud of War e o pathfinding respondam na hora!
+ */
+export function toggleDoorOnMapAndVisual(input: {
+  map: ArenaMap;
+  customVisual?: GmMapVisualSpec;
+  cell: string;
+  targetState?: "open" | "closed" | "locked";
+}): {
+  map: ArenaMap;
+  customVisual: GmMapVisualSpec;
+  summary: string;
+  wasSecret: boolean;
+} {
+  if (!input.customVisual) {
+    throw new Error("Este mapa não possui portas interativas editáveis.");
+  }
+  const nextVisual = structuredClone(input.customVisual);
+  const door = nextVisual.doors.find((d) => d.cell === input.cell);
+  if (!door) {
+    throw new Error(`Nenhuma porta encontrada na célula ${input.cell}.`);
+  }
+
+  const wasSecret = door.state === "secret" || door.visibility === "gm-secret";
+  const nextState: "open" | "closed" | "locked" =
+    input.targetState ?? (door.state === "open" ? "closed" : "open");
+
+  door.state = nextState;
+  door.visibility = "public";
+
+  const nextMap = structuredClone(input.map);
+  const wallSet = new Set(nextMap.walls);
+  const visionSet = new Set(nextMap.visionWalls ?? nextMap.walls);
+
+  if (nextState === "open") {
+    wallSet.delete(input.cell);
+    visionSet.delete(input.cell);
+  } else {
+    wallSet.add(input.cell);
+    visionSet.add(input.cell);
+  }
+
+  nextMap.walls = Array.from(wallSet).sort();
+  nextMap.visionWalls = Array.from(visionSet).sort();
+
+  const label = door.label ? ` "${door.label}"` : "";
+  const statePt =
+    nextState === "open" ? "aberta" : nextState === "locked" ? "trancada" : "fechada";
+  const summary = wasSecret
+    ? `Passagem secreta${label} em (${input.cell}) foi revelada e ${statePt}!`
+    : `Porta${label} em (${input.cell}) agora está ${statePt}.`;
+
+  return { map: nextMap, customVisual: nextVisual, summary, wasSecret };
 }

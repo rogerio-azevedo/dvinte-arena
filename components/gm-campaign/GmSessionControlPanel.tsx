@@ -1,22 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ORIGIN_PRESETS,
   SoundboardPanel,
   type OriginPresetId,
   type SoundFireMode,
 } from "@/components/tabletop/SoundboardPanel";
+import { getRace } from "@/lib/data/srd/races";
 import { setEffectVolume } from "@/lib/audio/scene-cues";
 import type { SoundCatalogEntry } from "@/lib/audio/sound-catalog";
-import { GM_MAP_PRESETS } from "@/lib/game/gm-campaign/presets";
+import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import type {
   GmEncounterOutcome,
+  GmMapRef,
   GmSessionCommand,
   GmSessionSnapshot,
+  GmUnitControl,
 } from "@/lib/game/gm-campaign/types";
 import type { Condition, Position, SaveType } from "@/lib/rules/types";
+import {
+  LIGHT_SOURCE_PRESETS,
+  type AmbientLightLevel,
+  type FogVisionMode,
+} from "@/lib/rules/vision";
 import type { CueAudience } from "@/lib/tabletop/scene";
+import { MapRefPicker } from "./MapRefPicker";
 
 const COMMON_CONDITIONS: Array<{ id: Condition; label: string }> = [
   { id: "prone", label: "Caído" },
@@ -42,6 +51,12 @@ const QUICK_SKILLS = [
   { id: "heal", label: "Cura" },
 ];
 
+export type GmVisionBoardTool =
+  | null
+  | { kind: "place-light"; lightKind: "campfire" | "torch" | "brazier" | "spell-light" }
+  | { kind: "brush-reveal" }
+  | { kind: "brush-hide" };
+
 interface GmSessionControlPanelProps {
   snapshot: GmSessionSnapshot;
   busy: boolean;
@@ -50,6 +65,12 @@ interface GmSessionControlPanelProps {
   pickingSoundOrigin: boolean;
   customSoundOrigin: Position;
   onTogglePickSoundOrigin: () => void;
+  gmFogContour: boolean;
+  onToggleGmFogContour: () => void;
+  visionTool: GmVisionBoardTool;
+  onSelectVisionTool: (tool: GmVisionBoardTool) => void;
+  onInspectAsHero: (heroId: string | null) => void;
+  onOpenWrapUp: () => void;
   onSend: (cmd: GmSessionCommand) => Promise<void>;
 }
 
@@ -61,14 +82,63 @@ export function GmSessionControlPanel({
   pickingSoundOrigin,
   customSoundOrigin,
   onTogglePickSoundOrigin,
+  gmFogContour,
+  onToggleGmFogContour,
+  visionTool,
+  onSelectVisionTool,
+  onInspectAsHero,
+  onOpenWrapUp,
   onSend,
 }: GmSessionControlPanelProps) {
-  const [subTab, setSubTab] = useState<"director" | "intervene" | "checks" | "sound">("director");
+  const [subTab, setSubTab] = useState<
+    "director" | "improv" | "vision" | "intervene" | "checks" | "sound"
+  >("director");
+
+  // Improv spawn state (gm_spawn_unit)
+  const monsterCatalog = useMemo(() => listMonsterCatalog(), []);
+  const [spawnSearch, setSpawnSearch] = useState("");
+  const [spawnSourceKind, setSpawnSourceKind] = useState<"srd" | "creature">("srd");
+  const [spawnTemplateId, setSpawnTemplateId] = useState("wolf");
+  const [spawnCreatureId, setSpawnCreatureId] = useState(
+    snapshot.campaignCreatures?.[0]?.id ?? "",
+  );
+  const [spawnLabel, setSpawnLabel] = useState("");
+  const [spawnTeam, setSpawnTeam] = useState<"monsters" | "party">("monsters");
+  const [spawnControl, setSpawnControl] = useState<GmUnitControl>("auto");
+  const [spawnHidden, setSpawnHidden] = useState(false);
+  const [spawnQty, setSpawnQty] = useState(1);
+  const [spawnX, setSpawnX] = useState(6);
+  const [spawnY, setSpawnY] = useState(4);
+  const [trapTargetHeroId, setTrapTargetHeroId] = useState(
+    snapshot.scene.party[0]?.id ?? "",
+  );
+
+  const filteredCatalog = useMemo(() => {
+    const q = spawnSearch.trim().toLowerCase();
+    const list = q
+      ? monsterCatalog.filter(
+          (m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q),
+        )
+      : monsterCatalog;
+    return list.slice(0, 45);
+  }, [monsterCatalog, spawnSearch]);
+  const [placeLightKind, setPlaceLightKind] = useState<
+    "campfire" | "torch" | "brazier" | "spell-light"
+  >("torch");
+  const [heroLightItem, setHeroLightItem] = useState<
+    "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod"
+  >("torch");
+  const [stealthHideTotal, setStealthHideTotal] = useState(15);
 
   // Director state
   const [selectedRevId, setSelectedRevId] = useState(
     snapshot.publishedEncounters[0]?.revisionId ?? "",
   );
+  const [draftMapRef, setDraftMapRef] = useState<GmMapRef | null>(null);
+  const effectiveMapRef = draftMapRef ?? snapshot.scene.mapRef;
+  const mapRefChanged =
+    draftMapRef !== null &&
+    JSON.stringify(draftMapRef) !== JSON.stringify(snapshot.scene.mapRef);
   const [fromScene, setFromScene] = useState(true);
   const [finishOutcome, setFinishOutcome] = useState<GmEncounterOutcome>("party_won");
   const [finishNote, setFinishNote] = useState("");
@@ -128,12 +198,39 @@ export function GmSessionControlPanel({
     });
   }
 
+  const activeVisionState = snapshot.encounter
+    ? snapshot.encounter.visionState
+    : snapshot.scene.gmVisionState;
+  const activeLightSources = activeVisionState?.lightSources ?? [];
+  const activeFogMode: FogVisionMode =
+    activeVisionState?.enabled ? activeVisionState.mode : "off";
+  const activeAmbientLight: AmbientLightLevel = activeVisionState?.ambientLight ?? "bright";
+  const activeConcealment = Boolean(
+    activeVisionState?.enforceConcealment ?? snapshot.settings.enforceIlluminationConcealment,
+  );
+  const stealthedUnits = activeVisionState?.stealthedUnits ?? {};
+  const enemyCombatants = combatants.filter((c) => c.team !== "party");
+  const isTheaterScene = !snapshot.encounter && snapshot.scene.sceneMode === "theater";
+  const activeCustomVisual = snapshot.encounter
+    ? snapshot.encounter.customVisual
+    : snapshot.scene.customVisual;
+  const activeDoors = activeCustomVisual?.doors ?? [];
+  const plannedSceneIds = snapshot.planSnapshot?.sceneIds ?? [];
+  const orderedScenes = [
+    ...plannedSceneIds
+      .map((id) => (snapshot.campaignScenes ?? []).find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s)),
+    ...(snapshot.campaignScenes ?? []).filter((s) => !plannedSceneIds.includes(s.id)),
+  ];
+
   return (
     <div className="space-y-3 text-xs">
-      <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1 sm:grid-cols-6">
         {(
           [
             ["director", "Direção"],
+            ["improv", "Improviso"],
+            ["vision", "Visão"],
             ["intervene", "Intervir"],
             ["checks", "Testes"],
             ["sound", "Sons"],
@@ -157,24 +254,42 @@ export function GmSessionControlPanel({
           {snapshot.phase === "scene" && (
             <>
               <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
-                <p className="font-semibold text-[#f0c36a]">Cena 3D Atual</p>
-                <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                  Trocar cenário da cena
-                  <select
-                    value={snapshot.scene.mapPresetId}
-                    disabled={busy}
-                    onChange={(e) =>
-                      void onSend({ type: "scene_set_map", mapPresetId: e.target.value })
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-[#f0c36a]">Cena Atual</p>
+                  <span className="rounded-full bg-[#2a1f18] px-2 py-0.5 text-[10px] text-[#d4a054]">
+                    {snapshot.scene.sceneMode === "theater" ? "Espaço livre" : "Mapa tático"}
+                  </span>
+                </div>
+                <MapRefPicker
+                  value={effectiveMapRef}
+                  customMaps={snapshot.customMaps}
+                  onChange={(next) => {
+                    setDraftMapRef(next);
+                    if (!(next.kind === "blank" && next.mode === "grid")) {
+                      void onSend({ type: "scene_set_map", mapRef: next }).then(() =>
+                        setDraftMapRef(null),
+                      );
                     }
-                    className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                  }}
+                  allowTheater={true}
+                  disabled={busy}
+                  compact={true}
+                  label="Trocar espaço / mapa da cena"
+                />
+                {mapRefChanged && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void onSend({ type: "scene_set_map", mapRef: effectiveMapRef }).then(() =>
+                        setDraftMapRef(null),
+                      )
+                    }
+                    className="w-full rounded-lg bg-[#c45c26] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
                   >
-                    {GM_MAP_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    Aplicar quadro tático
+                  </button>
+                )}
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
@@ -197,6 +312,217 @@ export function GmSessionControlPanel({
                 </div>
               </div>
 
+              {/* Roteiro de cenas da campanha (pode pular, improvisar e voltar) */}
+              {orderedScenes.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#f0c36a]">
+                      {snapshot.planSnapshot
+                        ? `Cenas do Plano (${orderedScenes.length})`
+                        : `Cenas da Campanha (${orderedScenes.length})`}
+                    </p>
+                    <span className="text-[10px] text-[#8f7b65]">Ordem livre</span>
+                  </div>
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                    {orderedScenes.map((sc) => {
+                      const isCurrent = snapshot.scene.activeSceneId === sc.id;
+                      const isPlanned = plannedSceneIds.includes(sc.id);
+                      return (
+                        <div
+                          key={sc.id}
+                          className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                            isCurrent
+                              ? "border-[#d4a054] bg-[#2e2012]"
+                              : "border-[#3a2a1c] bg-[#140f0c]"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[#f3e6d0]">
+                              {isPlanned ? "★ " : ""}
+                              {sc.title}
+                            </p>
+                            <p className="text-[10px] text-[#8f7b65]">
+                              {sc.kind} · {isCurrent ? "Ativa agora" : sc.status}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy || isCurrent}
+                            onClick={() =>
+                              void onSend({ type: "scene_load_planned", sceneId: sc.id })
+                            }
+                            className="shrink-0 rounded bg-[#3a2a1c] px-2 py-1 text-[10px] font-medium text-[#f0c36a] hover:bg-[#4f3825] disabled:opacity-40"
+                          >
+                            {isCurrent ? "Ativa" : "Carregar"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Notas privadas, Pistas, Armadilhas e Falas da cena ativa */}
+              {(snapshot.scene.gmSceneNotes ||
+                snapshot.scene.sceneClues.length > 0 ||
+                snapshot.scene.sceneTraps.length > 0 ||
+                (snapshot.scene.sceneCues?.length ?? 0) > 0) && (
+                <div className="space-y-2.5 rounded-xl border border-purple-900/50 bg-[#1a120e] p-3">
+                  <p className="font-semibold text-purple-200">Escudo da Cena Ativa (GM)</p>
+                  {snapshot.scene.gmSceneNotes && (
+                    <p className="whitespace-pre-line rounded-lg bg-purple-950/25 p-2 text-[11px] text-purple-200">
+                      {snapshot.scene.gmSceneNotes}
+                    </p>
+                  )}
+                  {(snapshot.scene.sceneCues?.length ?? 0) > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] uppercase tracking-wider text-[#d4a054]">
+                        Falas / Cues
+                      </p>
+                      {snapshot.scene.sceneCues!.map((cue) => (
+                        <div
+                          key={cue.id}
+                          className="rounded border border-[#3a2a1c] bg-[#140f0c] p-2 text-[11px]"
+                        >
+                          <strong className="text-[#f0c36a]">{cue.label}:</strong>{" "}
+                          <span className="text-[#d6c3a9]">{cue.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {snapshot.scene.sceneClues.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] uppercase tracking-wider text-[#d4a054]">Pistas</p>
+                      {snapshot.scene.sceneClues.map((clue) => (
+                        <div
+                          key={clue.id}
+                          className="flex items-center justify-between gap-2 rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-[#f3e6d0]">{clue.title}</p>
+                            {clue.checkLabel && (
+                              <p className="text-[10px] text-[#8f7b65]">{clue.checkLabel}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({
+                                type: "gm_scene_clue_reveal",
+                                clueId: clue.id,
+                                revealed: !clue.revealed,
+                              })
+                            }
+                            className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-medium ${
+                              clue.revealed
+                                ? "bg-emerald-900/70 text-emerald-100"
+                                : "bg-[#3a2a1c] text-[#f0c36a]"
+                            }`}
+                          >
+                            {clue.revealed ? "Revelada" : "Revelar"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {snapshot.scene.sceneTraps.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] uppercase tracking-wider text-amber-300">
+                          Armadilhas (Onda E)
+                        </p>
+                        {snapshot.scene.party.length > 0 && (
+                          <select
+                            value={trapTargetHeroId || snapshot.scene.party[0]!.id}
+                            onChange={(e) => setTrapTargetHeroId(e.target.value)}
+                            className="rounded border border-[#3a2a1c] bg-[#140f0c] px-1.5 py-0.5 text-[10px] text-[#f3e6d0]"
+                          >
+                            {snapshot.scene.party.map((h) => (
+                              <option key={h.id} value={h.id}>
+                                Alvo: {h.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                      {snapshot.scene.sceneTraps.map((trap) => (
+                        <div
+                          key={trap.id}
+                          className="space-y-1 rounded border border-amber-900/50 bg-[#140f0c] p-2"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-medium text-[#f3e6d0]">
+                              {trap.name} {trap.cell ? `(${trap.cell})` : ""}
+                            </span>
+                            <span className="text-[10px] text-[#8f7b65]">
+                              {trap.triggered
+                                ? "Disparada"
+                                : trap.hidden
+                                  ? "Oculta"
+                                  : "Detectada"}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-[#b9a48a]">
+                            CD {trap.detectionDc} · {trap.saveOrSkill} · {trap.damageOrEffect}
+                          </p>
+                          <div className="flex gap-1 pt-0.5">
+                            {trap.hidden && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void onSend({
+                                    type: "gm_scene_trap_action",
+                                    trapId: trap.id,
+                                    action: "reveal",
+                                  })
+                                }
+                                className="rounded bg-[#3a2a1c] px-2 py-0.5 text-[10px] text-[#f0c36a]"
+                              >
+                                Revelar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void onSend({
+                                  type: "gm_scene_trap_action",
+                                  trapId: trap.id,
+                                  action: "trigger",
+                                  targetHeroId:
+                                    trapTargetHeroId || snapshot.scene.party[0]?.id || undefined,
+                                })
+                              }
+                              className="rounded bg-[#c45c26] px-2 py-0.5 text-[10px] font-medium text-white"
+                            >
+                              Disparar (+Teste)
+                            </button>
+                            {trap.triggered && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void onSend({
+                                    type: "gm_scene_trap_action",
+                                    trapId: trap.id,
+                                    action: "reset",
+                                  })
+                                }
+                                className="rounded border border-[#3a2a1c] px-2 py-0.5 text-[10px] text-[#b9a48a]"
+                              >
+                                Rearmar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2 rounded-xl border border-[#d4a054]/40 bg-[#1a120e] p-3">
                 <p className="font-semibold text-[#f0c36a]">Iniciar Encontro Publicado</p>
                 {snapshot.publishedEncounters.length === 0 ? (
@@ -216,15 +542,17 @@ export function GmSessionControlPanel({
                         </option>
                       ))}
                     </select>
-                    <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
-                      <input
-                        type="checkbox"
-                        checked={fromScene}
-                        onChange={(e) => setFromScene(e.target.checked)}
-                        className="accent-[#c45c26]"
-                      />
-                      Transicionar direto da cena atual (preserva posições e dormindo → caído)
-                    </label>
+                    {snapshot.scene.sceneMode !== "theater" && (
+                      <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
+                        <input
+                          type="checkbox"
+                          checked={fromScene}
+                          onChange={(e) => setFromScene(e.target.checked)}
+                          className="accent-[#c45c26]"
+                        />
+                        Transicionar direto da cena atual (preserva posições e dormindo → caído)
+                      </label>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -233,7 +561,8 @@ export function GmSessionControlPanel({
                           type: "start_encounter",
                           revisionId:
                             selectedRevId || snapshot.publishedEncounters[0]!.revisionId,
-                          fromCurrentScene: fromScene,
+                          fromCurrentScene:
+                            snapshot.scene.sceneMode === "theater" ? false : fromScene,
                         })
                       }
                       className="w-full rounded-lg bg-[#c45c26] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
@@ -313,6 +642,316 @@ export function GmSessionControlPanel({
                   >
                     Revelar agora
                   </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Portas Interativas do mapa customizado (funciona em exploração e combate!) */}
+          {activeDoors.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[#d4a054]/40 bg-[#1a120e] p-3">
+              <p className="font-semibold text-[#f0c36a]">
+                Portas do Mapa ({activeDoors.length}) · Atualiza Visão &amp; Colisão
+              </p>
+              <div className="space-y-1.5">
+                {activeDoors.map((door) => (
+                  <div
+                    key={door.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-[#f3e6d0]">
+                        {door.label || `Porta (${door.cell})`}
+                      </p>
+                      <p className="text-[10px] text-[#8f7b65]">
+                        ({door.cell}) ·{" "}
+                        {door.state === "open"
+                          ? "Aberta"
+                          : door.state === "locked"
+                            ? "Trancada"
+                            : door.state === "secret"
+                              ? "Secreta (GM)"
+                              : "Fechada"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onSend({
+                            type: "gm_toggle_door",
+                            cell: door.cell,
+                            state: door.state === "open" ? "closed" : "open",
+                          })
+                        }
+                        className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                          door.state === "open"
+                            ? "bg-amber-800/80 text-amber-100"
+                            : "bg-emerald-800/80 text-emerald-100"
+                        }`}
+                      >
+                        {door.state === "open"
+                          ? "Fechar"
+                          : door.state === "secret"
+                            ? "Revelar & Abrir"
+                            : "Abrir"}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Pós-sessão / Recap / Encerrar */}
+          <div className="rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+            <button
+              type="button"
+              onClick={onOpenWrapUp}
+              className="w-full rounded-lg border border-[#d4a054]/60 bg-[#2a1d14] px-3 py-2 text-xs font-semibold text-[#f0c36a] hover:bg-[#3a271b]"
+            >
+              Pós-sessão: Recap, Recompensas &amp; Encerrar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {subTab === "improv" && (
+        <div className="space-y-3">
+          <div className="space-y-2.5 rounded-xl border border-[#d4a054]/40 bg-[#1a120e] p-3">
+            <p className="font-semibold text-[#f0c36a]">
+              Inserir NPC / Monstro ao Vivo ({snapshot.encounter ? "Combate" : "Cena"})
+            </p>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => setSpawnSourceKind("srd")}
+                className={`rounded py-1 text-[11px] ${
+                  spawnSourceKind === "srd"
+                    ? "bg-[#3a2a1c] text-[#f0c36a]"
+                    : "bg-[#140f0c] text-[#8f7b65]"
+                }`}
+              >
+                Bestiário SRD
+              </button>
+              <button
+                type="button"
+                onClick={() => setSpawnSourceKind("creature")}
+                className={`rounded py-1 text-[11px] ${
+                  spawnSourceKind === "creature"
+                    ? "bg-[#3a2a1c] text-[#f0c36a]"
+                    : "bg-[#140f0c] text-[#8f7b65]"
+                }`}
+              >
+                Da Campanha ({snapshot.campaignCreatures?.length ?? 0})
+              </button>
+            </div>
+
+            {spawnSourceKind === "srd" ? (
+              <div className="space-y-1.5">
+                <input
+                  value={spawnSearch}
+                  onChange={(e) => setSpawnSearch(e.target.value)}
+                  placeholder="Buscar monstro no SRD..."
+                  className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                />
+                <select
+                  value={spawnTemplateId}
+                  onChange={(e) => setSpawnTemplateId(e.target.value)}
+                  className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                >
+                  {filteredCatalog.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} (ND {m.cr})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (snapshot.campaignCreatures?.length ?? 0) === 0 ? (
+              <p className="text-[11px] text-[#8f7b65]">
+                Nenhuma criatura customizada criada ainda nesta campanha.
+              </p>
+            ) : (
+              <select
+                value={spawnCreatureId || snapshot.campaignCreatures![0]!.id}
+                onChange={(e) => setSpawnCreatureId(e.target.value)}
+                className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                {snapshot.campaignCreatures!.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.kind})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <input
+              value={spawnLabel}
+              onChange={(e) => setSpawnLabel(e.target.value)}
+              placeholder="Nome na mesa (opcional — usa nome do monstro)"
+              className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+            />
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <label className="flex flex-col gap-0.5 text-[10px] text-[#b9a48a]">
+                Qtd (1–6)
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={spawnQty}
+                  onChange={(e) => setSpawnQty(Math.max(1, Math.min(6, Number(e.target.value) || 1)))}
+                  className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-[#b9a48a]">
+                X
+                <input
+                  type="number"
+                  min={0}
+                  max={39}
+                  value={spawnX}
+                  onChange={(e) => setSpawnX(Math.max(0, Number(e.target.value) || 0))}
+                  className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-[#b9a48a]">
+                Y
+                <input
+                  type="number"
+                  min={0}
+                  max={39}
+                  value={spawnY}
+                  onChange={(e) => setSpawnY(Math.max(0, Number(e.target.value) || 0))}
+                  className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <select
+                value={spawnTeam}
+                onChange={(e) => setSpawnTeam(e.target.value as "monsters" | "party")}
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[11px] text-[#f3e6d0]"
+              >
+                <option value="monsters">Hostil / Inimigo</option>
+                <option value="party">Aliado / Neutro</option>
+              </select>
+              <select
+                value={spawnControl}
+                onChange={(e) => setSpawnControl(e.target.value as GmUnitControl)}
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[11px] text-[#f3e6d0]"
+              >
+                <option value="auto">Controle IA</option>
+                <option value="manual">Controle Manual GM</option>
+              </select>
+            </div>
+
+            <label className="flex items-center gap-2 text-[11px] text-[#d6c3a9]">
+              <input
+                type="checkbox"
+                checked={spawnHidden}
+                onChange={(e) => setSpawnHidden(e.target.checked)}
+                className="accent-purple-600"
+              />
+              Inserir oculto (invisível aos jogadores até revelar)
+            </label>
+
+            <button
+              type="button"
+              disabled={
+                busy ||
+                (spawnSourceKind === "creature" &&
+                  (snapshot.campaignCreatures?.length ?? 0) === 0)
+              }
+              onClick={() => {
+                const selectedCreature = snapshot.campaignCreatures?.find(
+                  (c) => c.id === (spawnCreatureId || snapshot.campaignCreatures?.[0]?.id),
+                );
+                const selectedMonster = monsterCatalog.find((m) => m.id === spawnTemplateId);
+                const effectiveLabel =
+                  spawnLabel.trim() ||
+                  (spawnSourceKind === "creature"
+                    ? selectedCreature?.name ?? "NPC"
+                    : selectedMonster?.name ?? "Criatura");
+                const source =
+                  spawnSourceKind === "creature" && selectedCreature
+                    ? ({ kind: "creature", creatureId: selectedCreature.id } as const)
+                    : ({ kind: "srd", templateId: spawnTemplateId } as const);
+                void onSend({
+                  type: "gm_spawn_unit",
+                  label: effectiveLabel,
+                  source,
+                  team: spawnTeam,
+                  position: { x: spawnX, y: spawnY },
+                  control: spawnControl,
+                  hidden: spawnHidden,
+                  quantity: spawnQty,
+                });
+              }}
+              className="w-full rounded-lg bg-[#c45c26] px-3 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+            >
+              {snapshot.encounter
+                ? spawnHidden
+                  ? "Adicionar reforço oculto"
+                  : "Inserir no combate (+Iniciativa)"
+                : "Colocar token na cena"}
+            </button>
+          </div>
+
+          {/* Lista de tokens de NPC na cena de exploração */}
+          {!snapshot.encounter && snapshot.scene.sceneNpcs.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+              <p className="font-semibold text-[#f0c36a]">
+                NPCs / Criaturas na Cena ({snapshot.scene.sceneNpcs.length})
+              </p>
+              {snapshot.scene.sceneNpcs.map((npc) => (
+                <div
+                  key={npc.id}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-[#f3e6d0]">{npc.name}</p>
+                    <p className="text-[10px] text-[#8f7b65]">
+                      ({npc.position.x},{npc.position.y}) ·{" "}
+                      {npc.hidden ? "Oculto (GM)" : "Visível"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onSend({
+                          type: "gm_scene_npc_action",
+                          npcTokenId: npc.id,
+                          action: "toggle_hidden",
+                        })
+                      }
+                      className={`rounded px-2 py-0.5 text-[10px] ${
+                        npc.hidden
+                          ? "bg-purple-800/80 text-purple-100"
+                          : "bg-[#2a221c] text-[#b9a48a]"
+                      }`}
+                    >
+                      {npc.hidden ? "Revelar" : "Ocultar"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onSend({
+                          type: "gm_scene_npc_action",
+                          npcTokenId: npc.id,
+                          action: "remove",
+                        })
+                      }
+                      className="rounded px-1.5 py-0.5 text-[10px] text-red-300"
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -799,6 +1438,453 @@ export function GmSessionControlPanel({
             }}
             onFireSound={(entry) => handleFireSound(entry)}
           />
+        </div>
+      )}
+
+      {subTab === "vision" && (
+        <div className="space-y-3">
+          {isTheaterScene ? (
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3 text-[11px] text-[#b9a48a]">
+              Cloud of War atua em mapas táticos 3D. Troque o espaço livre por um mapa na aba{" "}
+              <strong className="text-[#f0c36a]">Direção</strong> ou inicie um encontro para
+              controlar visão e iluminação.
+            </div>
+          ) : (
+            <>
+              {/* Modo Cloud of War + Iluminação Ambiente */}
+              <div className="space-y-2.5 rounded-xl border border-[#4a668a]/50 bg-[#121925] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-[#d7e6fa]">Cloud of War (D&amp;D 3.5)</p>
+                  <span className="rounded-full bg-[#1d2b40] px-2 py-0.5 text-[10px] text-[#9fc1eb]">
+                    {activeFogMode === "off"
+                      ? "Desligado"
+                      : activeFogMode === "individual"
+                        ? "Individual"
+                        : "Compartilhado"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ["off", "Desligado"],
+                      ["individual", "Individual"],
+                      ["party", "Grupo todo"],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void onSend({
+                          type: "vision_configure",
+                          enabled: mode !== "off",
+                          mode,
+                        })
+                      }
+                      className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                        activeFogMode === mode
+                          ? "border-[#7aa6df] bg-[#1f314a] text-white"
+                          : "border-[#2a374a] bg-[#141c28] text-[#9eb2cc] hover:border-[#7aa6df]/60"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-[#8ea8c9]">
+                    Iluminação ambiente
+                  </p>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ["bright", "☀️ Dia"],
+                        ["dim", "🌙 Luar"],
+                        ["darkness", "🌑 Breu"],
+                      ] as const
+                    ).map(([level, label]) => (
+                      <button
+                        key={level}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onSend({
+                            type: "vision_configure",
+                            ambientLight: level,
+                          })
+                        }
+                        className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                          activeAmbientLight === level
+                            ? "border-[#d4a054] bg-[#2a1f14] text-[#f6d38f]"
+                            : "border-[#2a374a] bg-[#141c28] text-[#9eb2cc]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[#243247] pt-2">
+                  <span className="text-[11px] text-[#a9bdd6]">Contorno da visão na tela do GM</span>
+                  <button
+                    type="button"
+                    aria-pressed={gmFogContour}
+                    onClick={onToggleGmFogContour}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                      gmFogContour
+                        ? "border-[#7aa6df] bg-[#1f314a] text-[#eef5ff]"
+                        : "border-[#2a374a] bg-[#141c28] text-[#8ea0b8]"
+                    }`}
+                  >
+                    {gmFogContour ? "Ativo" : "Livre"}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[#243247] pt-2">
+                  <span className="text-[11px] text-[#a9bdd6]">
+                    Camuflagem 3.5 (20% penumbra / 50% breu)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={activeConcealment}
+                    onClick={() =>
+                      void onSend({
+                        type: "vision_configure",
+                        enforceConcealment: !activeConcealment,
+                      })
+                    }
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
+                      activeConcealment
+                        ? "border-amber-500 bg-amber-950/60 text-amber-100"
+                        : "border-[#2a374a] bg-[#141c28] text-[#8ea0b8]"
+                    }`}
+                  >
+                    {activeConcealment ? "Ligada" : "Desligada"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Ver pelos olhos de um herói específico */}
+              <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+                <p className="font-semibold text-[#f0c36a]">Ver pelos olhos do jogador</p>
+                <p className="text-[11px] text-[#b9a48a]">
+                  Usa a projeção real do servidor — você vê exatamente o fog e os inimigos que aquele
+                  herói recebe.
+                </p>
+                {snapshot.scene.party.length === 0 ? (
+                  <p className="text-[11px] text-[#8f7b65]">Nenhum herói na mesa ainda.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {snapshot.scene.party.map((hero) => {
+                      let senseTag = "";
+                      try {
+                        const race = getRace(hero.raceId);
+                        senseTag =
+                          race.vision.darkvisionFeet > 0
+                            ? " · Escuro 18m"
+                            : race.vision.lowLightMultiplier >= 2
+                              ? " · Penumbra ×2"
+                              : "";
+                      } catch {
+                        senseTag = "";
+                      }
+                      return (
+                        <button
+                          key={hero.id}
+                          type="button"
+                          onClick={() => onInspectAsHero(hero.id)}
+                          className="rounded-lg border border-sky-700/60 bg-sky-950/40 px-2.5 py-1.5 text-[11px] font-medium text-sky-100 hover:border-sky-400"
+                        >
+                          👁 {hero.name}
+                          {senseTag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Fontes de luz da cena */}
+              <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+                <p className="font-semibold text-[#f0c36a]">
+                  Fontes de luz ({activeLightSources.length})
+                </p>
+                <div className="flex gap-1.5">
+                  <select
+                    value={placeLightKind}
+                    onChange={(e) =>
+                      setPlaceLightKind(
+                        e.target.value as "campfire" | "torch" | "brazier" | "spell-light",
+                      )
+                    }
+                    className="min-w-0 flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[11px] text-[#f3e6d0]"
+                  >
+                    <option value="torch">Tocha (6m / 12m)</option>
+                    <option value="campfire">Fogueira (4,5m / 7,5m)</option>
+                    <option value="brazier">Braseiro (4,5m / 9m)</option>
+                    <option value="spell-light">Magia: Luz (6m / 12m)</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onSelectVisionTool(
+                        visionTool?.kind === "place-light"
+                          ? null
+                          : { kind: "place-light", lightKind: placeLightKind },
+                      )
+                    }
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                      visionTool?.kind === "place-light"
+                        ? "bg-amber-600 text-white"
+                        : "border border-[#d4a054]/60 bg-[#2b1e14] text-[#f0c36a]"
+                    }`}
+                  >
+                    {visionTool?.kind === "place-light" ? "Clique no mapa…" : "+ Colocar"}
+                  </button>
+                </div>
+
+                {activeLightSources.length > 0 && (
+                  <div className="space-y-1.5">
+                    {activeLightSources.map((src) => (
+                      <div
+                        key={src.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[#f3e6d0]">{src.label}</p>
+                          <p className="text-[10px] text-[#8f7b65]">
+                            {src.brightFeet}/{src.dimFeet} pés ·{" "}
+                            {src.anchor.kind === "cell"
+                              ? `(${src.anchor.position.x},${src.anchor.position.y})`
+                              : "Segue herói"}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 gap-1">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({
+                                type: "vision_upsert_light",
+                                source: { ...src, active: !src.active },
+                              })
+                            }
+                            className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                              src.active
+                                ? "bg-amber-700/80 text-amber-50"
+                                : "bg-[#2a221c] text-[#8f7b65]"
+                            }`}
+                          >
+                            {src.active ? "Acesa" : "Apagada"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({ type: "vision_remove_light", sourceId: src.id })
+                            }
+                            className="rounded bg-[#3a1f1b] px-1.5 py-0.5 text-[10px] text-red-200 hover:bg-[#572922]"
+                            title="Remover fonte de luz"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Atalho para dar/tirar fonte de luz móvel (tocha/lanternas/pedra solar) em cada herói */}
+                {snapshot.scene.party.length > 0 && (
+                  <div className="space-y-1.5 border-t border-[#2a1f16] pt-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] text-[#b9a48a]">Luz móvel em herói:</p>
+                      <select
+                        value={heroLightItem}
+                        onChange={(e) =>
+                          setHeroLightItem(
+                            e.target.value as
+                              | "torch"
+                              | "lantern-hooded"
+                              | "lantern-bullseye"
+                              | "sunrod",
+                          )
+                        }
+                        className="rounded border border-[#3a2a1c] bg-[#140f0c] px-1.5 py-0.5 text-[10px] text-[#f3e6d0]"
+                      >
+                        <option value="torch">Tocha (6m/12m)</option>
+                        <option value="lantern-hooded">Lanterna coberta (9m/18m)</option>
+                        <option value="lantern-bullseye">Furta-fogo (cone 18m)</option>
+                        <option value="sunrod">Pedra solar (9m/18m)</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {snapshot.scene.party.map((hero) => {
+                        const lightId = `hero-light:${hero.id}:${heroLightItem}`;
+                        const lit = activeLightSources.some((s) => s.id === lightId && s.active);
+                        return (
+                          <button
+                            key={hero.id}
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({
+                                type: "hero_toggle_light",
+                                heroId: hero.id,
+                                itemId: heroLightItem,
+                                active: !lit,
+                              })
+                            }
+                            className={`rounded border px-2 py-0.5 text-[10px] ${
+                              lit
+                                ? "border-[#d97736] bg-[#361d10] text-[#ffd4ad]"
+                                : "border-[#3a2a1c] bg-[#140f0c] text-[#9eb2cc]"
+                            }`}
+                          >
+                            🔥 {hero.name} ({LIGHT_SOURCE_PRESETS[heroLightItem].brightFeet}/
+                            {LIGHT_SOURCE_PRESETS[heroLightItem].dimFeet}p)
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Furtividade (Observar vs. Esconder-se 3.5) em combate */}
+              {enemyCombatants.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#f0c36a]">Furtividade (Esconder-se)</p>
+                    <label className="flex items-center gap-1 text-[10px] text-[#b9a48a]">
+                      CD
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={stealthHideTotal}
+                        onChange={(e) => setStealthHideTotal(Math.max(1, Number(e.target.value) || 15))}
+                        className="w-12 rounded border border-[#3a2a1c] bg-[#140f0c] px-1.5 py-0.5 text-center text-[11px] text-[#f3e6d0]"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[10px] text-[#8f7b65]">
+                    Inimigos furtivos só aparecem para heróis cujo Observar passivo (com −1/3 m)
+                    vence a CD, ou quando atacam.
+                  </p>
+                  <div className="space-y-1">
+                    {enemyCombatants.map((enemy) => {
+                      const entry = stealthedUnits[enemy.id];
+                      return (
+                        <div
+                          key={enemy.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5"
+                        >
+                          <span className="truncate text-[11px] text-[#f3e6d0]">
+                            {enemy.name}
+                            {entry ? (
+                              <span className="ml-1.5 text-[10px] text-purple-300">
+                                (Esconder-se {entry.hideTotal})
+                              </span>
+                            ) : null}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({
+                                type: "vision_set_stealth",
+                                combatantId: enemy.id,
+                                stealthed: !entry,
+                                hideTotal: stealthHideTotal,
+                              })
+                            }
+                            className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                              entry
+                                ? "bg-purple-800/80 text-purple-100"
+                                : "bg-[#2a221c] text-[#b9a48a] hover:text-white"
+                            }`}
+                          >
+                            {entry ? "Revelar" : "Ocultar"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Pincel manual do Mestre */}
+              <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#1a120e] p-3">
+                <p className="font-semibold text-[#f0c36a]">Pincel manual &amp; Memória</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onSelectVisionTool(
+                        visionTool?.kind === "brush-reveal" ? null : { kind: "brush-reveal" },
+                      )
+                    }
+                    className={`rounded-lg border py-1.5 text-[11px] font-medium ${
+                      visionTool?.kind === "brush-reveal"
+                        ? "border-emerald-400 bg-emerald-900/60 text-emerald-100"
+                        : "border-[#3a2a1c] bg-[#140f0c] text-[#d6c3a9]"
+                    }`}
+                  >
+                    {visionTool?.kind === "brush-reveal" ? "Clique p/ revelar…" : "Revelar área"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onSelectVisionTool(
+                        visionTool?.kind === "brush-hide" ? null : { kind: "brush-hide" },
+                      )
+                    }
+                    className={`rounded-lg border py-1.5 text-[11px] font-medium ${
+                      visionTool?.kind === "brush-hide"
+                        ? "border-red-400 bg-red-950/70 text-red-100"
+                        : "border-[#3a2a1c] bg-[#140f0c] text-[#d6c3a9]"
+                    }`}
+                  >
+                    {visionTool?.kind === "brush-hide" ? "Clique p/ esconder…" : "Esconder área"}
+                  </button>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void onSend({ type: "vision_gm_brush", action: "clear-override" })
+                    }
+                    className="flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] py-1 text-[10px] text-[#b9a48a] hover:text-white"
+                  >
+                    Limpar pincel (
+                    {(activeVisionState?.gmOverride.forcedVisible.length ?? 0) +
+                      (activeVisionState?.gmOverride.forcedHidden.length ?? 0)}
+                    )
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void onSend({ type: "vision_gm_brush", action: "reset-explored" })
+                    }
+                    className="flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] py-1 text-[10px] text-[#b9a48a] hover:text-white"
+                  >
+                    Resetar memória
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

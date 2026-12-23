@@ -1,5 +1,12 @@
 import type { AbilityScores, Size } from "@/lib/rules/types";
 
+export interface RaceVisionSpec {
+  /** Multiplicador de alcance de fontes de luz (2 = Visão na penumbra 3.5). */
+  lowLightMultiplier: number;
+  /** Alcance da Visão no escuro em pés (60 = 18 m / 12 quadrados; 0 = nenhuma). */
+  darkvisionFeet: number;
+}
+
 export interface RaceDef {
   id: string;
   name: string;
@@ -10,6 +17,7 @@ export interface RaceDef {
   extraSkillPoints: number;
   skillMods: Partial<Record<string, number>>;
   traits: string[];
+  vision: RaceVisionSpec;
 }
 
 export const RACES: RaceDef[] = [
@@ -23,6 +31,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 4,
     skillMods: {},
     traits: ["Talento extra", "+4 perícias no 1º nível"],
+    vision: { lowLightMultiplier: 1, darkvisionFeet: 0 },
   },
   {
     id: "dwarf",
@@ -34,6 +43,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 0,
     skillMods: {},
     traits: ["Visão no escuro", "+2 vs veneno e magia", "Deslocamento 6 m"],
+    vision: { lowLightMultiplier: 1, darkvisionFeet: 60 },
   },
   {
     id: "elf",
@@ -45,6 +55,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 0,
     skillMods: { listen: 2, search: 2, spot: 2 },
     traits: ["Imune a sono", "Visão na penumbra", "+2 Ouvir/Procurar/Observar"],
+    vision: { lowLightMultiplier: 2, darkvisionFeet: 0 },
   },
   {
     id: "gnome",
@@ -56,6 +67,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 0,
     skillMods: {},
     traits: ["Tamanho Pequeno", "Visão na penumbra", "+1 ataque contra goblinoides"],
+    vision: { lowLightMultiplier: 2, darkvisionFeet: 0 },
   },
   {
     id: "half-elf",
@@ -66,7 +78,8 @@ export const RACES: RaceDef[] = [
     bonusFeat: false,
     extraSkillPoints: 0,
     skillMods: {},
-    traits: ["Imune a sono", "Sangue élfico"],
+    traits: ["Imune a sono", "Visão na penumbra", "Sangue élfico"],
+    vision: { lowLightMultiplier: 2, darkvisionFeet: 0 },
   },
   {
     id: "half-orc",
@@ -78,6 +91,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 0,
     skillMods: {},
     traits: ["Visão no escuro", "Sangue orc"],
+    vision: { lowLightMultiplier: 1, darkvisionFeet: 60 },
   },
   {
     id: "halfling",
@@ -89,6 +103,7 @@ export const RACES: RaceDef[] = [
     extraSkillPoints: 0,
     skillMods: { climb: 2, jump: 2 },
     traits: ["Tamanho Pequeno", "+1 em todos os testes de resistência", "+2 Escalar/Saltar"],
+    vision: { lowLightMultiplier: 1, darkvisionFeet: 0 },
   },
 ];
 

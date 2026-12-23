@@ -71,6 +71,34 @@
       "when": 1798036981360,
       "tag": "0009_gm_campaigns",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798064997875,
+      "tag": "0010_gm_campaign_organizer",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798065949228,
+      "tag": "0011_gm_campaign_maps",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798068212505,
+      "tag": "0012_gm_campaign_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798068544509,
+      "tag": "0013_gm_campaign_prep",
+      "breakpoints": true
     }
   ]
 }

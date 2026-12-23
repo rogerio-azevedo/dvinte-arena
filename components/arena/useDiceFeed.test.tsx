@@ -80,6 +80,177 @@ describe("useDiceFeed", () => {
     await pass(2_000);
     expect(result.current.view.throws).toHaveLength(0);
   });
+
+  test("só revela o resultado do ataque, confirmação e dano depois que cada rolagem de dados assenta", async () => {
+    const critEvents: CombatEvent[] = [
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 20 }],
+        bonus: 6,
+        total: 26,
+        dc: 16,
+        message: "",
+      },
+      {
+        type: "crit",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 10 }],
+        bonus: 6,
+        total: 16,
+        dc: 16,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [
+          { sides: 6, value: 2 },
+          { sides: 6, value: 1 },
+          { sides: 6, value: 6 },
+        ],
+        bonus: 3,
+        total: 12,
+        message: "",
+      },
+    ];
+    const { result } = renderHook(() => useDiceFeed(combatWith(critEvents), true));
+
+    // Troca de ator (300ms) -> lança o d20 de ataque, ainda sem revelar o texto
+    await pass(350);
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual(["attack"]);
+    expect(result.current.view.visibleStages).toHaveLength(0);
+    expect(result.current.view.fx).toHaveLength(0);
+
+    // d20 de ataque assenta -> revela o ataque (ainda sem CRÍTICO nem dano) e lança o d20 de confirmação
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual(["attack", "confirm"]);
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["attack"]);
+    expect(result.current.view.visibleStages[0]?.outcome).toBe("hit");
+    expect(result.current.view.fx).toHaveLength(0);
+
+    // d20 de confirmação assenta -> revela confirmação + CRÍTICO, ainda sem dano
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["attack", "confirm"]);
+    expect(result.current.view.visibleStages[0]?.outcome).toBe("crit");
+    expect(result.current.view.fx).toHaveLength(0);
+
+    // Pausa de 350ms -> lança os 3d6 de dano; dano NÃO pode aparecer nem disparar FX enquanto rolam
+    await pass(400);
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual([
+      "attack",
+      "confirm",
+      "damage",
+      "damage",
+      "damage",
+    ]);
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["attack", "confirm"]);
+    expect(result.current.view.fx).toHaveLength(0);
+
+    // Dados de dano assentam -> agora sim revela Dano e dispara FX
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual([
+      "attack",
+      "confirm",
+      "damage",
+    ]);
+    expect(result.current.view.fx).toHaveLength(1);
+    expect(result.current.view.fx[0]?.damage).toBe(12);
+    expect(result.current.view.playing).toBe(false);
+  });
+
+  test("resistência seguida de dano só exibe o dano e o FX após os dados de dano assentarem", async () => {
+    const saveAndDamage: CombatEvent[] = [
+      {
+        type: "save",
+        actorId: "pc",
+        targetId: "orc",
+        saveType: "ref",
+        dice: [{ sides: 20, value: 8 }],
+        bonus: 2,
+        total: 10,
+        dc: 15,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [
+          { sides: 6, value: 4 },
+          { sides: 6, value: 5 },
+        ],
+        bonus: 0,
+        total: 9,
+        message: "",
+      },
+    ];
+    const { result } = renderHook(() => useDiceFeed(combatWith(saveAndDamage), true));
+
+    await pass(350);
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual(["save"]);
+    expect(result.current.view.visibleStages).toHaveLength(0);
+    expect(result.current.view.fx).toHaveLength(0);
+
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["save"]);
+    expect(result.current.view.fx).toHaveLength(0);
+
+    await pass(400);
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual(["save", "damage", "damage"]);
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["save"]);
+    expect(result.current.view.fx).toHaveLength(0);
+
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["save", "damage"]);
+    expect(result.current.view.fx).toHaveLength(1);
+    expect(result.current.view.fx[0]?.damage).toBe(9);
+  });
+
+  test("teste de resistência com imunidade (sem dados) revela imediatamente sem travar no timeout", async () => {
+    const immune: CombatEvent[] = [
+      {
+        type: "save",
+        actorId: "orc",
+        targetId: "pc",
+        saveType: "fort",
+        check: {
+          kind: "save",
+          actorId: "pc",
+          status: "immune",
+          saveType: "fort",
+          sourceLabel: "Paralisia",
+          dice: [],
+          dc: 12,
+          total: 0,
+          bonus: 0,
+          modifiers: [],
+          appliedSummary: "elfo imune",
+        },
+        message: "",
+      },
+    ];
+    const { result } = renderHook(() => useDiceFeed(combatWith(immune), true));
+
+    await pass(350);
+    expect(result.current.view.throws).toEqual([]);
+    expect(result.current.view.visibleStages).toHaveLength(1);
+    expect(result.current.view.visibleStages[0]?.outcome).toBe("immune");
+    expect(result.current.view.playing).toBe(false);
+  });
 });
 
 test("online entry during round one shows current state immediately, then plays only new events",async()=>{

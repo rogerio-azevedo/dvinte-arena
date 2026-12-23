@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/schema";
 import {
   createLobby,
+  deleteRoom,
   heartbeatRoom,
   changeRoom,
   roomDetails,
@@ -129,6 +130,37 @@ async function run() {
   await assert.rejects(changeRoom(b, locked.id, "start"), { status: 403 });
   await assert.rejects(changeRoom(b, locked.id, "close"), { status: 403 });
   await assert.rejects(changeRoom(a, locked.id, "close"), { status: 409 });
+
+  // Running arena tracks real inside presence, pauses when empty preserving stage, and only creator can delete.
+  await heartbeatRoom(a, locked.id, false);
+  await heartbeatRoom(b, locked.id, false);
+  const pausedList = await listRooms(a, new URLSearchParams("status=paused"));
+  const pausedEntry = pausedList.rooms.find((r) => r.code === locked.code);
+  assert(
+    pausedEntry &&
+      pausedEntry.status === "paused" &&
+      pausedEntry.onlineCount === 0 &&
+      pausedEntry.partySize === 2 &&
+      pausedEntry.stage === 1 &&
+      pausedEntry.isHost === true,
+  );
+  await heartbeatRoom(a, locked.id, true);
+  const resumedList = await listRooms(b, new URLSearchParams("status=running"));
+  const resumedEntry = resumedList.rooms.find((r) => r.code === locked.code);
+  assert(
+    resumedEntry &&
+      resumedEntry.status === "running" &&
+      resumedEntry.onlineCount === 1 &&
+      resumedEntry.partySize === 2 &&
+      resumedEntry.isHost === false,
+  );
+  await assert.rejects(deleteRoom(b, { code: locked.code }), { status: 403 });
+  await deleteRoom(a, { code: locked.code });
+  await assert.rejects(roomDetails(a, { id: locked.id }), { status: 404 });
+  assert.equal(
+    (await db.select().from(arena).where(eq(arena.lobbyId, locked.id))).length,
+    0,
+  );
   const stale = await createLobby(c, {});
   await db
     .update(lobby)

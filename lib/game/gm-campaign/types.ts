@@ -16,11 +16,25 @@ import type {
   Team,
 } from "@/lib/rules/types";
 import type {
+  AmbientLightLevel,
+  FogVisionMode,
+  LightSource,
+  SessionVisionState,
+  ViewerVisionProjection,
+} from "@/lib/rules/vision";
+import type {
   CueAudience,
   EphemeralCueBroadcast,
   HeroSceneStance,
   TableSceneState,
 } from "@/lib/tabletop/scene";
+import type { GmMapVisualSpec } from "./map-draft";
+import type {
+  GmProposedRewards,
+  GmSceneClue,
+  GmSceneCue,
+  GmSceneTrap,
+} from "./prep";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
 
@@ -30,12 +44,34 @@ export type GmSessionPhase = "scene" | "combat" | "paused" | "closed";
 export type GmUnitControl = "manual" | "auto";
 export type GmCreatureKind = "monster-override" | "npc-class";
 export type GmVitalityBand = "unhurt" | "scratched" | "bloodied" | "critical" | "down";
+export type BlankMapMode = "theater" | "grid";
+export type GmSceneMode = "tactical" | "theater";
+
+export type GmMapRef =
+  | { kind: "preset"; presetId: string }
+  | {
+      kind: "blank";
+      mode: BlankMapMode;
+      title?: string;
+      width?: number;
+      height?: number;
+      floorColor?: string;
+    }
+  | {
+      kind: "custom";
+      mapId: string;
+      revisionId?: string;
+    };
 
 export interface GmCampaignSettings {
   version: 1;
   showEnemyHpToPlayers: boolean;
   allowPlayerFreeRoll: boolean;
   defaultAiDifficulty: AiDifficulty;
+  /** Modo padrão do Cloud of War em novas cenas/encontros (ausente = "off" para campanhas legadas). */
+  fogOfWarDefaultMode?: FogVisionMode;
+  /** Regra opcional D&D 3.5 (F3): aplica camuflagem 20% (penumbra) / 50% (escuridão) nos ataques. */
+  enforceIlluminationConcealment?: boolean;
 }
 
 export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
@@ -96,7 +132,10 @@ export interface GmEncounterDraft {
   objective: string;
   publicDescription: string;
   privateNotes?: string;
+  /** Compatibilidade legada: presetId ou marcador sintético ("blank:grid", "custom:..."). */
   mapPresetId: string;
+  /** Referência canônica de mapa (Onda A+). Opcional em rascunhos legados. */
+  mapRef?: GmMapRef;
   aiDifficulty: AiDifficulty;
   units: GmEncounterUnitSpec[];
   partySpawns?: Position[];
@@ -108,18 +147,46 @@ export interface GmEncounterRevisionData {
   revisionNumber: number;
   publishedAt: string;
   draft: GmEncounterDraft;
+  mapRef?: GmMapRef;
   map: ArenaMap;
   scenePreset?: BoardScenePreset;
+  customVisual?: GmMapVisualSpec;
   creatureSnapshots: Record<string, GmCreatureSpec>;
+}
+
+export interface GmSceneNpcToken {
+  id: string;
+  name: string;
+  team: Team;
+  position: Position;
+  size: Size;
+  miniId?: string;
+  hidden: boolean;
+  npcId?: string;
+  source?: GmUnitSource;
+  notes?: string;
 }
 
 export interface GmSessionSceneState {
   schemaVersion: 1;
   mapPresetId: string;
+  mapRef?: GmMapRef;
+  sceneMode?: GmSceneMode;
   scenePreset?: BoardScenePreset;
+  customVisual?: GmMapVisualSpec;
+  planId?: string;
+  activeSceneId?: string;
+  publicDescription?: string;
+  gmSceneNotes?: string;
+  sceneNpcs?: GmSceneNpcToken[];
+  sceneClues?: GmSceneClue[];
+  sceneTraps?: GmSceneTrap[];
+  sceneCues?: GmSceneCue[];
+  plannedSceneOrder?: string[];
   sceneState: TableSceneState;
   activeAmbientLoops: string[];
   ambientVolume: number;
+  vision?: SessionVisionState;
 }
 
 export type GmEncounterOutcome =
@@ -142,7 +209,9 @@ export interface GmEncounterRunData {
   revisionNumber: number;
   title: string;
   mapPresetId: string;
+  mapRef?: GmMapRef;
   scenePreset?: BoardScenePreset;
+  customVisual?: GmMapVisualSpec;
   combat: CombatState;
   unitControl: Record<string, GmUnitControl>;
   hiddenUnits: GmEncounterUnitSpec[];
@@ -150,6 +219,7 @@ export interface GmEncounterRunData {
   outcome?: GmEncounterOutcome;
   outcomeNote?: string;
   clock?: GmRunClock;
+  vision?: SessionVisionState;
 }
 
 export type GmEventVisibility = "public" | "actor-private" | "gm-secret";
@@ -232,7 +302,19 @@ export interface PublicEnemyVitality {
 
 export interface ProjectedSceneView {
   mapPresetId: string;
+  mapRef: GmMapRef;
+  sceneMode: GmSceneMode;
   scenePreset?: BoardScenePreset;
+  customVisual?: GmMapVisualSpec;
+  activeSceneId?: string;
+  publicDescription?: string;
+  /** GM only */
+  gmSceneNotes?: string;
+  sceneNpcs: GmSceneNpcToken[];
+  sceneClues: GmSceneClue[];
+  sceneTraps: GmSceneTrap[];
+  /** GM only */
+  sceneCues?: GmSceneCue[];
   sceneId: string;
   title: string;
   map: ArenaMap;
@@ -245,6 +327,9 @@ export interface ProjectedSceneView {
   /** GM only: full active cue details & internal labels. */
   gmActiveCue?: TableSceneState["activeCue"];
   checks: TableSceneState["checks"];
+  vision?: ViewerVisionProjection;
+  /** GM only: estado completo de iluminação/fog/overrides da cena. */
+  gmVisionState?: SessionVisionState;
 }
 
 export interface GmSessionSnapshotBase {
@@ -255,6 +340,7 @@ export interface GmSessionSnapshotBase {
   revision: number;
   viewerRole: GmMemberRole;
   viewingAsPlayer: boolean;
+  viewingAsHeroId?: string | null;
   you: string;
   settings: GmCampaignSettings;
   members: Array<{
@@ -276,7 +362,9 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   encounter: {
     title: string;
     mapPresetId: string;
+    mapRef: GmMapRef;
     scenePreset?: BoardScenePreset;
+    customVisual?: GmMapVisualSpec;
     combat: CombatState;
     enemyVitality: Record<string, PublicEnemyVitality>;
     legalActions: CombatAction[];
@@ -284,6 +372,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
     paused: boolean;
     outcome?: GmEncounterOutcome;
     outcomeNote?: string;
+    vision?: ViewerVisionProjection;
   } | null;
 }
 
@@ -296,15 +385,52 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     revisionNumber: number;
     title: string;
     mapPresetId: string;
+    mapRef: GmMapRef;
     unitCount: number;
   }>;
+  customMaps?: Array<{
+    id: string;
+    title: string;
+    width: number;
+    height: number;
+    latestRevisionId: string | null;
+    latestRevisionNumber: number;
+  }>;
+  campaignScenes?: Array<{
+    id: string;
+    title: string;
+    kind: string;
+    status: string;
+    chapterId: string | null;
+  }>;
+  campaignCreatures?: Array<{
+    id: string;
+    name: string;
+    kind: GmCreatureKind;
+    teamDefault: Team;
+  }>;
+  campaignChapters?: Array<{
+    id: string;
+    chapterNumber: number;
+    title: string;
+    status: string;
+  }>;
+  planSnapshot?: {
+    planId: string;
+    title: string;
+    playerRecap: string;
+    proposedRewards: GmProposedRewards;
+    sceneIds: string[];
+  };
   encounter: {
     encounterId: string;
     revisionId: string;
     revisionNumber: number;
     title: string;
     mapPresetId: string;
+    mapRef: GmMapRef;
     scenePreset?: BoardScenePreset;
+    customVisual?: GmMapVisualSpec;
     combat: CombatState;
     unitControl: Record<string, GmUnitControl>;
     hiddenUnits: GmEncounterUnitSpec[];
@@ -312,6 +438,8 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     paused: boolean;
     outcome?: GmEncounterOutcome;
     outcomeNote?: string;
+    vision?: ViewerVisionProjection;
+    visionState?: SessionVisionState;
   } | null;
 }
 
@@ -359,7 +487,7 @@ export type GmAdHocCheckInput =
 export type GmSessionCommand =
   | { type: "scene_move_hero"; heroId: string; position: Position }
   | { type: "scene_set_stance"; heroId: string; stance: HeroSceneStance }
-  | { type: "scene_set_map"; mapPresetId: string }
+  | { type: "scene_set_map"; mapRef?: GmMapRef; mapPresetId?: string }
   | { type: "scene_alert_party" }
   | { type: "soundboard_set_loops"; loops: string[]; volume?: number }
   | {
@@ -396,6 +524,66 @@ export type GmSessionCommand =
   | { type: "resume_session" }
   | { type: "finish_encounter"; outcome: GmEncounterOutcome; note?: string; returnToScene?: boolean }
   | { type: "rest_party"; fullHeal?: boolean; clearConditions?: boolean }
+  | {
+      type: "vision_configure";
+      enabled?: boolean;
+      mode?: FogVisionMode;
+      ambientLight?: AmbientLightLevel;
+      enforceConcealment?: boolean;
+    }
+  | { type: "vision_upsert_light"; source: LightSource }
+  | { type: "vision_remove_light"; sourceId: string }
+  | {
+      type: "vision_gm_brush";
+      action: "reveal" | "hide" | "clear-override" | "reset-explored";
+      cells?: Position[];
+    }
+  | {
+      type: "vision_set_stealth";
+      combatantId: string;
+      stealthed: boolean;
+      hideTotal?: number;
+    }
+  | {
+      type: "hero_toggle_light";
+      heroId: string;
+      itemId: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod";
+      active: boolean;
+    }
+  | { type: "scene_load_planned"; sceneId: string }
+  | {
+      type: "gm_spawn_unit";
+      label: string;
+      source: GmUnitSource;
+      team: Team;
+      position: Position;
+      control?: GmUnitControl;
+      hidden?: boolean;
+      quantity?: number;
+      notes?: string;
+    }
+  | {
+      type: "gm_scene_npc_action";
+      npcTokenId: string;
+      action: "toggle_hidden" | "move" | "remove";
+      position?: Position;
+    }
+  | {
+      type: "gm_toggle_door";
+      cell: string;
+      state?: "open" | "closed" | "locked";
+    }
+  | {
+      type: "gm_scene_trap_action";
+      trapId: string;
+      action: "reveal" | "trigger" | "reset";
+      targetHeroId?: string;
+    }
+  | {
+      type: "gm_scene_clue_reveal";
+      clueId: string;
+      revealed: boolean;
+    }
   | { type: "close_session" };
 
 export interface GmAdHocCheckResult {

@@ -1,0 +1,515 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type {
+  GmProposedRewards,
+  GmSessionRecap,
+  GmSessionRecapPlayerView,
+  GmSettlement,
+} from "@/lib/game/gm-campaign/prep";
+import { gmFetch } from "./client-api";
+
+interface SessionWrapUpModalProps {
+  campaignId: string;
+  sessionId: string;
+  isGm: boolean;
+  sessionClosed: boolean;
+  chapters?: Array<{ id: string; chapterNumber: number; title: string; status: string }>;
+  proposedRewards?: GmProposedRewards;
+  onCloseSession?: () => Promise<void>;
+  onDismiss: () => void;
+}
+
+export function SessionWrapUpModal({
+  campaignId,
+  sessionId,
+  isGm,
+  sessionClosed,
+  chapters = [],
+  proposedRewards,
+  onCloseSession,
+  onDismiss,
+}: SessionWrapUpModalProps) {
+  const [tab, setTab] = useState<"recap" | "settlement">("recap");
+  const [recaps, setRecaps] = useState<Array<GmSessionRecap | GmSessionRecapPlayerView>>([]);
+  const [settlements, setSettlements] = useState<GmSettlement[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Recap form (versionado, sem mutar a sessão fechada)
+  const [summaryPublic, setSummaryPublic] = useState("");
+  const [gmNotes, setGmNotes] = useState("");
+  const [decisionsText, setDecisionsText] = useState("");
+  const [worldChangesText, setWorldChangesText] = useState("");
+  const [nextSessionHook, setNextSessionHook] = useState("");
+  const [chapterId, setChapterId] = useState("");
+  const [markChapterStatus, setMarkChapterStatus] = useState<"" | "in_progress" | "completed">("");
+  const [updateWhereWeAre, setUpdateWhereWeAre] = useState("");
+  const [updateNextSessionNote, setUpdateNextSessionNote] = useState("");
+
+  // Settlement idempotente
+  const [settlementKey, setSettlementKey] = useState(`sess-${sessionId.slice(0, 8)}-final`);
+  const [xpEach, setXpEach] = useState(proposedRewards?.xpEach ?? 0);
+  const [goldGpEach, setGoldGpEach] = useState(proposedRewards?.goldGpEach ?? 0);
+  const [itemsText, setItemsText] = useState((proposedRewards?.items ?? []).join(", "));
+  const [settlementNotes, setSettlementNotes] = useState(proposedRewards?.notes ?? "");
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      gmFetch<Array<GmSessionRecap | GmSessionRecapPlayerView>>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/recap`,
+      ),
+      gmFetch<GmSettlement[]>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/settlement`,
+      ),
+    ])
+      .then(([r, s]) => {
+        if (!active) return;
+        setRecaps(r);
+        setSettlements(s);
+        const latest = r[0];
+        if (latest) {
+          setSummaryPublic(latest.summaryPublic);
+          setDecisionsText(latest.decisions.join("\n"));
+          setWorldChangesText(latest.worldChanges.join("\n"));
+          setNextSessionHook(latest.nextSessionHook);
+          if ("gmNotes" in latest && latest.gmNotes) setGmNotes(latest.gmNotes);
+          if ("chapterId" in latest && latest.chapterId) setChapterId(latest.chapterId);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Erro ao carregar pós-sessão.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, sessionId]);
+
+  async function refresh() {
+    const [r, s] = await Promise.all([
+      gmFetch<Array<GmSessionRecap | GmSessionRecapPlayerView>>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/recap`,
+      ),
+      gmFetch<GmSettlement[]>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/settlement`,
+      ),
+    ]);
+    setRecaps(r);
+    setSettlements(s);
+  }
+
+  async function handleSaveRecap(e: React.FormEvent) {
+    e.preventDefault();
+    if (!summaryPublic.trim()) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const lines = (raw: string) =>
+        raw
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+      const saved = await gmFetch<GmSessionRecap>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/recap`,
+        {
+          method: "POST",
+          json: {
+            summaryPublic: summaryPublic.trim(),
+            gmNotes: gmNotes.trim() || undefined,
+            decisions: lines(decisionsText),
+            worldChanges: lines(worldChangesText),
+            nextSessionHook: nextSessionHook.trim(),
+            chapterId: chapterId || null,
+            ...(markChapterStatus ? { markChapterStatus } : {}),
+            ...(updateWhereWeAre.trim() ? { updateWhereWeAre: updateWhereWeAre.trim() } : {}),
+            ...(updateNextSessionNote.trim()
+              ? { updateNextSessionNote: updateNextSessionNote.trim() }
+              : {}),
+          },
+        },
+      );
+      setFeedback(
+        `Recap v${saved.version} salvo em revisão imutável (a sessão encerrada permanece íntegra).`,
+      );
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao salvar recap.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmSettlement(e: React.FormEvent) {
+    e.preventDefault();
+    if (!settlementKey.trim()) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const items = itemsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await gmFetch<{ settlement: GmSettlement; alreadyApplied: boolean }>(
+        `/api/mesa/${campaignId}/sessoes/${sessionId}/settlement`,
+        {
+          method: "POST",
+          json: {
+            settlementKey: settlementKey.trim(),
+            xpEach: Math.max(0, Math.round(xpEach)),
+            goldGpEach: Math.max(0, Math.round(goldGpEach)),
+            items,
+            notes: settlementNotes.trim(),
+          },
+        },
+      );
+      if (res.alreadyApplied) {
+        setFeedback(
+          `Chave "${res.settlement.settlementKey}" já foi aplicada anteriormente — nenhuma recompensa duplicada foi concedida.`,
+        );
+      } else {
+        setFeedback(
+          `Recompensa confirmada (+${res.settlement.xpEach} XP, +${res.settlement.goldGpEach} PO) aplicada a ${res.settlement.appliedToHeroIds.length} herói(s).`,
+        );
+      }
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao confirmar recompensas.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#d4a054]/60 bg-[#1a120e] text-xs text-[#f3e6d0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#221812] px-4 py-3">
+          <div>
+            <h3 className="text-sm font-semibold text-[#f0c36a]">
+              Pós-Sessão · Recap Versionado & Recompensas
+            </h3>
+            <p className="text-[11px] text-[#b9a48a]">
+              {sessionClosed
+                ? "Sessão encerrada (imutável). Novos recaps geram revisões v1, v2... sem alterar o histórico."
+                : "Registre o recap, confirme recompensas sem duplicação e encerre a sessão quando desejar."}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {isGm && !sessionClosed && onCloseSession && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onCloseSession()}
+                className="rounded-lg border border-red-700/70 bg-red-950/40 px-3 py-1.5 text-[11px] font-semibold text-red-200 hover:bg-red-900/50"
+              >
+                Encerrar sessão agora
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="rounded-lg border border-[#3a2a1c] px-2.5 py-1.5 text-[#b9a48a] hover:text-white"
+            >
+              Fechar ✕
+            </button>
+          </div>
+        </div>
+
+        <div className="flex border-b border-[#3a2a1c] bg-[#16100c] p-1.5">
+          <button
+            type="button"
+            onClick={() => setTab("recap")}
+            className={`flex-1 rounded-lg py-1.5 font-medium ${
+              tab === "recap" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+            }`}
+          >
+            Recap & Posição Narrativa ({recaps.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("settlement")}
+            className={`flex-1 rounded-lg py-1.5 font-medium ${
+              tab === "settlement" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+            }`}
+          >
+            Recompensas / XP / Ouro ({settlements.length})
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {error && (
+            <div className="rounded-xl border border-red-700/60 bg-red-950/40 px-3 py-2 text-red-200">
+              {error}
+            </div>
+          )}
+          {feedback && (
+            <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-emerald-200">
+              {feedback}
+            </div>
+          )}
+
+          {loading ? (
+            <p className="text-[#8f7b65]">Carregando registros...</p>
+          ) : tab === "recap" ? (
+            <>
+              {isGm && (
+                <form onSubmit={handleSaveRecap} className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#221812] p-4">
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    Recap público da sessão *
+                    <textarea
+                      required
+                      rows={4}
+                      value={summaryPublic}
+                      onChange={(e) => setSummaryPublic(e.target.value)}
+                      placeholder="O que aconteceu de fato na mesa hoje..."
+                      className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Decisões importantes do grupo (1 por linha)
+                      <textarea
+                        rows={2}
+                        value={decisionsText}
+                        onChange={(e) => setDecisionsText(e.target.value)}
+                        className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Mudanças no mundo / NPCs (1 por linha)
+                      <textarea
+                        rows={2}
+                        value={worldChangesText}
+                        onChange={(e) => setWorldChangesText(e.target.value)}
+                        className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Atualizar &ldquo;Onde estamos&rdquo; na Visão Geral
+                      <input
+                        value={updateWhereWeAre}
+                        onChange={(e) => setUpdateWhereWeAre(e.target.value)}
+                        placeholder="Ex.: Diante da porta lacrada do 2º nível..."
+                        className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Nota da próxima sessão
+                      <input
+                        value={updateNextSessionNote}
+                        onChange={(e) => setUpdateNextSessionNote(e.target.value)}
+                        placeholder="Ex.: Após 10/01/2027"
+                        className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                  </div>
+                  {chapters.length > 0 && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-[#b9a48a]">
+                        Capítulo relacionado
+                        <select
+                          value={chapterId}
+                          onChange={(e) => setChapterId(e.target.value)}
+                          className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-[#f3e6d0]"
+                        >
+                          <option value="">Não alterar capítulo</option>
+                          {chapters.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              Cap. {c.chapterNumber} · {c.title} ({c.status})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1 text-[#b9a48a]">
+                        Atualizar status do capítulo
+                        <select
+                          value={markChapterStatus}
+                          onChange={(e) =>
+                            setMarkChapterStatus(
+                              e.target.value as "" | "in_progress" | "completed",
+                            )
+                          }
+                          className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-[#f3e6d0]"
+                        >
+                          <option value="">Manter como está</option>
+                          <option value="in_progress">Marcar em andamento</option>
+                          <option value="completed">Marcar concluído</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    Gancho para próxima sessão
+                    <input
+                      value={nextSessionHook}
+                      onChange={(e) => setNextSessionHook(e.target.value)}
+                      className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    Notas privadas do mestre (nunca enviadas aos jogadores)
+                    <textarea
+                      rows={2}
+                      value={gmNotes}
+                      onChange={(e) => setGmNotes(e.target.value)}
+                      className="rounded-lg border border-purple-900/50 bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-lg bg-[#c45c26] px-4 py-2 font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                  >
+                    {busy ? "Salvando..." : `Salvar nova revisão do recap (v${recaps.length + 1})`}
+                  </button>
+                </form>
+              )}
+
+              <div className="space-y-2">
+                <p className="font-semibold text-[#d4a054]">Revisões salvas</p>
+                {recaps.length === 0 ? (
+                  <p className="text-[#8f7b65]">Nenhum recap salvo para esta sessão ainda.</p>
+                ) : (
+                  recaps.map((r) => (
+                    <article
+                      key={r.id}
+                      className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3"
+                    >
+                      <div className="flex items-center justify-between text-[11px] text-[#8f7b65]">
+                        <strong className="text-[#f0c36a]">Recap v{r.version}</strong>
+                        <span>{new Date(r.createdAt).toLocaleString("pt-BR")}</span>
+                      </div>
+                      <p className="whitespace-pre-line text-[#e6d7be]">{r.summaryPublic}</p>
+                      {r.decisions.length > 0 && (
+                        <p className="text-[11px] text-[#b9a48a]">
+                          <strong>Decisões:</strong> {r.decisions.join(" · ")}
+                        </p>
+                      )}
+                      {r.nextSessionHook && (
+                        <p className="text-[11px] text-emerald-300">
+                          <strong>Próximo gancho:</strong> {r.nextSessionHook}
+                        </p>
+                      )}
+                      {isGm && "gmNotes" in r && r.gmNotes && (
+                        <p className="rounded border border-purple-900/50 bg-purple-950/20 p-2 text-[11px] text-purple-200">
+                          <strong>[GM]</strong> {r.gmNotes}
+                        </p>
+                      )}
+                    </article>
+                  ))
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {isGm && (
+                <form
+                  onSubmit={handleConfirmSettlement}
+                  className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#221812] p-4"
+                >
+                  <p className="text-[11px] text-[#b9a48a]">
+                    Cada confirmação usa uma chave única por sessão — reenviar a mesma chave nunca
+                    duplica XP nem ouro nas fichas dos heróis.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Chave idempotente *
+                      <input
+                        required
+                        minLength={4}
+                        value={settlementKey}
+                        onChange={(e) => setSettlementKey(e.target.value)}
+                        className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      XP por herói
+                      <input
+                        type="number"
+                        min={0}
+                        value={xpEach}
+                        onChange={(e) => setXpEach(Number(e.target.value) || 0)}
+                        className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[#b9a48a]">
+                      Ouro (PO) por herói
+                      <input
+                        type="number"
+                        min={0}
+                        value={goldGpEach}
+                        onChange={(e) => setGoldGpEach(Number(e.target.value) || 0)}
+                        className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-[#f3e6d0]"
+                      />
+                    </label>
+                  </div>
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    Itens / tesouros registrados (separados por vírgula)
+                    <input
+                      value={itemsText}
+                      onChange={(e) => setItemsText(e.target.value)}
+                      className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    Observações
+                    <input
+                      value={settlementNotes}
+                      onChange={(e) => setSettlementNotes(e.target.value)}
+                      className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                  >
+                    {busy ? "Aplicando..." : "Confirmar recompensas aos heróis"}
+                  </button>
+                </form>
+              )}
+
+              <div className="space-y-2">
+                <p className="font-semibold text-[#d4a054]">Recompensas confirmadas</p>
+                {settlements.length === 0 ? (
+                  <p className="text-[#8f7b65]">Nenhuma recompensa confirmada ainda.</p>
+                ) : (
+                  settlements.map((s) => (
+                    <div
+                      key={s.id}
+                      className="rounded-xl border border-emerald-900/50 bg-[#16100c] p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-emerald-300">
+                          +{s.xpEach} XP · +{s.goldGpEach} PO / herói
+                        </strong>
+                        <span className="text-[10px] text-[#8f7b65]">
+                          Chave: {s.settlementKey} · {s.appliedToHeroIds.length} herói(s)
+                        </span>
+                      </div>
+                      {s.items.length > 0 && (
+                        <p className="mt-1 text-[#d6c3a9]">Tesouros: {s.items.join(", ")}</p>
+                      )}
+                      {s.notes && <p className="mt-0.5 text-[11px] text-[#8f7b65]">{s.notes}</p>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

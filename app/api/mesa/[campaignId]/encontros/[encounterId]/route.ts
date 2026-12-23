@@ -1,5 +1,7 @@
-import { z } from "zod";
-import { encounterDraftSchema } from "@/lib/game/gm-campaign/schemas";
+import {
+  encounterActionSchema,
+  encounterDraftSchema,
+} from "@/lib/game/gm-campaign/schemas";
 import {
   assertCampaignUuid,
   assertEntityUuid,
@@ -13,10 +15,6 @@ import {
 } from "@/lib/server/gm-campaign/store";
 
 type Context = { params: Promise<{ campaignId: string; encounterId: string }> };
-
-const encounterActionSchema = z.object({
-  action: z.enum(["publish", "dry-run"]),
-});
 
 export function PATCH(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
@@ -34,12 +32,12 @@ export function PATCH(request: Request, ctx: Context) {
 export function POST(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
     const { campaignId, encounterId } = await ctx.params;
-    const { action } = await parseGmBody(request, encounterActionSchema);
+    const { action, draft } = await parseGmBody(request, encounterActionSchema);
     const cid = assertCampaignUuid(campaignId);
     const eid = assertEntityUuid(encounterId, "Encontro");
     if (action === "publish") {
-      return publishGmEncounter(userId, cid, eid);
+      return publishGmEncounter(userId, cid, eid, draft);
     }
-    return buildGmEncounterDryRun(userId, cid, eid);
+    return buildGmEncounterDryRun(userId, cid, eid, draft);
   });
 }

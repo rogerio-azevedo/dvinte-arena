@@ -13,6 +13,7 @@ import {
   loadCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
+import { getRace } from "@/lib/data/srd/races";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { formatSigned } from "@/lib/game/labels";
@@ -33,6 +34,20 @@ import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
 import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
 import {
+  LIGHT_SOURCE_PRESETS,
+  accumulateExplored,
+  buildViewerVisionProjection,
+  createInitialSessionVisionState,
+  decodeExploredBitset,
+  encodeExploredBitset,
+  resolveVisionProfile,
+  type AmbientLightLevel,
+  type LightSource,
+  type ViewerVisionProjection,
+  type VisionObserver,
+} from "@/lib/rules/vision";
+import {
+  CAMPFIRE_CELL,
   CAMP_SCENE_CUES,
   NEUTRAL_NO_PERCEPTION_MESSAGE,
   alertCampParty,
@@ -75,6 +90,19 @@ const STANCE_BADGE: Record<HeroSceneStance, string> = {
 };
 
 type AudienceChoice = "watch_only" | "awake_only" | "all";
+type FogLens = "hero" | "party" | "gm-contour" | "gm-free";
+type SensePresetOverride = "sheet" | "human" | "elf" | "dwarf";
+
+function shortRaceVisionTag(raceId: string): string {
+  try {
+    const race = getRace(raceId);
+    if (race.vision.darkvisionFeet > 0) return `${race.name} · Escuro 18m`;
+    if (race.vision.lowLightMultiplier >= 2) return `${race.name} · Penumbra ×2`;
+    return race.name;
+  } catch {
+    return raceId;
+  }
+}
 
 function monstersActing(combat: CombatState | null): boolean {
   if (!combat || combat.status !== "active" || combat.pendingAoo) return false;
@@ -127,6 +155,14 @@ export function CampSceneClient() {
   const [originPreset, setOriginPreset] = useState<OriginPresetId>("north");
   const [customOrigin, setCustomOrigin] = useState<Position>({ x: 7, y: 1 });
   const [pickingOrigin, setPickingOrigin] = useState(false);
+
+  // Cloud of War & D&D 3.5 vision preview state
+  const [fogLens, setFogLens] = useState<FogLens>("hero");
+  const [senseOverride, setSenseOverride] = useState<SensePresetOverride>("sheet");
+  const [ambientLight, setAmbientLight] = useState<AmbientLightLevel>("darkness");
+  const [campfireLit, setCampfireLit] = useState(true);
+  const [heroTorchActive, setHeroTorchActive] = useState(false);
+  const [exploredByKey, setExploredByKey] = useState<Record<string, string>>({});
 
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const delayTimerRef = useRef<number | null>(null);
@@ -191,6 +227,117 @@ export function CampSceneClient() {
     }
     return map;
   }, [scene.placements]);
+
+  const activeExploredKey =
+    fogLens === "hero"
+      ? `${effectiveSelectedHeroId ?? "none"}:${senseOverride}`
+      : "party";
+
+  const visionProjection: ViewerVisionProjection = useMemo(() => {
+    const lightSources: LightSource[] = [
+      {
+        id: "camp-campfire",
+        label: LIGHT_SOURCE_PRESETS.campfire.label,
+        kind: "campfire",
+        anchor: { kind: "cell", position: { ...CAMPFIRE_CELL } },
+        brightFeet: LIGHT_SOURCE_PRESETS.campfire.brightFeet,
+        dimFeet: LIGHT_SOURCE_PRESETS.campfire.dimFeet,
+        active: campfireLit,
+        colorHex: LIGHT_SOURCE_PRESETS.campfire.colorHex,
+      },
+    ];
+    if (heroTorchActive && effectiveSelectedHeroId) {
+      lightSources.push({
+        id: "camp-hero-torch",
+        label: LIGHT_SOURCE_PRESETS.torch.label,
+        kind: "torch",
+        anchor: { kind: "actor", actorId: effectiveSelectedHeroId },
+        brightFeet: LIGHT_SOURCE_PRESETS.torch.brightFeet,
+        dimFeet: LIGHT_SOURCE_PRESETS.torch.dimFeet,
+        active: true,
+        colorHex: LIGHT_SOURCE_PRESETS.torch.colorHex,
+      });
+    }
+
+    const actorPositions = new Map<string, Position>();
+    for (const [heroId, placement] of Object.entries(scene.placements)) {
+      actorPositions.set(heroId, placement.position);
+    }
+
+    const enabled = fogLens !== "gm-free";
+    const mode = fogLens === "hero" ? "individual" : fogLens === "gm-free" ? "off" : "party";
+    const visionState = createInitialSessionVisionState({
+      enabled,
+      mode,
+      ambientLight,
+      lightSources,
+    });
+    visionState.exploredByKey = exploredByKey;
+
+    const toObserver = (
+      hero: TableSceneState["party"][number],
+      allowOverride: boolean,
+    ): VisionObserver => {
+      const placement = scene.placements[hero.id];
+      const effectiveRaceId =
+        allowOverride && senseOverride !== "sheet" ? senseOverride : hero.raceId;
+      return {
+        id: hero.id,
+        name: hero.name,
+        position: placement?.position ?? { x: 7, y: 3 },
+        size: getRace(effectiveRaceId).size,
+        profile: resolveVisionProfile({
+          raceId: effectiveRaceId,
+          stance: placement?.stance ?? "awake",
+        }),
+      };
+    };
+
+    const selectedHero = scene.party.find((h) => h.id === effectiveSelectedHeroId) ?? scene.party[0];
+    const observers: VisionObserver[] =
+      fogLens === "hero"
+        ? selectedHero
+          ? [toObserver(selectedHero, true)]
+          : []
+        : scene.party.map((hero) => toObserver(hero, hero.id === effectiveSelectedHeroId));
+
+    return buildViewerVisionProjection({
+      map: scene.map,
+      vision: visionState,
+      observers,
+      actorPositions,
+      exploredKey: activeExploredKey,
+      heroSummary:
+        fogLens === "hero" && selectedHero
+          ? { heroId: selectedHero.id, heroName: selectedHero.name }
+          : { heroId: null, heroName: null },
+      gmTranslucentOverlay: fogLens === "gm-contour",
+    });
+  }, [
+    scene.map,
+    scene.party,
+    scene.placements,
+    effectiveSelectedHeroId,
+    fogLens,
+    senseOverride,
+    ambientLight,
+    campfireLit,
+    heroTorchActive,
+    exploredByKey,
+    activeExploredKey,
+  ]);
+
+  function commitVisionMemory() {
+    if (!visionProjection.enabled) return;
+    const cellCount = scene.map.width * scene.map.height;
+    setExploredByKey((current) => {
+      const prev = decodeExploredBitset(current[activeExploredKey], cellCount);
+      const next = accumulateExplored(prev, Uint8Array.from(visionProjection.cells));
+      const encoded = encodeExploredBitset(next);
+      if (encoded === current[activeExploredKey]) return current;
+      return { ...current, [activeExploredKey]: encoded };
+    });
+  }
 
   const highlights: HighlightSquare[] = useMemo(() => {
     const cells: HighlightSquare[] = [];
@@ -261,6 +408,7 @@ export function CampSceneClient() {
     if (savedRoster.length === 0) return;
     setAppliedSavedRoster(true);
     setScene(createCampSceneState(savedRoster.slice(0, 6), Date.now() % 100000));
+    setExploredByKey({});
     setPendingCheckModal(null);
     setNoticeMessage(null);
     setLiveCue(null);
@@ -270,6 +418,7 @@ export function CampSceneClient() {
     unlockSceneAudio();
     const next = moveSceneHero(scene, heroId, pos);
     if (next === scene) return false;
+    commitVisionMemory();
     setScene(next);
     return true;
   }
@@ -287,6 +436,7 @@ export function CampSceneClient() {
 
   function handleStanceChange(heroId: string, stance: HeroSceneStance) {
     unlockSceneAudio();
+    commitVisionMemory();
     setScene((current) => setHeroStance(current, heroId, stance));
   }
 
@@ -602,6 +752,7 @@ export function CampSceneClient() {
           sceneMode="exploration"
           heroStances={heroStances}
           liveCue={liveCue}
+          vision={visionProjection}
           dice={tableDice}
           selectedId={effectiveSelectedHeroId ?? undefined}
           highlights={highlights}
@@ -647,6 +798,16 @@ export function CampSceneClient() {
                   }`}
             </p>
           </div>
+          <span
+            data-testid="vision-summary-pill"
+            className="rounded-full border border-[#5d7ba3]/50 bg-[#141d29] px-2.5 py-0.5 text-[11px] font-medium text-[#b8d2f4]"
+          >
+            {fogLens === "gm-free"
+              ? "Visão Livre (GM)"
+              : fogLens === "gm-contour"
+                ? "Contorno do Fog (GM)"
+                : `${visionProjection.observerSummary.heroName ? `${visionProjection.observerSummary.heroName} · ` : ""}${visionProjection.observerSummary.badges.join(" · ")}`}
+          </span>
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
@@ -730,6 +891,133 @@ export function CampSceneClient() {
             <span className="rounded-full bg-[#2a1b13] px-2 py-0.5 text-[10px] text-[#d4a054]">
               GM
             </span>
+          </div>
+
+          {/* Cloud of War & Dynamic 3.5 Vision Controls */}
+          <div className="space-y-2 rounded-xl border border-[#4a668a]/50 bg-[#111722] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-[#d7e6fa]">Cloud of War · Visão 3.5</p>
+              <span className="rounded-full bg-[#1c283a] px-2 py-0.5 text-[10px] text-[#9fc1eb]">
+                {ambientLight === "darkness"
+                  ? "Breu"
+                  : ambientLight === "dim"
+                    ? "Luar"
+                    : "Dia"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ["hero", "Olhos do herói"],
+                  ["party", "Grupo todo"],
+                  ["gm-contour", "Contorno GM"],
+                  ["gm-free", "Mestre livre"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFogLens(id)}
+                  className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                    fogLens === id
+                      ? "border-[#7aa6df] bg-[#1e2d44] text-[#eef5ff]"
+                      : "border-[#2a374a] bg-[#141b26] text-[#9eb2cc] hover:border-[#7aa6df]/60"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {fogLens === "hero" && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8ea8c9]">
+                  Comparar sentidos no herói selecionado
+                </p>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      ["sheet", "Ficha"],
+                      ["human", "Humano"],
+                      ["elf", "Elfo ×2"],
+                      ["dwarf", "Anão 18m"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSenseOverride(id)}
+                      className={`rounded-md border px-1.5 py-1 text-[10px] font-medium transition ${
+                        senseOverride === id
+                          ? "border-[#d4a054] bg-[#2a1f14] text-[#f6d38f]"
+                          : "border-[#2a374a] bg-[#141b26] text-[#9eb2cc] hover:border-[#7aa6df]/60"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  ["darkness", "Breu"],
+                  ["dim", "Luar"],
+                  ["bright", "Dia"],
+                ] as const
+              ).map(([level, label]) => (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setAmbientLight(level)}
+                  className={`rounded-md border px-2 py-1 text-[10px] font-medium transition ${
+                    ambientLight === level
+                      ? "border-[#7aa6df] bg-[#1e2d44] text-[#eef5ff]"
+                      : "border-[#2a374a] bg-[#141b26] text-[#9eb2cc] hover:border-[#7aa6df]/60"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                aria-pressed={campfireLit}
+                onClick={() => setCampfireLit((v) => !v)}
+                className={`flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                  campfireLit
+                    ? "border-[#d97736] bg-[#361d10] text-[#ffd4ad]"
+                    : "border-[#2a374a] bg-[#141b26] text-[#8ea0b8]"
+                }`}
+              >
+                {campfireLit ? "Fogueira: Acesa" : "Fogueira: Apagada"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={heroTorchActive}
+                onClick={() => setHeroTorchActive((v) => !v)}
+                className={`flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition ${
+                  heroTorchActive
+                    ? "border-[#d4a054] bg-[#302312] text-[#fae0a7]"
+                    : "border-[#2a374a] bg-[#141b26] text-[#8ea0b8]"
+                }`}
+              >
+                {heroTorchActive ? "Tocha no herói: On" : "Tocha no herói: Off"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExploredByKey({})}
+                className="rounded-lg border border-[#2a374a] bg-[#141b26] px-2 py-1.5 text-[10px] text-[#9eb2cc] hover:border-[#7aa6df]/60"
+                title="Resetar células memorizadas"
+              >
+                Limpar memória
+              </button>
+            </div>
           </div>
 
           {/* Audience Filter */}
@@ -1125,7 +1413,7 @@ export function CampSceneClient() {
                   >
                     <span className="block font-semibold text-[#f3e6d0]">{hero.name}</span>
                     <span className="text-[10px] text-[#b9a48a]">
-                      ({placement?.position.x},{placement?.position.y})
+                      {shortRaceVisionTag(hero.raceId)} · ({placement?.position.x},{placement?.position.y})
                     </span>
                   </button>
                   <div className="flex gap-1">

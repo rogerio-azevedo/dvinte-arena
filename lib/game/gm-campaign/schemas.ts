@@ -1,9 +1,50 @@
 import { z } from "zod";
+import {
+  DEFAULT_BLANK_GRID_MAP_REF,
+  MAX_BLANK_MAP_DIMENSION,
+  MIN_BLANK_MAP_DIMENSION,
+  legacyMapPresetIdOf,
+  normalizeMapRef,
+} from "./map-ref";
+import type { GmEncounterDraft } from "./types";
 
 export const positionSchema = z.object({
   x: z.number().int().min(0).max(40),
   y: z.number().int().min(0).max(40),
 });
+
+export const mapRefSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("preset"),
+    presetId: z.string().trim().min(1).max(80),
+  }),
+  z.object({
+    kind: z.literal("blank"),
+    mode: z.enum(["theater", "grid"]),
+    title: z.string().trim().min(1).max(80).optional(),
+    width: z
+      .number()
+      .int()
+      .min(MIN_BLANK_MAP_DIMENSION)
+      .max(MAX_BLANK_MAP_DIMENSION)
+      .optional(),
+    height: z
+      .number()
+      .int()
+      .min(MIN_BLANK_MAP_DIMENSION)
+      .max(MAX_BLANK_MAP_DIMENSION)
+      .optional(),
+    floorColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal("custom"),
+    mapId: z.string().trim().min(1).max(100),
+    revisionId: z.string().trim().min(1).max(100).optional(),
+  }),
+]);
 
 export const gmCampaignSettingsSchema = z.object({
   version: z.literal(1).default(1),
@@ -12,6 +53,8 @@ export const gmCampaignSettingsSchema = z.object({
   defaultAiDifficulty: z
     .enum(["explorer", "adventurer", "heroic", "nightmare"])
     .default("adventurer"),
+  fogOfWarDefaultMode: z.enum(["off", "party", "individual"]).optional(),
+  enforceIlluminationConcealment: z.boolean().optional(),
 });
 
 export const createCampaignInputSchema = z.object({
@@ -29,6 +72,7 @@ export const updateCampaignInputSchema = z.object({
   privateNotes: z.string().max(4000).optional(),
   status: z.enum(["draft", "active", "archived"]).optional(),
   settings: gmCampaignSettingsSchema.optional(),
+  expectedRevision: z.number().int().min(1).optional(),
 });
 
 export const createInviteInputSchema = z.object({
@@ -43,6 +87,7 @@ export const revokeInviteInputSchema = z.object({
 export const acceptInviteInputSchema = z.object({
   alias: z.string().trim().min(2).max(30).optional(),
   characterId: z.string().min(1).max(100).optional(),
+  rosterId: z.uuid().optional(),
   quickClassId: z.string().min(1).max(40).optional(),
   quickLevel: z.number().int().min(1).max(20).optional(),
   quickName: z.string().trim().min(2).max(40).optional(),
@@ -115,18 +160,50 @@ export const encounterUnitSchema = z.object({
   privateNotes: z.string().max(1000).optional(),
 });
 
-export const encounterDraftSchema = z.object({
-  schemaVersion: z.literal(1).default(1),
-  title: z.string().trim().min(2).max(80),
-  objective: z.string().trim().max(300).default(""),
-  publicDescription: z.string().trim().max(1000).default(""),
-  privateNotes: z.string().max(4000).optional(),
-  mapPresetId: z.string().min(1).max(80),
-  aiDifficulty: z
-    .enum(["explorer", "adventurer", "heroic", "nightmare"])
-    .default("adventurer"),
-  units: z.array(encounterUnitSchema).min(1).max(24),
-  partySpawns: z.array(positionSchema).max(8).optional(),
+export const encounterDraftSchema = z
+  .object({
+    schemaVersion: z.literal(1).default(1),
+    title: z.string().trim().min(2).max(80),
+    objective: z.string().trim().max(300).default(""),
+    publicDescription: z.string().trim().max(1000).default(""),
+    privateNotes: z.string().max(4000).optional(),
+    mapPresetId: z.string().trim().min(1).max(120).optional(),
+    mapRef: mapRefSchema.optional(),
+    aiDifficulty: z
+      .enum(["explorer", "adventurer", "heroic", "nightmare"])
+      .default("adventurer"),
+    units: z.array(encounterUnitSchema).max(24),
+    partySpawns: z.array(positionSchema).max(8).optional(),
+  })
+  .transform((raw): GmEncounterDraft => {
+    const normalizedRef = normalizeMapRef(
+      { mapRef: raw.mapRef, mapPresetId: raw.mapPresetId },
+      DEFAULT_BLANK_GRID_MAP_REF,
+    );
+    return {
+      schemaVersion: raw.schemaVersion,
+      title: raw.title,
+      objective: raw.objective,
+      publicDescription: raw.publicDescription,
+      ...(raw.privateNotes !== undefined ? { privateNotes: raw.privateNotes } : {}),
+      mapRef: normalizedRef,
+      mapPresetId: legacyMapPresetIdOf(normalizedRef),
+      aiDifficulty: raw.aiDifficulty,
+      units: raw.units,
+      ...(raw.partySpawns ? { partySpawns: raw.partySpawns } : {}),
+    };
+  });
+
+export const encounterActionSchema = z.object({
+  action: z.enum(["publish", "dry-run"]),
+  draft: encounterDraftSchema.optional(),
+});
+
+export const openSessionInputSchema = z.object({
+  title: z.string().trim().max(120).optional(),
+  mapRef: mapRefSchema.optional(),
+  mapPresetId: z.string().trim().min(1).max(120).optional(),
+  sessionPlanId: z.uuid().optional(),
 });
 
 const cueAudienceSchema = z.discriminatedUnion("kind", [
@@ -147,6 +224,7 @@ const conditionEnum = z.enum([
   "disabled",
   "unconscious",
   "sleeping",
+  "blinded",
   "dazed",
   "paralyzed",
   "shaken",
@@ -232,6 +310,38 @@ const adHocCheckSchema = z.discriminatedUnion("mode", [
   }),
 ]);
 
+const lightSourceSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  label: z.string().trim().min(1).max(80),
+  kind: z.enum([
+    "campfire",
+    "bonfire",
+    "torch",
+    "lantern-hooded",
+    "lantern-bullseye",
+    "sunrod",
+    "brazier",
+    "spell-light",
+    "spell-daylight",
+    "custom",
+  ]),
+  anchor: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("cell"), position: positionSchema }),
+    z.object({ kind: z.literal("actor"), actorId: z.string().min(1).max(80) }),
+  ]),
+  brightFeet: z.number().int().min(0).max(240),
+  dimFeet: z.number().int().min(0).max(480),
+  active: z.boolean(),
+  polarity: z.enum(["light", "darkness"]).optional(),
+  colorHex: z.number().int().min(0).max(0xffffff).optional(),
+  cone: z
+    .object({
+      facingDeg: z.number().min(-360).max(360),
+      halfAngleDeg: z.number().min(5).max(180),
+    })
+    .optional(),
+});
+
 export const gmSessionCommandSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("scene_move_hero"),
@@ -243,10 +353,15 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     heroId: z.string().min(1).max(80),
     stance: z.enum(["watch", "awake", "sleeping"]),
   }),
-  z.object({
-    type: z.literal("scene_set_map"),
-    mapPresetId: z.string().min(1).max(80),
-  }),
+  z
+    .object({
+      type: z.literal("scene_set_map"),
+      mapRef: mapRefSchema.optional(),
+      mapPresetId: z.string().trim().min(1).max(120).optional(),
+    })
+    .refine((val) => Boolean(val.mapRef || val.mapPresetId), {
+      message: "Informe mapRef ou mapPresetId.",
+    }),
   z.object({ type: z.literal("scene_alert_party") }),
   z.object({
     type: z.literal("soundboard_set_loops"),
@@ -321,6 +436,78 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("rest_party"),
     fullHeal: z.boolean().default(true),
     clearConditions: z.boolean().default(true),
+  }),
+  z.object({
+    type: z.literal("vision_configure"),
+    enabled: z.boolean().optional(),
+    mode: z.enum(["off", "party", "individual"]).optional(),
+    ambientLight: z.enum(["bright", "dim", "darkness"]).optional(),
+    enforceConcealment: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal("vision_upsert_light"),
+    source: lightSourceSchema,
+  }),
+  z.object({
+    type: z.literal("vision_remove_light"),
+    sourceId: z.string().trim().min(1).max(80),
+  }),
+  z.object({
+    type: z.literal("vision_gm_brush"),
+    action: z.enum(["reveal", "hide", "clear-override", "reset-explored"]),
+    cells: z.array(positionSchema).max(200).optional(),
+  }),
+  z.object({
+    type: z.literal("vision_set_stealth"),
+    combatantId: z.string().trim().min(1).max(80),
+    stealthed: z.boolean(),
+    hideTotal: z.number().int().min(0).max(60).optional(),
+  }),
+  z.object({
+    type: z.literal("hero_toggle_light"),
+    heroId: z.string().min(1).max(80),
+    itemId: z.enum(["torch", "lantern-hooded", "lantern-bullseye", "sunrod"]),
+    active: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("scene_load_planned"),
+    sceneId: z.uuid(),
+  }),
+  z.object({
+    type: z.literal("gm_spawn_unit"),
+    label: z.string().trim().min(1).max(80),
+    source: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("srd"), templateId: z.string().min(1).max(100) }),
+      z.object({ kind: z.literal("creature"), creatureId: z.string().min(1).max(100) }),
+    ]),
+    team: z.enum(["monsters", "party"]).default("monsters"),
+    position: positionSchema,
+    control: z.enum(["manual", "auto"]).optional(),
+    hidden: z.boolean().optional(),
+    quantity: z.number().int().min(1).max(6).optional(),
+    notes: z.string().max(500).optional(),
+  }),
+  z.object({
+    type: z.literal("gm_scene_npc_action"),
+    npcTokenId: z.string().trim().min(1).max(100),
+    action: z.enum(["toggle_hidden", "move", "remove"]),
+    position: positionSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("gm_toggle_door"),
+    cell: z.string().regex(/^\d+,\d+$/),
+    state: z.enum(["open", "closed", "locked"]).optional(),
+  }),
+  z.object({
+    type: z.literal("gm_scene_trap_action"),
+    trapId: z.string().trim().min(1).max(100),
+    action: z.enum(["reveal", "trigger", "reset"]),
+    targetHeroId: z.string().trim().min(1).max(100).optional(),
+  }),
+  z.object({
+    type: z.literal("gm_scene_clue_reveal"),
+    clueId: z.string().trim().min(1).max(100),
+    revealed: z.boolean(),
   }),
   z.object({ type: z.literal("close_session") }),
 ]);

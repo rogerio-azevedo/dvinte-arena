@@ -1,7 +1,7 @@
 import { MONSTERS, combinedEl, crPower, getMonster } from "@/lib/data/srd";
 import type { MonsterDef } from "@/lib/data/srd/monster-def";
 import { pickScenario } from "@/lib/game/scenarios";
-import { makeCombatant } from "@/lib/rules/combat/factory";
+import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import type { ArenaMap, Combatant, Position } from "@/lib/rules/types";
 
@@ -160,11 +160,13 @@ export function buildEncounter(input: {
   const monsterIds = monstersFor(budget, archetype, input.seed, input.partyLevels.length);
   const el = combinedEl(monsterIds.map((id) => getMonster(id).cr));
   const spots = spawnPositions(monsterIds.length, ARENA_MAP);
-  const monsters = monsterIds.map((id, index) => {
-    const def = getMonster(id);
+  const defs = monsterIds.map((id) => getMonster(id));
+  const monsterNames = numberedMonsterNames(defs.map((def) => def.name));
+  const monsters = defs.map((def, index) => {
+    const id = monsterIds[index]!;
     const combatant = makeCombatant({
       id: `m-${input.stage}-${index}-${id}`,
-      name: `${def.name} ${index + 1}`,
+      name: monsterNames[index]!,
       team: "monsters",
       kind: "monster",
       miniId: id,
@@ -183,6 +185,7 @@ export function buildEncounter(input: {
       intelligence: def.intelligence,
       cr: def.cr,
       damageReduction: def.damageReduction,
+      damageReductionBypass: def.damageReductionBypass,
       spellResistance: def.spellResistance,
       undead: def.undead,
       construct: def.construct,

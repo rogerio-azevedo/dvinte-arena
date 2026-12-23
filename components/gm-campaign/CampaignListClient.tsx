@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { GmCampaignMode, GmProgressionMethod } from "@/lib/game/gm-campaign/organizer";
 import type { AiDifficulty } from "@/lib/rules/types";
 import { gmFetch, newIdempotencyKey } from "./client-api";
 
@@ -29,7 +30,12 @@ export function CampaignListClient() {
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
+  const [campaignMode, setCampaignMode] = useState<GmCampaignMode>("fresh");
   const [title, setTitle] = useState("");
+  const [worldName, setWorldName] = useState("");
+  const [progressionMethod, setProgressionMethod] = useState<GmProgressionMethod>("milestone");
+  const [startingLevel, setStartingLevel] = useState(1);
+  const [currentWhereWeAre, setCurrentWhereWeAre] = useState("");
   const [description, setDescription] = useState("");
   const [privateNotes, setPrivateNotes] = useState("");
   const [alias, setAlias] = useState("Mestre");
@@ -79,6 +85,22 @@ export function CampaignListClient() {
           idempotencyKey: newIdempotencyKey("camp"),
         },
       });
+      // Persiste perfil inicial (mundo, nível, "já estamos jogando") sem bloquear se migration pendente
+      try {
+        await gmFetch(`/api/mesa/${created.id}/overview`, {
+          method: "PATCH",
+          json: {
+            mode: campaignMode,
+            worldName: worldName.trim(),
+            progressionMethod,
+            startingLevel,
+            currentWhereWeAre: currentWhereWeAre.trim(),
+            premisePrivate: privateNotes.trim() || undefined,
+          },
+        });
+      } catch {
+        // Campanha já criada com sucesso; perfil pode ser completado no Hub.
+      }
       router.push(`/mesa/${created.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao criar campanha.");
@@ -123,7 +145,40 @@ export function CampaignListClient() {
           onSubmit={handleCreate}
           className="space-y-4 rounded-2xl border border-[#d4a054]/40 bg-[#221812] p-5"
         >
-          <h2 className="text-lg font-semibold text-[#f0c36a]">Criar nova campanha</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-[#f0c36a]">
+                {campaignMode === "resumed"
+                  ? "Retomar campanha em andamento"
+                  : "Criar nova campanha do zero"}
+              </h2>
+              <p className="text-xs text-[#b9a48a]">
+                {campaignMode === "resumed"
+                  ? "Cadastre capítulos passados, elenco e recaps sem gerar XP ou combates retroativos."
+                  : "Apenas o nome é obrigatório. Nenhum mapa ou história pronta é imposto."}
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setCampaignMode("fresh")}
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  campaignMode === "fresh" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+                }`}
+              >
+                Criar do zero
+              </button>
+              <button
+                type="button"
+                onClick={() => setCampaignMode("resumed")}
+                className={`rounded-lg px-3 py-1.5 font-medium ${
+                  campaignMode === "resumed" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
+                }`}
+              >
+                Já estamos jogando
+              </button>
+            </div>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
               Nome da campanha *
@@ -133,7 +188,11 @@ export function CampaignListClient() {
                 maxLength={80}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex.: Cerco de Pedra Alta"
+                placeholder={
+                  campaignMode === "resumed"
+                    ? "Ex.: As Cinzas do Primeiro Deus"
+                    : "Ex.: Cerco de Pedra Alta"
+                }
                 className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
               />
             </label>
@@ -149,6 +208,57 @@ export function CampaignListClient() {
               />
             </label>
           </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Mundo / Cenário (opcional)
+              <input
+                maxLength={100}
+                value={worldName}
+                onChange={(e) => setWorldName(e.target.value)}
+                placeholder="Ex.: Mundo próprio"
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#f3e6d0]"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Progressão
+              <select
+                value={progressionMethod}
+                onChange={(e) =>
+                  setProgressionMethod(e.target.value as GmProgressionMethod)
+                }
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#f3e6d0]"
+              >
+                <option value="milestone">Marcos narrativos</option>
+                <option value="xp">XP tradicional</option>
+                <option value="hybrid">Híbrido</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              {campaignMode === "resumed" ? "Nível atual do grupo (1–20)" : "Nível inicial (1–20)"}
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={startingLevel}
+                onChange={(e) =>
+                  setStartingLevel(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                }
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#f3e6d0]"
+              />
+            </label>
+          </div>
+          {campaignMode === "resumed" && (
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Onde o grupo está agora (opcional — pode importar capítulos e notas depois)
+              <input
+                maxLength={800}
+                value={currentWhereWeAre}
+                onChange={(e) => setCurrentWhereWeAre(e.target.value)}
+                placeholder="Ex.: Capítulo 3 · Após o cerco, preparando a entrada nas ruínas..."
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#f3e6d0]"
+              />
+            </label>
+          )}
           <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
             Sinopse pública (visível para os jogadores)
             <textarea

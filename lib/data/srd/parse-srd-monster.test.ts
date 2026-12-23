@@ -151,6 +151,7 @@ describe("parseSrdMonster", () => {
       undead: true,
       hp: 6,
       damageReduction: 5,
+      damageReductionBypass: "bludgeoning",
       shieldBonus: 2,
       naturalArmor: 2,
       intelligence: 0,

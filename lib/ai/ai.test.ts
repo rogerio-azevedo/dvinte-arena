@@ -4,7 +4,7 @@ import { getMonster } from "@/lib/data/srd";
 import { chooseMonsterAction, playMonsterTurns } from "./tactics";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
-import { makeCombatant } from "@/lib/rules/combat/factory";
+import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { pathCostFeet } from "@/lib/rules/grid";
 import type { CharacterBuild } from "@/lib/rules/types";
 
@@ -68,6 +68,37 @@ describe("buildEncounter", () => {
       expect(["7,5", "7,6", "8,5", "8,6"]).not.toContain(`${spot.x},${spot.y}`);
     }
     expect(spots[5]).toEqual({ x: 2, y: 2 });
+  });
+
+  test("only appends numeric suffixes when multiple monsters share the same name", () => {
+    expect(
+      numberedMonsterNames([
+        "Orc guerreiro de 1º nível",
+        "Stirge",
+        "Hobgoblin guerreiro de 1º nível",
+      ]),
+    ).toEqual(["Orc guerreiro de 1º nível", "Stirge", "Hobgoblin guerreiro de 1º nível"]);
+
+    expect(numberedMonsterNames(["Lobo", "Lobo", "Goblin"])).toEqual([
+      "Lobo 1",
+      "Lobo 2",
+      "Goblin",
+    ]);
+
+    const encounter = buildEncounter({ partyLevels: [1, 1], stage: 1, seed: 7 });
+    const counts = new Map<string, number>();
+    for (const id of encounter.monsterIds) {
+      const baseName = getMonster(id).name;
+      counts.set(baseName, (counts.get(baseName) ?? 0) + 1);
+    }
+    encounter.monsters.forEach((monster, index) => {
+      const baseName = getMonster(encounter.monsterIds[index]!).name;
+      if ((counts.get(baseName) ?? 0) === 1) {
+        expect(monster.name).toBe(baseName);
+      } else {
+        expect(monster.name).toMatch(new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\d+$`));
+      }
+    });
   });
 });
 

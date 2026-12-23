@@ -166,6 +166,42 @@ describe("expiredIdleTurn", () => {
     });
   });
 
+  test("ends the turn after move + attack even with power-attack, combat-expertise, rage, smite or a dying ally", () => {
+    const state = idleDuel();
+    const fighter = state.combatants.find((c) => c.id === "pc-1")!;
+    fighter.feats = ["power-attack", "combat-expertise"];
+    fighter.bab = 3;
+    fighter.rageRemaining = 1;
+    fighter.smiteRemaining = 1;
+    fighter.usedStandard = true;
+    fighter.usedMove = true;
+    fighter.movedThisTurn = true;
+    fighter.movedFeet = fighter.speed;
+    const dyingAlly = makeCombatant({
+      id: "pc-2",
+      name: "Analuz",
+      team: "party",
+      position: { x: 2, y: 6 },
+      abilities: { str: 10, dex: 12, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: -2,
+      bab: 1,
+      attacks: [],
+      conditions: ["dying", "unconscious"],
+    });
+    state.combatants.push(dyingAlly);
+
+    const legal = getLegalActions(state, "pc-1");
+    expect(legal.some((action) => action.type === "power-attack")).toBe(false);
+    expect(legal.some((action) => action.type === "combat-expertise")).toBe(false);
+    expect(legal.some((action) => action.type === "stabilize")).toBe(false);
+    expect(legal.some((action) => action.type === "rage")).toBe(true);
+    expect(legal.some((action) => action.type === "smite")).toBe(true);
+    expect(expiredIdleTurn(state, 0, IDLE_END_TURN_MS)).toEqual({
+      type: "end-turn",
+      actorId: "pc-1",
+    });
+  });
+
   test("waits, and does not skip a turn that still has actions", () => {
     const spent = spentTurn(idleDuel());
     expect(expiredIdleTurn(spent, 0, IDLE_END_TURN_MS - 1)).toBeNull();

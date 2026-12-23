@@ -82,7 +82,10 @@ export const GOODS: CatalogItem[] = [
   { id: "backpack", name: "Mochila", slot: "goods", summary: "Carrega o equipamento de viagem.", price: 2, magical: false, bonuses: [] },
   { id: "rope", name: "Corda de cânhamo", slot: "goods", summary: "15 m de corda.", price: 1, magical: false, bonuses: [] },
   { id: "rations", name: "Rações de viagem", slot: "goods", summary: "Comida para um dia.", price: 0.5, magical: false, bonuses: [] },
-  { id: "torch", name: "Tocha", slot: "goods", summary: "Luz por uma hora.", price: 0.01, magical: false, bonuses: [] },
+  { id: "torch", name: "Tocha", slot: "goods", summary: "Luz clara 6 m e penumbra até 12 m por uma hora.", price: 0.01, magical: false, bonuses: [] },
+  { id: "lantern-hooded", name: "Lanterna coberta", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 7, magical: false, bonuses: [] },
+  { id: "lantern-bullseye", name: "Lanterna furta-fogo", slot: "goods", summary: "Cone direcional de 18 m (luz clara) / 36 m (penumbra).", price: 12, magical: false, bonuses: [] },
+  { id: "sunrod", name: "Pedra solar", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 2, magical: false, bonuses: [] },
 ];
 
 const CATALOG = [...MAGIC_ITEMS, ...MASTERWORK_ITEMS, ...MUNDANE_ITEMS, ...GOODS];

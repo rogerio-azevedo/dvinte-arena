@@ -1,4 +1,4 @@
-import type { ActiveEffect, Combatant, Condition } from "./types";
+import type { ActiveEffect, AttackProfile, Combatant, Condition } from "./types";
 
 export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
@@ -100,9 +100,78 @@ export function tickActiveEffects(c: Combatant): ActiveEffect[] {
   return expired;
 }
 
-export function applyDamage(c: Combatant, amount: number): number {
+export interface DamageOptions {
+  /** Dano de magia, energia ou queda ignora Redução de Dano (SRD 3.5). */
+  ignoreDr?: boolean;
+  /** Ataque realizado com arma mágica (+1 ou superior) ou equivalente. */
+  magical?: boolean;
+  /** Tipo de dano físico da arma (cortante, perfurante, concussão). */
+  damageType?: AttackProfile["damageType"];
+}
+
+const DR_BYPASS_PT: Record<string, string> = {
+  magic: "mágico",
+  bludgeoning: "concussão",
+  slashing: "cortante",
+  piercing: "perfurante",
+  silver: "prata",
+  "cold iron": "ferro frio",
+  adamantine: "adamante",
+  good: "bom",
+  evil: "mal",
+  lawful: "ordeiro",
+  chaotic: "caótico",
+  epic: "épico",
+  "-": "—",
+};
+
+export function formatDrBypassPt(bypass?: string): string {
+  if (!bypass) return "";
+  return bypass
+    .trim()
+    .toLowerCase()
+    .split(/\s+or\s+/)
+    .map((alt) =>
+      alt
+        .split(/\s+and\s+/)
+        .map((token) => DR_BYPASS_PT[token.trim()] ?? token.trim())
+        .join(" e "),
+    )
+    .join(" ou ");
+}
+
+export function formatDrLabel(amount: number, bypass?: string): string {
+  const suffix = formatDrBypassPt(bypass);
+  return suffix ? `RD ${amount}/${suffix}` : `RD ${amount}`;
+}
+
+export function bypassesDamageReduction(
+  bypass: string | undefined,
+  options?: DamageOptions,
+): boolean {
+  if (options?.ignoreDr) return true;
+  if (!bypass) return false;
+  const normalized = bypass.trim().toLowerCase();
+  if (!normalized || normalized === "-") return false;
+  return normalized.split(/\s+or\s+/).some((alternative) =>
+    alternative.split(/\s+and\s+/).every((raw) => {
+      const token = raw.trim();
+      if (token === "magic") return Boolean(options?.magical);
+      if (token === "bludgeoning" || token === "slashing" || token === "piercing") {
+        return options?.damageType === token;
+      }
+      return false;
+    }),
+  );
+}
+
+export function applyDamage(c: Combatant, amount: number, options?: DamageOptions): number {
   if (hasCondition(c, "dead")) return 0;
-  const dealt = Math.max(0, amount - c.damageReduction);
+  const dr =
+    c.damageReduction > 0 && !bypassesDamageReduction(c.damageReductionBypass, options)
+      ? c.damageReduction
+      : 0;
+  const dealt = Math.max(0, amount - dr);
   c.hp -= dealt;
   if (c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
     c.conditions = ["dead"];

@@ -1,0 +1,148 @@
+/** @vitest-environment jsdom */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CampaignHubClient } from "./CampaignHubClient";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
+vi.mock("@/components/ArenaBoard3D", () => ({
+  ArenaBoard3D: () => <div data-testid="arena-board-3d" />,
+}));
+
+describe("CampaignHubClient (Onda B)", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("exibe navegação agrupada, Visão Geral de campanha retomada (0 mapas / 0 sessões) e permite abrir sessão em Espaço livre", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === `/api/mesa/${campaignId}`) {
+        return new Response(
+          JSON.stringify({
+            id: campaignId,
+            title: "As Cinzas do Primeiro Deus (fixture)",
+            description: "Campanha retomada sem mapas iniciais.",
+            status: "active",
+            revision: 1,
+            settings: {
+              version: 1,
+              showEnemyHpToPlayers: false,
+              allowPlayerFreeRoll: true,
+              defaultAiDifficulty: "heroic",
+            },
+            role: "gm",
+            you: "gm-1",
+            members: [
+              {
+                userId: "gm-1",
+                role: "gm",
+                alias: "Mestre",
+                joinedAt: "2026-12-23T12:00:00.000Z",
+                hero: null,
+              },
+            ],
+            sessions: [],
+            invites: [],
+            creatures: [],
+            encounters: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `/api/mesa/${campaignId}/overview`) {
+        return new Response(
+          JSON.stringify({
+            profile: {
+              campaignId,
+              mode: "resumed",
+              worldName: "Terras Cinzentas",
+              premisePrivate: "Premissa secreta do GM",
+              rulesVariant: "D&D 3.5 SRD",
+              progressionMethod: "milestone",
+              startingLevel: 5,
+              currentChapterId: "33333333-3333-4333-8333-333333333333",
+              currentWhereWeAre: "Diante do Santuário das Cinzas",
+              nextSessionNote: "Após 10/01/2027",
+              narrativePending: [
+                {
+                  id: "h1",
+                  text: "Descobrir quem rompeu o selo",
+                  resolved: false,
+                  visibility: "gm-secret",
+                },
+              ],
+              revision: 2,
+              updatedAt: "2026-12-23T18:00:00.000Z",
+            },
+            progress: {
+              totalChapters: 3,
+              notStarted: 0,
+              inProgress: 1,
+              completed: 2,
+            },
+            currentChapter: {
+              id: "33333333-3333-4333-8333-333333333333",
+              chapterNumber: 3,
+              title: "Santuário das Cinzas",
+              status: "in_progress",
+              objective: "Investigar o altar",
+              approxDateLabel: "Sessão 7",
+            },
+            counts: {
+              chapters: 3,
+              locations: 1,
+              npcs: 2,
+              entries: 1,
+              rosterHeroes: 0,
+              joinedHeroes: 0,
+              creatures: 0,
+              encounters: 0,
+              sessions: 0,
+            },
+            roster: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    render(<CampaignHubClient campaignId={campaignId} />);
+
+    await waitFor(() =>
+      expect(screen.getByText("As Cinzas do Primeiro Deus (fixture)")).toBeTruthy(),
+    );
+
+    // Visão Geral carrega com progresso e capítulo atual
+    expect(screen.getByText(/Cap\. 3/i)).toBeTruthy();
+    expect(screen.getByText("Santuário das Cinzas")).toBeTruthy();
+    expect(screen.getByText(/2\/3 \(67%\)/)).toBeTruthy();
+    expect(screen.getByText(/Descobrir quem rompeu o selo/)).toBeTruthy();
+
+    // Grupos de navegação presentes (sem 12 abas comprimidas)
+    expect(screen.getByRole("button", { name: "Mesa & Visão Geral" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "História & Mundo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tático & Preparo" })).toBeTruthy();
+
+    // Vai para Sessões & Grupo e confirma que espaço padrão é "Espaço livre (sem mapa)"
+    fireEvent.click(screen.getByRole("button", { name: /Sessões & Grupo/i }));
+    const select = screen.getByLabelText(/Espaço inicial/i) as HTMLSelectElement;
+    expect(select.value).toBe("__blank_theater__");
+  });
+});

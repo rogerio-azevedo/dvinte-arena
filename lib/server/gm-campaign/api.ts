@@ -1,8 +1,60 @@
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { lobbyBody, LobbyError } from "@/lib/server/lobby-input";
+import { LobbyError } from "@/lib/server/lobby-input";
 import { GmCampaignError } from "./errors";
 import { isGmCampaignAllowedForUser } from "./flag";
+
+export const DEFAULT_GM_JSON_MAX_BYTES = 65_536; // 64 KB padrão; extensível por rota (mapas/importação)
+
+export async function readGmJsonBody(
+  request: Request,
+  maxBytes = DEFAULT_GM_JSON_MAX_BYTES,
+): Promise<Record<string, unknown>> {
+  const reader = request.body?.getReader();
+  if (!reader) return {};
+
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    if (size + value.length > maxBytes) {
+      await reader.cancel();
+      throw new GmCampaignError(
+        `Corpo da requisição excede o limite permitido (${Math.round(maxBytes / 1024)} KB).`,
+        413,
+      );
+    }
+    chunks.push(value);
+    size += value.length;
+  }
+
+  if (size === 0) return {};
+
+  const contentType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (contentType !== "application/json") {
+    throw new GmCampaignError("Envie o corpo da requisição em JSON (application/json).", 415);
+  }
+
+  const merged = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+
+  try {
+    const data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(merged));
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      return data as Record<string, unknown>;
+    }
+  } catch {
+    throw new GmCampaignError("Corpo JSON inválido.", 400);
+  }
+
+  throw new GmCampaignError("Corpo JSON deve ser um objeto.", 400);
+}
 
 export type GmIdentity = {
   userId: string;
@@ -82,13 +134,12 @@ export function assertEntityUuid(id: string, label = "Recurso"): string {
   return id;
 }
 
-export async function parseGmBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
-  let raw: unknown;
-  try {
-    raw = await lobbyBody(request);
-  } catch {
-    throw new GmCampaignError("Corpo JSON inválido.", 400);
-  }
+export async function parseGmBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+  options?: { maxBytes?: number },
+): Promise<T> {
+  const raw = await readGmJsonBody(request, options?.maxBytes);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const first = parsed.error.issues[0];

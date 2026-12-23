@@ -105,6 +105,7 @@ const ALLOWED_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set([
   "dying",
   "stable",
   "unconscious",
+  "blinded",
   "fatigued",
   "shaken",
   "paralyzed",
