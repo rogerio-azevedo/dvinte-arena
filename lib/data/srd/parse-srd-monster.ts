@@ -27,7 +27,8 @@ export function slugifyMonsterName(name: string): string {
 }
 
 export function parseChallengeRating(value: string): number | null {
-  const match = value.trim().match(/^(\d+)\s*\/\s*(\d+)|^(\d+(?:\.\d+)?)/);
+  const normalized = value.trim().replace(/^½/, "1/2").replace(/^¼/, "1/4").replace(/^⅓/, "1/3");
+  const match = normalized.match(/^(\d+)\s*\/\s*(\d+)|^(\d+(?:\.\d+)?)/);
   if (!match) return null;
   if (match[1] && match[2]) {
     const denom = Number(match[2]);
@@ -77,24 +78,47 @@ function parseHp(hitDice: string): number | null {
   return Math.max(1, Math.floor(count * ((sides + 1) / 2) + bonus));
 }
 
-function parseBonus(text: string, pattern: RegExp): number {
-  const match = text.match(pattern);
-  return match ? Number(match[1]) : 0;
-}
-
 function parseArmor(armorClass: string): {
   armorBonus: number;
   shieldBonus: number;
   naturalArmor: number;
+  deflectionBonus: number;
+  miscAcBonus: number;
 } {
-  return {
-    armorBonus: parseBonus(
-      armorClass,
-      /\+(\d+)\s+(?:leather|studded|hide|chain|scale|breastplate|splint|banded|half-plate|full plate|padded|plate|armor)/i,
-    ),
-    shieldBonus: parseBonus(armorClass, /\+(\d+)\s+[^,)]*shield/i),
-    naturalArmor: parseBonus(armorClass, /\+(\d+)\s+natural/i),
-  };
+  const inside = armorClass.match(/\(([^)]+)\)/)?.[1] ?? "";
+  let armorBonus = 0;
+  let shieldBonus = 0;
+  let naturalArmor = 0;
+  let deflectionBonus = 0;
+  let miscAcBonus = 0;
+
+  for (const part of inside.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const prefix = trimmed.match(/^([+-]\d+)\s+(.+)$/);
+    const suffix = !prefix ? trimmed.match(/^(.+?)\s+([+-]\d+)$/) : null;
+    const val = prefix ? Number(prefix[1]) : suffix ? Number(suffix[2]) : null;
+    const label = (prefix ? prefix[2] : suffix ? suffix[1] : "")?.toLowerCase() ?? "";
+    if (val === null || !Number.isFinite(val)) continue;
+    if (/^dex\b|^size\b/.test(label)) continue;
+    if (/natural/.test(label)) {
+      naturalArmor += val;
+    } else if (/shield|buckler/.test(label)) {
+      shieldBonus += val;
+    } else if (/deflection|ring of protection|\bring\b/.test(label)) {
+      deflectionBonus += val;
+    } else if (
+      /leather|studded|hide|chain|scale|breastplate|splint|banded|half-plate|full plate|padded|plate|armor|barding|bracers|shirt|mail/.test(
+        label,
+      )
+    ) {
+      armorBonus += val;
+    } else {
+      miscAcBonus += val;
+    }
+  }
+
+  return { armorBonus, shieldBonus, naturalArmor, deflectionBonus, miscAcBonus };
 }
 
 function parseSpeed(speed: string): number {
@@ -219,6 +243,8 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
     armorBonus: armor.armorBonus,
     shieldBonus: armor.shieldBonus,
     naturalArmor: armor.naturalArmor,
+    ...(armor.deflectionBonus ? { deflectionBonus: armor.deflectionBonus } : {}),
+    ...(armor.miscAcBonus ? { miscAcBonus: armor.miscAcBonus } : {}),
     bab: parseBab(row.base_attack),
     speed: parseSpeed(row.speed),
     reachFeet,

@@ -2131,54 +2131,6 @@
     "bonuses": []
   },
   {
-    "id": "dog-riding",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Dog, riding",
-    "nameEn": "Dog, riding",
-    "aliases": [
-      "dog, riding",
-      "dog-riding"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#dog-riding",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 2
-    },
-    "summaryPt": "Montarias e arreios · 150 gp",
-    "descriptionPt": "Dog, riding (Montarias e arreios). Preço de referência: 150 gp.",
-    "descriptionEn": "This Medium dog is specially trained to carry a Small humanoid rider. It is brave in combat like a warhorse. You take no damage when you fall from a riding dog.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 15000
-    },
-    "weightLb": null,
-    "bonuses": []
-  },
-  {
     "id": "donkey-or-mule",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -3441,104 +3393,6 @@
     "bonuses": []
   },
   {
-    "id": "horse-heavy",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Cavalo pesado",
-    "nameEn": "Horse, heavy",
-    "aliases": [
-      "horse, heavy",
-      "cavalo pesado",
-      "horse-heavy"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#horse-heavy",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 1
-    },
-    "summaryPt": "Montarias e arreios · 200 gp",
-    "descriptionPt": "Cavalo pesado (Montarias e arreios). Preço de referência: 200 gp.",
-    "descriptionEn": "Horse, heavy (mount-gear): Cost 200 gp.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 20000
-    },
-    "weightLb": null,
-    "bonuses": []
-  },
-  {
-    "id": "horse-light",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Cavalo leve",
-    "nameEn": "Horse, light",
-    "aliases": [
-      "horse, light",
-      "cavalo leve",
-      "horse-light"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#horse-light",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 1
-    },
-    "summaryPt": "Montarias e arreios · 75 gp",
-    "descriptionPt": "Cavalo leve (Montarias e arreios). Preço de referência: 75 gp.",
-    "descriptionEn": "Horse, light (mount-gear): Cost 75 gp.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 7500
-    },
-    "weightLb": null,
-    "bonuses": []
-  },
-  {
     "id": "hourglass",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -4688,6 +4542,299 @@
     "bonuses": []
   },
   {
+    "id": "mount-dog-riding",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cão de montaria",
+    "nameEn": "Dog, riding",
+    "aliases": [
+      "dog, riding",
+      "cão de montaria",
+      "dog-riding"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-dog-riding",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 150 gp",
+    "descriptionPt": "Cão de montaria (Montarias e arreios). Preço de referência: 150 gp.",
+    "descriptionEn": "This Medium dog is specially trained to carry a Small humanoid rider. It is brave in combat like a warhorse. You take no damage when you fall from a riding dog.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 15000
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
+    "id": "mount-horse-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cavalo pesado",
+    "nameEn": "Horse, heavy",
+    "aliases": [
+      "horse, heavy",
+      "cavalo pesado",
+      "horse-heavy"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-horse-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 200 gp",
+    "descriptionPt": "Cavalo pesado (Montarias e arreios). Preço de referência: 200 gp.",
+    "descriptionEn": "Horse, heavy (mount-gear): Cost 200 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 20000
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
+    "id": "mount-horse-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cavalo leve",
+    "nameEn": "Horse, light",
+    "aliases": [
+      "horse, light",
+      "cavalo leve",
+      "horse-light"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-horse-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 75 gp",
+    "descriptionPt": "Cavalo leve (Montarias e arreios). Preço de referência: 75 gp.",
+    "descriptionEn": "Horse, light (mount-gear): Cost 75 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 7500
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
+    "id": "mount-pony",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Pônei",
+    "nameEn": "Pony",
+    "aliases": [
+      "pony",
+      "pônei"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-pony",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 30 gp",
+    "descriptionPt": "Pônei (Montarias e arreios). Preço de referência: 30 gp.",
+    "descriptionEn": "Pony (mount-gear): Cost 30 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
+    "id": "mount-warhorse-heavy",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cavalo de guerra pesado",
+    "nameEn": "Warhorse, heavy",
+    "aliases": [
+      "warhorse, heavy",
+      "cavalo de guerra pesado",
+      "warhorse-heavy"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-warhorse-heavy",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 400 gp",
+    "descriptionPt": "Cavalo de guerra pesado (Montarias e arreios). Preço de referência: 400 gp.",
+    "descriptionEn": "Warhorse, heavy (mount-gear): Cost 400 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 40000
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
+    "id": "mount-warhorse-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cavalo de guerra leve",
+    "nameEn": "Warhorse, light",
+    "aliases": [
+      "warhorse, light",
+      "cavalo de guerra leve",
+      "warhorse-light"
+    ],
+    "tags": [
+      "bens",
+      "mount-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#mount-warhorse-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Montarias e arreios · 150 gp",
+    "descriptionPt": "Cavalo de guerra leve (Montarias e arreios). Preço de referência: 150 gp.",
+    "descriptionEn": "Warhorse, light (mount-gear): Cost 150 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "mount-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 15000
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
     "id": "mug",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -5454,54 +5601,6 @@
       "amountCp": 20
     },
     "weightLb": 8,
-    "bonuses": []
-  },
-  {
-    "id": "pony",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Pônei",
-    "nameEn": "Pony",
-    "aliases": [
-      "pony",
-      "pônei"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#pony",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 1
-    },
-    "summaryPt": "Montarias e arreios · 30 gp",
-    "descriptionPt": "Pônei (Montarias e arreios). Preço de referência: 30 gp.",
-    "descriptionEn": "Pony (mount-gear): Cost 30 gp.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 3000
-    },
-    "weightLb": null,
     "bonuses": []
   },
   {
@@ -8894,104 +8993,6 @@
       "amountCp": 3500
     },
     "weightLb": 400,
-    "bonuses": []
-  },
-  {
-    "id": "warhorse-heavy",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Cavalo de guerra pesado",
-    "nameEn": "Warhorse, heavy",
-    "aliases": [
-      "warhorse, heavy",
-      "cavalo de guerra pesado",
-      "warhorse-heavy"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#warhorse-heavy",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 1
-    },
-    "summaryPt": "Montarias e arreios · 400 gp",
-    "descriptionPt": "Cavalo de guerra pesado (Montarias e arreios). Preço de referência: 400 gp.",
-    "descriptionEn": "Warhorse, heavy (mount-gear): Cost 400 gp.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 40000
-    },
-    "weightLb": null,
-    "bonuses": []
-  },
-  {
-    "id": "warhorse-light",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Cavalo de guerra leve",
-    "nameEn": "Warhorse, light",
-    "aliases": [
-      "warhorse, light",
-      "cavalo de guerra leve",
-      "warhorse-light"
-    ],
-    "tags": [
-      "bens",
-      "mount-gear"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-goods-and-services#warhorse-light",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "structured-pt",
-      "wave": 1
-    },
-    "summaryPt": "Montarias e arreios · 150 gp",
-    "descriptionPt": "Cavalo de guerra leve (Montarias e arreios). Preço de referência: 150 gp.",
-    "descriptionEn": "Warhorse, light (mount-gear): Cost 150 gp.",
-    "support": "reference",
-    "supportedModes": [
-      "compendium",
-      "shop",
-      "sheet",
-      "mesa"
-    ],
-    "relatedIds": [],
-    "kind": "goods",
-    "slot": "goods",
-    "category": "mount-gear",
-    "price": {
-      "kind": "priced",
-      "amountCp": 15000
-    },
-    "weightLb": null,
     "bonuses": []
   },
   {

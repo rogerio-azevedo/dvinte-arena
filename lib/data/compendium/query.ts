@@ -19,6 +19,7 @@ import {
   type CompendiumIndexEntry,
   type CompendiumKind,
   type CompendiumManifest,
+  type EditionScope,
   type SupportedMode,
   type SupportLevel,
 } from "./schema";
@@ -58,18 +59,36 @@ export function listCompendiumEntries(): readonly CompendiumEntry[] {
   return getAllShardedEntries();
 }
 
-/** Busca uma entrada canônica por ID ou alias legado consultando apenas o shard correspondente. */
-export function findCompendiumEntry(id: string | null | undefined): CompendiumEntry | null {
+/**
+ * Busca uma entrada canônica por ID ou alias legado consultando apenas o shard correspondente.
+ * Quando `kind` é informado, aceita também IDs desambiguados por domínio (ex.: `findCompendiumEntry("heal", "spell")` -> `spell-heal`).
+ */
+export function findCompendiumEntry(
+  id: string | null | undefined,
+  kind?: CompendiumKind,
+): CompendiumEntry | null {
   if (!id || id === "none") return null;
   const canonicalId = normalizeCompendiumId(id);
+  if (kind) {
+    const shard = mapForKind(kind);
+    const direct = shard.get(canonicalId);
+    if (direct) return direct;
+    const prefixed = shard.get(`${kind}-${canonicalId}`);
+    if (prefixed) return prefixed;
+    if (kind === "goods") {
+      const mountPrefixed = shard.get(`mount-${canonicalId}`);
+      if (mountPrefixed) return mountPrefixed;
+    }
+    return null;
+  }
   const indexHit = INDEX_BY_ID.get(canonicalId);
   if (!indexHit) return null;
   return mapForKind(indexHit.kind).get(canonicalId) ?? null;
 }
 
 /** Resolução estrita: falha explicitamente com `UnknownCompendiumEntryError` para IDs desconhecidos. */
-export function resolveCompendiumEntry(id: string): CompendiumEntry {
-  const entry = findCompendiumEntry(id);
+export function resolveCompendiumEntry(id: string, kind?: CompendiumKind): CompendiumEntry {
+  const entry = findCompendiumEntry(id, kind);
   if (!entry) throw new UnknownCompendiumEntryError(id);
   return entry;
 }
@@ -127,6 +146,7 @@ export interface CompendiumSearchOptions {
   query?: string;
   kinds?: CompendiumKind[];
   categories?: string[];
+  editionScopes?: EditionScope[];
   support?: SupportLevel[];
   mode?: SupportedMode;
   minPriceCp?: number;
@@ -134,6 +154,8 @@ export interface CompendiumSearchOptions {
   pricedOnly?: boolean;
   spellList?: string;
   spellLevel?: number;
+  minCr?: number;
+  maxCr?: number;
   page?: number;
   pageSize?: number;
 }
@@ -188,6 +210,9 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
     if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {
       continue;
     }
+    if (options.editionScopes?.length && !options.editionScopes.includes(entry.editionScope)) {
+      continue;
+    }
     if (options.support?.length && !options.support.includes(entry.support)) continue;
     if (options.mode && !entry.supportedModes.includes(options.mode)) continue;
     if (options.pricedOnly && !entry.priced) continue;
@@ -195,6 +220,12 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
       continue;
     }
     if (options.maxPriceCp !== undefined && (entry.priceCp === null || entry.priceCp > options.maxPriceCp)) {
+      continue;
+    }
+    if (options.minCr !== undefined && (entry.cr === undefined || entry.cr < options.minCr)) {
+      continue;
+    }
+    if (options.maxCr !== undefined && (entry.cr === undefined || entry.cr > options.maxCr)) {
       continue;
     }
     if (options.spellList) {

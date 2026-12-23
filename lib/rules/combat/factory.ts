@@ -25,6 +25,8 @@ export function makeCombatant(input: {
   armorBonus?: number;
   shieldBonus?: number;
   naturalArmor?: number;
+  deflection?: number;
+  dodge?: number;
   maxDex?: number | null;
   speed?: number;
   reachFeet?: number;
@@ -91,8 +93,8 @@ export function makeCombatant(input: {
     armorBonus: input.armorBonus ?? 0,
     shieldBonus: input.shieldBonus ?? 0,
     naturalArmor: input.naturalArmor ?? 0,
-    deflection: 0,
-    dodge: 0,
+    deflection: input.deflection ?? 0,
+    dodge: input.dodge ?? 0,
     maxDex: input.maxDex ?? null,
     bab: input.bab,
     initiativeBonus: dexMod + (input.feats?.includes("improved-initiative") ? 4 : 0),

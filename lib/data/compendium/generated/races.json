@@ -1,0 +1,443 @@
+[
+  {
+    "id": "dwarf",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Anão",
+    "nameEn": "Dwarf",
+    "aliases": [
+      "dwarf",
+      "anão",
+      "dwarves"
+    ],
+    "tags": [
+      "raca",
+      "medium"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "dwarves",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Médio, +2 Con / −2 Car, 6 m sem redução por armadura/carga, Visão no Escuro 18 m, +4 Estabilidade, +2 vs. veneno e magias.",
+    "descriptionPt": "Anão. Médio, +2 Con / −2 Car, 6 m sem redução por armadura/carga, Visão no Escuro 18 m, +4 Estabilidade, +2 vs. veneno e magias. Classe favorecida: Guerreiro.",
+    "descriptionEn": "Dwarves - +2 Constitution, –2 Charisma. - Medium: As Medium creatures, dwarves have no special bonuses or penalties due to their size. - Dwarf base land speed is 20 feet. However, dwarves can move at this speed even when wearing medium or heavy armor or when carrying a medium or heavy load (unlike other creatures, whose speed is reduced in such situations). - Darkvision: Dwarves can see in the dark up to 60 feet. Darkvision is black and white only, but it is otherwise like normal sight, and dwarves can function just fine with no light at all. - Stonecunning: This ability grants a dwarf a +2 racial bonus on Search checks to notice unusual stonework, such as sliding walls, stonework traps, new construction (even when built to match the old), unsafe stone surfaces, shaky stone ceilings, and the like. Something that isn’t stone but that is disguised as stone also counts as unusual stonework. A dwarf who merely comes within 10 feet of unusual stonework can make a Search check as if he were actively searching, and a dwarf can use the Search skill to find stonework traps as a rogue can. A dwarf can also intuit depth, sensing his approximate depth underground as naturally as a human can sense which way is up. - Weapon Familiarity: Dwarves may treat dwarven waraxes and dwarven urgroshes as martial weapons, rather than exotic weapons. - Stability: A dwarf gains a +4 bonus on ability checks made to resist being bull rushed or tripped when standing on the ground (but not when climbing, flying, riding, or otherwise not standing firmly on the ground). - +2 racial bonus on saving throws against poison. - +2 racial bonus on saving throws against spells and spell-like effects. - +1 racial bonus on attack rolls against orcs and goblinoids. - +4 dodge bonus to Armor Class against monsters of the giant type. Any time a creature loses its Dexterity bonus (if any) to Armor Class, such as when it’s caught flat-footed, it loses its dodge bonus, too. - +2 racial bonus on Appraise checks that are related to stone or metal items. - +2 racial bonus on Craft checks that are related to stone or metal. - Automatic Languages: Common and Dwarven. Bonus Languages: Giant, Gnome, Goblin, Orc, Terran, and Undercommon. - Favored Class: Fighter. A multiclass dwarf ’s fighter class does not count when determining whether he takes an experience point penalty for multiclassing",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "medium",
+    "speedFeet": 20,
+    "abilityMods": {
+      "con": 2,
+      "cha": -2
+    },
+    "favoredClassPt": "Guerreiro",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Anão"
+    ],
+    "bonusLanguagesPt": [
+      "Gigante",
+      "Gnômico",
+      "Goblin",
+      "Orc",
+      "Terran",
+      "Subterrâneo"
+    ],
+    "traitsPt": [
+      "Visão no escuro",
+      "+2 vs veneno e magia",
+      "Deslocamento 6 m"
+    ]
+  },
+  {
+    "id": "elf",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Elfo",
+    "nameEn": "Elf",
+    "aliases": [
+      "elf",
+      "elfo",
+      "elves"
+    ],
+    "tags": [
+      "raca",
+      "medium"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "elves",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Médio, +2 Des / −2 Con, 9 m, imune a sono, +2 vs. encantamentos, Visão na Penumbra, +2 Ouvir/Procurar/Observar.",
+    "descriptionPt": "Elfo. Médio, +2 Des / −2 Con, 9 m, imune a sono, +2 vs. encantamentos, Visão na Penumbra, +2 Ouvir/Procurar/Observar. Classe favorecida: Mago.",
+    "descriptionEn": "Elves - +2 Dexterity, –2 Constitution. - Medium: As Medium creatures, elves have no special bonuses or penalties due to their size. - Elf base land speed is 30 feet. - Immunity to magic sleep effects, and a +2 racial saving throw bonus against enchantment spells or effects. - Low-Light Vision: An elf can see twice as far as a human in starlight, moonlight, torchlight, and similar conditions of poor illumination. She retains the ability to distinguish color and detail under these conditions. - Weapon Proficiency: Elves receive the Martial Weapon Proficiency feats for the longsword, rapier, longbow (including composite longbow), and shortbow (including composite shortbow) as bonus feats. - +2 racial bonus on Listen, Search, and Spot checks. An elf who merely passes within 5 feet of a secret or concealed door is entitled to a Search check to notice it as if she were actively looking for it. - Automatic Languages: Common and Elven. Bonus Languages: Draconic, Gnoll, Gnome, Goblin, Orc, and Sylvan. - Favored Class: Wizard. A multiclass elf ’s wizard class does not count when determining whether she takes an experience point penalty for multiclassing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "medium",
+    "speedFeet": 30,
+    "abilityMods": {
+      "dex": 2,
+      "con": -2
+    },
+    "favoredClassPt": "Mago",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Élfico"
+    ],
+    "bonusLanguagesPt": [
+      "Dracônico",
+      "Gnoll",
+      "Gnômico",
+      "Goblin",
+      "Orc",
+      "Silvestre"
+    ],
+    "traitsPt": [
+      "Imune a sono",
+      "Visão na penumbra",
+      "+2 Ouvir/Procurar/Observar"
+    ]
+  },
+  {
+    "id": "gnome",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Gnomo",
+    "nameEn": "Gnome",
+    "aliases": [
+      "gnome",
+      "gnomo",
+      "gnomes"
+    ],
+    "tags": [
+      "raca",
+      "small"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "gnomes",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Pequeno, +2 Con / −2 For, 6 m, Visão na Penumbra, +2 vs. ilusões, +1 CD em ilusões, +1 ataque vs. kobolds/goblinoides.",
+    "descriptionPt": "Gnomo. Pequeno, +2 Con / −2 For, 6 m, Visão na Penumbra, +2 vs. ilusões, +1 CD em ilusões, +1 ataque vs. kobolds/goblinoides. Classe favorecida: Bardo.",
+    "descriptionEn": "Gnomes - +2 Constitution, –2 Strength. - Small: As a Small creature, a gnome gains a +1 size bonus to Armor Class, a +1 size bonus on attack rolls, and a +4 size bonus on Hide checks, but he uses smaller weapons than humans use, and his lifting and carrying limits are three-quarters of those of a Medium character. - Gnome base land speed is 20 feet. - Low-Light Vision: A gnome can see twice as far as a human in starlight, moonlight, torchlight, and similar conditions of poor illumination. He retains the ability to distinguish color and detail under these conditions. - Weapon Familiarity: Gnomes may treat gnome hooked hammers as martial weapons rather than exotic weapons. - +2 racial bonus on saving throws against illusions. - Add +1 to the Difficulty Class for all saving throws against illusion spells cast by gnomes. This adjustment stacks with those from similar effects. - +1 racial bonus on attack rolls against kobolds and goblinoids. - +4 dodge bonus to Armor Class against monsters of the giant type. Any time a creature loses its Dexterity bonus (if any) to Armor Class, such as when it’s caught flat-footed, it loses its dodge bonus, too. - +2 racial bonus on Listen checks. - +2 racial bonus on Craft (alchemy) checks. - Automatic Languages: Common and Gnome. Bonus Languages: Draconic, Dwarven, Elven, Giant, Goblin, and Orc. In addition, a gnome can speak with a burrowing mammal (a badger, fox, rabbit, or the like, see below). This ability is innate to gnomes. See the _speak with animals_ spell description. - Spell-Like Abilities: 1/day—_speak with animals_ (burrowing mammal only, duration 1 minute). A gnome with a Charisma score of at least 10 also has the following spell-like abilities: 1/day—_dancing lights, ghost sound, prestidigitation._ Caster level 1st; save DC 10 + gnome’s Cha modifier + spell level. - Favored Class: Bard. A multiclass gnome’s bard class does not count when determining whether he takes an experience point penalty.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "small",
+    "speedFeet": 20,
+    "abilityMods": {
+      "con": 2,
+      "str": -2
+    },
+    "favoredClassPt": "Bardo",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Gnômico"
+    ],
+    "bonusLanguagesPt": [
+      "Dracônico",
+      "Anão",
+      "Élfico",
+      "Gigante",
+      "Goblin",
+      "Orc"
+    ],
+    "traitsPt": [
+      "Tamanho Pequeno",
+      "Visão na penumbra",
+      "+1 ataque contra goblinoides"
+    ]
+  },
+  {
+    "id": "half-elf",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Meio-elfo",
+    "nameEn": "Half-Elf",
+    "aliases": [
+      "half-elf",
+      "meio-elfo",
+      "half-elves"
+    ],
+    "tags": [
+      "raca",
+      "medium"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "half-elves",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Médio, 9 m, imune a sono, +2 vs. encantamentos, Visão na Penumbra, +2 Diplomacia/Obter Informação e Sangue Élfico.",
+    "descriptionPt": "Meio-elfo. Médio, 9 m, imune a sono, +2 vs. encantamentos, Visão na Penumbra, +2 Diplomacia/Obter Informação e Sangue Élfico. Classe favorecida: Qualquer.",
+    "descriptionEn": "Half-Elves - Medium: As Medium creatures, half-elves have no special bonuses or penalties due to their size. - Half-elf base land speed is 30 feet. - Immunity to _sleep_ spells and similar magical effects, and a +2 racial bonus on saving throws against enchantment spells or effects. - Low-Light Vision: A half-elf can see twice as far as a human in starlight, moonlight, torchlight, and similar conditions of poor illumination. She retains the ability to distinguish color and detail under these conditions. - +1 racial bonus on Listen, Search, and Spot checks. - +2 racial bonus on Diplomacy and Gather Information checks. - Elven Blood: For all effects related to race, a half-elf is considered an elf. - Automatic Languages: Common and Elven. Bonus Languages: Any (other than secret languages, such as Druidic). - Favored Class: Any. When determining whether a multiclass half-elf takes an experience point penalty, her highest-level class does not count.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "medium",
+    "speedFeet": 30,
+    "abilityMods": {},
+    "favoredClassPt": "Qualquer",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Élfico"
+    ],
+    "bonusLanguagesPt": [
+      "Qualquer (exceto idiomas secretos)"
+    ],
+    "traitsPt": [
+      "Imune a sono",
+      "Sangue élfico"
+    ]
+  },
+  {
+    "id": "half-orc",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Meio-orc",
+    "nameEn": "Half-Orc",
+    "aliases": [
+      "half-orc",
+      "meio-orc",
+      "half-orcs"
+    ],
+    "tags": [
+      "raca",
+      "medium"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "half-orcs",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Médio, +2 For / −2 Int / −2 Car, 9 m, Visão no Escuro 18 m e Sangue Orc.",
+    "descriptionPt": "Meio-orc. Médio, +2 For / −2 Int / −2 Car, 9 m, Visão no Escuro 18 m e Sangue Orc. Classe favorecida: Bárbaro.",
+    "descriptionEn": "Half-Orcs - +2 Strength, –2 Intelligence, –2 Charisma. A half-orc’s starting Intelligence score is always at least 3. If this adjustment would lower the character’s score to 1 or 2, his score is nevertheless 3. - Medium: As Medium creatures, half-orcs have no special bonuses or penalties due to their size. - Half-orc base land speed is 30 feet. - Darkvision: Half-orcs (and orcs) can see in the dark up to 60 feet. Darkvision is black and white only, but it is otherwise like normal sight, and half-orcs can function just fine with no light at all. - Orc Blood: For all effects related to race, a half-orc is considered an orc. - Automatic Languages: Common and Orc. Bonus Languages: Draconic, Giant, Gnoll, Goblin, and Abyssal. - Favored Class: Barbarian. A multiclass half-orc’s barbarian class does not count when determining whether he takes an experience point penalty.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "medium",
+    "speedFeet": 30,
+    "abilityMods": {
+      "str": 2,
+      "int": -2,
+      "cha": -2
+    },
+    "favoredClassPt": "Bárbaro",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Orc"
+    ],
+    "bonusLanguagesPt": [
+      "Dracônico",
+      "Gigante",
+      "Gnoll",
+      "Goblin",
+      "Abissal"
+    ],
+    "traitsPt": [
+      "Visão no escuro",
+      "Sangue orc"
+    ]
+  },
+  {
+    "id": "halfling",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Halfling",
+    "nameEn": "Halfling",
+    "aliases": [
+      "halfling",
+      "halfling",
+      "halflings"
+    ],
+    "tags": [
+      "raca",
+      "small"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "halflings",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Pequeno, +2 Des / −2 For, 6 m, +1 em todos os testes de resistência, +2 Escalar/Saltar/Furtividade/Ouvir e +1 com armas de arremesso/funda.",
+    "descriptionPt": "Halfling. Pequeno, +2 Des / −2 For, 6 m, +1 em todos os testes de resistência, +2 Escalar/Saltar/Furtividade/Ouvir e +1 com armas de arremesso/funda. Classe favorecida: Ladino.",
+    "descriptionEn": "Halflings - +2 Dexterity, –2 Strength. - Small: As a Small creature, a halfling gains a +1 size bonus to Armor Class, a +1 size bonus on attack rolls, and a +4 size bonus on Hide checks, but she uses smaller weapons than humans use, and her lifting and carrying limits are three-quarters of those of a Medium character. - Halfling base land speed is 20 feet. - +2 racial bonus on Climb, Jump, and Move Silently checks. - +1 racial bonus on all saving throws. - +2 morale bonus on saving throws against fear: This bonus stacks with the halfling’s +1 bonus on saving throws in general. - +1 racial bonus on attack rolls with thrown weapons and slings. - +2 racial bonus on Listen checks. - Automatic Languages: Common and Halfling. Bonus Languages: Dwarven, Elven, Gnome, Goblin, and Orc. - Favored Class: Rogue. A multiclass halfling’s rogue class does not count when determining whether she takes an experience point penalty for multiclassing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "small",
+    "speedFeet": 20,
+    "abilityMods": {
+      "dex": 2,
+      "str": -2
+    },
+    "favoredClassPt": "Ladino",
+    "automaticLanguagesPt": [
+      "Comum",
+      "Halfling"
+    ],
+    "bonusLanguagesPt": [
+      "Anão",
+      "Élfico",
+      "Gnômico",
+      "Goblin",
+      "Orc"
+    ],
+    "traitsPt": [
+      "Tamanho Pequeno",
+      "+1 em todos os testes de resistência",
+      "+2 Escalar/Saltar"
+    ]
+  },
+  {
+    "id": "human",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Humano",
+    "nameEn": "Human",
+    "aliases": [
+      "human",
+      "humano",
+      "humans"
+    ],
+    "tags": [
+      "raca",
+      "medium"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/races.md",
+      "anchor": "humans",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Médio, 9 m, +1 talento extra no 1º nível e +4 pontos de perícia (+1 por nível adicional).",
+    "descriptionPt": "Humano. Médio, 9 m, +1 talento extra no 1º nível e +4 pontos de perícia (+1 por nível adicional). Classe favorecida: Qualquer.",
+    "descriptionEn": "Humans - Medium: As Medium creatures, humans have no special bonuses or penalties due to their size. - Human base land speed is 30 feet. - 1 extra feat at 1st level. - 4 extra skill points at 1st level and 1 extra skill point at each additional level. - Automatic Language: Common. Bonus Languages: Any (other than secret languages, such as Druidic). See the Speak Language skill. - Favored Class: Any. When determining whether a multiclass human takes an experience point penalty, his or her highest-level class does not count.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "race",
+    "size": "medium",
+    "speedFeet": 30,
+    "abilityMods": {},
+    "favoredClassPt": "Qualquer",
+    "automaticLanguagesPt": [
+      "Comum"
+    ],
+    "bonusLanguagesPt": [
+      "Qualquer (exceto idiomas secretos como Druídico)"
+    ],
+    "traitsPt": [
+      "Talento extra",
+      "+4 perícias no 1º nível"
+    ]
+  }
+]

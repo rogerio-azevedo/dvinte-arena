@@ -2,13 +2,19 @@ import type { ArmorDef, WeaponDef } from "@/lib/data/srd/equipment";
 import type { CatalogItem, ItemBonus, ItemSlot } from "@/lib/data/srd/items";
 import type { SpellDef, SpellList } from "@/lib/rules/spells/catalog";
 import type { CharacterBuild } from "@/lib/rules/types";
-import { parseLegacyComposedId } from "./aliases";
-import { COMPENDIUM_RULES_VERSION } from "./legal";
-import { resolveCompendiumEntry } from "./query";
+import rawLegacySubset from "./generated/legacy-runtime-subset.json";
 import {
+  normalizeCompendiumId,
+  parseLegacyComposedId,
+  UnknownCompendiumEntryError,
+} from "./aliases";
+import { COMPENDIUM_RULES_VERSION } from "./legal";
+import {
+  CompendiumEntrySchema,
   InventoryItemInstanceSchema,
   type ArmorEntry,
   type BodySlot,
+  type CompendiumEntry,
   type GoodsEntry,
   type InventoryItemInstance,
   type MagicItemEntry,
@@ -18,6 +24,21 @@ import {
   type TypedBonus,
   type WeaponEntry,
 } from "./schema";
+
+let legacySubsetMapCache: ReadonlyMap<string, CompendiumEntry> | null = null;
+
+function getLegacySubsetEntry(id: string): CompendiumEntry {
+  legacySubsetMapCache ??= new Map(
+    rawLegacySubset.map((row) => {
+      const parsed = CompendiumEntrySchema.parse(row);
+      return [parsed.id, parsed] as const;
+    }),
+  );
+  const canonicalId = normalizeCompendiumId(id);
+  const hit = legacySubsetMapCache.get(canonicalId);
+  if (!hit) throw new UnknownCompendiumEntryError(id);
+  return hit;
+}
 
 function priceGpFromEntry(entry: {
   price: { kind: "priced"; amountCp: number } | { kind: "unpriced" };
@@ -187,9 +208,10 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
 
   const primaryLevel = classes.length > 0 ? entry.levelsByList[classes[0]!]! : 0;
   const legacySave =
-    entry.savingThrow.save === "fort" ||
-    entry.savingThrow.save === "ref" ||
-    entry.savingThrow.save === "will"
+    entry.savingThrow.effect !== "harmless" &&
+    (entry.savingThrow.save === "fort" ||
+      entry.savingThrow.save === "ref" ||
+      entry.savingThrow.save === "will")
       ? entry.savingThrow.save
       : undefined;
 
@@ -215,45 +237,48 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
   };
 }
 
-/** Atalhos tipados para os consumidores legados derivarem diretamente da fonte canônica. */
+/**
+ * Atalhos tipados para os consumidores legados derivarem diretamente da fonte canônica,
+ * carregando apenas o subconjunto leve de runtime (72 entradas) sem inchar o bundle cliente.
+ */
 export function getLegacyWeaponFromCompendium(id: string): WeaponDef {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "weapon") throw new Error(`Entrada ${id} não é arma.`);
   return compendiumWeaponToLegacyWeaponDef(entry);
 }
 
 export function getLegacyArmorFromCompendium(id: string): ArmorDef {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "armor") throw new Error(`Entrada ${id} não é armadura.`);
   return compendiumArmorToLegacyArmorDef(entry);
 }
 
 export function getLegacyShieldFromCompendium(id: string): ArmorDef {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "shield") throw new Error(`Entrada ${id} não é escudo.`);
   return compendiumShieldToLegacyArmorDef(entry);
 }
 
 export function getLegacyGoodsFromCompendium(id: string): CatalogItem {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "goods") throw new Error(`Entrada ${id} não é bem de aventura.`);
   return compendiumGoodsToLegacyCatalogItem(entry);
 }
 
 export function getLegacyMagicItemFromCompendium(id: string): CatalogItem {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "magic-item") throw new Error(`Entrada ${id} não é item mágico.`);
   return compendiumMagicItemToLegacyCatalogItem(entry);
 }
 
 export function getLegacyPotionFromCompendium(id: string): CatalogItem {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "potion") throw new Error(`Entrada ${id} não é poção.`);
   return compendiumPotionToLegacyCatalogItem(entry);
 }
 
 export function getLegacySpellFromCompendium(id: string): SpellDef {
-  const entry = resolveCompendiumEntry(id);
+  const entry = getLegacySubsetEntry(id);
   if (entry.kind !== "spell") throw new Error(`Entrada ${id} não é magia.`);
   return compendiumSpellToLegacySpellDef(entry);
 }

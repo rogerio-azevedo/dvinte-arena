@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
+import rawLegacySubset from "./generated/legacy-runtime-subset.json";
 import {
   COMPENDIUM_RULESET,
   COMPENDIUM_RULES_VERSION,
@@ -14,13 +15,21 @@ import {
   composeWeapon,
   findCompendiumEntry,
   getArmorShard,
+  getClassShard,
   getCompendiumIndex,
   getCompendiumManifest,
+  getConditionShard,
   getEquipmentAbilityShard,
+  getFeatShard,
   getGoodsShard,
   getMagicItemShard,
+  getMonsterShard,
   getPotionShard,
+  getPrestigeClassShard,
+  getRaceShard,
+  getRuleShard,
   getShieldShard,
+  getSkillShard,
   getSpecialMaterialShard,
   getSpellShard,
   getWeaponShard,
@@ -37,9 +46,14 @@ import {
 } from "./index";
 import {
   ARMORS,
+  CLASSES,
+  FEATS,
   GOODS,
   MAGIC_ITEMS,
+  MONSTERS,
+  RACES,
   SHIELDS,
+  SKILLS,
   WEAPONS,
   getCatalogItem,
   getWeapon,
@@ -54,8 +68,8 @@ import { buildCompendiumFromSrd } from "@/scripts/compendium/import-srd";
 
 const SRD_CACHE_DIR = path.resolve(process.cwd(), ".cache/srd-v3.5-md");
 
-describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poções e itens mágicos)", () => {
-  test("valida manifesto, shards, licença OGL 1.0a e ausência total de Product Identity", () => {
+describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", () => {
+  test("valida manifesto, 17 shards, licença OGL 1.0a e ausência total de Product Identity", () => {
     const manifest = getCompendiumManifest();
     const entries = listCompendiumEntries();
     const index = getCompendiumIndex();
@@ -65,21 +79,29 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(manifest.source.license).toBe("OGL-1.0a");
     expect(manifest.source.pinnedCommit).toBe(SRD_UPSTREAM_SOURCE.pinnedCommit);
     expect(manifest.crossRefErrors).toEqual([]);
-    expect(manifest.shards).toHaveLength(9);
+    expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBeGreaterThan(1000);
+    expect(entries.length).toBe(2584);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
-    expect(getWeaponShard().length).toBeGreaterThanOrEqual(70);
-    expect(getArmorShard().length).toBe(14);
-    expect(getShieldShard().length).toBe(7);
-    expect(getSpecialMaterialShard().length).toBe(6);
-    expect(getGoodsShard().length).toBeGreaterThanOrEqual(180);
-    expect(getPotionShard().length).toBe(85);
-    expect(getMagicItemShard().length).toBeGreaterThanOrEqual(570);
-    expect(getEquipmentAbilityShard().length).toBeGreaterThanOrEqual(70);
-    expect(getSpellShard().length).toBeGreaterThanOrEqual(1);
+    expect(getWeaponShard()).toHaveLength(77);
+    expect(getArmorShard()).toHaveLength(14);
+    expect(getShieldShard()).toHaveLength(7);
+    expect(getSpecialMaterialShard()).toHaveLength(6);
+    expect(getGoodsShard()).toHaveLength(192);
+    expect(getPotionShard()).toHaveLength(85);
+    expect(getMagicItemShard()).toHaveLength(581);
+    expect(getEquipmentAbilityShard()).toHaveLength(75);
+    expect(getSpellShard()).toHaveLength(608);
+    expect(getFeatShard()).toHaveLength(110);
+    expect(getSkillShard()).toHaveLength(36);
+    expect(getClassShard()).toHaveLength(11);
+    expect(getPrestigeClassShard()).toHaveLength(15);
+    expect(getRaceShard()).toHaveLength(7);
+    expect(getConditionShard()).toHaveLength(37);
+    expect(getRuleShard()).toHaveLength(41);
+    expect(getMonsterShard()).toHaveLength(682);
 
     expect(OGL_NOTICE_PT).toMatch(/OGL|Open Game License/i);
     expect(OGL_SECTION_15.some((line) => line.includes("System Reference Document"))).toBe(true);
@@ -102,6 +124,14 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
+  test("subconjunto leve de runtime (72 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(72);
+    for (const row of rawLegacySubset) {
+      const canonical = resolveCompendiumEntry(row.id);
+      expect(row).toEqual(canonical);
+    }
+  });
+
   test("importador é idempotente e reproduz exatamente o mesmo SHA-256 com a fonte pinada local", () => {
     if (!fs.existsSync(path.join(SRD_CACHE_DIR, "basic-rules-and-legal/legal-information.md"))) {
       return;
@@ -115,7 +145,7 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(run1.index).toEqual(getCompendiumIndex());
   });
 
-  test("arquitetura: TODOS os 45 itens legados de armas/armaduras/escudos/bens/mágicos + fireball derivam da fonte única", () => {
+  test("arquitetura: TODOS os 45 itens legados e TODAS as 27 magias legadas derivam da fonte única", () => {
     for (const weapon of WEAPONS) {
       const comp = resolveCompendiumEntry(weapon.id);
       expect(comp.kind).toBe("weapon");
@@ -161,6 +191,18 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
       }
     }
 
+    expect(SPELLS).toHaveLength(27);
+    for (const spell of SPELLS) {
+      const comp = resolveCompendiumEntry(spell.id, "spell");
+      expect(comp.kind).toBe("spell");
+      expect(spell.name).toBe(comp.namePt);
+      expect(spell.description).toBe(comp.summaryPt);
+      expect(comp.support === "automated" || comp.support === "partial").toBe(true);
+      if (spell.target === "ally") {
+        expect(spell.save).toBeUndefined();
+      }
+    }
+
     // Conferência específica de bônus e combate
     const loadout = resolveLoadout({
       weaponId: "plus1-longsword",
@@ -173,11 +215,159 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(loadout.speedBonus).toBe(10);
     expect(loadout.skills.jump).toBe(5); // Corrigido para regra SRD 3.5 (+5)
 
-    const spell = getSpell("fireball");
-    expect(spell.name).toBe(resolveCompendiumEntry("fireball").namePt);
-    expect(SPELLS.some((s) => s.id === "fireball")).toBe(true);
+    expect(getSpell("fireball").name).toBe("Bola de Fogo");
     expect(getWeapon("mace").damageMedium).toBe("1d8");
     expect(getCatalogItem("rope")?.price).toBe(1);
+  });
+
+  test("608 magias cobrem círculos 0–9, 7 listas base, assassino/algoz, 22 domínios e herança de derivadas", () => {
+    const spells = getSpellShard();
+    expect(spells).toHaveLength(608);
+
+    // Todos os círculos 0..9 presentes
+    for (let circle = 0; circle <= 9; circle += 1) {
+      const hit = searchCompendium({ kinds: ["spell"], spellLevel: circle, pageSize: 5 });
+      expect(hit.total).toBeGreaterThanOrEqual(20);
+    }
+
+    // Listas de classe base + classes de prestígio (assassino/algoz) + domínios
+    for (const list of [
+      "wizard",
+      "sorcerer",
+      "cleric",
+      "druid",
+      "bard",
+      "paladin",
+      "ranger",
+      "assassin",
+      "blackguard",
+      "domain:fire",
+      "domain:healing",
+    ]) {
+      const hit = searchCompendium({ kinds: ["spell"], spellList: list, pageSize: 5 });
+      expect(hit.total).toBeGreaterThanOrEqual(9);
+    }
+
+    // Apenas as 27 magias do motor recebem selo automated/partial; as 581 demais são honestamente reference
+    const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
+    expect(supportedSpells).toHaveLength(27);
+    expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("partial");
+    expect(resolveCompendiumEntry("wish", "spell").support).toBe("reference");
+
+    // Herança de magias derivadas (Greater / Mass)
+    const massCure = resolveCompendiumEntry("cure-light-wounds-mass", "spell") as SpellEntry;
+    expect(massCure.school).toBe("conjuration");
+    expect(massCure.levelsByList.cleric).toBe(5);
+
+    // Desambiguação por domínio (skill "heal" vs magia "spell-heal")
+    expect(resolveCompendiumEntry("heal").kind).toBe("skill");
+    expect(resolveCompendiumEntry("heal", "spell").id).toBe("spell-heal");
+    expect(resolveCompendiumEntry("jump").kind).toBe("skill");
+    expect(resolveCompendiumEntry("jump", "spell").id).toBe("spell-jump");
+  });
+
+  test("talentos (110), perícias (36), classes base (11), classes de prestígio (15), raças (7), condições (37) e regras (41)", () => {
+    // Todos os 109 talentos legados + Familiar Aprimorado
+    for (const feat of FEATS) {
+      expect(findCompendiumEntry(feat.id, "feat")?.kind).toBe("feat");
+    }
+    expect(findCompendiumEntry("improved-familiar", "feat")?.kind).toBe("feat");
+
+    // Todas as 21 perícias legadas + 15 novas (ex.: Sobrevivência, Usar Instrumento Mágico, Atuação)
+    for (const skill of SKILLS) {
+      expect(findCompendiumEntry(skill.id, "skill")?.kind).toBe("skill");
+    }
+    expect(findCompendiumEntry("survival", "skill")?.namePt).toBe("Sobrevivência");
+    expect(findCompendiumEntry("use-magic-device", "skill")?.namePt).toBe("Usar Instrumento Mágico");
+
+    // Todas as 8 classes legadas + Bardo, Druida e Monge
+    for (const cls of CLASSES) {
+      expect(findCompendiumEntry(cls.id, "class")?.kind).toBe("class");
+    }
+    const druid = resolveCompendiumEntry("druid", "class");
+    expect(druid.kind).toBe("class");
+    if (druid.kind === "class") {
+      expect(druid.caster).toBe("divine");
+      expect(druid.spellsPerDay?.["20"]).toBeDefined();
+    }
+    expect(findCompendiumEntry("bard", "class")?.kind).toBe("class");
+    expect(findCompendiumEntry("monk", "class")?.kind).toBe("class");
+
+    // Todas as 15 classes de prestígio abertas do SRD 3.5
+    const prestigeIds = getPrestigeClassShard().map((p) => p.id);
+    for (const expectedId of [
+      "arcane-archer",
+      "arcane-trickster",
+      "archmage",
+      "assassin",
+      "blackguard",
+      "dragon-disciple",
+      "duelist",
+      "dwarven-defender",
+      "eldritch-knight",
+      "hierophant",
+      "horizon-walker",
+      "loremaster",
+      "mystic-theurge",
+      "shadowdancer",
+      "thaumaturgist",
+    ]) {
+      expect(prestigeIds).toContain(expectedId);
+    }
+    const mysticTheurge = resolveCompendiumEntry("mystic-theurge", "prestige-class");
+    if (mysticTheurge.kind === "prestige-class") {
+      expect(mysticTheurge.spellcastingAdvancement).toBe("dual-arcane-divine");
+      expect(mysticTheurge.maxLevels).toBe(10);
+    }
+
+    // Todas as 7 raças base
+    for (const race of RACES) {
+      expect(findCompendiumEntry(race.id, "race")?.kind).toBe("race");
+    }
+
+    // Condições e regras de fórmula
+    expect(findCompendiumEntry("condition-prone", "condition")?.support).toBe("automated");
+    expect(findCompendiumEntry("rule-bonus-stacking", "rule")?.kind).toBe("rule");
+    expect(findCompendiumEntry("rule-spell-dc", "rule")?.kind).toBe("rule");
+  });
+
+  test("bestiário saneado: Dwarf Warrior recuperado, CAs corrigidas, escopo core/epic/psionic e filtros de ND", () => {
+    const dwarfWarrior = MONSTERS.find((m) => m.id === "dwarf-1st-level-warrior");
+    expect(dwarfWarrior).toBeDefined();
+    expect(dwarfWarrior?.cr).toBe(0.5);
+
+    const compDwarf = resolveCompendiumEntry("dwarf-1st-level-warrior", "monster");
+    expect(compDwarf.kind).toBe("monster");
+    if (compDwarf.kind === "monster") {
+      expect(compDwarf.cr).toBe(0.5);
+      expect(compDwarf.editionScope).toBe("core");
+    }
+
+    // CAs corrigidas por parseArmor (deflection / buckler)
+    const allip = resolveCompendiumEntry("allip", "monster");
+    if (allip.kind === "monster") expect(allip.ac).toBe(15);
+    const dreadWraith = resolveCompendiumEntry("dread-wraith", "monster");
+    if (dreadWraith.kind === "monster") expect(dreadWraith.ac).toBe(25);
+    const derro = resolveCompendiumEntry("derro", "monster");
+    if (derro.kind === "monster") expect(derro.ac).toBe(19);
+
+    // Filtros por ND e editionScope
+    const coreLowCr = searchCompendium({
+      kinds: ["monster"],
+      editionScopes: ["core"],
+      minCr: 0,
+      maxCr: 1,
+      pageSize: 100,
+    });
+    expect(coreLowCr.total).toBeGreaterThan(50);
+    expect(coreLowCr.items.every((m) => m.editionScope === "core" && (m.cr ?? 99) <= 1)).toBe(true);
+
+    const epicMonsters = searchCompendium({
+      kinds: ["monster"],
+      editionScopes: ["epic"],
+      pageSize: 100,
+    });
+    expect(epicMonsters.total).toBe(82);
   });
 
   test("artefatos e itens amaldiçoados nunca recebem preço zero e exibem motivo explícito", () => {
@@ -235,11 +425,12 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
   });
 
   test("busca bilíngue PT/EN, sem acentos, filtros de categoria/preço e erro explícito para ID desconhecido", () => {
-    expect(searchCompendium({ query: "bola de fogo" }).items[0]?.id).toBe("fireball");
+    expect(searchCompendium({ query: "bola de fogo", kinds: ["spell"] }).items[0]?.id).toBe("fireball");
     expect(searchCompendium({ query: "fireball", kinds: ["spell"] }).items[0]?.id).toBe("fireball");
     expect(searchCompendium({ query: "manto do carisma +6" }).items[0]?.id).toBe("cloak-charisma-6");
     expect(searchCompendium({ query: "cloak of charisma +4" }).items[0]?.id).toBe("cloak-charisma-4");
     expect(searchCompendium({ query: "machado de guerra anao" }).items[0]?.id).toBe("waraxe-dwarven");
+    expect(searchCompendium({ query: "teurgo mistico" }).items[0]?.id).toBe("mystic-theurge");
     expect(searchCompendium({ query: "mithral", kinds: ["special-material"] }).items[0]?.id).toBe(
       "material-mithral",
     );
@@ -265,7 +456,6 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
   test("compositores determinísticos: armas, armaduras/escudos (materiais + hab. especiais) e pergaminhos", () => {
     const abilities = new Map(getEquipmentAbilityShard().map((a) => [a.id, a]));
 
-    // Armas compostas (legadas + materiais + propriedades do shard)
     const longsword = resolveCompendiumEntry("longsword") as WeaponEntry;
     expect(resolveComposedWeaponById("mw-longsword")?.totalPriceCp).toBe(31_500);
     expect(resolveComposedWeaponById("plus1-longsword")?.totalPriceCp).toBe(231_500);
@@ -286,7 +476,6 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     });
     expect(coldIronPlus1.totalPriceCp).toBe(433_000);
 
-    // Armaduras compostas (Mithral Chain Shirt, Adamantine Full Plate, Glamered +2.700 PO flat)
     const chainShirt = resolveCompendiumEntry("chain-shirt") as ArmorEntry;
     const mithralShirt = composeProtection(chainShirt, {
       masterwork: false,
@@ -294,10 +483,10 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
       enhancement: 0,
       specialAbilityIds: [],
     });
-    expect(mithralShirt.totalPriceCp).toBe(110_000); // 100 + 1000 PO = 1100 PO (exatamente como Specific Armor Mithral Shirt!)
-    expect(mithralShirt.maxDex).toBe(6); // 4 + 2
-    expect(mithralShirt.checkPenalty).toBe(0); // -2 + 3 => 0
-    expect(mithralShirt.spellFailure).toBe(10); // 20% - 10%
+    expect(mithralShirt.totalPriceCp).toBe(110_000);
+    expect(mithralShirt.maxDex).toBe(6);
+    expect(mithralShirt.checkPenalty).toBe(0);
+    expect(mithralShirt.spellFailure).toBe(10);
     expect(mithralShirt.weightLb).toBe(12.5);
 
     const fullPlate = resolveCompendiumEntry("full-plate") as ArmorEntry;
@@ -311,7 +500,6 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
       },
       abilities,
     );
-    // 1500 + 15000 (adamantina pesada) + 1000 (+1) + 2700 (glamered flat) = 20200 PO
     expect(adamantinePlatePlus1Glamered.totalPriceCp).toBe(2_020_000);
     expect(adamantinePlatePlus1Glamered.bonuses).toContainEqual({
       target: "damage-reduction",
@@ -319,7 +507,6 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
       amount: 3,
     });
 
-    // Escudo de madeira negra (Darkwood light wooden shield: 3 + 150 + 5*10 = 203 PO, 2.5 lb, ACP 0)
     const lightWooden = resolveCompendiumEntry("light-wooden") as ShieldEntry;
     const darkwoodShield = composeProtection(lightWooden, {
       masterwork: false,
@@ -331,9 +518,8 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(darkwoodShield.weightLb).toBe(2.5);
     expect(darkwoodShield.checkPenalty).toBe(0);
 
-    expect(resolveComposedProtectionById("plus2-full-plate")?.totalPriceCp).toBe(565_000); // 1500 + 150 + 4000 PO
+    expect(resolveComposedProtectionById("plus2-full-plate")?.totalPriceCp).toBe(565_000);
 
-    // Pergaminho (SRD 3.5: Bola de Fogo 3º círculo, NC 5º = 3 × 5 × 25 = 375 PO = 37.500 PC)
     const fireball = resolveCompendiumEntry("fireball") as SpellEntry;
     const scroll = composeScroll(fireball, { tradition: "arcane", spellLevel: 3 });
     expect(scroll.casterLevel).toBe(5);
@@ -373,13 +559,17 @@ describe("Compêndio SRD 3.5 — Fase 1B (equipamentos, materiais, bens, poçõe
     expect(combatant.consumables).toHaveLength(3);
   });
 
-  test("auditoria automatizada da Fase 0 mantém contagens íntegras", () => {
+  test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
     expect(audit.currentInventory.spells).toBe(27);
     expect(audit.monsters.rawJsonCount).toBe(681);
+    expect(audit.monsters.parsedCount).toBe(680);
+    expect(audit.monsters.droppedCount).toBe(1);
+    expect(audit.monsters.acMismatchCount).toBeLessThanOrEqual(12);
     if (audit.upstreamInventory) {
       expect(audit.upstreamInventory.spells).toBe(608);
+      expect(audit.upstreamInventory.featsCore).toBe(110);
       expect(audit.upstreamInventory.prestigeClasses).toBe(15);
       expect(audit.upstreamInventory.skillsCore).toBe(36);
     }

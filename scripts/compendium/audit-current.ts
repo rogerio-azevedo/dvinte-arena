@@ -227,7 +227,9 @@ function auditUpstream(srdDir: string): Phase0AuditReport["upstreamInventory"] {
     }
   }
 
-  const featsCore = (read("basic-rules-and-legal/feats.md").match(/^### .+$/gm) ?? []).length;
+  const featsCore = (read("basic-rules-and-legal/feats.md").match(/^### .+$/gm) ?? []).filter(
+    (h) => !/^### (Fighter Bonus Feats|Item Creation Feats|Metamagic Feats|Feat Name)/i.test(h),
+  ).length;
   const skillsI = (
     read("basic-rules-and-legal/skills-i.md").match(/^### .+?\(/gm) ?? []
   ).length;
@@ -329,7 +331,7 @@ function auditMonsters(): MonsterAuditReport {
     if (monsterNamePt(parsed.name) === parsed.name) untranslatedNameCount += 1;
     if (row.full_attack && /\band\b|\b[2-9]\s/i.test(row.full_attack)) multiAttackRawCount += 1;
 
-    const statedMatch = row.armor_class.match(/^(\d+)/);
+    const statedMatch = row.armor_class.match(/^(?:AC\s+)?(\d+)/i);
     if (statedMatch) {
       const statedAc = Number(statedMatch[1]);
       const dexMod = Math.floor((parsed.abilities.dex - 10) / 2);
@@ -339,7 +341,9 @@ function auditMonsters(): MonsterAuditReport {
         (SIZE_AC_MOD[parsed.size] ?? 0) +
         parsed.armorBonus +
         parsed.shieldBonus +
-        parsed.naturalArmor;
+        parsed.naturalArmor +
+        (parsed.deflectionBonus ?? 0) +
+        (parsed.miscAcBonus ?? 0);
       if (statedAc !== computedAc) {
         acMismatchCount += 1;
         if (acMismatchSamples.length < 12) {

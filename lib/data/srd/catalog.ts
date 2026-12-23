@@ -66,8 +66,8 @@ export function listMonsterCatalog(): MonsterCatalogEntry[] {
       armorBonus: monster.armorBonus,
       shieldBonus: monster.shieldBonus,
       naturalArmor: monster.naturalArmor,
-      deflection: 0,
-      dodge: 0,
+      deflection: monster.deflectionBonus ?? 0,
+      dodge: monster.miscAcBonus ?? 0,
       maxDex: null,
     });
     const support = describeMonsterSupport(monster);

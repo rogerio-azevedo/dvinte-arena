@@ -18,6 +18,8 @@ export interface MonsterDef {
   armorBonus: number;
   shieldBonus: number;
   naturalArmor: number;
+  deflectionBonus?: number;
+  miscAcBonus?: number;
   bab: number;
   speed: number;
   reachFeet: number;

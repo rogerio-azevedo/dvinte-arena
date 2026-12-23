@@ -1,5 +1,64 @@
 [
   {
+    "id": "armor-hide",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Gibão de peles",
+    "nameEn": "Hide",
+    "aliases": [
+      "hide",
+      "gibão de peles"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#armor-hide",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 de armadura na CA, Des máx. +4, penalidade -3, falha arcana 20%.",
+    "descriptionPt": "Armadura média (Gibão de peles). Concede +3 de bônus de armadura na CA, bônus máximo de Destreza +4, penalidade de armadura -3, chance de falha arcana de 20% e peso 25 lb.",
+    "descriptionEn": "Hide (medium): Armor bonus +3, max Dex +4, check penalty -3, spell failure 20%, speed 20 ft./15 ft., weight 25 lb., cost 15 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 3,
+    "maxDex": 4,
+    "checkPenalty": -3,
+    "spellFailure": 20,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 25,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
     "id": "armor-spikes",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -468,65 +527,6 @@
       "amountCp": 60000
     },
     "materialBase": "metal",
-    "bonuses": []
-  },
-  {
-    "id": "hide",
-    "ruleset": "srd-3.5",
-    "rulesVersion": "srd-3.5-v1",
-    "editionScope": "core",
-    "namePt": "Gibão de peles",
-    "nameEn": "Hide",
-    "aliases": [
-      "hide",
-      "gibão de peles"
-    ],
-    "tags": [
-      "armadura",
-      "medium",
-      "leather"
-    ],
-    "source": {
-      "collection": "Revised System Reference Document v3.5",
-      "file": "basic-rules-and-legal/equipment.md",
-      "anchor": "table-armor-and-shields#hide",
-      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
-      "license": "OGL-1.0a",
-      "oglStatus": "open-game-content"
-    },
-    "translation": {
-      "status": "reviewed-pt",
-      "wave": 1
-    },
-    "summaryPt": "+3 de armadura na CA, Des máx. +4, penalidade -3, falha arcana 20%.",
-    "descriptionPt": "Armadura média (Gibão de peles). Concede +3 de bônus de armadura na CA, bônus máximo de Destreza +4, penalidade de armadura -3, chance de falha arcana de 20% e peso 25 lb.",
-    "descriptionEn": "Hide (medium): Armor bonus +3, max Dex +4, check penalty -3, spell failure 20%, speed 20 ft./15 ft., weight 25 lb., cost 15 gp.",
-    "support": "automated",
-    "supportedModes": [
-      "compendium",
-      "sheet",
-      "shop",
-      "arena",
-      "story",
-      "mesa"
-    ],
-    "effectRef": "equipment.armor.standard",
-    "relatedIds": [],
-    "kind": "armor",
-    "slot": "armor",
-    "armorCategory": "medium",
-    "armorBonus": 3,
-    "maxDex": 4,
-    "checkPenalty": -3,
-    "spellFailure": 20,
-    "speed30Feet": 20,
-    "speed20Feet": 15,
-    "weightLb": 25,
-    "price": {
-      "kind": "priced",
-      "amountCp": 1500
-    },
-    "materialBase": "leather",
     "bonuses": []
   },
   {

@@ -178,6 +178,8 @@ export function buildEncounter(input: {
       armorBonus: def.armorBonus,
       shieldBonus: def.shieldBonus,
       naturalArmor: def.naturalArmor,
+      deflection: def.deflectionBonus,
+      dodge: def.miscAcBonus,
       speed: def.speed,
       reachFeet: def.reachFeet || 5,
       intelligence: def.intelligence,

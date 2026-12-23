@@ -25,6 +25,9 @@ describe("parseChallengeRating", () => {
   test("reads fractions and the first listed CR", () => {
     expect(parseChallengeRating("1/3")).toBeCloseTo(1 / 3);
     expect(parseChallengeRating("1/2")).toBe(0.5);
+    expect(parseChallengeRating("½")).toBe(0.5);
+    expect(parseChallengeRating("¼")).toBe(0.25);
+    expect(parseChallengeRating("⅓")).toBeCloseTo(1 / 3);
     expect(parseChallengeRating("4")).toBe(4);
     expect(parseChallengeRating("1 (see text)")).toBe(1);
     expect(parseChallengeRating("4 (normal); 6 (pyro- or cryo-)")).toBe(4);
@@ -175,5 +178,47 @@ describe("parseSrdMonster", () => {
   test("returns null when the row cannot fight", () => {
     expect(parseSrdMonster({ ...goblin, challenge_rating: "Included with master" })).toBeNull();
     expect(parseSrdMonster({ ...goblin, abilities: "" })).toBeNull();
+  });
+
+  test("parses deflection, bracers of armor, buckler, insight and profane AC bonuses", () => {
+    const allip = parseSrdMonster({
+      ...goblin,
+      name: "Allip",
+      size: "Medium",
+      type: "Undead",
+      hit_dice: "4d12 (26 hp)",
+      armor_class: "15 (+1 Dex, +4 deflection), touch 15, flat-footed 14",
+      abilities: "Str —, Dex 12, Con —, Int 11, Wis 11, Cha 18",
+      challenge_rating: "3",
+    });
+    expect(allip?.deflectionBonus).toBe(4);
+
+    const derro = parseSrdMonster({
+      ...goblin,
+      name: "Derro",
+      size: "Small",
+      type: "Humanoid",
+      hit_dice: "3d8+3 (16 hp)",
+      armor_class: "19 (+1 size, +2 Dex, +2 natural, +3 studded leather armor, +1 buckler), touch 13, flat-footed 17",
+      abilities: "Str 11, Dex 14, Con 13, Int 10, Wis 5, Cha 16",
+      challenge_rating: "3",
+    });
+    expect(derro?.armorBonus).toBe(3);
+    expect(derro?.shieldBonus).toBe(1);
+    expect(derro?.naturalArmor).toBe(2);
+
+    const monkLike = parseSrdMonster({
+      ...goblin,
+      name: "Astral Deva",
+      size: "Medium",
+      type: "Outsider",
+      hit_dice: "12d8+48 (102 hp)",
+      armor_class: "29 (+4 Dex, +8 bracers of armor, +2 ring of protection, +5 insight), touch 21, flat-footed 25",
+      abilities: "Str 22, Dex 18, Con 18, Int 18, Wis 18, Cha 20",
+      challenge_rating: "14",
+    });
+    expect(monkLike?.armorBonus).toBe(8);
+    expect(monkLike?.deflectionBonus).toBe(2);
+    expect(monkLike?.miscAcBonus).toBe(5);
   });
 });

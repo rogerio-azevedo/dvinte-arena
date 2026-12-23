@@ -12,22 +12,33 @@ import {
 import {
   CompendiumIndexEntrySchema,
   CompendiumManifestSchema,
-  SpellEntrySchema,
   type ArmorEntry,
+  type ClassEntry,
   type CompendiumEntry,
   type CompendiumIndexEntry,
   type CompendiumManifest,
+  type ConditionEntry,
   type EquipmentAbilityEntry,
+  type FeatEntry,
   type GoodsEntry,
   type MagicItemEntry,
+  type MonsterEntry,
   type PotionEntry,
+  type PrestigeClassEntry,
+  type RaceEntry,
+  type RuleEntry,
   type ShieldEntry,
+  type SkillEntry,
   type SpecialMaterialEntry,
   type SpellEntry,
   type SupportLevel,
   type WeaponEntry,
 } from "@/lib/data/compendium/schema";
-import { ENTRY_EFFECT_MAP } from "./effect-map";
+import {
+  extractAllBaseClasses,
+  extractAllPrestigeClasses,
+  extractAllRaces,
+} from "./parsers/classes";
 import {
   extractAllArmorsAndShields,
   extractAllGoodsAndServices,
@@ -39,8 +50,13 @@ import {
   extractAllMagicItems,
   extractAllPotionsAndOils,
 } from "./parsers/magic-items";
-import { slugify } from "./parsers/shared";
-import { TRANSLATIONS_PT_BR } from "./translations/pt-br";
+import { extractAllMonsters } from "./parsers/monsters";
+import {
+  extractAllConditionsAndRules,
+  extractAllFeats,
+  extractAllSkills,
+} from "./parsers/rules";
+import { extractAllSpells } from "./parsers/spells";
 
 export interface ImportOptions {
   srdDir?: string;
@@ -59,6 +75,14 @@ export interface ShardedCompendiumOutput {
     "magic-items": MagicItemEntry[];
     "equipment-abilities": EquipmentAbilityEntry[];
     spells: SpellEntry[];
+    feats: FeatEntry[];
+    skills: SkillEntry[];
+    classes: ClassEntry[];
+    "prestige-classes": PrestigeClassEntry[];
+    races: RaceEntry[];
+    conditions: ConditionEntry[];
+    rules: RuleEntry[];
+    monsters: MonsterEntry[];
   };
   entries: CompendiumEntry[];
   index: CompendiumIndexEntry[];
@@ -79,150 +103,6 @@ function verifyPinnedCommit(srdDir: string): void {
   }
 }
 
-function parseSpellLevelList(raw: string): Record<string, number> {
-  const map: Record<string, number> = {};
-  const classAliases: Record<string, string[]> = {
-    "sor/wiz": ["sorcerer", "wizard"],
-    wiz: ["wizard"],
-    sor: ["sorcerer"],
-    clr: ["cleric"],
-    drd: ["druid"],
-    brd: ["bard"],
-    pal: ["paladin"],
-    rgr: ["ranger"],
-    asn: ["assassin"],
-    blk: ["blackguard"],
-  };
-  for (const part of raw.split(",")) {
-    const match = part.trim().match(/^(.+?)\s+(\d+)$/);
-    if (!match) continue;
-    const key = match[1]!.trim().toLowerCase();
-    const level = Number(match[2]);
-    const expanded = classAliases[key];
-    if (expanded) {
-      for (const cls of expanded) map[cls] = level;
-    } else {
-      map[`domain:${slugify(key)}`] = level;
-    }
-  }
-  return map;
-}
-
-function extractFireball(srdDir: string): SpellEntry {
-  const file = "spells/spells-f-g.md";
-  const md = fs.readFileSync(path.join(srdDir, file), "utf8");
-  const section = md.split(/^## Fireball\r?\n/m)[1]?.split(/^## /m)[0];
-  if (!section) throw new Error("Seção ## Fireball não encontrada em spells-f-g.md");
-
-  const lines = section.trim().split(/\r?\n/);
-  const schoolLine = lines[0]!.trim();
-  const schoolMatch = schoolLine.match(/^([A-Za-z]+)(?:\s*\(([^)]+)\))?(?:\s*\\?\[([^\]]+)\\?\])?/);
-  if (!schoolMatch) throw new Error(`Linha de escola inválida em Fireball: ${schoolLine}`);
-
-  const field = (label: string): string => {
-    const match = section.match(new RegExp(`\\*\\*${label}:\\*\\*\\s*(.+)`, "i"));
-    if (!match) throw new Error(`Campo ${label} ausente em Fireball`);
-    return match[1]!.trim();
-  };
-
-  const levelRaw = field("Level");
-  const componentsRaw = field("Components");
-  const rangeRaw = field("Range");
-  const areaRaw = field("Area");
-  const saveRaw = field("Saving Throw");
-  const srRaw = field("Spell Resistance");
-
-  const compTokens = componentsRaw.split(",").map((token) => token.trim().toUpperCase());
-  const radiusMatch = areaRaw.match(/(\d+)-ft\.-radius/i);
-  const rangeNums = rangeRaw.match(/(\d+)\s*ft\.\s*\+\s*(\d+)\s*ft\./i);
-
-  const bodyStart = section.indexOf(`**Spell Resistance:** ${srRaw}`);
-  const bodyEn = section
-    .slice(bodyStart + `**Spell Resistance:** ${srRaw}`.length)
-    .replace(/_/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  const tr = TRANSLATIONS_PT_BR.fireball!;
-  const fx = ENTRY_EFFECT_MAP.fireball!;
-  const extra = tr.spellExtra!;
-
-  return SpellEntrySchema.parse({
-    id: "fireball",
-    kind: "spell",
-    ruleset: COMPENDIUM_RULESET,
-    rulesVersion: COMPENDIUM_RULES_VERSION,
-    editionScope: "core",
-    namePt: tr.namePt,
-    nameEn: "Fireball",
-    aliases: tr.aliases,
-    tags: fx.tags ?? [],
-    source: {
-      collection: SRD_UPSTREAM_SOURCE.collection,
-      file,
-      anchor: "fireball",
-      commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
-      license: SRD_UPSTREAM_SOURCE.license,
-      oglStatus: "open-game-content",
-    },
-    translation: { status: tr.status, wave: tr.wave },
-    summaryPt: tr.summaryPt,
-    descriptionPt: tr.descriptionPt,
-    descriptionEn: bodyEn,
-    support: fx.support,
-    supportedModes: fx.supportedModes,
-    limitationsPt: fx.limitationsPt,
-    effectRef: fx.effectRef,
-    relatedIds: fx.relatedIds ?? [],
-    school: schoolMatch[1]!.toLowerCase(),
-    subschool: schoolMatch[2]?.toLowerCase(),
-    descriptors: schoolMatch[3]
-      ? schoolMatch[3]
-          .split(",")
-          .map((d) => slugify(d.replace(/\\/g, "")))
-          .filter(Boolean)
-      : [],
-    levelsByList: parseSpellLevelList(levelRaw),
-    components: {
-      verbal: compTokens.includes("V"),
-      somatic: compTokens.includes("S"),
-      material: compTokens.includes("M"),
-      focus: compTokens.includes("F"),
-      divineFocus: compTokens.includes("DF"),
-      xpCost: compTokens.includes("XP"),
-      materialTextPt: extra.materialTextPt,
-    },
-    castingTimePt: extra.castingTimePt,
-    range: {
-      kind: "long",
-      baseFeet: rangeNums ? Number(rangeNums[1]) : 400,
-      perLevelFeet: rangeNums ? Number(rangeNums[2]) : 40,
-      stepLevels: 1,
-      textPt: extra.rangeTextPt,
-    },
-    targeting: {
-      kind: "area",
-      shape: "spread",
-      radiusFeet: radiusMatch ? Number(radiusMatch[1]) : 20,
-      textPt: extra.targetingTextPt,
-    },
-    duration: {
-      kind: "instantaneous",
-      textPt: extra.durationTextPt,
-    },
-    savingThrow: {
-      save: /reflex/i.test(saveRaw) ? "ref" : "none",
-      effect: /half/i.test(saveRaw) ? "half" : "none",
-      textPt: extra.savingThrowTextPt,
-    },
-    spellResistance: {
-      applies: /^yes/i.test(srRaw),
-      textPt: extra.spellResistanceTextPt,
-    },
-    legacyCombat: fx.legacyCombat,
-  });
-}
-
 function buildIndexEntry(entry: CompendiumEntry): CompendiumIndexEntry {
   const priceCp =
     "price" in entry ? (entry.price.kind === "priced" ? entry.price.amountCp : null) : null;
@@ -236,7 +116,11 @@ function buildIndexEntry(entry: CompendiumEntry): CompendiumIndexEntry {
           ? entry.shieldCategory
           : entry.kind === "weapon"
             ? entry.proficiency
-            : undefined;
+            : entry.kind === "feat"
+              ? entry.featType
+              : entry.kind === "monster"
+                ? entry.creatureType
+                : undefined;
 
   return CompendiumIndexEntrySchema.parse({
     id: entry.id,
@@ -254,6 +138,7 @@ function buildIndexEntry(entry: CompendiumEntry): CompendiumIndexEntry {
     priced,
     slot: "slot" in entry ? entry.slot : undefined,
     spellLevels: entry.kind === "spell" ? entry.levelsByList : undefined,
+    ...(entry.kind === "monster" ? { cr: entry.cr } : {}),
     translationStatus: entry.translation.status,
     rulesVersion: entry.rulesVersion,
   });
@@ -305,8 +190,16 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
   const potions = extractAllPotionsAndOils(srdDir);
   const magicItems = extractAllMagicItems(srdDir);
   const equipmentAbilities = extractAllEquipmentAbilities(srdDir);
-  const spells = [extractFireball(srdDir)];
+  const spells = extractAllSpells(srdDir);
+  const feats = extractAllFeats(srdDir);
+  const skills = extractAllSkills(srdDir);
+  const classes = extractAllBaseClasses(srdDir);
+  const prestigeClasses = extractAllPrestigeClasses(srdDir);
+  const races = extractAllRaces(srdDir);
+  const { conditions, rules } = extractAllConditionsAndRules(srdDir);
+  const monsters = extractAllMonsters();
 
+  // Resolve colisão de ID entre domínios distintos (ex.: magia "shield" vs condição/regra, magia "resistance", etc.)
   const shards: ShardedCompendiumOutput["shards"] = {
     weapons,
     armors,
@@ -317,6 +210,14 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
     "magic-items": magicItems,
     "equipment-abilities": equipmentAbilities,
     spells,
+    feats,
+    skills,
+    classes,
+    "prestige-classes": prestigeClasses,
+    races,
+    conditions,
+    rules,
+    monsters,
   };
 
   const entries: CompendiumEntry[] = [
@@ -329,7 +230,15 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
     ...magicItems,
     ...equipmentAbilities,
     ...spells,
-  ].sort((a, b) => a.id.localeCompare(b.id));
+    ...feats,
+    ...skills,
+    ...classes,
+    ...prestigeClasses,
+    ...races,
+    ...conditions,
+    ...rules,
+    ...monsters,
+  ].sort((a, b) => a.id.localeCompare(b.id) || a.kind.localeCompare(b.kind));
 
   assertNoProductIdentityLeak(entries);
   const crossRefErrors = validateCrossReferences(entries);
@@ -366,7 +275,7 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
     schemaVersion: COMPENDIUM_SCHEMA_VERSION,
     ruleset: COMPENDIUM_RULESET,
     rulesVersion: COMPENDIUM_RULES_VERSION,
-    slice: "phase-1b-equipment-and-magic-items",
+    slice: "phase-1c-full-srd-3.5-open-base",
     shards: Object.keys(shards),
     source: {
       collection: SRD_UPSTREAM_SOURCE.collection,
@@ -400,7 +309,12 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
       {
         name: "Pergaminhos individuais das tabelas aleatórias (780 linhas)",
         reason:
-          "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir do catálogo de magias, evitando explosão de duplicatas.",
+          "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir das 608 magias do compêndio.",
+      },
+      {
+        name: "Psicrystal (PsionicMonsters)",
+        reason:
+          "Companheiro psiônico sem ND/ataque próprio ('Included with master'); entra como recurso da expansão psiônica futura.",
       },
     ],
     crossRefErrors,
@@ -408,6 +322,87 @@ export function buildCompendiumFromSrd(options: ImportOptions = {}): ShardedComp
 
   return { shards, entries, index, manifest };
 }
+
+const LEGACY_RUNTIME_SUBSET_IDS = new Set([
+  // 11 armas legadas
+  "dagger",
+  "mace",
+  "quarterstaff",
+  "shortspear",
+  "longsword",
+  "greatsword",
+  "battleaxe",
+  "rapier",
+  "longbow",
+  "shortbow",
+  "light-crossbow",
+  // 9 armaduras legadas
+  "padded",
+  "leather",
+  "studded-leather",
+  "chain-shirt",
+  "chainmail",
+  "breastplate",
+  "banded-mail",
+  "half-plate",
+  "full-plate",
+  // 3 escudos legados
+  "buckler",
+  "light-wooden",
+  "heavy-steel",
+  // 11 bens e poções legados
+  "potion-cure-light",
+  "potion-cure-moderate",
+  "potion-cure-serious",
+  "alchemists-fire",
+  "holy-water",
+  "healers-kit",
+  "thieves-tools",
+  "backpack",
+  "rope",
+  "rations",
+  "torch",
+  // 11 itens mágicos legados
+  "ring-protection-1",
+  "ring-force-shield",
+  "amulet-natural-armor-1",
+  "amulet-health-2",
+  "periapt-wisdom-2",
+  "cloak-resistance-1",
+  "bracers-armor-1",
+  "gauntlets-ogre-power",
+  "gloves-dexterity-2",
+  "headband-intellect-2",
+  "boots-striding",
+  // 27 magias legadas
+  "magic-missile",
+  "sleep",
+  "color-spray",
+  "burning-hands",
+  "mage-armor",
+  "shield",
+  "ray-of-frost",
+  "cure-light-wounds",
+  "bless",
+  "disrupt-undead",
+  "acid-splash",
+  "daze",
+  "resistance",
+  "touch-of-fatigue",
+  "shocking-grasp",
+  "scorching-ray",
+  "bulls-strength",
+  "cure-minor-wounds",
+  "shield-of-faith",
+  "inflict-light-wounds",
+  "cure-moderate-wounds",
+  "fireball",
+  "ice-storm",
+  "cone-of-cold",
+  "cure-serious-wounds",
+  "cure-critical-wounds",
+  "flame-strike",
+]);
 
 export function writeCompendiumArtifacts(
   output: ShardedCompendiumOutput,
@@ -417,13 +412,14 @@ export function writeCompendiumArtifacts(
   const write = (name: string, data: unknown) => {
     fs.writeFileSync(path.join(outDir, name), `${JSON.stringify(data, null, 2)}\n`, "utf8");
   };
-  // Remove o monolito antigo do lote vertical caso exista
   const legacyEntriesPath = path.join(outDir, "entries.json");
   if (fs.existsSync(legacyEntriesPath)) fs.unlinkSync(legacyEntriesPath);
 
   for (const [shardName, data] of Object.entries(output.shards)) {
     write(`${shardName}.json`, data);
   }
+  const legacySubset = output.entries.filter((entry) => LEGACY_RUNTIME_SUBSET_IDS.has(entry.id));
+  write("legacy-runtime-subset.json", legacySubset);
   write("index.json", output.index);
   write("manifest.json", output.manifest);
 }

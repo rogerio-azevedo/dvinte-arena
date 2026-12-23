@@ -545,7 +545,7 @@ export function extractAllArmorsAndShields(srdDir: string): {
         }),
       );
     } else {
-      const id = rawSlug;
+      const id = rawSlug === "hide" ? "armor-hide" : rawSlug;
       const armorCategory: ArmorEntry["armorCategory"] =
         mode === "extras" || mode === "shields" ? "extra" : mode;
       const materialBase: ArmorEntry["materialBase"] =
@@ -673,7 +673,17 @@ export function extractAllGoodsAndServices(srdDir: string): GoodsEntry[] {
 
     const nameEn = stripTrailingFootnoteDigits(first);
     const rawSlug = slugify(nameEn);
-    const mappedId = GOODS_LEGACY_ID_MAP[rawSlug] ?? rawSlug;
+    const MOUNT_CONFLICT_SLUGS = new Set([
+      "dog-riding",
+      "horse-heavy",
+      "horse-light",
+      "pony",
+      "warhorse-heavy",
+      "warhorse-light",
+    ]);
+    const mappedId =
+      GOODS_LEGACY_ID_MAP[rawSlug] ??
+      (MOUNT_CONFLICT_SLUGS.has(rawSlug) ? `mount-${rawSlug}` : rawSlug);
     const id = uniqueId(mappedId);
 
     const costRaw = row[1]!;

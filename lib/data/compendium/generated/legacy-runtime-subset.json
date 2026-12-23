@@ -1,0 +1,5574 @@
+[
+  {
+    "id": "acid-splash",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Raio de Ácido",
+    "nameEn": "Acid Splash",
+    "aliases": [
+      "acid splash",
+      "raio de ácido"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "acid",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-a-b.md",
+      "anchor": "acid-splash",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 de dano de ácido, ataque de toque à distância.",
+    "descriptionPt": "Raio de Ácido (Conjuração [Ácido]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Não. 1d3 de dano de ácido, ataque de toque à distância.",
+    "descriptionEn": "You fire a small orb of acid at the target. You must succeed on a ranged touch attack to hit your target. The orb deals 1d3 points of acid damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.acid-splash",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "creation",
+    "descriptors": [
+      "acid"
+    ],
+    "levelsByList": {
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "effect",
+      "textPt": "One missile of acid"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "alchemists-fire",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Fogo alquímico",
+    "nameEn": "Alchemist’s fire (flask)",
+    "aliases": [
+      "fogo alquimico",
+      "alchemists fire",
+      "alchemist's fire",
+      "alchemist’s fire (flask)",
+      "fogo alquímico",
+      "alchemists-fire-flask"
+    ],
+    "tags": [
+      "alquimia",
+      "consumivel",
+      "arremesso",
+      "fogo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#alchemists-fire",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Arremesso: 1d6 de fogo no impacto e 1d6 no turno seguinte (salpico 1).",
+    "descriptionPt": "Frasco alquímico de substância inflamável arremessado como arma de salpico (ataque de toque à distância, incremento 3 m). Causa 1d6 de dano de fogo no impacto direto e continua queimando na rodada seguinte.",
+    "descriptionEn": "You can throw a flask of alchemist’s fire as a splash weapon. Treat this attack as a ranged touch attack with a range increment of 10 feet. A direct hit deals 1d6 points of fire damage. Every creature within 5 feet of the point where the flask hits takes 1 point of fire damage from the splash. On the round following a direct hit, the target takes an additional 1d6 points of damage. If desired, the target can use a full-round action to attempt to extinguish the flames before taking this additional damage. Extinguishing the flames requires a DC 15 Reflex save. Rolling on the ground provides the target a +2 bonus on the save. Leaping into a lake or magically extinguishing the flames automatically smothers the fire.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Acerto direto e queimadura no turno seguinte funcionam na Arena; dano de salpico adjacente e ação de apagar chamas ficam para a Fase 5 ou mesa.",
+    "effectRef": "consumable.splash.alchemists-fire",
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "special-substance",
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "weightLb": 1,
+    "bonuses": []
+  },
+  {
+    "id": "amulet-health-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Amuleto de Saúde +2",
+    "nameEn": "Amulet of health +2",
+    "aliases": [
+      "amulet of health +2",
+      "amuleto de saúde +2",
+      "amulet-of-health-2"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "neck"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#amulet-of-health",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de aprimoramento em Constituição. (Pescoço)",
+    "descriptionPt": "Amuleto de Saúde +2. Item maravilhoso (Pescoço). Preço de mercado: 4,000 gp; NC 8º; aura de Transmutação moderada.",
+    "descriptionEn": "This amulet is a golden disk on a chain. It usually bears the image of a lion or other powerful animal. The amulet grants the wearer an enhancement bonus to Constitution of +2, +4, or +6. Moderate transmutation; CL 8th; Craft Wondrous Item, _bear’s endurance;_ Price 4,000 gp (+2), 16,000 gp (+4), 36,000 gp (+6).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "neck",
+    "price": {
+      "kind": "priced",
+      "amountCp": 400000
+    },
+    "weightLb": null,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 8,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 2,
+        "ability": "con"
+      }
+    ]
+  },
+  {
+    "id": "amulet-natural-armor-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Amuleto de Armadura Natural +1",
+    "nameEn": "Amulet of natural armor +1",
+    "aliases": [
+      "amulet of natural armor +1",
+      "amuleto de armadura natural +1",
+      "amulet-of-natural-armor-1"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "neck"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#amulet-of-natural-armor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de armadura natural na CA. (Pescoço)",
+    "descriptionPt": "Amuleto de Armadura Natural +1. Item maravilhoso (Pescoço). Preço de mercado: 2,000 gp; NC 5º; aura de Transmutação tênue.",
+    "descriptionEn": "This amulet, usually crafted from bone or beast scales, toughens the wearer’s body and flesh, giving him an enhancement bonus to his natural armor bonus of from +1 to +5, depending on the kind of amulet. Faint transmutation; CL 5th; Craft Wondrous Item, _barkskin,_ creator’s caster level must be at least three times the amulet’s bonus; Price 2,000 gp (+1), 8,000 gp (+2), 18,000 gp (+3), 32,000 gp (+4), or 50,000 gp (+5).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.natural-armor",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "neck",
+    "price": {
+      "kind": "priced",
+      "amountCp": 200000
+    },
+    "weightLb": null,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 5,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": [
+        "barkskin"
+      ]
+    },
+    "bonuses": [
+      {
+        "target": "ac",
+        "bonusType": "natural",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "backpack",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mochila",
+    "nameEn": "Backpack (empty)",
+    "aliases": [
+      "backpack (empty)",
+      "mochila",
+      "backpack-empty"
+    ],
+    "tags": [
+      "bens",
+      "adventuring-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#backpack",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Equipamento de aventura · 2 gp · 2 lb.",
+    "descriptionPt": "Mochila (Equipamento de aventura). Preço de referência: 2 gp; peso 2 lb.",
+    "descriptionEn": "Backpack (empty) (adventuring-gear): Cost 2 gp; Weight 2 lb. 1.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "adventuring-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "weightLb": 2,
+    "smallWeightQuarter": true,
+    "bonuses": []
+  },
+  {
+    "id": "banded-mail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Loriga segmentada",
+    "nameEn": "Banded mail",
+    "aliases": [
+      "banded mail",
+      "loriga segmentada",
+      "banded-mail"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#banded-mail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+6 de armadura na CA, Des máx. +1, penalidade -6, falha arcana 35%.",
+    "descriptionPt": "Armadura pesada (Loriga segmentada). Concede +6 de bônus de armadura na CA, bônus máximo de Destreza +1, penalidade de armadura -6, chance de falha arcana de 35% e peso 35 lb.",
+    "descriptionEn": "Banded mail (heavy): Armor bonus +6, max Dex +1, check penalty -6, spell failure 35%, speed 20 ft. 2/15 ft. 2, weight 35 lb., cost 250 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 6,
+    "maxDex": 1,
+    "checkPenalty": -6,
+    "spellFailure": 35,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 35,
+    "price": {
+      "kind": "priced",
+      "amountCp": 25000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "battleaxe",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Machado de batalha",
+    "nameEn": "Battleaxe",
+    "aliases": [
+      "battleaxe",
+      "machado de batalha"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#battleaxe",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (corte), corpo a corpo, crítico ×3.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3.",
+    "descriptionEn": "Battleaxe: martial one-handed weapon. Cost 10 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x3; Range —; Weight 6 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 0,
+    "weightLb": 6,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "bless",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Bênção",
+    "nameEn": "Bless",
+    "aliases": [
+      "bless",
+      "bênção"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-a-b.md",
+      "anchor": "bless",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de moral em jogadas de ataque.",
+    "descriptionPt": "Bênção (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: 15 m (50 pés). Duração: 1 min./level. Teste de resistência: Nenhum. RM: Sim (inofensivo). +1 de moral em jogadas de ataque.",
+    "descriptionEn": "Bless fills your allies with courage. Each ally gains a +1 morale bonus on attack rolls and on saving throws against fear effects. Bless counters and dispels bane.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "+1 de moral em ataque ativo; bônus contra medo e expiração por minutos entram na Fase 5.",
+    "effectRef": "spell.enchantment.bless",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "cleric": 1,
+      "paladin": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 50,
+      "textPt": "15 m (50 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "burst",
+      "textPt": "The caster and all allies within a 50-ft. burst, centered on the caster"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 min./level"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 50
+    }
+  },
+  {
+    "id": "boots-striding",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Botas de Caminhar e Saltar",
+    "nameEn": "Boots of striding and springing",
+    "aliases": [
+      "boots of striding and springing",
+      "botas de caminhar e saltar",
+      "boots-of-striding-and-springing"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "feet"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#boots-of-striding-and-springing",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 m de deslocamento; +5 de competência em jump. (Pés)",
+    "descriptionPt": "Botas de Caminhar e Saltar. Item maravilhoso (Pés). Preço de mercado: 5,500 gp; NC 3º; aura de Transmutação tênue.",
+    "descriptionEn": "These boots increase the wearer’s base land speed by 10 feet. In addition to this striding ability (considered an enhancement bonus), these boots allow the wearer to make great leaps. She can jump with a +5 competence bonus on Jump checks. Faint transmutation; CL 3rd; Craft Wondrous Item, _longstrider_, creator must have 5 ranks in the Jump skill; Price 5,500 gp; Weight 1 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.speed-and-skill",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "feet",
+    "price": {
+      "kind": "priced",
+      "amountCp": 550000
+    },
+    "weightLb": 1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 3,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": [
+        "longstrider"
+      ]
+    },
+    "bonuses": [
+      {
+        "target": "speed",
+        "bonusType": "enhancement",
+        "amount": 10
+      },
+      {
+        "target": "skill",
+        "bonusType": "competence",
+        "amount": 5,
+        "skillId": "jump"
+      }
+    ]
+  },
+  {
+    "id": "bracers-armor-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Braçadeiras da Armadura +1",
+    "nameEn": "Bracers of armor +1",
+    "aliases": [
+      "bracers of armor +1",
+      "braçadeiras da armadura +1",
+      "bracers-of-armor-1"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "arms"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#bracers-of-armor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de armadura na CA (não acumula com armadura vestida). (Braços / Pulsos)",
+    "descriptionPt": "Braçadeiras da Armadura +1. Item maravilhoso (Braços / Pulsos). Preço de mercado: 1,000 gp; NC 7º; aura de Conjuração moderada.",
+    "descriptionEn": "These items appear to be wrist or arm guards. They surround the wearer with an invisible but tangible field of force, granting him an armor bonus of +1 to +8, just as though he were wearing armor. Both bracers must be worn for the magic to be effective. Moderate conjuration; CL 7th; Craft Wondrous Item, _mage armor_, creator’s caster level must be at least two times that of the bonus placed in the bracers; Price 1,000 gp (+1), 4,000 gp (+2), 9,000 gp (+3), 16,000 gp (+4), 25,000 gp (+5), 36,000 gp (+6), 49,000 gp (+7), 64,000 gp (+8);Weight 1 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.armor-ac",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "arms",
+    "price": {
+      "kind": "priced",
+      "amountCp": 100000
+    },
+    "weightLb": 1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "casterLevel": 7,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": [
+        "mage-armor"
+      ]
+    },
+    "bonuses": [
+      {
+        "target": "ac",
+        "bonusType": "armor",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "breastplate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Peitoral de aço",
+    "nameEn": "Breastplate",
+    "aliases": [
+      "breastplate",
+      "peitoral de aço"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#breastplate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+5 de armadura na CA, Des máx. +3, penalidade -4, falha arcana 25%.",
+    "descriptionPt": "Armadura média (Peitoral de aço). Concede +5 de bônus de armadura na CA, bônus máximo de Destreza +3, penalidade de armadura -4, chance de falha arcana de 25% e peso 30 lb.",
+    "descriptionEn": "Breastplate (medium): Armor bonus +5, max Dex +3, check penalty -4, spell failure 25%, speed 20 ft./15 ft., weight 30 lb., cost 200 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 5,
+    "maxDex": 3,
+    "checkPenalty": -4,
+    "spellFailure": 25,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 30,
+    "price": {
+      "kind": "priced",
+      "amountCp": 20000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "buckler",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Broquel",
+    "nameEn": "Buckler",
+    "aliases": [
+      "buckler",
+      "broquel"
+    ],
+    "tags": [
+      "escudo",
+      "buckler",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#buckler",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de escudo na CA, penalidade -1, falha arcana 5%.",
+    "descriptionPt": "Escudo (Broquel). Concede +1 de bônus de escudo na CA, penalidade de armadura -1, chance de falha arcana de 5% e peso 5 lb.",
+    "descriptionEn": "Buckler: Shield bonus +1, armor check penalty -1, arcane spell failure 5%, weight 5 lb., cost 15 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "buckler",
+    "shieldBonus": 1,
+    "maxDex": null,
+    "checkPenalty": -1,
+    "spellFailure": 5,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "bulls-strength",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Força do Touro",
+    "nameEn": "Bull’s Strength",
+    "aliases": [
+      "bull’s strength",
+      "força do touro"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-a-b.md",
+      "anchor": "bulls-strength",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de Força.",
+    "descriptionPt": "Força do Touro (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). +4 de Força.",
+    "descriptionEn": "The subject becomes stronger. The spell grants a +4 enhancement bonus to Strength, adding the usual benefits to melee attack rolls, melee damage rolls, and other uses of the Strength modifier. Arcane Material Component: A few hairs, or a pinch of dung, from a bull.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.transmutation.bulls-strength",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 2,
+      "druid": 2,
+      "paladin": 2,
+      "sorcerer": 2,
+      "wizard": 2,
+      "domain:strength": 2,
+      "blackguard": 2
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 min./level"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "burning-hands",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mãos Flamejantes",
+    "nameEn": "Burning Hands",
+    "aliases": [
+      "burning hands",
+      "mãos flamejantes"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "fire",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-a-b.md",
+      "anchor": "burning-hands",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cone de 4,5 m. 1d4 de fogo por nível de conjurador, Reflexos reduz à metade.",
+    "descriptionPt": "Mãos Flamejantes (Evocação [Fogo]). Tempo: 1 ação padrão. Alcance: 4.5 m (15 pés). Duração: Instantânea. Teste de resistência: Reflexos reduz à metade. RM: Sim. Cone de 4,5 m. 1d4 de fogo por nível de conjurador, Reflexos reduz à metade.",
+    "descriptionEn": "A cone of searing flame shoots from your fingertips. Any creature in the area of the flames takes 1d4 points of fire damage per caster level (maximum 5d4). Flammable materials burn if the flames touch them. A character can extinguish burning items as a full-round action.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.burning-hands",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "fire"
+    ],
+    "levelsByList": {
+      "domain:fire": 1,
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 15,
+      "textPt": "4.5 m (15 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "cone",
+      "textPt": "Cone-shaped burst"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "ref",
+      "effect": "half",
+      "textPt": "Reflexos reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 15,
+      "shape": "cone"
+    }
+  },
+  {
+    "id": "chain-shirt",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Camisão de malha",
+    "nameEn": "Chain shirt",
+    "aliases": [
+      "chain shirt",
+      "camisão de malha",
+      "chain-shirt"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#chain-shirt",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de armadura na CA, Des máx. +4, penalidade -2, falha arcana 20%.",
+    "descriptionPt": "Armadura leve (Camisão de malha). Concede +4 de bônus de armadura na CA, bônus máximo de Destreza +4, penalidade de armadura -2, chance de falha arcana de 20% e peso 25 lb.",
+    "descriptionEn": "Chain shirt (light): Armor bonus +4, max Dex +4, check penalty -2, spell failure 20%, speed 30 ft./20 ft., weight 25 lb., cost 100 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 4,
+    "maxDex": 4,
+    "checkPenalty": -2,
+    "spellFailure": 20,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 25,
+    "price": {
+      "kind": "priced",
+      "amountCp": 10000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "chainmail",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cota de malha",
+    "nameEn": "Chainmail",
+    "aliases": [
+      "chainmail",
+      "cota de malha"
+    ],
+    "tags": [
+      "armadura",
+      "medium",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#chainmail",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+5 de armadura na CA, Des máx. +2, penalidade -5, falha arcana 30%.",
+    "descriptionPt": "Armadura média (Cota de malha). Concede +5 de bônus de armadura na CA, bônus máximo de Destreza +2, penalidade de armadura -5, chance de falha arcana de 30% e peso 40 lb.",
+    "descriptionEn": "Chainmail (medium): Armor bonus +5, max Dex +2, check penalty -5, spell failure 30%, speed 20 ft./15 ft., weight 40 lb., cost 150 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "medium",
+    "armorBonus": 5,
+    "maxDex": 2,
+    "checkPenalty": -5,
+    "spellFailure": 30,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 40,
+    "price": {
+      "kind": "priced",
+      "amountCp": 15000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "cloak-resistance-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Manto da Resistência +1",
+    "nameEn": "Cloak of resistance +1",
+    "aliases": [
+      "manto de resistencia +1",
+      "manto da resistencia",
+      "cloak of resistance +1",
+      "cloak of resistance",
+      "manto da resistência +1",
+      "cloak-of-resistance-1"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "ombros",
+      "resistencia",
+      "salvaguarda"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#cloak-of-resistance",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de resistência em todos os testes de resistência (Fortitude, Reflexos e Vontade).",
+    "descriptionPt": "Veste mágica usada sobre os ombros que oferece proteção contínua na forma de um bônus de resistência +1 em todos os testes de resistência (Fortitude, Reflexos e Vontade). Por ser um bônus do tipo resistência, não se acumula com outros bônus de resistência — prevalece o maior valor.",
+    "descriptionEn": "These garments offer magic protection in the form of a +1 to +5 resistance bonus on all saving throws (Fortitude, Reflex, and Will). Faint abjuration; CL 5th; Craft Wondrous Item, _resistance,_ creator’s caster level must be at least three times the cloak’s bonus; Price 1,000 gp (+1), 4,000 gp (+2), 9,000 gp (+3), 16,000 gp (+4), 25,000 gp (+5);Weight 1 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.resistance-saves",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "shoulders",
+    "price": {
+      "kind": "priced",
+      "amountCp": 100000
+    },
+    "weightLb": 1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "abjuration"
+      ]
+    },
+    "casterLevel": 5,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": [
+        "resistance"
+      ],
+      "otherPt": [
+        "Nível de conjurador do criador igual a pelo menos 3× o bônus do manto"
+      ]
+    },
+    "bonuses": [
+      {
+        "target": "save",
+        "bonusType": "resistance",
+        "amount": 1,
+        "saveType": "all"
+      }
+    ]
+  },
+  {
+    "id": "color-spray",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Leque Cromático",
+    "nameEn": "Color Spray",
+    "aliases": [
+      "color spray",
+      "leque cromático"
+    ],
+    "tags": [
+      "magia",
+      "illusion",
+      "mind-affecting",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "color-spray",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cone de 4,5 m. Vontade anula: até 2 DV cai inconsciente, até 4 DV fica atordoado.",
+    "descriptionPt": "Leque Cromático (Ilusão [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: 4.5 m (15 pés). Duração: Instantânea. Teste de resistência: Vontade anula. RM: Sim. Cone de 4,5 m. Vontade anula: até 2 DV cai inconsciente, até 4 DV fica atordoado.",
+    "descriptionEn": "A vivid cone of clashing colors springs forth from your hand, causing creatures to become stunned, perhaps also blinded, and possibly knocking them unconscious. Each creature within the cone is affected according to its Hit Dice. 2 HD or less: The creature is unconscious, blinded, and stunned for 2d4 rounds, then blinded and stunned for 1d4 rounds, and then stunned for 1 round. (Only living creatures are knocked unconscious.) 3 or 4 HD: The creature is blinded and stunned for 1d4 rounds, then stunned for 1 round. 5 or more HD: The creature is stunned for 1 round. Sightless creatures are not affected by color spray. Material Component: A pinch each of powder or sand that is colored red, yellow, and blue.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.illusion.color-spray",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "illusion",
+    "subschool": "pattern",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 15,
+      "textPt": "4.5 m (15 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "cone",
+      "textPt": "Cone-shaped burst"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "negates",
+      "textPt": "Vontade anula"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 15,
+      "shape": "cone"
+    }
+  },
+  {
+    "id": "cone-of-cold",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cone Glacial",
+    "nameEn": "Cone of Cold",
+    "aliases": [
+      "cone of cold",
+      "cone glacial"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "cold",
+      "circulo-5"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cone-of-cold",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cone de 18 m. 1d6 de frio por nível (máx. 15d6). Reflexos reduz à metade.",
+    "descriptionPt": "Cone Glacial (Evocação [Frio]). Tempo: 1 ação padrão. Alcance: 18 m (60 pés). Duração: Instantânea. Teste de resistência: Reflexos reduz à metade. RM: Sim. Cone de 18 m. 1d6 de frio por nível (máx. 15d6). Reflexos reduz à metade.",
+    "descriptionEn": "Cone of cold creates an area of extreme cold, originating at your hand and extending outward in a cone. It drains heat, dealing 1d6 points of cold damage per caster level (maximum 15d6). Arcane Material Component: A very small crystal or glass cone.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.cone-of-cold",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "cold"
+    ],
+    "levelsByList": {
+      "sorcerer": 5,
+      "wizard": 5,
+      "domain:water": 6
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 60,
+      "textPt": "18 m (60 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "cone",
+      "textPt": "Cone-shaped burst"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "ref",
+      "effect": "half",
+      "textPt": "Reflexos reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 60,
+      "shape": "cone"
+    }
+  },
+  {
+    "id": "cure-critical-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Curar Ferimentos Críticos",
+    "nameEn": "Cure Critical Wounds",
+    "aliases": [
+      "cure critical wounds",
+      "curar ferimentos críticos"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-4"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cure-critical-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 4d8 + nível de conjurador (máx. +20).",
+    "descriptionPt": "Curar Ferimentos Críticos (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). Cura 4d8 + nível de conjurador (máx. +20).",
+    "descriptionEn": "This spell functions like cure light wounds, except that it cures 4d8 points of damage +1 point per caster level (maximum +20).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.cure-critical-wounds",
+    "relatedIds": [
+      "cure-light-wounds"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 4,
+      "cleric": 4,
+      "druid": 5,
+      "domain:healing": 4,
+      "blackguard": 4
+    },
+    "baseSpellId": "cure-light-wounds",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "cure-light-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Curar Ferimentos Leves",
+    "nameEn": "Cure Light Wounds",
+    "aliases": [
+      "cure light wounds",
+      "curar ferimentos leves"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cure-light-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 1d8 + nível de conjurador (máx. +5).",
+    "descriptionPt": "Curar Ferimentos Leves (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). Cura 1d8 + nível de conjurador (máx. +5).",
+    "descriptionEn": "When laying your hand upon a living creature, you channel positive energy that cures 1d8 points of damage +1 point per caster level (maximum +5). Since undead are powered by negative energy, this spell deals damage to them instead of curing their wounds. An undead creature can apply spell resistance, and can attempt a Will save to take half damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.cure-light-wounds",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 1,
+      "cleric": 1,
+      "druid": 1,
+      "domain:healing": 1,
+      "paladin": 1,
+      "ranger": 2,
+      "blackguard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "cure-minor-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Curar Ferimentos Mínimos",
+    "nameEn": "Cure Minor Wounds",
+    "aliases": [
+      "cure minor wounds",
+      "curar ferimentos mínimos"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cure-minor-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 1 ponto de vida.",
+    "descriptionPt": "Curar Ferimentos Mínimos (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). Cura 1 ponto de vida.",
+    "descriptionEn": "This spell functions like cure light wounds, except that it cures only 1 point of damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.cure-minor-wounds",
+    "relatedIds": [
+      "cure-light-wounds"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 0,
+      "druid": 0
+    },
+    "baseSpellId": "cure-light-wounds",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "cure-moderate-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Curar Ferimentos Moderados",
+    "nameEn": "Cure Moderate Wounds",
+    "aliases": [
+      "cure moderate wounds",
+      "curar ferimentos moderados"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cure-moderate-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 2d8 + nível de conjurador (máx. +10).",
+    "descriptionPt": "Curar Ferimentos Moderados (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). Cura 2d8 + nível de conjurador (máx. +10).",
+    "descriptionEn": "This spell functions like cure light wounds, except that it cures 2d8 points of damage +1 point per caster level (maximum +10).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.cure-moderate-wounds",
+    "relatedIds": [
+      "cure-light-wounds"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 2,
+      "cleric": 2,
+      "druid": 3,
+      "domain:healing": 2,
+      "paladin": 3,
+      "ranger": 3,
+      "blackguard": 2
+    },
+    "baseSpellId": "cure-light-wounds",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "cure-serious-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Curar Ferimentos Graves",
+    "nameEn": "Cure Serious Wounds",
+    "aliases": [
+      "cure serious wounds",
+      "curar ferimentos graves"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-3"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-c.md",
+      "anchor": "cure-serious-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 3d8 + nível de conjurador (máx. +15).",
+    "descriptionPt": "Curar Ferimentos Graves (Conjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). Cura 3d8 + nível de conjurador (máx. +15).",
+    "descriptionEn": "This spell functions like cure light wounds, except that it cures 3d8 points of damage +1 point per caster level (maximum +15).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.cure-serious-wounds",
+    "relatedIds": [
+      "cure-light-wounds"
+    ],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 3,
+      "cleric": 3,
+      "druid": 4,
+      "paladin": 4,
+      "ranger": 4,
+      "domain:healing": 3,
+      "blackguard": 3
+    },
+    "baseSpellId": "cure-light-wounds",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "dagger",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Adaga",
+    "nameEn": "Dagger",
+    "aliases": [
+      "dagger",
+      "adaga"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#dagger",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4 (perfuração/corte), corpo a corpo, crítico 19–20/×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d4 (Pequeno 1d3), crítico 19–20/×2, incremento de alcance 10 pés.",
+    "descriptionEn": "You get a +2 bonus on Sleight of Hand checks made to conceal a dagger on your body (see the Sleight of Hand skill).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "light",
+    "damageBySize": {
+      "tiny": "1d2",
+      "small": "1d3",
+      "medium": "1d4",
+      "large": "1d6"
+    },
+    "damageTypes": [
+      "piercing",
+      "slashing"
+    ],
+    "damageTypeMode": "or",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 10,
+    "weightLb": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": true,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "daze",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Pasmar",
+    "nameEn": "Daze",
+    "aliases": [
+      "daze",
+      "pasmar"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "daze",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Humanoide de até 4 DV perde o próximo turno. Vontade anula.",
+    "descriptionPt": "Pasmar (Encantamento [Afeta a Mente]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: 1 round. Teste de resistência: Vontade anula. RM: Sim. Humanoide de até 4 DV perde o próximo turno. Vontade anula.",
+    "descriptionEn": "This enchantment clouds the mind of a humanoid creature with 4 or fewer Hit Dice so that it takes no actions. Humanoids of 5 or more HD are not affected. A dazed subject is not stunned, so attackers get no special advantage against it. Material Component: A pinch of wool or similar substance.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.enchantment.daze",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "bard": 0,
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "One humanoid creature of 4 HD or less"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "1 round"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "negates",
+      "textPt": "Vontade anula"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "disrupt-undead",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Romper Mortos-Vivos",
+    "nameEn": "Disrupt Undead",
+    "aliases": [
+      "disrupt undead",
+      "romper mortos-vivos"
+    ],
+    "tags": [
+      "magia",
+      "necromancy",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-d-e.md",
+      "anchor": "disrupt-undead",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 de dano positivo em mortos-vivos.",
+    "descriptionPt": "Romper Mortos-Vivos (Necromancia). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim. 1d6 de dano positivo em mortos-vivos.",
+    "descriptionEn": "You direct a ray of positive energy. You must make a ranged touch attack to hit, and if the ray hits an undead creature, it deals 1d6 points of damage to it.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.necromancy.disrupt-undead",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "necromancy",
+    "descriptors": [],
+    "levelsByList": {
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "effect",
+      "textPt": "Ray"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "fireball",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Bola de Fogo",
+    "nameEn": "Fireball",
+    "aliases": [
+      "bola de fogo",
+      "fireball",
+      "esfera de fogo"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "fire",
+      "circulo-3"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-f-g.md",
+      "anchor": "fireball",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Explosão de 6 m. 1d6 de fogo por nível (máx. 10d6). Reflexos reduz à metade.",
+    "descriptionPt": "Detonação flamejante que surge a partir de uma pequena esfera luminosa disparada da ponta do dedo do conjurador até o ponto escolhido (alcance Longo: 120 m + 12 m/NC). Ao atingir a distância escolhida ou colidir prematuramente com um obstáculo sólido, explode em uma propagação de 6 m (20 pés) de raio, causando 1d6 de dano de fogo por nível de conjurador (máximo 10d6) a todas as criaturas e objetos desacompanhados na área. Um teste de Reflexos bem-sucedido reduz o dano à metade. Aplica Resistência à Magia, incendeia materiais combustíveis e pode derreter metais de baixo ponto de fusão.",
+    "descriptionEn": "A fireball spell is an explosion of flame that detonates with a low roar and deals 1d6 points of fire damage per caster level (maximum 10d6) to every creature within the area. Unattended objects also take this damage. The explosion creates almost no pressure. You point your finger and determine the range (distance and height) at which the fireball is to burst. A glowing, pea-sized bead streaks from the pointing digit and, unless it impacts upon a material body or solid barrier prior to attaining the prescribed range, blossoms into the fireball at that point. (An early impact results in an early detonation.) If you attempt to send the bead through a narrow passage, such as through an arrow slit, you must “hit” the opening with a ranged touch attack, or else the bead strikes the barrier and detonates prematurely. The fireball sets fire to combustibles and damages objects in the area. It can melt metals with low melting points, such as lead, gold, copper, silver, and bronze. If the damage caused to an interposing barrier shatters or breaks through it, the fireball may continue beyond the barrier if the area permits; otherwise it stops at the barrier just as any other spell effect does. Material Component: A tiny ball of bat guano and sulfur.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Dano em área (1d6/NC máx. 10d6), Reflexos metade, Evasão e RM são automáticos; detecção de fresta estreita, incêndio de objetos e derretimento de metais são arbitrados pelo mestre.",
+    "effectRef": "spell.evocation.fireball",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "fire"
+    ],
+    "levelsByList": {
+      "sorcerer": 3,
+      "wizard": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false,
+      "materialTextPt": "Uma pequena esfera de guano de morcego e enxofre."
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "long",
+      "baseFeet": 400,
+      "perLevelFeet": 40,
+      "stepLevels": 1,
+      "textPt": "Longo (120 m + 12 m/nível)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "spread",
+      "radiusFeet": 20,
+      "textPt": "Propagação em raio de 6 m (20 pés)"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "ref",
+      "effect": "half",
+      "textPt": "Reflexos reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 400,
+      "shape": "burst",
+      "radiusFeet": 20
+    }
+  },
+  {
+    "id": "flame-strike",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Coluna de Chamas",
+    "nameEn": "Flame Strike",
+    "aliases": [
+      "flame strike",
+      "coluna de chamas"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "fire",
+      "circulo-4"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-f-g.md",
+      "anchor": "flame-strike",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cilindro de 3 m. 1d6 por nível (máx. 15d6), metade fogo. Reflexos reduz à metade.",
+    "descriptionPt": "Coluna de Chamas (Evocação [Fogo]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Instantânea. Teste de resistência: Reflexos reduz à metade. RM: Sim. Cilindro de 3 m. 1d6 por nível (máx. 15d6), metade fogo. Reflexos reduz à metade.",
+    "descriptionEn": "A flame strike produces a vertical column of divine fire roaring downward. The spell deals 1d6 points of damage per caster level (maximum 15d6). Half the damage is fire damage, but the other half results directly from divine power and is therefore not subject to being reduced by resistance to fire-based attacks.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.flame-strike",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "fire"
+    ],
+    "levelsByList": {
+      "cleric": 5,
+      "druid": 4,
+      "domain:sun": 5,
+      "domain:war": 5
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "medium",
+      "baseFeet": 100,
+      "perLevelFeet": 10,
+      "stepLevels": 1,
+      "textPt": "Médio (30 m + 3 m/nível)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "cylinder",
+      "textPt": "Cylinder (10-ft. radius, 40 ft. high)"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "ref",
+      "effect": "half",
+      "textPt": "Reflexos reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 100,
+      "shape": "burst",
+      "radiusFeet": 10
+    }
+  },
+  {
+    "id": "full-plate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Armadura completa",
+    "nameEn": "Full plate",
+    "aliases": [
+      "full plate",
+      "armadura completa",
+      "full-plate"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#full-plate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+8 de armadura na CA, Des máx. +1, penalidade -6, falha arcana 35%.",
+    "descriptionPt": "Armadura pesada (Armadura completa). Concede +8 de bônus de armadura na CA, bônus máximo de Destreza +1, penalidade de armadura -6, chance de falha arcana de 35% e peso 50 lb.",
+    "descriptionEn": "Full plate (heavy): Armor bonus +8, max Dex +1, check penalty -6, spell failure 35%, speed 20 ft. 2/15 ft. 2, weight 50 lb., cost 1,500 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 8,
+    "maxDex": 1,
+    "checkPenalty": -6,
+    "spellFailure": 35,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 50,
+    "price": {
+      "kind": "priced",
+      "amountCp": 150000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "gauntlets-ogre-power",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Manoplas da Força do Ogro",
+    "nameEn": "Gauntlets of ogre power",
+    "aliases": [
+      "gauntlets of ogre power",
+      "manoplas da força do ogro",
+      "gauntlets-of-ogre-power"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "hands"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#gauntlets-of-ogre-power",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de aprimoramento em Força. (Mãos)",
+    "descriptionPt": "Manoplas da Força do Ogro. Item maravilhoso (Mãos). Preço de mercado: 4,000 gp; NC 6º; aura de Transmutação tênue.",
+    "descriptionEn": "These gauntlets are made of tough leather with iron studs running across the back of the hands and fingers. They grant the wearer great strength, adding a +2 enhancement bonus to his Strength score. Both gauntlets must be worn for the magic to be effective. Faint transmutation; CL 6th; Craft Wondrous Item, _bull’s strength;_ Price 4,000 gp;Weight 4 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "hands",
+    "price": {
+      "kind": "priced",
+      "amountCp": 400000
+    },
+    "weightLb": 4,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 6,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 2,
+        "ability": "str"
+      }
+    ]
+  },
+  {
+    "id": "gloves-dexterity-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Luvas da Destreza +2",
+    "nameEn": "Gloves of Dexterity +2",
+    "aliases": [
+      "gloves of dexterity +2",
+      "luvas da destreza +2",
+      "gloves-of-dexterity-2"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "hands"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#gloves-of-dexterity",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de aprimoramento em Destreza. (Mãos)",
+    "descriptionPt": "Luvas da Destreza +2. Item maravilhoso (Mãos). Preço de mercado: 4,000 gp; NC 8º; aura de Transmutação moderada.",
+    "descriptionEn": "These thin leather gloves are very flexible and allow for delicate manipulation. They add to the wearer’s Dexterity score in the form of an enhancement bonus of +2, +4, or +6. Both gloves must be worn for the magic to be effective. Moderate transmutation; CL 8th; Craft Wondrous Item, _cat’s grace;_ Price 4,000 gp (+2), 16,000 gp (+4), 36,000 gp (+6).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "hands",
+    "price": {
+      "kind": "priced",
+      "amountCp": 400000
+    },
+    "weightLb": null,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 8,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 2,
+        "ability": "dex"
+      }
+    ]
+  },
+  {
+    "id": "greatsword",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada larga",
+    "nameEn": "Greatsword",
+    "aliases": [
+      "greatsword",
+      "espada larga"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#greatsword",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "2d6 (corte), corpo a corpo, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 2d6 (Pequeno 1d10), crítico 19–20/×2.",
+    "descriptionEn": "Greatsword: martial two-handed weapon. Cost 50 gp; Dmg (S) 1d10; Dmg (M) 2d6; Critical 19–20/x2; Range —; Weight 8 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "tiny": "1d8",
+      "small": "1d10",
+      "medium": "2d6",
+      "large": "3d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "half-plate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Meia-armadura",
+    "nameEn": "Half-plate",
+    "aliases": [
+      "half-plate",
+      "meia-armadura"
+    ],
+    "tags": [
+      "armadura",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#half-plate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+7 de armadura na CA, Des máx. +0, penalidade -7, falha arcana 40%.",
+    "descriptionPt": "Armadura pesada (Meia-armadura). Concede +7 de bônus de armadura na CA, bônus máximo de Destreza +0, penalidade de armadura -7, chance de falha arcana de 40% e peso 50 lb.",
+    "descriptionEn": "Half-plate (heavy): Armor bonus +7, max Dex +0, check penalty -7, spell failure 40%, speed 20 ft. 2/15 ft. 2, weight 50 lb., cost 600 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "heavy",
+    "armorBonus": 7,
+    "maxDex": 0,
+    "checkPenalty": -7,
+    "spellFailure": 40,
+    "speed30Feet": 20,
+    "speed20Feet": 15,
+    "weightLb": 50,
+    "price": {
+      "kind": "priced",
+      "amountCp": 60000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "headband-intellect-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Faixa do Intelecto +2",
+    "nameEn": "Headband of intellect +2",
+    "aliases": [
+      "headband of intellect +2",
+      "faixa do intelecto +2",
+      "headband-of-intellect-2"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "head"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#headband-of-intellect",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de aprimoramento em Inteligência. (Cabeça)",
+    "descriptionPt": "Faixa do Intelecto +2. Item maravilhoso (Cabeça). Preço de mercado: 4,000 gp; NC 8º; aura de Transmutação moderada.",
+    "descriptionEn": "This device is a light cord with a small gem set so that it rests upon the forehead of the wearer. The headband adds to the wearer’s Intelligence score in the form of an enhancement bonus of +2, +4, or +6. This enhancement bonus does not earn the wearer extra skill points when a new level is attained; use the unenhanced Intelligence bonus to determine skill points. Moderate transmutation; CL 8th; Craft Wondrous Item, _fox’s cunning;_ Price 4,000 gp (+2), 16,000 gp (+4), 36,000 gp (+6).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "head",
+    "price": {
+      "kind": "priced",
+      "amountCp": 400000
+    },
+    "weightLb": null,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 8,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 2,
+        "ability": "int"
+      }
+    ]
+  },
+  {
+    "id": "healers-kit",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Kit de primeiros socorros",
+    "nameEn": "Healer’s kit",
+    "aliases": [
+      "kit de primeiros socorros",
+      "healers kit",
+      "healer's kit",
+      "healer’s kit",
+      "healers-kit"
+    ],
+    "tags": [
+      "bens",
+      "tool-kit"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#healers-kit",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de circunstância em Cura. Dez usos.",
+    "descriptionPt": "Estojo de ervas, ataduras e pomadas que concede +2 de bônus de circunstância em testes de Cura. Contém 10 usos.",
+    "descriptionEn": "It is the perfect tool for healing and provides a +2 circumstance bonus on Heal checks. A healer’s kit is exhausted after ten uses.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "tool-kit",
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 1,
+    "uses": 10,
+    "bonuses": []
+  },
+  {
+    "id": "heavy-steel",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo pesado de aço",
+    "nameEn": "Shield, heavy steel",
+    "aliases": [
+      "shield, heavy steel",
+      "escudo pesado de aço",
+      "shield-heavy-steel"
+    ],
+    "tags": [
+      "escudo",
+      "heavy",
+      "metal"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#heavy-steel",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de escudo na CA, penalidade -2, falha arcana 15%.",
+    "descriptionPt": "Escudo (Escudo pesado de aço). Concede +2 de bônus de escudo na CA, penalidade de armadura -2, chance de falha arcana de 15% e peso 15 lb.",
+    "descriptionEn": "Shield, heavy steel: Shield bonus +2, armor check penalty -2, arcane spell failure 15%, weight 15 lb., cost 20 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "heavy",
+    "shieldBonus": 2,
+    "maxDex": null,
+    "checkPenalty": -2,
+    "spellFailure": 15,
+    "weightLb": 15,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "materialBase": "metal",
+    "bonuses": []
+  },
+  {
+    "id": "holy-water",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Água benta",
+    "nameEn": "Holy water (flask)",
+    "aliases": [
+      "agua benta",
+      "holy water",
+      "holy water (flask)",
+      "água benta",
+      "holy-water-flask"
+    ],
+    "tags": [
+      "alquimia",
+      "consumivel",
+      "arremesso",
+      "sagrado"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#holy-water",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Arremesso: 2d4 de dano em mortos-vivos e extraplanares malignos.",
+    "descriptionPt": "Frasco de água abençoada arremessado como arma de salpico contra mortos-vivos e extraplanares malignos (2d4 de dano no acerto direto, 1 ponto de salpico adjacente).",
+    "descriptionEn": "Holy water damages undead creatures and evil outsiders almost as if it were acid. A flask of holy water can be thrown as a splash weapon. Treat this attack as a ranged touch attack with a range increment of 10 feet. A flask breaks if thrown against the body of a corporeal creature, but to use it against an incorporeal creature, you must open the flask and pour the holy water out onto the target. Thus, you can douse an incorporeal creature with holy water only if you are adjacent to it. Doing so is a ranged touch attack that does not provoke attacks of opportunity. A direct hit by a flask of holy water deals 2d4 points of damage to an undead creature or an evil outsider. Each such creature within 5 feet of the point where the flask hits takes 1 point of damage from the splash. Temples to good deities sell holy water at cost (making no profit).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Acerto direto em mortos-vivos/extraplanares funciona na Arena; salpico adjacente fica para a Fase 5 ou mesa.",
+    "effectRef": "consumable.splash.holy-water",
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "special-substance",
+    "price": {
+      "kind": "priced",
+      "amountCp": 2500
+    },
+    "weightLb": 1,
+    "bonuses": []
+  },
+  {
+    "id": "ice-storm",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Tempestade Glacial",
+    "nameEn": "Ice Storm",
+    "aliases": [
+      "ice storm",
+      "tempestade glacial"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "cold",
+      "circulo-4"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-h-l.md",
+      "anchor": "ice-storm",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cilindro de 6 m. 3d6 de concussão e 2d6 de frio, sem teste de resistência.",
+    "descriptionPt": "Tempestade Glacial (Evocação [Frio]). Tempo: 1 ação padrão. Alcance: Longo (120 m + 12 m/nível). Duração: 1 full round. Teste de resistência: Nenhum. RM: Sim. Cilindro de 6 m. 3d6 de concussão e 2d6 de frio, sem teste de resistência.",
+    "descriptionEn": "Great magical hailstones pound down for 1 full round, dealing 3d6 points of bludgeoning damage and 2d6 points of cold damage to every creature in the area. A –4 penalty applies to each Listen check made within the ice storm’s effect, and all land movement within its area is at half speed. At the end of the duration, the hail disappears, leaving no aftereffects (other than the damage dealt). Arcane Material Component: A pinch of dust and a few drops of water.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Dano em área e RM ativos; penalidade de Ouvir e terreno difícil entram na Fase 5.",
+    "effectRef": "spell.evocation.ice-storm",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "cold"
+    ],
+    "levelsByList": {
+      "druid": 4,
+      "sorcerer": 4,
+      "wizard": 4,
+      "domain:water": 5
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "long",
+      "baseFeet": 400,
+      "perLevelFeet": 40,
+      "stepLevels": 1,
+      "textPt": "Longo (120 m + 12 m/nível)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "cylinder",
+      "textPt": "Cylinder (20-ft. radius, 40 ft. high)"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "1 full round"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 400,
+      "shape": "burst",
+      "radiusFeet": 20
+    }
+  },
+  {
+    "id": "inflict-light-wounds",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Infligir Ferimentos Leves",
+    "nameEn": "Inflict Light Wounds",
+    "aliases": [
+      "inflict light wounds",
+      "infligir ferimentos leves"
+    ],
+    "tags": [
+      "magia",
+      "necromancy",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-h-l.md",
+      "anchor": "inflict-light-wounds",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Toque, 1d8 + nível. Vontade reduz à metade.",
+    "descriptionPt": "Infligir Ferimentos Leves (Necromancia). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Vontade reduz à metade. RM: Sim. Toque, 1d8 + nível. Vontade reduz à metade.",
+    "descriptionEn": "When laying your hand upon a creature, you channel negative energy that deals 1d8 points of damage +1 point per caster level (maximum +5). Since undead are powered by negative energy, this spell cures such a creature of a like amount of damage, rather than harming it.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.necromancy.inflict-light-wounds",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "necromancy",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 1,
+      "domain:destruction": 1,
+      "blackguard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "half",
+      "textPt": "Vontade reduz à metade"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "leather",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Couro",
+    "nameEn": "Leather",
+    "aliases": [
+      "leather",
+      "couro"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "leather"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#leather",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de armadura na CA, Des máx. +6, penalidade 0, falha arcana 10%.",
+    "descriptionPt": "Armadura leve (Couro). Concede +2 de bônus de armadura na CA, bônus máximo de Destreza +6, penalidade de armadura 0, chance de falha arcana de 10% e peso 15 lb.",
+    "descriptionEn": "Leather (light): Armor bonus +2, max Dex +6, check penalty 0, spell failure 10%, speed 30 ft./20 ft., weight 15 lb., cost 10 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 2,
+    "maxDex": 6,
+    "checkPenalty": 0,
+    "spellFailure": 10,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 15,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1000
+    },
+    "materialBase": "leather",
+    "bonuses": []
+  },
+  {
+    "id": "light-crossbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Besta leve",
+    "nameEn": "Crossbow, light",
+    "aliases": [
+      "crossbow, light",
+      "besta leve",
+      "crossbow-light"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#light-crossbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico 19–20/×2, duas mãos.",
+    "descriptionPt": "Arma simples (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 19–20/×2, incremento de alcance 80 pés.",
+    "descriptionEn": "You draw a light crossbow back by pulling a lever. Loading a light crossbow is a move action that provokes attacks of opportunity. Normally, operating a light crossbow requires two hands. However, you can shoot, but not load, a light crossbow with one hand at a –2 penalty on attack rolls. You can shoot a light crossbow with each hand, but you take a penalty on attack rolls as if attacking with two light weapons. This penalty is cumulative with the penalty for one-handed firing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 80,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": true,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "light-wooden",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo leve de madeira",
+    "nameEn": "Shield, light wooden",
+    "aliases": [
+      "shield, light wooden",
+      "escudo leve de madeira",
+      "shield-light-wooden"
+    ],
+    "tags": [
+      "escudo",
+      "light",
+      "wood"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#light-wooden",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de escudo na CA, penalidade -1, falha arcana 5%.",
+    "descriptionPt": "Escudo (Escudo leve de madeira). Concede +1 de bônus de escudo na CA, penalidade de armadura -1, chance de falha arcana de 5% e peso 5 lb.",
+    "descriptionEn": "Shield, light wooden: Shield bonus +1, armor check penalty -1, arcane spell failure 5%, weight 5 lb., cost 3 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.shield.standard",
+    "relatedIds": [],
+    "kind": "shield",
+    "slot": "shield",
+    "shieldCategory": "light",
+    "shieldBonus": 1,
+    "maxDex": null,
+    "checkPenalty": -1,
+    "spellFailure": 5,
+    "weightLb": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 300
+    },
+    "materialBase": "wood",
+    "bonuses": []
+  },
+  {
+    "id": "longbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco longo",
+    "nameEn": "Longbow",
+    "aliases": [
+      "longbow",
+      "arco longo"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×3, incremento de alcance 100 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. A longbow is too unwieldy to use while you are mounted. If you have a penalty for low Strength, apply it to damage rolls when you use a longbow. If you have a bonus for high Strength, you can apply it to damage rolls when you use a composite longbow (see below) but not a regular longbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 100,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 7500
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "longsword",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Espada longa",
+    "nameEn": "Longsword",
+    "aliases": [
+      "espada-longa",
+      "longsword",
+      "long sword",
+      "espada comum",
+      "espada longa"
+    ],
+    "tags": [
+      "arma",
+      "marcial",
+      "corpo-a-corpo",
+      "uma-mao",
+      "corte"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#longsword",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 de corte, corpo a corpo, crítico 19–20/×2, uma mão.",
+    "descriptionPt": "Arma marcial corpo a corpo de uma mão. Causa 1d8 de dano cortante para portador Médio (1d6 para Pequeno, 2d6 para Grande), com margem de ameaça 19–20 e multiplicador ×2. Pode ser empunhada com as duas mãos para somar 1,5× o bônus de Força no dano (quando positivo).",
+    "descriptionEn": "Longsword: martial one-handed weapon. Cost 15 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical 19–20/x2; Range —; Weight 4 lb.; Type Slashing.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "slashing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 19,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1500
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "mace",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Maça",
+    "nameEn": "Mace, heavy",
+    "aliases": [
+      "mace, heavy",
+      "maça",
+      "mace-heavy"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#mace",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d8 (concussão), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d8 (Pequeno 1d6), crítico 20/×2.",
+    "descriptionEn": "Mace, heavy: simple one-handed weapon. Cost 12 gp; Dmg (S) 1d6; Dmg (M) 1d8; Critical x2; Range —; Weight 8 lb.; Type Bludgeoning.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d4",
+      "small": "1d6",
+      "medium": "1d8",
+      "large": "2d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 8,
+    "price": {
+      "kind": "priced",
+      "amountCp": 1200
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "mage-armor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Armadura Arcana",
+    "nameEn": "Mage Armor",
+    "aliases": [
+      "mage armor",
+      "armadura arcana"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "force",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-m-o.md",
+      "anchor": "mage-armor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de bônus de armadura.",
+    "descriptionPt": "Armadura Arcana (Conjuração [Energia]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 hour/level (D). Teste de resistência: Vontade anula (inofensivo). RM: Não. +4 de bônus de armadura.",
+    "descriptionEn": "An invisible but tangible field of force surrounds the subject of a mage armor spell, providing a +4 armor bonus to AC. Unlike mundane armor, mage armor entails no armor check penalty, arcane spell failure chance, or speed reduction. Since mage armor is made of force, incorporeal creatures can’t bypass it the way they do normal armor. Focus: A piece of cured leather.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.mage-armor",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "creation",
+    "descriptors": [
+      "force"
+    ],
+    "levelsByList": {
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": true,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "hours",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 hour/level (D)"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "magic-missile",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Mísseis Mágicos",
+    "nameEn": "Magic Missile",
+    "aliases": [
+      "magic missile",
+      "mísseis mágicos"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "force",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-m-o.md",
+      "anchor": "magic-missile",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d4+1 de dano de energia, acerto automático.",
+    "descriptionPt": "Mísseis Mágicos (Evocação [Energia]). Tempo: 1 ação padrão. Alcance: Médio (30 m + 3 m/nível). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim. 1d4+1 de dano de energia, acerto automático.",
+    "descriptionEn": "A missile of magical energy darts forth from your fingertip and strikes its target, dealing 1d4+1 points of force damage. The missile strikes unerringly, even if the target is in melee combat or has less than total cover or total concealment. Specific parts of a creature can’t be singled out. Inanimate objects are not damaged by the spell. For every two caster levels beyond 1st, you gain an additional missile—two at 3rd level, three at 5th, four at 7th, and the maximum of five missiles at 9th level or higher. If you shoot multiple missiles, you can have them strike a single creature or several creatures. A single missile can strike only one creature. You must designate targets before you check for spell resistance or roll damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.magic-missile",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "force"
+    ],
+    "levelsByList": {
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "medium",
+      "baseFeet": 100,
+      "perLevelFeet": 10,
+      "stepLevels": 1,
+      "textPt": "Médio (30 m + 3 m/nível)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Up to five creatures, no two of which can be more than 15 ft. apart"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 100
+    }
+  },
+  {
+    "id": "padded",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Acolchoada",
+    "nameEn": "Padded",
+    "aliases": [
+      "padded",
+      "acolchoada"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "cloth"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#padded",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de armadura na CA, Des máx. +8, penalidade 0, falha arcana 5%.",
+    "descriptionPt": "Armadura leve (Acolchoada). Concede +1 de bônus de armadura na CA, bônus máximo de Destreza +8, penalidade de armadura 0, chance de falha arcana de 5% e peso 10 lb.",
+    "descriptionEn": "Padded (light): Armor bonus +1, max Dex +8, check penalty 0, spell failure 5%, speed 30 ft./20 ft., weight 10 lb., cost 5 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 1,
+    "maxDex": 8,
+    "checkPenalty": 0,
+    "spellFailure": 5,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 10,
+    "price": {
+      "kind": "priced",
+      "amountCp": 500
+    },
+    "materialBase": "cloth",
+    "bonuses": []
+  },
+  {
+    "id": "periapt-wisdom-2",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Periapto da Sabedoria +2",
+    "nameEn": "Periapt of Wisdom +2",
+    "aliases": [
+      "periapt of wisdom +2",
+      "periapto da sabedoria +2",
+      "periapt-of-wisdom-2"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "neck"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#periapt-of-wisdom",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de aprimoramento em Sabedoria. (Pescoço)",
+    "descriptionPt": "Periapto da Sabedoria +2. Item maravilhoso (Pescoço). Preço de mercado: 4,000 gp; NC 8º; aura de Transmutação moderada.",
+    "descriptionEn": "Although it appears to be a normal pearl on a light chain, a _periapt of wisdom_ actually increases the possessor’s Wisdom score in the form of an enhancement bonus of +2, +4, or +6 (depending on the individual item). Moderate transmutation; CL 8th; Craft Wondrous Item, _owl’s wisdom;_ Price 4,000 gp (+2), 16,000 gp (+4), 36,000 gp (+6).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "neck",
+    "price": {
+      "kind": "priced",
+      "amountCp": 400000
+    },
+    "weightLb": null,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 8,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 2,
+        "ability": "wis"
+      }
+    ]
+  },
+  {
+    "id": "potion-cure-light",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos leves",
+    "nameEn": "Potion of Cure light wounds",
+    "aliases": [
+      "pocao de cura leve",
+      "pocao de curar ferimentos leves",
+      "potion of cure light wounds",
+      "cure light wounds potion",
+      "poção de curar ferimentos leves",
+      "cure light wounds",
+      "potion-cure-light-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-light",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 1d8+1 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz a magia Curar Ferimentos Leves com nível de conjurador 1º, restaurando 1d8+1 pontos de vida de quem a ingere. Beber uma poção é uma ação padrão que provoca ataques de oportunidade; administrar a uma criatura inconsciente exige uma ação de rodada completa. Criaturas incorpóreas não podem ingerir poções.",
+    "descriptionEn": "Potion of Cure light wounds: single-use potion replicating Cure light wounds (CL 1, Market Price 50 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes ou mirar o frasco fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-light-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-light-wounds",
+    "spellLevel": 1,
+    "casterLevel": 1,
+    "price": {
+      "kind": "priced",
+      "amountCp": 5000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-light-wounds"
+      ],
+      "minCasterLevel": 1
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cure-moderate",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos moderados",
+    "nameEn": "Potion of Cure moderate wounds",
+    "aliases": [
+      "pocao de cura moderada",
+      "pocao de curar ferimentos moderados",
+      "potion of cure moderate wounds",
+      "poção de curar ferimentos moderados",
+      "cure moderate wounds",
+      "potion-cure-moderate-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-moderate",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 2d8+3 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz Curar Ferimentos Moderados (NC 3º), restaurando 2d8+3 pontos de vida de quem a bebe. Uso único; ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Potion of Cure moderate wounds: single-use potion replicating Cure moderate wounds (CL 3, Market Price 300 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-moderate-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-moderate-wounds",
+    "spellLevel": 2,
+    "casterLevel": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 30000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-moderate-wounds"
+      ],
+      "minCasterLevel": 3
+    },
+    "bonuses": []
+  },
+  {
+    "id": "potion-cure-serious",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Poção de curar ferimentos graves",
+    "nameEn": "Potion of Cure serious wounds",
+    "aliases": [
+      "pocao de cura grave",
+      "pocao de curar ferimentos graves",
+      "potion of cure serious wounds",
+      "poção de curar ferimentos graves",
+      "cure serious wounds",
+      "potion-cure-serious-wounds"
+    ],
+    "tags": [
+      "pocao",
+      "consumivel",
+      "cura",
+      "magico"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-potions-and-oils#potion-cure-serious",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Cura 3d8+5 PV ao ser bebida (uso único).",
+    "descriptionPt": "Frasco contendo 1 dose de líquido mágico que reproduz Curar Ferimentos Graves (NC 5º), restaurando 3d8+5 pontos de vida de quem a bebe. Uso único; ação padrão que provoca ataques de oportunidade.",
+    "descriptionEn": "Potion of Cure serious wounds: single-use potion replicating Cure serious wounds (CL 5, Market Price 750 gp).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Na Arena, o uso consome a poção imediatamente; administrar a aliados inconscientes fica para resolução de mesa.",
+    "effectRef": "consumable.potion.cure-serious-wounds",
+    "relatedIds": [],
+    "kind": "potion",
+    "form": "potion",
+    "slot": "consumable",
+    "spellId": "cure-serious-wounds",
+    "spellLevel": 3,
+    "casterLevel": 5,
+    "price": {
+      "kind": "priced",
+      "amountCp": 75000
+    },
+    "weightLb": 0.1,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "conjuration"
+      ]
+    },
+    "activation": "drink",
+    "singleUse": true,
+    "prerequisites": {
+      "feats": [
+        "brew-potion"
+      ],
+      "spells": [
+        "cure-serious-wounds"
+      ],
+      "minCasterLevel": 5
+    },
+    "bonuses": []
+  },
+  {
+    "id": "quarterstaff",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Bordão",
+    "nameEn": "Quarterstaff",
+    "aliases": [
+      "quarterstaff",
+      "bordão"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo",
+      "duas-maos",
+      "arma-dupla"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#quarterstaff",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6/1d6 (concussão), corpo a corpo, crítico ×2, duas mãos.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6/1d6 (Pequeno 1d4/1d4), crítico 20/×2, arma dupla.",
+    "descriptionEn": "A quarterstaff is a double weapon. You can fight with it as if fighting with two weapons, but if you do, you incur all the normal attack penalties associated with fighting with two weapons, just as if you were using a one-handed weapon and a light weapon. A creature wielding a quarterstaff in one hand can’t use it as a double weapon—only one end of the weapon can be used in any given round. The quarterstaff is a special monk weapon. This designation gives a monk wielding a quarterstaff special options.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate com duas pontas de arma dupla entra na Fase 5; uso básico a duas mãos já funciona.",
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "two-handed",
+    "damageBySize": {
+      "small": "1d4/1d4",
+      "medium": "1d6/1d6"
+    },
+    "damageTypes": [
+      "bludgeoning"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 4,
+    "price": {
+      "kind": "priced",
+      "amountCp": 0
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": true,
+      "crossbow": false,
+      "thrown": false,
+      "monk": true,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "rapier",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Rapieira",
+    "nameEn": "Rapier",
+    "aliases": [
+      "rapier",
+      "rapieira"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#rapier",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico 18–20/×2.",
+    "descriptionPt": "Arma marcial (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 18–20/×2.",
+    "descriptionEn": "You can use the Weapon Finesse feat to apply your Dexterity modifier instead of your Strength modifier to attack rolls with a rapier sized for you, even though it isn’t a light weapon for you. You can’t wield a rapier in two hands in order to apply 1-1/2 times your Strength bonus to damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 18,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 0,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2000
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": true,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "metal"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "rations",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Rações de viagem",
+    "nameEn": "Rations, trail (per day)",
+    "aliases": [
+      "rations, trail (per day)",
+      "rações de viagem",
+      "rations-trail-per-day"
+    ],
+    "tags": [
+      "bens",
+      "adventuring-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#rations",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Equipamento de aventura · 5 sp · 1 lb.",
+    "descriptionPt": "Rações de viagem (Equipamento de aventura). Preço de referência: 5 sp; peso 1 lb.",
+    "descriptionEn": "Rations, trail (per day) (adventuring-gear): Cost 5 sp; Weight 1 lb. 1.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "adventuring-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 50
+    },
+    "weightLb": 1,
+    "smallWeightQuarter": true,
+    "bonuses": []
+  },
+  {
+    "id": "ray-of-frost",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Raio de Gelo",
+    "nameEn": "Ray of Frost",
+    "aliases": [
+      "ray of frost",
+      "raio de gelo"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "cold",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-p-r.md",
+      "anchor": "ray-of-frost",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d3 de dano de frio, ataque de toque à distância.",
+    "descriptionPt": "Raio de Gelo (Evocação [Frio]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim. 1d3 de dano de frio, ataque de toque à distância.",
+    "descriptionEn": "A ray of freezing air and ice projects from your pointing finger. You must succeed on a ranged touch attack with the ray to deal damage to a target. The ray deals 1d3 points of cold damage.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.ray-of-frost",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "cold"
+    ],
+    "levelsByList": {
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "effect",
+      "textPt": "Ray"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "resistance",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Resistência",
+    "nameEn": "Resistance",
+    "aliases": [
+      "resistance",
+      "resistência"
+    ],
+    "tags": [
+      "magia",
+      "abjuration",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-p-r.md",
+      "anchor": "resistance",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 em todos os testes de resistência.",
+    "descriptionPt": "Resistência (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 minute. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). +1 em todos os testes de resistência.",
+    "descriptionEn": "You imbue the subject with magical energy that protects it from harm, granting it a +1 resistance bonus on saves. Resistance can be made permanent with a permanency spell. Arcane Material Component: A miniature cloak.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.abjuration.resistance",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "abjuration",
+    "descriptors": [],
+    "levelsByList": {
+      "bard": 0,
+      "cleric": 0,
+      "druid": 0,
+      "paladin": 1,
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": false,
+      "dismissible": false,
+      "textPt": "1 minute"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "ring-force-shield",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Anel do Escudo de Energia",
+    "nameEn": "Ring of Force shield",
+    "aliases": [
+      "ring of force shield",
+      "force shield",
+      "anel do escudo de energia"
+    ],
+    "tags": [
+      "item-magico",
+      "anel",
+      "ring"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-rings#ring-force-shield",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de escudo na CA, sem penalidade de armadura.",
+    "descriptionPt": "Anel do Escudo de Energia. Anel mágico (preço de mercado 8,500 gp; NC 9º; aura de Evocação moderada). Um personagem pode usar no máximo dois anéis mágicos ativos simultaneamente.",
+    "descriptionEn": "An iron band, this simple ring generates a shield-sized (and shield-shaped) _wall of force_ that stays with the ring and can be wielded by the wearer as if it were a heavy shield (+2 AC). This special creation has no armor check penalty or arcane spell failure chance since it is weightless and encumbrance-free. It can be activated and deactivated at will as a free action. Moderate evocation; CL 9th; Forge Ring, _wall of force;_ Price 8,500 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.shield-ac",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "ring",
+    "slot": "ring",
+    "price": {
+      "kind": "priced",
+      "amountCp": 850000
+    },
+    "weightLb": 0,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "evocation"
+      ]
+    },
+    "casterLevel": 9,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "forge-ring"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ac",
+        "bonusType": "shield",
+        "amount": 2
+      }
+    ]
+  },
+  {
+    "id": "ring-protection-1",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Anel de Proteção +1",
+    "nameEn": "Ring of Protection +1",
+    "aliases": [
+      "ring of protection +1",
+      "protection +1",
+      "anel de proteção +1"
+    ],
+    "tags": [
+      "item-magico",
+      "anel",
+      "ring"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-iii-potions-rings-and-rods.md",
+      "anchor": "table-rings#ring-protection-1",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+1 de deflexão na CA.",
+    "descriptionPt": "Anel de Proteção +1. Anel mágico (preço de mercado 2,000 gp; NC 5º; aura de Abjuração tênue). Um personagem pode usar no máximo dois anéis mágicos ativos simultaneamente.",
+    "descriptionEn": "This ring offers continual magical protection in the form of a deflection bonus of +1 to +5 to AC. Faint abjuration; CL 5th; Forge Ring, _shield of faith,_ caster must be of a level at least three times greater than the bonus of the ring; Price 2,000 gp (_ring +1_); 8,000 gp (_ring +2_); 18,000 gp (_ring +3_); 32,000 gp (_ring +4_); 50,000 gp (_ring +5_).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.deflection-ac",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "ring",
+    "slot": "ring",
+    "price": {
+      "kind": "priced",
+      "amountCp": 200000
+    },
+    "weightLb": 0,
+    "aura": {
+      "strength": "faint",
+      "schools": [
+        "abjuration"
+      ]
+    },
+    "casterLevel": 5,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "forge-ring"
+      ],
+      "spells": [
+        "shield-of-faith"
+      ]
+    },
+    "bonuses": [
+      {
+        "target": "ac",
+        "bonusType": "deflection",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "rope",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Corda de cânhamo",
+    "nameEn": "Rope, hempen (50 ft.)",
+    "aliases": [
+      "rope, hempen (50 ft.)",
+      "corda de cânhamo",
+      "rope-hempen-50-ft"
+    ],
+    "tags": [
+      "bens",
+      "adventuring-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#rope",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Equipamento de aventura · 1 gp · 10 lb.",
+    "descriptionPt": "Corda de cânhamo (Equipamento de aventura). Preço de referência: 1 gp; peso 10 lb.",
+    "descriptionEn": "This rope has 2 hit points and can be burst with a DC 23 Strength check.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "adventuring-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "weightLb": 10,
+    "bonuses": []
+  },
+  {
+    "id": "scorching-ray",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Raio Ardente",
+    "nameEn": "Scorching Ray",
+    "aliases": [
+      "scorching ray",
+      "raio ardente"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "fire",
+      "circulo-2"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-s.md",
+      "anchor": "scorching-ray",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "4d6 de fogo, ataque de toque à distância.",
+    "descriptionPt": "Raio Ardente (Evocação [Fogo]). Tempo: 1 ação padrão. Alcance: Curto (7,5 m + 1,5 m/2 níveis). Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim. 4d6 de fogo, ataque de toque à distância.",
+    "descriptionEn": "You blast your enemies with fiery rays. You may fire one ray, plus one additional ray for every four levels beyond 3rd (to a maximum of three rays at 11th level). Each ray requires a ranged touch attack to hit and deals 4d6 points of fire damage. The rays may be fired at the same or different targets, but all bolts must be aimed at targets within 30 feet of each other and fired simultaneously.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Primeiro raio (4d6) ativo; múltiplos raios em NC 7/11 entram na Fase 5.",
+    "effectRef": "spell.evocation.scorching-ray",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "fire"
+    ],
+    "levelsByList": {
+      "sorcerer": 2,
+      "wizard": 2
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "close",
+      "baseFeet": 25,
+      "perLevelFeet": 5,
+      "stepLevels": 2,
+      "textPt": "Curto (7,5 m + 1,5 m/2 níveis)"
+    },
+    "targeting": {
+      "kind": "effect",
+      "textPt": "One or more rays"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 25
+    }
+  },
+  {
+    "id": "shield",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo Arcano",
+    "nameEn": "Shield",
+    "aliases": [
+      "shield",
+      "escudo arcano"
+    ],
+    "tags": [
+      "magia",
+      "abjuration",
+      "force",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-s.md",
+      "anchor": "shield",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de bônus de escudo.",
+    "descriptionPt": "Escudo Arcano (Abjuração [Energia]). Tempo: 1 ação padrão. Alcance: Pessoal. Duração: 1 min./level (D). Teste de resistência: Nenhum. RM: Não. +4 de bônus de escudo.",
+    "descriptionEn": "Shield creates an invisible, tower shield-sized mobile disk of force that hovers in front of you. It negates magic missile attacks directed at you. The disk also provides a +4 shield bonus to AC. This bonus applies against incorporeal touch attacks, since it is a force effect. The shield has no armor check penalty or arcane spell failure chance. Unlike with a normal tower shield, you can’t use the shield spell for cover.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Concede +4 de escudo na CA; bloqueio automático de Mísseis Mágicos entra na Fase 5.",
+    "effectRef": "spell.abjuration.shield",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "abjuration",
+    "descriptors": [
+      "force"
+    ],
+    "levelsByList": {
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 min./level (D)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
+    "id": "shield-of-faith",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Escudo da Fé",
+    "nameEn": "Shield of Faith",
+    "aliases": [
+      "shield of faith",
+      "escudo da fé"
+    ],
+    "tags": [
+      "magia",
+      "abjuration",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-s.md",
+      "anchor": "shield-of-faith",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+2 de bônus de deflexão na CA.",
+    "descriptionPt": "Escudo da Fé (Abjuração). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo). +2 de bônus de deflexão na CA.",
+    "descriptionEn": "This spell creates a shimmering, magical field around the touched creature that averts attacks. The spell grants the subject a +2 deflection bonus to AC, with an additional +1 to the bonus for every six levels you have (maximum +5 deflection bonus at 18th level). Material Component: A small parchment with a bit of holy text written upon it.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Concede +2 de deflexão na CA; escalonamento até +5 em NC 6/12/18 entra na Fase 5.",
+    "effectRef": "spell.abjuration.shield-of-faith",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "abjuration",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 min./level"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "shocking-grasp",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Toque Chocante",
+    "nameEn": "Shocking Grasp",
+    "aliases": [
+      "shocking grasp",
+      "toque chocante"
+    ],
+    "tags": [
+      "magia",
+      "evocation",
+      "electricity",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-s.md",
+      "anchor": "shocking-grasp",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 de eletricidade por nível (máx. 5d6), ataque de toque.",
+    "descriptionPt": "Toque Chocante (Evocação [Eletricidade]). Tempo: 1 ação padrão. Alcance: Toque. Duração: Instantânea. Teste de resistência: Nenhum. RM: Sim. 1d6 de eletricidade por nível (máx. 5d6), ataque de toque.",
+    "descriptionEn": "Your successful melee touch attack deals 1d6 points of electricity damage per caster level (maximum 5d6). When delivering the jolt, you gain a +3 bonus on attack rolls if the opponent is wearing metal armor (or made out of metal, carrying a lot of metal, or the like).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.evocation.shocking-grasp",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "evocation",
+    "descriptors": [
+      "electricity"
+    ],
+    "levelsByList": {
+      "sorcerer": 1,
+      "wizard": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature or object touched"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 5
+    }
+  },
+  {
+    "id": "shortbow",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Arco curto",
+    "nameEn": "Shortbow",
+    "aliases": [
+      "shortbow",
+      "arco curto"
+    ],
+    "tags": [
+      "arma",
+      "martial",
+      "distancia",
+      "duas-maos"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shortbow",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), distância, crítico ×3, duas mãos.",
+    "descriptionPt": "Arma marcial (à distância). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×3, incremento de alcance 60 pés.",
+    "descriptionEn": "You need at least two hands to use a bow, regardless of its size. You can use a shortbow while mounted. If you have a penalty for low Strength, apply it to damage rolls when you use a shortbow. If you have a bonus for high Strength, you can apply it to damage rolls when you use a composite shortbow (see below) but not a regular shortbow.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.ranged.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "martial",
+    "attackKind": "ranged",
+    "handedness": "ranged",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 3,
+    "rangeIncrementFeet": 60,
+    "weightLb": 2,
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "properties": {
+      "twoHanded": true,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": false,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": false,
+      "ammunition": false,
+      "materialBase": "wood"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "shortspear",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Lança curta",
+    "nameEn": "Shortspear",
+    "aliases": [
+      "shortspear",
+      "lança curta"
+    ],
+    "tags": [
+      "arma",
+      "simple",
+      "corpo-a-corpo"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-weapons#shortspear",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "1d6 (perfuração), corpo a corpo, crítico ×2.",
+    "descriptionPt": "Arma simples (corpo a corpo). Dano Médio 1d6 (Pequeno 1d4), crítico 20/×2, incremento de alcance 20 pés.",
+    "descriptionEn": "A shortspear is small enough to wield one-handed. It may also be thrown.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "weapon.melee.standard",
+    "relatedIds": [],
+    "kind": "weapon",
+    "slot": "weapon",
+    "proficiency": "simple",
+    "attackKind": "melee",
+    "handedness": "one-handed",
+    "damageBySize": {
+      "tiny": "1d3",
+      "small": "1d4",
+      "medium": "1d6",
+      "large": "1d8"
+    },
+    "damageTypes": [
+      "piercing"
+    ],
+    "damageTypeMode": "single",
+    "critRange": 20,
+    "critMultiplier": 2,
+    "rangeIncrementFeet": 20,
+    "weightLb": 3,
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "properties": {
+      "twoHanded": false,
+      "light": false,
+      "finesse": false,
+      "reach": false,
+      "doubleWeapon": false,
+      "crossbow": false,
+      "thrown": true,
+      "monk": false,
+      "trip": false,
+      "disarm": false,
+      "nonlethal": false,
+      "setVsCharge": true,
+      "ammunition": false,
+      "materialBase": "mixed"
+    },
+    "bonuses": []
+  },
+  {
+    "id": "sleep",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Sono",
+    "nameEn": "Sleep",
+    "aliases": [
+      "sleep",
+      "sono"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-1"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-s.md",
+      "anchor": "sleep",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Adormece 4 DV de criaturas vivas a até 3 m do alvo. Vontade anula.",
+    "descriptionPt": "Sono (Encantamento [Afeta a Mente]). Tempo: 1 rodada completa. Alcance: Médio (30 m + 3 m/nível). Duração: 1 min./level. Teste de resistência: Vontade anula. RM: Sim. Adormece 4 DV de criaturas vivas a até 3 m do alvo. Vontade anula.",
+    "descriptionEn": "A sleep spell causes a magical slumber to come upon 4 Hit Dice of creatures. Creatures with the fewest HD are affected first. Among creatures with equal HD, those who are closest to the spell’s point of origin are affected first. Hit Dice that are not sufficient to affect a creature are wasted. Sleeping creatures are helpless. Slapping or wounding awakens an affected creature, but normal noise does not. Awakening a creature is a standard action (an application of the aid another action). Sleep does not target unconscious creatures, constructs, or undead creatures. Material Component: A pinch of fine sand, rose petals, or a live cricket.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.enchantment.sleep",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "bard": 1,
+      "sorcerer": 1,
+      "wizard": 1,
+      "assassin": 1
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 rodada completa",
+    "range": {
+      "kind": "medium",
+      "baseFeet": 100,
+      "perLevelFeet": 10,
+      "stepLevels": 1,
+      "textPt": "Médio (30 m + 3 m/nível)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "burst",
+      "radiusFeet": 10,
+      "textPt": "One or more living creatures within a 10-ft.-radius burst"
+    },
+    "duration": {
+      "kind": "minutes",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 min./level"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "negates",
+      "textPt": "Vontade anula"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "area",
+      "rangeFeet": 100,
+      "shape": "burst",
+      "radiusFeet": 10
+    }
+  },
+  {
+    "id": "studded-leather",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Couro batido",
+    "nameEn": "Studded leather",
+    "aliases": [
+      "studded leather",
+      "couro batido",
+      "studded-leather"
+    ],
+    "tags": [
+      "armadura",
+      "light",
+      "leather"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-armor-and-shields#studded-leather",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+3 de armadura na CA, Des máx. +5, penalidade -1, falha arcana 15%.",
+    "descriptionPt": "Armadura leve (Couro batido). Concede +3 de bônus de armadura na CA, bônus máximo de Destreza +5, penalidade de armadura -1, chance de falha arcana de 15% e peso 20 lb.",
+    "descriptionEn": "Studded leather (light): Armor bonus +3, max Dex +5, check penalty -1, spell failure 15%, speed 30 ft./20 ft., weight 20 lb., cost 25 gp.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "equipment.armor.standard",
+    "relatedIds": [],
+    "kind": "armor",
+    "slot": "armor",
+    "armorCategory": "light",
+    "armorBonus": 3,
+    "maxDex": 5,
+    "checkPenalty": -1,
+    "spellFailure": 15,
+    "speed30Feet": 30,
+    "speed20Feet": 20,
+    "weightLb": 20,
+    "price": {
+      "kind": "priced",
+      "amountCp": 2500
+    },
+    "materialBase": "leather",
+    "bonuses": []
+  },
+  {
+    "id": "thieves-tools",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Instrumentos de ladrão",
+    "nameEn": "Thieves’ tools",
+    "aliases": [
+      "instrumentos de ladrao",
+      "thieves tools",
+      "thieves' tools",
+      "thieves’ tools",
+      "instrumentos de ladrão",
+      "thieves-tools"
+    ],
+    "tags": [
+      "bens",
+      "tool-kit"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#thieves-tools",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Necessários para Abrir Fechaduras e Operar Mecanismo sem penalidade.",
+    "descriptionPt": "Conjunto de gazuas, limas, pinças e espelhos pequenos indispensáveis para Abrir Fechaduras e Operar Mecanismo sem sofrer −2 de penalidade por improviso.",
+    "descriptionEn": "This kit contains the tools you need to use the Disable Device and Open Lock skills. Without these tools, you must improvise tools, and you take a –2 circumstance penalty on Disable Device and Open Locks checks.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "tool-kit",
+    "price": {
+      "kind": "priced",
+      "amountCp": 3000
+    },
+    "weightLb": 1,
+    "bonuses": []
+  },
+  {
+    "id": "torch",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Tocha",
+    "nameEn": "Torch",
+    "aliases": [
+      "torch",
+      "tocha"
+    ],
+    "tags": [
+      "bens",
+      "adventuring-gear"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#torch",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Equipamento de aventura · 1 cp · 1 lb.",
+    "descriptionPt": "Tocha (Equipamento de aventura). Preço de referência: 1 cp; peso 1 lb.",
+    "descriptionEn": "A torch burns for 1 hour, clearly illuminating a 20-foot radius and providing shadowy illumination out to a 40- foot radius. If a torch is used in combat, treat it as a one-handed improvised weapon that deals bludgeoning damage equal to that of a gauntlet of its size, plus 1 point of fire damage.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "adventuring-gear",
+    "price": {
+      "kind": "priced",
+      "amountCp": 1
+    },
+    "weightLb": 1,
+    "bonuses": []
+  },
+  {
+    "id": "touch-of-fatigue",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Toque da Fadiga",
+    "nameEn": "Touch of Fatigue",
+    "aliases": [
+      "touch of fatigue",
+      "toque da fadiga"
+    ],
+    "tags": [
+      "magia",
+      "necromancy",
+      "circulo-0"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "spells/spells-t-z.md",
+      "anchor": "touch-of-fatigue",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Ataque de toque. O alvo fica fatigado (−2 Força e Destreza).",
+    "descriptionPt": "Toque da Fadiga (Necromancia). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 round/level. Teste de resistência: Fortitude anula. RM: Sim. Ataque de toque. O alvo fica fatigado (−2 Força e Destreza).",
+    "descriptionEn": "You channel negative energy through your touch, fatiguing the target. You must succeed on a touch attack to strike a target. The subject is immediately fatigued for the spell’s duration. This spell has no effect on a creature that is already fatigued. Unlike with normal fatigue, the effect ends as soon as the spell’s duration expires. Material Component: A drop of sweat.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Ataque de toque e condição fatigado ativos; teste de Fortitude para anular entra na Fase 5.",
+    "effectRef": "spell.necromancy.touch-of-fatigue",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "necromancy",
+    "descriptors": [],
+    "levelsByList": {
+      "sorcerer": 0,
+      "wizard": 0
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Creature touched"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "dismissible": false,
+      "textPt": "1 round/level"
+    },
+    "savingThrow": {
+      "save": "fort",
+      "effect": "negates",
+      "textPt": "Fortitude anula"
+    },
+    "spellResistance": {
+      "applies": true,
+      "textPt": "Sim"
+    },
+    "legacyCombat": {
+      "target": "enemy",
+      "rangeFeet": 5
+    }
+  }
+]

@@ -293,10 +293,12 @@ export const EquipmentAbilityEntrySchema = CompendiumBaseSchema.extend({
       amountCp: z.number().int().min(0),
     }),
   ]),
-  aura: z.object({
-    strength: z.enum(["faint", "moderate", "strong", "overwhelming"]),
-    schools: z.array(z.string().min(1)).min(1),
-  }).optional(),
+  aura: z
+    .object({
+      strength: z.enum(["faint", "moderate", "strong", "overwhelming"]),
+      schools: z.array(z.string().min(1)).min(1),
+    })
+    .optional(),
   casterLevel: z.number().int().min(1).optional(),
   bonuses: z.array(TypedBonusSchema),
 });
@@ -375,6 +377,7 @@ export const SpellEntrySchema = CompendiumBaseSchema.extend({
   descriptors: z.array(z.string().min(1)),
   /** Nível do círculo por lista de classe ou domínio (ex.: { wizard: 3, sorcerer: 3, "domain:fire": 3 }). */
   levelsByList: z.record(z.string().min(1), z.number().int().min(0).max(9)),
+  baseSpellId: z.string().min(1).optional(),
   components: z.object({
     verbal: z.boolean(),
     somatic: z.boolean(),
@@ -437,6 +440,155 @@ export const SpellEntrySchema = CompendiumBaseSchema.extend({
 });
 export type SpellEntry = z.infer<typeof SpellEntrySchema>;
 
+export const FeatEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("feat"),
+  featType: z.enum(["general", "item-creation", "metamagic", "special"]),
+  fighterBonus: z.boolean(),
+  repeatable: z.boolean(),
+  prerequisitesTextPt: z.string().min(1).optional(),
+  prerequisitesTextEn: z.string().min(1).optional(),
+  benefitPt: z.string().min(1),
+  normalPt: z.string().min(1).optional(),
+  specialPt: z.string().min(1).optional(),
+});
+export type FeatEntry = z.infer<typeof FeatEntrySchema>;
+
+export const SkillEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("skill"),
+  keyAbility: z.enum(["str", "dex", "con", "int", "wis", "cha", "none"]),
+  trainedOnly: z.boolean(),
+  armorCheckMultiplier: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  hasSubskills: z.boolean(),
+  synergiesPt: z.array(z.string().min(1)),
+});
+export type SkillEntry = z.infer<typeof SkillEntrySchema>;
+
+export const BabProgressionSchema = z.enum(["full", "three-quarter", "half"]);
+export const SaveProgressionSchema = z.enum(["good", "poor"]);
+
+export const ClassEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("class"),
+  hitDie: z.number().int().min(4).max(12),
+  bab: BabProgressionSchema,
+  saves: z.object({
+    fort: SaveProgressionSchema,
+    ref: SaveProgressionSchema,
+    will: SaveProgressionSchema,
+  }),
+  skillPointsPerLevel: z.number().int().min(2).max(8),
+  classSkills: z.array(z.string().min(1)),
+  alignmentRulePt: z.string().min(1),
+  proficienciesPt: z.string().min(1),
+  caster: z.enum(["none", "arcane", "divine"]),
+  casting: z.enum(["prepared", "spontaneous"]).optional(),
+  spellAbility: AbilitySchema.optional(),
+  spellsPerDay: z.record(z.string(), z.array(z.number().int().min(0))).optional(),
+  spellsKnown: z.record(z.string(), z.array(z.number().int().min(0))).optional(),
+  startingGoldGp: z.number().int().min(0),
+  featuresByLevel: z.array(
+    z.object({
+      level: z.number().int().min(1).max(20),
+      features: z.array(z.string().min(1)),
+    }),
+  ),
+});
+export type ClassEntry = z.infer<typeof ClassEntrySchema>;
+
+export const PrestigeClassEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("prestige-class"),
+  maxLevels: z.union([z.literal(5), z.literal(10)]),
+  hitDie: z.number().int().min(4).max(12),
+  bab: BabProgressionSchema,
+  saves: z.object({
+    fort: SaveProgressionSchema,
+    ref: SaveProgressionSchema,
+    will: SaveProgressionSchema,
+  }),
+  skillPointsPerLevel: z.number().int().min(2).max(8),
+  classSkills: z.array(z.string().min(1)),
+  requirements: z.object({
+    alignmentPt: z.string().min(1).optional(),
+    minBab: z.number().int().min(0).optional(),
+    skills: z.array(z.object({ skillId: z.string().min(1), ranks: z.number().int().min(1) })),
+    feats: z.array(z.string().min(1)),
+    spellcastingPt: z.string().min(1).optional(),
+    otherPt: z.array(z.string().min(1)),
+  }),
+  spellcastingAdvancement: z.enum([
+    "none",
+    "full-arcane",
+    "full-divine",
+    "full-any",
+    "dual-arcane-divine",
+    "partial",
+    "own-list",
+  ]),
+  ownSpellListId: z.string().min(1).optional(),
+  featuresByLevel: z.array(
+    z.object({
+      level: z.number().int().min(1).max(10),
+      features: z.array(z.string().min(1)),
+    }),
+  ),
+});
+export type PrestigeClassEntry = z.infer<typeof PrestigeClassEntrySchema>;
+
+export const RaceEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("race"),
+  size: z.enum(["small", "medium"]),
+  speedFeet: z.number().int().min(15).max(40),
+  abilityMods: z.partialRecord(AbilitySchema, z.number().int()),
+  favoredClassPt: z.string().min(1),
+  automaticLanguagesPt: z.array(z.string().min(1)),
+  bonusLanguagesPt: z.array(z.string().min(1)),
+  traitsPt: z.array(z.string().min(1)),
+});
+export type RaceEntry = z.infer<typeof RaceEntrySchema>;
+
+export const ConditionEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("condition"),
+  engineConditionId: z.string().min(1).optional(),
+  mechanicalEffectsPt: z.array(z.string().min(1)),
+});
+export type ConditionEntry = z.infer<typeof ConditionEntrySchema>;
+
+export const RuleEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("rule"),
+  category: z.enum(["combat", "magic", "special-ability", "exploration", "economy", "character"]),
+  formulaPt: z.string().min(1).optional(),
+  examplePt: z.string().min(1).optional(),
+});
+export type RuleEntry = z.infer<typeof RuleEntrySchema>;
+
+export const MonsterEntrySchema = CompendiumBaseSchema.extend({
+  kind: z.literal("monster"),
+  cr: z.number().min(0),
+  size: z.enum([
+    "fine",
+    "diminutive",
+    "tiny",
+    "small",
+    "medium",
+    "large",
+    "huge",
+    "gargantuan",
+    "colossal",
+  ]),
+  creatureType: z.string().min(1),
+  hp: z.number().int().min(1),
+  ac: z.number().int(),
+  bab: z.number().int(),
+  speedFeet: z.number().int().min(0),
+  reachFeet: z.number().int().min(0),
+  saves: z.object({ fort: z.number().int(), ref: z.number().int(), will: z.number().int() }),
+  hasCuratedTactics: z.boolean(),
+  tacticalProfile: z.string().min(1).optional(),
+  tokenStatus: z.enum(["unique", "generic", "missing"]),
+  specialAttacksText: z.string().min(1).optional(),
+  specialQualitiesText: z.string().min(1).optional(),
+});
+export type MonsterEntry = z.infer<typeof MonsterEntrySchema>;
+
 export const CompendiumEntrySchema = z.discriminatedUnion("kind", [
   WeaponEntrySchema,
   ArmorEntrySchema,
@@ -447,6 +599,14 @@ export const CompendiumEntrySchema = z.discriminatedUnion("kind", [
   MagicItemEntrySchema,
   PotionEntrySchema,
   SpellEntrySchema,
+  FeatEntrySchema,
+  SkillEntrySchema,
+  ClassEntrySchema,
+  PrestigeClassEntrySchema,
+  RaceEntrySchema,
+  ConditionEntrySchema,
+  RuleEntrySchema,
+  MonsterEntrySchema,
 ]);
 export type CompendiumEntry = z.infer<typeof CompendiumEntrySchema>;
 
@@ -459,11 +619,6 @@ export const EquipmentCompositionSchema = z.object({
 });
 export type EquipmentComposition = z.infer<typeof EquipmentCompositionSchema>;
 
-/**
- * Instância de item possuída por um personagem/campanha.
- * Separada da definição canônica do catálogo para preservar cargas, quantidade,
- * composição, preço pago e estado de identificação sem duplicação silenciosa.
- */
 export const InventoryItemInstanceSchema = z.object({
   instanceId: z.string().min(1),
   itemId: z.string().min(1),
@@ -480,7 +635,6 @@ export const InventoryItemInstanceSchema = z.object({
 });
 export type InventoryItemInstance = z.infer<typeof InventoryItemInstanceSchema>;
 
-/** Índice enxuto carregável sem arrastar descrições completas para o bundle da arena. */
 export const CompendiumIndexEntrySchema = z.object({
   id: z.string().min(1),
   kind: CompendiumKindSchema,
@@ -497,6 +651,7 @@ export const CompendiumIndexEntrySchema = z.object({
   priced: z.boolean(),
   slot: BodySlotSchema.optional(),
   spellLevels: z.record(z.string(), z.number().int().min(0).max(9)).optional(),
+  cr: z.number().min(0).optional(),
   translationStatus: TranslationMetaSchema.shape.status,
   rulesVersion: z.string().min(1),
 });

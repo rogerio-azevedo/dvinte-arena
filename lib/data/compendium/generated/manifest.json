@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "ruleset": "srd-3.5",
   "rulesVersion": "srd-3.5-v1",
-  "slice": "phase-1b-equipment-and-magic-items",
+  "slice": "phase-1c-full-srd-3.5-open-base",
   "shards": [
     "weapons",
     "armors",
@@ -12,7 +12,15 @@
     "potions",
     "magic-items",
     "equipment-abilities",
-    "spells"
+    "spells",
+    "feats",
+    "skills",
+    "classes",
+    "prestige-classes",
+    "races",
+    "conditions",
+    "rules",
+    "monsters"
   ],
   "source": {
     "collection": "Revised System Reference Document v3.5",
@@ -21,27 +29,35 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "811c85056cdf679da751670a7816f4be24b79f0843cc8135efaf716892f213b9",
+  "contentSha256": "1c234e65cea8433e7ae39ed3a5e1d0294556ea254443892f3df22280fcb7d6c5",
   "countsByKind": {
+    "monster": 682,
     "equipment-ability": 75,
+    "spell": 608,
     "goods": 192,
+    "feat": 110,
     "magic-item": 581,
+    "skill": 36,
+    "prestige-class": 15,
     "armor": 14,
     "weapon": 77,
+    "class": 11,
     "shield": 7,
-    "spell": 1,
+    "condition": 37,
+    "race": 7,
     "special-material": 6,
-    "potion": 85
+    "potion": 85,
+    "rule": 41
   },
   "countsBySupport": {
-    "automated": 123,
-    "partial": 34,
+    "automated": 341,
+    "partial": 100,
     "manual": 59,
-    "reference": 822
+    "reference": 2084
   },
   "countsByTranslation": {
-    "reviewed-pt": 209,
-    "structured-pt": 829,
+    "reviewed-pt": 1222,
+    "structured-pt": 1362,
     "en-fallback": 0
   },
   "explicitExclusions": [
@@ -63,7 +79,11 @@
     },
     {
       "name": "Pergaminhos individuais das tabelas aleatórias (780 linhas)",
-      "reason": "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir do catálogo de magias, evitando explosão de duplicatas."
+      "reason": "Compostos deterministicamente por fórmula SRD 3.5 via composeScroll() a partir das 608 magias do compêndio."
+    },
+    {
+      "name": "Psicrystal (PsionicMonsters)",
+      "reason": "Companheiro psiônico sem ND/ataque próprio ('Included with master'); entra como recurso da expansão psiônica futura."
     }
   ],
   "crossRefErrors": []

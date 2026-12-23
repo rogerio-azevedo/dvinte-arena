@@ -43,7 +43,7 @@ Todos os números abaixo foram extraídos automaticamente por `scripts/compendiu
 | **Armas/armaduras mágicas específicas e hab. especiais** | 0 específicas (`+1..+5` gerados em 115 IDs + 23 obra-prima) | **12** armaduras, **8** escudos, **34** armas; **40+34+32+21** hab. especiais | Épico | Substituir explosão cartesiana por compositor determinístico + aliases legados |
 | **Pergaminhos, amaldiçoados e artefatos** | 0 | **29** amaldiçoados, **10** art. menores, **4** art. maiores + pergaminhos | Épico | Artefatos sem preço de mercado exibem *"Não comercializável / definido pelo mestre"* |
 | **Magias** | **27** (círculos 0–5; 3 listas) | **608** magias (círculos 0–9; 7 listas + 22 domínios) | Épicas / Psiônicas / Divinas | Círculos no SRD: 0º=28, 1º=92, 2º=100, 3º=101, 4º=91, 5º=84, 6º=77, 7º=64, 8º=56, 9º=36 |
-| **Talentos** | 109 (36 `arena`, 12 `sheet`, 61 `none`) | **114** talentos core | Monstro / Épico / Psiônico | 5 talentos core faltantes + pré-requisitos/repetibilidade formais |
+| **Talentos** | 109 (36 `arena`, 12 `sheet`, 61 `none`) | **110** talentos core *(4 subtítulos introdutórios removidos na Fase 1C)* | Monstro / Épico / Psiônico | 1 talento core faltante (`Familiar Aprimorado`) + pré-requisitos/repetibilidade formais |
 | **Perícias** | 21 | **36** perícias core | Psiônicas / Épicas | Faltam 15 perícias (Sobrevivência, UIM, Atuação, Equilíbrio, Disfarce, etc.) |
 | **Classes base** | 8 (Paladino/Ranger sem magia) | **11** classes base + **5** PdM | Psiônicas / Épicas | Faltam Druida, Bardo e Monge nas regras (já têm tokens em `solar-roles.ts`) |
 | **Classes de Prestígio** | 0 | **15** classes de prestígio core | Épicas / Psiônicas | **Incluídas oficialmente no escopo** (decisão de produto para jogadores experientes) |
@@ -57,10 +57,9 @@ Todos os números abaixo foram extraídos automaticamente por `scripts/compendiu
 
 ### Estado atual medido
 - **Registros em `lib/data/srd/srd-monsters.json`:** 681 brutos (`564 core`, `82 épicos`, `35 psiônicos`).
-- **Descartados silenciosamente por `parseSrdMonster` (2):**
-  1. `Dwarf, 1st-Level Warrior` (`SRD 3.5 MonstersDr-Dw`): no JSON veio `"challenge_rating": "'"` em vez de `"1/2"` (confirmado `½` no Markdown upstream).
-  2. `Psicrystal` (`SRD 3.5 PsionicMonsters`): `"challenge_rating": "Included with master"` e ataque `"-"`.
-- **CA divergente entre ficha SRD e parser (70 monstros):** `parseArmor` não lê bônus de `deflection`, `insight`, `profane`, `bracers of armor`, `inertial armor` nem `buckler` (ex.: `Allip` 15→11, `Dread Wraith` 25→18, `Derro` 19→18, `Demilich` 51→19).
+- **Saneamento aplicado na Fase 1C:**
+  1. `Dwarf, 1st-Level Warrior` recuperado (`challenge_rating` corrigido de `"'"` para `"1/2"` e suporte a frações Unicode `½`/`¼`/`⅓` no parser); agora **680/681** registros entram no catálogo (apenas `Psicrystal` permanece fora por não ter ND/ataque próprio).
+  2. `parseArmor` atualizado para ler `deflection`, `ring of protection`, `bracers of armor`, `inertial armor`, `barding`, `buckler`, `insight`, `profane`, `sacred`, `dodge` e `luck` (conectados via `deflectionBonus`/`miscAcBonus` no catálogo e fábrica de combate), reduzindo divergências de CA de **70 → 9** (restantes são majoritariamente `Des —` ou discrepâncias numéricas do próprio SRD upstream).
 - **Multi-ataque:** **597** criaturas têm mais de um ataque no `full_attack`, mas apenas os **23 overlays curados** em `monster-abilities.ts` executam múltiplos ataques/membros naturais.
 - **Suporte atual no motor:** `124 executable`, `22 partial`, `535 pending`.
 - **Tokens 3D na `main` (`83a190b`):** `188 unique`, `493 generic`, `0 missing`.
