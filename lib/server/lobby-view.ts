@@ -1,3 +1,4 @@
+import { isLobbyOnline } from "./lobby-presence";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { MAX_LOBBY_PLAYERS, normalizeLobby } from "./lobby-rules";
 import type { LobbyRecord } from "./models";
@@ -7,6 +8,7 @@ export interface LobbyPlayerView {
   name: string;
   isHost: boolean;
   ready: boolean;
+  online: boolean;
   character?: { name: string; classId: string; level: number };
 }
 
@@ -17,6 +19,8 @@ export interface LobbyView {
   name: string;
   protected: boolean;
   version: number;
+  observedAt: number;
+  onlineCount: number;
   hostId: string;
   playerIds: string[];
   characterIds: Record<string, string>;
@@ -44,11 +48,13 @@ export function lobbyView(
     const build = characterId
       ? store.characters.find((item) => item.id === characterId)
       : undefined;
+    const online = lobby.status !== "closed" && isLobbyOnline(lobby.lastSeenAt?.[id], now);
     return {
       id,
       name: user?.name && !user.name.includes("@") ? user.name : "Aventureiro",
       isHost: lobby.hostId === id,
-      ready: ready.has(id),
+      ready: online && ready.has(id),
+      online,
       character: build
         ? { name: build.name, classId: build.classId, level: build.level }
         : undefined,
@@ -61,10 +67,12 @@ export function lobbyView(
     name: lobby.name ?? `Sala ${lobby.code}`,
     protected: !!lobby.protected,
     version: lobby.version,
+    observedAt: now,
+    onlineCount: players.filter(p => p.online).length,
     hostId: lobby.hostId,
     playerIds: lobby.playerIds,
     characterIds: lobby.characterIds,
-    readyIds: lobby.readyIds,
+    readyIds: players.filter(p => p.ready).map(p => p.id),
     status: lobby.status,
     arenaId: lobby.arenaId,
     startsAt: lobby.startsAt,

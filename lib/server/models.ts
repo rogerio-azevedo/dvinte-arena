@@ -4,6 +4,7 @@ import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/l
 
 export interface LobbyRecord {
   pvpTeams?: import("@/lib/game/pvp").PvpTeams;
+  lastSeenAt?: Record<string, number>;
   id: string;
   code: string;
   name?: string;

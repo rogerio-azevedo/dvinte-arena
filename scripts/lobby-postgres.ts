@@ -11,6 +11,7 @@ import {
 } from "@/lib/db/schema";
 import {
   createLobby,
+  heartbeatRoom,
   changeRoom,
   roomDetails,
   enterRoom,
@@ -99,6 +100,7 @@ async function run() {
   for (const [i, uid] of [a, b].entries()) {
     assert((await upsertCharacter(uid, heroes[i])).ok);
     await changeRoom(uid, locked.id, "character", heroes[i].id);
+    await heartbeatRoom(uid, locked.id);
     await changeRoom(uid, locked.id, "ready");
   }
   await assert.rejects(changeRoom(b, locked.id, "character", heroes[0].id), {

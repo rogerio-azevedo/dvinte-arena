@@ -41,6 +41,7 @@ export const lobbyPlayer = pgTable(
       onDelete: "set null",
     }),
     ready: boolean("ready").notNull().default(false),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     joinedAt: timestamp("joined_at").defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.lobbyId, table.userId] })],

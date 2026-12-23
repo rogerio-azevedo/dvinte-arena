@@ -64,6 +64,7 @@ describe("lobby rules", () => {
   test("changing character clears ready", () => {
     const room = lobby({
       characterIds: { host: "pc_h" },
+      lastSeenAt: { host: Date.now() },
       readyIds: ["host"],
     });
     expect(assignCharacter(room, "host", "pc_other")).toEqual({ ok: true });
@@ -139,6 +140,7 @@ describe("lobbyView", () => {
         name: "Mestre",
         isHost: true,
         ready: true,
+        online: true,
         character: { name: "Thorin", classId: "fighter", level: 2 },
       },
       {
@@ -146,6 +148,7 @@ describe("lobbyView", () => {
         name: "Ana",
         isHost: false,
         ready: false,
+        online: false,
         character: undefined,
       },
     ]);

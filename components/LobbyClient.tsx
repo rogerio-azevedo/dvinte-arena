@@ -54,7 +54,7 @@ function RoomCard({ room }: { room: RoomSummary }) {
           {filters.status[1][room.status]}
         </span>
         <span>
-          {room.occupancy}/{room.capacity} jogadores
+          {room.onlineCount !== null && room.onlineCount !== undefined && <>{room.onlineCount} online · </>}{room.occupancy}/{room.capacity} vagas ocupadas
         </span>
       </div>
       <h3 className="mt-4 text-xl">{room.name}</h3>
@@ -93,18 +93,28 @@ function RoomList() {
   const page = Number(query.page);
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(15000),
-    ]);
-    roomRequest<Directory>("?" + new URLSearchParams(query), undefined, signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setResult(data);
-      })
-      .catch((err) => {
+    let pending = false;
+    async function refresh() {
+      if (pending || document.hidden) return;
+      pending = true;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+      try {
+        const data = await roomRequest<Directory>("?" + new URLSearchParams(query), undefined, signal);
+        if (!controller.signal.aborted) { setResult(data); setError(""); }
+      } catch (err) {
         if (!controller.signal.aborted) setError(roomMessage(err));
-      });
-    return () => controller.abort();
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 20_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [query]);
   function update(next: typeof query) {
     setResult(undefined);

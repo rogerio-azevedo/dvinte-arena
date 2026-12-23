@@ -1,6 +1,6 @@
 # PvP no lobby
 
-Crie a sala como antes e reúna 4 ou 6 pessoas. O anfitrião ativa PvP, atribui Azul/Vermelho ou sorteia (livre ou minimizando diferença de soma de níveis). Sorteio equilibrado exige personagens selecionados. Todos marcam “Pronto” de novo após mudanças de equipe/personagem. O anfitrião inicia; cada pessoa atua apenas no próprio turno ou reação, e os dois times são humanos. Inatividade longa pode passar a vez após 90 s, sem IA agindo pelo ausente. O PvP não gera XP, ouro, loot ou troca. Ao fim, o anfitrião reabre a mesma sala para revanche: times, heróis e convite permanecem; prontidão e arena são zeradas.
+Crie a sala como antes e reúna 2, 4 ou 6 pessoas. O anfitrião ativa PvP, atribui Azul/Vermelho ou sorteia (livre ou minimizando diferença de soma de níveis). Sorteio equilibrado exige personagens selecionados. Todos marcam “Pronto” de novo após mudanças de equipe/personagem. O anfitrião inicia; cada pessoa atua apenas no próprio turno ou reação, e os dois times são humanos. Inatividade longa pode passar a vez após 90 s, sem IA agindo pelo ausente. O PvP não gera XP, ouro, loot ou troca. Ao fim, o anfitrião reabre a mesma sala para revanche: times, heróis e convite permanecem; prontidão e arena são zeradas.
 
 ## Publicação
 

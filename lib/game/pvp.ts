@@ -6,7 +6,7 @@ export type PvpSide = "azul" | "vermelho";
 export type PvpTeams = Record<string, PvpSide>;
 
 export function validTeams(ids: string[], teams: PvpTeams) {
-  return (ids.length === 4 || ids.length === 6) &&
+  return [2, 4, 6].includes(ids.length) &&
     Object.keys(teams).length === ids.length &&
     ids.filter(id => teams[id] === "azul").length === ids.length / 2 &&
     ids.filter(id => teams[id] === "vermelho").length === ids.length / 2;
@@ -14,7 +14,7 @@ export function validTeams(ids: string[], teams: PvpTeams) {
 
 export function shuffleTeams(players: { id: string; level: number }[], balanced: boolean, random = Math.random): PvpTeams {
   const n = players.length;
-  if (n !== 4 && n !== 6) throw Error("PvP requer 4 ou 6 jogadores.");
+  if (![2, 4, 6].includes(n)) throw Error("PvP requer 2, 4 ou 6 jogadores.");
   let best = Infinity;
   const candidates: number[] = [];
   for (let mask = 0; mask < 2 ** n; mask++) {

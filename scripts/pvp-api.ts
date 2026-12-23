@@ -18,7 +18,9 @@ async function api(path: string, cookie?: string, data?: object, status = 200) {
   return { body, cookie: res.headers.getSetCookie()[0]?.split(";")[0] };
 }
 async function run() {
-  const players = await Promise.all([0,1,2,3,4].map(async i => {
+  const teamCount = Number(process.env.PVP_TEST_PLAYERS ?? 4);
+  assert([2,4,6].includes(teamCount));
+  const players = await Promise.all(Array.from({length:teamCount + 1},(_,i)=>i).map(async i => {
     const login = await api("/api/auth/sign-up/email", undefined, {
       name: "Teste PvP " + i, email: randomUUID() + "@example.invalid", password: randomUUID(),
     });
@@ -26,29 +28,50 @@ async function run() {
     await api("/api/characters", login.cookie, hero);
     return { id: login.body.user.id as string, cookie: login.cookie, hero };
   }));
-  const [host, second, third, fourth, outsider] = players;
+  const [host, second] = players;
+  const members = players.slice(0, teamCount);
+  const outsider = players[teamCount];
   const { body: room } = await api("/api/lobby", host.cookie, { name: "Prova PvP" });
   const base = "/api/lobby/" + room.id;
-  for (const p of [second, third, fourth]) await api("/api/lobby/join", p.cookie, { code: room.code });
+  for (const p of members.slice(1)) await api("/api/lobby/join", p.cookie, { code: room.code });
   await api(base + "/pvp", second.cookie, {characterId:"on"}, 403);
   await api(base + "/pvp", host.cookie, {characterId:"on"});
-  for (const p of players.slice(0, 4)) {
+  for (const p of members) {
     await api(base + "/character", p.cookie, {characterId:p.hero.id});
   }
+  await api(base + "/presence", outsider.cookie, {}, 404);
+  assert.equal((await api(base, host.cookie)).body.onlineCount, 0);
+  for (const p of members) await api(base + "/presence", p.cookie, {});
+  assert.equal((await api(base, host.cookie)).body.onlineCount, teamCount);
   await api(base + "/ready", second.cookie, {});
   const {body: shuffled} = await api(base + "/pvp", host.cookie, {characterId:"balanced"});
   assert.deepEqual(shuffled.readyIds, []);
-  assert.equal(Object.values(shuffled.pvpTeams).filter(x=>x==="azul").length, 2);
+  assert.equal(Object.values(shuffled.pvpTeams).filter(x=>x==="azul").length, teamCount / 2);
   await api(base + "/start", host.cookie, {}, 400);
-  for (const p of players.slice(0, 4)) await api(base + "/ready", p.cookie, {});
+  for (const p of members) await api(base + "/ready", p.cookie, {});
+  assert.match(room.id, /^[a-z0-9_]+$/);
+  assert.match(second.id, /^[a-zA-Z0-9_-]+$/);
+  execFileSync("psql", [db.href, "-v", "ON_ERROR_STOP=1", "-c", `update lobby_player set last_seen_at=now()-interval '3 minutes' where lobby_id='${room.id}' and user_id='${second.id}'`]);
+  const {body: expired} = await api(base, host.cookie);
+  assert.equal(expired.onlineCount, teamCount - 1);
+  assert(expired.playerIds.includes(second.id));
+  assert(!expired.readyIds.includes(second.id));
+  assert.equal(expired.hostId, host.id);
+  await api(base + "/start", host.cookie, {}, 409);
+  const reconnect = await api(base + "/presence", second.cookie, {});
+  assert.equal(reconnect.body.onlineCount, teamCount);
+  assert(!reconnect.body.readyIds.includes(second.id));
+  await api(base + "/presence", second.cookie, {});
+  await api(base + "/ready", second.cookie, {});
+
   const {body: running} = await api(base + "/start", host.cookie, {});
   await api(base + "/pvp", host.cookie, {characterId:"random"}, 409);
   await api(base + "/rematch", host.cookie, {}, 409);
   const fight = "/api/arena/" + running.arenaId;
-  let { body: now } = await api(fight, fourth.cookie);
+  let { body: now } = await api(fight, second.cookie);
   assert.equal(now.mode, "pvp");
   const seen = new Set<string>();
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < teamCount; i++) {
     const actor = now.combat.combatants.find((u: {id:string}) => u.id === now.combat.initiative[now.combat.turnIndex].id);
     seen.add(actor.team);
     const action = {type:"end-turn", actorId: actor.id};
@@ -68,6 +91,6 @@ async function run() {
   assert.equal(again.arenaId, undefined);
   assert.deepEqual(again.pvpTeams, shuffled.pvpTeams);
   assert.deepEqual(again.readyIds, []);
-  console.log("PvP 2×2: real lobby/arena API, verified four human turns, nonmember ACL, no rewards, rematch with same invitation and ready reset.");
+  console.log(`PvP ${teamCount/2}×${teamCount/2}: real human turns, presence expiry/reconnect + ACL, rematch and no rewards.`);
 }
 void run().catch(err => { console.error(err); process.exitCode = 1; });

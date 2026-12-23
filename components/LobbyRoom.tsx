@@ -21,6 +21,7 @@ import type { FormEvent } from "react";
 import type { LobbyView } from "@/lib/server/lobby-view";
 import type { RoomSummary } from "@/lib/server/lobby-directory";
 import { roomMessage, roomRequest, RoomRequestError } from "@/lib/client/lobby";
+import { LOBBY_HEARTBEAT_MS } from "@/lib/server/lobby-presence";
 import styles from "./Lobby.module.css";
 
 function classLabel(classId: string): string {
@@ -69,7 +70,7 @@ export function LobbyRoom({ code }: { code: string }) {
 
   const receive = useCallback((body: LobbyView) => {
     setLobby((previous) =>
-      previous && previous.version > body.version ? previous : body,
+      previous && (previous.version > body.version || (previous.version === body.version && previous.observedAt > body.observedAt)) ? previous : body,
     );
     setGate("");
     if (body.startsInMs === undefined) { setDeadline(null); return; }
@@ -147,6 +148,7 @@ export function LobbyRoom({ code }: { code: string }) {
     let pending = false;
     let delay = 3000;
     let timer: number;
+    let lastPing = 0;
     const path = "/" + lobbyId;
     const source =
       typeof EventSource !== "undefined"
@@ -164,7 +166,9 @@ export function LobbyRoom({ code }: { code: string }) {
       pending = true;
       window.clearTimeout(timer);
       try {
-        const data = await roomRequest<LobbyView>(path);
+        const ping = Date.now() - lastPing >= LOBBY_HEARTBEAT_MS;
+        const data = await roomRequest<LobbyView>(ping ? path + "/presence" : path, ping ? {} : undefined);
+        if (ping) lastPing = Date.now();
         if (!active) return;
         receive(data);
         setOffline(false);
@@ -190,8 +194,15 @@ export function LobbyRoom({ code }: { code: string }) {
     function resume() {
       if (!document.hidden) void refresh();
     }
-    if (source) source.onmessage = resume;
-    timer = window.setTimeout(refresh, delay);
+    if (source) {
+      source.onmessage = resume;
+      source.addEventListener("presence", () => {
+        // Server ticks keep connected background tabs present even when
+        // the browser throttles timers; a genuinely frozen tab still expires.
+        if (Date.now() - lastPing >= LOBBY_HEARTBEAT_MS) void refresh();
+      });
+    }
+    void refresh();
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", resume);
     return stop;
@@ -283,6 +294,7 @@ export function LobbyRoom({ code }: { code: string }) {
 
   const youReady = Boolean(lobby?.you && lobby.readyIds.includes(lobby.you));
   const youHaveCharacter = Boolean(lobby?.you && lobby.characterIds[lobby.you]);
+  const offlineMembers = lobby?.players.filter(player => !player.online).length ?? 0;
   const waitingReady = lobby
     ? lobby.players.filter((player) => !player.ready).length
     : 0;
@@ -290,7 +302,7 @@ export function LobbyRoom({ code }: { code: string }) {
     lobby && lobby.players.length > 0 && waitingReady === 0 && (!lobby.pvpTeams || validTeams(lobby.playerIds, lobby.pvpTeams)),
   );
   const startHint =
-    waitingReady === 1
+    offlineMembers > 0 ? "Aguardando a reconexão dos jogadores offline" : waitingReady === 1
       ? "Aguardando 1 jogador ficar pronto"
       : waitingReady > 1
         ? `Aguardando ${waitingReady} jogadores ficarem prontos`
@@ -384,7 +396,7 @@ export function LobbyRoom({ code }: { code: string }) {
         <div>
           <h1 className="text-3xl text-[#d4a054]">{lobby.name}</h1>
           <p className="mt-1 text-sm text-[#b9a48a]">
-            {lobby.players.length}/{lobby.maxPlayers} aventureiros · escolha o
+            {lobby.onlineCount} online · {lobby.players.length}/{lobby.maxPlayers} vagas ocupadas · escolha o
             herói e marque pronto
           </p>
         </div>
@@ -443,11 +455,11 @@ export function LobbyRoom({ code }: { code: string }) {
           <button className="my-2 rounded border px-3 py-2" disabled={busy} onClick={() => void act("pvp", lobby.pvpTeams ? "off" : "on")}>{lobby.pvpTeams ? "Voltar para Arena de Desafios" : "Ativar PvP"}</button>
         )}
         {lobby.pvpTeams && <>
-          <p>4 jogadores: 2×2 · 6 jogadores: 3×3. Todos precisam confirmar que estão prontos após mudar os times.</p>
+          <p>2 jogadores: 1×1 · 4 jogadores: 2×2 · 6 jogadores: 3×3. Todos precisam confirmar que estão prontos após mudar os times.</p>
           {lobby.hostId === lobby.you && lobby.status === "open" && (
             <div className="my-2 flex flex-wrap gap-2">
-              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "random")}>Embaralhar times</button>
-              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "balanced")}>Sortear por nível</button>
+              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![2,4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "random")}>Embaralhar times</button>
+              <button className="rounded border px-3 py-2 disabled:opacity-50" disabled={busy || ![2,4,6].includes(lobby.players.length)} onClick={() => void act("pvp", "balanced")}>Sortear por nível</button>
             </div>
           )}
           <ul className="mt-2 space-y-2">{lobby.players.map(player => (
@@ -486,7 +498,7 @@ export function LobbyRoom({ code }: { code: string }) {
                       : "border border-[#3a2a1c] text-[#b9a48a]"
                   }`}
                 >
-                  {player.ready ? "Pronto" : "Aguardando"}
+                  {!player.online ? "Offline" : player.ready ? "Pronto" : "Aguardando"}
                 </span>
               </div>
               <p className="mt-4 text-sm text-[#d4a054]">

@@ -1,4 +1,5 @@
 import { shuffleTeams, startPvpCombat, validTeams, type PvpTeams } from "@/lib/game/pvp";
+import { isLobbyOnline, LOBBY_HEARTBEAT_MS } from "./lobby-presence";
 import { and, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
@@ -60,6 +61,7 @@ function toRecord(
     hostId: row.hostId,
     playerIds: ordered.map((player) => player.userId),
     characterIds,
+    lastSeenAt: Object.fromEntries(ordered.flatMap(player => player.lastSeenAt ? [[player.userId, player.lastSeenAt.getTime()]] : [])),
     readyIds,
     status: row.status,
     arenaId: row.arenaId ?? undefined,
@@ -237,8 +239,33 @@ export async function enterRoom(userId: string, data: Record<string, unknown>) {
   });
 }
 
+export async function heartbeatRoom(userId: string, id: string) {
+  return db.transaction(async tx => {
+    const { room } = await readRoom(tx, eq(lobby.id, id), true);
+    if (!room.playerIds.includes(userId)) missing();
+    if (room.status !== "open") return view(tx, room, userId);
+    const last = room.lastSeenAt?.[userId];
+    const now = Date.now();
+    if (last === undefined || now - last >= LOBBY_HEARTBEAT_MS / 2) {
+      const stale = !isLobbyOnline(last, now);
+      await tx.update(lobbyPlayer).set({
+        lastSeenAt: new Date(now),
+        ...(stale ? { ready: false } : {}),
+      }).where(and(eq(lobbyPlayer.lobbyId, id), eq(lobbyPlayer.userId, userId)));
+      if (stale && room.readyIds.includes(userId)) {
+        room.readyIds = room.readyIds.filter(id => id !== userId);
+        await persist(tx, room);
+      }
+      room.lastSeenAt = { ...room.lastSeenAt, [userId]: now };
+    }
+    return view(tx, room, userId);
+  });
+}
+
 async function start(tx: Tx, room: LobbyRecord, userId: string) {
   check(canStartLobby(room, userId));
+  if (room.playerIds.some(id => !isLobbyOnline(room.lastSeenAt?.[id])))
+    throw new LobbyError("Todos os inscritos precisam estar online para começar.", 409);
   const rows = await tx
     .select()
     .from(character)
@@ -260,7 +287,7 @@ async function start(tx: Tx, room: LobbyRecord, userId: string) {
   });
   const seed = Date.now() % 100000;
   if (room.pvpTeams && !validTeams(room.playerIds, room.pvpTeams))
-    throw new LobbyError("Divida a sala em dois times de 2 ou 3 jogadores.");
+    throw new LobbyError("Divida a sala em dois times de 1, 2 ou 3 jogadores.");
   const { combat, title } = room.pvpTeams
     ? { combat: startPvpCombat(builds, room.pvpTeams, seed), title: "PvP · Azul × Vermelho" }
     : startArenaCombat({ builds, stage: 1, seed });
@@ -309,7 +336,7 @@ export async function changeRoom(
         if (characterId === "off") room.pvpTeams = undefined;
         else if (characterId === "on") room.pvpTeams = {};
         else if (characterId === "random" || characterId === "balanced") {
-          if (!room.pvpTeams || ![4, 6].includes(room.playerIds.length)) throw new LobbyError("PvP requer 4 ou 6 jogadores.");
+          if (!room.pvpTeams || ![2, 4, 6].includes(room.playerIds.length)) throw new LobbyError("PvP requer 2, 4 ou 6 jogadores.");
           const ids = Object.values(room.characterIds);
           const rows = ids.length ? await tx.select().from(character).where(inArray(character.id, ids)) : [];
           const players = room.playerIds.map(id => ({id, level: rows.find(r => r.ownerId === id && r.id === room.characterIds[id] && !r.deletedAt)?.build.level ?? 0}));
@@ -362,6 +389,7 @@ export async function changeRoom(
         break;
       }
       case "ready":
+        if (!isLobbyOnline(room.lastSeenAt?.[userId])) throw new LobbyError("Aguarde reconectar à sala antes de marcar pronto.", 409);
         check(toggleReady(room, userId));
         await tx
           .update(lobbyPlayer)

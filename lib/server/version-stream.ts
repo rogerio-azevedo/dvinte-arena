@@ -46,7 +46,7 @@ export function memberStream(
     const initial = await readVersion();
     if (initial === undefined)
       throw new LobbyError("Acesso indisponível.", 404);
-    return versionStream(request, initial, readVersion);
+    return versionStream(request, initial, readVersion, kind === "lobby");
   });
 }
 
@@ -54,6 +54,7 @@ export function versionStream(
   request: Request,
   initial: number,
   readVersion: () => Promise<number | undefined>,
+  presence = false,
 ) {
   const encoder = new TextEncoder();
   let stop: (cancelled?: boolean) => void;
@@ -67,7 +68,7 @@ export function versionStream(
       const abort = () => stop();
       const limit = setTimeout(abort, 50000);
       const heartbeat = setInterval(
-        () => controller.enqueue(encoder.encode(": ping\n\n")),
+        () => controller.enqueue(encoder.encode(presence ? "event: presence\ndata: ping\n\n" : ": ping\n\n")),
         15000,
       );
       stop = (cancelled = false) => {

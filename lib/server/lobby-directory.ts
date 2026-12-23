@@ -1,3 +1,4 @@
+import { LOBBY_PRESENCE_TTL_MS } from "./lobby-presence";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { MAX_LOBBY_PLAYERS } from "./lobby-rules";
@@ -10,6 +11,7 @@ export type RoomSummary = {
   difficulty: "standard";
   status: "open" | "full" | "running" | "closed";
   occupancy: number;
+  onlineCount: number | null;
   capacity: number;
   protected: boolean;
   member: boolean;
@@ -45,13 +47,14 @@ export async function listRooms(
         case when l.status = 'open' and count(p.user_id) >= ${MAX_LOBBY_PLAYERS}
           then 'full' else l.status end as status,
         count(p.user_id)::int as occupancy, ${MAX_LOBBY_PLAYERS}::int as capacity,
+        case when l.status = 'open' then count(p.user_id) filter (where p.last_seen_at > now() - (${LOBBY_PRESENCE_TTL_MS} * interval '1 millisecond'))::int else null end as "onlineCount",
         l.password_hash is not null as protected,
         coalesce(bool_or(p.user_id = ${userId}),false) as member,
         case when l.password_hash is null then 'Guardião ' || l.code end as "hostAlias"
       from lobby l left join lobby_player p on p.lobby_id = l.id
       group by l.id
     )
-    select code,name,mode,difficulty,status,occupancy,capacity,protected,member,"hostAlias"
+    select code,name,mode,difficulty,status,occupancy,"onlineCount",capacity,protected,member,"hostAlias"
     from rooms
     where ${status === "all" ? sql`true` : sql`status = ${status}`}
     and ${occupancy === "available" ? sql`status = 'open'` : occupancy === "full" ? sql`occupancy >= capacity` : sql`true`}

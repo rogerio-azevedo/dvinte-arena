@@ -5,7 +5,7 @@ import { currentActor } from "@/lib/rules/combat/engine";
 import { validTeams, shuffleTeams, startPvpCombat } from "./pvp";
 
 describe("PvP humano", () => {
-  test.each([4, 6])("balanceia %s heróis e preserva donos em ambos os times", (count) => {
+  test.each([2, 4, 6])("balanceia %s heróis e preserva donos em ambos os times", (count) => {
     const builds = Array.from({length: count}, (_, i) => ({
       ...generateCharacter({ classId: "fighter", level: 1, seed: i + 1 }),
       id: "hero" + i, ownerId: "owner" + i,
@@ -30,7 +30,7 @@ describe("PvP humano", () => {
   });
 
   test("não inicia tamanhos desiguais ou incompletos", () => {
-    expect(validTeams(["x", "y"], {x:"azul",y:"vermelho"})).toBe(false);
-    expect(() => shuffleTeams([], false)).toThrow(/4 ou 6/);
+    expect(validTeams(["x", "y"], {x:"azul",y:"azul"})).toBe(false);
+    expect(() => shuffleTeams([], false)).toThrow(/2, 4 ou 6/);
   });
 });

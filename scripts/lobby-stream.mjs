@@ -59,7 +59,7 @@ assert.equal((await send(url, path + "/stream", b)).status, 404);
 console.log("Live ACL revocation, distributed rate and retry OK");
 const start = Date.now();
 const full = await (await send(alt, path + "/stream", a)).text();
-assert.match(full, /^data: 3\n\n(: ping\n\n)*$/);
+assert.match(full, /^data: 3\n\n(event: presence\ndata: ping\n\n)*$/);
 assert(Date.now() - start > 48000);
 const back = await send(url, path + "/stream", a);
 assert.equal(back.status, 200);

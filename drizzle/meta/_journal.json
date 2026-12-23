@@ -57,6 +57,13 @@
       "when": 1797988624011,
       "tag": "0007_lobby_pvp",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797991000856,
+      "tag": "0008_lobby_presence",
+      "breakpoints": true
     }
   ]
 }

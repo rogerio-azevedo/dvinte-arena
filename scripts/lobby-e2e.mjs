@@ -165,6 +165,7 @@ async function run() {
     "mode",
     "name",
     "occupancy",
+    "onlineCount",
     "protected",
     "status",
   ]);

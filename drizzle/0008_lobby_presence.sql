@@ -1,0 +1,1 @@
+ALTER TABLE "lobby_player" ADD COLUMN "last_seen_at" timestamp with time zone;
