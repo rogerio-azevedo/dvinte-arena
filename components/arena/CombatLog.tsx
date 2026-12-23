@@ -12,6 +12,16 @@ const TAG_CLASS: Record<string, string> = {
   Oportunidade: "bg-[#7a4b12] text-[#f0c36a]",
   Queda: "bg-[#7f1d1d] text-[#fecaca]",
   Furtivo: "bg-[#3b1d5c] text-[#e9d5ff]",
+  Resistência: "bg-[#1e3a5f] text-[#bfdbfe]",
+  RM: "bg-[#312e81] text-[#c7d2fe]",
+  Concentração: "bg-[#1e4640] text-[#a7f3d0]",
+  Paralisia: "bg-[#581c87] text-[#f3e8ff]",
+  Estabilizar: "bg-[#14532d] text-[#bbf7d0]",
+  Morrendo: "bg-[#7f1d1d] text-[#fecaca]",
+  Derrubar: "bg-[#78350f] text-[#fde68a]",
+  Agarrar: "bg-[#6b2d1b] text-[#fed7aa]",
+  Constrição: "bg-[#7c2d12] text-[#ffedd5]",
+  Escalar: "bg-[#365314] text-[#d9f99d]",
 };
 
 export function visibleLog(log: CombatEvent[]): CombatEvent[] {

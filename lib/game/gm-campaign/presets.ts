@@ -1,0 +1,175 @@
+import { ARENA_SCENARIOS } from "@/lib/game/scenarios";
+import {
+  VERTICAL_ARENA_ENEMY_SPAWNS,
+  VERTICAL_ARENA_MAP,
+  VERTICAL_ARENA_PARTY_SPAWNS,
+} from "@/lib/game/arena-vertical-map";
+import {
+  CAMPAIGN_BATTLE_SCENERY,
+  type CampaignBattlePreset,
+} from "@/lib/minis/campaign-battle-presets";
+import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
+import type { ArenaMap, Position } from "@/lib/rules/types";
+import { CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
+
+export interface GmMapPreset {
+  id: string;
+  name: string;
+  category: "vertical" | "camp" | "valdoria" | "arena";
+  description: string;
+  hasVerticality: boolean;
+  map: ArenaMap;
+  scenePreset?: BoardScenePreset;
+  defaultPartySpawns: Position[];
+  defaultEnemySpawns: Position[];
+}
+
+const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string }> = {
+  "valdoria-ch02-ambush": {
+    name: "Estrada do Moinho (Emboscada)",
+    desc: "Muros baixos de pedra, rochas e arvoredo na beira da estrada.",
+  },
+  "valdoria-ch02-tome": {
+    name: "Pátio da Serraria",
+    desc: "Caixas, barris e cercas de madeira ao redor da serraria.",
+  },
+  "valdoria-ch02-capataz": {
+    name: "Interior do Moinho",
+    desc: "Tabuado, pilares e muretas quebradas para combate fechado.",
+  },
+  "valdoria-ch03-patrol": {
+    name: "Entrada das Minas de Cobre",
+    desc: "Trilhos, escoras de madeira e escombros na boca da mina.",
+  },
+  "valdoria-ch03-ronda": {
+    name: "Galeria da Mina",
+    desc: "Corredores estreitos com escoras, barris e rochas.",
+  },
+  "valdoria-ch03-guardian": {
+    name: "Câmara do Cofre Subterrâneo",
+    desc: "Salão com pilares, mesa quebrada e baú ao fundo.",
+  },
+  "valdoria-ch04-skeletons": {
+    name: "Salão da Cripta",
+    desc: "Colunas de pedra, urnas funerárias e arcos sombrios.",
+  },
+  "valdoria-ch04-ghouls": {
+    name: "Corredor da Cripta",
+    desc: "Passagem estreita com paredes partidas e colunas.",
+  },
+};
+
+function defaultGridSpawns(width: number, height: number, walls: string[], side: "left" | "right"): Position[] {
+  const blocked = new Set(walls);
+  const cols = side === "left" ? [2, 3, 1, 4] : [width - 3, width - 4, width - 2, width - 5];
+  const out: Position[] = [];
+  for (const x of cols) {
+    for (let y = 2; y < height - 1; y += 2) {
+      if (x >= 0 && x < width && !blocked.has(`${x},${y}`)) {
+        out.push({ x, y });
+      }
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
+}
+
+const VALDORIA_PRESETS: GmMapPreset[] = (
+  Object.entries(CAMPAIGN_BATTLE_SCENERY) as Array<[CampaignBattlePreset, (typeof CAMPAIGN_BATTLE_SCENERY)[CampaignBattlePreset]]>
+).map(([id, spec]) => {
+  const walls = spec.walls.map((w) => w.blockedCell).filter((cell): cell is string => Boolean(cell));
+  const meta = VALDORIA_LABELS[id];
+  return {
+    id,
+    name: meta.name,
+    category: "valdoria",
+    description: meta.desc,
+    hasVerticality: false,
+    scenePreset: id,
+    map: {
+      width: spec.width,
+      height: spec.height,
+      walls,
+      scenarioName: meta.name,
+    },
+    defaultPartySpawns: defaultGridSpawns(spec.width, spec.height, walls, "left"),
+    defaultEnemySpawns: defaultGridSpawns(spec.width, spec.height, walls, "right"),
+  };
+});
+
+const ARENA_PRESETS: GmMapPreset[] = ARENA_SCENARIOS.map((scenario) => {
+  const walls = ["7,5", "7,6", "8,5", "8,6"];
+  return {
+    id: `arena-${scenario.id}`,
+    name: `Arena · ${scenario.name}`,
+    category: "arena",
+    description: `Tabuleiro 16×12 com cobertura central em ${scenario.name.toLowerCase()}.`,
+    hasVerticality: false,
+    map: {
+      width: 16,
+      height: 12,
+      walls,
+      background: scenario.background,
+      scenarioName: scenario.name,
+    },
+    defaultPartySpawns: defaultGridSpawns(16, 12, walls, "left"),
+    defaultEnemySpawns: defaultGridSpawns(16, 12, walls, "right"),
+  };
+});
+
+export const GM_MAP_PRESETS: readonly GmMapPreset[] = [
+  {
+    id: "vertical-arena",
+    name: "Arena Vertical (Patamar, Rampa e Torre)",
+    category: "vertical",
+    description:
+      "Caixotes 1,2m (Escalar CD 5), patamar 1,5m com rampa caminhável e torre 3m para arqueiros.",
+    hasVerticality: true,
+    map: structuredClone(VERTICAL_ARENA_MAP),
+    defaultPartySpawns: VERTICAL_ARENA_PARTY_SPAWNS.map((p) => ({ ...p })),
+    defaultEnemySpawns: [
+      ...VERTICAL_ARENA_ENEMY_SPAWNS.map((p) => ({ ...p })),
+      { x: 10, y: 8 }, // torre sudeste 10 pés!
+      { x: 9, y: 5 },
+      { x: 11, y: 5 },
+    ],
+  },
+  {
+    id: "camp-night",
+    name: "Acampamento Noturno na Clareira",
+    category: "camp",
+    description:
+      "Fogueira central animada, iluminação noturna, formação de vigia e emboscada pela orla.",
+    hasVerticality: false,
+    scenePreset: "camp-night",
+    map: structuredClone(CAMPFIRE_CLEARING_MAP),
+    defaultPartySpawns: [
+      { x: 7, y: 3 },
+      { x: 5, y: 5 },
+      { x: 9, y: 5 },
+      { x: 7, y: 7 },
+      { x: 6, y: 6 },
+      { x: 8, y: 6 },
+    ],
+    defaultEnemySpawns: [
+      { x: 5, y: 0 },
+      { x: 9, y: 0 },
+      { x: 12, y: 1 },
+      { x: 3, y: 1 },
+      { x: 13, y: 5 },
+      { x: 1, y: 5 },
+    ],
+  },
+  ...VALDORIA_PRESETS,
+  ...ARENA_PRESETS,
+];
+
+const PRESET_MAP = new Map(GM_MAP_PRESETS.map((preset) => [preset.id, preset]));
+
+export function getGmMapPreset(id: string): GmMapPreset {
+  return PRESET_MAP.get(id) ?? GM_MAP_PRESETS[0]!;
+}
+
+export function hasGmMapPreset(id: string): boolean {
+  return PRESET_MAP.has(id);
+}

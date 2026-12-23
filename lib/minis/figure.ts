@@ -357,8 +357,8 @@ export function healthColor(hp: number, maxHp: number): string {
   return "#ef4444";
 }
 
-export function showsHpNumbers(team: Team): boolean {
-  return team === "party";
+export function showsHpNumbers(team: Team, showEnemyHpNumbers = false): boolean {
+  return team === "party" || showEnemyHpNumbers;
 }
 
 export function statusHpLabel(hp: number, maxHp: number): string {
@@ -381,19 +381,22 @@ export function statusSpriteWidth(canvasWidth: number): number {
   return canvasWidth * (STATUS_PLATE_BASE_SCALE / STATUS_PLATE_MIN_WIDTH);
 }
 
-export function statusTexture(combatant: {
-  name: string;
-  hp: number;
-  maxHp: number;
-  team: Team;
-}): THREE.CanvasTexture {
-  const party = showsHpNumbers(combatant.team);
+export function statusTexture(
+  combatant: {
+    name: string;
+    hp: number;
+    maxHp: number;
+    team: Team;
+  },
+  options?: { showEnemyHpNumbers?: boolean },
+): THREE.CanvasTexture {
+  const showBar = showsHpNumbers(combatant.team, options?.showEnemyHpNumbers);
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
   const label = tokenStatusLabel(combatant.name);
   ctx.font = "bold 34px Arial";
   canvas.width = statusPlateWidth(ctx.measureText(label).width);
-  canvas.height = party ? 112 : 56;
+  canvas.height = showBar ? 112 : 56;
   const cx = canvas.width / 2;
   ctx.font = "bold 34px Arial";
   ctx.textAlign = "center";
@@ -403,7 +406,7 @@ export function statusTexture(combatant: {
   ctx.strokeText(label, cx, 26);
   ctx.fillStyle = combatant.team === "party" ? "#cfe8f7" : "#f7d2cb";
   ctx.fillText(label, cx, 26);
-  if (party) {
+  if (showBar) {
     const barW = 200;
     const barX = (canvas.width - barW) / 2;
     ctx.fillStyle = "#1f2937";

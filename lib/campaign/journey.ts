@@ -108,14 +108,18 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
   if (progress.rewards[stage.encounter.id]) return save;
   const party = retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
     ? cloneParty(save.checkpoint.partySnapshot) : cloneParty(save.party);
+  const partyVitals =
+    retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
+      ? (save.checkpoint.partyVitalsSnapshot ? structuredClone(save.checkpoint.partyVitalsSnapshot) : undefined)
+      : save.partyVitals;
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
   const settings = save.settings ?? (chapter.number >= 3 ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
-  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, attempt, encounter: stage.encounter, settings, planOverride: retry && settings ? save.checkpoint?.plan : undefined });
+  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, partyVitals, attempt, encounter: stage.encounter, settings, planOverride: retry && settings ? save.checkpoint?.plan : undefined });
   const now = timestamp ?? new Date().toISOString();
   const updated = { ...progress, encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt } };
   return bump(save, {
-    phase: "combat", party, activeCombat: combat, lastEncounterSummary: null,
-    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(settings ? { plan } : {}), attempt, savedAt: now },
+    phase: "combat", party, ...(partyVitals ? { partyVitals } : {}), activeCombat: combat, lastEncounterSummary: null,
+    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}), ...(settings ? { plan } : {}), attempt, savedAt: now },
     chapterAttempts: { ...save.chapterAttempts, [chapter.id]: (save.chapterAttempts[chapter.id] ?? 0) + 1 },
     journeys: storeJourney(save, updated),
   }, now);

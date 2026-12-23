@@ -106,7 +106,16 @@ function parseRoll(
   if (!isSafeInt(raw.total, -50, 150)) return null;
   if (raw.total !== raw.d20 + raw.bonus) return null;
   if (!isSafeInt(raw.dc, 1, 100)) return null;
-  if (typeof raw.success !== "boolean" || raw.success !== (raw.total >= raw.dc)) return null;
+  if (typeof raw.success !== "boolean") return null;
+  const isOpposed = action.check.kind === "opposed";
+  const validSuccess = isOpposed
+    ? raw.total > raw.dc
+      ? raw.success === true
+      : raw.total < raw.dc
+        ? raw.success === false
+        : true
+    : raw.success === (raw.total >= raw.dc);
+  if (!validSuccess) return null;
   if (typeof raw.rolledAt !== "string" || raw.rolledAt.length === 0) return null;
   if (typeof raw.difficulty !== "string" || !VALID_DIFFICULTIES.has(raw.difficulty)) return null;
 
@@ -114,6 +123,11 @@ function parseRoll(
   const opponentBonus = raw.opponentBonus;
   if (opponentRoll !== undefined && !isSafeInt(opponentRoll, 1, 20)) return null;
   if (opponentBonus !== undefined && !isSafeInt(opponentBonus, -50, 100)) return null;
+  const opposedWinner =
+    raw.opposedWinner === "actor" || raw.opposedWinner === "target"
+      ? raw.opposedWinner
+      : undefined;
+  const opposedRerolls = isSafeInt(raw.opposedRerolls, 1, 50) ? raw.opposedRerolls : undefined;
 
   return {
     targetId: spec.id,
@@ -135,6 +149,16 @@ function parseRoll(
       : {}),
     ...(opponentRoll !== undefined ? { opponentRoll } : {}),
     ...(opponentBonus !== undefined ? { opponentBonus } : {}),
+    ...(opposedWinner ? { opposedWinner } : {}),
+    ...(opposedRerolls !== undefined ? { opposedRerolls } : {}),
+    ...(isRecord(raw.trapResolution) &&
+    typeof raw.trapResolution.trapId === "string" &&
+    typeof raw.trapResolution.trapName === "string" &&
+    typeof raw.trapResolution.damageDice === "string" &&
+    isSafeInt(raw.trapResolution.baseDamage, 0, 500) &&
+    Array.isArray(raw.trapResolution.outcomes)
+      ? { trapResolution: raw.trapResolution as unknown as ExplorationRoll["trapResolution"] }
+      : {}),
   };
 }
 

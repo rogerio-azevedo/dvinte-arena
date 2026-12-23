@@ -2,7 +2,7 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import type { CharacterBuild, CombatState, Combatant, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
 
@@ -382,6 +382,7 @@ function buildEncounterCombatant(
 export function buildCampaignChapterCombat(input: {
   chapter: CampaignChapter;
   party: CharacterBuild[];
+  partyVitals?: Record<string, HeroVitals>;
   attempt?: number;
   encounter?: CampaignEncounterSpec;
   settings?: CampaignSettings;
@@ -406,8 +407,33 @@ export function buildCampaignChapterCombat(input: {
   const partyCombatants = chosenParty.map((build, index) => {
     const hero = combatantFromBuild(build, spec.partySpawns[index]!);
     hero.facing = 90;
+    const vitals = input.partyVitals?.[build.id];
+    if (vitals && Number.isFinite(vitals.currentHp)) {
+      hero.hp = Math.min(hero.maxHp, Math.max(-9, Math.floor(vitals.currentHp)));
+      for (const cond of vitals.conditions) {
+        if (!hero.conditions.includes(cond)) hero.conditions.push(cond);
+      }
+      if (hero.hp === 0 && !hero.conditions.includes("disabled")) {
+        hero.conditions.push("disabled");
+      } else if (hero.hp < 0) {
+        if (!hero.conditions.includes("stable") && !hero.conditions.includes("dying")) {
+          hero.conditions.push("stable");
+        }
+        if (!hero.conditions.includes("unconscious")) {
+          hero.conditions.push("unconscious");
+        }
+      }
+    }
     return hero;
   });
+  // Garante ao menos um herói consciente ao iniciar combate mesmo após armadilha severa fora de combate.
+  if (partyCombatants.length > 0 && partyCombatants.every((hero) => hero.hp <= 0)) {
+    const lead = partyCombatants[0]!;
+    lead.hp = 1;
+    lead.conditions = lead.conditions.filter(
+      (cond) => cond !== "dying" && cond !== "stable" && cond !== "disabled" && cond !== "unconscious",
+    );
+  }
 
   const monsters = plan.units.map((unit, index) =>
     buildEncounterCombatant(unit, index, spec.enemySpawns[index]!, spec.id),

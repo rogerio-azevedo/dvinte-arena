@@ -1,0 +1,245 @@
+import {
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+import type {
+  GmCampaignSettings,
+  GmCampaignStatus,
+  GmCreatureKind,
+  GmCreatureSpec,
+  GmEncounterDraft,
+  GmEncounterRevisionData,
+  GmEncounterRunData,
+  GmEventKind,
+  GmEventVisibility,
+  GmMemberRole,
+  GmSessionPhase,
+  GmSessionSceneState,
+} from "@/lib/game/gm-campaign/types";
+import type { CharacterBuild, HeroVitals, Team } from "@/lib/rules/types";
+import { user } from "./auth";
+
+const time = (name: string) => timestamp(name, { withTimezone: true });
+const account = (name: string) =>
+  text(name)
+    .notNull()
+    .references(() => user.id);
+
+export const gmCampaign = pgTable(
+  "gm_campaign",
+  {
+    id: text("id").primaryKey(),
+    ownerId: account("owner_id"),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    privateNotes: text("private_notes"),
+    status: text("status").$type<GmCampaignStatus>().notNull().default("draft"),
+    settings: jsonb("settings").$type<GmCampaignSettings>().notNull(),
+    creationKey: text("creation_key"),
+    revision: integer("revision").notNull().default(1),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("gm_campaign_owner_creation_key").on(t.ownerId, t.creationKey),
+    index("gm_campaign_owner_idx").on(t.ownerId),
+  ],
+);
+
+const gmCampaignRef = () =>
+  text("campaign_id")
+    .notNull()
+    .references(() => gmCampaign.id);
+
+export const gmMember = pgTable(
+  "gm_member",
+  {
+    campaignId: gmCampaignRef(),
+    userId: account("user_id"),
+    role: text("role").$type<GmMemberRole>().notNull(),
+    status: text("status").$type<"active" | "revoked">().notNull().default("active"),
+    alias: text("alias").notNull(),
+    lastSeenAt: time("last_seen_at"),
+    joinedAt: time("joined_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.campaignId, t.userId] }),
+    index("gm_member_user_idx").on(t.userId),
+  ],
+);
+
+export const gmInvite = pgTable(
+  "gm_invite",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    tokenDigest: text("token_digest").notNull().unique(),
+    createdBy: account("created_by"),
+    maxUses: integer("max_uses").notNull().default(6),
+    usesCount: integer("uses_count").notNull().default(0),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("gm_invite_campaign_idx").on(t.campaignId)],
+);
+
+export const gmHero = pgTable(
+  "gm_hero",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    ownerId: account("owner_id"),
+    sourceCharacterId: text("source_character_id"),
+    name: text("name").notNull(),
+    classId: text("class_id").notNull(),
+    level: integer("level").notNull(),
+    build: jsonb("build").$type<CharacterBuild>().notNull(),
+    vitals: jsonb("vitals").$type<HeroVitals>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("gm_hero_campaign_owner").on(t.campaignId, t.ownerId),
+    index("gm_hero_campaign_idx").on(t.campaignId),
+  ],
+);
+
+export const gmCreature = pgTable(
+  "gm_creature",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    name: text("name").notNull(),
+    kind: text("kind").$type<GmCreatureKind>().notNull(),
+    teamDefault: text("team_default").$type<Team>().notNull().default("monsters"),
+    spec: jsonb("spec").$type<GmCreatureSpec>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("gm_creature_campaign_idx").on(t.campaignId)],
+);
+
+export const gmEncounter = pgTable(
+  "gm_encounter",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    title: text("title").notNull(),
+    draft: jsonb("draft").$type<GmEncounterDraft>().notNull(),
+    latestRevisionId: text("latest_revision_id"),
+    latestRevisionNumber: integer("latest_revision_number").notNull().default(0),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("gm_encounter_campaign_idx").on(t.campaignId)],
+);
+
+export const gmEncounterRevision = pgTable(
+  "gm_encounter_revision",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    encounterId: text("encounter_id")
+      .notNull()
+      .references(() => gmEncounter.id),
+    revisionNumber: integer("revision_number").notNull(),
+    data: jsonb("data").$type<GmEncounterRevisionData>().notNull(),
+    publishedAt: time("published_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("gm_encounter_rev_unique").on(t.encounterId, t.revisionNumber),
+    index("gm_encounter_rev_campaign_idx").on(t.campaignId),
+  ],
+);
+
+export const gmSession = pgTable(
+  "gm_session",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    openedBy: account("opened_by"),
+    title: text("title").notNull(),
+    phase: text("phase").$type<GmSessionPhase>().notNull().default("scene"),
+    revision: integer("revision").notNull().default(1),
+    scene: jsonb("scene").$type<GmSessionSceneState>().notNull(),
+    activeRunId: text("active_run_id"),
+    pausedReason: text("paused_reason"),
+    openedAt: time("opened_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+    closedAt: time("closed_at"),
+  },
+  (t) => [index("gm_session_campaign_idx").on(t.campaignId)],
+);
+
+export const gmEncounterRun = pgTable(
+  "gm_encounter_run",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id),
+    encounterId: text("encounter_id")
+      .notNull()
+      .references(() => gmEncounter.id),
+    revisionId: text("revision_id")
+      .notNull()
+      .references(() => gmEncounterRevision.id),
+    status: text("status").$type<"active" | "paused" | "finished">().notNull().default("active"),
+    data: jsonb("data").$type<GmEncounterRunData>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [index("gm_encounter_run_session_idx").on(t.sessionId)],
+);
+
+export const gmCommand = pgTable(
+  "gm_command",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id),
+    actorId: account("actor_id"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    resultingRevision: integer("resulting_revision").notNull(),
+    receipt: jsonb("receipt").$type<Record<string, unknown>>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("gm_command_idempotency").on(t.sessionId, t.actorId, t.idempotencyKey),
+    index("gm_command_session_idx").on(t.sessionId),
+  ],
+);
+
+export const gmEvent = pgTable(
+  "gm_event",
+  {
+    id: text("id").primaryKey(),
+    campaignId: gmCampaignRef(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id),
+    seq: integer("seq").notNull(),
+    visibility: text("visibility").$type<GmEventVisibility>().notNull().default("public"),
+    audienceUserIds: jsonb("audience_user_ids").$type<string[] | null>(),
+    kind: text("kind").$type<GmEventKind>().notNull(),
+    actorUserId: text("actor_user_id"),
+    summary: text("summary").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown> | null>(),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    unique("gm_event_session_seq").on(t.sessionId, t.seq),
+    index("gm_event_session_idx").on(t.sessionId),
+  ],
+);

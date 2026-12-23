@@ -77,6 +77,34 @@ export default function Home() {
             Até seis jogadores, cada um dono do próprio token, com estado no servidor.
           </p>
         </Link>
+        <Link
+          href="/mesa"
+          className="rounded-2xl border border-[#d4a054]/70 bg-gradient-to-br from-[#2a1f15] to-[#1d1510] p-6 hover:border-[#f0c36a] md:col-span-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-semibold text-[#f0c36a]">Campanha com Mestre</h2>
+            <span className="rounded-full bg-[#d4a054]/20 px-3 py-0.5 text-xs font-medium text-[#f0c36a]">
+              Online · PC e Celular · IA Híbrida
+            </span>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-[#e6d7be]">
+            Prepare suas mesas, crie vilões de classe e monstros customizados, convide jogadores e conduza cenas 3D com som, percepção e combate tático 3.5.
+          </p>
+        </Link>
+        <Link
+          href="/mesa/acampamento"
+          className="rounded-2xl border border-[#d4a054]/50 bg-gradient-to-br from-[#1b1a22] to-[#221812] p-6 hover:border-[#d4a054]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl text-[#d4a054]">Mesa 3D · Acampamento</h2>
+            <span className="rounded-full bg-[#d4a054]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#f0c36a]">
+              Prévia · Modo Mestre
+            </span>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
+            Formação na fogueira, vigia, estalo de galho e vulto de baixa opacidade ao vivo na mesa.
+          </p>
+        </Link>
       </section>
     </main>
   );

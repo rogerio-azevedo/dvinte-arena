@@ -1,4 +1,4 @@
-import type { Combatant, Condition } from "./types";
+import type { ActiveEffect, Combatant, Condition } from "./types";
 
 export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
@@ -10,6 +10,14 @@ export function addCondition(c: Combatant, condition: Condition): void {
 
 export function removeCondition(c: Combatant, condition: Condition): void {
   c.conditions = c.conditions.filter((item) => item !== condition);
+}
+
+export function isHelpless(c: Pick<Combatant, "conditions">): boolean {
+  return (
+    c.conditions.includes("sleeping") ||
+    c.conditions.includes("unconscious") ||
+    c.conditions.includes("paralyzed")
+  );
 }
 
 export function isOutOfFight(c: Combatant): boolean {
@@ -25,7 +33,71 @@ export function isOutOfFight(c: Combatant): boolean {
 }
 
 export function canAct(c: Combatant): boolean {
-  return !isOutOfFight(c) && !hasCondition(c, "dazed");
+  return !isOutOfFight(c) && !hasCondition(c, "dazed") && !hasCondition(c, "paralyzed");
+}
+
+export function applyActiveEffect(c: Combatant, effect: ActiveEffect): void {
+  const existing = c.activeEffects ?? [];
+  // Atualiza efeito equivalente (mesmo specId + origem) mantendo a maior duração restante.
+  const idx = existing.findIndex(
+    (item) =>
+      item.effectSpecId === effect.effectSpecId &&
+      (item.sourceActorId ?? "") === (effect.sourceActorId ?? ""),
+  );
+  if (idx >= 0) {
+    const prev = existing[idx]!;
+    const prevRem = prev.remainingRounds ?? 0;
+    const nextRem = effect.remainingRounds ?? 0;
+    existing[idx] = {
+      ...effect,
+      remainingRounds:
+        prev.remainingRounds === null || effect.remainingRounds === null
+          ? null
+          : Math.max(prevRem, nextRem),
+    };
+    c.activeEffects = existing;
+  } else {
+    c.activeEffects = [...existing, effect];
+  }
+  for (const cond of effect.conditions) {
+    addCondition(c, cond);
+  }
+}
+
+/**
+ * Avança em 1 rodada os efeitos com duração finita de um combatente no início do seu turno.
+ * Remove condições apenas se nenhum outro ActiveEffect restante ainda as sustentar.
+ */
+export function tickActiveEffects(c: Combatant): ActiveEffect[] {
+  const effects = c.activeEffects;
+  if (!effects || effects.length === 0) return [];
+  const kept: ActiveEffect[] = [];
+  const expired: ActiveEffect[] = [];
+  for (const eff of effects) {
+    if (eff.remainingRounds === undefined || eff.remainingRounds === null) {
+      kept.push(eff);
+      continue;
+    }
+    const nextRemaining = eff.remainingRounds - 1;
+    if (nextRemaining <= 0) {
+      expired.push(eff);
+    } else {
+      kept.push({ ...eff, remainingRounds: nextRemaining });
+    }
+  }
+  c.activeEffects = kept;
+  if (expired.length > 0) {
+    const stillHeld = new Set<Condition>();
+    for (const eff of kept) {
+      for (const cond of eff.conditions) stillHeld.add(cond);
+    }
+    for (const eff of expired) {
+      for (const cond of eff.conditions) {
+        if (!stillHeld.has(cond)) removeCondition(c, cond);
+      }
+    }
+  }
+  return expired;
 }
 
 export function applyDamage(c: Combatant, amount: number): number {
@@ -34,6 +106,7 @@ export function applyDamage(c: Combatant, amount: number): number {
   c.hp -= dealt;
   if (c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
     c.conditions = ["dead"];
+    c.activeEffects = [];
     return dealt;
   }
   if (c.hp < 0) {

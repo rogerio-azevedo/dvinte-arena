@@ -304,6 +304,8 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     toughness: build.feats.filter((id) => id === "toughness").length,
   });
   const racialSave = race.id === "halfling" ? 1 : 0;
+  const divineGrace =
+    cls.id === "paladin" && build.level >= 2 ? Math.max(0, abilityModifier(scores.cha)) : 0;
   const saveParts = {
     fort: [
       { label: "base", value: baseSave(cls.fort, build.level) },
@@ -311,6 +313,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("great-fortitude") ? 2 : 0 },
+      ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
     ],
     ref: [
       { label: "base", value: baseSave(cls.ref, build.level) },
@@ -318,6 +321,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("lightning-reflexes") ? 2 : 0 },
+      ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
     ],
     will: [
       { label: "base", value: baseSave(cls.will, build.level) },
@@ -325,6 +329,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("iron-will") ? 2 : 0 },
+      ...(divineGrace > 0 ? [{ label: "Graça Divina", value: divineGrace }] : []),
     ],
   };
   const initiativeParts: RollModifier[] = [
@@ -491,6 +496,9 @@ export function combatantFromBuild(
   }));
   const escapeArtistSkill = summary.skills.find((s) => s.id === "escape-artist");
   const climbSkill = summary.skills.find((s) => s.id === "climb");
+  const healSkill = summary.skills.find((s) => s.id === "heal");
+  const armorCategory =
+    !build.armorId || armor.id === "none" || armor.kind === "shield" ? "none" : armor.kind;
   const loadout = resolveLoadout(build);
   const combatant = makeCombatant({
     id: build.id,
@@ -523,10 +531,17 @@ export function combatantFromBuild(
       (build.skillRanks.concentration ?? 0) + abilityModifier(scores.con),
     escapeArtist: escapeArtistSkill?.total,
     climb: climbSkill?.total,
+    heal: healSkill?.total,
     armorCheckPenalty: loadout.armorCheck,
     tripStabilityBonus: race.id === "dwarf" ? 4 : 0,
+    raceId: race.id,
+    classId: cls.id,
+    armorCategory,
+    saveParts: summary.saveParts,
+    evasion: (cls.id === "rogue" && build.level >= 2) || (cls.id === "ranger" && build.level >= 9),
+    improvedEvasion: cls.id === "rogue" && build.level >= 10,
   });
-  combatant.saves = summary.saves;
+  combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;
   combatant.deflection = summary.deflection;
   combatant.weaponItemId = build.weaponId;
@@ -549,14 +564,13 @@ export function combatantFromBuild(
   combatant.level = build.level;
   combatant.favoredEnemy = build.favoredEnemy;
   if (cls.id === "barbarian") combatant.rageRemaining = 1;
-  if (cls.id === "barbarian" && build.level >= 2) combatant.uncannyDodge = true;
+  if ((cls.id === "barbarian" && build.level >= 2) || (cls.id === "rogue" && build.level >= 4)) {
+    combatant.uncannyDodge = true;
+  }
   if (cls.id === "paladin") {
     combatant.smiteRemaining = 1;
     if (build.level >= 2) {
       const grace = Math.max(0, abilityModifier(scores.cha));
-      combatant.saves.fort += grace;
-      combatant.saves.ref += grace;
-      combatant.saves.will += grace;
       combatant.layOnHands = grace * build.level;
     }
   }

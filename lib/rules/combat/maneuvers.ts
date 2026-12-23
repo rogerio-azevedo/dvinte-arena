@@ -31,7 +31,7 @@ import type {
 } from "../types";
 import { hasFeat } from "./feats";
 
-export const DEFAULT_NEW_COMBAT_RULES: CombatRuleVersion = "tactics-v2";
+export const DEFAULT_NEW_COMBAT_RULES: CombatRuleVersion = "checks-v3";
 
 export function effectiveRulesVersion(
   state: Pick<CombatState, "rulesVersion">,
@@ -40,7 +40,12 @@ export function effectiveRulesVersion(
 }
 
 export function isTacticsV2(state: Pick<CombatState, "rulesVersion">): boolean {
-  return effectiveRulesVersion(state) === "tactics-v2";
+  const version = effectiveRulesVersion(state);
+  return version === "tactics-v2" || version === "checks-v3";
+}
+
+export function isChecksV3(state: Pick<CombatState, "rulesVersion">): boolean {
+  return effectiveRulesVersion(state) === "checks-v3";
 }
 
 export function effectiveAbilityScore(combatant: Combatant, ability: Ability): number {

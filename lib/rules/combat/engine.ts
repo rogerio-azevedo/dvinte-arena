@@ -4,7 +4,27 @@ import {
   iterativePenalties,
   SIZE_ATTACK_MOD,
 } from "../character";
-import { applyDamage, canAct, hasCondition, heal, isOutOfFight, addCondition, removeCondition } from "../conditions";
+import {
+  addCondition,
+  applyActiveEffect,
+  applyDamage,
+  canAct,
+  hasCondition,
+  heal,
+  isHelpless,
+  isOutOfFight,
+  removeCondition,
+  tickActiveEffects,
+} from "../conditions";
+import {
+  SAVE_LABEL,
+  applyReflexDamageWithEvasion,
+  immunityReasonForSave,
+  resolveDyingStabilizeCheck,
+  resolveHealStabilizeCheck,
+  resolveSavingThrow,
+  type SaveContext,
+} from "../checks";
 import { createRng, parseDice, restoreRng, rollD20, rollDice, type Rng } from "../dice";
 import {
   countPathDiagonals,
@@ -91,6 +111,7 @@ import {
   canUseAttackInGrappleState,
   cleanupInvalidHolds,
   DEFAULT_NEW_COMBAT_RULES,
+  effectiveRulesVersion,
   escapeArtistModifier,
   findAdhesiveAbility,
   findConstrictAbility,
@@ -101,6 +122,7 @@ import {
   holdsByGrappler,
   holdsForCombatant,
   holdsOnTarget,
+  isChecksV3,
   isGloballyGrappled,
   isGrapplingWith,
   isMemberOccupied,
@@ -134,7 +156,13 @@ import type {
 
 export interface ApplyActionOptions {
   aooMode?: AooMode;
+  /** Predicado explícito de quais combatentes pausam para escolha de AoO quando aooMode === "prompt". */
+  shouldPromptAoo?: (reactor: Combatant) => boolean;
+  /** Controla se o PV numérico de um combatente aparece nas mensagens de log do motor. */
+  revealHpInLog?: (target: Combatant) => boolean;
 }
+
+let activeActionOptions: ApplyActionOptions | undefined;
 
 type MoveOpts = {
   withdraw?: boolean;
@@ -205,7 +233,7 @@ function combatantAc(
   opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
 ): number {
   const dexMod = abilityModifier(abilityScore(target, "dex"));
-  const helpless = hasCondition(target, "sleeping") || hasCondition(target, "unconscious");
+  const helpless = isHelpless(target);
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
   const grappledVsThirdParty = Boolean(
     opts.state &&
@@ -369,6 +397,24 @@ function checkEnd(state: CombatState): void {
   const monstersConscious = state.combatants.some(
     (c) => c.team === "monsters" && c.hp > 0 && !hasCondition(c, "dead"),
   );
+  if (state.endPolicy === "manual-gm") {
+    cleanupAndLogHolds(state);
+    const lastType = state.log[state.log.length - 1]?.type;
+    if (!monstersConscious && lastType !== "end-advisory") {
+      log(state, {
+        type: "end-advisory",
+        message: "Nenhum adversário ativo no tabuleiro. O mestre pode encerrar o encontro ou revelar reforços.",
+      });
+    } else if (!partyConscious && lastType !== "end-advisory") {
+      log(state, {
+        type: "end-advisory",
+        message: "Nenhum herói consciente no tabuleiro. O mestre pode encerrar o encontro ou intervir.",
+      });
+    }
+    void partyUp;
+    void monstersUp;
+    return;
+  }
   if (!monstersConscious) {
     state.status = "party_won";
     cleanupAndLogHolds(state);
@@ -410,6 +456,7 @@ export function startCombat(input: {
   rulesVersion?: CombatRuleVersion;
   catalogRevision?: string;
   aiDifficulty?: AiDifficulty;
+  endPolicy?: "auto" | "manual-gm";
 }): CombatState {
   const terrainErrors = validateTerrainLayout(input.map);
   if (terrainErrors.length > 0) {
@@ -433,6 +480,7 @@ export function startCombat(input: {
     rulesVersion,
     catalogRevision: input.catalogRevision ?? MONSTER_CATALOG_REVISION,
     ...(input.aiDifficulty ? { aiDifficulty: input.aiDifficulty } : {}),
+    ...(input.endPolicy ? { endPolicy: input.endPolicy } : {}),
     holds: [],
     nextHoldSeq: 1,
   };
@@ -497,6 +545,13 @@ function endRage(state: CombatState, actor: Combatant): void {
 }
 
 function skipInactive(state: CombatState, rng: Rng): void {
+  if (state.initiative.length === 0) return;
+  const anyonePending = state.combatants.some(
+    (c) =>
+      (!hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0)) &&
+      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "paralyzed")),
+  );
+  if (!anyonePending) return;
   let guard = 0;
   while (state.status === "active" && guard < 50) {
     const actor = currentActor(state);
@@ -506,30 +561,80 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dying")) {
-      const fort = rollD20(rng) + actor.saves.fort;
-      if (fort >= 10) {
-        removeCondition(actor, "dying");
-        addCondition(actor, "stable");
-        log(state, {
-          type: "stabilize",
-          actorId: actor.id,
-          total: fort,
-          message: `${actor.name} estabilizou (Fort ${fort}).`,
-        });
-      } else {
-        actor.hp -= 1;
-        log(state, {
-          type: "dying",
-          actorId: actor.id,
-          message: bleedText({ name: actor.name, hp: listedHp(actor) }),
-        });
-        if (actor.hp <= -10) {
-          actor.conditions = ["dead"];
+      if (isChecksV3(state)) {
+        const res = resolveDyingStabilizeCheck(rng, actor, effectiveRulesVersion(state));
+        if (res.stabilized) {
+          removeCondition(actor, "dying");
+          addCondition(actor, "stable");
           log(state, {
-            type: "dead",
+            type: "stabilize",
             actorId: actor.id,
-            message: `${actor.name} morreu.`,
+            targetId: actor.id,
+            dice: res.outcome.dice,
+            bonus: 0,
+            dc: 10,
+            total: res.roll,
+            check: res.outcome,
+            message: `${actor.name} estabilizou (d% ${res.roll} ≤ 10%).`,
           });
+        } else {
+          actor.hp -= 1;
+          log(state, {
+            type: "dying",
+            actorId: actor.id,
+            targetId: actor.id,
+            dice: res.outcome.dice,
+            bonus: 0,
+            dc: 10,
+            total: res.roll,
+            check: res.outcome,
+            message: `${actor.name} não estabilizou (d% ${res.roll} > 10%): ${bleedText({ name: actor.name, hp: listedHp(actor) })}`,
+          });
+          if (actor.hp <= -10) {
+            actor.conditions = ["dead"];
+            actor.activeEffects = [];
+            log(state, {
+              type: "dead",
+              actorId: actor.id,
+              message: `${actor.name} morreu.`,
+            });
+          }
+        }
+      } else {
+        const roll = rollD20(rng);
+        const fort = roll + actor.saves.fort;
+        if (fort >= 10) {
+          removeCondition(actor, "dying");
+          addCondition(actor, "stable");
+          log(state, {
+            type: "stabilize",
+            actorId: actor.id,
+            dice: [{ sides: 20, value: roll }],
+            bonus: actor.saves.fort,
+            dc: 10,
+            total: fort,
+            message: `${actor.name} estabilizou (Fort ${fort}).`,
+          });
+        } else {
+          actor.hp -= 1;
+          log(state, {
+            type: "dying",
+            actorId: actor.id,
+            dice: [{ sides: 20, value: roll }],
+            bonus: actor.saves.fort,
+            dc: 10,
+            total: fort,
+            message: bleedText({ name: actor.name, hp: listedHp(actor) }),
+          });
+          if (actor.hp <= -10) {
+            actor.conditions = ["dead"];
+            actor.activeEffects = [];
+            log(state, {
+              type: "dead",
+              actorId: actor.id,
+              message: `${actor.name} morreu.`,
+            });
+          }
         }
       }
       checkEnd(state);
@@ -539,6 +644,27 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "stable") || hasCondition(actor, "sleeping") || hasCondition(actor, "unconscious")) {
+      advanceTurn(state, rng, false);
+      guard += 1;
+      continue;
+    }
+    if (hasCondition(actor, "paralyzed")) {
+      const expired = tickActiveEffects(actor);
+      log(state, {
+        type: "condition",
+        actorId: actor.id,
+        targetId: actor.id,
+        tag: "paralyzed",
+        message: `${actor.name} está paralisado e perde o turno.`,
+      });
+      for (const eff of expired) {
+        log(state, {
+          type: "condition-end",
+          actorId: actor.id,
+          targetId: actor.id,
+          message: `${actor.name} recuperou os movimentos (${eff.label ?? eff.effectSpecId} encerrou).`,
+        });
+      }
       advanceTurn(state, rng, false);
       guard += 1;
       continue;
@@ -553,6 +679,14 @@ function skipInactive(state: CombatState, rng: Rng): void {
       advanceTurn(state, rng, false);
       guard += 1;
       continue;
+    }
+    for (const eff of tickActiveEffects(actor)) {
+      log(state, {
+        type: "condition-end",
+        actorId: actor.id,
+        targetId: actor.id,
+        message: `Efeito encerrado em ${actor.name}: ${eff.label ?? eff.effectSpecId}.`,
+      });
     }
     if (hasCondition(actor, "raging")) {
       actor.rageRounds -= 1;
@@ -635,6 +769,9 @@ function canMakeAoo(c: Combatant, state?: CombatState): boolean {
 }
 
 function listedHp(target: Combatant): number | undefined {
+  if (activeActionOptions?.revealHpInLog) {
+    return activeActionOptions.revealHpInLog(target) ? target.hp : undefined;
+  }
   return (target.team === "party" || target.ownerId) ? target.hp : undefined;
 }
 
@@ -785,7 +922,11 @@ function provokeAoo(
     const reactor = reactors[i];
     if (!canMakeAoo(reactor, state)) continue;
     if (movement && alreadyTookMovementAoo(reactor, mover.id)) continue;
-    const promptParty = opts.aooMode === "prompt" && (reactor.team === "party" || Boolean(reactor.ownerId));
+    const promptParty =
+      opts.aooMode === "prompt" &&
+      (activeActionOptions?.shouldPromptAoo
+        ? activeActionOptions.shouldPromptAoo(reactor)
+        : reactor.team === "party" || Boolean(reactor.ownerId));
     if (promptParty) {
       if (movement) markMovementAoo(reactor, mover.id);
       state.pendingAoo = {
@@ -1049,6 +1190,151 @@ function tryPostHitGrabOrAdhesive(
       opposed: check,
       message: `${attacker.name} tenta prender ${target.name}, mas falha (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
     });
+  }
+}
+
+function tryPostHitSaveEffect(
+  state: CombatState,
+  attacker: Combatant,
+  target: Combatant,
+  attack: AttackProfile,
+  rng: Rng,
+): void {
+  if (!isChecksV3(state)) return;
+  if (target.hp <= 0 || isOutOfFight(target) || isOutOfFight(attacker)) return;
+  const specs = (attacker.abilitiesSpec ?? []).filter(
+    (spec) =>
+      spec.trigger === "on-hit" &&
+      spec.effect.kind === "save-effect" &&
+      (!spec.attackIds || spec.attackIds.includes(attack.id)),
+  );
+  for (const spec of specs) {
+    if (target.hp <= 0 || isOutOfFight(target)) break;
+    const save = spec.effect.save;
+    const dc = spec.effect.saveDc;
+    if (!save || typeof dc !== "number") continue;
+    const onFail = spec.effect.onFail;
+    const descriptor =
+      onFail?.condition === "paralyzed"
+        ? ("paralysis" as const)
+        : onFail?.condition === "shaken" ||
+            onFail?.condition === "frightened" ||
+            onFail?.condition === "panicked"
+          ? ("fear" as const)
+          : undefined;
+    const res = resolveSavingThrow(
+      rng,
+      target,
+      save,
+      dc,
+      {
+        source: "ability",
+        descriptor,
+        sourceLabel: `${attacker.name} · ${spec.name}`,
+        immuneCreatureTypes: onFail?.immuneCreatureTypes,
+        immuneRaces: onFail?.immuneRaces,
+      },
+      {
+        actorId: attacker.id,
+        naturalAuto: true,
+        rulesVersion: effectiveRulesVersion(state),
+        dynamic: true,
+      },
+    );
+    const label = SAVE_LABEL[save];
+    if (res.immune) {
+      log(state, {
+        type: "save",
+        actorId: attacker.id,
+        targetId: target.id,
+        sourceAbilityId: spec.id,
+        saveType: save,
+        dc,
+        check: res.outcome,
+        message: `${target.name} é imune a ${spec.name} de ${attacker.name} (${res.immuneReason}).`,
+      });
+      continue;
+    }
+    const natNote =
+      res.natural === 20
+        ? " (20 natural)"
+        : res.natural === 1
+          ? " (1 natural)"
+          : "";
+    log(state, {
+      type: "save",
+      actorId: attacker.id,
+      targetId: target.id,
+      sourceAbilityId: spec.id,
+      saveType: save,
+      dice: res.outcome.dice,
+      bonus: res.bonus,
+      dc,
+      total: res.total,
+      modifiers: res.modifiers,
+      natural: res.natural,
+      check: res.outcome,
+      message: res.passed
+        ? `${target.name} resiste a ${spec.name} (${label} ${res.total} contra CD ${dc})${natNote}.`
+        : `${target.name} falha contra ${spec.name} (${label} ${res.total} contra CD ${dc})${natNote}.`,
+    });
+    if (!res.passed && onFail) {
+      if (onFail.condition) {
+        let durationRounds: number | null = null;
+        if (onFail.durationDice) {
+          durationRounds = Math.max(1, rollDice(rng, onFail.durationDice).total);
+        }
+        applyActiveEffect(target, {
+          id: `eff-${spec.id}-${state.round}-${state.log.length}`,
+          effectSpecId: spec.id,
+          rulesVersion: effectiveRulesVersion(state),
+          sourceActorId: attacker.id,
+          appliedRound: state.round,
+          durationRounds,
+          remainingRounds: durationRounds,
+          conditions: [onFail.condition],
+          dc,
+          label: spec.name,
+        });
+        const condName =
+          onFail.condition === "paralyzed" ? "paralisado" : onFail.condition;
+        const durText =
+          durationRounds !== null
+            ? ` por ${durationRounds} rodada${durationRounds > 1 ? "s" : ""}`
+            : "";
+        log(state, {
+          type: "condition",
+          actorId: attacker.id,
+          targetId: target.id,
+          sourceAbilityId: spec.id,
+          tag: onFail.condition,
+          message: `${target.name} fica ${condName}${durText} (${spec.name}).`,
+        });
+      }
+      if (onFail.damage && target.hp > -10 && !hasCondition(target, "dead")) {
+        const parsed = parseDice(onFail.damage);
+        const rolled = rollDice(rng, onFail.damage);
+        const dice = diceFromRolls(parsed.sides, rolled.rolls);
+        const amt = Math.max(1, rolled.total);
+        const dealt = hurt(state, target, amt);
+        log(state, {
+          type: "damage",
+          actorId: attacker.id,
+          targetId: target.id,
+          sourceAbilityId: spec.id,
+          dice,
+          bonus: amt - sumDice(dice),
+          total: amt,
+          dealt,
+          message: damageText({
+            name: target.name,
+            amount: amt,
+            source: spec.name.toLowerCase(),
+            hp: listedHp(target),
+          }),
+        });
+      }
+    }
   }
 }
 
@@ -1399,9 +1685,13 @@ function resolveAttack(
     removeCondition(target, "unconscious");
   }
 
-  // Improved Grab / Adesivo pós-acerto (tactics-v2). Não dispara em AoO durante deslocamento.
+  // Improved Grab / Adesivo pós-acerto (tactics-v2+). Não dispara em AoO durante deslocamento.
   if (isTacticsV2(state) && !opts.aoo) {
     tryPostHitGrabOrAdhesive(state, attacker, target, attack, rng, opts.grabIntent);
+  }
+  // Habilidades de monstro com teste de resistência pós-acerto (checks-v3, ex.: Paralisia do Carniçal).
+  if (isChecksV3(state) && !opts.aoo) {
+    tryPostHitSaveEffect(state, attacker, target, attack, rng);
   }
 
   if (!opts.aoo && !ranged && foeDown(target)) {
@@ -2055,6 +2345,11 @@ function spellResisted(state: CombatState, actor: Combatant, target: Combatant, 
   const bonus = Math.max(1, actor.casterLevel) + penetrationBonus(actor);
   const total = roll + bonus;
   const ok = total >= sr;
+  const modifiers: RollModifier[] = [
+    { label: "nível de conjurador", value: Math.max(1, actor.casterLevel) },
+  ];
+  const pen = penetrationBonus(actor);
+  if (pen) modifiers.push({ label: "penetração", value: pen });
   log(state, {
     type: "spell-resistance",
     actorId: actor.id,
@@ -2063,6 +2358,22 @@ function spellResisted(state: CombatState, actor: Combatant, target: Combatant, 
     bonus,
     dc: sr,
     total,
+    modifiers,
+    check: {
+      kind: "special",
+      subkind: "spell-resistance",
+      actorId: actor.id,
+      targetId: target.id,
+      sourceLabel: "Resistência à Magia",
+      dice: [{ sides: 20, value: roll }],
+      bonus,
+      modifiers,
+      total,
+      dc: sr,
+      status: ok ? "success" : "fail",
+      appliedSummary: ok ? "Venceu RM" : "Magia resistida",
+      rulesVersion: effectiveRulesVersion(state),
+    },
     message: ok
       ? `${actor.name} vence a Resistência à Magia de ${target.name} (${total} contra ${sr}).`
       : `${target.name} resiste à magia (${total} contra Resistência ${sr}).`,
@@ -2078,25 +2389,64 @@ function spellSave(
   save: "will" | "ref" | "fort",
   rng: Rng,
   school?: string,
+  ctx?: Partial<SaveContext>,
 ): boolean {
-  const roll = rollD20(rng);
-  const total = roll + target.saves[save];
   const dc = spellDc(actor, level, school);
-  const ok = total >= dc;
-  const label = save === "will" ? "Vontade" : save === "ref" ? "Reflexos" : "Fortitude";
+  const label = SAVE_LABEL[save];
+  const v3 = isChecksV3(state);
+  const res = resolveSavingThrow(
+    rng,
+    target,
+    save,
+    dc,
+    {
+      source: "spell",
+      school,
+      sourceLabel: ctx?.sourceLabel ?? label,
+      ...ctx,
+    },
+    {
+      actorId: actor.id,
+      naturalAuto: v3,
+      dynamic: v3,
+      rulesVersion: effectiveRulesVersion(state),
+    },
+  );
+  if (res.immune) {
+    log(state, {
+      type: "save",
+      actorId: actor.id,
+      targetId: target.id,
+      saveType: save,
+      dc,
+      check: res.outcome,
+      message: `${target.name} é imune (${res.immuneReason}).`,
+    });
+    return true;
+  }
+  const natNote =
+    res.natural === 20
+      ? " (20 natural)"
+      : res.natural === 1
+        ? " (1 natural)"
+        : "";
   log(state, {
     type: "save",
     actorId: actor.id,
     targetId: target.id,
-    dice: [{ sides: 20, value: roll }],
-    bonus: target.saves[save],
+    saveType: save,
+    dice: res.outcome.dice,
+    bonus: res.bonus,
     dc,
-    total,
-    message: ok
-      ? `${target.name} resiste (${label} ${total} contra CD ${dc}).`
-      : `${target.name} falha em ${label} (${total} contra CD ${dc}).`,
+    total: res.total,
+    modifiers: res.modifiers,
+    natural: res.natural,
+    check: res.outcome,
+    message: res.passed
+      ? `${target.name} resiste (${label} ${res.total} contra CD ${dc})${natNote}.`
+      : `${target.name} falha em ${label} (${res.total} contra CD ${dc})${natNote}.`,
   });
-  return ok;
+  return res.passed;
 }
 
 function inCone(origin: Position, toward: Position, point: Position, feet: number): boolean {
@@ -2388,6 +2738,60 @@ function resolveSpell(
     };
     if (spell.id === "disrupt-undead" && !target.undead) {
       log(state, { type: "miss", actorId: actor.id, targetId: target.id, message: "Romper Mortos-Vivos só afeta mortos-vivos." });
+    } else if (spell.id === "inflict-light-wounds" && isChecksV3(state)) {
+      // checks-v3: resolve ataque de toque e teste de Vontade ANTES de aplicar dano,
+      // evitando matar o alvo antes da redução à metade.
+      const strMod = abilityModifier(abilityScore(actor, "str"));
+      const sizeMod = SIZE_ATTACK_MOD[actor.size];
+      const touchBonus = actor.bab + strMod + sizeMod;
+      const touchD20 = rollD20(rng);
+      const touchTotal = touchD20 + touchBonus;
+      const touchAc = combatantAc(target, actor, "touch", 0, { state, attackRange: "melee" });
+      const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
+      const touchMods: RollModifier[] = [
+        { label: "BBA", value: actor.bab },
+        { label: "Força", value: strMod },
+        ...(sizeMod ? [{ label: "tamanho", value: sizeMod }] : []),
+      ];
+      log(state, {
+        type: touchHits ? "hit" : "miss",
+        actorId: actor.id,
+        targetId: target.id,
+        attackKind: "touch",
+        dice: [{ sides: 20, value: touchD20 }],
+        bonus: touchBonus,
+        dc: touchAc,
+        total: touchTotal,
+        modifiers: touchMods,
+        message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc} → ${touchHits ? "acerto" : "erro"}.`,
+      });
+      if (touchHits) {
+        const rolled = rollDice(rng, "1d8");
+        const dice = diceFromRolls(8, rolled.rolls);
+        const fullDamage = rolled.total + Math.min(5, cl);
+        const saved = spellSave(state, actor, target, spell.level, "will", rng, spell.school, {
+          sourceLabel: spell.name,
+          halfOnSave: true,
+        });
+        const applied = saved ? Math.floor(fullDamage / 2) : fullDamage;
+        const dealt = hurt(state, target, applied);
+        log(state, {
+          type: "damage",
+          actorId: actor.id,
+          targetId: target.id,
+          attackKind: "touch",
+          dice,
+          bonus: fullDamage - sumDice(dice),
+          total: fullDamage,
+          dealt,
+          message: damageText({
+            name: target.name,
+            amount: applied,
+            source: spell.name.toLowerCase(),
+            hp: listedHp(target),
+          }),
+        });
+      }
     } else {
       const before = target.hp;
       const mark = state.log.length;
@@ -2414,8 +2818,48 @@ function resolveSpell(
     for (const victim of victims) {
       const victimHd = Math.max(1, Math.round(victim.maxHp / 4));
       if (victimHd > 4 || victimHd > hd) continue;
+      if (isChecksV3(state)) {
+        const sleepImmune = immunityReasonForSave(victim, {
+          source: "spell",
+          school: spell.school,
+          descriptor: "sleep",
+        });
+        if (sleepImmune) {
+          log(state, {
+            type: "save",
+            actorId: actor.id,
+            targetId: victim.id,
+            saveType: "will",
+            dc: spellDc(actor, spell.level, spell.school),
+            check: {
+              kind: "save",
+              saveType: "will",
+              actorId: actor.id,
+              targetId: victim.id,
+              sourceLabel: spell.name,
+              dice: [],
+              bonus: 0,
+              modifiers: [],
+              total: 0,
+              dc: spellDc(actor, spell.level, spell.school),
+              status: "immune",
+              appliedSummary: sleepImmune,
+              rulesVersion: effectiveRulesVersion(state),
+            },
+            message: `${victim.name} é imune a ${spell.name} (${sleepImmune}).`,
+          });
+          continue;
+        }
+      }
       if (spellResisted(state, actor, victim, rng)) continue;
-      if (spellSave(state, actor, victim, spell.level, "will", rng, spell.school)) continue;
+      if (
+        spellSave(state, actor, victim, spell.level, "will", rng, spell.school, {
+          sourceLabel: spell.name,
+          descriptor: "sleep",
+        })
+      ) {
+        continue;
+      }
       hd -= victimHd;
       addCondition(victim, "sleeping");
       addCondition(victim, "unconscious");
@@ -2441,84 +2885,188 @@ function resolveSpell(
     const focus = state.combatants.find((c) => c.id === action.targetId);
     if (!focus) throw new Error("Alvo inválido");
     const cl = Math.max(1, actor.casterLevel);
-    for (const enemy of areaVictims(state, actor, focus, spell)) {
-      if (spellResisted(state, actor, enemy, rng)) continue;
-      const dice: DieRoll[] = [];
-      let dmg = 0;
+    const victims = areaVictims(state, actor, focus, spell);
+    if (isChecksV3(state)) {
+      // SRD 3.5: magia de área rola o dano base UMA única vez para todos os alvos.
+      const baseDice: DieRoll[] = [];
+      let baseDmg = 0;
       let source = "fogo";
       if (spell.id === "ice-storm") {
         const blunt = rollDice(rng, "3d6");
         const cold = rollDice(rng, "2d6");
-        dice.push(...diceFromRolls(6, blunt.rolls), ...diceFromRolls(6, cold.rolls));
-        dmg = blunt.total + cold.total;
+        baseDice.push(...diceFromRolls(6, blunt.rolls), ...diceFromRolls(6, cold.rolls));
+        baseDmg = blunt.total + cold.total;
         source = "gelo";
       } else {
         const count =
           spell.id === "fireball" ? Math.min(10, cl) : Math.min(15, cl);
         for (let i = 0; i < count; i++) {
           const rolled = rollDice(rng, "1d6");
-          dice.push(...diceFromRolls(6, rolled.rolls));
-          dmg += rolled.total;
+          baseDice.push(...diceFromRolls(6, rolled.rolls));
+          baseDmg += rolled.total;
         }
         source = spell.id === "cone-of-cold" ? "frio" : "fogo";
-        if (spell.save === "ref" && spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school)) {
-          dmg = Math.floor(dmg / 2);
-        }
       }
-      const dealt = hurt(state, enemy, dmg);
-      log(state, {
-        type: "damage",
-        actorId: actor.id,
-        targetId: enemy.id,
-        attackKind: "ranged-touch",
-        dice,
-        bonus: dmg - sumDice(dice),
-        total: dmg,
-        dealt,
-        message: damageText({ name: enemy.name, amount: dmg, source, hp: listedHp(enemy) }),
-      });
-    }
-  } else if (spell.id === "burning-hands" || spell.id === "color-spray") {
-    const focus = state.combatants.find((c) => c.id === action.targetId);
-    if (!focus) throw new Error("Alvo inválido");
-    const cl = Math.max(1, actor.casterLevel);
-    for (const enemy of areaVictims(state, actor, focus, spell)) {
-      if (spellResisted(state, actor, enemy, rng)) continue;
-      if (spell.id === "burning-hands") {
-        const fireDice: DieRoll[] = [];
-        let dmg = 0;
-        for (let i = 0; i < cl; i++) {
-          const rolled = rollDice(rng, "1d4");
-          fireDice.push(...diceFromRolls(4, rolled.rolls));
-          dmg += rolled.total;
+      for (const enemy of victims) {
+        if (spellResisted(state, actor, enemy, rng)) continue;
+        let dmg = baseDmg;
+        let evasionNote = "";
+        if (spell.save === "ref") {
+          const saved = spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school, {
+            sourceLabel: spell.name,
+            halfOnSave: true,
+            evasionEligible: true,
+          });
+          const res = applyReflexDamageWithEvasion(baseDmg, saved, enemy, true);
+          dmg = res.damage;
+          if (res.evasionApplied === "evasion") evasionNote = " (Evasão)";
+          else if (res.evasionApplied === "improved-evasion") evasionNote = " (Evasão Aprimorada)";
         }
-        if (spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school)) dmg = Math.floor(dmg / 2);
+        const dealt = dmg > 0 ? hurt(state, enemy, dmg) : 0;
+        log(state, {
+          type: "damage",
+          actorId: actor.id,
+          targetId: enemy.id,
+          attackKind: "ranged-touch",
+          dice: baseDice.map((d) => ({ ...d })),
+          bonus: dmg - sumDice(baseDice),
+          total: dmg,
+          dealt,
+          message:
+            dmg === 0 && evasionNote
+              ? `${enemy.name} esquiva totalmente de ${spell.name}${evasionNote} (0 de dano).`
+              : `${damageText({ name: enemy.name, amount: dmg, source, hp: listedHp(enemy) })}${evasionNote}`,
+        });
+      }
+    } else {
+      for (const enemy of victims) {
+        if (spellResisted(state, actor, enemy, rng)) continue;
+        const dice: DieRoll[] = [];
+        let dmg = 0;
+        let source = "fogo";
+        if (spell.id === "ice-storm") {
+          const blunt = rollDice(rng, "3d6");
+          const cold = rollDice(rng, "2d6");
+          dice.push(...diceFromRolls(6, blunt.rolls), ...diceFromRolls(6, cold.rolls));
+          dmg = blunt.total + cold.total;
+          source = "gelo";
+        } else {
+          const count =
+            spell.id === "fireball" ? Math.min(10, cl) : Math.min(15, cl);
+          for (let i = 0; i < count; i++) {
+            const rolled = rollDice(rng, "1d6");
+            dice.push(...diceFromRolls(6, rolled.rolls));
+            dmg += rolled.total;
+          }
+          source = spell.id === "cone-of-cold" ? "frio" : "fogo";
+          if (spell.save === "ref" && spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school)) {
+            dmg = Math.floor(dmg / 2);
+          }
+        }
         const dealt = hurt(state, enemy, dmg);
         log(state, {
           type: "damage",
           actorId: actor.id,
           targetId: enemy.id,
           attackKind: "ranged-touch",
-          dice: fireDice,
+          dice,
+          bonus: dmg - sumDice(dice),
+          total: dmg,
+          dealt,
+          message: damageText({ name: enemy.name, amount: dmg, source, hp: listedHp(enemy) }),
+        });
+      }
+    }
+  } else if (spell.id === "burning-hands" || spell.id === "color-spray") {
+    const focus = state.combatants.find((c) => c.id === action.targetId);
+    if (!focus) throw new Error("Alvo inválido");
+    const cl = Math.max(1, actor.casterLevel);
+    const victims = areaVictims(state, actor, focus, spell);
+    if (spell.id === "burning-hands" && isChecksV3(state)) {
+      const fireDice: DieRoll[] = [];
+      let baseDmg = 0;
+      for (let i = 0; i < cl; i++) {
+        const rolled = rollDice(rng, "1d4");
+        fireDice.push(...diceFromRolls(4, rolled.rolls));
+        baseDmg += rolled.total;
+      }
+      for (const enemy of victims) {
+        if (spellResisted(state, actor, enemy, rng)) continue;
+        const saved = spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school, {
+          sourceLabel: spell.name,
+          halfOnSave: true,
+          evasionEligible: true,
+        });
+        const res = applyReflexDamageWithEvasion(baseDmg, saved, enemy, true);
+        const dmg = res.damage;
+        const evasionNote =
+          res.evasionApplied === "evasion"
+            ? " (Evasão)"
+            : res.evasionApplied === "improved-evasion"
+              ? " (Evasão Aprimorada)"
+              : "";
+        const dealt = dmg > 0 ? hurt(state, enemy, dmg) : 0;
+        log(state, {
+          type: "damage",
+          actorId: actor.id,
+          targetId: enemy.id,
+          attackKind: "ranged-touch",
+          dice: fireDice.map((d) => ({ ...d })),
           bonus: dmg - sumDice(fireDice),
           total: dmg,
           dealt,
-          message: damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) }),
+          message:
+            dmg === 0 && evasionNote
+              ? `${enemy.name} esquiva totalmente de ${spell.name}${evasionNote} (0 de dano).`
+              : `${damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) })}${evasionNote}`,
         });
-      } else {
-        if (spellSave(state, actor, enemy, spell.level, "will", rng, spell.school)) continue;
-        const hd = Math.max(1, Math.round(enemy.maxHp / 5));
-        if (hd <= 2) {
-          addCondition(enemy, "unconscious");
-          log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} cai inconsciente.` });
+      }
+    } else {
+      for (const enemy of victims) {
+        if (spellResisted(state, actor, enemy, rng)) continue;
+        if (spell.id === "burning-hands") {
+          const fireDice: DieRoll[] = [];
+          let dmg = 0;
+          for (let i = 0; i < cl; i++) {
+            const rolled = rollDice(rng, "1d4");
+            fireDice.push(...diceFromRolls(4, rolled.rolls));
+            dmg += rolled.total;
+          }
+          if (spellSave(state, actor, enemy, spell.level, "ref", rng, spell.school)) dmg = Math.floor(dmg / 2);
+          const dealt = hurt(state, enemy, dmg);
           log(state, {
-            type: "down",
+            type: "damage",
+            actorId: actor.id,
             targetId: enemy.id,
-            message: `${enemy.name} caiu, inconsciente.`,
+            attackKind: "ranged-touch",
+            dice: fireDice,
+            bonus: dmg - sumDice(fireDice),
+            total: dmg,
+            dealt,
+            message: damageText({ name: enemy.name, amount: dmg, source: "fogo", hp: listedHp(enemy) }),
           });
-        } else if (hd <= 4) {
-          addCondition(enemy, "dazed");
-          log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} fica atordoado.` });
+        } else {
+          if (
+            spellSave(state, actor, enemy, spell.level, "will", rng, spell.school, {
+              sourceLabel: spell.name,
+              descriptor: "mind-affecting",
+            })
+          ) {
+            continue;
+          }
+          const hd = Math.max(1, Math.round(enemy.maxHp / 5));
+          if (hd <= 2) {
+            addCondition(enemy, "unconscious");
+            log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} cai inconsciente.` });
+            log(state, {
+              type: "down",
+              targetId: enemy.id,
+              message: `${enemy.name} caiu, inconsciente.`,
+            });
+          } else if (hd <= 4) {
+            addCondition(enemy, "dazed");
+            log(state, { type: "daze", actorId: actor.id, targetId: enemy.id, message: `${enemy.name} fica atordoado.` });
+          }
         }
       }
     }
@@ -4241,6 +4789,20 @@ export function applyAction(
   action: CombatAction,
   options: ApplyActionOptions = {},
 ): CombatState {
+  const previousOptions = activeActionOptions;
+  activeActionOptions = options;
+  try {
+    return applyActionImpl(state, action, options);
+  } finally {
+    activeActionOptions = previousOptions;
+  }
+}
+
+function applyActionImpl(
+  state: CombatState,
+  action: CombatAction,
+  options: ApplyActionOptions = {},
+): CombatState {
   const aooMode = options.aooMode ?? "auto";
   const next = cloneState(state);
   if (next.status !== "active") throw new Error("O combate já terminou");
@@ -4608,9 +5170,31 @@ export function applyAction(
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
-      removeCondition(target, "dying");
-      addCondition(target, "stable");
-      log(next, { type: "stabilize", targetId: target.id, message: `${target.name} foi estabilizado.` });
+      if (isChecksV3(next)) {
+        const res = resolveHealStabilizeCheck(rng, actor, target, effectiveRulesVersion(next));
+        if (res.stabilized) {
+          removeCondition(target, "dying");
+          addCondition(target, "stable");
+        }
+        log(next, {
+          type: "stabilize",
+          actorId: actor.id,
+          targetId: target.id,
+          dice: res.outcome.dice,
+          bonus: res.bonus,
+          dc: 15,
+          total: res.total,
+          modifiers: res.outcome.modifiers,
+          check: res.outcome,
+          message: res.stabilized
+            ? `${actor.name} estabiliza ${target.name} (Cura ${res.total} contra CD 15).`
+            : `${actor.name} falha ao estabilizar ${target.name} (Cura ${res.total} contra CD 15).`,
+        });
+      } else {
+        removeCondition(target, "dying");
+        addCondition(target, "stable");
+        log(next, { type: "stabilize", targetId: target.id, message: `${target.name} foi estabilizado.` });
+      }
     }
     spendStandardAction(actor);
   }

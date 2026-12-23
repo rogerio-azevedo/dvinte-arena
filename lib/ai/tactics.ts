@@ -7,6 +7,7 @@ import {
   getLegalActions,
   publicAc,
   wouldFlank,
+  type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
 import { hasFeat } from "@/lib/rules/combat/feats";
 import {
@@ -965,6 +966,100 @@ export function chooseMonsterAction(
   return evaluateMonsterActions(state, options).chosen;
 }
 
+export interface StepAiActionOptions extends ApplyActionOptions {
+  difficulty?: AiDifficulty;
+  /** Quando true, executa somente 1 ação do motor sem encerrar o turno automaticamente em seguida. */
+  singleAction?: boolean;
+}
+
+/**
+ * Executa uma ação de IA para o ator atual (agnóstico de time: funciona para monstros,
+ * vilões com ficha de classe e NPCs aliados). Nunca atravessa pausa ou reação pendente.
+ */
+export function stepAiAction(
+  state: CombatState,
+  actorId?: string,
+  options: StepAiActionOptions = {},
+): CombatState {
+  if (state.status !== "active") return state;
+  if (state.pendingAoo) return state;
+  const actor = currentActor(state);
+  if (actorId && actor.id !== actorId) return state;
+  if (!canAct(actor)) return state;
+  const applyOpts: ApplyActionOptions = {
+    aooMode: options.aooMode ?? "auto",
+    ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
+    ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+  };
+  try {
+    const action = chooseMonsterAction(state, { difficulty: options.difficulty });
+    let next = applyAction(state, action, applyOpts);
+    if (next.pendingAoo || next.status !== "active") return next;
+    if (action.type === "end-turn" || options.singleAction) return next;
+    const still = currentActor(next);
+    if (still.id !== actor.id) return next;
+    const leftover = getLegalActions(next, actor.id).filter(
+      (a) => a.type !== "end-turn" && a.type !== "grapple-release",
+    );
+    if (leftover.length === 0) {
+      next = applyAction(next, { type: "end-turn", actorId: actor.id }, applyOpts);
+    }
+    return next;
+  } catch {
+    if (state.status !== "active") return state;
+    try {
+      return applyAction(state, { type: "end-turn", actorId: actor.id }, applyOpts);
+    } catch {
+      return state;
+    }
+  }
+}
+
+/**
+ * Executa o turno completo de UMA única unidade na IA, parando imediatamente se o turno mudar,
+ * se abrir uma reação (pendingAoo), ou se o combate encerrar.
+ */
+export function playAiUnitTurn(
+  state: CombatState,
+  actorId: string,
+  options: Omit<StepAiActionOptions, "singleAction"> = {},
+  limit = 12,
+): CombatState {
+  let next = state;
+  let steps = 0;
+  let stagnant = 0;
+  while (next.status === "active" && !next.pendingAoo && steps < limit) {
+    const actor = currentActor(next);
+    if (actor.id !== actorId || !canAct(actor)) break;
+    const before = next;
+    const prevKey = `${before.round}:${before.turnIndex}:${before.actionLog.length}:${before.holds?.length ?? 0}`;
+    next = stepAiAction(next, actorId, options);
+    const nextKey = `${next.round}:${next.turnIndex}:${next.actionLog.length}:${next.holds?.length ?? 0}`;
+    if (next === before || nextKey === prevKey) {
+      stagnant += 1;
+      if (stagnant >= 2) {
+        try {
+          next = applyAction(
+            next,
+            { type: "end-turn", actorId },
+            {
+              aooMode: options.aooMode ?? "auto",
+              ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
+              ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+            },
+          );
+        } catch {
+          break;
+        }
+      }
+    } else {
+      stagnant = 0;
+    }
+    steps += 1;
+  }
+  return next;
+}
+
 export function stepMonsterAction(
   state: CombatState,
   options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty } = {},
@@ -973,29 +1068,7 @@ export function stepMonsterAction(
   if (state.pendingAoo) return state;
   const actor = currentActor(state);
   if (actor.team !== "monsters" || !canAct(actor)) return state;
-  const aooMode = options.aooMode ?? "auto";
-  try {
-    const action = chooseMonsterAction(state, { difficulty: options.difficulty });
-    let next = applyAction(state, action, { aooMode });
-    if (next.pendingAoo || next.status !== "active") return next;
-    if (action.type === "end-turn") return next;
-    const still = currentActor(next);
-    if (still.id !== actor.id) return next;
-    const leftover = getLegalActions(next, actor.id).filter(
-      (a) => a.type !== "end-turn" && a.type !== "grapple-release",
-    );
-    if (leftover.length === 0) {
-      next = applyAction(next, { type: "end-turn", actorId: actor.id }, { aooMode });
-    }
-    return next;
-  } catch {
-    if (state.status !== "active") return state;
-    try {
-      return applyAction(state, { type: "end-turn", actorId: actor.id }, { aooMode });
-    } catch {
-      return state;
-    }
-  }
+  return stepAiAction(state, actor.id, options);
 }
 
 export function playMonsterTurns(

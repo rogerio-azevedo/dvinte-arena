@@ -2,7 +2,10 @@ import { describe, expect, test } from "vitest";
 import { getMonster, MONSTER_CATALOG_REVISION } from "@/lib/data/srd";
 import { applyAction, replayCombat, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import { effectiveRulesVersion } from "@/lib/rules/combat/maneuvers";
+import {
+  DEFAULT_NEW_COMBAT_RULES,
+  effectiveRulesVersion,
+} from "@/lib/rules/combat/maneuvers";
 import type { ArenaMap, AttackProfile, CombatState } from "@/lib/rules/types";
 import { defaultPilotParty } from "./party";
 import {
@@ -80,10 +83,17 @@ describe("Rules versioning, persistence, and replay compatibility", () => {
 
     const restored = parseCampaignSave(JSON.stringify(save));
     expect(restored.source).toBe("restored");
-    expect(restored.save.activeCombat?.rulesVersion).toBe("tactics-v2");
+    expect(restored.save.activeCombat?.rulesVersion).toBe(DEFAULT_NEW_COMBAT_RULES);
     expect(restored.save.activeCombat?.catalogRevision).toBe(MONSTER_CATALOG_REVISION);
     expect(restored.save.activeCombat?.holds).toHaveLength(1);
     expect(restored.save.activeCombat?.holds![0]!.targetId).toBe(heroA.id);
+
+    // Explicit tactics-v2 snapshot continues to restore as tactics-v2 without forced upgrade
+    const v2Snapshot = structuredClone(save);
+    v2Snapshot.activeCombat!.rulesVersion = "tactics-v2";
+    const restoredV2 = parseCampaignSave(JSON.stringify(v2Snapshot));
+    expect(restoredV2.source).toBe("restored");
+    expect(restoredV2.save.activeCombat?.rulesVersion).toBe("tactics-v2");
 
     // Corrupted hold referencing nonexistent actor must be rejected gracefully (no phantom held token!)
     const corrupted = structuredClone(save);
@@ -105,12 +115,12 @@ describe("Rules versioning, persistence, and replay compatibility", () => {
     expect(recovered.save.phase).toBe("chapter_intro");
   });
 
-  test("checkpoint retry recreates deterministic seed and tactics-v2 rulesVersion cleanly", () => {
+  test("checkpoint retry recreates deterministic seed and current default rulesVersion cleanly", () => {
     let save = createInitialCampaignSave(defaultPilotParty().slice(0, 2));
     save = startChapterCombat(save, FIRST_CHAPTER_ID);
     const firstSeed = save.activeCombat!.seed;
     const retried = restartChapterFromCheckpoint(save);
-    expect(retried.activeCombat?.rulesVersion).toBe("tactics-v2");
+    expect(retried.activeCombat?.rulesVersion).toBe(DEFAULT_NEW_COMBAT_RULES);
     expect(retried.activeCombat?.holds).toEqual([]);
     expect(retried.activeCombat?.seed).not.toBe(firstSeed);
   });

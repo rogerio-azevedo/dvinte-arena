@@ -9,7 +9,7 @@ import type {
 import type { MonsterDef } from "./monster-def";
 
 /** Versão congelada do catálogo curado de habilidades e perfis táticos. */
-export const MONSTER_CATALOG_REVISION = "tactics-v2.1";
+export const MONSTER_CATALOG_REVISION = "checks-v3.0";
 
 export interface CuratedMonsterOverlay {
   /** ID canônico da ficha SRD (nunca o ID do token 3D). */
@@ -832,6 +832,27 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
       { id: "claw-left", attackId: "claw-left", role: "secondary", label: "Garra esquerda" },
       { id: "claw-right", attackId: "claw-right", role: "secondary", label: "Garra direita" },
     ],
+    abilitiesSpec: [
+      {
+        id: "ghoul-paralysis",
+        name: "Paralisia",
+        trigger: "on-hit",
+        attackIds: ["bite", "claw-left", "claw-right"],
+        cost: "free-on-hit",
+        effect: {
+          kind: "save-effect",
+          save: "fort",
+          saveDc: 12,
+          onSave: "negates",
+          onFail: {
+            condition: "paralyzed",
+            durationDice: "1d4+1",
+            immuneCreatureTypes: ["undead", "construct"],
+            immuneRaces: ["elf"],
+          },
+        },
+      },
+    ],
     catalogBadges: [
       {
         id: "ghoul-full-attack",
@@ -841,9 +862,15 @@ const OVERLAYS: readonly CuratedMonsterOverlay[] = [
       },
       {
         id: "ghoul-paralysis",
-        label: "Paralisia / Febre do Carniçal",
+        label: "Paralisia (Fortitude CD 12)",
+        status: "executable",
+        detail: "Mordida ou garras paralisam por 1d4+1 rodadas se falhar em Fortitude CD 12 (elfos são imunes).",
+      },
+      {
+        id: "ghoul-fever",
+        label: "Febre do Carniçal",
         status: "pending",
-        detail: "Testes de Fortitude, imunidades e doença entram na Fase D.",
+        detail: "Doença e incubação entram em uma fase posterior.",
       },
     ],
   },

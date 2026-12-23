@@ -1,0 +1,344 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { AiDifficulty } from "@/lib/rules/types";
+import { gmFetch, newIdempotencyKey } from "./client-api";
+
+interface CampaignSummary {
+  id: string;
+  title: string;
+  description: string;
+  status: "draft" | "active" | "archived";
+  role: "gm" | "player";
+  alias: string;
+  updatedAt: string;
+  activeSession: {
+    id: string;
+    title: string;
+    phase: string;
+    updatedAt: string;
+  } | null;
+}
+
+export function CampaignListClient() {
+  const router = useRouter();
+  const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [privateNotes, setPrivateNotes] = useState("");
+  const [alias, setAlias] = useState("Mestre");
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>("heroic");
+  const [showEnemyHp, setShowEnemyHp] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    gmFetch<CampaignSummary[]>("/api/mesa")
+      .then((list) => {
+        if (!active) return;
+        setCampaigns(list);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Falha ao carregar campanhas.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await gmFetch<{ id: string }>("/api/mesa", {
+        method: "POST",
+        json: {
+          title: title.trim(),
+          description: description.trim(),
+          privateNotes: privateNotes.trim() || undefined,
+          alias: alias.trim() || "Mestre",
+          settings: {
+            version: 1,
+            showEnemyHpToPlayers: showEnemyHp,
+            allowPlayerFreeRoll: true,
+            defaultAiDifficulty: aiDifficulty,
+          },
+          idempotencyKey: newIdempotencyKey("camp"),
+        },
+      });
+      router.push(`/mesa/${created.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao criar campanha.");
+      setSubmitting(false);
+    }
+  }
+
+  const asGm = campaigns.filter((c) => c.role === "gm" && c.status !== "archived");
+  const asPlayer = campaigns.filter((c) => c.role === "player" && c.status !== "archived");
+  const archived = campaigns.filter((c) => c.status === "archived");
+
+  return (
+    <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <Link href="/" className="text-xs uppercase tracking-[0.2em] text-[#b9a48a] hover:text-[#d4a054]">
+            ← Voltar ao início
+          </Link>
+          <h1 className="text-3xl font-semibold text-[#f3e6d0]">Campanha com Mestre</h1>
+          <p className="max-w-2xl text-sm text-[#b9a48a]">
+            Prepare suas mesas, crie vilões de classe e encontros táticos, convide jogadores online
+            e conduza a sessão no PC ou celular com IA híbrida e regras 3.5.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate((v) => !v)}
+          className="rounded-xl bg-[#c45c26] px-4 py-2.5 text-sm font-medium text-white shadow hover:bg-[#d9692f]"
+        >
+          {showCreate ? "Fechar formulário" : "+ Nova Campanha como Mestre"}
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-700/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+          {error}
+        </div>
+      )}
+
+      {showCreate && (
+        <form
+          onSubmit={handleCreate}
+          className="space-y-4 rounded-2xl border border-[#d4a054]/40 bg-[#221812] p-5"
+        >
+          <h2 className="text-lg font-semibold text-[#f0c36a]">Criar nova campanha</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Nome da campanha *
+              <input
+                required
+                minLength={2}
+                maxLength={80}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Ex.: Cerco de Pedra Alta"
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+              Seu apelido como mestre
+              <input
+                minLength={2}
+                maxLength={30}
+                value={alias}
+                onChange={(e) => setAlias(e.target.value)}
+                placeholder="Mestre"
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
+              />
+            </label>
+          </div>
+          <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+            Sinopse pública (visível para os jogadores)
+            <textarea
+              rows={2}
+              maxLength={600}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Uma fronteira sitiada onde antigos pactos estão sendo cobrados..."
+              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-[#b9a48a]">
+            Notas privadas do mestre (nunca enviadas aos jogadores)
+            <textarea
+              rows={2}
+              maxLength={4000}
+              value={privateNotes}
+              onChange={(e) => setPrivateNotes(e.target.value)}
+              placeholder="Segredos de enredo, facções, reforços e tramas ocultas..."
+              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-6 pt-1 text-xs text-[#d6c3a9]">
+            <label className="flex items-center gap-2">
+              Tática padrão da IA:
+              <select
+                value={aiDifficulty}
+                onChange={(e) => setAiDifficulty(e.target.value as AiDifficulty)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                <option value="explorer">Explorador</option>
+                <option value="adventurer">Aventureiro</option>
+                <option value="heroic">Heroico (veteranos)</option>
+                <option value="nightmare">Pesadelo</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showEnemyHp}
+                onChange={(e) => setShowEnemyHp(e.target.checked)}
+                className="accent-[#c45c26]"
+              />
+              Mostrar PV numérico de inimigos para jogadores (padrão: faixas qualitativas)
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-[#3a2a1c] px-4 py-2 text-sm text-[#b9a48a]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-[#c45c26] px-5 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              {submitting ? "Criando..." : "Criar campanha"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <p className="text-sm text-[#b9a48a]">Carregando suas mesas...</p>
+      ) : (
+        <div className="space-y-8">
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-[#d4a054]">
+              Minhas mesas como mestre ({asGm.length})
+            </h2>
+            {asGm.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#3a2a1c] bg-[#1b130f] p-6 text-sm text-[#b9a48a]">
+                Você ainda não mestra nenhuma campanha. Clique em <strong>+ Nova Campanha como Mestre</strong> acima para começar.
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {asGm.map((camp) => (
+                  <div
+                    key={camp.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-lg font-semibold text-[#f3e6d0]">{camp.title}</h3>
+                        <span className="rounded-full bg-[#d4a054]/20 px-2.5 py-0.5 text-[11px] font-medium text-[#f0c36a]">
+                          Mestre
+                        </span>
+                      </div>
+                      {camp.description && (
+                        <p className="line-clamp-2 text-xs text-[#b9a48a]">{camp.description}</p>
+                      )}
+                      {camp.activeSession && (
+                        <p className="text-xs text-[#9de6b1]">
+                          ● Sessão aberta ({camp.activeSession.phase}): {camp.activeSession.title}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/mesa/${camp.id}`}
+                        className="rounded-lg border border-[#d4a054]/60 px-3.5 py-1.5 text-xs font-medium text-[#f0c36a] hover:bg-[#d4a054]/10"
+                      >
+                        Preparar mesa
+                      </Link>
+                      {camp.activeSession && (
+                        <Link
+                          href={`/mesa/${camp.id}/sessao/${camp.activeSession.id}`}
+                          className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#d9692f]"
+                        >
+                          Retomar sessão ao vivo
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-[#d4a054]">
+              Mesas como jogador ({asPlayer.length})
+            </h2>
+            {asPlayer.length === 0 ? (
+              <p className="text-xs text-[#8f7b65]">
+                Quando um mestre te enviar um link de convite, a campanha aparecerá aqui.
+              </p>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {asPlayer.map((camp) => (
+                  <div
+                    key={camp.id}
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-lg font-semibold text-[#f3e6d0]">{camp.title}</h3>
+                        <span className="rounded-full bg-sky-900/40 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">
+                          Jogador
+                        </span>
+                      </div>
+                      {camp.description && (
+                        <p className="line-clamp-2 text-xs text-[#b9a48a]">{camp.description}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/mesa/${camp.id}`}
+                        className="rounded-lg border border-[#3a2a1c] px-3.5 py-1.5 text-xs text-[#e6d7be] hover:border-[#d4a054]"
+                      >
+                        Ver campanha
+                      </Link>
+                      {camp.activeSession && (
+                        <Link
+                          href={`/mesa/${camp.id}/sessao/${camp.activeSession.id}`}
+                          className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-medium text-white"
+                        >
+                          Entrar na sessão
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {archived.length > 0 && (
+            <section className="space-y-2 pt-2">
+              <h2 className="text-sm font-medium text-[#8f7b65]">
+                Arquivadas ({archived.length})
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {archived.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/mesa/${c.id}`}
+                    className="rounded-lg border border-[#3a2a1c] bg-[#1a120e] px-3 py-1.5 text-xs text-[#8f7b65] hover:text-[#d4a054]"
+                  >
+                    {c.title}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </main>
+  );
+}

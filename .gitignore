@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local arena store
 .data/
+
+# local D&D 3.5 rulebooks & search index (copyrighted PDFs + SQLite FTS5)
+/livros/

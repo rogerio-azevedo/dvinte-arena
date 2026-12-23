@@ -65,6 +65,14 @@ export function makeCombatant(input: {
   armorCheckPenalty?: number;
   incorporeal?: boolean;
   extraStandardPerRound?: number;
+  raceId?: string;
+  classId?: string;
+  armorCategory?: Combatant["armorCategory"];
+  saveParts?: Combatant["saveParts"];
+  heal?: number;
+  evasion?: boolean;
+  improvedEvasion?: boolean;
+  activeEffects?: Combatant["activeEffects"];
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -143,6 +151,14 @@ export function makeCombatant(input: {
     incorporeal: input.incorporeal ?? false,
     extraStandardPerRound: input.extraStandardPerRound ?? 0,
     extraStandardRemaining: input.extraStandardPerRound ?? 0,
+    raceId: input.raceId,
+    classId: input.classId,
+    armorCategory: input.armorCategory,
+    saveParts: input.saveParts ? structuredClone(input.saveParts) : undefined,
+    heal: input.heal,
+    evasion: input.evasion ?? false,
+    improvedEvasion: input.improvedEvasion ?? false,
+    activeEffects: input.activeEffects ? structuredClone(input.activeEffects) : [],
     powerAttack: 0,
     combatExpertise: 0,
     cleavesUsed: 0,

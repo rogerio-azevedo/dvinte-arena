@@ -464,3 +464,125 @@ describe("turnPassedSinceDice", () => {
     expect(turnPassedSinceDice([])).toBe(false);
   });
 });
+
+describe("saves, opposed checks, SR, concentration, and stabilization in dice-feed", () => {
+  test("renders saving throw with modifiers and pairs with followup spell damage", () => {
+    const events: CombatEvent[] = [
+      { type: "turn", actorId: "pc", message: "" },
+      { type: "cast", actorId: "pc", message: "" },
+      {
+        type: "save",
+        actorId: "pc",
+        targetId: "orc",
+        saveType: "ref",
+        dice: [{ sides: 20, value: 20 }],
+        bonus: 2,
+        dc: 15,
+        total: 22,
+        natural: 20,
+        modifiers: [{ label: "base", value: 1 }, { label: "Destreza", value: 1 }],
+        check: {
+          kind: "save",
+          saveType: "ref",
+          actorId: "pc",
+          targetId: "orc",
+          sourceLabel: "Bola de Fogo",
+          dice: [{ sides: 20, value: 20 }],
+          bonus: 2,
+          dc: 15,
+          total: 22,
+          natural: 20,
+          status: "success",
+        },
+        message: "Orc 1 resiste (Reflexos 22 contra CD 15) (20 natural).",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        attackKind: "ranged-touch",
+        dice: [{ sides: 6, value: 4 }],
+        bonus: -2,
+        total: 2,
+        dealt: 2,
+        message: "",
+      },
+    ];
+    const [batch] = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batch.stages.map((s) => s.kind)).toEqual(["save", "damage"]);
+    expect(stageSummary(batch.stages[0]!)).toContain("vs CD 15 · 20 natural");
+    expect(batch.stages[0]?.outcome).toBe("success");
+  });
+
+  test("renders opposed checks (grapple escape, adhesive break) and immune saves", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "grapple-escape",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 13 }],
+        bonus: 7,
+        total: 20,
+        opposed: {
+          kind: "escape-artist",
+          actorRoll: 13,
+          actorBonus: 7,
+          actorTotal: 20,
+          targetRoll: 8,
+          targetBonus: 9,
+          targetTotal: 17,
+          winner: "actor",
+        },
+        message: "",
+      },
+      {
+        type: "save",
+        actorId: "orc",
+        targetId: "pc",
+        saveType: "fort",
+        dc: 12,
+        check: {
+          kind: "save",
+          saveType: "fort",
+          actorId: "orc",
+          targetId: "pc",
+          sourceLabel: "Carniçal · Paralisia",
+          dice: [],
+          total: 0,
+          dc: 12,
+          status: "immune",
+          appliedSummary: "elfo imune",
+        },
+        message: "",
+      },
+      {
+        type: "stabilize",
+        actorId: "pc",
+        targetId: "pc",
+        dice: [{ sides: 100, value: 7 }],
+        dc: 10,
+        total: 7,
+        check: {
+          kind: "special",
+          subkind: "dying-stabilize",
+          actorId: "pc",
+          targetId: "pc",
+          sourceLabel: "Estabilização (10%)",
+          dice: [{ sides: 100, value: 7 }],
+          total: 7,
+          dc: 10,
+          status: "success",
+        },
+        message: "",
+      },
+    ];
+    const batches = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batches).toHaveLength(3);
+    expect(batches[0]!.stages[0]!.kind).toBe("opposed");
+    expect(stageSummary(batches[0]!.stages[0]!)).toBe("1d20 (13) + 7 = 20 × 1d20 (8) + 9 = 17");
+    expect(batches[1]!.stages[0]!.outcome).toBe("immune");
+    expect(stageSummary(batches[1]!.stages[0]!)).toBe("Imune (elfo imune)");
+    expect(batches[2]!.stages[0]!.kind).toBe("special");
+    expect(stageSummary(batches[2]!.stages[0]!)).toBe("1d100 (7) · meta ≤ 10%");
+  });
+});

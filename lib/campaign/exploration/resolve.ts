@@ -1,7 +1,9 @@
 import { SKILLS } from "@/lib/data/srd";
-import { summarizeBuild } from "@/lib/game/build-character";
-import { createRng, rollD20 } from "@/lib/rules/dice";
-import type { CharacterBuild } from "@/lib/rules/types";
+import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
+import { applyReflexDamageWithEvasion, resolveSavingThrow } from "@/lib/rules/checks";
+import { resolveOpposedCheck } from "@/lib/rules/combat/maneuvers";
+import { createRng, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
+import type { CharacterBuild, Condition, HeroVitals } from "@/lib/rules/types";
 import { journeyProgress, journeyStage, startJourneyEncounter } from "../journey";
 import type { CampaignDifficulty, CampaignJourneyProgress, CampaignSaveV1 } from "../types";
 import { FIRST_CHAPTER_ID, getCampaignChapter } from "../valdoria";
@@ -26,6 +28,9 @@ import {
   type ExplorationTargetRecord,
   type ExplorationTargetRoute,
   type ExplorationTargetSpec,
+  type ExplorationTrapHeroOutcome,
+  type ExplorationTrapResolution,
+  type ExplorationTrapSpec,
   type ObserverSignalState,
   type PerceptionSignalOption,
   type PerceptionSignalSpec,
@@ -295,6 +300,20 @@ export function getExplorationJournal(save: CampaignSaveV1): ExplorationJournalE
       const action = spec.actions.find((item) => item.id === roll.actionId);
       if (!action) continue;
       const info = effectJournalInfo(action, roll);
+      const trapSummary = roll.trapResolution
+        ? ` ${roll.trapResolution.trapName} disparou: ${roll.trapResolution.outcomes
+            .map(
+              (o) =>
+                `${o.characterName} (${o.check.status === "success" ? "resistiu" : "falhou"} ${o.check.total} vs CD ${o.check.dc}, −${o.damageDealt} PV → ${o.hpAfter} PV${
+                  o.evasionApplied === "evasion"
+                    ? ", Evasão"
+                    : o.evasionApplied === "improved-evasion"
+                      ? ", Evasão Aprimorada"
+                      : ""
+                })`,
+            )
+            .join("; ")}.`
+        : "";
       entries.push({
         id: `${record.targetId}:${actorKey}`,
         chapterId: record.chapterId,
@@ -302,7 +321,7 @@ export function getExplorationJournal(save: CampaignSaveV1): ExplorationJournalE
         targetId: record.targetId,
         targetLabel: spec.label,
         title: info.title,
-        text: info.text,
+        text: `${info.text}${trapSummary}`,
         characterId: roll.characterId,
         characterName: roll.characterName,
         skillId: roll.skillId,
@@ -316,6 +335,7 @@ export function getExplorationJournal(save: CampaignSaveV1): ExplorationJournalE
         rolledAt: roll.rolledAt,
         viaSignal,
         ...(roll.adaptationNote ? { adaptationNote: roll.adaptationNote } : {}),
+        ...(roll.trapResolution ? { trapResolution: roll.trapResolution } : {}),
       });
     }
   }
@@ -494,6 +514,134 @@ export function hasPendingExplorationRoute(save: CampaignSaveV1): boolean {
   );
 }
 
+/**
+ * Resolve o disparo de uma armadilha fora de combate usando o mesmo motor D&D 3.5 de resistências
+ * (1/20 naturais, Evasão/Evasão Aprimorada, Sentir Armadilhas, Graça Divina e traços raciais)
+ * e persiste o PV resultante em `partyVitals` para o próximo encontro.
+ */
+export function resolveExplorationTrap(
+  save: CampaignSaveV1,
+  trap: ExplorationTrapSpec,
+  actorHero: CharacterBuild,
+  rng: Rng,
+  timestamp?: string,
+): { resolution: ExplorationTrapResolution; partyVitals: Record<string, HeroVitals> } {
+  const rolledAt = nowIso(timestamp);
+  const targets = trap.targetScope === "party" ? save.party : [actorHero];
+  const baseDamage = Math.max(1, rollDice(rng, trap.damageDice).total);
+  const nextVitals: Record<string, HeroVitals> = save.partyVitals
+    ? structuredClone(save.partyVitals)
+    : {};
+  const outcomes: ExplorationTrapHeroOutcome[] = [];
+
+  for (const member of targets) {
+    const combatant = combatantFromBuild(member, { x: 0, y: 0 });
+    const existing = nextVitals[member.id];
+    const hpBefore = existing
+      ? Math.min(combatant.maxHp, Math.max(-9, existing.currentHp))
+      : combatant.maxHp;
+    if (existing?.conditions.length) {
+      combatant.conditions = [...existing.conditions];
+    }
+    const saveRes = resolveSavingThrow(
+      rng,
+      combatant,
+      trap.save,
+      trap.dc,
+      {
+        source: "trap",
+        sourceLabel: trap.name,
+        halfOnSave: trap.halfOnSave,
+        evasionEligible: trap.evasionEligible ?? true,
+      },
+      {
+        actorId: member.id,
+        naturalAuto: true,
+        dynamic: true,
+        rulesVersion: "checks-v3",
+      },
+    );
+
+    let damageDealt: number;
+    let evasionApplied: "evasion" | "improved-evasion" | undefined;
+    if (trap.save === "ref" && trap.halfOnSave) {
+      const ev = applyReflexDamageWithEvasion(
+        baseDamage,
+        saveRes.passed,
+        combatant,
+        trap.evasionEligible ?? true,
+      );
+      damageDealt = ev.damage;
+      evasionApplied = ev.evasionApplied;
+    } else {
+      damageDealt = saveRes.passed
+        ? trap.halfOnSave
+          ? Math.floor(baseDamage / 2)
+          : 0
+        : baseDamage;
+    }
+
+    let hpAfter = Math.max(-9, hpBefore - damageDealt);
+    // Evita soft-lock fora de combate se o último herói consciente cair a <= 0 PV.
+    const otherConscious = save.party.some((other) => {
+      if (other.id === member.id) return false;
+      const otherHp = nextVitals[other.id]?.currentHp ?? summarizeBuild(other).hp;
+      return otherHp > 0;
+    });
+    if (!otherConscious && hpAfter <= 0) {
+      hpAfter = 1;
+      damageDealt = Math.max(0, hpBefore - hpAfter);
+    }
+
+    const conditions: Condition[] = (existing?.conditions ?? []).filter(
+      (c) => c !== "disabled" && c !== "stable" && c !== "dying" && c !== "unconscious",
+    );
+    if (hpAfter === 0) {
+      conditions.push("disabled");
+    } else if (hpAfter < 0) {
+      conditions.push("stable", "unconscious");
+    }
+
+    nextVitals[member.id] = {
+      currentHp: hpAfter,
+      maxHpSnapshot: combatant.maxHp,
+      conditions,
+      updatedAt: rolledAt,
+    };
+
+    outcomes.push({
+      characterId: member.id,
+      characterName: member.name,
+      check: {
+        ...saveRes.outcome,
+        appliedSummary:
+          evasionApplied === "evasion"
+            ? "Evasão (0 de dano)"
+            : evasionApplied === "improved-evasion"
+              ? `Evasão Aprimorada (−${damageDealt} PV)`
+              : damageDealt > 0
+                ? `−${damageDealt} PV`
+                : "Sem dano",
+      },
+      damageDealt,
+      hpBefore,
+      hpAfter,
+      ...(evasionApplied ? { evasionApplied } : {}),
+    });
+  }
+
+  return {
+    resolution: {
+      trapId: trap.id,
+      trapName: trap.name,
+      damageDice: trap.damageDice,
+      baseDamage,
+      outcomes,
+    },
+    partyVitals: nextVitals,
+  };
+}
+
 export function resolveExplorationCheck(
   save: CampaignSaveV1,
   command: {
@@ -557,25 +705,59 @@ export function resolveExplorationCheck(
     actorKey,
   );
   const rng = createRng(rollSeed);
-  const d20 = rollD20(rng);
   const bonus = eligibility.skillTotal;
-  const total = d20 + bonus;
 
+  let d20: number;
+  let total: number;
   let dc: number;
+  let success: boolean;
   let opponentRoll: number | undefined;
   let opponentBonus: number | undefined;
+  let opposedWinner: "actor" | "target" | undefined;
+  let opposedRerolls: number | undefined;
   if (action.check.kind === "opposed") {
-    opponentRoll = rollD20(rng);
-    opponentBonus = action.check.opponentBonus;
-    dc = opponentRoll + opponentBonus;
+    // Reutiliza o resolvedor oposto D&D 3.5 (maior modificador vence empate; se iguais, desempate determinístico).
+    const opposed = resolveOpposedCheck(rng, "grapple", bonus, action.check.opponentBonus);
+    d20 = opposed.actorRoll;
+    total = opposed.actorTotal;
+    opponentRoll = opposed.targetRoll;
+    opponentBonus = opposed.targetBonus;
+    dc = opposed.targetTotal!;
+    success = opposed.winner === "actor";
+    opposedWinner = opposed.winner;
+    opposedRerolls = opposed.rerolls;
   } else {
+    d20 = rollD20(rng);
+    total = d20 + bonus;
     dc = dcSnapshot[action.id] ?? computeActionDc(action, save);
     dcSnapshot[action.id] = dc;
+    success = total >= dc;
   }
 
-  const success = total >= dc;
   const rolledAt = nowIso(timestamp);
   const effect = success ? action.onSuccess : action.onFailure;
+
+  let trapResolution: ExplorationTrapResolution | undefined;
+  let nextPartyVitals: Record<string, HeroVitals> | undefined;
+  if (!success && action.trapTrigger) {
+    const margin = dc - total;
+    const triggered =
+      Boolean(action.trapTrigger.alwaysOnFailure) ||
+      (action.trapTrigger.onFailureMargin !== undefined &&
+        margin >= action.trapTrigger.onFailureMargin);
+    if (triggered) {
+      const trapRes = resolveExplorationTrap(
+        save,
+        action.trapTrigger.trap,
+        hero,
+        rng,
+        rolledAt,
+      );
+      trapResolution = trapRes.resolution;
+      nextPartyVitals = trapRes.partyVitals;
+    }
+  }
+
   const roll: ExplorationRoll = {
     targetId: target.id,
     targetVersion: EXPLORATION_VERSION,
@@ -594,6 +776,9 @@ export function resolveExplorationCheck(
     ...(action.check.adaptationNote ? { adaptationNote: action.check.adaptationNote } : {}),
     ...(opponentRoll !== undefined ? { opponentRoll } : {}),
     ...(opponentBonus !== undefined ? { opponentBonus } : {}),
+    ...(opposedWinner ? { opposedWinner } : {}),
+    ...(opposedRerolls ? { opposedRerolls } : {}),
+    ...(trapResolution ? { trapResolution } : {}),
   };
 
   const eventId = effectEventId(effect);
@@ -641,7 +826,15 @@ export function resolveExplorationCheck(
     }
   }
 
-  return bumpSave(save, { exploration, ...(journeys ? { journeys } : {}) }, rolledAt);
+  return bumpSave(
+    save,
+    {
+      exploration,
+      ...(journeys ? { journeys } : {}),
+      ...(nextPartyVitals ? { partyVitals: nextPartyVitals } : {}),
+    },
+    rolledAt,
+  );
 }
 
 /**

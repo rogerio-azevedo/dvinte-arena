@@ -1,0 +1,140 @@
+/**
+ * @vitest-environment jsdom
+ */
+import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import type { BoardDiceState } from "@/lib/dice3d/board-dice";
+import type { CombatState } from "@/lib/rules/types";
+import type { EphemeralCueBroadcast } from "@/lib/tabletop/scene";
+
+const lastBoardProps: {
+  liveCue?: EphemeralCueBroadcast | null;
+  sceneMode?: string;
+  dice?: BoardDiceState;
+  onDiceSettled?: () => void;
+} = {};
+
+vi.mock("@/components/ArenaBoard3D", () => ({
+  ArenaBoard3D: ({
+    liveCue,
+    sceneMode,
+    dice,
+    onDiceSettled,
+  }: {
+    liveCue?: EphemeralCueBroadcast | null;
+    sceneMode?: string;
+    dice?: BoardDiceState;
+    onDiceSettled?: () => void;
+  }) => {
+    lastBoardProps.liveCue = liveCue;
+    lastBoardProps.sceneMode = sceneMode;
+    lastBoardProps.dice = dice;
+    lastBoardProps.onDiceSettled = onDiceSettled;
+    return (
+      <div
+        data-testid="mock-camp-board"
+        data-scene-mode={sceneMode ?? ""}
+        data-live-cue={liveCue?.visual?.effect ?? ""}
+        data-dice-value={dice?.throws[0]?.value ?? ""}
+      />
+    );
+  },
+}));
+
+vi.mock("@/components/ArenaClient", () => ({
+  ArenaClient: ({
+    combat,
+    scenePreset,
+    topBanner,
+  }: {
+    combat: CombatState;
+    scenePreset?: string;
+    topBanner?: ReactNode;
+  }) => (
+    <div data-testid="mock-camp-combat" data-preset={scenePreset ?? ""}>
+      {topBanner}
+      <span data-testid="prone-count">
+        {combat.combatants.filter((c) => c.team === "party" && c.conditions.includes("prone")).length}
+      </span>
+    </div>
+  ),
+}));
+
+import { CampSceneClient } from "./CampSceneClient";
+
+describe("CampSceneClient live tabletop perception, 48-sound catalog & combat transition", () => {
+  afterEach(() => {
+    cleanup();
+    lastBoardProps.liveCue = undefined;
+    lastBoardProps.sceneMode = undefined;
+    lastBoardProps.dice = undefined;
+    lastBoardProps.onDiceSettled = undefined;
+  });
+
+  test("clicking Percebi algo before any GM cue rolls nothing and shows neutral whisper", () => {
+    render(<CampSceneClient />);
+    expect(screen.getByTestId("mock-camp-board").getAttribute("data-scene-mode")).toBe("exploration");
+
+    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
+    expect(screen.getByText(/Nada fora do comum se destacou neste momento/i)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("GM searches soundboard for chains, fires as perception cue, player confirms and throws 3D d20", () => {
+    render(<CampSceneClient />);
+
+    // Search catalog for "correntes"
+    const search = screen.getByLabelText("Buscar som no catálogo");
+    fireEvent.change(search, { target: { value: "correntes" } });
+
+    // Fire "Correntes pesadas arrastando"
+    fireEvent.click(screen.getByRole("button", { name: "Disparar Correntes pesadas arrastando" }));
+
+    // Player noticed and clicks neutral "Percebi algo!"
+    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
+    expect(screen.getByText(/O que você percebeu na cena/i)).toBeTruthy();
+
+    // Dynamic quiz includes the exact chains stimulus description
+    fireEvent.click(screen.getByRole("button", { name: /Elos pesados de corrente arrastando/i }));
+
+    // Roll triggers physical 3D d20 on board
+    fireEvent.click(screen.getByRole("button", { name: "Rolar d20" }));
+    expect(lastBoardProps.dice?.throws).toHaveLength(1);
+    expect(lastBoardProps.dice?.throws[0]?.sides).toBe(20);
+    expect(screen.getByText(/Rolando d20/i)).toBeTruthy();
+
+    act(() => {
+      lastBoardProps.onDiceSettled?.();
+    });
+    expect(screen.getByText(/d20 \d+/i)).toBeTruthy();
+  });
+
+  test("GM fires low-opacity shadow pass, player reacts and alerts camp into combat with 0 prone heroes", () => {
+    render(<CampSceneClient />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Passar vulto" }));
+    expect(screen.getByTestId("mock-camp-board").getAttribute("data-live-cue")).toBe("silhouette_pass");
+    expect(screen.queryByText(/Uma sombra tênue desliza/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
+    fireEvent.click(screen.getByRole("button", { name: /vulto de baixa opacidade passando/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Rolar d20" }));
+    act(() => {
+      lastBoardProps.onDiceSettled?.();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Acordar grupo/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar emboscada neste mapa" }));
+
+    expect(screen.getByTestId("mock-camp-combat").getAttribute("data-preset")).toBe("camp-night");
+    expect(screen.getByTestId("prone-count").textContent).toBe("0");
+  });
+
+  test("ambush without alerting party preserves sleeping heroes as prone in combat", () => {
+    render(<CampSceneClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar emboscada neste mapa" }));
+    expect(screen.getByTestId("mock-camp-combat").getAttribute("data-preset")).toBe("camp-night");
+    expect(screen.getByTestId("prone-count").textContent).toBe("3");
+  });
+});

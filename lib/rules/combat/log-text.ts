@@ -182,6 +182,12 @@ export function logTag(type: string): string | null {
   if (type === "aoo" || type === "aoo-denied" || type === "aoo-window") return "Oportunidade";
   if (type === "down") return "Queda";
   if (type === "sneak-denied") return "Furtivo";
+  if (type === "save") return "Resistência";
+  if (type === "spell-resistance") return "RM";
+  if (type === "concentration") return "Concentração";
+  if (type === "paralyzed") return "Paralisia";
+  if (type === "stabilize") return "Estabilizar";
+  if (type === "dying") return "Morrendo";
   if (type === "trip" || type === "trip-fail") return "Derrubar";
   if (
     type === "grapple-hold" ||

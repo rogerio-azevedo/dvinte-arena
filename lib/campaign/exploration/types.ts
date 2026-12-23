@@ -1,4 +1,4 @@
-import type { RollModifier } from "@/lib/rules/types";
+import type { CheckOutcome, RollModifier, SaveType } from "@/lib/rules/types";
 import type { CampaignDifficulty } from "../types";
 
 export const EXPLORATION_VERSION = 1 as const;
@@ -70,6 +70,43 @@ export type ExplorationCheckSpec =
       adaptationNote?: string;
     };
 
+export interface ExplorationTrapSpec {
+  id: string;
+  name: string;
+  save: SaveType;
+  dc: number;
+  damageDice: string;
+  halfOnSave: boolean;
+  evasionEligible?: boolean;
+  targetScope: "actor" | "party";
+}
+
+export interface ExplorationTrapTrigger {
+  /** Dispara quando a falha for igual ou superior a esta margem (ex.: Operar Mecanismo falha por 5+). */
+  onFailureMargin?: number;
+  /** Dispara em qualquer falha. */
+  alwaysOnFailure?: boolean;
+  trap: ExplorationTrapSpec;
+}
+
+export interface ExplorationTrapHeroOutcome {
+  characterId: string;
+  characterName: string;
+  check: CheckOutcome;
+  damageDealt: number;
+  hpBefore: number;
+  hpAfter: number;
+  evasionApplied?: "evasion" | "improved-evasion";
+}
+
+export interface ExplorationTrapResolution {
+  trapId: string;
+  trapName: string;
+  damageDice: string;
+  baseDamage: number;
+  outcomes: ExplorationTrapHeroOutcome[];
+}
+
 export interface ExplorationActionSpec {
   id: string;
   label: string;
@@ -80,6 +117,7 @@ export interface ExplorationActionSpec {
   requiresClue?: string;
   check: ExplorationCheckSpec;
   riskText?: string;
+  trapTrigger?: ExplorationTrapTrigger;
   onSuccess: ExplorationEffect;
   onFailure: ExplorationEffect;
 }
@@ -156,6 +194,9 @@ export interface ExplorationRoll {
   adaptationNote?: string;
   opponentRoll?: number;
   opponentBonus?: number;
+  opposedWinner?: "actor" | "target";
+  opposedRerolls?: number;
+  trapResolution?: ExplorationTrapResolution;
 }
 
 export interface ExplorationTargetRoute {
@@ -282,6 +323,7 @@ export interface ExplorationJournalEntry {
   rolledAt: string;
   viaSignal: boolean;
   adaptationNote?: string;
+  trapResolution?: ExplorationTrapResolution;
 }
 
 export interface ExplorationContextView {

@@ -1,4 +1,4 @@
-import type { CharacterBuild, CombatState, Position } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState, HeroVitals, Position } from "@/lib/rules/types";
 
 export const CAMPAIGN_SAVE_VERSION = 1 as const;
 export const CAMPAIGN_STORAGE_KEY = "dvinte.campaign.pilot.v1";
@@ -170,6 +170,8 @@ export interface CampaignRewardLedgerEntry {
 export interface CampaignCheckpoint {
   chapterId: string;
   partySnapshot: CharacterBuild[];
+  /** PV e condições carregados antes do encontro para restaurar em caso de retry. */
+  partyVitalsSnapshot?: Record<string, HeroVitals>;
   plan?: import("./encounter").CampaignEncounterPlan;
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
@@ -204,6 +206,8 @@ export interface CampaignSaveV1 {
   journeys?: Record<string, CampaignJourneyProgress>;
   /** Extensão retrocompatível do save v1 para exploração contextual e sinais de percepção. */
   exploration?: import("./exploration/types").CampaignExplorationState;
+  /** PV atual/total e condições carregadas entre cenas e encontros (inspirado em health/health_now). */
+  partyVitals?: Record<string, HeroVitals>;
   settings?: CampaignSettings;
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;

@@ -36,6 +36,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link href="/campaign" className="font-medium text-[#d4a054] hover:text-[#f3e6d0]">
                 Modo História
               </Link>
+              <Link href="/mesa" className="font-medium text-[#f0c36a] hover:text-[#f3e6d0]">
+                Campanha
+              </Link>
+              <Link href="/mesa/acampamento" className="hover:text-[#f3e6d0]">
+                Mesa 3D
+              </Link>
               <Link href="/characters">Personagens</Link>
               <Link href="/monsters">Monstros</Link>
               <Link href="/characters/new">Novo herói</Link>

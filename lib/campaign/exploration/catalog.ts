@@ -1,8 +1,20 @@
 import {
   EXPLORATION_VERSION,
   type ExplorationTargetSpec,
+  type ExplorationTrapSpec,
   type PerceptionSignalSpec,
 } from "./types";
+
+export const CRYPT_STAIR_TRAP: ExplorationTrapSpec = {
+  id: "crypt-stair-pressure-plate",
+  name: "Placa de pressão das catacumbas",
+  save: "ref",
+  dc: 15,
+  damageDice: "2d6",
+  halfOnSave: true,
+  evasionEligible: true,
+  targetScope: "actor",
+};
 
 export const CH01_COMPLETE_STAGE_ID = "ch01-complete" as const;
 
@@ -288,6 +300,63 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
           journalTitle: "Ronda fecha fileira para o combate",
           text: "Os guardas cerram fileira em vez de recuar; o contramestre ergue a lança para iniciar o combate.",
           confirmLabel: "Enfrentar a ronda",
+        },
+      },
+    ],
+  },
+  {
+    id: "crypt-stair-trap",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch04-cripta-sem-descanso",
+    stageId: "crypt-arrival",
+    label: "Degrau frouxo na escada das catacumbas",
+    intro:
+      "Um dos degraus de pedra na descida das catacumbas está ligeiramente desnivelado, com ranhuras finas nas paredes laterais.",
+    kind: "object",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "search-crypt-stair-trap",
+        label: "Procurar o gatilho do degrau",
+        description: "Examinar as frestas do degrau com Procurar para mapear o mecanismo sem acioná-lo.",
+        category: "exploration",
+        skillId: "search",
+        check: { kind: "dc", base: 14, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "crypt-stair-trap-spotted",
+          journalTitle: "Placa de pressão identificada na escada",
+          text: "Vocês identificam os contrapesos sob o degrau frouxo e marcam a borda segura para descer sem acionar o mecanismo.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A poeira e o musgo escondem o encaixe interno do degrau; nada conclusivo foi encontrado.",
+        },
+      },
+      {
+        id: "disable-crypt-stair-trap",
+        label: "Desarmar a placa com Operar Mecanismo",
+        description:
+          "Travar o contrapeso da armadilha (exige treino). Falha por 5 ou mais dispara a placa (Reflexos CD 15 para metade de 2d6).",
+        category: "interaction",
+        skillId: "disable-device",
+        requiresTrained: true,
+        check: { kind: "dc", base: 15, revealBefore: true },
+        riskText: "Falha por 5 ou mais dispara a placa (Reflexos CD 15 para metade de 2d6 de dano carregado para o combate).",
+        trapTrigger: {
+          onFailureMargin: 5,
+          trap: CRYPT_STAIR_TRAP,
+        },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "crypt-stair-trap-disarmed",
+          journalTitle: "Placa de pressão desarmada",
+          text: "Com firmeza, vocês travam o contrapeso de ferro e inutilizam a placa de pressão na escada das catacumbas.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O pino escapa antes de travar o mecanismo.",
         },
       },
     ],

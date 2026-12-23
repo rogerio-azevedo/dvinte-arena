@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import type { ReactNode } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   advanceJourneyEncounter,
@@ -22,10 +22,8 @@ import {
 import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import {
-  NEUTRAL_NO_ACTIONS_MESSAGE,
-  NEUTRAL_NO_SIGNAL_MESSAGE,
+  confirmPerceptionAssisted,
   emitPerceptionSignal,
-  getPerceptionSignal,
   resolveExplorationCheck,
 } from "@/lib/campaign/exploration";
 import type { CombatState } from "@/lib/rules/types";
@@ -101,14 +99,13 @@ function makeAtCh4Riddle(): CampaignSaveV1 {
   return advanceJourneyEncounter(win(startChapterCombat(s)));
 }
 
-describe("CampaignExploration UI flows", () => {
+describe("CampaignExploration UI flows (narrative scenes without 3D board)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     resetCampaignStore();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     cleanup();
     window.localStorage.clear();
     resetCampaignStore();
@@ -117,6 +114,10 @@ describe("CampaignExploration UI flows", () => {
   test("Ch1 post-victory explores wagon marks, shows skill breakdown, rolls d20, persists across reload", () => {
     commitCampaignSave(makeCh1Complete());
     const view = render(<CampaignClient />);
+
+    // Perception controls do not appear outside the 3D tabletop
+    expect(screen.queryByRole("button", { name: "Percebi algo!" })).toBeNull();
+    expect(screen.queryByLabelText("Confirmação assistida")).toBeNull();
 
     // Shortcut X opens Explorar panel
     fireEvent.keyDown(window, { key: "x" });
@@ -143,70 +144,45 @@ describe("CampaignExploration UI flows", () => {
     expect(getClientCampaignSnapshot().save.revision).toBe(beforeReloadRev);
   });
 
-  test("empty scene and scene with unconfirmed hidden signal render identical neutral feedback", () => {
-    // 1) mara-choice has NO hidden targets at all
+  test("scenes without public targets hide out-of-board exploration & perception controls completely", () => {
+    // 1) Ch2 arrival video scene has no exploration targets -> clean UI, no dead buttons
+    commitCampaignSave(openChapterIntro(makeCh1Complete(), CH2));
+    const view0 = render(<CampaignClient />);
+    expect(screen.queryByRole("button", { name: /Explorar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Percebi algo!" })).toBeNull();
+    view0.unmount();
+
+    // 2) mara-choice has NO targets -> clean UI
+    resetCampaignStore();
     commitCampaignSave(makeAtMaraChoice());
     const view1 = render(<CampaignClient />);
-    fireEvent.click(screen.getByRole("button", { name: /Explorar/i }));
-    expect(screen.getByText(NEUTRAL_NO_ACTIONS_MESSAGE)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
-    expect(screen.getByText(NEUTRAL_NO_SIGNAL_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Explorar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Percebi algo!" })).toBeNull();
     view1.unmount();
 
-    // 2) crypt-riddle has a locked hidden target (before signal confirmation)
+    // 3) crypt-riddle before confirmation renders identical empty state (no secret leak)
     resetCampaignStore();
     commitCampaignSave(makeAtCh4Riddle());
     render(<CampaignClient />);
-    fireEvent.click(screen.getByRole("button", { name: /Explorar/i }));
-    expect(screen.getByText(NEUTRAL_NO_ACTIONS_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Explorar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Percebi algo!" })).toBeNull();
   });
 
-  test("Ch3 copper-arrival emits scripted signal, confirms stimulus via 4 choices, unlocks hidden target", () => {
-    vi.useFakeTimers();
-    commitCampaignSave(makeAtCh3Arrival());
-    render(<CampaignClient />);
-
-    // Advance past signal emission delay
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-
-    const spec = getPerceptionSignal("mine-metal-echo")!;
-    expect(screen.getAllByText(spec.cue.label).length).toBeGreaterThanOrEqual(1);
-
-    // Click "Percebi algo!" -> opens 4-option confirmation quiz
-    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
-    expect(screen.getByText(spec.confirmation.prompt)).toBeTruthy();
-
-    // Pick correct stimulus -> unlocks lateral echo target in Explorar
-    const correctOption = spec.confirmation.options.find(
-      (opt) => opt.id === spec.confirmation.correctOptionId,
-    )!;
-    fireEvent.click(screen.getByRole("button", { name: correctOption.label }));
-    expect(
-      screen.getByRole("heading", { name: "Corredor lateral de onde veio o eco metálico" }),
-    ).toBeTruthy();
-
-    // Roll Listen on unlocked target
-    fireEvent.click(screen.getByRole("button", { name: "Rolar d20" }));
-    expect(screen.getByText(/Tentativas registradas neste alvo/i)).toBeTruthy();
-  });
-
-  test("Ch4 crypt-riddle assisted confirmation unlocks target and shows trained-only guard", () => {
+  test("legacy saves with already-confirmed Ch4 target still render trained-only guard cleanly", () => {
     const base = makeAtCh4Riddle();
-    const withSignal = emitPerceptionSignal(base, "crypt-inscription-glint", Date.now());
-    commitCampaignSave(withSignal);
+    const emitted = emitPerceptionSignal(base, "crypt-inscription-glint", 1000);
+    const confirmed = confirmPerceptionAssisted(
+      emitted,
+      { occurrenceId: "sig:crypt-inscription-glint:v1" },
+      2000,
+    );
+    commitCampaignSave(confirmed);
     render(<CampaignClient />);
 
-    // Turn on Confirmação assistida
-    fireEvent.click(screen.getByLabelText("Confirmação assistida"));
-    fireEvent.click(screen.getByRole("button", { name: "Percebi algo!" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar que percebi" }));
-
+    fireEvent.click(screen.getByRole("button", { name: /Explorar/i }));
     expect(
       screen.getByRole("heading", { name: "Sulcos antigos na lateral do registro" }),
     ).toBeTruthy();
-    // Choose trained-only action (Identificar Magia)
     fireEvent.click(screen.getByRole("button", { name: /Analisar o resíduo do selo/i }));
     expect(screen.getAllByText("Requer graduação").length).toBeGreaterThanOrEqual(1);
   });
@@ -215,7 +191,6 @@ describe("CampaignExploration UI flows", () => {
     const atRonda = makeAtCh3Ronda();
     const hero = atRonda.party[0]!;
 
-    // Find a deterministic winning seed and losing seed for Bluff
     let winSeed = 1;
     let loseSeed = 1;
     for (let s = 1; s <= 500; s += 1) {
@@ -245,7 +220,6 @@ describe("CampaignExploration UI flows", () => {
       }
     }
 
-    // 1) Success path: pending route locks encounter buttons; confirming skips to copper-retreat
     const wonBluff = resolveExplorationCheck(atRonda, {
       targetId: "copper-ronda-outpost",
       actionId: "bluff-ronda",
@@ -263,7 +237,6 @@ describe("CampaignExploration UI flows", () => {
     expect(screen.getByText(/Ronda contornada por Blefar/i)).toBeTruthy();
     view1.unmount();
 
-    // 2) Failure path: confirming failure enters real combat arena
     resetCampaignStore();
     const lostBluff = resolveExplorationCheck(atRonda, {
       targetId: "copper-ronda-outpost",

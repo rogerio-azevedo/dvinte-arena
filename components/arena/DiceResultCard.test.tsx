@@ -121,4 +121,47 @@ describe("DiceResultCard", () => {
     expect(Number.parseInt(card.style.left, 10)).toBeLessThan(768 - 200);
     expect(Number.parseInt(card.style.top, 10)).toBeLessThan(568 - 100);
   });
+
+  test("exibe teste de resistência com modificadores discriminados e selo RESISTIU/IMUNE", () => {
+    const saveStage: DiceStage = {
+      kind: "save",
+      dice: [{ sides: 20, value: 14 }],
+      bonus: 5,
+      total: 19,
+      dc: 15,
+      outcome: "success",
+      label: "Milo · Reflexos (Bola de Fogo)",
+      modifiers: [
+        { label: "base", value: 3 },
+        { label: "Destreza", value: 2 },
+      ],
+    };
+    const { rerender } = render(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages: [saveStage] }} stages={[saveStage]} zone={zone} />
+      </div>,
+    );
+    expect(screen.getByText("Milo · Reflexos (Bola de Fogo)")).toBeTruthy();
+    expect(screen.getByText("1d20 (14) + 5 = 19 vs CD 15")).toBeTruthy();
+    expect(screen.getByText("base +3 · Destreza +2")).toBeTruthy();
+    expect(screen.getByText("RESISTIU")).toBeTruthy();
+
+    const immuneStage: DiceStage = {
+      kind: "save",
+      dice: [],
+      bonus: 0,
+      total: 0,
+      dc: 12,
+      outcome: "immune",
+      label: "Lyra · Fortitude (Carniçal · Paralisia)",
+      appliedSummary: "elfo imune",
+    };
+    rerender(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages: [immuneStage] }} stages={[immuneStage]} zone={zone} />
+      </div>,
+    );
+    expect(screen.getByText("Imune (elfo imune)")).toBeTruthy();
+    expect(screen.getByText("IMUNE")).toBeTruthy();
+  });
 });

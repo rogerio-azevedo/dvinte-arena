@@ -1,8 +1,30 @@
-import type { CombatEvent, CombatState, Combatant, DieRoll, Position, RollModifier } from "@/lib/rules/types";
+import { SAVE_LABEL } from "@/lib/rules/checks";
+import type {
+  CombatEvent,
+  CombatState,
+  Combatant,
+  DieRoll,
+  OpposedCheckSummary,
+  Position,
+  RollModifier,
+  SaveType,
+} from "@/lib/rules/types";
 import { buildAttackFx, type AttackFx } from "./attack-fx";
 
-export type DiceStageKind = "attack" | "confirm" | "damage" | "sneak" | "heal" | "skill";
-export type DiceOutcome = "hit" | "miss" | "crit" | "success" | "fail";
+export type DiceStageKind =
+  | "attack"
+  | "confirm"
+  | "damage"
+  | "sneak"
+  | "heal"
+  | "skill"
+  | "save"
+  | "opposed"
+  | "sr"
+  | "concentration"
+  | "special";
+
+export type DiceOutcome = "hit" | "miss" | "crit" | "success" | "fail" | "immune" | "partial";
 
 export interface DiceStage {
   kind: DiceStageKind;
@@ -15,6 +37,10 @@ export interface DiceStage {
   modifiers?: RollModifier[];
   cover?: number;
   attackKind?: CombatEvent["attackKind"];
+  opposed?: OpposedCheckSummary;
+  natural?: 1 | 20;
+  saveType?: SaveType;
+  appliedSummary?: string;
 }
 
 export interface DiceBatch {
@@ -54,17 +80,60 @@ function formatDice(dice: DieRoll[]): string {
   return `${dice.length}d${sides} (${values})`;
 }
 
+function formatSignedBonus(bonus: number): string {
+  if (bonus === 0) return "";
+  return bonus > 0 ? ` + ${bonus}` : ` − ${Math.abs(bonus)}`;
+}
+
 export function stageSummary(stage: DiceStage): string {
+  if (stage.outcome === "immune") {
+    return stage.appliedSummary ? `Imune (${stage.appliedSummary})` : "Imune";
+  }
+  if (stage.kind === "opposed" && stage.opposed) {
+    const o = stage.opposed;
+    const left = `1d20 (${o.actorRoll})${formatSignedBonus(o.actorBonus)} = ${o.actorTotal}`;
+    if (o.targetRoll !== undefined && o.targetTotal !== undefined) {
+      const right = `1d20 (${o.targetRoll})${formatSignedBonus(o.targetBonus ?? 0)} = ${o.targetTotal}`;
+      const rerollNote = o.rerolls ? ` (${o.rerolls} desempate${o.rerolls > 1 ? "s" : ""})` : "";
+      return `${left} × ${right}${rerollNote}`;
+    }
+    if (o.dc !== undefined) {
+      return `${left} vs CD ${o.dc}`;
+    }
+    return left;
+  }
+  if (stage.kind === "special" && stage.dice[0]?.sides === 100 && stage.dc !== undefined) {
+    return `1d100 (${stage.dice[0].value}) · meta ≤ ${stage.dc}%`;
+  }
   const rolled = formatDice(stage.dice);
-  const bonus =
-    stage.bonus === 0 ? "" : stage.bonus > 0 ? ` + ${stage.bonus}` : ` − ${Math.abs(stage.bonus)}`;
-  const vsLabel = stage.kind === "skill" ? "CD" : "CA";
+  const bonus = formatSignedBonus(stage.bonus);
+  const vsLabel =
+    stage.kind === "skill" || stage.kind === "save" || stage.kind === "concentration"
+      ? "CD"
+      : stage.kind === "sr"
+        ? "RM"
+        : "CA";
   const vs = stage.dc !== undefined ? ` vs ${vsLabel} ${stage.dc}` : "";
-  return `${rolled}${bonus} = ${stage.total}${vs}`.trim();
+  const nat =
+    stage.natural === 20
+      ? " · 20 natural"
+      : stage.natural === 1
+        ? " · 1 natural"
+        : "";
+  return `${rolled}${bonus} = ${stage.total}${vs}${nat}`.trim();
 }
 
 function attackLabel(actor: string, target: string): string {
   return `${actor} ataca ${target}`;
+}
+
+function opposedKindLabel(kind: OpposedCheckSummary["kind"], eventType: string): string {
+  if (kind === "trip") return "Derrubar";
+  if (kind === "escape-artist") return "Arte da Fuga";
+  if (kind === "adhesive-break") return "Romper adesivo (Força)";
+  if (eventType === "grapple-escape") return "Soltar-se (Agarrar)";
+  if (eventType === "grapple-damage") return "Dano no agarrar";
+  return "Agarrar";
 }
 
 function isSpellFx(fx: AttackFx): boolean {
@@ -168,6 +237,142 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         support: true,
         attackKind: "touch",
       };
+      flushBatch();
+      continue;
+    }
+
+    if (event.type === "save") {
+      const check = event.check;
+      const isImmune = check?.status === "immune";
+      if (!isImmune && (!event.dice || event.dice.length === 0)) continue;
+      const targetName = nameOf(combatants, event.targetId, "Alvo");
+      const saveType = event.saveType ?? check?.saveType;
+      const saveLabel = saveType ? SAVE_LABEL[saveType] : "Resistência";
+      const sourceNote =
+        check?.sourceLabel && check.sourceLabel !== saveLabel
+          ? ` (${check.sourceLabel})`
+          : "";
+      const outcome: DiceOutcome = isImmune
+        ? "immune"
+        : check
+          ? check.status === "success"
+            ? "success"
+            : check.status === "partial"
+              ? "partial"
+              : "fail"
+          : (event.total ?? 0) >= (event.dc ?? 0)
+            ? "success"
+            : "fail";
+      const batch = startBatch(event);
+      batch.stages.push({
+        kind: "save",
+        dice: event.dice ?? [],
+        bonus: event.bonus ?? check?.bonus ?? 0,
+        total: event.total ?? check?.total ?? 0,
+        dc: event.dc ?? check?.dc,
+        outcome,
+        label: `${targetName} · ${saveLabel}${sourceNote}`,
+        modifiers: event.modifiers ?? check?.modifiers,
+        natural: event.natural ?? check?.natural,
+        saveType,
+        appliedSummary: check?.appliedSummary,
+      });
+      const next = events[index + 1];
+      if (!(next?.type === "damage" && next.targetId === event.targetId)) {
+        flushBatch();
+      }
+      continue;
+    }
+
+    if (event.type === "spell-resistance" && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      const passed =
+        event.check?.status === "success" ||
+        (event.check === undefined && (event.total ?? 0) >= (event.dc ?? 0));
+      batch.stages.push({
+        kind: "sr",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: passed ? "success" : "fail",
+        label: `${batch.actorName} · Resistência à Magia (${batch.targetName})`,
+        modifiers: event.modifiers ?? event.check?.modifiers,
+      });
+      flushBatch();
+      continue;
+    }
+
+    if (event.type === "concentration" && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      const passed = (event.total ?? 0) >= (event.dc ?? 0);
+      batch.stages.push({
+        kind: "concentration",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: passed ? "success" : "fail",
+        label: `${batch.actorName} · Concentração`,
+        modifiers: event.modifiers ?? [{ label: "Concentração", value: event.bonus ?? 0 }],
+      });
+      flushBatch();
+      continue;
+    }
+
+    if (
+      (event.type === "trip" ||
+        event.type === "trip-fail" ||
+        event.type === "grapple-hold" ||
+        event.type === "grapple-fail" ||
+        event.type === "grapple-escape" ||
+        event.type === "grapple-damage") &&
+      event.opposed
+    ) {
+      const batch = startBatch(event);
+      const o = event.opposed;
+      const won = o.winner === "actor";
+      const kindLabel = opposedKindLabel(o.kind, event.type);
+      batch.stages.push({
+        kind: "opposed",
+        dice: event.dice ?? [{ sides: 20, value: o.actorRoll }],
+        bonus: o.actorBonus,
+        total: o.actorTotal,
+        dc: o.dc,
+        outcome: won ? "success" : "fail",
+        label: `${batch.actorName} · ${kindLabel} (${batch.targetName})`,
+        opposed: o,
+      });
+      const next = events[index + 1];
+      const hasFollowupDamage =
+        won &&
+        (next?.type === "damage" || next?.type === "constrict") &&
+        next.targetId === event.targetId;
+      if (!hasFollowupDamage) {
+        flushBatch();
+      }
+      continue;
+    }
+
+    if ((event.type === "stabilize" || event.type === "dying") && event.dice && event.dice.length > 0) {
+      const batch = startBatch(event);
+      const isSkill = event.check?.kind === "skill";
+      const passed = event.check
+        ? event.check.status === "success"
+        : event.type === "stabilize";
+      batch.stages.push({
+        kind: isSkill ? "skill" : "special",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
+        dc: event.dc,
+        outcome: passed ? "success" : "fail",
+        label:
+          event.check?.sourceLabel ??
+          `${batch.actorName} · ${event.type === "stabilize" ? "Estabilizar" : "Morrendo"}`,
+        modifiers: event.modifiers ?? event.check?.modifiers,
+        appliedSummary: event.check?.appliedSummary,
+      });
       flushBatch();
       continue;
     }

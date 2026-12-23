@@ -4,11 +4,13 @@ import type { ArenaMap } from "@/lib/rules/types";
 import { disposeObject } from "./figure";
 
 import { matchesCampaignBattlePreset, type CampaignBattlePreset } from "./campaign-battle-presets";
+import { matchesCampNightPreset, type CAMP_NIGHT_PRESET } from "./camp-scenery";
 
-export type BoardScenePreset = "valdoria-caravan" | CampaignBattlePreset;
+export type BoardScenePreset = "valdoria-caravan" | CampaignBattlePreset | typeof CAMP_NIGHT_PRESET;
 const WALLS = ["7,4", "8,4", "7,5", "5,8", "10,8", "9,2"] as const;
 export const CARAVAN_ASSET_ROOT = "/campaign/valedoria/scenery";
 export function resolveBoardScenePreset(map: ArenaMap, preset?: BoardScenePreset): BoardScenePreset | undefined {
+  if (preset === "camp-night") return matchesCampNightPreset(map) ? preset : undefined;
   if (preset && preset !== "valdoria-caravan") return matchesCampaignBattlePreset(map,preset) ? preset : undefined;
   if (preset !== "valdoria-caravan" || map.width !== 16 || map.height !== 12) return undefined;
   const keys = new Set(map.walls);

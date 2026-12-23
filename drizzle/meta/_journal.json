@@ -64,6 +64,13 @@
       "when": 1797991000856,
       "tag": "0008_lobby_presence",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798036981360,
+      "tag": "0009_gm_campaigns",
+      "breakpoints": true
     }
   ]
 }

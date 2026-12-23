@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+build
+coverage
+.data
+.env*
+.vercel
+*.tsbuildinfo
+livros

@@ -67,6 +67,9 @@ import { baseRadius, miniSpec, sizeScale } from "./manifest";
 import { buildCaravanScenery, resolveBoardScenePreset, type BoardScenePreset } from "./caravan-scenery";
 import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
 import { addCampaignGround } from "./campaign-ground";
+import { buildCampNightScenery, updateCampFireFlicker, type CampFireFlickerHandle } from "./camp-scenery";
+import { spawnPerceptionCueFx, type ActivePerceptionCueFx } from "./fx/perception-cues";
+import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import {
   buildTerrainGeometry,
   rampSlopeAt,
@@ -91,6 +94,14 @@ export interface BoardSceneProps {
   scenePreset?: BoardScenePreset;
   /** Only the bestiary inspection uses a side view; gameplay retains defaultViewFor. */
   inspectionView?: boolean;
+  /** Tabletop mode: "combat" (default) or "exploration" (formation/camp outside initiative). */
+  sceneMode?: "combat" | "exploration";
+  /** Optional per-hero stances rendered on the tabletop during exploration scenes. */
+  heroStances?: Record<string, HeroSceneStance>;
+  /** Ephemeral perception visual cue (e.g. low-opacity passing shadow), played once per cueOccurrenceId. */
+  liveCue?: EphemeralCueBroadcast | null;
+  /** Quando true (visão do GM), exibe PV numérico também nos tokens de inimigos. */
+  showEnemyHpNumbers?: boolean;
   selectedId?: string;
   currentId?: string;
   highlights: HighlightSquare[];
@@ -104,6 +115,8 @@ export interface BoardSceneProps {
   onHoverSquare?: (pos: Position | null) => void;
   onToken: (id: string) => void;
   onDrop: (pos: Position) => boolean;
+  /** Optional drag-drop handler receiving the dragged token ID (used in formation/exploration mode). */
+  onDropToken?: (id: string, pos: Position) => boolean;
   onAnimatingChange?: (animating: boolean) => void;
   onFxDone?: () => void;
   onDiceSettled?: () => void;
@@ -285,6 +298,12 @@ export class BoardScene {
   private pointerDownAt: { x: number; y: number } | null = null;
   private resizeObserver: ResizeObserver;
   private textureLoader = new THREE.TextureLoader();
+  private ambientLight: THREE.AmbientLight;
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private campFireFlicker: CampFireFlickerHandle | null = null;
+  private activeCueFx: ActivePerceptionCueFx[] = [];
+  private playedCueIds = new Set<string>();
 
   constructor(
     private mount: HTMLElement,
@@ -313,20 +332,20 @@ export class BoardScene {
     });
     this.scene.add(this.boardGroup, this.highlightGroup, this.previewGroup, this.holdGroup, this.fxGroup, this.boardDice.group);
 
-    this.scene.add(new THREE.AmbientLight(0xf3e9dc, 0.75));
-    this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0x3a2a1c, 0.5));
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.6);
-    key.position.set(-6, 14, 8);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
-    key.shadow.camera.near = 1;
-    key.shadow.camera.far = 60;
-    key.shadow.camera.left = -14;
-    key.shadow.camera.right = 14;
-    key.shadow.camera.top = 14;
-    key.shadow.camera.bottom = -14;
-    key.shadow.bias = -0.0005;
-    this.scene.add(key);
+    this.ambientLight = new THREE.AmbientLight(0xf3e9dc, 0.75);
+    this.hemiLight = new THREE.HemisphereLight(0xfff4e0, 0x3a2a1c, 0.5);
+    this.keyLight = new THREE.DirectionalLight(0xfff1dc, 1.6);
+    this.keyLight.position.set(-6, 14, 8);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(2048, 2048);
+    this.keyLight.shadow.camera.near = 1;
+    this.keyLight.shadow.camera.far = 60;
+    this.keyLight.shadow.camera.left = -14;
+    this.keyLight.shadow.camera.right = 14;
+    this.keyLight.shadow.camera.top = 14;
+    this.keyLight.shadow.camera.bottom = -14;
+    this.keyLight.shadow.bias = -0.0005;
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight);
 
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointerdown", this.onPointerDown);
@@ -388,6 +407,17 @@ export class BoardScene {
       for (const fx of props.fx.slice(Math.max(0, previous.fx.length))) this.fxQueue.push(fx);
       void this.runFxQueue();
     }
+    if (props.liveCue && !this.playedCueIds.has(props.liveCue.cueOccurrenceId)) {
+      this.playedCueIds.add(props.liveCue.cueOccurrenceId);
+      const cueHandle = spawnPerceptionCueFx(
+        this.fxGroup,
+        props.liveCue,
+        combat.map,
+        performance.now(),
+        this.reducedMotion,
+      );
+      if (cueHandle) this.activeCueFx.push(cueHandle);
+    }
     this.syncDice();
     this.reportAnimating();
   }
@@ -428,6 +458,9 @@ export class BoardScene {
     canvas.removeEventListener("contextmenu", this.onContextMenu);
     for (const tween of this.tweens) tween.resolve();
     this.tweens = [];
+    for (const cueFx of this.activeCueFx) cueFx.dispose();
+    this.activeCueFx = [];
+    this.campFireFlicker = null;
     for (const mini of this.minis.values()) disposeObject(mini.root);
     this.minis.clear();
     disposeObject(this.boardGroup);
@@ -510,14 +543,39 @@ export class BoardScene {
     this.terrainOccluders = [];
     const { width, height, walls, background } = this.props.combat.map;
 
+    this.campFireFlicker = null;
     const scenery = this.sceneryPreset();
+    if (scenery === "camp-night") {
+      this.ambientLight.color.setHex(0x52698c);
+      this.ambientLight.intensity = 0.42;
+      this.hemiLight.color.setHex(0x6d89b4);
+      this.hemiLight.groundColor.setHex(0x18130f);
+      this.hemiLight.intensity = 0.36;
+      this.keyLight.color.setHex(0x8aa8d6);
+      this.keyLight.intensity = 0.58;
+    } else {
+      this.ambientLight.color.setHex(0xf3e9dc);
+      this.ambientLight.intensity = 0.75;
+      this.hemiLight.color.setHex(0xfff4e0);
+      this.hemiLight.groundColor.setHex(0x3a2a1c);
+      this.hemiLight.intensity = 0.5;
+      this.keyLight.color.setHex(0xfff1dc);
+      this.keyLight.intensity = 1.6;
+    }
     if (scenery) {
       const group = new THREE.Group();
       this.boardGroup.add(group);
       const alive = () => !this.disposed && group.parent === this.boardGroup;
-      if (scenery === "valdoria-caravan") void buildCaravanScenery(group, alive);
-      else void buildCampaignBattleScenery(group, scenery, alive);
-      void addCampaignGround(group, scenery, this.props.combat.map, alive);
+      if (scenery === "valdoria-caravan") {
+        void buildCaravanScenery(group, alive);
+        void addCampaignGround(group, scenery, this.props.combat.map, alive);
+      } else if (scenery === "camp-night") {
+        const built = buildCampNightScenery(group, alive);
+        this.campFireFlicker = built.flicker;
+      } else {
+        void buildCampaignBattleScenery(group, scenery, alive);
+        void addCampaignGround(group, scenery, this.props.combat.map, alive);
+      }
     }
     const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.95 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, height), floorMaterial);
@@ -550,7 +608,11 @@ export class BoardScene {
     gridGeometry.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
     const grid = new THREE.LineSegments(
       gridGeometry,
-      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.28 }),
+      new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: scenery === "camp-night" ? 0.13 : 0.28,
+      }),
     );
     this.boardGroup.add(grid);
 
@@ -952,7 +1014,11 @@ export class BoardScene {
     const status = new THREE.Sprite(
       new THREE.SpriteMaterial({ transparent: true, depthTest: false }),
     );
-    status.scale.set(1.3, showsHpNumbers(combatant.team) ? 0.57 : 0.28, 1);
+    status.scale.set(
+      1.3,
+      showsHpNumbers(combatant.team, this.props.showEnemyHpNumbers) ? 0.57 : 0.28,
+      1,
+    );
     status.position.y = BASE_HEIGHT + elevation + visualHeight + 0.3;
     status.renderOrder = 5;
 
@@ -1068,7 +1134,16 @@ export class BoardScene {
     ringMaterial.color.set(ringColor);
     ringMaterial.emissive.set(ringColor);
 
-    const label = conditionLabel(combatant);
+    const stance = this.props.heroStances?.[combatant.id];
+    const stanceLabel =
+      this.props.sceneMode === "exploration"
+        ? stance === "watch"
+          ? "VIGIA"
+          : stance === "sleeping"
+            ? "DORMINDO"
+            : ""
+        : "";
+    const label = conditionLabel(combatant) || stanceLabel;
     const raging = isRaging(combatant.conditions);
     const ringKey = `${combatant.team}|${label}|${raging ? 1 : 0}`;
     if (ringKey !== mini.ringKey) {
@@ -1082,17 +1157,18 @@ export class BoardScene {
 
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
-    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showAc ? publicAc(combatant) : ""}`;
+    const showEnemyHp = Boolean(this.props.showEnemyHpNumbers);
+    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showEnemyHp ? 1 : 0}|${showAc ? publicAc(combatant) : ""}`;
     if (statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();
-      material.map = statusTexture(combatant);
+      material.map = statusTexture(combatant, { showEnemyHpNumbers: showEnemyHp });
       material.needsUpdate = true;
       const canvas = material.map.image as HTMLCanvasElement;
       mini.status.scale.set(
         statusSpriteWidth(canvas.width),
-        showsHpNumbers(combatant.team) ? 0.57 : 0.28,
+        showsHpNumbers(combatant.team, showEnemyHp) ? 0.57 : 0.28,
         1,
       );
     }
@@ -1111,7 +1187,9 @@ export class BoardScene {
     } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
       this.standUp(mini);
     }
-    const wantsProne = combatant.conditions.includes("prone");
+    const wantsProne =
+      combatant.conditions.includes("prone") ||
+      (this.props.sceneMode === "exploration" && stance === "sleeping");
     if (!this.primed) {
       mini.prone = wantsProne && !mini.fallen;
     } else {
@@ -1308,6 +1386,13 @@ export class BoardScene {
     }
 
     this.stepMove(now);
+
+    if (this.campFireFlicker) {
+      updateCampFireFlicker(this.campFireFlicker, time / 1000, this.reducedMotion);
+    }
+    if (this.activeCueFx.length > 0) {
+      this.activeCueFx = this.activeCueFx.filter((cueFx) => cueFx.update(now));
+    }
 
     for (const mini of this.minis.values()) {
       mini.motion?.mixer.update(dt);
@@ -2086,13 +2171,12 @@ export class BoardScene {
     this.setPointer(event);
     this.pointerDownAt = { x: event.clientX, y: event.clientY };
     const id = this.pickMini();
-    if (
-      id &&
-      id === this.props.currentId &&
-      this.props.canDragCurrent &&
-      !this.fxRunning &&
-      !this.moving
-    ) {
+    const canDragId =
+      Boolean(id) &&
+      (this.props.sceneMode === "exploration"
+        ? Boolean(this.props.onDropToken || this.props.canDragCurrent)
+        : id === this.props.currentId && this.props.canDragCurrent);
+    if (id && canDragId && !this.fxRunning && !this.moving) {
       this.drag = { id, startX: event.clientX, startY: event.clientY, active: false };
       this.renderer.domElement.setPointerCapture(event.pointerId);
     } else if(this.sceneryPreset() && event.pointerType === "mouse") {
@@ -2193,7 +2277,9 @@ export class BoardScene {
         mini.root.scale.setScalar(1);
         if (drag.active) {
           const cell = this.worldToCell(mini.root.position);
-          const accepted = this.props.onDrop(cell);
+          const accepted = this.props.onDropToken
+            ? this.props.onDropToken(drag.id, cell)
+            : this.props.onDrop(cell);
           const combatant = this.props.combat.combatants.find((c) => c.id === drag.id);
           if (!accepted && combatant) {
             const from = mini.root.position.clone();

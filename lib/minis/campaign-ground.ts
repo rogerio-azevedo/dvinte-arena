@@ -2,8 +2,9 @@ import * as THREE from "three";
 import type { BoardScenePreset } from "./caravan-scenery";
 import type { ArenaMap } from "@/lib/rules/types";
 
+export type CampaignGroundPreset = Exclude<BoardScenePreset, "camp-night">;
 export const GROUND_ASSET_ROOT="/campaign/valedoria/ground";
-export const CAMPAIGN_GROUND:Record<BoardScenePreset,{asset:string;width:number;height:number;tint:number;textureWidth?:number;textureHeight?:number}>= {
+export const CAMPAIGN_GROUND:Record<CampaignGroundPreset,{asset:string;width:number;height:number;tint:number;textureWidth?:number;textureHeight?:number}>= {
  "valdoria-caravan":{asset:"caravan-grass-road-extended.webp",width:16,height:12,textureWidth:32,textureHeight:24,tint:0xffffff},
  "valdoria-ch02-ambush":{asset:"mill-grass-road-extended.webp",width:16,height:11,textureWidth:32,textureHeight:22,tint:0xffffff},
  "valdoria-ch02-tome":{asset:"mill-yard-earth.webp",width:16,height:11,tint:0xece6d8},
@@ -19,7 +20,7 @@ export const CAMPAIGN_GROUND:Record<BoardScenePreset,{asset:string;width:number;
  * move <=128 world units from target, pan <=8 and clip at camera-space z=200.
  * This plane is visual only and does not extend grid/pick/rules. */
 export const GROUND_EXTENT=768;
-const FALLBACK:Record<BoardScenePreset,number>={
+const FALLBACK:Record<CampaignGroundPreset,number>={
  "valdoria-caravan":0x69764b,"valdoria-ch02-ambush":0x707c53,
  "valdoria-ch02-tome":0x82714f,"valdoria-ch02-capataz":0x8c7555,
  "valdoria-ch03-patrol":0x76614e,"valdoria-ch03-ronda":0x695747,"valdoria-ch03-guardian":0x655747,
@@ -41,6 +42,7 @@ export async function addCampaignGround(
  alive:()=>boolean,
  load:(url:string)=>Promise<THREE.Texture>=url=>new THREE.TextureLoader().loadAsync(url),
 ):Promise<boolean>{
+ if(preset==="camp-night")return false;
  const spec=CAMPAIGN_GROUND[preset];
  if(!spec||map.width!==spec.width||map.height!==spec.height||!alive())return false;
  const plane=new THREE.PlaneGeometry(GROUND_EXTENT,GROUND_EXTENT);plane.rotateX(-Math.PI/2);

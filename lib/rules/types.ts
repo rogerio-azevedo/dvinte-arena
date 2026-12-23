@@ -44,6 +44,10 @@ export type Condition =
   | "unconscious"
   | "sleeping"
   | "dazed"
+  | "paralyzed"
+  | "shaken"
+  | "frightened"
+  | "panicked"
   | "fatigued"
   | "raging"
   | "entangled"
@@ -51,7 +55,91 @@ export type Condition =
   | "total-defense"
   | "withdrawing";
 
-export type CombatRuleVersion = "legacy-v1" | "tactics-v2";
+export type CombatRuleVersion = "legacy-v1" | "tactics-v2" | "checks-v3";
+
+export type SaveType = "fort" | "ref" | "will";
+
+export type CheckKind = "save" | "skill" | "opposed" | "special";
+
+export type CheckStatus = "success" | "fail" | "immune" | "no-check" | "partial";
+
+export type ArmorCategory = "none" | "light" | "medium" | "heavy";
+
+export type CheckSpec =
+  | {
+      kind: "save";
+      saveType: SaveType;
+      dc: number;
+      sourceLabel: string;
+      halfOnSave?: boolean;
+      evasionEligible?: boolean;
+      naturalAuto?: boolean;
+      school?: string;
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison";
+      source?: "spell" | "trap" | "poison" | "ability";
+    }
+  | {
+      kind: "skill";
+      skillId: string;
+      dc: number;
+      sourceLabel: string;
+      requiresTrained?: boolean;
+    }
+  | {
+      kind: "opposed";
+      opposedKind: OpposedCheckSummary["kind"] | "skill";
+      sourceLabel: string;
+      actorSkillId?: string;
+      targetSkillId?: string;
+    }
+  | {
+      kind: "special";
+      subkind: "dying-stabilize" | "spell-resistance" | "ability-check" | "custom";
+      dc?: number;
+      chancePercent?: number;
+      sourceLabel: string;
+    };
+
+export interface CheckOutcome {
+  id?: string;
+  kind: CheckKind;
+  subkind?: string;
+  saveType?: SaveType;
+  actorId: string;
+  targetId?: string;
+  sourceLabel: string;
+  dice: DieRoll[];
+  bonus?: number;
+  modifiers?: RollModifier[];
+  total: number;
+  dc?: number;
+  opposed?: OpposedCheckSummary;
+  natural?: 1 | 20;
+  status: CheckStatus;
+  appliedSummary?: string;
+  rulesVersion?: CombatRuleVersion;
+}
+
+export interface ActiveEffect {
+  id: string;
+  effectSpecId: string;
+  rulesVersion?: CombatRuleVersion;
+  sourceActorId?: string;
+  appliedRound: number;
+  durationRounds?: number | null;
+  remainingRounds?: number | null;
+  conditions: Condition[];
+  dc?: number;
+  label?: string;
+}
+
+export interface HeroVitals {
+  currentHp: number;
+  maxHpSnapshot?: number;
+  conditions: Condition[];
+  activeEffects?: ActiveEffect[];
+  updatedAt: string;
+}
 
 export type AiDifficulty = "explorer" | "adventurer" | "heroic" | "nightmare";
 
@@ -108,6 +196,17 @@ export interface AbilitySpec {
     checkBonus?: number;
     blocksVerbal?: boolean;
     escapeDc?: number;
+    save?: SaveType;
+    saveDc?: number;
+    onSave?: "negates" | "half" | "partial";
+    onFail?: {
+      condition?: Condition;
+      durationDice?: string;
+      damage?: string;
+      damageType?: DamageType;
+      immuneCreatureTypes?: string[];
+      immuneRaces?: string[];
+    };
   };
   uses?: { max: number; refresh: "encounter" | "rest" };
   cooldownRounds?: number;
@@ -370,6 +469,9 @@ export interface CombatEvent {
   holdId?: string;
   sourceAbilityId?: string;
   opposed?: OpposedCheckSummary;
+  saveType?: SaveType;
+  natural?: 1 | 20;
+  check?: CheckOutcome;
 }
 
 export interface Combatant {
@@ -497,6 +599,16 @@ export interface Combatant {
   /** Ações padrão extras por rodada (ex.: Rapidez do Choker). */
   extraStandardPerRound?: number;
   extraStandardRemaining?: number;
+  /** Metadados da ficha para traços raciais, Evasão e detalhamento de resistências (checks-v3). */
+  raceId?: string;
+  classId?: string;
+  armorCategory?: ArmorCategory;
+  saveParts?: Record<SaveType, RollModifier[]>;
+  heal?: number;
+  evasion?: boolean;
+  improvedEvasion?: boolean;
+  /** Efeitos duradouros com contagem de rodadas e origem (ex.: paralisia de Carniçal). */
+  activeEffects?: ActiveEffect[];
 }
 
 export interface ArenaMap {
@@ -554,6 +666,8 @@ export interface CombatState {
   holds?: Hold[];
   /** Contador monotônico determinístico para IDs de vínculo. */
   nextHoldSeq?: number;
+  /** Política de encerramento: "auto" (padrão Arena/História) ou "manual-gm" (Mestre encerra). */
+  endPolicy?: "auto" | "manual-gm";
 }
 
 export type GearKey =

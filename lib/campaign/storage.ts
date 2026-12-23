@@ -1,7 +1,8 @@
+import { summarizeBuild } from "@/lib/game/build-character";
 import { mergeProgress, partyXpGain, MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { validateCombatHolds } from "@/lib/rules/combat/maneuvers";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatState } from "@/lib/rules/types";
+import type { CharacterBuild, CombatState, Condition, HeroVitals } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
@@ -61,7 +62,8 @@ function isValidCombatState(candidate: unknown): candidate is CombatState {
   const validRules =
     c.rulesVersion === undefined ||
     c.rulesVersion === "legacy-v1" ||
-    c.rulesVersion === "tactics-v2";
+    c.rulesVersion === "tactics-v2" ||
+    c.rulesVersion === "checks-v3";
   if (!validRules) return false;
   if (
     typeof c.seed !== "number" ||
@@ -96,6 +98,54 @@ function isValidRewardEntry(candidate: unknown): candidate is CampaignRewardLedg
     Array.isArray(entry.clueItems) &&
     entry.clueItems.every((item) => typeof item === "string")
   );
+}
+
+const ALLOWED_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set([
+  "disabled",
+  "dying",
+  "stable",
+  "unconscious",
+  "fatigued",
+  "shaken",
+  "paralyzed",
+  "entangled",
+]);
+
+function parsePartyVitals(
+  raw: unknown,
+  party: readonly CharacterBuild[],
+): Record<string, HeroVitals> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const maxByHero = new Map(party.map((hero) => [hero.id, summarizeBuild(hero).hp]));
+  const output: Record<string, HeroVitals> = {};
+  for (const [heroId, entry] of Object.entries(raw as Record<string, unknown>)) {
+    const maxHp = maxByHero.get(heroId);
+    if (maxHp === undefined || !entry || typeof entry !== "object" || Array.isArray(entry)) {
+      continue;
+    }
+    const candidate = entry as Partial<HeroVitals>;
+    if (typeof candidate.currentHp !== "number" || !Number.isFinite(candidate.currentHp)) {
+      continue;
+    }
+    const currentHp = Math.min(maxHp, Math.max(-9, Math.floor(candidate.currentHp)));
+    const conditions = Array.isArray(candidate.conditions)
+      ? [
+          ...new Set(
+            candidate.conditions.filter(
+              (cond): cond is Condition =>
+                typeof cond === "string" && ALLOWED_OUT_OF_COMBAT_CONDITIONS.has(cond as Condition),
+            ),
+          ),
+        ]
+      : [];
+    output[heroId] = {
+      currentHp,
+      maxHpSnapshot: maxHp,
+      conditions,
+      updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : nowIso(),
+    };
+  }
+  return Object.keys(output).length > 0 ? output : undefined;
 }
 
 function isValidCheckpoint(candidate: unknown): candidate is CampaignCheckpoint {
@@ -229,6 +279,7 @@ export function parseCampaignSave(
 
   const journeys = parseJourneys(data.journeys);
   const exploration = parseExplorationState(data.exploration);
+  const partyVitals = parsePartyVitals(data.partyVitals, safeParty);
   let warning: string | undefined;
   const activeChapter = getCampaignChapter(activeChapterId);
   if (activeChapter?.journey) {
@@ -303,6 +354,7 @@ export function parseCampaignSave(
       claimedRewards,
       ...(journeys ? { journeys } : {}),
       ...(exploration ? { exploration } : {}),
+      ...(partyVitals ? { partyVitals } : {}),
       ...(parseCampaignSettings(data.settings) ? { settings: parseCampaignSettings(data.settings) } : {}),
       ...(data.setupStarted === true ? { setupStarted: true as const } : {}),
       checkpoint,
@@ -417,6 +469,7 @@ export function startChapterCombat(
   const { combat, plan } = buildCampaignChapterCombat({
     chapter: chapter!,
     party: safeParty,
+    partyVitals: save.partyVitals,
     attempt,
     settings: save.settings,
   });
@@ -433,6 +486,7 @@ export function startChapterCombat(
       checkpoint: {
         chapterId: chapter!.id,
         partySnapshot: cloneParty(safeParty),
+        ...(save.partyVitals ? { partyVitalsSnapshot: structuredClone(save.partyVitals) } : {}),
         ...(save.settings ? { plan } : {}),
         attempt,
         savedAt,
@@ -578,10 +632,14 @@ export function restartChapterFromCheckpoint(
   const restoredParty = save.checkpoint?.partySnapshot
     ? cloneParty(save.checkpoint.partySnapshot)
     : cloneParty(save.party);
+  const restoredVitals = save.checkpoint?.partyVitalsSnapshot
+    ? structuredClone(save.checkpoint.partyVitalsSnapshot)
+    : save.partyVitals;
   const nextAttempt = (save.chapterAttempts[chapter!.id] ?? 0) + 1;
   const { combat, plan } = buildCampaignChapterCombat({
     chapter: chapter!,
     party: restoredParty,
+    partyVitals: restoredVitals,
     attempt: nextAttempt,
     settings: save.settings,
     planOverride: save.settings ? save.checkpoint?.plan : undefined,
@@ -594,9 +652,11 @@ export function restartChapterFromCheckpoint(
       activeChapterId: chapter!.id,
       phase: "combat",
       party: restoredParty,
+      ...(restoredVitals ? { partyVitals: restoredVitals } : {}),
       checkpoint: {
         chapterId: chapter!.id,
         partySnapshot: cloneParty(restoredParty),
+        ...(restoredVitals ? { partyVitalsSnapshot: structuredClone(restoredVitals) } : {}),
         ...(save.settings ? { plan } : {}),
         attempt: nextAttempt,
         savedAt,

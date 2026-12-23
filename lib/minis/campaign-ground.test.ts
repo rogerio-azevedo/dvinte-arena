@@ -7,9 +7,8 @@ import { CHAPTER02_JOURNEY } from "@/lib/campaign/ch02";
 import { CHAPTER03_JOURNEY } from "@/lib/campaign/ch03";
 import { CHAPTER04_JOURNEY } from "@/lib/campaign/ch04";
 import { campaignBattlePreset } from "./campaign-battle-presets";
-import { addCampaignGround,CAMPAIGN_GROUND,GROUND_ASSET_ROOT,GROUND_EXTENT,groundUvTransform } from "./campaign-ground";
-import type { BoardScenePreset } from "./caravan-scenery";
-const maps=[{preset:"valdoria-caravan" as BoardScenePreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)!,map:s.encounter.map}]:[])];
+import { addCampaignGround,CAMPAIGN_GROUND,GROUND_ASSET_ROOT,GROUND_EXTENT,groundUvTransform,type CampaignGroundPreset } from "./campaign-ground";
+const maps=[{preset:"valdoria-caravan" as CampaignGroundPreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)! as CampaignGroundPreset,map:s.encounter.map}]:[])];
 test("all nine boards have an unscaled matching ground-only WebP and shared compact assets",async()=>{
  expect(maps).toHaveLength(9);expect(Object.keys(CAMPAIGN_GROUND)).toHaveLength(9);const files=new Set<string>();
  for(const {preset,map} of maps){const spec=CAMPAIGN_GROUND[preset];expect(spec.width).toBe(map.width);expect(spec.height).toBe(map.height);
