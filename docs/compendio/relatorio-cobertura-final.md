@@ -10,7 +10,7 @@
 | Fonte OGL 1.0a pinada | `https://github.com/olimot/srd-v3.5-md` |
 | Commit upstream verificado | `c7f30a0ce11a579f75456746f278a4c75f67b4c1` |
 | Licença | `OGL-1.0a` (ver [OGL-1.0a.md](./OGL-1.0a.md) e `lib/data/compendium/legal.ts`) |
-| SHA-256 canônico do compêndio | `d4ad40544f8d9a8fd6e65bf32dd0a831fac723d3ab9cfd42a5825530d8c122f1` |
+| SHA-256 canônico do compêndio | `4c408b06e694c20a6abbc87cfdcd2d205f147cf87293abaf8aeca597f68a3c72` |
 | Total de entradas | **2.584 entradas** em **17 shards** (~6.175 KB server-side) |
 | Subconjunto leve de runtime cliente | **102 entradas** (~245 KB em `legacy-runtime-subset.json`) |
 | Erros de referência cruzada | **0** |

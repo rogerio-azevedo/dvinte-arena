@@ -7924,7 +7924,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -7965,7 +7966,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Leap",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision, scent, tremorsense 60 ft."
   },
@@ -8699,7 +8700,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8740,7 +8742,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision, scent"
   },
@@ -15189,7 +15191,8 @@
       "bestiario",
       "core",
       "huge",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -15230,7 +15233,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "brute",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Darkvision 60 ft., fast healing 15, low-light vision, scent"
   },
   {
@@ -20852,7 +20855,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -20893,7 +20897,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Captivating song",
     "specialQualitiesText": "Darkvision 60 ft."
   },
@@ -24933,7 +24937,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24974,7 +24979,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Petrifying gaze, poison",
     "specialQualitiesText": "Darkvision 60 ft."
   },
@@ -28740,7 +28745,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -28781,7 +28787,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "brute",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Scent"
   },
@@ -32845,7 +32851,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -32886,7 +32893,7 @@
       "will": 4
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, constrict 2d6+7",
     "specialQualitiesText": "Darkvision 60 ft., immunity to electricity, low-light vision, plant traits, fire resistance 10"
   },
@@ -40793,7 +40800,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -40834,7 +40842,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison, improved grab",
     "specialQualitiesText": "Darkvision 60 ft., immunity to sleep and paralysis, low-light vision, scent"
   },

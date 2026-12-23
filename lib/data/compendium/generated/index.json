@@ -11497,7 +11497,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Magical Beast · PV 94 · CA 22 · BBA +9.",
     "support": "reference",
@@ -13276,7 +13277,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Magical Beast · PV 76 · CA 19 · BBA +9.",
     "support": "reference",
@@ -26706,7 +26708,8 @@
       "bestiario",
       "core",
       "huge",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 55 · CA 15 · BBA +5.",
     "support": "automated",
@@ -32963,7 +32966,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Monstrous Humanoid · PV 31 · CA 13 · BBA +7.",
     "support": "reference",
@@ -42374,7 +42378,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Monstrous Humanoid · PV 33 · CA 15 · BBA +6.",
     "support": "reference",
@@ -46989,7 +46994,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 52 · CA 15 · BBA +5.",
     "support": "automated",
@@ -61221,7 +61227,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Plant · PV 60 · CA 20 · BBA +6.",
     "support": "reference",
@@ -79357,7 +79364,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Dragon · PV 59 · CA 18 · BBA +7.",
     "support": "automated",

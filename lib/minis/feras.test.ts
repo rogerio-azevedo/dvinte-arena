@@ -10,10 +10,10 @@ import { attackVisual, kaykitAttackClip, resolveMonsterToken } from "./kaykit";
 import manifest from "../../assets/monsters/feras/manifest.json";
 
 const cases = [
-  ["five-headed-hydra", 3, 5, 4, "bites", 520],
-  ["chimera", 2, 3, 4, "bite", 465],
-  ["wyvern", 2, 1, 2, "sting", 590],
-  ["bulette", 3, 1, 4, "bite", 640],
+  ["five-headed-hydra", 3, 5, 4, ["bite-1", "bite-2", "bite-3", "bite-4", "bite-5"], 520],
+  ["chimera", 2, 3, 4, ["bite"], 465],
+  ["wyvern", 2, 1, 2, ["sting", "bite", "talon-left", "talon-right"], 590],
+  ["bulette", 3, 1, 4, ["bite"], 640],
 ] as const;
 const catalog = listMonsterCatalog();
 const parse = (file: Buffer) =>
@@ -32,7 +32,7 @@ function contact(id: string, clip: string) {
 }
 test.each(cases)(
   "%s resolves the correct sheet, scale, rig and contact",
-  async (id, squares, heads, legs, attack, ms) => {
+  async (id, squares, heads, legs, attacks, ms) => {
     const token = resolveMonsterToken(id)!;
     const monster = getMonster(id),
       spec = miniSpec(id)!;
@@ -43,9 +43,9 @@ test.each(cases)(
     expect(spec.url).toBe(token.url);
     expect(spec.height).toBe(sizeScale(monster.size));
     expect(spec.height * spec.scale).toBeCloseTo(token.targetHeight);
-    expect(monster.attacks.map((a) => a.id)).toEqual([attack]);
-    expect(attackVisual(id, monster.attacks[0].kind, attack)).toBe("melee");
-    expect(kaykitAttackClip(id, monster.attacks[0].kind, attack)).toBe(
+    expect(monster.attacks.map((a) => a.id)).toEqual([...attacks]);
+    expect(attackVisual(id, monster.attacks[0].kind, attacks[0])).toBe("melee");
+    expect(kaykitAttackClip(id, monster.attacks[0].kind, attacks[0])).toBe(
       "Attack",
     );
     expect(token.impactCueMs).toBe(ms);

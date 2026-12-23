@@ -26,7 +26,8 @@ const matrix = [
     squares: 2,
     reachFeet: 5,
     hp: 52,
-    attackId: "claw",
+    expectedAttacks: 3,
+    attackId: "claw-left",
     attackKind: "natural",
     visual: "melee",
     embeddedFlight: false,
@@ -42,6 +43,7 @@ const matrix = [
     squares: 1,
     reachFeet: 5,
     hp: 31,
+    expectedAttacks: 1,
     attackId: "club",
     attackKind: "melee",
     visual: "melee",
@@ -58,6 +60,7 @@ const matrix = [
     squares: 1,
     reachFeet: 5,
     hp: 33,
+    expectedAttacks: 1,
     attackId: "shortbow",
     attackKind: "ranged",
     visual: "bow",
@@ -74,6 +77,7 @@ const matrix = [
     squares: 2,
     reachFeet: 10,
     hp: 60,
+    expectedAttacks: 1,
     attackId: "slam",
     attackKind: "natural",
     visual: "melee",
@@ -96,6 +100,7 @@ test.each(matrix)(
     squares,
     reachFeet,
     hp,
+    expectedAttacks,
     attackId,
     attackKind,
     visual,
@@ -112,8 +117,8 @@ test.each(matrix)(
     expect(sizeGridSquares(monster.size)).toBe(squares);
     expect(catalog.find((e) => e.id === id)?.token).toBe("unique");
 
-    // Executable attack profile matches sheet without inventing unsupported special abilities
-    expect(monster.attacks).toHaveLength(1);
+    // Executable attack profile matches curated SRD sheet
+    expect(monster.attacks).toHaveLength(expectedAttacks);
     expect(monster.attacks[0]).toMatchObject({ id: attackId, kind: attackKind });
     expect(token.projectileSocket).toBe(rangedSocket);
     expect(Boolean(token.embeddedFlight)).toBe(embeddedFlight);
