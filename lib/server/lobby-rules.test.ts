@@ -64,7 +64,6 @@ describe("lobby rules", () => {
   test("changing character clears ready", () => {
     const room = lobby({
       characterIds: { host: "pc_h" },
-      lastSeenAt: { host: Date.now() },
       readyIds: ["host"],
     });
     expect(assignCharacter(room, "host", "pc_other")).toEqual({ ok: true });
@@ -120,6 +119,7 @@ describe("lobbyView", () => {
       playerIds: ["host", "guest"],
       characterIds: { host: "pc_h" },
       readyIds: ["host"],
+      lastSeenAt: { host: 1000 },
     });
     const view = lobbyView(
       room,
@@ -131,6 +131,7 @@ describe("lobbyView", () => {
         characters: [build("pc_h", "Thorin")],
       },
       "guest",
+      1000,
     );
     expect(view.maxPlayers).toBe(6);
     expect(view.you).toBe("guest");
