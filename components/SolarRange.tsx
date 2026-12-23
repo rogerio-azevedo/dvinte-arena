@@ -15,7 +15,7 @@ import {
   SPELL_FLIGHT_MS,
 } from "@/lib/minis/fx/arcane";
 import {
-  arrowPoint,
+  poseArrow,
   arrowMs,
   socket,
   SOLAR_DRAW_MS,
@@ -277,8 +277,7 @@ export function SolarRange({
             charge?.update(origin.from, sample / release);
             if (shaft) {
               shaft.visible = sample >= release * 0.33;
-              shaft.position.copy(origin.from);
-              shaft.lookAt(to);
+              poseArrow(shaft, origin.from, to, 0, 0.6);
             }
             if (sample >= release) {
               launched = true;
@@ -320,9 +319,7 @@ export function SolarRange({
               const p = (t - release) / (impact - release);
               flight?.update(p);
               if (shaft) {
-                arrowPoint(from, to, p, shaft.position);
-                shaft.lookAt(arrowPoint(from, to, Math.min(1, p + 0.04)));
-                shaft.translateZ(-0.6 * p);
+                poseArrow(shaft, from, to, p, 0.6);
               }
             }
           }

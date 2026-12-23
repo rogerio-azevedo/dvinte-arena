@@ -1,5 +1,13 @@
 # Catálogo solar do DVinte
 
+A coleção tem 22 miniaturas, com duas apresentações para cada um dos 11 visuais em `lib/minis/solar-roles.ts`. Druida, monge e bardo são opções de aparência independentes das classes jogáveis. O druida leva um cajado de galhos, o monge usa um bastão e o bardo empunha um florete. O alaúde fica preso ao peito e acompanha as trocas de arma.
+
+Para regenerar os GLBs, rode `node --import tsx scripts/solar/build.ts` na raiz do projeto. As formas e roupas ficam em `heroes.ts` e `shapes.ts`. O gerador monta as armas e ajusta as poses de repouso. Os retratos WebP são renderizados à parte em `public/minis/solar/portraits`. Para validar o catálogo, rode `pnpm exec vitest run scripts/solar lib/minis components/HeroPicker.test.tsx`.
+
+A prévia e a arena usam a mesma trajetória em `lib/minis/solar-projectile.ts`. O eixo local +Z acompanha a direção de voo. A origem da flecha fica junto à corda na soltura e a ponta alcança o alvo no quadro de impacto.
+
+## Histórico do protótipo original
+
 Protótipo de avaliação baseado em 309425f. Abra combate.html no navegador com WebGL. Clique em Catálogo para testar os modelos e em Criação para experimentar o assistente. A página usa os componentes de /characters/new com navegação e salvamento simulados. Recarregar descarta a ficha. O HTML local inclui os GLBs solares e os heróis DVinte. Os antigos GLBs externos KayKit e itens avulsos da loja requerem o app completo.
 
 ## Auditoria e direção de arte

@@ -3,14 +3,18 @@ import { socket, SOLAR_DRAW_MS } from "@/lib/minis/solar-projectile";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { SOLAR_ROLES } from "@/lib/minis/solar-roles";
 import { CLASSES } from "@/lib/data/srd";
 import { SOLAR_TOKENS, kaykitAttackClip } from "@/lib/minis/kaykit";
 import { purchaseFromKit } from "@/lib/game/shop";
 import { miniSpec } from "@/lib/minis/manifest";
-test.each(CLASSES)(
+test.each(SOLAR_ROLES)(
   "solar pair for $id uses kit and shared animations",
-  async ({ id }) => {
-    const gear = purchaseFromKit(id, 1);
+  async ({ id, weaponId }) => {
+    const gear = CLASSES.some((c) => c.id === id)
+      ? purchaseFromKit(id, 1)
+      : { weaponId, shieldId: null };
+    expect(gear.weaponId).toBe(weaponId);
     const sets = await Promise.all(
       ["f", "m"].map(async (v) => {
         const name = "solar-" + id + "-" + v;
@@ -54,24 +58,25 @@ test.each(CLASSES)(
         const origin = id === "ranger" ? "Arrow_Origin" : "Spell_Origin";
         const fallback = new Vector3();
         expect(socket(gltf.scene, origin, fallback).name).toBe(origin);
+        const mixer = new AnimationMixer(gltf.scene);
+        mixer.clipAction(gltf.animations.find((c) => c.name === "Idle_A")!).play();
+        for (const time of [0, 0.3, 0.6, 1]) {
+          mixer.setTime(time);
+          gltf.scene.updateMatrixWorld(true);
+          const bounds = new Box3().setFromObject(
+            gltf.scene.getObjectByName("Weapon")!,
+            true,
+          );
+          expect(bounds.min.y).toBeGreaterThan(0);
+        }
+        mixer.stopAllAction();
+        if (id === "bard") {
+          expect(gltf.scene.getObjectByName("Alaude")?.parent?.name).toBe("chest");
+        }
         if (id === "ranger") {
-          const mixer = new AnimationMixer(gltf.scene);
           expect(
             gltf.scene.getObjectByName("Aljava")?.children.length,
           ).toBeGreaterThan(3);
-          mixer
-            .clipAction(gltf.animations.find((c) => c.name === "Idle_A")!)
-            .play();
-          for (const time of [0, 0.3, 0.6, 1]) {
-            mixer.setTime(time);
-            gltf.scene.updateMatrixWorld(true);
-            const bounds = new Box3().setFromObject(
-              gltf.scene.getObjectByName("Weapon")!,
-              true,
-            );
-            expect(bounds.min.y).toBeGreaterThan(0);
-          }
-          mixer.stopAllAction();
           mixer
             .clipAction(gltf.animations.find((c) => c.name === "Solar_Bow")!)
             .play();

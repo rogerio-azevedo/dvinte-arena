@@ -12,7 +12,10 @@ test.each(SOLAR_TOKENS)(
   "uses the native gear in the picker for $id",
   ({ id }) => {
     const gear = previewGear(id, fighter.weaponId, true);
-    const kit = SUGGESTED_KITS[visualRole(id)];
+    const kit = SUGGESTED_KITS[visualRole(id)] ?? {
+      weaponId: visualRole(id) === "bard" ? "rapier" : "quarterstaff",
+      shieldId: null,
+    };
     expect(gear.native).toEqual({
       weaponId: kit.weaponId,
       shield: Boolean(kit.shieldId),

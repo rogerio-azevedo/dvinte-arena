@@ -1,3 +1,4 @@
+import { solarRole } from "./solar-roles";
 import { getCatalogItem } from "@/lib/data/srd";
 import {
   SUGGESTED_KITS,
@@ -23,7 +24,10 @@ const roles: Record<string, string> = {
 };
 export const visualRole = (id: string) => roles[id] ?? id.split("-")[1];
 export function visualKit(tokenId: string) {
-  return SUGGESTED_KITS[visualRole(tokenId)];
+  const kit = SUGGESTED_KITS[visualRole(tokenId)];
+  const role = solarRole(tokenId);
+  if (!role) return kit;
+  return { weaponId: role.weaponId, shieldId: kit?.shieldId ?? null, armorId: kit?.armorId ?? null };
 }
 
 export function previewGear(

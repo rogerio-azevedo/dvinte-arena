@@ -1,3 +1,4 @@
+import { SOLAR_ROLES } from "./solar-roles";
 import { isArenaMonsterId } from "@/lib/data/srd/monsters";
 import type { AttackKind } from "@/lib/rules/types";
 import { CAMPAIGN_MONSTER_TOKENS, MONSTER_TOKENS_DIR, type MonsterToken } from "./monster-tokens";
@@ -115,19 +116,18 @@ export const KAYKIT_HEROES = {
   wizard: `${ADVENTURERS}/Characters/gltf/Mage.glb`,
 } as const;
 
-const solarClasses: Record<string,string> = {
-  fighter:"Guerreiro", ranger:"Arqueiro", cleric:"Clérigo", rogue:"Ladino",
-  barbarian:"Bárbaro", paladin:"Paladino", wizard:"Mago", sorcerer:"Feiticeiro",
-};
-export const SOLAR_TOKENS = Object.entries(solarClasses).flatMap(([role,label]) =>
-  ["f","m"].map((variant):HeroToken => ({
-    id: `solar-${role}-${variant}`,
-    label: `${variant==="f"?label.slice(0,-1)+"a":label} · ${variant==="f"?"feminino":"masculino"}`,
-    url: `/minis/solar/${role}-${variant}.glb`,
-    kind:"embedded", scale:1, height:.9,
-    attack:role==="ranger"?"bow":["wizard","sorcerer"].includes(role)?"spell":"melee",
-    spellClip:"Ranged_Magic_Shoot", spellReleaseMs: 300,
-  }))
+export const SOLAR_TOKENS = SOLAR_ROLES.flatMap((role) =>
+  (["f", "m"] as const).map((variant): HeroToken => ({
+    id: `solar-${role.id}-${variant}`,
+    label: `${role[variant]} · ${variant === "f" ? "feminino" : "masculino"}`,
+    url: `/minis/solar/${role.id}-${variant}.glb`,
+    kind: "embedded",
+    scale: 1,
+    height: 0.9,
+    attack: role.id === "ranger" ? "bow" : ["wizard", "sorcerer", "druid"].includes(role.id) ? "spell" : "melee",
+    spellClip: "Ranged_Magic_Shoot",
+    spellReleaseMs: 300,
+  })),
 );
 export const HERO_TOKENS: HeroToken[] = [
   ...SOLAR_TOKENS,

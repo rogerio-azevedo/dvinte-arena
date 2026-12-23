@@ -1,6 +1,6 @@
 import { combatantVisualMiniId } from "./monster-tokens";
 import {softenBase} from "@/lib/minis/token-base";
-import {socket, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
+import {socket, poseArrow, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
 import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
@@ -1906,16 +1906,19 @@ export class BoardScene {
     const from = this.projectileOrigin(actor, actorPos, dir, socketName);
     const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(targetPos.y + 0.5);
     const loaded = await loadKaykitProp(KAYKIT_ARROW_URL);
-    if (loaded) {
-      loaded.scale.setScalar(0.48);
-    }
-    const projectile =
-      loaded ??
-      new THREE.Mesh(
-        new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6),
-        new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.6 }),
-      );
-    projectile.position.copy(from);
+    const projectile = new THREE.Group();
+    const arrow = loaded ?? new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6),
+      new THREE.MeshStandardMaterial({ color: 0xd9c7a3, roughness: 0.6 }),
+    );
+    if (loaded) arrow.scale.setScalar(0.48);
+    else arrow.rotation.x = Math.PI / 2;
+    // KayKit centers its shaft at the origin. Anchor both meshes at the string.
+    const bounds = new THREE.Box3().setFromObject(arrow, true);
+    const length = bounds.max.z - bounds.min.z;
+    arrow.position.z -= bounds.min.z;
+    projectile.add(arrow);
+    poseArrow(projectile, from, to, 0, length);
     this.fxGroup.add(projectile);
 
     const trail: THREE.Mesh[] = [];
@@ -1935,16 +1938,11 @@ export class BoardScene {
       }
     }
 
-    await this.tween(arrowMs(from,to), (t) => {
-      arrowPoint(from,to,t,projectile.position);
-      const next = from.clone().lerp(to, Math.min(1, t + 0.05));
-      next.y += Math.sin(Math.min(1, t + 0.05) * Math.PI) * 0.45;
-      projectile.lookAt(next);
-      if (!loaded) projectile.rotateX(Math.PI / 2);
+    await this.tween(arrowMs(from, to), (t) => {
+      poseArrow(projectile, from, to, t, length);
       trail.forEach((bead, i) => {
         const k = Math.max(0, t - (i + 1) * 0.06);
-        bead.position.lerpVectors(from, to, k);
-        bead.position.y += Math.sin(k * Math.PI) * 0.45;
+        arrowPoint(from, to, k, bead.position);
         bead.visible = t > (i + 1) * 0.06;
       });
     });

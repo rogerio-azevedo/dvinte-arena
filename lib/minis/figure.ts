@@ -1,3 +1,4 @@
+import { solarRole } from "./solar-roles";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -246,12 +247,8 @@ export async function loadFigure(
       figure.userData.url = spec.url;
       figure.userData.elevation = spec.elevation ?? 0;
       if (miniId?.startsWith("solar-") && gear?.weaponId) {
-        const role = miniId.split("-")[1];
-        const defaults: Record<string,string[]> = {
-          fighter:["longsword"],paladin:["longsword"],cleric:["mace"],barbarian:["battleaxe"],
-          ranger:["shortbow","longbow"],rogue:["dagger"],wizard:["quarterstaff"],sorcerer:["quarterstaff"],
-        };
-        const original = defaults[role]?.includes(gear.weaponId);
+        const role = solarRole(miniId);
+        const original = role?.weaponId === gear.weaponId || (role?.id === "ranger" && gear.weaponId === "shortbow");
         const quiver = model.getObjectByName("Aljava");
         if (quiver) quiver.visible = Boolean(original);
         const shield = model.getObjectByName("Escudo");

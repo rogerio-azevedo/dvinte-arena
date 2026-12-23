@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { test, expect, vi } from "vitest";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { render, fireEvent, screen, within } from "@testing-library/react";
 import { HeroPicker } from "./HeroPicker";
 import { HERO_TOKENS } from "@/lib/minis/kaykit";
 test("filters presentation independently of class and preserves previous tokens", () => {
@@ -22,4 +22,25 @@ test("filters presentation independently of class and preserves previous tokens"
   expect(onChange).toHaveBeenCalledWith("solar-wizard-f");
   fireEvent.click(screen.getByText("Limpar filtros"));
   expect(count()).toBe(HERO_TOKENS.length);
+});
+
+test("selects both presentations of each new visual role", () => {
+  const onChange = vi.fn();
+  const { container } = render(
+    <HeroPicker value="knight" onChange={onChange} />,
+  );
+  for (const [id, female, male] of [
+    ["druid", "Druida", "Druida"],
+    ["monk", "Monja", "Monge"],
+    ["bard", "Barda", "Bardo"],
+  ]) {
+    fireEvent.change(within(container).getByLabelText("Classe visual"), { target: { value: id } });
+    const buttons = container.querySelectorAll("[aria-pressed]");
+    expect(buttons).toHaveLength(2);
+    for (const [index, variant] of ["f", "m"].entries()) {
+      expect(buttons[index].textContent).toContain(index === 0 ? female : male);
+      fireEvent.click(buttons[index]);
+      expect(onChange).toHaveBeenLastCalledWith(`solar-${id}-${variant}`);
+    }
+  }
 });

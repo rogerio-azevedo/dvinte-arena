@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { SOLAR_ROLES } from "@/lib/minis/solar-roles";
 import { CLASSES } from "@/lib/data/srd";
 import {
   HERO_TOKENS,
@@ -41,9 +42,9 @@ export function HeroPicker({
           onChange={(e) => setCls(e.target.value)}
         >
           <option value="">Classe visual</option>
-          {CLASSES.map((c) => (
+          {SOLAR_ROLES.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {CLASSES.find((role) => role.id === c.id)?.name ?? c.m}
             </option>
           ))}
         </select>
