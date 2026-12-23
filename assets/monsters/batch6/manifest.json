@@ -1,0 +1,180 @@
+[
+  {
+    "id": "worg",
+    "label": "Worg da Mata",
+    "url": "/minis/tokens/monsters/worg.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.8666666666666667,
+    "targetHeight": 0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 420,
+    "monsterIds": [
+      "worg"
+    ],
+    "notes": "Bote e mordida. Pelagem de ardósia, juba em lâminas e cicatriz de âmbar.",
+    "bytes": 757480,
+    "sha256": "bdb319d926e6237ca888666c04fe9db1a21cc2af442f898fff30f88e13b905af",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.821,
+      "Attack": 0.84,
+      "Hit": 0.51,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "ankheg",
+    "label": "Ankheg dos Túneis",
+    "url": "/minis/tokens/monsters/ankheg.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.84,
+    "targetHeight": 1.26,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 510,
+    "monsterIds": [
+      "ankheg"
+    ],
+    "notes": "Marcha em tripés alternados. Mandíbulas de quitina fecham na mordida.",
+    "bytes": 827416,
+    "sha256": "b1216e8f9777d7352315e20a1c2348f34061be9b88b29a83c3e95c1d2ded5d31",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.877,
+      "Attack": 1.02,
+      "Hit": 0.51,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "griffon",
+    "label": "Grifo das Escarpas",
+    "url": "/minis/tokens/monsters/griffon.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.0466666666666666,
+    "targetHeight": 1.57,
+    "embeddedFlight": true,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 480,
+    "monsterIds": [
+      "griffon"
+    ],
+    "notes": "Golpe de bico. Decolagem e pouso apenas visuais.",
+    "bytes": 1021728,
+    "sha256": "29b5f020987a5adf41a684e93fa3078b8b8639beb277b9141607041195a3f486",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1.68,
+      "Attack": 0.96,
+      "Hit": 0.51,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "basilisk",
+    "label": "Basilisco das Ruínas",
+    "url": "/minis/tokens/monsters/basilisk.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.6777777777777777,
+    "targetHeight": 0.61,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 440,
+    "monsterIds": [
+      "basilisk"
+    ],
+    "notes": "Oito patas, crista de quartzo e mordida.",
+    "bytes": 1251304,
+    "sha256": "78994311bf468c4c55ae273cda64d9c58b2065b5962a58c3a933b40183e49dc1",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.821,
+      "Attack": 0.88,
+      "Hit": 0.51,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "manticore",
+    "label": "Mantícora do Desfiladeiro",
+    "url": "/minis/tokens/monsters/manticore.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.0866666666666667,
+    "targetHeight": 1.63,
+    "embeddedFlight": true,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack"
+    },
+    "impactCueMs": 550,
+    "monsterIds": [
+      "manticore"
+    ],
+    "notes": "Garra dianteira. Voo apenas visual e cauda espinhosa ornamental.",
+    "bytes": 909812,
+    "sha256": "3243de90ec842bd6f91c53d5ac0026cff4de009fa9989c978846f931cc0fa188",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1.68,
+      "Attack": 1.1,
+      "Hit": 0.51,
+      "Death": 1.36
+    }
+  }
+]
