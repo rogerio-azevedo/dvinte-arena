@@ -20,7 +20,7 @@ As 12 fichas de dragões vermelhos vivos usam o mesmo modelo. A comparação lê
 
 ## Construção e animações
 
-A malha facetada tem 9.516 triângulos e 25 articulações. A frente aponta para +Z, com +Y para cima. As patas, a mandíbula, as duas partes de cada asa e os sete segmentos da cauda são animados separadamente. A raiz permanece fixa. O sopro está embutido no GLB e parte de `Spell_Origin`.
+A malha facetada tem 9.516 triângulos e 25 articulações. A frente aponta para +Z, com +Y para cima. As patas, a mandíbula, as duas partes de cada asa e os sete segmentos da cauda são animados separadamente. A raiz permanece fixa. O gesto de sopro está embutido no GLB. O efeito visual parte de `Spell_Origin` aos 650 ms.
 
 O desenho segue as proporções e a linguagem visual de KayKit Adventurers 2.0. O gerador lê os tempos e as curvas de quadril de KayKit Character Animations 1.1, Rig Large, e adapta os movimentos ao corpo quadrúpede. Os dois kits são de Kay Lousberg e foram distribuídos sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
@@ -43,5 +43,5 @@ Execute `pnpm exec vitest run assets/dragao-codex/dragon.test.ts` para verificar
 ## Catálogo unificado
 
 Codex é o único dragão ativo no bestiário e na arena. O original vermelho continua byte a byte.
-`python3 assets/dragao-codex/recolor.py` gera nove GLBs das famílias cromáticas e metálicas SRD, substituindo apenas as cores de pele/asa selecionadas no atributo COLOR_0; preserva anatomia, clipes, osso, olhos, garras e chifres. As 12 idades de cada família mantêm ficha e tamanho já cadastrados. Force/Prismatic não são mapeados. Variantes não vermelhas reproduzem o gesto de sopro sem fingir um efeito de fogo; a habilidade e dano dependem exclusivamente do motor.
+`python3 assets/dragao-codex/recolor.py` gera nove GLBs das famílias cromáticas e metálicas SRD, substituindo apenas as cores de pele/asa selecionadas no atributo COLOR_0; preserva anatomia, clipes, osso, olhos, garras e chifres. As 12 idades de cada família mantêm ficha e tamanho já cadastrados. Force/Prismatic não são mapeados. O Bestiário usa o elemento e o formato de cada família. Negro e cobre projetam ácido em linha, azul e bronze projetam eletricidade em linha, latão projeta fogo em linha, verde expele gás corrosivo em cone, branco e prateado expelem frio em cone e vermelho e dourado expelem fogo em cone. Os cinco metálicos também permitem inspecionar o segundo sopro gasoso. A distância da prévia é ilustrativa. A disponibilidade do ataque, a área e o dano dependem exclusivamente do motor.
 Os protótipos de Neon e Opus permanecem guardados, mas aliases legados resolvem o Codex e não aparecem na rota de monstros.

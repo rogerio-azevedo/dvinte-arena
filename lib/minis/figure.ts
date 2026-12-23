@@ -10,6 +10,7 @@ import {
   kaykitLoadout,
   kaykitWeaponUrl,
   monsterMotionClips,
+  resolveMonsterToken,
 } from "./kaykit";
 import { miniSpec } from "./manifest";
 
@@ -261,6 +262,14 @@ export async function loadFigure(
       }
       if (isEmbeddedFigure(miniId)) {
         const clips = new Map(template.animations.map((clip) => [clip.name, clip]));
+        // Recolored Codex dragons share an orange plume skinned to the muzzle.
+        // Keep the socket and pose, suppress only the plume, never mutate cached clips.
+        const breath = clips.get("Dragon_Breath");
+        const token = resolveMonsterToken(miniId);
+        if (breath && token?.breathVisual && (token.breathVisual !== "fire" || token.alternateBreath)) {
+          const pose = breath.tracks.filter((track) => track.name !== "Spell_Origin.scale");
+          clips.set(breath.name, new THREE.AnimationClip(breath.name, breath.duration, pose));
+        }
         const preferredIdle = monsterMotionClips(miniId).idle;
         attachMotion(figure, model, clips, preferredIdle);
       } else if (isKaykitFigure(miniId)) {

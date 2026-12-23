@@ -31,11 +31,12 @@ import {
   disposeFx,
 } from "./fx/arcane";
 import {
-  FIRE_BREATH_DURATION_MS,
-  FIRE_BREATH_RELEASE_MS,
-  fireBreathCharge,
-  fireBreathImpact,
-  fireBreathJet,
+  type BreathVisual,
+  BREATH_DURATION_MS,
+  BREATH_RELEASE_MS,
+  dragonBreathCharge,
+  dragonBreathImpact,
+  dragonBreathJet,
 } from "./fx/fire-breath";
 import {
   applyRageTint,
@@ -1808,8 +1809,8 @@ export class BoardScene {
     const origin = () => miniId?.startsWith("solar-")
       ? socket(actor.figure, "Spell_Origin", actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.75)).from
       : this.spellOrigin(actor, monsterTok?.spellReleaseMs ? monsterTok.projectileSocket : undefined);
-    if (monsterTok?.breathVisual === "fire") {
-      await this.playFireBreath(actor, monsterTok.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS, targetPos, miss);
+    if (monsterTok?.breathVisual) {
+      await this.playDragonBreath(actor, monsterTok.breathVisual, monsterTok.breathReleaseMs ?? BREATH_RELEASE_MS, targetPos, miss);
       return;
     }
     const releaseMs = monsterTok?.spellReleaseMs ?? resolveHeroToken(miniId)?.spellReleaseMs ?? SPELL_RELEASE_MS;
@@ -1845,14 +1846,15 @@ export class BoardScene {
     }
   }
 
-  private async playFireBreath(
+  private async playDragonBreath(
     actor: Mini,
+    visual: BreathVisual,
     releaseMs: number,
     targetPos: THREE.Vector3,
     miss: boolean,
   ): Promise<void> {
     const scaleFactor = Math.max(0.75, Math.min(2.4, actor.height / 1.4));
-    const charge = fireBreathCharge(scaleFactor);
+    const charge = dragonBreathCharge(visual, scaleFactor);
     this.fxGroup.add(charge.group);
     const started = performance.now();
     await this.tween(releaseMs, () => {
@@ -1864,14 +1866,14 @@ export class BoardScene {
     disposeFx(charge.group);
 
     const to = miss ? this.missTarget(targetPos, from) : targetPos.clone().setY(targetPos.y + 0.55);
-    const jet = fireBreathJet(from, to, scaleFactor);
+    const jet = dragonBreathJet(visual, from, to, scaleFactor);
     this.fxGroup.add(jet.group);
-    await this.tween(FIRE_BREATH_DURATION_MS, (t) => jet.update(t, this.spellOrigin(actor)));
+    await this.tween(BREATH_DURATION_MS, (t) => jet.update(t, this.spellOrigin(actor)));
     this.fxGroup.remove(jet.group);
     disposeFx(jet.group);
 
     if (!miss) {
-      const impact = fireBreathImpact(to, scaleFactor);
+      const impact = dragonBreathImpact(visual, to, scaleFactor);
       this.fxGroup.add(impact.group);
       await this.tween(320, (t) => impact.update(t));
       this.fxGroup.remove(impact.group);

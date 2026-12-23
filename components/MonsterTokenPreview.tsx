@@ -6,11 +6,13 @@ import * as THREE from "three";
 import { disposeObject, loadFigure, type FigureMotion } from "@/lib/minis/figure";
 import { disposeFx } from "@/lib/minis/fx/arcane";
 import {
-  FIRE_BREATH_DURATION_MS,
-  FIRE_BREATH_RELEASE_MS,
-  fireBreathCharge,
-  fireBreathImpact,
-  fireBreathJet,
+  BREATHS,
+  type BreathVisual,
+  BREATH_DURATION_MS,
+  BREATH_RELEASE_MS,
+  dragonBreathCharge,
+  dragonBreathImpact,
+  dragonBreathJet,
 } from "@/lib/minis/fx/fire-breath";
 import { monsterMotionClips, resolveMonsterToken } from "@/lib/minis/kaykit";
 import { baseRadius, sizeGridSquares, sizeScale, sizeSpec } from "@/lib/minis/manifest";
@@ -174,7 +176,8 @@ export function MonsterTokenPreview({
   const [autoRotate, setAutoRotate] = useState(false);
   const monsterTok = resolveMonsterToken(monsterId);
 
-  const playClipRef = useRef<((clipName: string) => void) | null>(null);
+  const [activeBreathType, setActiveBreathType] = useState<BreathVisual>();
+  const playClipRef = useRef<((clipName: string, visual?: BreathVisual) => void) | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
   const autoRotateRef = useRef(autoRotate);
 
@@ -354,9 +357,11 @@ export function MonsterTokenPreview({
       | {
           elapsed: number;
           releaseMs: number;
-          charge: ReturnType<typeof fireBreathCharge>;
-          jet: ReturnType<typeof fireBreathJet> | null;
-          impact: ReturnType<typeof fireBreathImpact> | null;
+          visual: BreathVisual;
+          aim: THREE.Vector3 | null;
+          charge: ReturnType<typeof dragonBreathCharge>;
+          jet: ReturnType<typeof dragonBreathJet> | null;
+          impact: ReturnType<typeof dragonBreathImpact> | null;
           impactStarted: number;
           scaleFactor: number;
         }
@@ -389,7 +394,7 @@ export function MonsterTokenPreview({
       return new THREE.Vector3(-radius * 0.7, BASE_HEIGHT + targetHeight * 0.62, 0);
     };
 
-    const triggerClip = (clipName: string) => {
+    const triggerClip = (clipName: string, visual = monsterTok?.breathVisual) => {
       if (!monsterFigure) return;
       const motion = monsterFigure.userData.motion as FigureMotion | undefined;
       if (!motion) return;
@@ -398,13 +403,16 @@ export function MonsterTokenPreview({
       clearBreath();
       setActiveClip(clipName);
 
-      if (clipName === "Dragon_Breath" && monsterTok?.breathVisual === "fire") {
+      if (clipName === "Dragon_Breath" && visual) {
+        setActiveBreathType(visual);
         const scaleFactor = Math.max(0.75, Math.min(2.6, targetHeight / 1.35));
-        const charge = fireBreathCharge(scaleFactor);
+        const charge = dragonBreathCharge(visual, scaleFactor);
         fxGroup.add(charge.group);
         activeBreath = {
+          visual,
+          aim: null,
           elapsed: 0,
-          releaseMs: monsterTok?.breathReleaseMs ?? FIRE_BREATH_RELEASE_MS,
+          releaseMs: monsterTok?.breathReleaseMs ?? BREATH_RELEASE_MS,
           charge,
           jet: null,
           impact: null,
@@ -521,13 +529,13 @@ export function MonsterTokenPreview({
         } else {
           activeBreath.charge.group.visible = false;
           const jetElapsed = elapsed - activeBreath.releaseMs;
-          const jetT = jetElapsed / FIRE_BREATH_DURATION_MS;
-          const aim = origin
+          const jetT = jetElapsed / BREATH_DURATION_MS;
+          const aim = activeBreath.aim ??= origin
             .clone()
             .add(new THREE.Vector3(-Math.max(1.6, targetHeight * 1.35), -targetHeight * 0.28, 0));
           aim.y = Math.max(0.18, aim.y);
           if (!activeBreath.jet) {
-            activeBreath.jet = fireBreathJet(origin, aim, activeBreath.scaleFactor);
+            activeBreath.jet = dragonBreathJet(activeBreath.visual, origin, aim, activeBreath.scaleFactor);
             fxGroup.add(activeBreath.jet.group);
           }
           if (jetT <= 1) {
@@ -535,7 +543,7 @@ export function MonsterTokenPreview({
           } else {
             activeBreath.jet.group.visible = false;
             if (!activeBreath.impact) {
-              activeBreath.impact = fireBreathImpact(aim, activeBreath.scaleFactor);
+              activeBreath.impact = dragonBreathImpact(activeBreath.visual, aim, activeBreath.scaleFactor);
               activeBreath.impactStarted = elapsed;
               fxGroup.add(activeBreath.impact.group);
             }
@@ -576,6 +584,13 @@ export function MonsterTokenPreview({
   }, [monsterId, name, size, showReference, monsterTok]);
 
   const spec = sizeSpec(size);
+  const actions = clips.flatMap((clip) => {
+    const visual = clip === "Dragon_Breath" ? monsterTok?.breathVisual : undefined;
+    const primary = { clip, visual };
+    return visual && monsterTok?.alternateBreath
+      ? [primary, { clip, visual: monsterTok.alternateBreath }]
+      : [primary];
+  });
 
   return (
     <div className="flex flex-col gap-3">
@@ -635,8 +650,8 @@ export function MonsterTokenPreview({
       {clips.length > 0 ? (
         <div className="rounded-2xl border border-[#3a2a1c] bg-[#1a120d] p-3">
           <div className="mb-2 flex items-center justify-between text-xs text-[#b9a48a]">
-            <span className="font-medium text-[#d4a054]">Animações do token ({clips.length})</span>
-            <span>Clipe ativo: {clipLabel(activeClip)}</span>
+            <span className="font-medium text-[#d4a054]">Animações do token ({actions.length})</span>
+            <span>Clipe ativo: {activeClip === "Dragon_Breath" && activeBreathType ? BREATHS[activeBreathType].label : clipLabel(activeClip)}</span>
           </div>
           {monsterTok?.inspection && (
             <p className="mb-2 text-xs text-[#b9a48a]">
@@ -644,14 +659,15 @@ export function MonsterTokenPreview({
             </p>
           )}
           <div className="flex flex-wrap gap-1.5">
-            {clips.map((clip) => {
-              const selected = activeClip === clip;
-              const isBreath = clip === "Dragon_Breath" && monsterTok?.breathVisual === "fire";
+            {actions.map(({ clip, visual }) => {
+              const selected = activeClip === clip && (!visual || visual === activeBreathType);
+              const isBreath = Boolean(visual);
               return (
                 <button
-                  key={clip}
+                  key={visual ?? clip}
+                  aria-pressed={selected}
                   type="button"
-                  onClick={() => playClipRef.current?.(clip)}
+                  onClick={() => playClipRef.current?.(clip, visual)}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
                     selected
                       ? isBreath
@@ -662,7 +678,7 @@ export function MonsterTokenPreview({
                         : "border-[#3a2a1c] bg-[#221812] text-[#cbb69a] hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
                   }`}
                 >
-                  {clipLabel(clip)}
+                  {visual ? "Sopro · " + BREATHS[visual].label : clipLabel(clip)}
                 </button>
               );
             })}

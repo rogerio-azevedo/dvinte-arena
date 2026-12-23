@@ -91,17 +91,23 @@ export const OPUS_DRAGON: MonsterToken = {
 
 // All ten standard SRD dragon families share the Codex rig. Epic forms remain generic.
 export const DRAGON_COLOR_TOKENS: MonsterToken[] = ([
-  ["black", "negro"], ["blue", "azul"], ["green", "verde"], ["white", "branco"],
-  ["brass", "de latão"], ["bronze", "de bronze"], ["copper", "de cobre"],
-  ["gold", "dourado"], ["silver", "prateado"],
-] as const).map(([family, color]) => ({
+  ["black", "negro", "acid"],
+  ["blue", "azul", "lightning"],
+  ["green", "verde", "corrosive"],
+  ["white", "branco", "cold"],
+  ["brass", "de latão", "fireLine", "sleep"],
+  ["bronze", "de bronze", "lightning", "repulsion"],
+  ["copper", "de cobre", "acid", "slow"],
+  ["gold", "dourado", "fire", "weakening"],
+  ["silver", "prateado", "cold", "paralysis"],
+] as const).map(([family, color, breathVisual, alternateBreath]) => ({
   ...redDragon,
   id: `dragao-codex-${family}`,
   label: `Dragão ${color}`,
   url: `${MONSTER_TOKENS_DIR}/dragao-codex-${family}.glb`,
   monsterIds: RED_DRAGON_MONSTER_IDS.map(id => id.replace(/^red-/, `${family}-`)),
-  // Color is visual only; never display the red fire effect for other families.
-  breathVisual: undefined,
+  breathVisual,
+  alternateBreath,
 }));
 export const MONSTER_TOKENS: MonsterToken[] = [
   redDragon,
@@ -454,6 +460,7 @@ export function attackVisual(
   const customMonster = resolveMonsterToken(miniId);
   if (customMonster) {
     if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
+    if (attackKind === "ranged" && customMonster.breathVisual) return "spell";
     if (attackKind === "ranged" || customMonster.attack === "bow") return "bow";
     return customMonster.attack;
   }
