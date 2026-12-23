@@ -20,10 +20,25 @@ export function shouldHoldFalls(presenting: boolean, logLength: number, logSeen:
   return presenting || logLength !== logSeen;
 }
 
+/** Mantém o estado visual de Caído congelado enquanto `holdFalls` segura novas quedas/levantamentos,
+ * evitando que um token já caído levante ao ser atacado e deite de novo no fim do golpe. */
+export function nextProneVisual(
+  currentlyProne: boolean,
+  isProneInState: boolean,
+  fallen: boolean,
+  holdFalls: boolean,
+): boolean {
+  if (fallen) return false;
+  if (holdFalls) return currentlyProne;
+  return isProneInState;
+}
+
 export function targetReactionClip(
   fallen: boolean,
   outcome: AttackFx["outcome"],
-): "dodge" | "hit" | "none" {
+  prone = false,
+): "dodge" | "hit" | "shake" | "none" {
   if (fallen) return "none";
+  if (prone) return outcome === "miss" ? "none" : "shake";
   return outcome === "miss" ? "dodge" : "hit";
 }

@@ -462,6 +462,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       finesse: weapon.finesse,
       light: weapon.light,
       twoHanded: weapon.twoHanded,
+      crossbow: weapon.crossbow,
     },
   };
 }

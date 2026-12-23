@@ -549,4 +549,96 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     );
     expect(screen.queryByRole("dialog", { name: /Talentos e táticas/i })).toBeNull();
   });
+
+  test("disables Mover and Passo 1,5 m when prone, keeps Atacar enabled for melee (-4) and disables Atacar for bows", () => {
+    const onMode = vi.fn();
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const proneFighter = makeCombatant({
+      id: "pc-fizzwick",
+      name: "Fizzwick",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+      hp: 15,
+      bab: 2,
+      conditions: ["prone"],
+      attacks: [greatsword],
+    });
+    const combat = startCombat({ seed: 11, party: [proneFighter], monsters: [makeGoblin()], map: openMap });
+    combat.initiative = [
+      { id: "pc-fizzwick", total: 20, dex: 12 },
+      { id: "m-goblin", total: 1, dex: 13 },
+    ];
+    combat.turnIndex = 0;
+    const actor = combat.combatants.find((c) => c.id === "pc-fizzwick")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    const { rerender } = render(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Caído: use Levantar (L, provoca AoO) ou ataque corpo a corpo do chão (−4 no ataque)"
+        disabled={false}
+        onMode={onMode}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    const moveBtn = screen.getByRole("button", { name: /Mover/i });
+    const stepBtn = screen.getByRole("button", { name: /Passo 1,5 m/i });
+    const attackBtn = screen.getByRole("button", { name: /Atacar/i });
+    const standBtn = screen.getByRole("button", { name: /Levantar/i });
+
+    expect(moveBtn.hasAttribute("disabled")).toBe(true);
+    expect(moveBtn.getAttribute("title")).toMatch(/Bloqueado: caído/i);
+    expect(stepBtn.hasAttribute("disabled")).toBe(true);
+    expect(attackBtn.hasAttribute("disabled")).toBe(false);
+    expect(attackBtn.getAttribute("title")).toMatch(/−4/);
+    expect(standBtn.hasAttribute("disabled")).toBe(false);
+
+    // Hotkey M is ignored while prone
+    fireEvent.keyDown(window, { key: "m" });
+    expect(onMode).not.toHaveBeenCalledWith("move");
+
+    // Prone archer with only a longbow also has Atacar disabled
+    const proneArcher = makeCombatant({
+      id: "pc-archer",
+      name: "Aldric",
+      team: "party",
+      position: { x: 3, y: 5 },
+      abilities: { str: 12, dex: 16, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 12,
+      bab: 2,
+      conditions: ["prone"],
+      attacks: [longbow],
+    });
+    const bowCombat = startCombat({ seed: 12, party: [proneArcher], monsters: [makeGoblin("m-1", "Lobo", 7, 5)], map: openMap });
+    const bowActor = bowCombat.combatants.find((c) => c.id === "pc-archer")!;
+    const bowLegal = getLegalActions(bowCombat, bowActor.id);
+
+    rerender(
+      <ActionBar
+        actor={bowActor}
+        mode="move"
+        spellId={null}
+        legal={bowLegal}
+        hint="Caído: arma à distância bloqueada"
+        disabled={false}
+        onMode={onMode}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    const bowAttackBtn = screen.getByRole("button", { name: /Atacar/i });
+    expect(bowAttackBtn.hasAttribute("disabled")).toBe(true);
+    expect(bowAttackBtn.getAttribute("title")).toMatch(/Bloqueado: caído/i);
+
+    onMode.mockClear();
+    fireEvent.keyDown(window, { key: "a" });
+    expect(onMode).not.toHaveBeenCalledWith("attack");
+  });
 });

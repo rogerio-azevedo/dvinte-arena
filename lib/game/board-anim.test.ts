@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import type { AttackFx } from "./attack-fx";
-import { attackFxPending, shouldAnimateMove, shouldHoldFalls, targetReactionClip } from "./board-anim";
+import {
+  attackFxPending,
+  nextProneVisual,
+  shouldAnimateMove,
+  shouldHoldFalls,
+  targetReactionClip,
+} from "./board-anim";
 
 const goblinMove = {
   actorId: "gob",
@@ -54,6 +60,33 @@ describe("targetReactionClip", () => {
     expect(targetReactionClip(true, "miss")).toBe("none");
     expect(targetReactionClip(true, "hit")).toBe("none");
     expect(targetReactionClip(true, "crit")).toBe("none");
+  });
+
+  test("a prone target stays down on a miss and shakes on the ground on a hit/crit instead of playing standing clips", () => {
+    expect(targetReactionClip(false, "miss", true)).toBe("none");
+    expect(targetReactionClip(false, "hit", true)).toBe("shake");
+    expect(targetReactionClip(false, "crit", true)).toBe("shake");
+  });
+});
+
+describe("nextProneVisual", () => {
+  test("holds a newly tripped target standing until playback clears, then lays it down", () => {
+    expect(nextProneVisual(false, true, false, true)).toBe(false);
+    expect(nextProneVisual(false, true, false, false)).toBe(true);
+  });
+
+  test("keeps an already-prone target lying down while holdFalls is active during incoming attacks", () => {
+    expect(nextProneVisual(true, true, false, true)).toBe(true);
+  });
+
+  test("keeps a prone target lying down during a stand-up AoO until playback clears, then stands it up", () => {
+    expect(nextProneVisual(true, false, false, true)).toBe(true);
+    expect(nextProneVisual(true, false, false, false)).toBe(false);
+  });
+
+  test("clears prone visual state once the combatant is fallen (dead/unconscious)", () => {
+    expect(nextProneVisual(true, true, true, true)).toBe(false);
+    expect(nextProneVisual(true, true, true, false)).toBe(false);
   });
 });
 

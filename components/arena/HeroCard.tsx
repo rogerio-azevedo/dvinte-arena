@@ -51,6 +51,8 @@ export function HeroCard({
   const attack = actor.attacks[0];
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(actor, combat);
+  const isProne = actor.conditions.includes("prone");
+  const rangedAc = isProne ? publicAc(actor, combat, "ranged") : null;
   const elevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
 
   return (
@@ -88,6 +90,15 @@ export function HeroCard({
             ⛓ {holdBadge.label}
           </p>
         )}
+        {isProne && (
+          <p
+            role="status"
+            title="Caído: −4 em ataques corpo a corpo; armas à distância bloqueadas (exceto bestas); CA −4 contra corpo a corpo e +4 contra distância. Levantar usa ação de movimento e provoca AoO."
+            className="mt-1.5 rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc]"
+          >
+            ↓ Caído · −4 ataque · CA {rangedAc} dist.
+          </p>
+        )}
         {attack && (
           <p className="mt-1 text-xs text-[#f3e6d0]">
             {attack.name} · {attack.damage}
@@ -113,6 +124,8 @@ export function HeroLine({
 }) {
   const slots = hero.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(hero, combat);
+  const isProne = hero.conditions.includes("prone");
+  const rangedAc = isProne ? publicAc(hero, combat, "ranged") : null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
       <p className="min-w-0 truncate text-sm font-semibold text-[#d4a054]">{hero.name}</p>
@@ -127,6 +140,15 @@ export function HeroLine({
           className="rounded border border-[#e08a7a]/60 bg-[#4a1c15] px-1.5 py-0.5 text-[10px] font-medium text-[#ffe5dc]"
         >
           ⛓ {holdBadge.label}
+        </span>
+      )}
+      {isProne && (
+        <span
+          role="status"
+          title="Caído: −4 em ataques corpo a corpo; armas à distância bloqueadas (exceto bestas); CA −4 contra corpo a corpo e +4 contra distância. Levantar usa ação de movimento e provoca AoO."
+          className="rounded border border-[#e08a7a]/60 bg-[#4a1c15] px-1.5 py-0.5 text-[10px] font-medium text-[#ffe5dc]"
+        >
+          ↓ Caído · −4 atq · CA {rangedAc} dist.
         </span>
       )}
       {slots.length > 0 && (

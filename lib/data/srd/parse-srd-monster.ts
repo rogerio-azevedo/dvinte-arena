@@ -170,6 +170,7 @@ function parseAttack(attackText: string, reachFeet: number, canTrip: boolean): A
     reachFeet: ranged ? 0 : reachFeet,
     attackBonus: 0,
     damageBonus: 0,
+    crossbow: ranged && /\bcrossbow\b|\bbesta\b/i.test(name) ? true : undefined,
     trip: canTrip ? true : undefined,
   };
 }

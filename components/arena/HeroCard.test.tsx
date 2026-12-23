@@ -73,4 +73,18 @@ describe("HeroCard floating panel", () => {
     expect(saved.y).toBeLessThan(9000);
     expect(saved.y).toBe(Math.max(8, window.innerHeight - 184) - 200);
   });
+
+  test("shows prone status badge with -4 attack and ranged AC when hero is prone", () => {
+    const proneHero = {
+      ...hero,
+      flatFooted: false,
+      armorBonus: 3, // base AC = 10 + 1 (Dex) + 3 = 14 -> prone melee AC = 10, ranged AC = 18
+      conditions: ["prone" as const],
+    };
+    render(<HeroCard actor={proneHero} />);
+
+    expect(screen.getByText(/PV 31\/31 · CA 10/i)).toBeTruthy();
+    const badge = screen.getByRole("status");
+    expect(badge.textContent).toMatch(/Caído · −4 ataque · CA 18 dist\./i);
+  });
 });

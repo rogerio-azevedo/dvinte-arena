@@ -132,6 +132,7 @@ function estimateHitProbability(
   const flank = !ranged && wouldFlank(state, actor, actor.position, target) ? 2 : 0;
   const higherGround = higherGroundMeleeBonus(state.map, actor.position, target.position, attack.kind);
   const charge = opts.charge ? 2 : 0;
+  const pronePenalty = !ranged && hasCondition(actor, "prone") ? -4 : 0;
   const bonus =
     actor.bab +
     ability +
@@ -140,12 +141,13 @@ function estimateHitProbability(
     flank +
     higherGround +
     charge +
+    pronePenalty +
     (opts.penalty ?? 0);
   const cover = hasTerrain(state.map)
     ? combatCoverBonus(state, actor, target, { melee: !ranged })
     : 0;
   if (cover >= 99) return 0;
-  const ac = publicAc(target, state) + cover;
+  const ac = publicAc(target, state, ranged ? "ranged" : "melee") + cover;
   const needed = ac - bonus;
   const hitsOn = Math.max(1, Math.min(19, 21 - needed));
   return hitsOn / 20;

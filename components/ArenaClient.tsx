@@ -4,11 +4,13 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
 import {
+  canUseAttackWhileProne,
   currentActor,
   getAttackOverlay,
   getLegalActions,
   getMoveRouteIndex,
   getSpellOverlay,
+  isCrossbowAttack,
   previewMoveTo,
 } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
@@ -162,14 +164,34 @@ export function ArenaClient({
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
   const [defensiveCast, setDefensiveCast] = useState(false);
   const hasMagic = actorHasMagic(actor);
+  const isActorProne = Boolean(actor && hasCondition(actor, "prone"));
+  const isActorGrappled = Boolean(actor && hasCondition(actor, "grappled"));
+  const canWalk = legal.some((a) => a.type === "move");
+  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb");
   const canStep = legal.some((a) => a.type === "five-foot-step");
+  const canAttack = legal.some(
+    (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
+  );
+  const allAttacksBlockedByProne = Boolean(
+    actor &&
+      isActorProne &&
+      actor.attacks.length > 0 &&
+      actor.attacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
+  );
+  const moveBlocked = (isActorProne || isActorGrappled) && !canWalkOrClimb;
   const actorReadySpells = useMemo(() => readySpells(actor), [actor]);
   const effectiveMode: ActionMode =
     mode === "cast" && !hasMagic
-      ? "move"
+      ? moveBlocked && canAttack
+        ? "attack"
+        : "move"
       : mode === "step" && !canStep
-        ? "move"
-        : mode;
+        ? moveBlocked && canAttack
+          ? "attack"
+          : "move"
+        : mode === "move" && moveBlocked && canAttack
+          ? "attack"
+          : mode;
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
@@ -605,10 +627,27 @@ export function ArenaClient({
       .map((a) => a.targetId),
   );
   const targets = combat.combatants.filter((c) => targetIds.has(c.id));
-  const canWalk = legal.some((a) => a.type === "move");
-  const canAttack = legal.some(
-    (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
+  const canStandUp = legal.some((a) => a.type === "stand-up");
+  const proneHasCrossbow = Boolean(
+    actor && isActorProne && actor.attacks.some((a) => a.kind === "ranged" && isCrossbowAttack(a)),
   );
+  const proneHint = allAttacksBlockedByProne
+    ? canStandUp
+      ? phone
+        ? "Caído: Levantar (L) ou trocar arma"
+        : "Caído: arma à distância bloqueada · use Levantar (L, provoca AoO) ou troque de arma"
+      : "Caído: arma à distância bloqueada e sem ação de movimento para levantar"
+    : proneHasCrossbow && !actor?.attacks.some((a) => a.kind === "melee" || a.kind === "natural")
+      ? canStandUp
+        ? phone
+          ? "Caído: Levantar (L) ou disparar besta"
+          : "Caído: use Levantar (L, provoca AoO) ou dispare a besta do chão"
+        : "Caído: você pode disparar a besta do chão (sem movimento para levantar)"
+      : canStandUp
+        ? phone
+          ? "Caído: Levantar (L) ou atacar (−4)"
+          : "Caído: use Levantar (L, provoca AoO) ou ataque corpo a corpo do chão (−4 no ataque)"
+        : "Caído (sem movimento para levantar): ataques corpo a corpo sofrem −4";
   const heldBy = actor
     ? (combat.holds ?? []).find((h) => h.targetId === actor.id)
     : undefined;
@@ -634,7 +673,7 @@ export function ArenaClient({
             ? `Preso ao adesivo de ${heldByName} — use Soltar-se (Força CD 16) ou ataque leve`
             : `Agarrado por ${heldByName} — use Soltar-se, Arte da Fuga ou ataque com arma leve`
         : actor && hasCondition(actor, "prone")
-          ? "Você está caído"
+          ? proneHint
           : phone && effectiveMode === "attack"
             ? targets.length > 0
               ? "Toque no alvo"

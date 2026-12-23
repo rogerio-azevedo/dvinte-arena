@@ -4,7 +4,7 @@ import {socket, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-projectile";
 import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
-import { attackFxPending, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
+import { attackFxPending, nextProneVisual, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
@@ -158,6 +158,7 @@ interface Mini {
   ringKey: string;
   statusKey: string;
   fallen: boolean;
+  prone: boolean;
   flash: number;
   flashMaterials: THREE.MeshStandardMaterial[];
   motion?: FigureMotion;
@@ -975,6 +976,7 @@ export class BoardScene {
       ringKey: "",
       statusKey: "",
       fallen: false,
+      prone: false,
       flash: 0,
       flashMaterials: [],
       posedDeath: false,
@@ -1012,7 +1014,7 @@ export class BoardScene {
       mini.motion = loaded.userData.motion as FigureMotion | undefined;
       mini.elevation = loaded.userData.placeholder ? 0 : ((loaded.userData.elevation as number) ?? 0);
       if (!mini.fallen) {
-        mini.figure.position.y = BASE_HEIGHT + mini.elevation;
+        this.applyRestingPose(mini);
       } else if (mini.motion) {
         const deathClip = this.snapDeath(mini);
         if (deathClip) {
@@ -1107,19 +1109,28 @@ export class BoardScene {
     } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
       this.standUp(mini);
     }
-    const prone = combatant.conditions.includes("prone") && !mini.fallen && !holdFalls;
+    const wantsProne = combatant.conditions.includes("prone");
+    if (!this.primed) {
+      mini.prone = wantsProne && !mini.fallen;
+    } else {
+      mini.prone = nextProneVisual(mini.prone, wantsProne, mini.fallen, holdFalls);
+    }
     if (!this.fxRunning) {
       if (mini.fallen && !mini.posedDeath) {
         mini.figure.rotation.x = -Math.PI / 2;
         mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
         mini.figure.position.z = mini.radius * 0.3;
       } else if (!mini.fallen) {
-        mini.figure.rotation.x = prone ? -Math.PI / 2.4 : 0;
-        mini.figure.position.y = BASE_HEIGHT + (prone ? 0 : mini.elevation);
-        mini.figure.position.z = prone ? mini.radius * 0.4 : 0;
+        this.applyRestingPose(mini);
       }
       this.applyFacing(mini, combatant.facing ?? 0);
     }
+  }
+
+  private applyRestingPose(mini: Mini): void {
+    mini.figure.rotation.x = mini.prone ? -Math.PI / 2.4 : 0;
+    mini.figure.position.y = BASE_HEIGHT + (mini.prone ? 0 : mini.elevation);
+    mini.figure.position.z = mini.prone ? mini.radius * 0.4 : 0;
   }
 
   private syncRageLook(mini: Mini, raging: boolean): void {
@@ -1547,7 +1558,7 @@ export class BoardScene {
 
     if (fx.outcome === "miss") {
       this.floatText(targetPos, "Errou", "#c9b8a0", 0.9);
-      if (targetReactionClip(target.fallen, fx.outcome) === "none") {
+      if (targetReactionClip(target.fallen, fx.outcome, target.prone) === "none") {
         await attackerRecovery;
         return;
       }
@@ -1575,11 +1586,12 @@ export class BoardScene {
     if (fx.damage !== undefined) {
       this.floatText(targetPos, `${crit ? "Crítico! " : ""}-${fx.damage}`, crit ? "#f0c36a" : "#ff6b5a", crit ? 1.3 : 1);
     }
-    if (targetReactionClip(target.fallen, fx.outcome) === "none") {
+    const reaction = targetReactionClip(target.fallen, fx.outcome, target.prone);
+    if (reaction === "none") {
       await attackerRecovery;
       return;
     }
-    const hitClip = !(fx.killed && targetCombatant) ? this.playHit(target) : null;
+    const hitClip = reaction === "hit" && !(fx.killed && targetCombatant) ? this.playHit(target) : null;
     if (hitClip) {
       await this.wait(Math.max(360, (target.motion?.duration(hitClip) ?? 0.4) * 1000));
       this.playIdle(target);
@@ -1602,6 +1614,7 @@ export class BoardScene {
 
   private standUp(mini: Mini): void {
     mini.fallen = false;
+    mini.prone = false;
     mini.posedDeath = false;
     mini.figure.rotation.x = 0;
     mini.figure.position.y = BASE_HEIGHT + mini.elevation;
@@ -1620,26 +1633,27 @@ export class BoardScene {
     dir.normalize();
     const reach = Math.min(distance * 0.4, distance - actor.radius - 0.1);
     const peak = actorPos.clone().addScaledVector(dir, Math.max(0.1, reach));
-    const hop = crit ? 0.45 : 0.28;
+    const hop = actor.prone ? 0 : crit ? 0.45 : 0.28;
+    const baseRotX = actor.prone ? -Math.PI / 2.4 : 0;
 
     await this.tween(140, (t) => {
-      actor.figure.rotation.x = -0.25 * easeOut(t);
+      actor.figure.rotation.x = baseRotX - 0.25 * easeOut(t);
     });
     await this.tween(crit ? 260 : 200, (t) => {
       const k = easeOut(t);
       actor.root.position.lerpVectors(actorPos, peak, k);
       actor.root.position.y = actorPos.y + Math.sin(t * Math.PI) * hop;
-      actor.figure.rotation.x = -0.25 + 0.5 * k;
+      actor.figure.rotation.x = baseRotX - 0.25 + 0.5 * k;
     });
     this.slashArc(peak.clone().addScaledVector(dir, actor.radius + 0.15), dir, crit);
     await this.tween(220, (t) => {
       const k = easeInOut(t);
       actor.root.position.lerpVectors(peak, actorPos, k);
       actor.root.position.y = actorPos.y + Math.sin(t * Math.PI) * hop * 0.5;
-      actor.figure.rotation.x = 0.25 * (1 - k);
+      actor.figure.rotation.x = baseRotX + 0.25 * (1 - k);
     });
     actor.root.position.copy(actorPos);
-    actor.figure.rotation.x = 0;
+    actor.figure.rotation.x = baseRotX;
   }
 
   private async playRanged(
@@ -1650,12 +1664,13 @@ export class BoardScene {
     miss: boolean,
   ): Promise<void> {
     const dir = targetPos.clone().sub(actorPos).setY(0).normalize();
+    const baseRotX = actor.prone ? -Math.PI / 2.4 : 0;
     await this.tween(120, (t) => {
       actor.root.position.copy(actorPos).addScaledVector(dir, -0.12 * Math.sin(t * Math.PI));
-      actor.figure.rotation.x = -0.15 * Math.sin(t * Math.PI);
+      actor.figure.rotation.x = baseRotX - 0.15 * Math.sin(t * Math.PI);
     });
     actor.root.position.copy(actorPos);
-    actor.figure.rotation.x = 0;
+    actor.figure.rotation.x = baseRotX;
     if (visual === "spell") {
       await this.playSpell(actor, undefined, targetPos, miss);
       return;
@@ -1929,25 +1944,33 @@ export class BoardScene {
   }
 
   private async fall(mini: Mini): Promise<void> {
+    const wasProne = mini.prone;
     mini.fallen = true;
+    mini.prone = false;
     mini.turnRing.visible = false;
-    const deathClip = this.playDeath(mini);
+    const deathClip = wasProne ? null : this.playDeath(mini);
     if (deathClip) {
       mini.posedDeath = true;
       const durationMs = Math.max(500, (mini.motion?.duration(deathClip) ?? 0.6) * 1000);
       await this.wait(durationMs);
       return;
     }
+    mini.posedDeath = false;
+    const startRotX = mini.figure.rotation.x;
     const startY = mini.figure.position.y;
+    const startZ = mini.figure.position.z;
     const endY = BASE_HEIGHT + mini.radius * 0.6;
-    await this.tween(500, (t) => {
+    const endZ = mini.radius * 0.3;
+    await this.tween(wasProne ? 260 : 500, (t) => {
       const k = easeOut(t);
-      mini.figure.rotation.x = (-Math.PI / 2) * k;
+      mini.figure.rotation.x = startRotX + (-Math.PI / 2 - startRotX) * k;
       mini.figure.position.y = startY + (endY - startY) * k;
-      mini.figure.position.z = mini.radius * 0.3 * k;
+      mini.figure.position.z = startZ + (endZ - startZ) * k;
     });
     mini.figure.rotation.x = -Math.PI / 2;
-    await this.wait(400);
+    mini.figure.position.y = endY;
+    mini.figure.position.z = endZ;
+    await this.wait(wasProne ? 200 : 400);
   }
 
   private setPointer(event: ScreenPoint): void {

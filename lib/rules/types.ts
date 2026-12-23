@@ -182,6 +182,8 @@ export interface AttackProfile {
   finesse?: boolean;
   light?: boolean;
   twoHanded?: boolean;
+  /** Besta: única arma à distância utilizável enquanto caído (SRD 3.5). */
+  crossbow?: boolean;
   /** Identificador do membro natural (ex.: tentaculo-esq) quando curado. */
   slotId?: string;
   /** Primário (sem penalidade) ou secundário (-5 ou -2 com Multiattack). */

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatSpeed } from "@/lib/game/labels";
 import {
+  canUseAttackWhileProne,
   moveActionRemainingFeet,
   remainingMoveFeet,
   swapCost,
@@ -337,6 +338,17 @@ export function ActionBar({
   const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb");
   const canStepLegal = legal.some((a) => a.type === "five-foot-step");
   const canCastLegal = legal.some((a) => a.type === "cast");
+  const canAttackLegal = legal.some(
+    (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
+  );
+  const allAttacksBlockedByProne = Boolean(
+    actor &&
+      isActorProne &&
+      actor.attacks.length > 0 &&
+      actor.attacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
+  );
+  const moveBlocked = (isActorGrappled || isActorProne) && !canWalkLegal;
+  const attackBlockedByProne = allAttacksBlockedByProne && !canAttackLegal;
   const attackChoices = ATTACK_CHOICES.filter((choice) => attackChoiceAvailable(legal, choice.id));
   const powerNow = actor?.powerAttack ?? 0;
   const expertiseNow = actor?.combatExpertise ?? 0;
@@ -427,7 +439,7 @@ export function ActionBar({
         setDrawerState(null);
         return;
       }
-      if (key === "m") {
+      if (key === "m" && !moveBlocked) {
         setDrawerState(null);
         onMode("move");
       }
@@ -435,7 +447,7 @@ export function ActionBar({
         setDrawerState(null);
         onMode("step");
       }
-      if (key === "a") {
+      if (key === "a" && !attackBlockedByProne) {
         setDrawerState(null);
         onMode("attack");
       }
@@ -494,6 +506,7 @@ export function ActionBar({
     actor,
     actorFacing,
     activeDrawer,
+    attackBlockedByProne,
     canCastLegal,
     canStepLegal,
     disabled,
@@ -502,6 +515,7 @@ export function ActionBar({
     hotkeysEnabled,
     isActorGrappled,
     legal,
+    moveBlocked,
     onAction,
     onMode,
     onOpenClimb,
@@ -897,18 +911,26 @@ export function ActionBar({
   const modeButtons = visibleModes.map(([id, label, hotkey]) => {
     const outOfSpells = id === "cast" && spells.length === 0;
     const modeBlocked =
-      (isActorGrappled && ((id === "move" && !canWalkLegal) || (id === "cast" && !canCastLegal))) ||
+      (id === "move" && moveBlocked) ||
+      (id === "attack" && attackBlockedByProne) ||
+      (isActorGrappled && id === "cast" && !canCastLegal) ||
       outOfSpells;
     const blockedReason =
       isActorGrappled && id === "move" && !canWalkLegal
         ? "Bloqueado: agarrado (use Soltar-se antes de se mover)"
-        : isActorGrappled && id === "cast" && !canCastLegal
-          ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
-          : outOfSpells
-            ? "Sem magias prontas neste combate"
-            : id === "move"
-              ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
-              : undefined;
+        : isActorProne && id === "move" && !canWalkLegal
+          ? "Bloqueado: caído (use Levantar antes de se mover)"
+          : attackBlockedByProne && id === "attack"
+            ? "Bloqueado: caído (esta arma à distância não pode ser usada caído — levante ou troque de arma)"
+            : isActorGrappled && id === "cast" && !canCastLegal
+              ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
+              : outOfSpells
+                ? "Sem magias prontas neste combate"
+                : id === "move"
+                  ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
+                  : id === "attack" && isActorProne
+                    ? "Caído: ataques corpo a corpo sofrem −4 na jogada (bestas disparam normalmente) (A)"
+                    : undefined;
     const active = mode === id && !modeBlocked;
     return (
       <button
@@ -1165,9 +1187,11 @@ export function ActionBar({
       <span
         className={totalMoveFeet < 5 ? "opacity-40" : ""}
         title={
-          !actor.usedStandard && totalMoveFeet > primaryMoveFeet
-            ? `Ação de movimento: ${formatSpeed(primaryMoveFeet)} restantes · até ${formatSpeed(totalMoveFeet)} usando a ação padrão como 2º movimento`
-            : `Deslocamento restante: ${formatSpeed(totalMoveFeet)}`
+          isActorProne && !canWalkLegal && totalMoveFeet >= 5
+            ? `Ação de movimento disponível para Levantar (${formatSpeed(primaryMoveFeet)} · deslocamento bloqueado enquanto caído)`
+            : !actor.usedStandard && totalMoveFeet > primaryMoveFeet
+              ? `Ação de movimento: ${formatSpeed(primaryMoveFeet)} restantes · até ${formatSpeed(totalMoveFeet)} usando a ação padrão como 2º movimento`
+              : `Deslocamento restante: ${formatSpeed(totalMoveFeet)}`
         }
       >
         Mov {formatSpeed(totalMoveFeet)}

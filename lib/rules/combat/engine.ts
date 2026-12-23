@@ -202,7 +202,7 @@ function combatantAc(
   attacker: Combatant | null,
   kind: "normal" | "touch" | "flat",
   cover: number,
-  opts: { movementAoo?: boolean; state?: CombatState } = {},
+  opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
 ): number {
   const dexMod = abilityModifier(abilityScore(target, "dex"));
   const helpless = hasCondition(target, "sleeping") || hasCondition(target, "unconscious");
@@ -221,6 +221,11 @@ function combatantAc(
     (hasCondition(target, "total-defense") ? 4 : 0);
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
+  const proneMod = hasCondition(target, "prone")
+    ? opts.attackRange === "ranged"
+      ? 4
+      : -4
+    : 0;
   if (kind === "touch") {
     return (
       10 +
@@ -229,6 +234,7 @@ function combatantAc(
       target.deflection +
       dodge +
       chargingPenalty +
+      proneMod +
       ragePenalty
     );
   }
@@ -242,8 +248,7 @@ function combatantAc(
     dodge,
     maxDex: denyDex ? 0 : target.maxDex,
   });
-  const prone = hasCondition(target, "prone") ? -4 : 0;
-  return ac + chargingPenalty + prone + ragePenalty + (cover >= 99 ? 0 : cover);
+  return ac + chargingPenalty + proneMod + ragePenalty + (cover >= 99 ? 0 : cover);
 }
 
 function normalizeFacing(value: number): number {
@@ -1084,6 +1089,15 @@ function resolveAttack(
     });
     return;
   }
+  if (!canUseAttackWhileProne(attacker, attack)) {
+    log(state, {
+      type: "miss",
+      actorId: attacker.id,
+      targetId: target.id,
+      message: `${attacker.name} não pode usar ${attack.name} enquanto está caído.`,
+    });
+    return;
+  }
   const grappleCheck = isTacticsV2(state)
     ? canUseAttackInGrappleState(state, attacker, attack, target.id)
     : { allowed: true, penalty: 0 };
@@ -1131,6 +1145,7 @@ function resolveAttack(
   const expertise = !ranged && attack.kind !== "touch" ? expertiseValue(attacker) : 0;
   const intoMelee =
     ranged && engagedInMelee(state, attacker, target) && !hasFeat(attacker, "precise-shot") ? -4 : 0;
+  const pronePenalty = !ranged && hasCondition(attacker, "prone") ? -4 : 0;
   const stylePenalty = opts.attackPenalty ?? 0;
   const grapplePenalty = grappleCheck.penalty;
   const attackBonus =
@@ -1148,6 +1163,7 @@ function resolveAttack(
     power -
     expertise +
     intoMelee +
+    pronePenalty +
     stylePenalty +
     grapplePenalty;
   const modifiers = attackModifiers({
@@ -1167,6 +1183,7 @@ function resolveAttack(
   if (power) modifiers.push({ label: "Ataque Poderoso", value: -power });
   if (expertise) modifiers.push({ label: "Especialização em Combate", value: -expertise });
   if (intoMelee) modifiers.push({ label: "corpo a corpo", value: intoMelee });
+  if (pronePenalty) modifiers.push({ label: "caído", value: pronePenalty });
   if (stylePenalty) modifiers.push({ label: "estilo", value: stylePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
   const d20 = rollD20(rng);
@@ -1177,6 +1194,7 @@ function resolveAttack(
   const ac = combatantAc(target, attacker, touch ? "touch" : "normal", ignoreCover ? 0 : cover, {
     movementAoo: opts.movementAoo,
     state,
+    attackRange: ranged ? "ranged" : "melee",
   });
   const threat = d20 >= attack.critRange;
   const autoHit = d20 === 20;
@@ -1641,7 +1659,7 @@ function resolveGrappleStart(
   const touchBonus = actor.bab + strMod + sizeMod;
   const touchD20 = rollD20(rng);
   const touchTotal = touchD20 + touchBonus;
-  const touchAc = combatantAc(target, actor, "touch", 0, { state });
+  const touchAc = combatantAc(target, actor, "touch", 0, { state, attackRange: "melee" });
   const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
   log(state, {
     type: touchHits ? "hit" : "miss",
@@ -2512,6 +2530,21 @@ function isRangedAttack(attack: AttackProfile): boolean {
   return attack.kind === "ranged" || attack.kind === "ranged-touch";
 }
 
+export function isCrossbowAttack(attack: AttackProfile): boolean {
+  return (
+    Boolean(attack.crossbow) ||
+    /crossbow|besta/i.test(attack.id) ||
+    /\bcrossbow\b|\bbesta\b/i.test(attack.name)
+  );
+}
+
+/** SRD 3.5: caído pode atacar corpo a corpo (−4) e usar bestas, mas não outras armas à distância. */
+export function canUseAttackWhileProne(actor: Combatant, attack: AttackProfile): boolean {
+  if (!hasCondition(actor, "prone")) return true;
+  if (attack.kind !== "ranged") return true;
+  return isCrossbowAttack(attack);
+}
+
 function rangedReachFeet(attack: AttackProfile): number {
   const maxRange = attack.rangeIncrement * 5 || 50;
   return Math.max(maxRange, attack.rangeIncrement * 10);
@@ -3102,7 +3135,7 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   const intoMelee = engagedInMelee(state, actor, target) && !hasFeat(actor, "precise-shot") ? -4 : 0;
   const d20 = rollD20(rng);
   const total = d20 + attack.attackBonus + intoMelee;
-  const ac = combatantAc(target, actor, "touch", 0);
+  const ac = combatantAc(target, actor, "touch", 0, { state, attackRange: "ranged" });
   const hits = d20 !== 1 && (d20 === 20 || total >= ac);
   log(state, {
     type: hits ? "hit" : "miss",
@@ -3388,6 +3421,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       actions.push({ type: "total-defense", actorId: actor.id });
     }
     for (const attack of actor.attacks) {
+      if (!canUseAttackWhileProne(actor, attack)) continue;
       for (const enemy of enemies) {
         const ranged = isRangedAttack(attack);
         if (ranged) {
@@ -3645,6 +3679,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       for (const enemy of enemies) {
         const attack = actor.attacks[0];
         if (!attack) continue;
+        if (!canUseAttackWhileProne(actor, attack)) continue;
         const ranged = isRangedAttack(attack);
         if (ranged) {
           if (combatDistanceFeet(state, actor, enemy) > rangedReachFeet(attack)) continue;
@@ -3776,6 +3811,7 @@ export function getAttackOverlay(
   const occupied = occupiedMemberIds(state, actor.id);
   for (const attack of actor.attacks) {
     if (occupied.has(attack.slotId ?? attack.id)) continue;
+    if (!canUseAttackWhileProne(actor, attack)) continue;
     if (globallyGrappled && !(attack.kind === "natural" || attack.light || attack.unarmed)) continue;
     const rangedAttack = isRangedAttack(attack);
     const reach = rangedAttack ? rangedReachFeet(attack) : attack.reachFeet;
@@ -4673,6 +4709,10 @@ export function replayCombat(input: {
   return state;
 }
 
-export function publicAc(c: Combatant, state?: CombatState): number {
-  return combatantAc(c, null, c.flatFooted ? "flat" : "normal", 0, { state });
+export function publicAc(
+  c: Combatant,
+  state?: CombatState,
+  attackRange: "melee" | "ranged" = "melee",
+): number {
+  return combatantAc(c, null, c.flatFooted ? "flat" : "normal", 0, { state, attackRange });
 }

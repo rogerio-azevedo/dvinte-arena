@@ -5,6 +5,7 @@ import {
   getAttackOverlay,
   getLegalActions,
   getSpellOverlay,
+  publicAc,
   remainingMoveFeet,
   startCombat,
   wouldFlank,
@@ -2154,6 +2155,313 @@ describe("prone and facing", () => {
     expect(after.usedStandard).toBe(false);
     expect(wouldFlank(faced, after, after.position, faced.combatants.find((c) => c.id === "m-1")!)).toBe(before);
     expect(() => applyAction(state, { type: "face", actorId: "pc-1", facing: Number.NaN })).toThrow(/Direção inválida/);
+  });
+
+  test("prone attacker takes -4 on melee attack rolls and logs the caído modifier", () => {
+    const standing = duel(10);
+    const fighter = standing.combatants.find((c) => c.id === "pc-1")!;
+    const goblin = standing.combatants.find((c) => c.id === "m-1")!;
+    fighter.position = { x: 4, y: 5 };
+    goblin.position = { x: 5, y: 5 };
+    fighter.flatFooted = false;
+    goblin.flatFooted = false;
+    standing.initiative = [
+      { id: "pc-1", total: 20, dex: 12 },
+      { id: "m-1", total: 1, dex: 13 },
+    ];
+    standing.turnIndex = 0;
+
+    const prone = structuredClone(standing);
+    prone.combatants.find((c) => c.id === "pc-1")!.conditions.push("prone");
+
+    const standingRes = applyAction(standing, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    const proneRes = applyAction(prone, {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+
+    const standingLog = standingRes.log.find((e) => e.type === "hit" || e.type === "miss")!;
+    const proneLog = proneRes.log.find((e) => e.type === "hit" || e.type === "miss")!;
+    expect(proneLog.bonus).toBe((standingLog.bonus ?? 0) - 4);
+    expect(proneLog.modifiers).toContainEqual({ label: "caído", value: -4 });
+  });
+
+  test("prone blocks bows in legal actions and overlay, while allowing crossbows without -4", () => {
+    const archer = makeCombatant({
+      id: "pc-bow",
+      name: "Arqueiro",
+      team: "party",
+      position: { x: 2, y: 5 },
+      abilities: { str: 12, dex: 16, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 18,
+      bab: 6,
+      feats: ["rapid-shot", "manyshot"],
+      conditions: ["prone"],
+      attacks: [
+        {
+          id: "longbow",
+          name: "Arco longo",
+          kind: "ranged",
+          damage: "1d8",
+          damageType: "piercing",
+          critRange: 20,
+          critMultiplier: 3,
+          rangeIncrement: 100,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+        },
+      ],
+    });
+    const crossbowman = makeCombatant({
+      id: "pc-xbow",
+      name: "Besteiro",
+      team: "party",
+      position: { x: 2, y: 6 },
+      abilities: { str: 10, dex: 16, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 16,
+      bab: 2,
+      conditions: ["prone"],
+      attacks: [
+        {
+          id: "light-crossbow",
+          name: "Besta leve",
+          kind: "ranged",
+          damage: "1d8",
+          damageType: "piercing",
+          critRange: 19,
+          critMultiplier: 2,
+          rangeIncrement: 80,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+          crossbow: true,
+        },
+      ],
+    });
+    const target = makeCombatant({
+      id: "m-1",
+      name: "Goblin",
+      team: "monsters",
+      position: { x: 6, y: 5 },
+      abilities: { str: 10, dex: 12, con: 10, int: 10, wis: 10, cha: 8 },
+      hp: 10,
+      bab: 1,
+      attacks: [
+        {
+          id: "club",
+          name: "Clava",
+          kind: "melee",
+          damage: "1d6",
+          damageType: "bludgeoning",
+          critRange: 20,
+          critMultiplier: 2,
+          rangeIncrement: 0,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+        },
+      ],
+    });
+
+    const bowState = startCombat({ seed: 5, party: [archer], monsters: [target], map: openMap });
+    bowState.initiative = [
+      { id: "pc-bow", total: 20, dex: 16 },
+      { id: "m-1", total: 1, dex: 12 },
+    ];
+    bowState.turnIndex = 0;
+    const bowLegal = getLegalActions(bowState, "pc-bow");
+    expect(bowLegal.some((a) => a.type === "attack" || a.type === "full-attack")).toBe(false);
+    expect(bowLegal.some((a) => a.type === "stand-up")).toBe(true);
+    expect(getAttackOverlay(bowState, "pc-bow")).toEqual({ melee: [], ranged: [], charge: [] });
+
+    const xbowState = startCombat({ seed: 5, party: [crossbowman], monsters: [target], map: openMap });
+    xbowState.initiative = [
+      { id: "pc-xbow", total: 20, dex: 16 },
+      { id: "m-1", total: 1, dex: 12 },
+    ];
+    xbowState.turnIndex = 0;
+    const xbowLegal = getLegalActions(xbowState, "pc-xbow");
+    expect(xbowLegal.some((a) => a.type === "attack" && a.targetId === "m-1")).toBe(true);
+    expect(getAttackOverlay(xbowState, "pc-xbow").ranged.length).toBeGreaterThan(0);
+
+    const shot = applyAction(xbowState, {
+      type: "attack",
+      actorId: "pc-xbow",
+      targetId: "m-1",
+      attackId: "light-crossbow",
+    });
+    const shotLog = shot.log.find((e) => e.type === "hit" || e.type === "miss")!;
+    // BAB 2 + Dex 3 = +5 (sem penalidade de caído)
+    expect(shotLog.bonus).toBe(5);
+    expect(shotLog.modifiers?.some((m) => m.label === "caído")).toBe(false);
+  });
+
+  test("prone defender takes -4 AC vs melee (normal & touch) and +4 AC vs ranged (normal & ranged-touch)", () => {
+    const hero = makeCombatant({
+      id: "pc-1",
+      name: "Mago Guerreiro",
+      team: "party",
+      position: { x: 4, y: 5 },
+      abilities: { str: 14, dex: 14, con: 12, int: 16, wis: 10, cha: 10 },
+      hp: 20,
+      bab: 2,
+      casterLevel: 2,
+      spellcasting: "prepared",
+      spellAbility: "int",
+      spells: [
+        { id: "ray-of-frost", remaining: 2 },
+        { id: "shocking-grasp", remaining: 2 },
+      ],
+      spellSlots: [
+        { level: 0, remaining: 2, max: 2 },
+        { level: 1, remaining: 2, max: 2 },
+      ],
+      attacks: [
+        {
+          id: "longsword",
+          name: "Espada longa",
+          kind: "melee",
+          damage: "1d8",
+          damageType: "slashing",
+          critRange: 19,
+          critMultiplier: 2,
+          rangeIncrement: 0,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+        },
+        {
+          id: "longbow",
+          name: "Arco longo",
+          kind: "ranged",
+          damage: "1d8",
+          damageType: "piercing",
+          critRange: 20,
+          critMultiplier: 3,
+          rangeIncrement: 100,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+        },
+      ],
+    });
+    const defender = makeCombatant({
+      id: "m-1",
+      name: "Alvo",
+      team: "monsters",
+      position: { x: 5, y: 5 },
+      abilities: { str: 10, dex: 14, con: 12, int: 10, wis: 10, cha: 10 },
+      hp: 30,
+      bab: 1,
+      armorBonus: 4, // CA normal em pé = 16, CA toque em pé = 12
+      conditions: ["prone"],
+      attacks: [
+        {
+          id: "club",
+          name: "Clava",
+          kind: "melee",
+          damage: "1d6",
+          damageType: "bludgeoning",
+          critRange: 20,
+          critMultiplier: 2,
+          rangeIncrement: 0,
+          reachFeet: 5,
+          attackBonus: 0,
+          damageBonus: 0,
+        },
+      ],
+    });
+
+    const base = startCombat({ seed: 9, party: [hero], monsters: [defender], map: openMap });
+    for (const c of base.combatants) c.flatFooted = false;
+    base.initiative = [
+      { id: "pc-1", total: 20, dex: 14 },
+      { id: "m-1", total: 1, dex: 14 },
+    ];
+    base.turnIndex = 0;
+
+    const targetUnit = base.combatants.find((c) => c.id === "m-1")!;
+    expect(publicAc(targetUnit, base, "melee")).toBe(12); // 16 - 4
+    expect(publicAc(targetUnit, base, "ranged")).toBe(20); // 16 + 4
+
+    // Melee normal contra alvo caído -> CA 12
+    const meleeRes = applyAction(structuredClone(base), {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longsword",
+    });
+    expect(meleeRes.log.find((e) => e.type === "hit" || e.type === "miss")!.dc).toBe(12);
+
+    // Melee touch (Toque Chocante) contra alvo caído -> CA toque 12 - 4 = 8
+    const meleeTouchRes = applyAction(structuredClone(base), {
+      type: "cast",
+      actorId: "pc-1",
+      targetId: "m-1",
+      spellId: "shocking-grasp",
+    });
+    expect(
+      meleeTouchRes.log.find((e) => e.actorId === "pc-1" && (e.type === "hit" || e.type === "miss"))!.dc,
+    ).toBe(8);
+
+    // À distância (a 2 quadrados para evitar AoO)
+    const rangedBase = structuredClone(base);
+    rangedBase.combatants.find((c) => c.id === "m-1")!.position = { x: 7, y: 5 };
+
+    // Ranged normal contra alvo caído -> CA 16 + 4 = 20
+    const rangedRes = applyAction(structuredClone(rangedBase), {
+      type: "attack",
+      actorId: "pc-1",
+      targetId: "m-1",
+      attackId: "longbow",
+    });
+    expect(
+      rangedRes.log.find((e) => e.actorId === "pc-1" && (e.type === "hit" || e.type === "miss"))!.dc,
+    ).toBe(20);
+
+    // Ranged touch (Raio de Gelo) contra alvo caído -> CA toque 12 + 4 = 16
+    const rangedTouchRes = applyAction(structuredClone(rangedBase), {
+      type: "cast",
+      actorId: "pc-1",
+      targetId: "m-1",
+      spellId: "ray-of-frost",
+    });
+    expect(
+      rangedTouchRes.log.find((e) => e.actorId === "pc-1" && (e.type === "hit" || e.type === "miss"))!.dc,
+    ).toBe(16);
+
+    // Conjurador caído: Raio de Gelo (ranged-touch) não sofre -4, Toque Chocante (melee touch) sofre -4
+    const proneCasterRanged = structuredClone(rangedBase);
+    proneCasterRanged.combatants.find((c) => c.id === "pc-1")!.conditions.push("prone");
+    const castRay = applyAction(proneCasterRanged, {
+      type: "cast",
+      actorId: "pc-1",
+      targetId: "m-1",
+      spellId: "ray-of-frost",
+    });
+    const rayLog = castRay.log.find((e) => e.actorId === "pc-1" && (e.type === "hit" || e.type === "miss"))!;
+    expect(rayLog.bonus).toBe(4); // BAB 2 + Dex 2
+    expect(rayLog.modifiers?.some((m) => m.label === "caído")).toBe(false);
+
+    const proneCasterMelee = structuredClone(base);
+    proneCasterMelee.combatants.find((c) => c.id === "pc-1")!.conditions.push("prone");
+    const castTouch = applyAction(proneCasterMelee, {
+      type: "cast",
+      actorId: "pc-1",
+      targetId: "m-1",
+      spellId: "shocking-grasp",
+    });
+    const touchLog = castTouch.log.find((e) => e.actorId === "pc-1" && (e.type === "hit" || e.type === "miss"))!;
+    expect(touchLog.bonus).toBe(0); // BAB 2 + Str 2 - 4 caído
+    expect(touchLog.modifiers).toContainEqual({ label: "caído", value: -4 });
   });
 });
 

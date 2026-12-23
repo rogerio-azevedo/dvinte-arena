@@ -14,6 +14,8 @@ export interface WeaponDef {
   twoHanded: boolean;
   light?: boolean;
   finesse?: boolean;
+  /** Besta: utilizável mesmo enquanto o personagem está caído (SRD 3.5). */
+  crossbow?: boolean;
   /** Preço de mercado em peças de ouro. */
   price: number;
 }
@@ -186,6 +188,7 @@ export const WEAPONS: WeaponDef[] = [
     critMultiplier: 2,
     rangeIncrement: 80,
     twoHanded: true,
+    crossbow: true,
     price: 35,
   },
 ];
