@@ -8,9 +8,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { arenaDifficultyLabel } from "@/lib/game/arena-difficulty";
+import {
+  SANDBOX_GLOBAL_NOTICE,
+  SANDBOX_TRAINING_BADGE,
+  sameHeroRef,
+  type PlayableHeroRef,
+  type SelectableCampaignHeroSummary,
+} from "@/lib/game/arena-sandbox";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { validTeams } from "@/lib/game/pvp";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CharacterAvatar } from "./CharacterAvatar";
+import { fetchPlayableCampaignHeroes } from "@/lib/client/arena-sandbox";
 import {
   EMPTY_CHARACTERS,
   ensureCharacters,
@@ -68,6 +78,10 @@ export function LobbyRoom({ code }: { code: string }) {
   const [gate, setGate] = useState("");
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [campaignHeroes, setCampaignHeroes] = useState<
+    SelectableCampaignHeroSummary[]
+  >([]);
+  const [campaignSandboxEnabled, setCampaignSandboxEnabled] = useState(false);
 
   const receive = useCallback((body: LobbyView) => {
     setLobby((previous) =>
@@ -93,6 +107,15 @@ export function LobbyRoom({ code }: { code: string }) {
     void ensureCharacters().catch(() =>
       setError("Não foi possível carregar os personagens. Atualize a página."),
     );
+    void fetchPlayableCampaignHeroes()
+      .then((res) => {
+        setCampaignSandboxEnabled(res.sandboxEnabled);
+        setCampaignHeroes(res.campaignHeroes);
+      })
+      .catch(() => {
+        setCampaignSandboxEnabled(false);
+        setCampaignHeroes([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -236,7 +259,7 @@ export function LobbyRoom({ code }: { code: string }) {
 
   async function act(
     action: "character" | "leave" | "close" | "start" | "ready" | "pvp",
-    characterId?: unknown,
+    payload?: unknown,
   ) {
     if (!lobby || busy) return;
     if (
@@ -246,9 +269,15 @@ export function LobbyRoom({ code }: { code: string }) {
       return;
     setBusy(true);
     try {
+      const body =
+        action === "character"
+          ? { heroRef: payload as PlayableHeroRef }
+          : action === "pvp"
+            ? { characterId: payload }
+            : {};
       const data = await roomRequest<LobbyView | { left: true }>(
         `/${lobby.id}/${action}`,
-        { characterId },
+        body,
       );
       if ("left" in data) {
         setBusy(false);
@@ -306,7 +335,16 @@ export function LobbyRoom({ code }: { code: string }) {
   }
 
   const youReady = Boolean(lobby?.you && lobby.readyIds.includes(lobby.you));
-  const youHaveCharacter = Boolean(lobby?.you && lobby.characterIds[lobby.you]);
+  const youSelectedRef: PlayableHeroRef | undefined =
+    lobby?.yourHeroRef ??
+    (lobby?.you && lobby.characterIds[lobby.you]
+      ? { kind: "account-character", characterId: lobby.characterIds[lobby.you] }
+      : undefined);
+  const youHaveCharacter = Boolean(youSelectedRef);
+  const isSandboxRoom = lobby?.progressionPolicy === "sandbox";
+  const showCampaignSection =
+    (campaignSandboxEnabled || lobby?.sandboxEnabled) &&
+    campaignHeroes.length > 0;
   const offlineMembers = lobby?.players.filter(player => !player.online).length ?? 0;
   const waitingReady = lobby
     ? lobby.players.filter((player) => !player.ready).length
@@ -463,6 +501,34 @@ export function LobbyRoom({ code }: { code: string }) {
         />
       )}
 
+      {isSandboxRoom && (
+        <section
+          role="status"
+          aria-label="Aviso de Arena Sandbox"
+          className="mt-6 rounded-2xl border border-amber-500/45 bg-amber-950/40 p-4 text-amber-100"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-amber-200">
+              Arena Sandbox
+            </span>
+            {lobby.mixedSandbox && (
+              <span className="rounded-full border border-amber-400/35 px-2.5 py-0.5 text-xs text-amber-200">
+                Sala mista · modo isolado para todos
+              </span>
+            )}
+          </div>
+          <p className="mt-2 text-sm">{SANDBOX_GLOBAL_NOTICE}</p>
+        </section>
+      )}
+      {lobby.compositionNotice && (
+        <p
+          role="status"
+          className="mt-4 rounded-xl border border-[#d4a054]/40 bg-[#241911] px-4 py-3 text-sm text-[#f0d8a8]"
+        >
+          {lobby.compositionNotice}
+        </p>
+      )}
+
       <section className="mt-6 rounded-xl border border-[#75583e] p-4" aria-label="Modo da sala">
         <h2 className="text-lg text-[#d4a054]">
           {lobby.pvpTeams
@@ -519,11 +585,24 @@ export function LobbyRoom({ code }: { code: string }) {
                   {!player.online ? "Offline" : player.ready ? "Pronto" : "Aguardando"}
                 </span>
               </div>
-              <p className="mt-4 text-sm text-[#d4a054]">
-                {player.character
-                  ? `${player.character.name} · ${classLabel(player.character.classId)} ${player.character.level}`
-                  : "Escolhendo o herói..."}
-              </p>
+              <div className="mt-4">
+                <p className="text-sm text-[#d4a054]">
+                  {player.character
+                    ? `${player.character.name} · ${
+                        player.character.classesSummary ??
+                        `${classLabel(player.character.classId)} ${player.character.level}`
+                      }`
+                    : "Escolhendo o herói..."}
+                </p>
+                {player.character?.sourceKind === "campaign-hero" && (
+                  <p className="mt-1 text-xs text-amber-200">
+                    {player.character.campaignTitle
+                      ? `Campanha: ${player.character.campaignTitle} · `
+                      : ""}
+                    {SANDBOX_TRAINING_BADGE}
+                  </p>
+                )}
+              </div>
             </li>
           ) : (
             <li
@@ -543,42 +622,121 @@ export function LobbyRoom({ code }: { code: string }) {
 
       <section className="mt-8 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
         <h2 className="text-[#d4a054]">Escolha seu personagem</h2>
-        {characters.length === 0 ? (
-          <p className="mt-3 text-sm text-[#b9a48a]">
-            Nenhum herói ainda.{" "}
-            <Link href="/characters/quick" className="text-[#d4a054] underline">
-              Gere um na partida rápida
-            </Link>{" "}
-            ou{" "}
-            <Link href="/characters/new" className="text-[#d4a054] underline">
-              abra o wizard
-            </Link>
-            .
-          </p>
-        ) : (
-          <ul className="mt-3 grid gap-2 md:grid-cols-2">
-            {characters.map((character) => {
-              const selected =
-                lobby.characterIds[lobby.you ?? ""] === character.id;
-              return (
-                <li key={character.id}>
-                  <button
-                    className={`w-full rounded-xl border px-3 py-2 text-left text-sm ${
-                      selected
-                        ? "border-[#c45c26] bg-[#2a1b12] text-[#f3e6d0]"
-                        : "border-[#3a2a1c] hover:border-[#c45c26]"
-                    }`}
-                    onClick={() => void act("character", character.id)}
-                    disabled={busy || lobby.status !== "open"}
-                  >
-                    {character.name} · {classLabel(character.classId)}{" "}
-                    {character.level}
-                    {selected ? " (escolhido)" : ""}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+
+        <div className="mt-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#b9a48a]">
+            Meus personagens
+          </h3>
+          {characters.length === 0 ? (
+            <p className="mt-2 text-sm text-[#b9a48a]">
+              Nenhum herói avulso ainda.{" "}
+              <Link href="/characters/quick" className="text-[#d4a054] underline">
+                Gere um na partida rápida
+              </Link>{" "}
+              ou{" "}
+              <Link href="/characters/new" className="text-[#d4a054] underline">
+                abra o wizard
+              </Link>
+              .
+            </p>
+          ) : (
+            <ul className="mt-3 grid gap-2 md:grid-cols-2">
+              {characters.map((character) => {
+                const ref: PlayableHeroRef = {
+                  kind: "account-character",
+                  characterId: character.id,
+                };
+                const selected = sameHeroRef(youSelectedRef, ref);
+                return (
+                  <li key={character.id}>
+                    <button
+                      type="button"
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm ${
+                        selected
+                          ? "border-[#c45c26] bg-[#2a1b12] text-[#f3e6d0]"
+                          : "border-[#3a2a1c] hover:border-[#c45c26]"
+                      }`}
+                      onClick={() => void act("character", ref)}
+                      disabled={busy || lobby.status !== "open"}
+                    >
+                      <CharacterAvatar
+                        name={character.name}
+                        portrait={character.portrait}
+                        characterId={character.id}
+                        tokenId={character.tokenId}
+                        size="xs"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {character.name}
+                          {selected ? " (escolhido)" : ""}
+                        </span>
+                        <span className="block truncate text-xs text-[#b9a48a]">
+                          {formatClassSummaryPt(character)}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {showCampaignSection && (
+          <div className="mt-6 border-t border-[#3a2a1c] pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-200">
+                Personagens de campanha
+              </h3>
+              <span className="rounded-full border border-amber-500/35 bg-amber-950/40 px-2.5 py-0.5 text-[11px] text-amber-200">
+                {SANDBOX_TRAINING_BADGE}
+              </span>
+            </div>
+            <ul className="mt-3 grid gap-2 md:grid-cols-2">
+              {campaignHeroes.map((hero) => {
+                const selected = sameHeroRef(youSelectedRef, hero.ref);
+                const classSummary = formatClassSummaryPt({
+                  classId: hero.classId,
+                  level: hero.level,
+                  classes: hero.classes,
+                });
+                return (
+                  <li key={`${hero.ref.campaignId}:${hero.ref.heroId}`}>
+                    <button
+                      type="button"
+                      className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm ${
+                        selected
+                          ? "border-amber-400 bg-amber-950/45 text-[#f3e6d0]"
+                          : "border-[#3a2a1c] hover:border-amber-400/70"
+                      }`}
+                      onClick={() => void act("character", hero.ref)}
+                      disabled={busy || lobby.status !== "open"}
+                    >
+                      <CharacterAvatar
+                        name={hero.name}
+                        portrait={hero.portrait}
+                        tokenId={hero.tokenId}
+                        size="xs"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {hero.name}
+                          {selected ? " (escolhido)" : ""}
+                        </span>
+                        <span className="block truncate text-xs text-[#d4a054]">
+                          {classSummary} · Nv {hero.level}
+                        </span>
+                        <span className="block truncate text-[11px] text-amber-200/85">
+                          {hero.campaignTitle} · {SANDBOX_TRAINING_BADGE}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         )}
       </section>
 

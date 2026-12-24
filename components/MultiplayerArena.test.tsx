@@ -23,12 +23,16 @@ vi.mock("./ArenaClient", () => ({
     combat,
     skipInitialPlayback,
     presentationEpoch = 0,
+    sandbox = false,
+    onTradeCommand,
     shell,
   }: {
     combat: CombatState;
     skipInitialPlayback: boolean;
     presentationEpoch?: number;
-    shell?: { onExit?: () => void; stageLabel?: string };
+    sandbox?: boolean;
+    onTradeCommand?: unknown;
+    shell?: { onExit?: () => void; stageLabel?: string; badge?: string };
   }) => {
     const [mount] = useState(() => ++mocks.mounted);
     useEffect(() => {}, []);
@@ -37,6 +41,10 @@ vi.mock("./ArenaClient", () => ({
         <div data-testid="arena-view">
           {mount}:{presentationEpoch}:{combat.log.length}:{skipInitialPlayback ? "skip" : "replay"}
         </div>
+        <span data-testid="sandbox-state">
+          {sandbox ? "sandbox" : "legacy"}:{onTradeCommand ? "trade-on" : "trade-off"}
+        </span>
+        {shell?.badge && <span data-testid="shell-badge">{shell.badge}</span>}
         {shell?.stageLabel && <span data-testid="stage-label">{shell.stageLabel}</span>}
         {shell?.onExit && (
           <button type="button" onClick={shell.onExit}>
@@ -177,5 +185,36 @@ test("exibe tela de retorno ao lobby quando a arena é excluída (404)", async (
     expect(
       screen.getByRole("link", { name: "Voltar ao lobby" }).getAttribute("href"),
     ).toBe("/lobby");
+  });
+});
+
+test("ativa modo Arena Sandbox a partir da política do servidor, exibe badge e bloqueia trocas", async () => {
+  payload = body(1, 2, {
+    mode: "multiplayer",
+    progressionPolicy: "sandbox",
+    sandbox: true,
+    stage: 1,
+  });
+
+  render(<MultiplayerArena arenaId="sbx-run" />);
+
+  await waitFor(() => {
+    expect(screen.getByTestId("sandbox-state").textContent).toBe("sandbox:trade-off");
+    expect(screen.getByTestId("shell-badge").textContent).toContain("Arena Sandbox");
+  });
+});
+
+test("exibe bloqueio explícito quando acesso à campanha é revogado (403)", async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: false,
+    status: 403,
+    json: async () => ({ error: "Seu acesso a esta campanha foi revogado." }),
+  });
+
+  render(<MultiplayerArena arenaId="revoked" />);
+
+  await waitFor(() => {
+    expect(screen.getByText("Arena indisponível")).toBeTruthy();
+    expect(screen.getByText("Seu acesso a esta campanha foi revogado.")).toBeTruthy();
   });
 });

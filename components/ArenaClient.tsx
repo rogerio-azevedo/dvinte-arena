@@ -26,6 +26,7 @@ import {
 import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
+import type { EquipmentCommand } from "@/lib/client/equipment";
 import type { TradeCommand } from "@/lib/client/trade";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
@@ -102,8 +103,10 @@ export function ArenaClient({
   onRematch,
   onPresentingChange,
   reward = null,
+  sandbox = false,
   canEditBuild,
   onBuildChange,
+  onSandboxEquipment,
   trades = [],
   you = null,
   onTradeCommand,
@@ -135,8 +138,10 @@ export function ArenaClient({
   onRematch?: () => void;
   onPresentingChange?: (presenting: boolean) => void;
   reward?: StageReward | null;
+  sandbox?: boolean;
   canEditBuild?: (build: CharacterBuild) => boolean;
   onBuildChange?: (build: CharacterBuild) => void;
+  onSandboxEquipment?: (buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>;
   trades?: ArenaTrade[];
   you?: string | null;
   onTradeCommand?: (command: TradeCommand) => void | Promise<void>;
@@ -1065,19 +1070,20 @@ export function ArenaClient({
                 currentDamage={tallyDamage(combat.log, heroIds)}
                 accumulatedDamage={mergeTally(damageHistory, tallyDamage(combat.log, heroIds))}
                 reward={reward}
+                sandbox={sandbox}
                 onNextStage={onNextStage}
                 onReturn={onReturn}
                 onRematch={onRematch}
                 onAdjust={
-                  combat.status === "party_won"
+                  combat.status === "party_won" && (!sandbox || Boolean(onSandboxEquipment))
                     ? () => {
                         const own = builds.find((build) => canEditBuild?.(build)) ?? builds[0];
                         if (own) setSheetId(own.id);
                       }
                     : undefined
                 }
-                onTrade={canTrade ? () => setTradeOpen(true) : undefined}
-                tradeNotice={canTrade ? tradeNotice : null}
+                onTrade={!sandbox && canTrade ? () => setTradeOpen(true) : undefined}
+                tradeNotice={!sandbox && canTrade ? tradeNotice : null}
                 presenting={presenting}
               />
             )}
@@ -1108,7 +1114,17 @@ export function ArenaClient({
                   {sheetBuild ? (
                     <CharacterSheet
                       build={sheetBuild}
-                      editable={combat.status !== "active" && Boolean(canEditBuild?.(sheetBuild))}
+                      sandboxMode={sandbox}
+                      editable={
+                        combat.status !== "active" &&
+                        Boolean(canEditBuild?.(sheetBuild)) &&
+                        (!sandbox || Boolean(onSandboxEquipment))
+                      }
+                      perform={
+                        sandbox && onSandboxEquipment
+                          ? (buildId, cmd) => onSandboxEquipment(buildId, cmd)
+                          : undefined
+                      }
                       combat={
                         sheetToken
                           ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }

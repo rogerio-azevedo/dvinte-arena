@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { changeSandboxArenaEquipment } from "@/lib/client/arena-sandbox";
 import { refreshCharacters } from "@/lib/client/characters";
 import type { TradeCommand } from "@/lib/client/trade";
 import { arenaDifficultyLabel } from "@/lib/game/arena-difficulty";
+import {
+  SANDBOX_END_NOTICE,
+  type ArenaProgressionPolicy,
+} from "@/lib/game/arena-sandbox";
 import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
@@ -31,6 +36,8 @@ interface ArenaPayload {
   id: string;
   title: string;
   mode?: "pvp" | "multiplayer" | "hotseat";
+  progressionPolicy?: ArenaProgressionPolicy;
+  sandbox?: boolean;
   lobbyId?: string;
   stage: number;
   builds: CharacterBuild[];
@@ -68,11 +75,15 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
       const res = await fetch(`/api/arena/${arenaId}`, { cache: "no-store" });
       if (!res.ok) {
         presentation.current.suspend();
+        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
         if (res.status === 404) {
           setData(null);
           setError("Esta arena foi encerrada ou excluída.");
+        } else if (res.status === 403 || res.status === 503) {
+          setData(null);
+          setError(errBody.error ?? "Acesso à arena indisponível.");
         } else {
-          setError("Arena não encontrada.");
+          setError(errBody.error ?? "Arena não encontrada.");
         }
         return;
       }
@@ -150,7 +161,13 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
 
   async function onNextStage() {
     const res = await fetch(`/api/arena/${arenaId}/next`, { method: "POST" });
-    if (res.ok) apply(await res.json());
+    if (res.ok) {
+      setNotice(null);
+      apply(await res.json());
+    } else {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setNotice(body.error ?? "Não foi possível avançar para a próxima etapa.");
+    }
   }
 
   const onTradeCommand = useCallback(
@@ -173,6 +190,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   );
 
   useEffect(() => {
+    if (data?.progressionPolicy === "sandbox" || data?.sandbox) return;
     const mine = Boolean(data?.you && tradeForUser(data.trades ?? [], data.you));
     if (hadTrade.current && !mine) void refreshCharacters();
     hadTrade.current = mine;
@@ -292,6 +310,17 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
   }
   if (!data) return <p className="p-8 text-[#b9a48a]">Sincronizando a arena...</p>;
 
+  const isSandbox = data.progressionPolicy === "sandbox" || Boolean(data.sandbox);
+  const difficultyBadge =
+    data.mode === "pvp"
+      ? undefined
+      : arenaDifficultyLabel(data.combat.aiDifficulty);
+  const shellBadge = isSandbox
+    ? difficultyBadge
+      ? `Arena Sandbox · ${difficultyBadge}`
+      : "Arena Sandbox"
+    : difficultyBadge;
+
   return (
     <>
       {notice && (
@@ -318,10 +347,16 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
               ?.ownerId !== data.you,
         )}
         reward={data.reward?.stage === data.stage ? data.reward : null}
-        trades={data.trades ?? []}
+        sandbox={isSandbox}
+        trades={isSandbox ? [] : (data.trades ?? [])}
         you={data.you}
-        onTradeCommand={onTradeCommand}
-        canEditBuild={(build) => build.ownerId === data.you}
+        onTradeCommand={isSandbox ? undefined : onTradeCommand}
+        canEditBuild={(build) => build.ownerId === data.you && data.mode !== "pvp"}
+        onSandboxEquipment={
+          isSandbox && data.mode !== "pvp"
+            ? (_buildId, cmd) => changeSandboxArenaEquipment(arenaId, cmd)
+            : undefined
+        }
         onBuildChange={(next) =>
           setData((current) =>
             current
@@ -336,16 +371,18 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           onExit: () => void leaveArena(),
           stageLabel:
             data.mode === "pvp" ? "PvP" : `Etapa ${data.stage}/${MAX_STAGE}`,
-          badge:
-            data.mode === "pvp"
-              ? undefined
-              : arenaDifficultyLabel(data.combat.aiDifficulty),
+          badge: shellBadge,
         }}
         onNextStage={data.mode !== "pvp" && data.stage < MAX_STAGE ? onNextStage : undefined}
         renderEndOverlay={data.mode === "pvp" ? ({ combat, presenting }) => combat.status === "active" || presenting ? null : (
-          <section className="absolute inset-x-0 top-12 z-30 mx-auto w-fit rounded-2xl border border-[#75583e] bg-[#140f0c] p-5 text-center">
+          <section className="absolute inset-x-0 top-12 z-30 mx-auto w-fit max-w-md rounded-2xl border border-[#75583e] bg-[#140f0c] p-5 text-center">
             <h2 className="text-xl text-[#d4a054]">Vitória do time {combat.status === "party_won" ? "Azul" : "Vermelho"}!</h2>
             <p className="mt-2 text-sm">PvP não concede XP, ouro ou itens.</p>
+            {isSandbox && (
+              <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/35 px-3 py-1.5 text-xs text-amber-100">
+                Arena Sandbox · {SANDBOX_END_NOTICE}
+              </p>
+            )}
             {room?.arenaId === arenaId && room?.hostId === data.you && <button className="mt-3 rounded border px-3 py-2" onClick={() => void rematch()}>Abrir revanche na mesma sala</button>}
             {room && room.arenaId !== arenaId && <a className="mt-3 block underline" href={`/lobby/${room.code}`}>Voltar à mesma sala</a>}
             {room?.arenaId === arenaId && room?.hostId !== data.you && <p className="mt-3">Aguardando o anfitrião abrir uma revanche.</p>}

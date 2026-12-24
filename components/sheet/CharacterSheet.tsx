@@ -55,6 +55,7 @@ export interface SheetCombat {
 export function CharacterSheet({
   build,
   editable,
+  sandboxMode = false,
   featsEditable = editable,
   alignmentEditable = editable,
   tokenEditable = editable,
@@ -73,6 +74,7 @@ export function CharacterSheet({
 }: {
   build: CharacterBuild;
   editable: boolean;
+  sandboxMode?: boolean;
   featsEditable?: boolean;
   alignmentEditable?: boolean;
   tokenEditable?: boolean;
@@ -108,7 +110,11 @@ export function CharacterSheet({
   const isCauseDeity = build.deityId === DEITY_CAUSE_ID;
   const activeDomains = effectiveDomains(build);
   const selectableDomainLimit = maxSelectableDomains(build);
-  const editingAlignment = Boolean(alignmentEditable && alignmentEditor?.heroId === build.id);
+  const permanentEditable = editable && !sandboxMode;
+  const effectiveFeatsEditable = featsEditable && !sandboxMode;
+  const effectiveAlignmentEditable = alignmentEditable && !sandboxMode;
+  const effectiveTokenEditable = tokenEditable && !sandboxMode;
+  const editingAlignment = Boolean(effectiveAlignmentEditable && alignmentEditor?.heroId === build.id);
   const draftAlignment = editingAlignment ? alignmentEditor!.alignment : build.alignment;
   const primaryProgression =
     effectiveCasterProgressions(build).find((p) => p.listId === build.classId) ??
@@ -183,10 +189,10 @@ export function CharacterSheet({
             <div className="flex items-start gap-3">
               <button
                 type="button"
-                disabled={!editable}
-                title={editable ? "Editar retrato e características físicas" : build.name}
+                disabled={!permanentEditable}
+                title={permanentEditable ? "Editar retrato e características físicas" : build.name}
                 onClick={() => {
-                  if (!editable) return;
+                  if (!permanentEditable) return;
                   setTab("profile");
                   setError(null);
                   panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
@@ -202,7 +208,7 @@ export function CharacterSheet({
                   shape="rounded"
                   framed
                 />
-                {editable && (
+                {permanentEditable && (
                   <span className="absolute inset-x-1 bottom-1 rounded-md bg-[#140f0c]/85 px-1 py-0.5 text-[10px] font-medium text-[#d4a054] opacity-0 transition group-hover:opacity-100">
                     Retrato
                   </span>
@@ -224,7 +230,7 @@ export function CharacterSheet({
                   <p>
                     {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
                   </p>
-                  {alignmentEditable && (
+                  {effectiveAlignmentEditable && (
                     <button
                       type="button"
                       disabled={busy}
@@ -271,7 +277,7 @@ export function CharacterSheet({
                     ) : (
                       <span className="text-[#9b866e]">nenhum</span>
                     )}
-                    {editable && selectableDomainLimit > 0 && (
+                    {permanentEditable && selectableDomainLimit > 0 && (
                       <button
                         type="button"
                         disabled={busy}
@@ -349,7 +355,7 @@ export function CharacterSheet({
                 <dd className="truncate text-[#f3e6d0]">{build.profile.skin}</dd>
               </div>
             )}
-            {!build.profile && editable && (
+            {!build.profile && permanentEditable && (
               <button
                 type="button"
                 onClick={() => {
@@ -463,7 +469,7 @@ export function CharacterSheet({
             void run({ action: "equip", itemId, slot });
           }}
           onEditToken={
-            tokenEditable && tab !== "token"
+            effectiveTokenEditable && tab !== "token"
               ? () => {
                   setTab("token");
                   setError(null);
@@ -475,6 +481,11 @@ export function CharacterSheet({
         <StatBlock summary={summary} />
       </div>
       <div ref={panelRef} className="grid content-start gap-3">
+        {sandboxMode && (
+          <p className="rounded-xl border border-amber-500/35 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
+            <strong>Arena Sandbox:</strong> loja, talentos, classes, grimório e edições permanentes estão bloqueados neste treino. Ajustes de equipamento valem apenas nesta partida.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {(
             [
@@ -517,7 +528,7 @@ export function CharacterSheet({
         {tab === "shop" && (
           <UniversalShopPanel
             build={build}
-            editable={editable}
+            editable={permanentEditable}
             onChanged={onChanged}
             onEquipItem={(itemId) => void run({ action: "equip", itemId })}
           />
@@ -525,16 +536,16 @@ export function CharacterSheet({
         {tab === "classes" && (
           <ClassesPanel
             build={build}
-            editable={editable}
+            editable={permanentEditable}
             onChanged={onChanged}
-            onEditDomains={selectableDomainLimit > 0 ? openDomainsEditor : undefined}
+            onEditDomains={permanentEditable && selectableDomainLimit > 0 ? openDomainsEditor : undefined}
           />
         )}
         {tab === "feats" && (
           <FeatsPanel
             key={build.id}
             build={build}
-            editable={featsEditable}
+            editable={effectiveFeatsEditable}
             busy={busy}
             onSave={(selection) =>
               save(performFeats(build.id, selection), "Não foi possível mudar os talentos.")
@@ -548,7 +559,7 @@ export function CharacterSheet({
             remaining={combat?.spells}
             character={characterContext}
             build={build}
-            editable={editable}
+            editable={permanentEditable}
             openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
           />
@@ -557,7 +568,7 @@ export function CharacterSheet({
           <ProfilePanel
             key={build.id}
             build={build}
-            editable={editable}
+            editable={permanentEditable}
             busy={busy}
             onSave={(input) =>
               save(performProfile(build.id, input), "Não foi possível salvar o perfil.")
@@ -569,7 +580,7 @@ export function CharacterSheet({
             key={build.id}
             build={build}
             selectedTokenId={previewTokenId}
-            editable={tokenEditable}
+            editable={effectiveTokenEditable}
             busy={busy}
             onSelect={(nextTokenId) => {
               if (busy) return;

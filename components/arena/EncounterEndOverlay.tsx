@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { getCatalogItem } from "@/lib/data/srd";
+import { SANDBOX_END_NOTICE } from "@/lib/game/arena-sandbox";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { CharacterBuild, CombatState, StageReward } from "@/lib/rules/types";
 import { DamageMeter } from "./DamageMeter";
@@ -20,6 +21,7 @@ export function EncounterEndOverlay({
   currentDamage = {},
   accumulatedDamage = {},
   reward = null,
+  sandbox = false,
   onNextStage,
   onReturn,
   onRematch,
@@ -34,6 +36,7 @@ export function EncounterEndOverlay({
   currentDamage?: DamageTally;
   accumulatedDamage?: DamageTally;
   reward?: StageReward | null;
+  sandbox?: boolean;
   onNextStage?: () => void;
   onReturn?: () => void;
   onRematch?: () => void;
@@ -53,9 +56,23 @@ export function EncounterEndOverlay({
         <div className="mb-4">
           <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
         </div>
-        <p className="text-xl text-[#d4a054]">
-          {combat.status === "party_won" ? "Vitória do grupo" : "O grupo caiu"}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xl text-[#d4a054]">
+            {combat.status === "party_won" ? "Vitória do grupo" : "O grupo caiu"}
+          </p>
+          {sandbox && (
+            <span className="rounded-full border border-amber-500/40 bg-amber-950/60 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
+              Arena Sandbox
+            </span>
+          )}
+        </div>
+        {sandbox && (
+          <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-950/35 px-3 py-2 text-xs text-amber-100">
+            {combat.status === "party_won"
+              ? `Recompensa temporária desta sessão. ${SANDBOX_END_NOTICE}`
+              : SANDBOX_END_NOTICE}
+          </p>
+        )}
         {fallen.length > 0 && (
           <ul className="mt-3 space-y-1 text-sm text-[#b9a48a]">
             {fallen.map((monster) => (
@@ -73,8 +90,14 @@ export function EncounterEndOverlay({
                 <li key={build.id}>
                   <p>
                     {build.name} · +{reward?.xpEach ?? xpEach} XP
+                    {sandbox ? " (temporário)" : ""}
                   </p>
-                  {found.length > 0 && <p className="text-xs text-[#d4a054]">Encontrou {found.join(", ")}</p>}
+                  {found.length > 0 && (
+                    <p className="text-xs text-[#d4a054]">
+                      Encontrou {found.join(", ")}
+                      {sandbox ? " (saque temporário)" : ""}
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -83,7 +106,7 @@ export function EncounterEndOverlay({
         {combat.status === "party_won" && !reward && (
           <p className="mt-3 text-xs text-[#b9a48a]">Calculando o saque...</p>
         )}
-        {combat.status === "party_won" && tradeNotice && (
+        {combat.status === "party_won" && !sandbox && tradeNotice && (
           <p className="mt-3 text-sm text-[#d4a054]">{tradeNotice}</p>
         )}
         <div className="mt-4 flex flex-wrap gap-2">
@@ -93,10 +116,10 @@ export function EncounterEndOverlay({
               className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]"
               onClick={onAdjust}
             >
-              Ajustar equipamento
+              {sandbox ? "Ajustar equipamento (temporário)" : "Ajustar equipamento"}
             </button>
           )}
-          {combat.status === "party_won" && onTrade && reward && (
+          {combat.status === "party_won" && !sandbox && onTrade && reward && (
             <button
               type="button"
               className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]"
@@ -124,12 +147,12 @@ export function EncounterEndOverlay({
               Voltar ao lobby
             </button>
           ) : (
-          <Link
-            href="/lobby"
-            className="rounded-full bg-[#3a2a1c] px-4 py-2 text-sm text-[#f3e6d0]"
-          >
-            Voltar ao lobby
-          </Link>
+            <Link
+              href="/lobby"
+              className="rounded-full bg-[#3a2a1c] px-4 py-2 text-sm text-[#f3e6d0]"
+            >
+              Voltar ao lobby
+            </Link>
           )}
         </div>
       </div>
