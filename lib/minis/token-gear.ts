@@ -1,3 +1,4 @@
+import { elandor } from "./elandor";
 import { solarRole } from "./solar-roles";
 import { getCatalogItem } from "@/lib/data/srd";
 import {
@@ -22,9 +23,11 @@ const roles: Record<string, string> = {
   "dvinte-clerigo": "cleric",
   "dvinte-ladino": "rogue",
 };
-export const visualRole = (id: string) => roles[id] ?? id.split("-")[1];
+export const visualRole = (id: string) => elandor(id)?.role ?? roles[id] ?? id.split("-")[1];
 export function visualKit(tokenId: string) {
   const kit = SUGGESTED_KITS[visualRole(tokenId)];
+  const hero = elandor(tokenId);
+  if (hero) return { weaponId: hero.weaponId, shieldId: hero.role === "paladin" ? kit.shieldId : null, armorId: kit.armorId };
   const role = solarRole(tokenId);
   if (!role) return kit;
   return { weaponId: role.weaponId, shieldId: kit?.shieldId ?? null, armorId: kit?.armorId ?? null };

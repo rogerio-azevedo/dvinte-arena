@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { elandor } from "@/lib/minis/elandor";
 import { SOLAR_ROLES } from "@/lib/minis/solar-roles";
 import { CLASSES } from "@/lib/data/srd";
 import {
@@ -28,7 +29,7 @@ export function HeroPicker({
   const rows = options.filter(
     (t) =>
       (!cls || visualRole(t.id) === cls) &&
-      (!gender || (t.id.startsWith("solar-") && t.id.endsWith("-" + gender))),
+      (!gender || (gender === "m" && elandor(t.id)) || (t.id.startsWith("solar-") && t.id.endsWith("-" + gender))),
   );
   const field =
     "min-w-0 rounded-lg border border-[#705439] bg-[#211812] p-2 text-sm text-[#f3e6d0]";
@@ -81,7 +82,7 @@ export function HeroPicker({
         {rows.map((t) => {
           const selected = value === t.id,
             id = visualRole(t.id);
-          const tag = t.id.startsWith("solar-")
+          const tag = elandor(t.id) ? "Elandor" : t.id.startsWith("solar-")
             ? "Solar"
             : t.id.startsWith("dvinte-")
               ? "DVinte"

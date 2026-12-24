@@ -34,7 +34,7 @@ export function TokenPreview(props: PreviewProps) {
 
 function Preview({ choosing, suggestedBow, ...props }: PreviewProps) {
   const [showEquipped, setShowEquipped] = useState(false);
-  const solar = props.tokenId.startsWith("solar-");
+  const solar = props.tokenId.startsWith("solar-") || props.tokenId.startsWith("elandor-");
   const { native, equipped, differs } = previewGear(
     props.tokenId,
     props.weaponId,

@@ -1,0 +1,96 @@
+[
+  {
+    "id": "elandor-valandil",
+    "label": "Valandil Elarion",
+    "role": "wizard",
+    "scale": 1.08,
+    "weaponId": "quarterstaff",
+    "spellReleaseMs": 700,
+    "impactCueMs": 550,
+    "file": "public/minis/tokens/heroes/elandor-valandil.glb",
+    "bytes": 696876,
+    "sha256": "0b3623adcd6de4fe3798b0b8af29ea3b15586b663ca9adb330cbbab2eeb35c8e",
+    "height": 0.9720000000000001,
+    "width": 0.7093791970426905,
+    "depth": 0.42858347297925653,
+    "clips": {
+      "Idle_A": 2.8,
+      "Walking_A": 1,
+      "Hit_A": 0.6,
+      "Death_A": 1.55,
+      "Attack": 1.1,
+      "Ranged_Magic_Shoot": 1.4
+    }
+  },
+  {
+    "id": "elandor-malakir",
+    "label": "Malakir Elarion",
+    "role": "sorcerer",
+    "scale": 1.08,
+    "weaponId": "quarterstaff",
+    "spellReleaseMs": 500,
+    "impactCueMs": 500,
+    "file": "public/minis/tokens/heroes/elandor-malakir.glb",
+    "bytes": 690180,
+    "sha256": "123659cd4e88a46d3c292e564668a79f87378a32bf60e1898b60524ad6ca05f4",
+    "height": 0.9720000000000001,
+    "width": 0.7093791970426905,
+    "depth": 0.42858347297925653,
+    "clips": {
+      "Idle_A": 2.8,
+      "Walking_A": 1,
+      "Hit_A": 0.6,
+      "Death_A": 1.55,
+      "Attack": 1,
+      "Ranged_Magic_Shoot": 1
+    }
+  },
+  {
+    "id": "elandor-tharion",
+    "label": "Tharion de Galdorim",
+    "role": "fighter",
+    "scale": 0.96,
+    "weaponId": "greatsword",
+    "spellReleaseMs": 600,
+    "impactCueMs": 650,
+    "file": "public/minis/tokens/heroes/elandor-tharion.glb",
+    "bytes": 913544,
+    "sha256": "ef3eb2f97c66abf669a6c1c2793fe22bb39a55f0f645f217544a9363c67843bc",
+    "height": 0.864,
+    "width": 0.948482307018744,
+    "depth": 0.6538563435672774,
+    "clips": {
+      "Idle_A": 2.8,
+      "Walking_A": 1,
+      "Hit_A": 0.6,
+      "Death_A": 1.55,
+      "Attack": 1.3,
+      "Ranged_Magic_Shoot": 1.2,
+      "Guard": 1.25
+    }
+  },
+  {
+    "id": "elandor-caelum",
+    "label": "Caelum Dravaryn",
+    "role": "paladin",
+    "scale": 1.14,
+    "weaponId": "longsword",
+    "spellReleaseMs": 650,
+    "impactCueMs": 450,
+    "file": "public/minis/tokens/heroes/elandor-caelum.glb",
+    "bytes": 799716,
+    "sha256": "247014b86df618a34764574814ec22e1ff43da25b93f6aff7960bd0cc458d9a9",
+    "height": 1.026,
+    "width": 0.9851490809410802,
+    "depth": 0.8715854733695938,
+    "clips": {
+      "Idle_A": 2.8,
+      "Walking_A": 1,
+      "Hit_A": 0.6,
+      "Death_A": 1.55,
+      "Attack": 0.9,
+      "Ranged_Magic_Shoot": 1.3,
+      "Guard": 1.25
+    }
+  }
+]

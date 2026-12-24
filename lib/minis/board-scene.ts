@@ -1,3 +1,4 @@
+import { elandor } from "./elandor";
 import type { GmMapVisualSpec } from "@/lib/game/gm-campaign/map-draft";
 import { buildCustomMapScenery } from "./custom-map-scenery";
 import { combatantVisualMiniId } from "./monster-tokens";
@@ -1991,6 +1992,8 @@ export class BoardScene {
       const weaponId = actorCombatant ? figureWeaponId(actorCombatant) : undefined;
       const visual = attackVisual(actorMiniId, fx.attackKind, weaponId);
       const clip = kaykitAttackClip(actorMiniId, fx.attackKind, weaponId);
+      const hero = elandor(actorMiniId);
+      const impactMs = customMonster?.impactCueMs ?? hero?.impactCueMs;
       const drawClip = customMonster?.attackClips.rangedDraw;
       if (visual === "bow" && drawClip && clip && actor.motion?.play(drawClip, { timeScale: 1.8, restart: true })) {
         const drawMs = (actor.motion.duration(drawClip) / 1.8) * 1000;
@@ -2011,13 +2014,14 @@ export class BoardScene {
       } else if (clip && actor.motion?.play(clip, { restart: true })) {
         const clipMs = actor.motion.duration(clip) * 1000;
         if (visual === "spell") {
-          const solar = actorMiniId?.startsWith("solar-");
+          const solar = actorMiniId?.startsWith("solar-") || hero;
+          const releaseMs = hero?.spellReleaseMs ?? 300;
           if(solar && fx.attackKind==="touch"){
-            await this.wait(300);
+            await this.wait(releaseMs);
           }else{
             await this.playSpell(actor, actorMiniId, targetPos, fx.outcome === "miss");
           }
-          if(solar) attackerRecovery=this.wait(Math.max(120,clipMs-300-(fx.attackKind==="touch"?0:SPELL_FLIGHT_MS))).then(()=>this.playIdle(actor));
+          if(solar) attackerRecovery=this.wait(Math.max(120,clipMs-releaseMs-(fx.attackKind==="touch"?0:SPELL_FLIGHT_MS))).then(()=>this.playIdle(actor));
           else this.playIdle(actor);
         } else if (ranged || visual === "bow") {
           const releaseAt = clip === "Solar_Bow" ? SOLAR_DRAW_MS : customMonster?.projectileReleaseMs ?? Math.max(280, clipMs * 0.72);
@@ -2035,8 +2039,8 @@ export class BoardScene {
             await this.wait(Math.max(120, clipMs - releaseAt));
             this.playIdle(actor);
           }
-        } else if (customMonster?.impactCueMs && customMonster.impactCueMs < clipMs) {
-          const cueMs = customMonster.impactCueMs;
+        } else if (impactMs && impactMs < clipMs) {
+          const cueMs = impactMs;
           await this.wait(cueMs);
           attackerRecovery = this.wait(Math.max(120, clipMs - cueMs)).then(() => {
             if (!this.disposed) this.playIdle(actor);
@@ -2266,7 +2270,7 @@ export class BoardScene {
         this.fxGroup.remove(impact.group);
         disposeFx(impact.group);
       });
-      if(!miniId?.startsWith("solar-"))await finish;
+      if(!miniId?.startsWith("solar-") && !elandor(miniId))await finish;
     }
   }
 

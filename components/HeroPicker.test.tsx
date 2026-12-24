@@ -44,3 +44,13 @@ test("selects both presentations of each new visual role", () => {
     }
   }
 });
+
+test("selects Elandor heroes without replacing the current token automatically", () => {
+  const onChange = vi.fn();
+  const { container } = render(<HeroPicker value="knight" onChange={onChange} />);
+  expect(onChange).not.toHaveBeenCalled();
+  for (const name of ["Valandil", "Malakir", "Tharion", "Caelum"]) {
+    fireEvent.click(within(container).getByRole("button", {name:new RegExp(name + ".*Elandor")}));
+    expect(onChange).toHaveBeenLastCalledWith("elandor-" + name.toLowerCase());
+  }
+});

@@ -21,6 +21,7 @@ import {
   SOLAR_DRAW_MS,
   SOLAR_CAST_MS,
 } from "@/lib/minis/solar-projectile";
+import { elandor } from "@/lib/minis/elandor";
 import { kaykitAttackClip } from "@/lib/minis/kaykit";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 
@@ -41,7 +42,8 @@ export function SolarRange({
   spells,
   lighting = "campfire",
 }: RangeProps) {
-  const role = classId ?? tokenId.split("-")[1];
+  const heroSpec = elandor(tokenId);
+  const role = classId ?? heroSpec?.role ?? tokenId.split("-")[1];
   const magic = SPELLS.find(
     (s) =>
       s.classes.some((c) => c === role) &&
@@ -108,8 +110,8 @@ export function SolarRange({
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       const half = inspecting
-        ? Math.max(0.62, (0.56 * h) / w)
-        : Math.max(0.77, ((gap / 2 + 0.62) * h) / w);
+        ? Math.max(heroSpec ? 0.76 : 0.62, ((heroSpec ? 0.88 : 0.56) * h) / w)
+        : Math.max(heroSpec ? 1.02 : 0.77, ((gap / 2 + (heroSpec ? 0.84 : 0.62)) * h) / w);
       camera.top = half;
       camera.bottom = -half;
       camera.right = (half * w) / h;
@@ -213,7 +215,7 @@ export function SolarRange({
           spell = clip === cast;
           arrow = !spell && clip === attack && ranged;
           contact = spell ? touch : !arrow;
-          gap = contact && (spell || name === attack) ? 0.59 : 2.85;
+          gap = contact && (spell || name === attack) ? (heroSpec ? 1 : 0.59) : 2.85;
           left.scale.x =
             left.scale.z =
             right.scale.x =
@@ -233,9 +235,11 @@ export function SolarRange({
           om.play("Idle_A", { restart: true });
           const duration = hm.duration(clip) * 1000;
           release = spell
-            ? SOLAR_CAST_MS
+            ? heroSpec?.spellReleaseMs ?? SOLAR_CAST_MS
             : clip === "Solar_Bow"
               ? SOLAR_DRAW_MS
+              : heroSpec && !arrow
+                ? heroSpec.impactCueMs
               : arrow
                 ? duration * 0.72
                 : clip.includes("Slice")
@@ -361,7 +365,7 @@ export function SolarRange({
       disposeObject(scene);
       renderer.dispose();
     };
-  }, [tokenId, weaponId, shield, attack, ranged, touch, lighting]);
+  }, [tokenId, weaponId, shield, attack, ranged, touch, lighting, heroSpec]);
   return (
     <div>
       <canvas
@@ -377,6 +381,7 @@ export function SolarRange({
           ["Andar", "Walking_A"],
           ["Atacar", attack],
           ...(magic ? [[magic.name, cast]] : []),
+          ...(heroSpec && heroSpec.weaponId !== "quarterstaff" ? [["Guarda", "Guard"]] : []),
           ["Dano", "Hit_A"],
           ["Queda", "Death_A"],
         ].map(([label, name]) => (

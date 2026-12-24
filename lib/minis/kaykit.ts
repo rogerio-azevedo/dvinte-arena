@@ -1,3 +1,4 @@
+import { ELANDOR, elandor } from "./elandor";
 import { SOLAR_ROLES } from "./solar-roles";
 import { isArenaMonsterId } from "@/lib/data/srd/monsters";
 import type { AttackKind } from "@/lib/rules/types";
@@ -137,6 +138,17 @@ export const SOLAR_TOKENS = SOLAR_ROLES.flatMap((role) =>
 );
 export const HERO_TOKENS: HeroToken[] = [
   ...SOLAR_TOKENS,
+  ...ELANDOR.map((hero): HeroToken => ({
+    id: hero.id,
+    label: hero.label,
+    url: `${HERO_TOKENS_DIR}/${hero.id}.glb`,
+    kind: "embedded",
+    height: 0.9,
+    scale: hero.scale,
+    attack: hero.weaponId === "quarterstaff" ? "spell" : "melee",
+    spellClip: "Ranged_Magic_Shoot",
+    spellReleaseMs: hero.spellReleaseMs,
+  })),
   {
     id: "knight",
     label: "Cavaleiro",
@@ -420,7 +432,7 @@ export function kaykitLoadout(
   if (isKaykitMonster(miniId)) {
     return { right: "Skeleton_Blade", left: "Skeleton_Shield_Small_A" };
   }
-  if (!isKaykitHero(miniId) && !miniId?.startsWith("solar-")) return null;
+  if (!isKaykitHero(miniId) && !miniId?.startsWith("solar-") && !elandor(miniId)) return null;
   const fallback = TOKEN_WEAPON[miniId ?? ""] ?? TOKEN_WEAPON[resolveHeroTokenId(miniId) ?? ""];
   const weapon = WEAPON_PROP[weaponId ?? ""] ?? WEAPON_PROP[fallback ?? "longsword"];
   const loadout: KaykitLoadout = { right: null, left: null };
@@ -469,6 +481,10 @@ export function kaykitAttackClip(
   if (attackKind === "ranged-touch" || attackKind === "touch") {
     return token?.spellClip ?? "Ranged_Magic_Shoot";
   }
+  if (elandor(miniId)) {
+    return attackKind === "ranged" && attackVisual(miniId, attackKind, weaponId) === "spell"
+      ? "Ranged_Magic_Shoot" : "Attack";
+  }
   if (attackKind === "ranged") {
     if (weaponId === "shortbow" || weaponId === "longbow") return miniId?.startsWith("solar-ranger-") ? "Solar_Bow" : "Ranged_Bow_Release";
     if (weaponId === "light-crossbow") return "Ranged_2H_Shoot";
@@ -497,7 +513,7 @@ export function attackVisual(
     if (attackKind === "ranged" || customMonster.attack === "bow") return "bow";
     return customMonster.attack;
   }
-  if (miniId?.startsWith("solar-") && (attackKind==="ranged-touch" || attackKind==="touch"))return "spell";
+  if ((miniId?.startsWith("solar-") || elandor(miniId)) && (attackKind==="ranged-touch" || attackKind==="touch"))return "spell";
   if (weaponId === "shortbow" || weaponId === "longbow" || weaponId === "light-crossbow") return "bow";
   if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
   if (attackKind === "ranged") {

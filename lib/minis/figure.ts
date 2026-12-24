@@ -1,3 +1,4 @@
+import { elandor } from "./elandor";
 import { solarRole } from "./solar-roles";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -27,6 +28,8 @@ export interface FigureMotion {
 export interface FigureGear {
   weaponId?: string;
   shield?: boolean;
+  orb?: boolean;
+  alternateShield?: boolean;
 }
 
 export const TEAM_COLORS: Record<Team, { body: number; trim: number }> = {
@@ -248,7 +251,32 @@ export async function loadFigure(
     const template = await loadGltf(spec.url);
     if (template) {
       const model = SkeletonUtils.clone(template.scene);
-      const figure = normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0, spec.alphaLayers);
+      const hero = elandor(miniId);
+      // Elandor's authored pivot is between the boots. A long blade must not shift it.
+      const figure = hero ? new THREE.Group() : normalizeModel(model, height * spec.scale, spec.facingOffsetRad ?? 0, spec.alphaLayers);
+      if (hero) {
+        const bounds = new THREE.Box3().setFromObject(model, true);
+        model.scale.setScalar(height * spec.scale / (bounds.max.y - bounds.min.y));
+        model.traverse((node) => {
+          if (node instanceof THREE.Mesh) node.castShadow = node.receiveShadow = true;
+        });
+        figure.add(model);
+        const native = !gear?.weaponId || hero.weaponId === gear.weaponId;
+        const shield = model.getObjectByName("Escudo");
+        const alt = model.getObjectByName("Shield_Alternate");
+        const armed = gear?.shield ?? true;
+        if (shield) shield.visible = armed && !gear?.alternateShield;
+        if (alt) {
+          alt.visible = armed && !!gear?.alternateShield;
+          if (alt.visible) alt.scale.setScalar(1);
+        }
+        const orb = model.getObjectByName("Orb");
+        if (orb) orb.visible = gear?.orb ?? (native && !gear?.shield);
+        if (!native) model.getObjectByName("Weapon")!.visible = false;
+        if (!native || (!shield && gear?.shield)) {
+          await attachLoadout(model, hero.id, shield ? { ...gear, shield: false } : gear, native);
+        }
+      }
       figure.userData.placeholder = false;
       figure.userData.url = spec.url;
       figure.userData.elevation = spec.elevation ?? 0;
