@@ -32,7 +32,7 @@ vi.mock("./caravan-scenery",async(importOriginal)=>{
 });
 import { BoardScene, type BoardSceneProps } from "./board-scene";
 import type { CameraView } from "./camera-orbit";
-type Inspect = {view:CameraView; pan:THREE.Vector3; pointerDownAt:unknown; orbit:unknown; mousePan:unknown; pickMini:()=>string|null; pickCell:()=>{x:number,y:number}|null;};
+type Inspect = {view:CameraView; pan:THREE.Vector3; pointerDownAt:unknown; drag:unknown; orbit:unknown; mousePan:unknown; pickMini:()=>string|null; pickCell:()=>{x:number,y:number}|null;};
 let board:BoardScene,canvas:HTMLCanvasElement, state:Inspect;
 let onSquare=vi.fn<(pos:Position)=>void>(),onToken=vi.fn<(id:string)=>void>();
 function pointer(type:string,x:number,y:number,{id=1,kind="mouse",button=0,buttons=1}={}) {
@@ -71,5 +71,108 @@ describe("scenery camera/pointer integration (real handlers, mocked renderer)",(
  });
  it("wheel zoom keeps combat callbacks untouched",()=>{
   const zoom=state.view.zoom;canvas.dispatchEvent(new WheelEvent("wheel",{deltaY:-100,cancelable:true}));expect(state.view.zoom).toBeLessThan(zoom);expect(onSquare).not.toHaveBeenCalled();expect(onToken).not.toHaveBeenCalled();
+ });
+});
+
+describe("standard arena camera/pointer integration without scenePreset", () => {
+ it("supports left-drag orbit, right-drag pan, middle-drag orbit, and short clicks without scenePreset", () => {
+  board.dispose();
+  const mount = document.createElement("div");
+  document.body.append(mount);
+  Object.defineProperty(mount, "clientWidth", { value: 1000 });
+  Object.defineProperty(mount, "clientHeight", { value: 700 });
+
+  const arenaOnSquare = vi.fn<(pos: Position) => void>();
+  const arenaOnToken = vi.fn<(id: string) => void>();
+  const arenaOnDrop = vi.fn<(pos: Position) => boolean>(() => true);
+  const arenaProps: BoardSceneProps = {
+   combat: {
+    map: { width: 14, height: 10, walls: ["5,5"] },
+    combatants: [],
+   } as unknown as CombatState,
+   highlights: [],
+   canDragCurrent: true,
+   currentId: "hero-1",
+   fx: [],
+   onSquare: arenaOnSquare,
+   onToken: arenaOnToken,
+   onDrop: arenaOnDrop,
+  };
+
+  board = new BoardScene(mount, arenaProps);
+  canvas = mount.querySelector("canvas")!;
+  state = board as unknown as Inspect;
+  const pickMiniSpy = vi.spyOn(state, "pickMini").mockReturnValue(null);
+  vi.spyOn(state, "pickCell").mockReturnValue({ x: 3, y: 4 });
+
+  // Left short click selects square
+  pointer("pointerdown", 500, 350);
+  pointer("pointerup", 502, 351, { buttons: 0 });
+  expect(arenaOnSquare).toHaveBeenCalledWith({ x: 3, y: 4 });
+
+  // Left drag on background/square orbits perspective without selecting square
+  const yawBeforeLeft = state.view.yaw;
+  const pitchBeforeLeft = state.view.pitch;
+  pointer("pointerdown", 500, 350);
+  pointer("pointermove", 580, 410);
+  pointer("pointerup", 580, 410, { buttons: 0 });
+  expect(state.view.yaw).not.toBe(yawBeforeLeft);
+  expect(state.view.pitch).not.toBe(pitchBeforeLeft);
+  expect(arenaOnSquare).toHaveBeenCalledTimes(1);
+  expect(arenaOnToken).not.toHaveBeenCalled();
+  expect(state.orbit).toBeNull();
+
+  // Right drag pans around the map without orbiting or clicking
+  const yawBeforeRight = state.view.yaw;
+  const panBeforeRight = state.pan.clone();
+  pointer("pointerdown", 500, 350, { button: 2, buttons: 2 });
+  pointer("pointermove", 560, 380, { button: -1, buttons: 2 });
+  pointer("pointerup", 560, 380, { button: 2, buttons: 0 });
+  expect(state.pan.distanceTo(panBeforeRight)).toBeGreaterThan(0.01);
+  expect(state.view.yaw).toBe(yawBeforeRight);
+  expect(arenaOnSquare).toHaveBeenCalledTimes(1);
+  expect(state.mousePan).toBeNull();
+
+  // Middle drag orbits without panning
+  const yawBeforeMiddle = state.view.yaw;
+  const panBeforeMiddle = state.pan.clone();
+  pointer("pointerdown", 500, 350, { button: 1, buttons: 4 });
+  pointer("pointermove", 560, 350, { button: -1, buttons: 4 });
+  pointer("pointerup", 560, 350, { button: 1, buttons: 0 });
+  expect(state.view.yaw).not.toBe(yawBeforeMiddle);
+  expect(state.pan.distanceTo(panBeforeMiddle)).toBe(0);
+  expect(state.orbit).toBeNull();
+
+  // Left drag on a non-active token orbits without triggering onToken
+  pickMiniSpy.mockReturnValue("enemy-1");
+  const yawBeforeEnemyDrag = state.view.yaw;
+  pointer("pointerdown", 500, 350);
+  pointer("pointermove", 570, 380);
+  pointer("pointerup", 570, 380, { buttons: 0 });
+  expect(state.view.yaw).not.toBe(yawBeforeEnemyDrag);
+  expect(arenaOnToken).not.toHaveBeenCalled();
+
+  // Short click on non-active token still selects/attacks token
+  pointer("pointerdown", 500, 350);
+  pointer("pointerup", 501, 351, { buttons: 0 });
+  expect(arenaOnToken).toHaveBeenCalledWith("enemy-1");
+
+  // Left drag on active draggable hero starts token drag instead of orbiting
+  pickMiniSpy.mockReturnValue("hero-1");
+  const yawBeforeHeroDrag = state.view.yaw;
+  pointer("pointerdown", 500, 350);
+  pointer("pointermove", 570, 380);
+  expect(state.drag).not.toBeNull();
+  expect(state.orbit).toBeNull();
+  expect(state.view.yaw).toBe(yawBeforeHeroDrag);
+
+  // Right-click during hero drag cancels drag and pans cleanly
+  const panBeforeCancel = state.pan.clone();
+  pointer("pointerdown", 570, 380, { button: 2, buttons: 2 });
+  expect(state.drag).toBeNull();
+  pointer("pointermove", 630, 410, { button: -1, buttons: 2 });
+  pointer("pointerup", 630, 410, { button: 2, buttons: 0 });
+  expect(state.pan.distanceTo(panBeforeCancel)).toBeGreaterThan(0.01);
+  expect(state.mousePan).toBeNull();
  });
 });
