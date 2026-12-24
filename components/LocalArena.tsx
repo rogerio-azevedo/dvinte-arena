@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ArenaClient } from "./ArenaClient";
+import { CharacterAvatar } from "./CharacterAvatar";
+import {
+  fetchPlayableCampaignHeroes,
+  requestLocalSandboxSnapshots,
+} from "@/lib/client/arena-sandbox";
 import {
   EMPTY_CHARACTERS,
   ensureCharacters,
@@ -10,9 +15,19 @@ import {
   refreshCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
+import type { EquipmentCommand } from "@/lib/client/equipment";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { defaultPilotParty } from "@/lib/campaign/party";
+import {
+  SANDBOX_GLOBAL_NOTICE,
+  SANDBOX_TRAINING_BADGE,
+  deriveLobbyProgressionPolicy,
+  heroRefKey,
+  isMixedSandboxComposition,
+  type PlayableHeroRef,
+  type SelectableCampaignHeroSummary,
+} from "@/lib/game/arena-sandbox";
 import {
   applyPlayerAction,
   startArenaCombat,
@@ -21,9 +36,12 @@ import {
   type TacticalScenarioId,
 } from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage, type DamageTally } from "@/lib/game/damage-meter";
+import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { rollLoot } from "@/lib/game/loot";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
+import { MAX_PARTY_SIZE, MAX_STAGE, mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct } from "@/lib/rules/conditions";
-import { MAX_PARTY_SIZE, MAX_STAGE } from "@/lib/game/progression";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 function monstersActing(combat: CombatState | null): boolean {
@@ -39,7 +57,13 @@ export function LocalArena() {
     loadCharacters,
     () => EMPTY_CHARACTERS,
   );
-  const [selected, setSelected] = useState<string[]>([]);
+  const [campaignHeroes, setCampaignHeroes] = useState<
+    SelectableCampaignHeroSummary[]
+  >([]);
+  const [sandboxEnabled, setSandboxEnabled] = useState(false);
+  const [selectedRefs, setSelectedRefs] = useState<PlayableHeroRef[]>([]);
+  const [activeSandboxRefs, setActiveSandboxRefs] = useState<PlayableHeroRef[]>([]);
+  const [runIsSandbox, setRunIsSandbox] = useState(false);
   const [builds, setBuilds] = useState<CharacterBuild[]>([]);
   const [stage, setStage] = useState(1);
   const [title, setTitle] = useState("");
@@ -47,6 +71,7 @@ export function LocalArena() {
   const [reward, setReward] = useState<StageReward | null>(null);
   const [damageHistory, setDamageHistory] = useState<DamageTally>({});
   const [error, setError] = useState<string | null>(null);
+  const [loadingSandbox, setLoadingSandbox] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [labDifficulty, setLabDifficulty] = useState<AiDifficulty>("heroic");
   const [tacticalMode, setTacticalMode] = useState(false);
@@ -57,13 +82,34 @@ export function LocalArena() {
 
   useEffect(() => {
     void ensureCharacters();
+    void fetchPlayableCampaignHeroes()
+      .then((res) => {
+        setSandboxEnabled(res.sandboxEnabled);
+        setCampaignHeroes(res.campaignHeroes);
+      })
+      .catch(() => {
+        setSandboxEnabled(false);
+        setCampaignHeroes([]);
+      });
   }, []);
 
-  function toggle(id: string) {
-    setSelected((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
+  const selectionIsSandbox =
+    deriveLobbyProgressionPolicy(selectedRefs) === "sandbox";
+  const selectionIsMixed = isMixedSandboxComposition(selectedRefs);
+
+  function isSelected(ref: PlayableHeroRef): boolean {
+    const key = heroRefKey(ref);
+    return selectedRefs.some((item) => heroRefKey(item) === key);
+  }
+
+  function toggleRef(ref: PlayableHeroRef) {
+    const key = heroRefKey(ref);
+    setSelectedRefs((current) => {
+      if (current.some((item) => heroRefKey(item) === key)) {
+        return current.filter((item) => heroRefKey(item) !== key);
+      }
       if (current.length >= MAX_PARTY_SIZE) return current;
-      return [...current, id];
+      return [...current, ref];
     });
   }
 
@@ -80,6 +126,10 @@ export function LocalArena() {
     setDamageHistory({});
     setTacticalMode(false);
     setScenarioId(null);
+    setRunIsSandbox(false);
+    setActiveSandboxRefs([]);
+    setBuilds([]);
+    claimed.current = null;
     resetPresentation();
   }
 
@@ -102,29 +152,106 @@ export function LocalArena() {
     setReward(null);
     setTacticalMode(false);
     setScenarioId(null);
+    claimed.current = null;
     resetPresentation();
     setCombat(started.combat);
   }
 
-  function begin() {
-    const party = roster.filter((c) => selected.includes(c.id));
+  async function begin() {
+    if (selectedRefs.length === 0 || loadingSandbox) return;
+    if (selectionIsSandbox) {
+      setLoadingSandbox(true);
+      setError(null);
+      try {
+        const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
+        setActiveSandboxRefs(selectedRefs);
+        setRunIsSandbox(true);
+        setBuilds(snapshot.builds);
+        setDamageHistory({});
+        start(1, snapshot.builds);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível preparar a instância de treino.",
+        );
+      } finally {
+        setLoadingSandbox(false);
+      }
+      return;
+    }
+
+    const selectedAccountIds = new Set(
+      selectedRefs
+        .filter(
+          (ref): ref is { kind: "account-character"; characterId: string } =>
+            ref.kind === "account-character",
+        )
+        .map((ref) => ref.characterId),
+    );
+    const party = roster.filter((c) => selectedAccountIds.has(c.id));
     if (party.length === 0) return;
+    setRunIsSandbox(false);
+    setActiveSandboxRefs([]);
     setBuilds(party);
     setDamageHistory({});
     start(1, party);
   }
 
-  function startTactical(scenarioId: TacticalScenarioId, retryParty?: CharacterBuild[]) {
-    const chosen = roster.filter((c) => selected.includes(c.id));
-    const party = retryParty ?? (chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2));
-    const seed = retryParty ? ((combat?.seed ?? 0) + 1) % 100000 : 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === scenarioId) * 17;
+  async function startTactical(
+    targetScenarioId: TacticalScenarioId,
+    retryParty?: CharacterBuild[],
+  ) {
+    if (loadingSandbox) return;
+    let party = retryParty;
+    let nextSandbox = runIsSandbox;
+    if (!party) {
+      if (selectionIsSandbox) {
+        setLoadingSandbox(true);
+        setError(null);
+        try {
+          const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
+          party = snapshot.builds;
+          nextSandbox = true;
+          setActiveSandboxRefs(selectedRefs);
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Não foi possível preparar a instância de treino.",
+          );
+          setLoadingSandbox(false);
+          return;
+        } finally {
+          setLoadingSandbox(false);
+        }
+      } else {
+        const selectedAccountIds = new Set(
+          selectedRefs
+            .filter(
+              (ref): ref is { kind: "account-character"; characterId: string } =>
+                ref.kind === "account-character",
+            )
+            .map((ref) => ref.characterId),
+        );
+        const chosen = roster.filter((c) => selectedAccountIds.has(c.id));
+        party = chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2);
+        nextSandbox = false;
+        setActiveSandboxRefs([]);
+      }
+    }
+
+    const seed = retryParty
+      ? ((combat?.seed ?? 0) + 1) % 100000
+      : 4201 + TACTICAL_SCENARIOS.findIndex((s) => s.id === targetScenarioId) * 17;
     const started = startTacticalScenarioCombat({
-      scenarioId,
+      scenarioId: targetScenarioId,
       builds: party,
       seed,
       difficulty: labDifficulty,
       autoMonsters: false,
     });
+    setRunIsSandbox(nextSandbox);
     setBuilds(party);
     setDamageHistory({});
     setStage(1);
@@ -132,15 +259,39 @@ export function LocalArena() {
     setError(null);
     setReward(null);
     setTacticalMode(true);
-    setScenarioId(scenarioId);
+    setScenarioId(targetScenarioId);
+    claimed.current = null;
     resetPresentation();
     setCombat(started.combat);
   }
 
-  function rematch() {
+  async function rematch() {
     if (!combat || combat.status !== "party_lost") return;
+    if (runIsSandbox && activeSandboxRefs.length > 0) {
+      setLoadingSandbox(true);
+      setError(null);
+      try {
+        const fresh = await requestLocalSandboxSnapshots(activeSandboxRefs);
+        setBuilds(fresh.builds);
+        setDamageHistory({});
+        if (scenarioId) {
+          await startTactical(scenarioId, fresh.builds);
+        } else {
+          start(1, fresh.builds);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível reiniciar a cópia de treino.",
+        );
+      } finally {
+        setLoadingSandbox(false);
+      }
+      return;
+    }
     if (scenarioId) {
-      startTactical(scenarioId, builds);
+      await startTactical(scenarioId, builds);
     } else {
       setDamageHistory({});
       start(1, builds);
@@ -159,12 +310,32 @@ export function LocalArena() {
     }
   }
 
+  async function handleLocalSandboxEquipment(
+    buildId: string,
+    command: EquipmentCommand,
+  ): Promise<CharacterBuild> {
+    const current = builds.find((b) => b.id === buildId);
+    if (!current) {
+      throw new Error("Instância não encontrada.");
+    }
+    const result =
+      command.action === "equip"
+        ? equipItem(current, command.itemId, command.slot)
+        : unequipItem(current, command.slot);
+    if (!result.ok) throw new Error(result.error);
+    const next = { ...result.build, id: current.id, ownerId: current.ownerId };
+    setBuilds((list) => list.map((item) => (item.id === buildId ? next : item)));
+    return next;
+  }
+
   useEffect(() => {
     if (!combat || !monstersActing(combat) || presenting) return;
     const delay = 700;
     const timer = window.setTimeout(() => {
       setCombat((current) =>
-        current === combat && monstersActing(current) ? stepMonsterAction(current, { aooMode: "prompt" }) : current,
+        current === combat && monstersActing(current)
+          ? stepMonsterAction(current, { aooMode: "prompt" })
+          : current,
       );
     }, delay);
     return () => window.clearTimeout(timer);
@@ -175,6 +346,38 @@ export function LocalArena() {
     const key = `${stage}:${combat.seed}`;
     if (claimed.current === key) return;
     claimed.current = key;
+
+    // Arena Sandbox local: calcula recompensa e consumo EXCLUSIVAMENTE em memória
+    // sobre os snapshots sbx_*. Nunca chama /api/arena/local/settle nem refreshCharacters().
+    if (runIsSandbox) {
+      const monsters = combat.combatants.filter((c) => c.team === "monsters");
+      const xpEach = partyXpGain(
+        builds.map((build) => build.level),
+        monsters.map((monster) => monster.cr),
+      );
+      const seed = combat.seed ?? 1;
+      const items: Record<string, string[]> = {};
+      const nextBuilds = builds.map((build, index) => {
+        const loot = rollLoot({ build, stage, seed, index });
+        items[build.id] = loot;
+        const unit = combat.combatants.find((c) => c.id === build.id);
+        return {
+          ...mergeProgress(
+            build,
+            xpEach,
+            loot,
+            unit?.usedItems ?? [],
+            unit?.usedItemInstances ?? [],
+          ),
+          id: build.id,
+          ownerId: build.ownerId,
+        };
+      });
+      setBuilds(nextBuilds);
+      setReward({ stage, xpEach, items });
+      return;
+    }
+
     let cancelled = false;
     let applied = false;
     void (async () => {
@@ -203,7 +406,7 @@ export function LocalArena() {
       cancelled = true;
       if (!applied) claimed.current = null;
     };
-  }, [builds, combat, stage, tacticalMode]);
+  }, [builds, combat, runIsSandbox, stage, tacticalMode]);
 
   function nextStage() {
     if (!reward || !combat || stage >= MAX_STAGE) return;
@@ -220,77 +423,166 @@ export function LocalArena() {
   }
 
   if (!combat) {
+    const hasAnyHero = roster.length > 0 || (sandboxEnabled && campaignHeroes.length > 0);
     return (
       <main className="mx-auto max-w-3xl px-6 py-10">
         <h1 className="text-3xl text-[#d4a054]">Arena local</h1>
         <p className="mt-2 text-[#b9a48a]">
           Escolha até seis personagens. Todos jogam no mesmo navegador, em hotseat.
         </p>
-        <ul className="mt-6 space-y-2">
-          {roster.map((character) => (
-            <li key={character.id}>
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#3a2a1c] bg-[#221812] px-4 py-3 text-[#f3e6d0] transition hover:border-[#d4a054] has-checked:border-[#d4a054] has-checked:bg-[#2a1c12]">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(character.id)}
-                  onChange={() => toggle(character.id)}
-                />
-                {character.name} · nv {character.level}
-              </label>
-            </li>
-          ))}
-        </ul>
-        {roster.length === 0 && (
-          <p className="mt-4 text-sm text-[#c45c26]">Crie um personagem antes de entrar.</p>
+
+        {selectionIsSandbox && (
+          <section
+            role="status"
+            aria-label="Aviso de Arena Sandbox"
+            className="mt-5 rounded-2xl border border-amber-500/45 bg-amber-950/40 p-4 text-amber-100"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-amber-200">
+                Arena Sandbox
+              </span>
+              {selectionIsMixed && (
+                <span className="rounded-full border border-amber-400/35 px-2.5 py-0.5 text-xs text-amber-200">
+                  Grupo misto · modo isolado para todos
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-sm">{SANDBOX_GLOBAL_NOTICE}</p>
+          </section>
         )}
+
+        <section className="mt-6">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#b9a48a]">
+            Meus personagens
+          </h2>
+          <ul className="mt-3 space-y-2">
+            {roster.map((character) => {
+              const ref: PlayableHeroRef = {
+                kind: "account-character",
+                characterId: character.id,
+              };
+              return (
+                <li key={character.id}>
+                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#3a2a1c] bg-[#221812] px-4 py-3 text-[#f3e6d0] transition hover:border-[#d4a054] has-checked:border-[#d4a054] has-checked:bg-[#2a1c12]">
+                    <input
+                      type="checkbox"
+                      checked={isSelected(ref)}
+                      onChange={() => toggleRef(ref)}
+                    />
+                    <span>
+                      {character.name} · nv {character.level}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {!hasAnyHero && (
+            <p className="mt-4 text-sm text-[#c45c26]">
+              Crie um personagem antes de entrar.
+            </p>
+          )}
+        </section>
+
+        {sandboxEnabled && campaignHeroes.length > 0 && (
+          <section className="mt-8 border-t border-[#3a2a1c] pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-200">
+                Personagens de campanha
+              </h2>
+              <span className="rounded-full border border-amber-500/35 bg-amber-950/40 px-2.5 py-0.5 text-[11px] text-amber-200">
+                {SANDBOX_TRAINING_BADGE}
+              </span>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {campaignHeroes.map((hero) => {
+                const classSummary = formatClassSummaryPt({
+                  classId: hero.classId,
+                  level: hero.level,
+                  classes: hero.classes,
+                });
+                return (
+                  <li key={`${hero.ref.campaignId}:${hero.ref.heroId}`}>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#3a2a1c] bg-[#221812] px-4 py-3 text-[#f3e6d0] transition hover:border-amber-400 has-checked:border-amber-400 has-checked:bg-amber-950/40">
+                      <input
+                        type="checkbox"
+                        checked={isSelected(hero.ref)}
+                        onChange={() => toggleRef(hero.ref)}
+                      />
+                      <CharacterAvatar
+                        name={hero.name}
+                        portrait={hero.portrait}
+                        tokenId={hero.tokenId}
+                        size="xs"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">
+                          {hero.name} · {classSummary} · nv {hero.level}
+                        </span>
+                        <span className="block text-xs text-amber-200/85">
+                          {hero.campaignTitle} · {SANDBOX_TRAINING_BADGE}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
         <button
-          className="mt-6 rounded-full bg-[#c45c26] px-5 py-2 text-white"
-          onClick={begin}
+          className="mt-6 rounded-full bg-[#c45c26] px-5 py-2 text-white disabled:opacity-50"
+          disabled={loadingSandbox}
+          onClick={() => void begin()}
         >
-          Entrar na arena
+          {loadingSandbox ? "Preparando cópia isolada…" : "Entrar na arena"}
         </button>
 
         <details className="mt-10 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-5">
-          <summary className="cursor-pointer text-sm font-semibold text-[#d4a054]">Treino tático avançado (opcional)</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-[#d4a054]">
+            Treino tático avançado (opcional)
+          </summary>
           <div className="mt-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-[#d4a054]">
-                Cenários de treino tático
-              </h2>
-              <p className="mt-1 text-xs text-[#b9a48a]">
-                Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-[#d4a054]">
+                  Cenários de treino tático
+                </h2>
+                <p className="mt-1 text-xs text-[#b9a48a]">
+                  Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-[#b9a48a]">
+                IA:
+                <select
+                  value={labDifficulty}
+                  onChange={(event) => setLabDifficulty(event.target.value as AiDifficulty)}
+                  className="rounded-lg border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-xs text-[#f3e6d0]"
+                >
+                  {DIFFICULTIES.map((diff) => (
+                    <option key={diff.id} value={diff.id}>
+                      {diff.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <label className="flex items-center gap-2 text-xs text-[#b9a48a]">
-              IA:
-              <select
-                value={labDifficulty}
-                onChange={(event) => setLabDifficulty(event.target.value as AiDifficulty)}
-                className="rounded-lg border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-xs text-[#f3e6d0]"
-              >
-                {DIFFICULTIES.map((diff) => (
-                  <option key={diff.id} value={diff.id}>
-                    {diff.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {TACTICAL_SCENARIOS.map((scenario) => (
-              <button
-                key={scenario.id}
-                type="button"
-                onClick={() => startTactical(scenario.id)}
-                className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3 text-left transition hover:border-[#d4a054]"
-              >
-                <p className="text-sm font-semibold text-[#f3e6d0]">{scenario.title}</p>
-                <p className="mt-1 text-xs text-[#b9a48a]">{scenario.subtitle}</p>
-              </button>
-            ))}
-          </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {TACTICAL_SCENARIOS.map((scenario) => (
+                <button
+                  key={scenario.id}
+                  type="button"
+                  disabled={loadingSandbox}
+                  onClick={() => void startTactical(scenario.id)}
+                  className="rounded-xl border border-[#3a2a1c] bg-[#221812] p-3 text-left transition hover:border-[#d4a054] disabled:opacity-50"
+                >
+                  <p className="text-sm font-semibold text-[#f3e6d0]">{scenario.title}</p>
+                  <p className="mt-1 text-xs text-[#b9a48a]">{scenario.subtitle}</p>
+                </button>
+              ))}
+            </div>
           </div>
         </details>
       </main>
@@ -302,9 +594,13 @@ export function LocalArena() {
       {error && <p className="px-4 pt-4 text-sm text-[#e08a7a]">{error}</p>}
       <ArenaClient
         key={sessionId}
-        shell={{ exitLabel: "Voltar à seleção", onExit: returnToSelection }}
+        shell={{
+          exitLabel: "Voltar à seleção",
+          onExit: returnToSelection,
+          badge: runIsSandbox ? "Arena Sandbox" : undefined,
+        }}
         onReturn={returnToLobby}
-        onRematch={rematch}
+        onRematch={() => void rematch()}
         title={title}
         combat={combat}
         builds={builds}
@@ -314,7 +610,9 @@ export function LocalArena() {
         busy={busy}
         onAction={handleAction}
         reward={reward}
+        sandbox={runIsSandbox}
         canEditBuild={() => true}
+        onSandboxEquipment={runIsSandbox ? handleLocalSandboxEquipment : undefined}
         onBuildChange={(next) =>
           setBuilds((current) => current.map((build) => (build.id === next.id ? next : build)))
         }

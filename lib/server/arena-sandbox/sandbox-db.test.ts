@@ -472,9 +472,18 @@ describe.skipIf(!CAN_RUN)("Arena Sandbox Postgres Integration & Integrity Proof 
     }
     const kaelParticipant = loaded!.participants.find((p) => p.userId === playerAId)!;
     const kaelCombatant = loaded!.combat.combatants.find((c) => c.id === kaelParticipant.instanceId)!;
-    // A04: Kael oficial estava com 12 PV e shaken/fatigued; na Arena entra cheio e sem condições de sessão
-    expect(kaelCombatant.hp).toBe(kaelCombatant.maxHp);
-    expect(kaelCombatant.hp).toBeGreaterThan(50);
+    // A04: Kael oficial estava com 12 PV e shaken/fatigued; na Arena entra com PV cheios
+    // (somando eventual dano tomado se um monstro venceu iniciativa na rodada 1, iguala maxHp).
+    const round1DamageToKael = loaded!.combat.log
+      .filter(
+        (entry) =>
+          entry.targetId === kaelParticipant.instanceId &&
+          !entry.nonlethal &&
+          typeof entry.dealt === "number",
+      )
+      .reduce((sum, entry) => sum + (entry.dealt ?? 0), 0);
+    expect(kaelCombatant.hp + round1DamageToKael).toBe(kaelCombatant.maxHp);
+    expect(kaelCombatant.maxHp).toBeGreaterThan(50);
     expect(kaelCombatant.conditions).not.toContain("shaken");
     expect(kaelCombatant.conditions).not.toContain("fatigued");
     expect(JSON.stringify(loaded)).not.toContain("Relíquia Secreta do Mestre");
@@ -801,5 +810,118 @@ describe.skipIf(!CAN_RUN)("Arena Sandbox Postgres Integration & Integrity Proof 
     expect(await arenas.loadArena(arenaId)).toBeNull();
     const cleanedSecond = await lobbies.cleanupExpiredSandboxArenas(24 * 60 * 60 * 1000);
     expect(cleanedSecond).toBe(0);
+  });
+
+  it("A10 & A13: PvP 2×2 e 3×3 mistos equilibrados por nível, equipe manual e detecção de drift entre pronto e start", async () => {
+    // Cria dois usuários extras para 3×3 (total 6 jogadores)
+    const playerEId = `u_pe_${randomUUID().slice(0, 8)}`;
+    const playerFId = `u_pf_${randomUUID().slice(0, 8)}`;
+    await db.insert(schema.user).values([
+      { id: playerEId, email: `${playerEId}@example.invalid`, name: "Jogador E" },
+      { id: playerFId, email: `${playerFId}@example.invalid`, name: "Jogador F" },
+    ]);
+    const accountCharEId = `pc_e_${randomUUID().slice(0, 8)}`;
+    const accountCharFId = `pc_f_${randomUUID().slice(0, 8)}`;
+    expect(
+      (
+        await characters.upsertCharacter(playerEId, {
+          ...generateCharacter({ classId: "fighter", level: 5, seed: 105 }),
+          id: accountCharEId,
+          name: "Avulso E",
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await characters.upsertCharacter(playerFId, {
+          ...generateCharacter({ classId: "cleric", level: 6, seed: 106 }),
+          id: accountCharFId,
+          name: "Avulso F",
+        })
+      ).ok,
+    ).toBe(true);
+
+    // 2×2 PvP misto (4 jogadores: Kael nv 13 + Avulsos B, C, D)
+    const room4 = await lobbies.createLobby(playerAId, { name: "PvP 2x2 Misto" });
+    await lobbies.enterRoom(playerBId, { code: room4.code });
+    await lobbies.enterRoom(playerCId, { code: room4.code });
+    await lobbies.enterRoom(playerDId, { code: room4.code });
+    await lobbies.changeRoom(playerAId, room4.id, "pvp", "on");
+    await lobbies.changeRoom(playerAId, room4.id, "character", {
+      heroRef: { kind: "campaign-hero", campaignId: activeCampaignId, heroId: kaelHeroId },
+    });
+    await lobbies.changeRoom(playerBId, room4.id, "character", { characterId: accountCharBId });
+    await lobbies.changeRoom(playerCId, room4.id, "character", { characterId: accountCharCId });
+    await lobbies.changeRoom(playerDId, room4.id, "character", { characterId: accountCharDId });
+
+    const bal2v2 = await lobbies.changeRoom(playerAId, room4.id, "pvp", "balanced");
+    expect("pvpTeams" in bal2v2 && bal2v2.pvpTeams).toBeTruthy();
+    if ("pvpTeams" in bal2v2 && bal2v2.pvpTeams) {
+      expect(Object.values(bal2v2.pvpTeams).filter((s) => s === "azul")).toHaveLength(2);
+      expect(Object.values(bal2v2.pvpTeams).filter((s) => s === "vermelho")).toHaveLength(2);
+    }
+
+    // 3×3 PvP misto (6 jogadores) + equipe manual
+    await lobbies.enterRoom(playerEId, { code: room4.code });
+    await lobbies.enterRoom(playerFId, { code: room4.code });
+    await lobbies.changeRoom(playerEId, room4.id, "character", { characterId: accountCharEId });
+    await lobbies.changeRoom(playerFId, room4.id, "character", { characterId: accountCharFId });
+    const bal3v3 = await lobbies.changeRoom(playerAId, room4.id, "pvp", "balanced");
+    if ("pvpTeams" in bal3v3 && bal3v3.pvpTeams) {
+      expect(Object.values(bal3v3.pvpTeams).filter((s) => s === "azul")).toHaveLength(3);
+      expect(Object.values(bal3v3.pvpTeams).filter((s) => s === "vermelho")).toHaveLength(3);
+    }
+
+    // Troca manual de time reseta ready
+    await lobbies.changeRoom(playerAId, room4.id, "ready");
+    const manual = await lobbies.changeRoom(playerAId, room4.id, "pvp", {
+      playerId: playerAId,
+      side: "azul",
+    });
+    expect("readyIds" in manual && manual.readyIds).toEqual([]);
+
+    // Drift detection entre pronto e start: altera ficha oficial após ready -> start retorna 409 e reseta ready
+    const driftRoom = await lobbies.createLobby(playerAId, { name: "Drift Check" });
+    await lobbies.changeRoom(playerAId, driftRoom.id, "character", {
+      heroRef: { kind: "campaign-hero", campaignId: activeCampaignId, heroId: kaelHeroId },
+    });
+    await lobbies.changeRoom(playerAId, driftRoom.id, "ready");
+
+    const [beforeKael] = await db
+      .select()
+      .from(schema.gmHero)
+      .where(eq(schema.gmHero.id, kaelHeroId));
+    await db
+      .update(schema.gmHero)
+      .set({
+        build: { ...beforeKael!.build, goldCp: (beforeKael!.build.goldCp ?? 0) + 100 },
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.gmHero.id, kaelHeroId));
+
+    try {
+      await expect(
+        lobbies.changeRoom(playerAId, driftRoom.id, "start"),
+      ).rejects.toMatchObject({ status: 409 });
+
+      const afterDrift = await lobbies.roomDetails(playerAId, { id: driftRoom.id });
+      expect("readyIds" in afterDrift && afterDrift.readyIds).toEqual([]);
+
+      // Novo ready + start usa a ficha atualizada com sucesso
+      await lobbies.changeRoom(playerAId, driftRoom.id, "ready");
+      const startedAfterDrift = await lobbies.changeRoom(playerAId, driftRoom.id, "start");
+      expect("arenaId" in startedAfterDrift && startedAfterDrift.arenaId).toBeTruthy();
+      const loadedDriftArena = (await arenas.loadArena(
+        ("arenaId" in startedAfterDrift ? startedAfterDrift.arenaId : undefined)!,
+      ))!;
+      expect(loadedDriftArena.builds[0]!.goldCp).toBe(
+        (beforeKael!.build.goldCp ?? 0) + 100,
+      );
+    } finally {
+      await db
+        .update(schema.gmHero)
+        .set({ build: beforeKael!.build, updatedAt: beforeKael!.updatedAt })
+        .where(eq(schema.gmHero.id, kaelHeroId));
+    }
   });
 });
