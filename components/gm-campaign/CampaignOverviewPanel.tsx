@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CLASSES, RACES } from "@/lib/data/srd";
 import type {
   GmCampaignOverview,
@@ -9,24 +9,26 @@ import type {
   GmProgressionMethod,
   GmRosterHero,
 } from "@/lib/game/gm-campaign/organizer";
+import {
+  RosterAdminTable,
+  type RosterSortDirection,
+  type RosterSortField,
+} from "./RosterAdminTable";
+import {
+  RosterHeroDetailDrawer,
+  buildCampaignRosterEntries,
+  describeRosterHero,
+  type CampaignJoinedMember,
+  type CampaignRosterEntry,
+  type RosterDrawerTab,
+} from "./RosterHeroDetailDrawer";
 import { gmFetch } from "./client-api";
 
 interface CampaignOverviewPanelProps {
   campaignId: string;
   isGm: boolean;
   overview: GmCampaignOverview;
-  joinedMembers: Array<{
-    userId: string;
-    role: "gm" | "player";
-    alias: string;
-    hero: {
-      id: string;
-      name: string;
-      classId: string;
-      level: number;
-      vitals: { currentHp: number; maxHpSnapshot?: number };
-    } | null;
-  }>;
+  joinedMembers: CampaignJoinedMember[];
   initialRosterId?: string;
   onRefresh: () => Promise<void>;
   onNavigate: (
@@ -84,9 +86,108 @@ export function CampaignOverviewPanel({
   const [heroSummary, setHeroSummary] = useState("");
   const [heroNotes, setHeroNotes] = useState("");
 
+  // Tabela e drawer do Elenco da Campanha (mesmo padrão dos NPCs)
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [rosterStatusFilter, setRosterStatusFilter] = useState<
+    "all" | "connected" | "pending"
+  >("all");
+  const [rosterSortField, setRosterSortField] = useState<RosterSortField>("name");
+  const [rosterSortDirection, setRosterSortDirection] =
+    useState<RosterSortDirection>("asc");
+  const [drawerEntryKey, setDrawerEntryKey] = useState<string | null>(() =>
+    initialRosterId && roster.some((r) => r.id === initialRosterId)
+      ? initialRosterId
+      : null,
+  );
+  const [drawerTab, setDrawerTab] = useState<RosterDrawerTab>("story");
+  const [drawerStartEditing, setDrawerStartEditing] = useState(false);
+  const [syncedInitialRosterId, setSyncedInitialRosterId] = useState<string | undefined>(
+    initialRosterId,
+  );
+  if (initialRosterId !== syncedInitialRosterId) {
+    setSyncedInitialRosterId(initialRosterId);
+    if (initialRosterId && roster.some((r) => r.id === initialRosterId)) {
+      setDrawerEntryKey(initialRosterId);
+      setDrawerTab("story");
+      setDrawerStartEditing(false);
+    }
+  }
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const unifiedRoster = useMemo(
+    () => buildCampaignRosterEntries(joinedMembers, roster),
+    [joinedMembers, roster],
+  );
+
+  const drawerEntry = useMemo(
+    () =>
+      drawerEntryKey
+        ? unifiedRoster.find((entry) => entry.key === drawerEntryKey) ?? null
+        : null,
+    [drawerEntryKey, unifiedRoster],
+  );
+
+  const filteredAndSortedRoster = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    const filtered = unifiedRoster.filter((entry) => {
+      if (rosterStatusFilter === "connected" && !entry.isConnected) return false;
+      if (rosterStatusFilter === "pending" && entry.isConnected) return false;
+      if (!q) return true;
+      const info = describeRosterHero(entry);
+      return (
+        entry.name.toLowerCase().includes(q) ||
+        entry.playerLabel.toLowerCase().includes(q) ||
+        entry.publicSummary.toLowerCase().includes(q) ||
+        info.raceName.toLowerCase().includes(q) ||
+        info.fullClassLabel.toLowerCase().includes(q)
+      );
+    });
+
+    const dir = rosterSortDirection === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (rosterSortField === "level") {
+        const diff = describeRosterHero(a).totalLevel - describeRosterHero(b).totalLevel;
+        if (diff !== 0) return diff * dir;
+        return a.name.localeCompare(b.name, "pt-BR");
+      }
+      if (rosterSortField === "status") {
+        const scoreA = a.isConnected ? 0 : 1;
+        const scoreB = b.isConnected ? 0 : 1;
+        if (scoreA !== scoreB) return (scoreA - scoreB) * dir;
+        return a.name.localeCompare(b.name, "pt-BR");
+      }
+      return a.name.localeCompare(b.name, "pt-BR") * dir;
+    });
+  }, [
+    unifiedRoster,
+    rosterSearch,
+    rosterStatusFilter,
+    rosterSortField,
+    rosterSortDirection,
+  ]);
+
+  function handleToggleRosterSort(field: RosterSortField) {
+    if (rosterSortField === field) {
+      setRosterSortDirection((cur) => (cur === "asc" ? "desc" : "asc"));
+    } else {
+      setRosterSortField(field);
+      setRosterSortDirection(field === "level" ? "desc" : "asc");
+    }
+  }
+
+  function handleOpenRosterDrawer(
+    entry: CampaignRosterEntry,
+    tab: RosterDrawerTab,
+    startEditing = false,
+  ) {
+    setShowAddRoster(false);
+    setDrawerEntryKey(entry.key);
+    setDrawerTab(tab);
+    setDrawerStartEditing(startEditing);
+  }
 
   function startEditProfile() {
     setMode(profile.mode);
@@ -506,277 +607,266 @@ export function CampaignOverviewPanel({
         </section>
       </div>
 
-      {/* Pendências narrativas + Elenco da Campanha */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Pendências narrativas */}
-        <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
-          <h3 className="text-base font-semibold text-[#f0c36a]">
-            Pendências narrativas & Ganchos ({profile.narrativePending.length})
-          </h3>
-          {isGm && (
-            <form onSubmit={handleAddHook} className="flex flex-wrap gap-2">
-              <input
-                value={newHookText}
-                onChange={(e) => setNewHookText(e.target.value)}
-                placeholder="Ex.: Quem roubou a relíquia da capela?"
-                className="min-w-0 flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-xs text-[#f3e6d0]"
-              />
-              <select
-                value={newHookVisibility}
-                onChange={(e) => setNewHookVisibility(e.target.value as GmContentVisibility)}
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-              >
-                <option value="gm-secret">Só GM</option>
-                <option value="public">Público</option>
-              </select>
-              <button
-                type="submit"
-                disabled={busy || !newHookText.trim()}
-                className="rounded-lg bg-[#3a2a1c] px-3 py-1.5 text-xs font-medium text-[#f0c36a] hover:bg-[#4e3824] disabled:opacity-50"
-              >
-                + Adicionar
-              </button>
-            </form>
-          )}
-
-          {profile.narrativePending.length === 0 ? (
-            <p className="text-xs text-[#8f7b65]">
-              Nenhuma pendência narrativa registrada ainda.
+      {/* Elenco da Campanha (largura total, tabela administrativa + drawer lateral como NPCs) */}
+      <section className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-[#f0c36a]">
+              Elenco da Campanha ({unifiedRoster.length})
+            </h3>
+            <p className="text-[11px] text-[#8f7b65]">
+              Personagens do grupo — abra História, Ficha ou Inventário para inspecionar cada herói.
             </p>
-          ) : (
-            <ul className="space-y-2">
-              {profile.narrativePending.map((hook) => (
-                <li
-                  key={hook.id}
-                  className="flex items-start justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-2.5 text-xs"
-                >
-                  <label className="flex items-start gap-2">
-                    {isGm && (
-                      <input
-                        type="checkbox"
-                        checked={hook.resolved}
-                        disabled={busy}
-                        onChange={() =>
-                          void saveHooks(
-                            profile.narrativePending.map((h) =>
-                              h.id === hook.id ? { ...h, resolved: !h.resolved } : h,
-                            ),
-                          )
-                        }
-                        className="mt-0.5 accent-[#c45c26]"
-                      />
-                    )}
-                    <span
-                      className={
-                        hook.resolved ? "text-[#8f7b65] line-through" : "text-[#e6d7be]"
-                      }
-                    >
-                      {hook.text}
-                    </span>
-                  </label>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {isGm && hook.visibility === "gm-secret" && (
-                      <span className="rounded bg-purple-950/70 px-1.5 py-0.5 text-[10px] text-purple-200">
-                        GM
-                      </span>
-                    )}
-                    {isGm && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void saveHooks(
-                            profile.narrativePending.filter((h) => h.id !== hook.id),
-                          )
-                        }
-                        className="text-[11px] text-red-300 hover:text-red-200"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          </div>
 
-        {/* Elenco real + pré-cadastrado */}
-        <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#f0c36a]">
-                Elenco da Campanha ({joinedMembers.filter((m) => m.hero).length + roster.length})
-              </h3>
-              <p className="text-[11px] text-[#8f7b65]">
-                Pré-cadastre o grupo atual antes mesmo dos jogadores aceitarem o convite.
-              </p>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {unifiedRoster.length > 0 && (
+              <>
+                <input
+                  id="roster-search"
+                  name="rosterSearch"
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  placeholder="Buscar herói, jogador ou classe..."
+                  aria-label="Buscar no elenco"
+                  className="w-48 rounded-lg border border-[#3a2a1c] bg-[#16100c] px-2.5 py-1.5 text-xs text-[#f3e6d0] placeholder:text-[#7c6955] focus-visible:border-[#d4a054] focus-visible:outline-none sm:w-56"
+                />
+                <select
+                  id="roster-status-filter"
+                  name="rosterStatusFilter"
+                  aria-label="Filtrar vínculo do elenco"
+                  value={rosterStatusFilter}
+                  onChange={(e) =>
+                    setRosterStatusFilter(
+                      e.target.value as "all" | "connected" | "pending",
+                    )
+                  }
+                  className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                >
+                  <option value="all">Vínculo: todos</option>
+                  <option value="connected">Conectados</option>
+                  <option value="pending">Pré-cadastrados</option>
+                </select>
+              </>
+            )}
+
             {isGm && (
               <button
                 type="button"
                 onClick={() => setShowAddRoster((v) => !v)}
-                className="rounded-lg border border-[#d4a054]/60 px-2.5 py-1.5 text-xs text-[#f0c36a] hover:bg-[#d4a054]/10"
+                className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
               >
-                {showAddRoster ? "Fechar" : "+ Pré-cadastrar herói"}
+                {showAddRoster ? "Fechar formulário" : "+ Pré-cadastrar herói"}
               </button>
             )}
           </div>
+        </div>
 
-          {isGm && showAddRoster && (
-            <form
-              onSubmit={handleCreateRoster}
-              className="space-y-2.5 rounded-xl border border-[#d4a054]/40 bg-[#18110d] p-3.5 text-xs"
-            >
-              <div className="grid gap-2 sm:grid-cols-2">
-                <input
-                  required
-                  minLength={2}
-                  value={heroName}
-                  onChange={(e) => setHeroName(e.target.value)}
-                  placeholder="Nome do personagem *"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-                <input
-                  value={playerLabel}
-                  onChange={(e) => setPlayerLabel(e.target.value)}
-                  placeholder="Jogador (opcional, ex.: Ana)"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <select
-                  value={heroRace}
-                  onChange={(e) => setHeroRace(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  {RACES.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={heroClass}
-                  onChange={(e) => setHeroClass(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  {CLASSES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={heroLevel}
-                  onChange={(e) =>
-                    setHeroLevel(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
-                  }
-                  placeholder="Nv"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </div>
+        {isGm && showAddRoster && (
+          <form
+            onSubmit={handleCreateRoster}
+            className="space-y-2.5 rounded-xl border border-[#d4a054]/40 bg-[#18110d] p-4 text-xs"
+          >
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <input
-                value={heroSummary}
-                onChange={(e) => setHeroSummary(e.target.value)}
-                placeholder="Resumo público / estado atual (opcional)"
-                className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+                required
+                minLength={2}
+                value={heroName}
+                onChange={(e) => setHeroName(e.target.value)}
+                placeholder="Nome do personagem *"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
               />
               <input
-                value={heroNotes}
-                onChange={(e) => setHeroNotes(e.target.value)}
-                placeholder="Notas privadas do mestre sobre este herói (opcional)"
-                className="w-full rounded-lg border border-purple-900/50 bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+                value={playerLabel}
+                onChange={(e) => setPlayerLabel(e.target.value)}
+                placeholder="Jogador (opcional, ex.: Ana)"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
               />
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
-                >
-                  Salvar no elenco
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="space-y-2">
-            {joinedMembers
-              .filter((m) => m.hero)
-              .map((m) => (
-                <div
-                  key={`joined-${m.userId}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-emerald-900/50 bg-[#18110d] p-3 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-[#f3e6d0]">
-                      {m.hero!.name}{" "}
-                      <span className="rounded bg-emerald-950 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                        Conectado ({m.alias})
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-[#b9a48a]">
-                      {m.hero!.classId} · Nv {m.hero!.level} · PV {m.hero!.vitals.currentHp}/
-                      {m.hero!.vitals.maxHpSnapshot ?? "?"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-
-            {roster.map((item) => (
-              <div
-                key={item.id}
-                className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-xs ${
-                  initialRosterId === item.id
-                    ? "border-[#d4a054] bg-[#2a1d14] ring-1 ring-[#d4a054]/50"
-                    : "border-[#3a2a1c] bg-[#18110d]"
-                }`}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <select
+                value={heroRace}
+                onChange={(e) => setHeroRace(e.target.value)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
               >
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-[#f3e6d0]">
-                    {item.name}{" "}
-                    <span className="rounded bg-[#3a2a1c] px-1.5 py-0.5 text-[10px] text-[#f0c36a]">
-                      {item.playerLabel ? `Elenco · ${item.playerLabel}` : "Pré-cadastrado"}
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-[#b9a48a]">
-                    {item.raceId} · {item.classId} · Nv {item.level} · PV{" "}
-                    {item.vitals.currentHp}/{item.vitals.maxHpSnapshot ?? "?"}
-                  </p>
-                  {item.publicSummary && (
-                    <p className="text-[11px] text-[#8f7b65]">{item.publicSummary}</p>
+                {RACES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={heroClass}
+                onChange={(e) => setHeroClass(e.target.value)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                {CLASSES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={heroLevel}
+                onChange={(e) =>
+                  setHeroLevel(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                }
+                placeholder="Nv"
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              />
+            </div>
+            <input
+              value={heroSummary}
+              onChange={(e) => setHeroSummary(e.target.value)}
+              placeholder="Resumo público / estado atual (opcional)"
+              className="w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <input
+              value={heroNotes}
+              onChange={(e) => setHeroNotes(e.target.value)}
+              placeholder="Notas privadas do mestre sobre este herói (opcional)"
+              className="w-full rounded-lg border border-purple-900/50 bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+              >
+                Salvar no elenco
+              </button>
+            </div>
+          </form>
+        )}
+
+        <RosterAdminTable
+          entries={filteredAndSortedRoster}
+          isGm={isGm}
+          highlightedRosterId={initialRosterId}
+          sortField={rosterSortField}
+          sortDirection={rosterSortDirection}
+          busy={busy}
+          onToggleSort={handleToggleRosterSort}
+          onOpenDrawer={handleOpenRosterDrawer}
+          onArchiveRoster={(item) => void handleArchiveRoster(item)}
+        />
+      </section>
+
+      {/* Pendências narrativas & Ganchos */}
+      <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
+        <h3 className="text-base font-semibold text-[#f0c36a]">
+          Pendências narrativas & Ganchos ({profile.narrativePending.length})
+        </h3>
+        {isGm && (
+          <form onSubmit={handleAddHook} className="flex flex-wrap gap-2">
+            <input
+              value={newHookText}
+              onChange={(e) => setNewHookText(e.target.value)}
+              placeholder="Ex.: Quem roubou a relíquia da capela?"
+              className="min-w-0 flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <select
+              value={newHookVisibility}
+              onChange={(e) => setNewHookVisibility(e.target.value as GmContentVisibility)}
+              className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+            >
+              <option value="gm-secret">Só GM</option>
+              <option value="public">Público</option>
+            </select>
+            <button
+              type="submit"
+              disabled={busy || !newHookText.trim()}
+              className="rounded-lg bg-[#3a2a1c] px-3 py-1.5 text-xs font-medium text-[#f0c36a] hover:bg-[#4e3824] disabled:opacity-50"
+            >
+              + Adicionar
+            </button>
+          </form>
+        )}
+
+        {profile.narrativePending.length === 0 ? (
+          <p className="text-xs text-[#8f7b65]">
+            Nenhuma pendência narrativa registrada ainda.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {profile.narrativePending.map((hook) => (
+              <li
+                key={hook.id}
+                className="flex items-start justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-2.5 text-xs"
+              >
+                <label className="flex items-start gap-2">
+                  {isGm && (
+                    <input
+                      type="checkbox"
+                      checked={hook.resolved}
+                      disabled={busy}
+                      onChange={() =>
+                        void saveHooks(
+                          profile.narrativePending.map((h) =>
+                            h.id === hook.id ? { ...h, resolved: !h.resolved } : h,
+                          ),
+                        )
+                      }
+                      className="mt-0.5 accent-[#c45c26]"
+                    />
                   )}
-                  {isGm && item.privateNotes && (
-                    <p className="text-[11px] italic text-purple-300">
-                      [GM] {item.privateNotes}
-                    </p>
+                  <span
+                    className={
+                      hook.resolved ? "text-[#8f7b65] line-through" : "text-[#e6d7be]"
+                    }
+                  >
+                    {hook.text}
+                  </span>
+                </label>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {isGm && hook.visibility === "gm-secret" && (
+                    <span className="rounded bg-purple-950/70 px-1.5 py-0.5 text-[10px] text-purple-200">
+                      GM
+                    </span>
+                  )}
+                  {isGm && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void saveHooks(
+                          profile.narrativePending.filter((h) => h.id !== hook.id),
+                        )
+                      }
+                      className="text-[11px] text-red-300 hover:text-red-200"
+                    >
+                      ✕
+                    </button>
                   )}
                 </div>
-                {isGm && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleArchiveRoster(item)}
-                    className="rounded border border-[#3a2a1c] px-2 py-1 text-[10px] text-[#b9a48a] hover:border-red-700/60 hover:text-red-300"
-                  >
-                    Arquivar
-                  </button>
-                )}
-              </div>
+              </li>
             ))}
+          </ul>
+        )}
+      </section>
 
-            {joinedMembers.filter((m) => m.hero).length === 0 && roster.length === 0 && (
-              <p className="text-xs text-[#8f7b65]">
-                Nenhum herói cadastrado ainda. Gere um convite em Sessões & Grupo ou pré-cadastre o
-                elenco acima.
-              </p>
-            )}
-          </div>
-        </section>
-      </div>
+      {/* Drawer lateral do personagem (História, Ficha, Inventário) */}
+      <RosterHeroDetailDrawer
+        campaignId={campaignId}
+        isGm={isGm}
+        entry={drawerEntry}
+        activeTab={drawerTab}
+        startEditing={drawerStartEditing}
+        busy={busy}
+        onTabChange={(tab) => {
+          setDrawerTab(tab);
+          if (tab !== "story") setDrawerStartEditing(false);
+        }}
+        onClose={() => {
+          setDrawerEntryKey(null);
+          setDrawerStartEditing(false);
+        }}
+        onRefresh={onRefresh}
+        onArchiveRoster={isGm ? handleArchiveRoster : undefined}
+      />
     </div>
   );
 }

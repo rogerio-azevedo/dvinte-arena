@@ -16,6 +16,7 @@ import {
   type GmMapRef,
   type GmShopPolicySettings,
 } from "@/lib/game/gm-campaign/types";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import { CampaignArtifactsPanel } from "./CampaignArtifactsPanel";
@@ -27,6 +28,7 @@ import { EncounterBuilder, type SavedEncounterSummary } from "./EncounterBuilder
 import { MapLibraryPanel } from "./MapLibraryPanel";
 import { MapRefPicker } from "./MapRefPicker";
 import { NpcLocationPanel } from "./NpcLocationPanel";
+import { safeClassName } from "./RosterHeroDetailDrawer";
 import { SceneCreatorPanel } from "./SceneCreatorPanel";
 import { SessionPrepPanel } from "./SessionPrepPanel";
 import { WorldMapHubCard } from "./WorldMapHubCard";
@@ -984,7 +986,11 @@ export function CampaignHubClient({
                     </p>
                     {m.hero ? (
                       <p className="text-xs text-[#b9a48a]">
-                        {m.hero.name} · Nv {m.hero.level} ({m.hero.classId}) · PV{" "}
+                        {m.hero.name} ·{" "}
+                        {m.hero.build
+                          ? formatClassSummaryPt(m.hero.build)
+                          : `${safeClassName(m.hero.classId)} ${m.hero.level}`}{" "}
+                        · PV{" "}
                         <strong className="text-emerald-300">
                           {m.hero.vitals.currentHp}/{m.hero.vitals.maxHpSnapshot ?? "?"}
                         </strong>
