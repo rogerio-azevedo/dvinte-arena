@@ -1,3 +1,4 @@
+import type { ArenaDifficulty } from "@/lib/game/arena-difficulty";
 import type { DamageTally } from "@/lib/game/damage-meter";
 import type { ArenaTrade } from "@/lib/game/trade";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
@@ -8,6 +9,7 @@ export interface LobbyRecord {
   id: string;
   code: string;
   name?: string;
+  difficulty?: ArenaDifficulty;
   protected?: boolean;
   hostId: string;
   playerIds: string[];

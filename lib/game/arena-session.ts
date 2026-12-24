@@ -164,12 +164,15 @@ export function startArenaCombat(input: {
   builds: CharacterBuild[];
   stage: number;
   seed: number;
+  difficulty?: AiDifficulty;
   autoMonsters?: boolean;
 }): { combat: CombatState; title: string } {
+  const difficulty = input.difficulty ?? "adventurer";
   const encounter = buildEncounter({
     partyLevels: input.builds.map((b) => b.level),
     stage: input.stage,
     seed: input.seed,
+    difficulty,
   });
   const spots = partyStartPositions(input.builds.length);
   const party = input.builds.map((build, index) =>
@@ -180,13 +183,14 @@ export function startArenaCombat(input: {
     party,
     monsters: encounter.monsters,
     map: encounter.map,
+    aiDifficulty: difficulty,
   });
   if (
     input.autoMonsters !== false &&
     combat.status === "active" &&
     currentActor(combat).team === "monsters"
   ) {
-    combat = playMonsterTurns(combat, 40, { aooMode: "prompt" });
+    combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty });
   }
   return { combat, title: encounter.title };
 }

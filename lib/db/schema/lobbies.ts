@@ -1,3 +1,4 @@
+import type { ArenaDifficulty } from "@/lib/game/arena-difficulty";
 import type { PvpTeams } from "@/lib/game/pvp";
 import {
   boolean,
@@ -20,6 +21,10 @@ export const lobby = pgTable("lobby", {
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
   status: text("status").$type<"open" | "running" | "closed">().notNull(),
+  difficulty: text("difficulty")
+    .$type<ArenaDifficulty>()
+    .notNull()
+    .default("adventurer"),
   pvpTeams: jsonb("pvp_teams").$type<PvpTeams>(),
   arenaId: text("arena_id"),
   startsAt: timestamp("starts_at"),

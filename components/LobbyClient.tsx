@@ -4,6 +4,12 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { roomMessage, roomRequest } from "@/lib/client/lobby";
+import {
+  ARENA_DIFFICULTIES,
+  arenaDifficultyLabel,
+  DEFAULT_ARENA_DIFFICULTY,
+  type ArenaDifficulty,
+} from "@/lib/game/arena-difficulty";
 import type { Directory, RoomSummary } from "@/lib/server/lobby-directory";
 import styles from "./Lobby.module.css";
 
@@ -16,7 +22,16 @@ const filters = {
       coop: "Campanha cooperativa",
     },
   ],
-  difficulty: ["Dificuldade", { all: "Todas", standard: "Padrão da arena" }],
+  difficulty: [
+    "Dificuldade",
+    {
+      all: "Todas",
+      explorer: "Explorador",
+      adventurer: "Aventureiro",
+      heroic: "Heroico",
+      nightmare: "Pesadelo",
+    },
+  ],
   status: [
     "Status",
     {
@@ -63,6 +78,19 @@ function stageBadge(room: RoomSummary): string | null {
   return label;
 }
 
+function difficultyClass(difficulty: ArenaDifficulty): string {
+  switch (difficulty) {
+    case "explorer":
+      return styles.diffExplorer;
+    case "heroic":
+      return styles.diffHeroic;
+    case "nightmare":
+      return styles.diffNightmare;
+    default:
+      return styles.diffAdventurer;
+  }
+}
+
 function RoomRow({
   room,
   deleting,
@@ -107,7 +135,7 @@ function RoomRow({
         <p className={styles.roomMeta}>
           {room.arenaMode === "pvp"
             ? "PvP · Azul × Vermelho"
-            : "Arena de Desafios · Padrão da arena"}{" "}
+            : "Arena de Desafios"}{" "}
           ·{" "}
           {room.protected ? (
             <>
@@ -118,6 +146,17 @@ function RoomRow({
           )}
         </p>
       </div>
+      <span className={styles.roomDifficulty}>
+        {room.arenaMode === "pvp" ? (
+          <span className={styles.diffMuted}>—</span>
+        ) : (
+          <span
+            className={`${styles.diffBadge} ${difficultyClass(room.difficulty)}`}
+          >
+            {arenaDifficultyLabel(room.difficulty)}
+          </span>
+        )}
+      </span>
       <span className={styles.roomCode}>{room.code}</span>
       <span
         className={`${styles.roomPlayers} ${onlineNow === 0 ? styles.roomPlayersEmpty : ""}`}
@@ -286,6 +325,7 @@ function RoomList() {
           <div className={styles.roomList}>
             <div className={styles.roomListHeader} aria-hidden="true">
               <span>Sala</span>
+              <span>Dificuldade</span>
               <span>Código</span>
               <span>Jogadores</span>
               <span>Status</span>
@@ -334,9 +374,15 @@ export function LobbyClient({
   passwordsEnabled?: boolean;
 }) {
   const router = useRouter();
+  const [difficulty, setDifficulty] = useState<ArenaDifficulty>(
+    DEFAULT_ARENA_DIFFICULTY,
+  );
   const [locked, setLocked] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  const selectedDifficulty =
+    ARENA_DIFFICULTIES.find((item) => item.id === difficulty) ??
+    ARENA_DIFFICULTIES[1];
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (creating) return;
@@ -348,9 +394,11 @@ export function LobbyClient({
       const room = await roomRequest<{ code: string }>("", {
         mode: "arena",
         name: fields.get("name"),
+        difficulty,
         ...(locked ? { password: fields.get("password") } : {}),
       });
       form.reset();
+      setDifficulty(DEFAULT_ARENA_DIFFICULTY);
       setLocked(false);
       setCreating(false);
       router.push("/lobby/" + room.code);
@@ -373,17 +421,39 @@ export function LobbyClient({
       <div className="grid gap-4 md:grid-cols-[1.5fr_1fr]">
         <form className={styles.card} method="post" onSubmit={create}>
           <h2>Criar sala</h2>
-          <p>Arena de Desafios · Padrão da arena</p>
-          <label className="my-3">
-            Nome da sala (opcional)
-            <input
-              name="name"
-              autoComplete="off"
-              maxLength={48}
-              placeholder="Ex. Guardiões do vale"
-              aria-describedby="notice"
-            />
-          </label>
+          <p>Arena de Desafios · escolha nome e dificuldade</p>
+          <div className="my-3 grid gap-3 sm:grid-cols-[1.35fr_1fr]">
+            <label>
+              Nome da sala (opcional)
+              <input
+                name="name"
+                autoComplete="off"
+                maxLength={48}
+                placeholder="Ex. Guardiões do vale"
+                aria-describedby="notice"
+              />
+            </label>
+            <label>
+              Dificuldade da arena
+              <select
+                name="difficulty"
+                value={difficulty}
+                onChange={(event) =>
+                  setDifficulty(event.target.value as ArenaDifficulty)
+                }
+                aria-describedby="difficulty-hint"
+              >
+                {ARENA_DIFFICULTIES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p id="difficulty-hint" className="mb-2">
+            {selectedDifficulty.description}
+          </p>
           <p id="notice">
             A sala e o nome aparecem para quem tem conta, mesmo com senha. Evite
             dados pessoais e segredos.

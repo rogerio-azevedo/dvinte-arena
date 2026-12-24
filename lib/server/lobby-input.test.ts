@@ -8,8 +8,18 @@ import {
   roomPassword,
 } from "./lobby-input";
 
-test("legacy creation is public, Arena only", () => {
-  expect(roomOptions({})).toEqual({ name: null, password: undefined });
+test("legacy creation is public, Arena only, defaulting to adventurer difficulty", () => {
+  expect(roomOptions({})).toEqual({
+    name: null,
+    password: undefined,
+    difficulty: "adventurer",
+  });
+  expect(roomOptions({ difficulty: "heroic", name: "Valentes" })).toEqual({
+    name: "Valentes",
+    password: undefined,
+    difficulty: "heroic",
+  });
+  expect(roomOptions({ difficulty: "nightmare" }).difficulty).toBe("nightmare");
   expect(roomCode("abc1")).toBe("ABC1");
   expect(() => roomCode("../a")).toThrow();
   for (const data of [

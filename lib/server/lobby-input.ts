@@ -1,4 +1,9 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import {
+  DEFAULT_ARENA_DIFFICULTY,
+  isArenaDifficulty,
+  type ArenaDifficulty,
+} from "@/lib/game/arena-difficulty";
 
 export class LobbyError extends Error {
   constructor(
@@ -73,9 +78,17 @@ export function roomOptions(data: Record<string, unknown>) {
   if (data.mode !== undefined && data.mode !== "arena")
     throw new LobbyError("Modalidade indisponível.");
   if (
-    Object.keys(data).some((key) => !["mode", "name", "password"].includes(key))
+    Object.keys(data).some(
+      (key) => !["mode", "name", "password", "difficulty"].includes(key),
+    )
   )
     throw new LobbyError("Opção inválida.");
+  let difficulty: ArenaDifficulty = DEFAULT_ARENA_DIFFICULTY;
+  if (data.difficulty !== undefined) {
+    if (!isArenaDifficulty(data.difficulty))
+      throw new LobbyError("Dificuldade inválida.");
+    difficulty = data.difficulty;
+  }
   const name = data.name === undefined ? "" : data.name;
   if (
     typeof name !== "string" ||
@@ -87,7 +100,7 @@ export function roomOptions(data: Record<string, unknown>) {
   const password = roomPassword(data.password);
   if (password && name.toLowerCase().includes(password.trim().toLowerCase()))
     throw new LobbyError("Escolha um nome diferente da senha.");
-  return { name: name.trim() || null, password };
+  return { name: name.trim() || null, password, difficulty };
 }
 
 function derive(password: string, salt: Buffer) {

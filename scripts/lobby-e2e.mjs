@@ -173,7 +173,7 @@ async function run() {
   await b.getByLabel("Modalidade").selectOption("coop");
   await b.getByText(/Abrir minhas campanhas privadas/).waitFor();
   await b.getByLabel("Modalidade").selectOption("arena");
-  await b.getByLabel("Dificuldade").selectOption("standard");
+  await b.getByLabel("Dificuldade", { exact: true }).selectOption("adventurer");
   await b.getByRole("combobox", { name: "Status" }).selectOption("closed");
   await b.getByLabel("Ocupação").selectOption("available");
   await text(b, "Nenhuma sala para esses filtros.");

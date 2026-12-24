@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("LobbyClient", () => {
-  test("renderiza contagem real de jogadores dentro, etapa preservada, status Pausada e botão Excluir apenas para o criador", async () => {
+  test("renderiza coluna Dificuldade, contagem real, etapa preservada, status Pausada e botão Excluir apenas para o criador", async () => {
     const directory: Directory = {
       hasNext: false,
       rooms: [
@@ -38,7 +38,7 @@ describe("LobbyClient", () => {
           code: "AOPO",
           name: "Vem Cabare",
           mode: "arena",
-          difficulty: "standard",
+          difficulty: "heroic",
           status: "paused",
           occupancy: 0,
           onlineCount: 0,
@@ -57,7 +57,7 @@ describe("LobbyClient", () => {
           code: "K9M2",
           name: "Guardiões do Vale",
           mode: "arena",
-          difficulty: "standard",
+          difficulty: "explorer",
           status: "open",
           occupancy: 3,
           onlineCount: 3,
@@ -70,7 +70,7 @@ describe("LobbyClient", () => {
           code: "RUN1",
           name: "Combate Ativo",
           mode: "arena",
-          difficulty: "standard",
+          difficulty: "nightmare",
           status: "running",
           occupancy: 1,
           onlineCount: 1,
@@ -102,6 +102,9 @@ describe("LobbyClient", () => {
     expect(screen.getByText("1/4 na arena")).toBeTruthy();
     expect(screen.getByText("Etapa 3/8")).toBeTruthy();
     expect(screen.getByText("Etapa 5/8")).toBeTruthy();
+    expect(rows[0]?.textContent).toContain("Heroico");
+    expect(rows[1]?.textContent).toContain("Explorador");
+    expect(rows[2]?.textContent).toContain("Pesadelo");
     expect(screen.getAllByText("Pausada").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Com senha/)).toBeTruthy();
     expect(screen.getByText(/Anfitrião Guardião AOPO/)).toBeTruthy();
@@ -136,6 +139,35 @@ describe("LobbyClient", () => {
     );
   });
 
+  test("envia a dificuldade escolhida ao criar uma nova sala", async () => {
+    mockRoomRequest
+      .mockResolvedValueOnce({ rooms: [], hasNext: false })
+      .mockResolvedValueOnce({ code: "HERO" });
+
+    render(<LobbyClient />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Nenhuma sala para esses filtros.")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText("Nome da sala (opcional)"), {
+      target: { value: "Mesa Heroica" },
+    });
+    fireEvent.change(screen.getByLabelText("Dificuldade da arena"), {
+      target: { value: "heroic" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar sala" }));
+
+    await waitFor(() => {
+      expect(mockRoomRequest).toHaveBeenCalledWith("", {
+        mode: "arena",
+        name: "Mesa Heroica",
+        difficulty: "heroic",
+      });
+      expect(mockPush).toHaveBeenCalledWith("/lobby/HERO");
+    });
+  });
+
   test("exclui sala do criador após confirmação e atualiza a lista", async () => {
     const initialDirectory: Directory = {
       hasNext: false,
@@ -144,7 +176,7 @@ describe("LobbyClient", () => {
           code: "AOPO",
           name: "Vem Cabare",
           mode: "arena",
-          difficulty: "standard",
+          difficulty: "adventurer",
           status: "paused",
           occupancy: 0,
           onlineCount: 0,
@@ -200,7 +232,7 @@ describe("LobbyClient", () => {
           code: "AOPO",
           name: "Vem Cabare",
           mode: "arena",
-          difficulty: "standard",
+          difficulty: "adventurer",
           status: "paused",
           occupancy: 0,
           onlineCount: 0,
@@ -233,7 +265,7 @@ describe("LobbyClient", () => {
     expect(screen.getByText("Vem Cabare")).toBeTruthy();
   });
 
-  test("exibe filtro Status padrão como Ativas com opção Pausada e mensagem quando não há salas", async () => {
+  test("exibe filtros Status (com Pausada) e Dificuldade (com 4 níveis)", async () => {
     mockRoomRequest.mockResolvedValue({ rooms: [], hasNext: false });
 
     render(<LobbyClient />);
@@ -252,5 +284,14 @@ describe("LobbyClient", () => {
         (option) => option.value === "paused" && option.textContent === "Pausada",
       ),
     ).toBe(true);
+
+    const diffSelect = screen.getByLabelText("Dificuldade") as HTMLSelectElement;
+    expect(Array.from(diffSelect.options).map((o) => o.value)).toEqual([
+      "all",
+      "explorer",
+      "adventurer",
+      "heroic",
+      "nightmare",
+    ]);
   });
 });

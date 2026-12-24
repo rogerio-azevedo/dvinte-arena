@@ -132,6 +132,7 @@ describe("normalizeDirectoryRow", () => {
       maxStage: null,
       arenaStatus: null,
     });
+    expect(dto.difficulty).toBe("adventurer");
     expect(Object.keys(dto).sort()).toEqual([
       "capacity",
       "code",
@@ -147,12 +148,12 @@ describe("normalizeDirectoryRow", () => {
     ]);
   });
 
-  test("preserves stage, party size, and host flags for paused arenas", () => {
+  test("preserves stage, difficulty, party size, and host flags for paused arenas", () => {
     const dto = normalizeDirectoryRow({
       code: "AOPO",
       name: "Vem Cabare",
       mode: "arena",
-      difficulty: "standard",
+      difficulty: "heroic",
       status: "paused",
       occupancy: 0,
       onlineCount: 0,
@@ -171,7 +172,7 @@ describe("normalizeDirectoryRow", () => {
       code: "AOPO",
       name: "Vem Cabare",
       mode: "arena",
-      difficulty: "standard",
+      difficulty: "heroic",
       status: "paused",
       occupancy: 0,
       onlineCount: 0,

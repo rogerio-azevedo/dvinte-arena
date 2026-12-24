@@ -1,5 +1,10 @@
 import { MONSTERS, combinedEl, crPower, getMonster } from "@/lib/data/srd";
 import type { MonsterDef } from "@/lib/data/srd/monster-def";
+import {
+  arenaDifficultyMultiplier,
+  DEFAULT_ARENA_DIFFICULTY,
+  type ArenaDifficulty,
+} from "@/lib/game/arena-difficulty";
 import { pickScenario } from "@/lib/game/scenarios";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { createRng, type Rng } from "@/lib/rules/dice";
@@ -28,10 +33,19 @@ function pickArchetype(stage: number): EncounterArchetype {
 }
 
 /** Orçamento de um grupo de 4 do mesmo nível, um pouco acima do padrão na etapa 1. */
-export function encounterBudget(levels: number[], stage: number): number {
+export function encounterBudget(
+  levels: number[],
+  stage: number,
+  difficulty: ArenaDifficulty = DEFAULT_ARENA_DIFFICULTY,
+): number {
   const used = levels.length > 0 ? levels : [1];
   const partyPower = used.reduce((sum, level) => sum + crPower(Math.max(1, level)), 0);
-  return (partyPower / 4) * Math.SQRT2 * 2 ** ((Math.max(1, stage) - 1) / 4);
+  return (
+    (partyPower / 4) *
+    Math.SQRT2 *
+    2 ** ((Math.max(1, stage) - 1) / 4) *
+    arenaDifficultyMultiplier(difficulty)
+  );
 }
 
 const LEGACY_ALIASES = new Set(["kobold", "goblin", "skeleton", "orc", "zombie", "hobgoblin"]);
@@ -154,8 +168,9 @@ export function buildEncounter(input: {
   partyLevels: number[];
   stage: number;
   seed: number;
+  difficulty?: ArenaDifficulty;
 }): BuiltEncounter {
-  const budget = encounterBudget(input.partyLevels, input.stage);
+  const budget = encounterBudget(input.partyLevels, input.stage, input.difficulty);
   const archetype = pickArchetype(input.stage);
   const monsterIds = monstersFor(budget, archetype, input.seed, input.partyLevels.length);
   const el = combinedEl(monsterIds.map((id) => getMonster(id).cr));

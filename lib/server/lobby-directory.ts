@@ -1,6 +1,11 @@
 import { LOBBY_PRESENCE_TTL_MS } from "./lobby-presence";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
+import {
+  DEFAULT_ARENA_DIFFICULTY,
+  isArenaDifficulty,
+  type ArenaDifficulty,
+} from "@/lib/game/arena-difficulty";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { MAX_LOBBY_PLAYERS } from "./lobby-rules";
 import { LobbyError } from "./lobby-input";
@@ -12,7 +17,7 @@ export type RoomSummary = {
   code: string;
   name: string;
   mode: "arena";
-  difficulty: "standard";
+  difficulty: ArenaDifficulty;
   status: RoomStatus;
   occupancy: number;
   onlineCount: number;
@@ -34,7 +39,7 @@ type DirectoryRow = {
   code: string;
   name: string;
   mode: "arena";
-  difficulty: "standard";
+  difficulty: string;
   status: RoomStatus;
   occupancy: number;
   onlineCount: number;
@@ -81,7 +86,9 @@ export function normalizeDirectoryRow(row: DirectoryRow): RoomSummary {
     code: row.code,
     name: row.name,
     mode: row.mode,
-    difficulty: row.difficulty,
+    difficulty: isArenaDifficulty(row.difficulty)
+      ? row.difficulty
+      : DEFAULT_ARENA_DIFFICULTY,
     status: row.status,
     occupancy: row.occupancy,
     onlineCount: row.onlineCount,
@@ -107,6 +114,9 @@ export async function listRooms(
   const status = params.get("status") ?? "all";
   const occupancy = params.get("occupancy") ?? "all";
   const mode = params.get("mode") ?? "all";
+  const rawDifficulty = params.get("difficulty") ?? "all";
+  const difficulty =
+    rawDifficulty === "standard" ? DEFAULT_ARENA_DIFFICULTY : rawDifficulty;
   if (
     !Number.isInteger(page) ||
     page < 1 ||
@@ -114,7 +124,7 @@ export async function listRooms(
     !["all", "open", "full", "running", "paused", "closed"].includes(status) ||
     !["all", "available", "full"].includes(occupancy) ||
     !["all", "arena", "coop"].includes(mode) ||
-    !["all", "standard"].includes(params.get("difficulty") ?? "all")
+    (difficulty !== "all" && !isArenaDifficulty(difficulty))
   )
     throw new LobbyError("Filtro inválido.");
   if (mode === "coop") return { rooms: [], hasNext: false };
@@ -124,7 +134,8 @@ export async function listRooms(
   const result = await db.execute<DirectoryRow>(sql`
     with aggregated as (
       select l.code, coalesce(l.name, 'Sala ' || l.code) as name,
-        'arena' as mode, 'standard' as difficulty,
+        'arena' as mode,
+        coalesce(l.difficulty, ${DEFAULT_ARENA_DIFFICULTY}) as difficulty,
         greatest(l.updated_at, coalesce(a.updated_at, l.updated_at)) as updated_at,
         l.status as raw_status,
         count(p.user_id)::int as total_count,
@@ -198,6 +209,11 @@ export async function listRooms(
       protected, member, "isHost", "hostAlias", "arenaMode", stage, "maxStage", "arenaStatus"
     from rooms
     where ${status === "all" ? sql`status <> 'closed'` : sql`status = ${status}`}
+    and ${
+      difficulty === "all"
+        ? sql`true`
+        : sql`difficulty = ${difficulty} and ("arenaMode" is null or "arenaMode" <> 'pvp')`
+    }
     and ${
       occupancy === "available"
         ? sql`status = 'open'`

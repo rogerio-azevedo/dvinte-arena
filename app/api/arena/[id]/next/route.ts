@@ -39,6 +39,7 @@ export async function POST(
     builds: found.builds,
     stage: found.stage,
     seed: found.seed,
+    difficulty: found.combat.aiDifficulty,
   });
   found.combat = started.combat;
   found.title = started.title;

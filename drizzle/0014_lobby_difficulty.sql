@@ -1,0 +1,1 @@
+ALTER TABLE "lobby" ADD COLUMN "difficulty" text DEFAULT 'adventurer' NOT NULL;

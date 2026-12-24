@@ -1,3 +1,7 @@
+import {
+  DEFAULT_ARENA_DIFFICULTY,
+  type ArenaDifficulty,
+} from "@/lib/game/arena-difficulty";
 import { isLobbyOnline } from "./lobby-presence";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { MAX_LOBBY_PLAYERS, normalizeLobby } from "./lobby-rules";
@@ -17,6 +21,7 @@ export interface LobbyView {
   id: string;
   code: string;
   name: string;
+  difficulty: ArenaDifficulty;
   protected: boolean;
   version: number;
   observedAt: number;
@@ -65,6 +70,7 @@ export function lobbyView(
     id: lobby.id,
     code: lobby.code,
     name: lobby.name ?? `Sala ${lobby.code}`,
+    difficulty: lobby.difficulty ?? DEFAULT_ARENA_DIFFICULTY,
     protected: !!lobby.protected,
     version: lobby.version,
     observedAt: now,

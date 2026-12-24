@@ -61,6 +61,7 @@ function toRecord(
     id: row.id,
     code: row.code,
     name: row.name ?? undefined,
+    difficulty: row.difficulty ?? "adventurer",
     protected: row.passwordHash !== null,
     hostId: row.hostId,
     playerIds: ordered.map((player) => player.userId),
@@ -344,7 +345,7 @@ export async function createLobby(
   userId: string,
   data: Record<string, unknown>,
 ) {
-  const { name, password } = roomOptions(data);
+  const { name, password, difficulty } = roomOptions(data);
   await reserveAttempt(userId);
   const passwordHash = password ? await hashPassword(password) : null;
   const created = await db.transaction(async (tx) => {
@@ -358,6 +359,7 @@ export async function createLobby(
           code,
           hostId: userId,
           status: "open",
+          difficulty,
           name,
           passwordHash,
         })
@@ -615,7 +617,12 @@ async function start(tx: Tx, room: LobbyRecord, userId: string, nowMs: number) {
         combat: startPvpCombat(builds, room.pvpTeams, seed),
         title: "PvP · Azul × Vermelho",
       }
-    : startArenaCombat({ builds, stage: 1, seed });
+    : startArenaCombat({
+        builds,
+        stage: 1,
+        seed,
+        difficulty: room.difficulty,
+      });
   const arena = await createArena(
     {
       id: newId("arena"),

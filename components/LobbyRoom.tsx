@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { arenaDifficultyLabel } from "@/lib/game/arena-difficulty";
 import { validTeams } from "@/lib/game/pvp";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -463,7 +464,11 @@ export function LobbyRoom({ code }: { code: string }) {
       )}
 
       <section className="mt-6 rounded-xl border border-[#75583e] p-4" aria-label="Modo da sala">
-        <h2 className="text-lg text-[#d4a054]">{lobby.pvpTeams ? "PvP · Azul × Vermelho" : "Arena de Desafios"}</h2>
+        <h2 className="text-lg text-[#d4a054]">
+          {lobby.pvpTeams
+            ? "PvP · Azul × Vermelho"
+            : `Arena de Desafios · ${arenaDifficultyLabel(lobby.difficulty)}`}
+        </h2>
         {lobby.hostId === lobby.you && lobby.status === "open" && (
           <button className="my-2 rounded border px-3 py-2" disabled={busy} onClick={() => void act("pvp", lobby.pvpTeams ? "off" : "on")}>{lobby.pvpTeams ? "Voltar para Arena de Desafios" : "Ativar PvP"}</button>
         )}

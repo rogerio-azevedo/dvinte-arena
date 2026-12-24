@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshCharacters } from "@/lib/client/characters";
 import type { TradeCommand } from "@/lib/client/trade";
+import { arenaDifficultyLabel } from "@/lib/game/arena-difficulty";
 import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
@@ -334,6 +335,10 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
           onExit: () => void leaveArena(),
           stageLabel:
             data.mode === "pvp" ? "PvP" : `Etapa ${data.stage}/${MAX_STAGE}`,
+          badge:
+            data.mode === "pvp"
+              ? undefined
+              : arenaDifficultyLabel(data.combat.aiDifficulty),
         }}
         onNextStage={data.mode !== "pvp" && data.stage < MAX_STAGE ? onNextStage : undefined}
         renderEndOverlay={data.mode === "pvp" ? ({ combat, presenting }) => combat.status === "active" || presenting ? null : (
