@@ -1107,69 +1107,107 @@ export async function deleteGmCreature(userId: string, campaignId: string, creat
 // Encontros (Rascunho -> Revisão Publicada Imutável -> Dry-Run)
 // =========================================================================
 
+export async function saveGmEncounterDraftTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  draft: GmEncounterDraft,
+  encounterId?: string,
+  options?: {
+    expectedDraftRevision?: number;
+    requireExpectedDraftRevision?: boolean;
+  },
+) {
+  await requireGm(tx, campaignId, userId);
+  const creatures = await loadCreaturesMap(tx, campaignId);
+  const ref = normalizeMapRef(
+    { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
+  const errors = validateEncounterDraft(draft, creatures, { customResolver });
+  if (errors.length > 0) {
+    throw new GmCampaignError(errors[0]!, 400);
+  }
+
+  const now = new Date();
+  if (encounterId) {
+    const [existing] = await tx
+      .select()
+      .from(gmEncounter)
+      .where(and(eq(gmEncounter.id, encounterId), eq(gmEncounter.campaignId, campaignId)))
+      .for("update");
+    if (!existing) throw new GmCampaignError("Encontro não encontrado.", 404);
+    if (
+      options?.requireExpectedDraftRevision &&
+      options.expectedDraftRevision === undefined
+    ) {
+      throw new GmCampaignError(
+        "expectedDraftRevision é obrigatório para revisar este encontro.",
+        400,
+      );
+    }
+    if (
+      options?.expectedDraftRevision !== undefined &&
+      existing.draftRevision !== options.expectedDraftRevision
+    ) {
+      throw new GmCampaignError(
+        "Este encontro foi modificado em outra aba. Recarregue antes de salvar.",
+        409,
+        existing.draftRevision,
+      );
+    }
+    const nextDraftRevision = existing.draftRevision + 1;
+    await tx
+      .update(gmEncounter)
+      .set({
+        title: draft.title,
+        draft,
+        draftRevision: nextDraftRevision,
+        updatedAt: now,
+      })
+      .where(eq(gmEncounter.id, encounterId));
+    return {
+      id: encounterId,
+      title: draft.title,
+      draft,
+      draftRevision: nextDraftRevision,
+      latestRevisionId: existing.latestRevisionId,
+      latestRevisionNumber: existing.latestRevisionNumber,
+    };
+  }
+
+  const id = randomUUID();
+  await tx.insert(gmEncounter).values({
+    id,
+    campaignId,
+    title: draft.title,
+    draft,
+    draftRevision: 1,
+    latestRevisionId: null,
+    latestRevisionNumber: 0,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return {
+    id,
+    title: draft.title,
+    draft,
+    draftRevision: 1,
+    latestRevisionId: null,
+    latestRevisionNumber: 0,
+  };
+}
+
 export async function saveGmEncounterDraft(
   userId: string,
   campaignId: string,
   draft: GmEncounterDraft,
   encounterId?: string,
 ) {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const creatures = await loadCreaturesMap(tx, campaignId);
-    const ref = normalizeMapRef(
-      { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
-      DEFAULT_BLANK_GRID_MAP_REF,
-    );
-    const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
-    const errors = validateEncounterDraft(draft, creatures, { customResolver });
-    if (errors.length > 0) {
-      throw new GmCampaignError(errors[0]!, 400);
-    }
-
-    const now = new Date();
-    if (encounterId) {
-      const [existing] = await tx
-        .select()
-        .from(gmEncounter)
-        .where(and(eq(gmEncounter.id, encounterId), eq(gmEncounter.campaignId, campaignId)))
-        .for("update");
-      if (!existing) throw new GmCampaignError("Encontro não encontrado.", 404);
-      await tx
-        .update(gmEncounter)
-        .set({
-          title: draft.title,
-          draft,
-          updatedAt: now,
-        })
-        .where(eq(gmEncounter.id, encounterId));
-      return {
-        id: encounterId,
-        title: draft.title,
-        draft,
-        latestRevisionId: existing.latestRevisionId,
-        latestRevisionNumber: existing.latestRevisionNumber,
-      };
-    }
-
-    const id = randomUUID();
-    await tx.insert(gmEncounter).values({
-      id,
-      campaignId,
-      title: draft.title,
-      draft,
-      latestRevisionId: null,
-      latestRevisionNumber: 0,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return {
-      id,
-      title: draft.title,
-      draft,
-      latestRevisionId: null,
-      latestRevisionNumber: 0,
-    };
-  });
+  return db.transaction((tx) =>
+    saveGmEncounterDraftTx(tx, userId, campaignId, draft, encounterId),
+  );
 }
 
 export async function publishGmEncounter(
@@ -1226,6 +1264,7 @@ export async function publishGmEncounter(
       .set({
         title: revisionData.draft.title,
         draft: revisionData.draft,
+        draftRevision: enc.draftRevision + 1,
         latestRevisionId: revisionId,
         latestRevisionNumber: nextNumber,
         updatedAt: now,
@@ -1250,6 +1289,8 @@ function buildDryRunResponse(input: {
   userId: string;
   settings: GmCampaignSettings;
   customResolver?: CustomMapResolver;
+  simulatedPartyLevel?: number;
+  simulatedPartySize?: number;
 }) {
   const ref = normalizeMapRef(
     { mapRef: input.draft.mapRef, mapPresetId: input.draft.mapPresetId },
@@ -1268,19 +1309,27 @@ function buildDryRunResponse(input: {
     );
   }
 
-  // Se ainda não há jogadores na campanha, gera 4 heróis sintéticos nível 3 para ensaio!
-  const syntheticClassLabels: Record<"fighter" | "cleric" | "rogue" | "wizard", string> = {
+  // Se ainda não há jogadores na campanha, gera heróis sintéticos (nível 3 padrão ou informado no dry-run)
+  const syntheticClassLabels: Record<
+    "fighter" | "cleric" | "rogue" | "wizard" | "ranger" | "paladin",
+    string
+  > = {
     fighter: "Guerreiro",
     cleric: "Clérigo",
     rogue: "Ladino",
     wizard: "Mago",
+    ranger: "Ranger",
+    paladin: "Paladino",
   };
+  const simLevel = Math.max(1, Math.min(20, Math.floor(input.simulatedPartyLevel ?? 3)));
+  const simSize = Math.max(1, Math.min(6, Math.floor(input.simulatedPartySize ?? 4)));
+  const simClasses = ["fighter", "cleric", "rogue", "wizard", "ranger", "paladin"] as const;
   const usedSyntheticNames = new Set<string>();
   const fallbackHeroes: GmHeroMemberView[] =
     input.heroes.length > 0
       ? input.heroes
-      : (["fighter", "cleric", "rogue", "wizard"] as const).map((cls, idx) => {
-          const b = generateCharacter({ classId: cls, level: 3, seed: 500 + idx });
+      : simClasses.slice(0, simSize).map((cls, idx) => {
+          const b = generateCharacter({ classId: cls, level: simLevel, seed: 500 + idx });
           const uniqueName = usedSyntheticNames.has(b.name)
             ? `${b.name} (${syntheticClassLabels[cls]})`
             : b.name;
@@ -1336,7 +1385,66 @@ function buildDryRunResponse(input: {
     partyBuilds,
     difficulty,
     run,
+    creatures: input.creatures,
+    mapDimensions: { width: resolved.map.width, height: resolved.map.height },
   };
+}
+
+export async function buildGmEncounterDryRunTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: {
+    encounterId?: string;
+    draft?: GmEncounterDraft;
+    simulatedPartyLevel?: number;
+    simulatedPartySize?: number;
+  },
+) {
+  await requireGm(tx, campaignId, userId);
+  const [camp] = await tx
+    .select({ settings: gmCampaign.settings })
+    .from(gmCampaign)
+    .where(eq(gmCampaign.id, campaignId));
+  if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
+  let effectiveDraft = input.draft;
+  let encounterId = input.encounterId ?? "preview";
+  let revisionNumber = 0;
+
+  if (input.encounterId) {
+    const [enc] = await tx
+      .select()
+      .from(gmEncounter)
+      .where(and(eq(gmEncounter.id, input.encounterId), eq(gmEncounter.campaignId, campaignId)));
+    if (!enc) throw new GmCampaignError("Encontro não encontrado.", 404);
+    effectiveDraft = effectiveDraft ?? enc.draft;
+    encounterId = enc.id;
+    revisionNumber = enc.latestRevisionNumber;
+  }
+
+  if (!effectiveDraft) {
+    throw new GmCampaignError("Informe encounterId ou draft para simular o encontro.", 400);
+  }
+
+  const creatures = await loadCreaturesMap(tx, campaignId);
+  const heroes = await loadHeroesWithMembers(tx, campaignId);
+  const ref = normalizeMapRef(
+    { mapRef: effectiveDraft.mapRef, mapPresetId: effectiveDraft.mapPresetId },
+    DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  const customResolver = await buildCustomResolverTx(tx, campaignId, ref);
+  return buildDryRunResponse({
+    encounterId,
+    revisionNumber,
+    draft: effectiveDraft,
+    creatures,
+    heroes,
+    userId,
+    settings: camp.settings ?? DEFAULT_GM_CAMPAIGN_SETTINGS,
+    customResolver,
+    simulatedPartyLevel: input.simulatedPartyLevel,
+    simulatedPartySize: input.simulatedPartySize,
+  });
 }
 
 export async function buildGmEncounterDryRun(

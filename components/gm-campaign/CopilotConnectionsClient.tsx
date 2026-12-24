@@ -260,10 +260,10 @@ export function CopilotConnectionsClient() {
         <ul className="grid gap-2 text-xs text-[#cbb89e] sm:grid-cols-2">
           <li>• Nenhuma chave de API de IA ou senha externa é armazenada no DVinte.</li>
           <li>• Nenhuma campanha é liberada automaticamente — seleção individual obrigatória.</li>
-          <li>• Rascunhos de mapa ficam privados do Mestre e nunca são publicados sozinhos.</li>
+          <li>• Rascunhos de mapas, NPCs, fichas combatentes, elenco e encontros ficam privados do Mestre e nunca são publicados nem iniciam combate sozinhos.</li>
           <li>• Sem acesso a exclusões, administração, convites, perfil ou e-mail pessoal.</li>
           <li>• Revogar uma campanha ou conexão bloqueia chamadas imediatamente, mesmo com token ativo.</li>
-          <li>• GmMapDraft v1 usa apenas luz ambiente global; velas são decorativas (sem luz dinâmica).</li>
+          <li>• Permissões antigas de mapas não se ampliam automaticamente: novos escopos exigem novo consentimento explícito.</li>
         </ul>
 
         {data?.mcpEnabled && data?.mcpAllowed && data?.resourceUrl && (

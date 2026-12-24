@@ -1165,5 +1165,240 @@ describe.skipIf(!HAS_QA_DB)(
           .structuredContent.errorCode,
       ).toBe("REVISION_CONFLICT");
     });
+
+    it("Fatia D: create_encounter_draft, revise_encounter_draft, dry_run_encounter com ND/NE, isolamento de escopo e preservação de revisões publicadas", async () => {
+      // 1) Token sem campaign:encounter:draft não cria encontro -> 403
+      const noEncounterScope = await issueToken(
+        "openid campaign:read campaign:npc:draft campaign:roster:draft",
+        ["campaign:read", "campaign:npc:draft", "campaign:roster:draft"],
+      );
+      const encDenied = await callMcpRpc(noEncounterScope.accessToken, "tools/call", {
+        name: "create_encounter_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "enc-denied-scope",
+          draft: {
+            title: "Bloqueado",
+            objective: "Teste",
+            publicDescription: "Teste",
+            mapRef: { kind: "blank", mode: "grid", width: 12, height: 10 },
+            units: [
+              {
+                unitId: "u1",
+                label: "Hobgoblin",
+                source: { kind: "srd", templateId: "hobgoblin-1st-level-warrior" },
+                team: "monsters",
+                position: { x: 8, y: 5 },
+                control: "auto",
+              },
+            ],
+          },
+        },
+      });
+      expect(encDenied.status).toBe(403);
+
+      // 2) Emite token com campaign:encounter:draft
+      const { accessToken } = await issueToken(
+        "openid offline_access campaign:read campaign:npc:read campaign:encounter:draft",
+        ["campaign:read", "campaign:npc:read", "campaign:encounter:draft"],
+      );
+
+      // Localiza Capitão Dário na biblioteca da campanha
+      const [darioCreature] = await db
+        .select()
+        .from(schema.gmCreature)
+        .where(
+          and(
+            eq(schema.gmCreature.campaignId, pilotCampaignId),
+            eq(schema.gmCreature.name, "Capitão Dário"),
+          ),
+        );
+      expect(darioCreature).toBeDefined();
+
+      // 3) dry_run_encounter inline (sem gravar nada) avalia ND/NE contra grupo simulado nv 8
+      const inlineDraft = {
+        title: "Cerco no Cais das Brumas",
+        objective: "Conter o Capitão Dário e seus sentinelas",
+        publicDescription: "Lanternas balançam na névoa enquanto lâminas surgem no cais.",
+        privateNotes: "SEGREDO_ENCONTRO_REFORCO_ONDA2",
+        mapRef: { kind: "blank" as const, mode: "grid" as const, width: 14, height: 12 },
+        aiDifficulty: "heroic" as const,
+        units: [
+          {
+            unitId: "boss-dario",
+            label: "Capitão Dário",
+            source: { kind: "creature" as const, creatureId: darioCreature!.id },
+            team: "monsters" as const,
+            position: { x: 10, y: 6 },
+            control: "manual" as const,
+          },
+          {
+            unitId: "guard-1",
+            label: "Sentinela Hobgoblin",
+            source: { kind: "srd" as const, templateId: "hobgoblin-1st-level-warrior" },
+            team: "monsters" as const,
+            position: { x: 9, y: 5 },
+            control: "auto" as const,
+          },
+          {
+            unitId: "guard-2",
+            label: "Reforço Oculto",
+            source: { kind: "srd" as const, templateId: "hobgoblin-1st-level-warrior" },
+            team: "monsters" as const,
+            position: { x: 11, y: 8 },
+            control: "auto" as const,
+            hidden: true,
+            wave: 2,
+          },
+        ],
+      };
+
+      const dryInline = await callMcpRpc(accessToken, "tools/call", {
+        name: "dry_run_encounter",
+        arguments: {
+          campaignId: pilotCampaignId,
+          draft: inlineDraft,
+          simulatedPartyLevel: 8,
+          simulatedPartySize: 4,
+        },
+      });
+      const drySc = (
+        dryInline.body.result as {
+          structuredContent: {
+            ok: boolean;
+            persisted: boolean;
+            published: boolean;
+            difficulty: { totalEl: number | null; rating: string };
+            hiddenUnitsCount: number;
+          };
+        }
+      ).structuredContent;
+      expect(drySc.ok).toBe(true);
+      expect(drySc.persisted).toBe(false);
+      expect(drySc.published).toBe(false);
+      expect(drySc.difficulty.totalEl).not.toBeNull();
+      expect(drySc.hiddenUnitsCount).toBe(1);
+
+      // 4) Posição inválida (colisão / fora do mapa) rejeitada sem salvar nada
+      const badPlacement = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_encounter_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "enc-bad-pos",
+          draft: {
+            ...inlineDraft,
+            units: [
+              { ...inlineDraft.units[0]!, position: { x: 99, y: 99 } }, // fora do schema/mapa
+            ],
+          },
+        },
+      });
+      expect(badPlacement.body.error || (badPlacement.body.result as { isError?: boolean })?.isError).toBeTruthy();
+
+      // 5) create_encounter_draft concorrente -> 1 rascunho não publicado (publishedVersion: 0)
+      const createEncArgs = {
+        campaignId: pilotCampaignId,
+        idempotencyKey: "cerco-cais-v1",
+        draft: inlineDraft,
+        simulatedPartyLevel: 8,
+        simulatedPartySize: 4,
+      };
+      const [e1, e2] = await Promise.all([
+        callMcpRpc(accessToken, "tools/call", {
+          name: "create_encounter_draft",
+          arguments: createEncArgs,
+        }),
+        callMcpRpc(accessToken, "tools/call", {
+          name: "create_encounter_draft",
+          arguments: createEncArgs,
+        }),
+      ]);
+      const es1 = (e1.body.result as { structuredContent: Record<string, unknown> }).structuredContent;
+      const es2 = (e2.body.result as { structuredContent: Record<string, unknown> }).structuredContent;
+      expect(es1.ok).toBe(true);
+      expect(es2.ok).toBe(true);
+      expect(es1.encounterId).toBe(es2.encounterId);
+      expect(es1.published).toBe(false);
+      expect(es1.publishedVersion).toBe(0);
+      expect(es1.draftRevision).toBe(1);
+      expect(Boolean(es1.idempotentReplay) !== Boolean(es2.idempotentReplay)).toBe(true);
+      const encounterId = String(es1.encounterId);
+      expect(es1.editUrl).toBe(`/mesa/${pilotCampaignId}?section=encounters&encounterId=${encounterId}`);
+
+      // 6) revise_encounter_draft com optimistic locking + stale revision
+      const revEnc = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_encounter_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          encounterId,
+          expectedDraftRevision: 1,
+          idempotencyKey: "cerco-cais-rev2",
+          draft: { ...inlineDraft, title: "Cerco no Cais das Brumas (Revisado)" },
+          simulatedPartyLevel: 8,
+        },
+      });
+      const revEncSc = (
+        revEnc.body.result as { structuredContent: { ok: boolean; draftRevision: number } }
+      ).structuredContent;
+      expect(revEncSc.ok).toBe(true);
+      expect(revEncSc.draftRevision).toBe(2);
+
+      const staleEnc = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_encounter_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          encounterId,
+          expectedDraftRevision: 1,
+          idempotencyKey: "cerco-cais-stale",
+          draft: { ...inlineDraft, title: "Não Deve Sobrescrever" },
+        },
+      });
+      expect(
+        (staleEnc.body.result as { structuredContent: { errorCode: string } }).structuredContent
+          .errorCode,
+      ).toBe("REVISION_CONFLICT");
+
+      // 7) GM publica manualmente v1 (bump draftRevision -> 3); MCP revisa para draftRevision 4
+      // preservando a revisão publicada v1 intacta!
+      const pubV1 = await gmStore.publishGmEncounter(gmUserId, pilotCampaignId, encounterId);
+      expect(pubV1.revisionNumber).toBe(1);
+
+      const listEncs = await callMcpRpc(accessToken, "tools/call", {
+        name: "list_campaign_encounters",
+        arguments: { campaignId: pilotCampaignId },
+      });
+      const listSc = (
+        listEncs.body.result as {
+          structuredContent: {
+            encounters: Array<{ encounterId: string; draftRevision: number; publishedVersion: number }>;
+          };
+        }
+      ).structuredContent;
+      const listed = listSc.encounters.find((e) => e.encounterId === encounterId);
+      expect(listed?.draftRevision).toBe(3);
+      expect(listed?.publishedVersion).toBe(1);
+
+      const revAfterPub = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_encounter_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          encounterId,
+          expectedDraftRevision: 3,
+          idempotencyKey: "cerco-cais-after-pub",
+          draft: { ...inlineDraft, title: "Cerco Pós-Publicação (Rascunho v4)" },
+        },
+      });
+      expect(
+        (revAfterPub.body.result as { structuredContent: { draftRevision: number; publishedVersion: number } })
+          .structuredContent,
+      ).toMatchObject({ draftRevision: 4, publishedVersion: 1 });
+
+      // Snapshot publicado v1 permanece com o título original revisado antes da publicação!
+      const [pubRow] = await db
+        .select()
+        .from(schema.gmEncounterRevision)
+        .where(eq(schema.gmEncounterRevision.id, pubV1.revisionId));
+      expect(pubRow?.data.draft.title).toBe("Cerco no Cais das Brumas (Revisado)");
+    });
   },
 );

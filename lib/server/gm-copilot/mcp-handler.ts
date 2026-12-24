@@ -50,6 +50,16 @@ import {
   runReviseNpcDraft,
 } from "./npc-tools";
 import {
+  createEncounterDraftInputSchema,
+  dryRunEncounterInputSchema,
+  listCampaignEncountersInputSchema,
+  reviseEncounterDraftInputSchema,
+  runCreateEncounterDraft,
+  runDryRunEncounter,
+  runListCampaignEncounters,
+  runReviseEncounterDraft,
+} from "./encounter-tools";
+import {
   createRosterHeroDraftInputSchema,
   getRosterHeroInputSchema,
   listRosterHeroesInputSchema,
@@ -544,6 +554,94 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseRosterHeroDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia D — Encontros em rascunho e simulação (dry-run), sem publicação
+  // =========================================================================
+
+  server.registerTool(
+    "list_campaign_encounters",
+    {
+      title: "Listar encontros da campanha",
+      description:
+        "Lista encontros (rascunhos e versões publicadas) da campanha autorizada com número de unidades, mapa e link direto para o Preparador de Encontros.",
+      inputSchema: listCampaignEncountersInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignEncounters(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "dry_run_encounter",
+    {
+      title: "Simular encontro (dry-run e avaliação de ND/NE)",
+      description:
+        "Simula um encontro existente ou um draft inline sem gravar nem publicar nada. Valida mapa, células caminháveis, footprints, instanciação de combatentes e calcula dificuldade D&D 3.5 (ND/NE).",
+      inputSchema: dryRunEncounterInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runDryRunEncounter(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_encounter_draft",
+    {
+      title: "Criar rascunho de encontro (não publicado)",
+      description:
+        "Cria um rascunho privado de encontro selecionando mapa existente da campanha, posicionando NPCs combatentes ou monstros SRD em células livres válidas, equipes, controle manual/auto, ondas e ocultação. Avalia ND/NE e nunca publica automaticamente. Requer idempotencyKey e escopo campaign:encounter:draft.",
+      inputSchema: createEncounterDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:encounter:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateEncounterDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_encounter_draft",
+    {
+      title: "Revisar rascunho de encontro existente",
+      description:
+        "Atualiza um rascunho de encontro existente com optimistic locking obrigatório (expectedDraftRevision) e idempotencyKey. Preserva revisões já publicadas e não altera sessões ao vivo. Requer escopo campaign:encounter:draft.",
+      inputSchema: reviseEncounterDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:encounter:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseEncounterDraft(principal, args));
     },
   );
 
