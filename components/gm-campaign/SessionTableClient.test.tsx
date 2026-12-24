@@ -627,8 +627,121 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
     await waitFor(() => {
       expect(screen.getByTestId("aoo-prompt").textContent).toContain("Timer pausado (6.5s restantes)");
     });
-    const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
-    expect(postCalls).toHaveLength(0);
+    const commandPostCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => init?.method === "POST" && String(url).includes("/commands"),
+    );
+    expect(commandPostCalls).toHaveLength(0);
+  });
+
+  test("reconcilia ActionBar da Arena com presença e controle temporário (lease manual do Mestre em PC ausente)", async () => {
+    const combat = makeCombatFixture({
+      constructPos: { x: 3, y: 2 },
+      log: [{ seq: 0, type: "turn", actorId: "kael", message: "Vez de Kael." }],
+    });
+    combat.turnIndex = 1;
+
+    const baseSnap = makeSnapshot("gm", 40, combat, { legalActions: [] }) as GmSessionSnapshot;
+    const absentSnap: GmSessionSnapshot = {
+      ...baseSnap,
+      pcTemporaryControlEnabled: true,
+      settings: {
+        ...baseSnap.settings,
+        absenceControlPolicy: {
+          allowTemporaryControl: true,
+          allowGmManual: true,
+          allowLocalAi: true,
+          allowExternalCopilot: false,
+          defaultResources: {
+            allowConsumables: false,
+            allowSpellSlots: false,
+            allowDailyAbilities: false,
+            allowArtifactPowers: false,
+          },
+          returnBehavior: "auto_return",
+        },
+      },
+      members: baseSnap.members.map((m) =>
+        m.role === "player"
+          ? {
+              ...m,
+              online: false,
+              presenceState: "absent",
+              absencePreference: {
+                policyVersion: 1,
+                allowGmManual: true,
+                allowLocalAi: true,
+                allowExternalCopilot: false,
+                preferredAiTactic: "balanced",
+                resources: {
+                  allowConsumables: false,
+                  allowSpellSlots: false,
+                  allowDailyAbilities: false,
+                  allowArtifactPowers: false,
+                },
+              },
+            }
+          : m,
+      ),
+      activePcControlLeases: [],
+    };
+
+    const playerMember = baseSnap.members.find((m) => m.role === "player")!;
+    const leasedSnap: GmSessionSnapshot = {
+      ...absentSnap,
+      revision: 41,
+      encounter: {
+        ...absentSnap.encounter!,
+        legalActions: getLegalActions(combat, "kael"),
+      },
+      activePcControlLeases: [
+        {
+          id: "lease-1",
+          encounterRunId: "run-1",
+          gmHeroId: "kael",
+          combatantId: "kael",
+          ownerUserId: playerMember.userId,
+          controller: "gm_manual",
+          reason: "Jogador caiu da mesa",
+          scopeKind: "until_return",
+          allowedResourceKinds: ["none"],
+          aiTactic: "balanced",
+          startRound: 1,
+          maxRound: null,
+          expiresAt: "2026-12-24T13:00:00.000Z",
+          revision: 41,
+        },
+      ],
+    };
+
+    let currentSnap: GmSessionSnapshot = absentSnap;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => currentSnap,
+      })),
+    );
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+
+    // 1. Sem lease ativa: Mestre vê badge Ausente e botões Assumir temporariamente + Pular turno
+    expect(screen.getAllByText(/Ausente/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Assumir temporariamente/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Pular turno/i })).toBeTruthy();
+
+    // 2. Com lease manual ativa: Mestre recebe ActionBar completa da Arena + botão de devolver controle
+    currentSnap = leasedSnap;
+    await act(async () => {
+      eventSources[0]?.emitRevision(41);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Devolver controle ao jogador/i })).toBeTruthy();
+    });
+    expect(screen.getByRole("button", { name: /Mover/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Atacar/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Encerrar/i })).toBeTruthy();
   });
 
   test("mobile 390px renderiza InitiativeStrip, dock compacto com HeroLine e abre BottomSheet", async () => {

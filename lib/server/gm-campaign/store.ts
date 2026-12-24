@@ -3602,7 +3602,7 @@ export async function executeGmSessionCommand(
             400,
           );
         }
-        const syncedRun = syncRunVisionMemory(result.run);
+        const syncedRun = syncRunAooClock(syncRunVisionMemory(result.run), camp.settings, now);
         await tx
           .update(gmEncounterRun)
           .set({ data: syncedRun, updatedAt: now })

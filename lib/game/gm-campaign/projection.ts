@@ -1006,10 +1006,11 @@ export function projectSessionSnapshot(input: {
     };
   });
 
+  const resolvedRunId = input.runId ?? input.activeRunId ?? undefined;
   if (effectiveRole === "player") {
     const encounter = input.run
       ? projectEncounterRunForPlayer({
-          ...(input.runId ? { runId: input.runId } : {}),
+          ...(resolvedRunId ? { runId: resolvedRunId } : {}),
           run: input.run,
           viewerUserId: input.viewerUserId,
           viewerHeroIds,
@@ -1083,7 +1084,7 @@ export function projectSessionSnapshot(input: {
 
   const gmEncounter = input.run
     ? projectEncounterRunForGm({
-        ...(input.runId ? { runId: input.runId } : {}),
+        ...(resolvedRunId ? { runId: resolvedRunId } : {}),
         run: input.run,
         viewerUserId: input.viewerUserId,
         paused,

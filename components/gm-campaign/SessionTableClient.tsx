@@ -797,12 +797,23 @@ function SessionTableLive({
       encounter &&
       legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
   );
+  const campaignAbsencePolicy = normalizeCampaignAbsencePolicy(
+    snapshot.settings.absenceControlPolicy,
+  );
+  const activeLeaseByCombatantId = new Map<string, PublicPcControlLeaseView>(
+    (snapshot.activePcControlLeases ?? []).map((l) => [l.combatantId, l]),
+  );
+  const activeActorLease = activeActor
+    ? (activeLeaseByCombatantId.get(activeActor.id) ?? null)
+    : null;
   const ownCombatTurn = Boolean(
     encounter &&
       !paused &&
       activeActor &&
       !pendingAoo &&
-      (isGmUi ? isActorNonPlayer : activeActor.ownerId === snapshot.you) &&
+      (isGmUi
+        ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
+        : activeActor.ownerId === snapshot.you) &&
       legalActions.length > 0,
   );
   const canActInCombat = ownCombatTurn && !busy;
@@ -846,7 +857,9 @@ function SessionTableLive({
     : currentActorHidden
       ? "Movimento nas sombras..."
       : isGmUi && activeActor && !isActorNonPlayer
-        ? `Vez de ${activeActor.name} (jogador)`
+        ? activeActorLease?.controller === "game_ai"
+          ? `IA local temporária ativa para ${activeActor.name}`
+          : `Vez de ${activeActor.name} (jogador)`
         : `Aguardando a vez de ${activeActor?.name ?? "outro participante"}`;
 
   const tactical = useTacticalControls({
@@ -1089,15 +1102,6 @@ function SessionTableLive({
     return true;
   }
 
-  const campaignAbsencePolicy = normalizeCampaignAbsencePolicy(
-    snapshot.settings.absenceControlPolicy,
-  );
-  const activeLeaseByCombatantId = new Map<string, PublicPcControlLeaseView>(
-    (snapshot.activePcControlLeases ?? []).map((l) => [l.combatantId, l]),
-  );
-  const activeActorLease = activeActor
-    ? (activeLeaseByCombatantId.get(activeActor.id) ?? null)
-    : null;
   const activeActorOwnerMember =
     activeActor?.team === "party" && activeActor.ownerId
       ? (snapshot.members.find((m) => m.userId === activeActor.ownerId) ?? null)
@@ -2748,6 +2752,14 @@ function SessionTableLive({
                     ? playerEncounter.enemyVitality[c.id]
                     : null;
                   const mode = gmEncounter ? gmEncounter.unitControl[c.id] : undefined;
+                  const ownerMember =
+                    c.team === "party" && c.ownerId
+                      ? snapshot.members.find((m) => m.userId === c.ownerId)
+                      : undefined;
+                  const ownerPresence = ownerMember
+                    ? resolveMemberPresenceState(ownerMember)
+                    : null;
+                  const unitLease = activeLeaseByCombatantId.get(c.id) ?? null;
                   return (
                     <div
                       key={c.id}
@@ -2757,10 +2769,34 @@ function SessionTableLive({
                       }`}
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-[#f3e6d0]">
-                          <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
-                          {c.name}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-semibold text-[#f3e6d0]">
+                            <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
+                            {c.name}
+                          </p>
+                          {ownerPresence && (
+                            <span
+                              className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${presenceBadgeClasses(ownerPresence)}`}
+                            >
+                              {SESSION_PRESENCE_LABELS[ownerPresence]}
+                            </span>
+                          )}
+                          {c.team === "party" && c.ownerId && (
+                            <span
+                              className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${
+                                unitLease
+                                  ? unitLease.controller === "gm_manual"
+                                    ? "border-amber-600/70 bg-amber-950/60 text-amber-200"
+                                    : "border-sky-600/70 bg-sky-950/60 text-sky-200"
+                                  : "border-[#3a2a1c] bg-[#221812] text-[#d6c3a9]"
+                              }`}
+                            >
+                              {unitLease
+                                ? PC_LEASE_CONTROLLER_LABELS[unitLease.controller]
+                                : "Jogador"}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#b9a48a]">
                           {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
                             ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
@@ -2768,6 +2804,32 @@ function SessionTableLive({
                           {c.conditions.length > 0 && ` · ${formatConditionsPt(c.conditions)}`}
                         </p>
                       </div>
+                      {isGmUi && c.team === "party" && c.ownerId && unitLease && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleRevokeOrReclaimLease(unitLease.id, "revoke");
+                          }}
+                          className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200"
+                        >
+                          Devolver
+                        </button>
+                      )}
+                      {!isGmUi && c.ownerId === snapshot.you && unitLease && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleRevokeOrReclaimLease(unitLease.id, "reclaim");
+                          }}
+                          className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
+                        >
+                          Retomar
+                        </button>
+                      )}
                       {isGmUi && !(c.team === "party" && c.ownerId) && (
                         <button
                           type="button"
@@ -2829,6 +2891,111 @@ function SessionTableLive({
           )}
           {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
             <div className="space-y-3">
+              {activeActor && !isActorNonPlayer && (
+                <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="font-semibold text-[#f0c36a]">{activeActor.name}</span>
+                    {activeActorOwnerPresence && (
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(activeActorOwnerPresence)}`}
+                      >
+                        {activeActorOwnerMember?.alias ?? "Jogador"} ·{" "}
+                        {SESSION_PRESENCE_LABELS[activeActorOwnerPresence]}
+                      </span>
+                    )}
+                  </div>
+                  {activeActorLease ? (
+                    <div className="space-y-1.5">
+                      {activeActorLease.controller === "game_ai" && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || paused}
+                            onClick={() => {
+                              setMobileSheet(null);
+                              void sendCommand({ type: "ai_step_action", actorId: activeActor.id });
+                            }}
+                            className="flex-1 rounded-lg border border-sky-700/60 bg-sky-950/50 py-2 text-xs font-medium text-sky-200"
+                          >
+                            1 ação IA (PC)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || paused}
+                            onClick={() => {
+                              setMobileSheet(null);
+                              void sendCommand({ type: "ai_play_unit_turn", actorId: activeActor.id });
+                            }}
+                            className="flex-1 rounded-lg bg-sky-700 py-2 text-xs font-semibold text-white"
+                          >
+                            Turno IA (PC)
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setMobileSheet(null);
+                          void handleRevokeOrReclaimLease(activeActorLease.id, "revoke");
+                        }}
+                        className="w-full rounded-lg border border-red-700/60 bg-red-950/40 py-2 text-xs font-semibold text-red-200"
+                      >
+                        Devolver controle ao jogador
+                      </button>
+                    </div>
+                  ) : (
+                    (() => {
+                      const check = canTakeOverAbsentPc(
+                        activeActorOwnerPresence,
+                        activeActorOwnerPref,
+                      );
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              disabled={busy || paused || !check.allowed || !activeActor.ownerId}
+                              onClick={() => {
+                                setMobileSheet(null);
+                                setLeaseModalTarget({
+                                  heroId: activeActor.id,
+                                  heroName: activeActor.name,
+                                  ownerUserId: activeActor.ownerId!,
+                                  ownerAlias: activeActorOwnerMember?.alias ?? "Jogador",
+                                });
+                              }}
+                              className="flex-1 rounded-lg bg-[#c45c26] py-2 text-xs font-semibold text-white disabled:opacity-45"
+                            >
+                              Assumir temporariamente
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || paused}
+                              onClick={() => {
+                                setMobileSheet(null);
+                                void sendCommand({
+                                  type: "gm_intervene",
+                                  intervention: {
+                                    kind: "skip_turn",
+                                    reason: `${activeActorOwnerMember?.alias ?? "Jogador"} ausente no turno`,
+                                  },
+                                });
+                              }}
+                              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#e6d7be]"
+                            >
+                              Pular turno
+                            </button>
+                          </div>
+                          {!check.allowed && check.reason && (
+                            <p className="text-[10px] text-[#8f7b65]">{check.reason}</p>
+                          )}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+              )}
               {activeActor && isActorNonPlayer && (
                 <div className="flex gap-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5">
                   <button
