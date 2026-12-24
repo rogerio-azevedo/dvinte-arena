@@ -224,6 +224,10 @@ export interface HeroVitals {
   maxHpSnapshot?: number;
   conditions: Condition[];
   activeEffects?: ActiveEffect[];
+  /** Identidades das preparações de magia já gastas desde o último descanso longo (aditivo). */
+  spentPreparedEntryIds?: string[];
+  /** Época monotônica de descanso longo do herói para controle de recursos diários. */
+  spellRestEpoch?: number;
   updatedAt: string;
 }
 
@@ -493,6 +497,7 @@ export type CombatActionType =
   | "total-defense"
   | "withdraw"
   | "cast"
+  | "artifact-cast"
   | "rage"
   | "smite"
   | "lay-on-hands"
@@ -550,6 +555,10 @@ export interface CombatAction {
   accelerated?: boolean;
   /** Revisão esperada do TerrainLayout para autoridade/concorrência. */
   expectedRevision?: string;
+  /** Campos de ativação de poder de artefato em combate (`artifact-cast`). */
+  artifactInstanceId?: string;
+  artifactPowerId?: string;
+  sacrificedEntryId?: string;
 }
 
 export interface DieRoll {
@@ -606,6 +615,65 @@ export interface CombatEvent {
   saveType?: SaveType;
   natural?: 1 | 20;
   check?: CheckOutcome;
+  /** Indica magia ou poder de artefato que exige adjudicação manual do Mestre. */
+  manualAdjudication?: boolean;
+}
+
+export interface CombatPreparedSpellEntry {
+  entryId: string;
+  spellId: string;
+  progressionId: string;
+  circle: number;
+  domainRestricted: boolean;
+  spent: boolean;
+  executable: boolean;
+}
+
+export interface CombatCasterProgressionSnapshot {
+  listId: string;
+  labelPt: string;
+  caster: "arcane" | "divine";
+  casting: "prepared" | "spontaneous";
+  spellAbility: Ability;
+  casterLevel: number;
+  effectiveTableLevel: number;
+  maxUnlockedCircle: number;
+  baseSlotsPerDay: number[];
+}
+
+export interface CombatantArtifactPowerSnapshot {
+  instanceId: string;
+  definitionId: string;
+  definitionRevision: number;
+  artifactName: string;
+  powerId: string;
+  powerName: string;
+  kind: "substitute-prepared-spell" | "narrative-revelation" | "gm-adjudicated";
+  mode: "executable" | "gm-adjudicated";
+  activation: string;
+  equipState: "equipped" | "carried" | "stored";
+  identified: boolean;
+  requireEquipped: boolean;
+  disableWhenMelded: boolean;
+  requireIdentified: boolean;
+  remainingUses: number | null;
+  maxUses: number | null;
+  recharge: "long-rest" | "encounter" | "manual" | null;
+  homebrew: boolean;
+  descriptionPublic: string;
+  secret?: boolean;
+  substituteConfig?: {
+    allowedSpellListId: "cleric" | "druid" | "wizard" | "paladin" | "ranger";
+    circleRule: "same-or-lower" | "same-only";
+    allowDomainSlot: boolean;
+    enforceAlignmentDescriptor: boolean;
+    enforceAbilityMinimum: boolean;
+  };
+  adjudicatedConfig?: {
+    ruleSummaryPt: string;
+    rollExpr?: string;
+    allowPlayerTrigger: boolean;
+  };
 }
 
 export interface Combatant {
@@ -761,6 +829,17 @@ export interface Combatant {
   improvedEvasion?: boolean;
   /** Efeitos duradouros com contagem de rodadas e origem (ex.: paralisia de Carniçal). */
   activeEffects?: ActiveEffect[];
+  /** Preparações individuais identificáveis por progressão, círculo e domínio (aditivo). */
+  preparedEntries?: CombatPreparedSpellEntry[];
+  /** Progressões de conjuração efetivas (suporte a multiclasse e classes de prestígio). */
+  casterProgressions?: CombatCasterProgressionSnapshot[];
+  /** Tendência e divindade do combatente para restrições de descritores divinos. */
+  alignment?: Alignment;
+  deityId?: string;
+  /** Equipamento fundido em forma alternativa (ex.: Forma Selvagem): desativa artefatos sensíveis. */
+  meldedEquipment?: boolean;
+  /** Snapshot autoritativo de poderes de artefatos de campanha portados pelo combatente. */
+  artifactPowers?: CombatantArtifactPowerSnapshot[];
 }
 
 export interface ArenaMap {
@@ -878,6 +957,8 @@ export interface CharacterGrimoire {
   knownSpells?: string[];
   /** Magias preparadas por círculo ("0".."9") para conjuradores preparados (Mago, Clérigo, Druida, Paladino, Ranger). */
   preparedSpells?: Record<string, string[]>;
+  /** Magias preparadas especificamente em espaços reservados de domínio por círculo ("1".."9" ou "cleric:1".."cleric:9"). */
+  domainPreparedSpells?: Record<string, string>;
   /** Snapshots leves certificados pelo servidor (evita empacotar 608 magias no bundle cliente). */
   spellSnapshots?: Record<string, GrimoireSpellSnapshot>;
   /** Revisão monotônica do grimório. */

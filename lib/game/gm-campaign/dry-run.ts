@@ -1,6 +1,7 @@
 import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { buildAttackFx, type AttackFx } from "@/lib/game/attack-fx";
-import { currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import type { SubstitutionSpellInfo } from "@/lib/rules/combat/artifact-substitution";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import type {
   CharacterBuild,
@@ -532,6 +533,85 @@ export function executeDryRunAction(
   const notice = applied.bumped
     ? `Esbarrou em ${applied.bumpedEnemyName ?? "um inimigo"} na escuridão!`
     : null;
+
+  return {
+    state: {
+      ...state,
+      run: synced,
+      lastNotice: notice,
+    },
+    fx,
+    notice,
+  };
+}
+
+/**
+ * Executa uma substituição de magia por artefato (ex.: Graça de Eldranor) no modo Ensaio.
+ * Usa exclusivamente uma cópia isolada em memória — nunca altera instâncias reais nem o banco.
+ */
+export function executeDryRunArtifactCast(
+  state: DryRunSessionState,
+  input: {
+    actorId: string;
+    artifactInstanceId: string;
+    artifactPowerId: string;
+    sacrificedEntryId: string;
+    spellId: string;
+    targetId?: string;
+    defensive?: boolean;
+    targetSpellInfo?: SubstitutionSpellInfo | null;
+  },
+): DryRunStepResult {
+  if (state.run.combat.status !== "active") {
+    throw new Error("O combate de ensaio já foi encerrado.");
+  }
+  if (state.run.combat.pendingAoo) {
+    throw new Error("Resolva o Ataque de Oportunidade pendente primeiro.");
+  }
+  const actor = currentActor(state.run.combat);
+  if (actor.id !== input.actorId) {
+    throw new Error("Só é possível ativar o poder do artefato no turno do portador.");
+  }
+
+  const nextRun = structuredClone(state.run);
+  const prevLogLen = nextRun.combat.log.length;
+  const controllableIds = getDryRunControllableIds(state);
+  const baseOpts = buildDryRunApplyOpts(nextRun, state, controllableIds);
+  const applyOpts: ApplyActionOptions = {
+    ...baseOpts,
+    ...(input.targetSpellInfo
+      ? {
+          resolveSubstitutionSpell: (id: string) =>
+            id === input.targetSpellInfo!.id ? input.targetSpellInfo! : null,
+        }
+      : {}),
+  };
+
+  nextRun.combat = applyAction(
+    nextRun.combat,
+    {
+      type: "artifact-cast",
+      actorId: input.actorId,
+      artifactInstanceId: input.artifactInstanceId,
+      artifactPowerId: input.artifactPowerId,
+      sacrificedEntryId: input.sacrificedEntryId,
+      spellId: input.spellId,
+      ...(input.targetId ? { targetId: input.targetId } : {}),
+      ...(input.defensive ? { defensive: true } : {}),
+    },
+    applyOpts,
+  );
+
+  if (nextRun.vision?.stealthedUnits?.[input.actorId]) {
+    delete nextRun.vision.stealthedUnits[input.actorId];
+  }
+
+  const synced = syncRunVisionMemory(nextRun);
+  const newEvents = synced.combat.log.slice(prevLogLen);
+  const fx = buildAttackFx(newEvents, synced.combat.combatants);
+  const notice =
+    newEvents[newEvents.length - 1]?.message ??
+    "Poder de artefato executado no ensaio isolado (sem alterar a campanha).";
 
   return {
     state: {

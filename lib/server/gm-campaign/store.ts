@@ -5,6 +5,10 @@ import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
 import {
   character,
+  gmArtifactCustodyLog,
+  gmArtifactDefinition,
+  gmArtifactInstance,
+  gmArtifactRevelation,
   gmCampaign,
   gmCampaignRoster,
   gmChapter,
@@ -23,10 +27,21 @@ import {
   gmSession,
   gmSessionPlan,
 } from "@/lib/db/schema";
+import { combatantFromBuild } from "@/lib/game/build-character";
 import { generateCharacter } from "@/lib/game/generate-character";
+import {
+  buildCombatantArtifactPowers,
+  projectOwnedArtifactForPlayer,
+  projectRevelationForPlayer,
+  stripCampaignArtifactsFromBuild,
+  syncPowerChargesWithDefinition,
+  type PlayerArtifactRevelationView,
+  type PlayerOwnedArtifactView,
+} from "@/lib/game/gm-campaign/artifacts";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
 import {
   applyGmIntervention,
+  applyHeroVitalsToCombatant,
   applyVisionCommandToState,
   buildPublishedRevision,
   buildSessionSceneState,
@@ -78,9 +93,26 @@ import {
   type GmSessionSnapshot,
   type PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
-import { currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
 import { createRng, rollDice } from "@/lib/rules/dice";
-import type { CharacterBuild, CombatAction, SaveType } from "@/lib/rules/types";
+import type {
+  CharacterBuild,
+  CombatAction,
+  CombatantArtifactPowerSnapshot,
+  SaveType,
+} from "@/lib/rules/types";
+import { resolveCompendiumSubstitutionSpell } from "./artifact-spell-resolver";
+import {
+  loadCampaignHeroArtifactPowersInTx,
+  loadHiddenArtifactInstanceIdsForPlayerInTx,
+  lockAndSpendArtifactPowerChargeInTx,
+  migrateRosterArtifactsToHeroInTx,
+  rechargeCampaignArtifactsOnLongRestInTx,
+  rowToArtifactDefinition,
+  rowToArtifactInstance,
+} from "./artifacts-store";
+import { isGmArtifactsEnabled } from "./flag";
 import { ownsCharacter } from "@/lib/server/character-owner";
 import { writeBuildAndSnapshot } from "@/lib/server/owned-build";
 import {
@@ -480,6 +512,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         status: camp.status,
         revision: camp.revision,
         settings: camp.settings,
+        artifactsEnabled: isGmArtifactsEnabled(),
         role: member.role,
         you: userId,
         members: publicMembers,
@@ -496,6 +529,9 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
 
       if (member.role !== "gm") {
         const ownHero = heroByUser.get(userId);
+        const hiddenOwnArtifactIds = ownHero
+          ? await loadHiddenArtifactInstanceIdsForPlayerInTx(tx, campaignId, ownHero.id)
+          : new Set<string>();
         return {
           ...base,
           myHero: ownHero
@@ -504,7 +540,9 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 name: ownHero.name,
                 classId: ownHero.classId,
                 level: ownHero.level,
-                build: redactBuildForPlayer(ownHero.build),
+                build: redactBuildForPlayer(ownHero.build, {
+                  hiddenArtifactInstanceIds: hiddenOwnArtifactIds,
+                }),
                 vitals: ownHero.vitals,
               }
             : null,
@@ -896,6 +934,13 @@ export async function acceptGmInvite(
           updatedAt: now,
         })
         .where(eq(gmCampaignRoster.id, claimedRosterId));
+      await migrateRosterArtifactsToHeroInTx(tx, {
+        campaignId: camp.id,
+        rosterId: claimedRosterId,
+        heroId,
+        claimingUserId: userId,
+        now,
+      });
     }
 
     await tx
@@ -1291,6 +1336,7 @@ function buildDryRunResponse(input: {
   customResolver?: CustomMapResolver;
   simulatedPartyLevel?: number;
   simulatedPartySize?: number;
+  artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
 }) {
   const ref = normalizeMapRef(
     { mapRef: input.draft.mapRef, mapPresetId: input.draft.mapPresetId },
@@ -1367,6 +1413,9 @@ function buildDryRunResponse(input: {
     heroes: fallbackHeroes,
     seed: randomInt(1, 2147483647),
     settings: input.settings,
+    ...(input.artifactPowersByHeroId
+      ? { artifactPowersByHeroId: input.artifactPowersByHeroId }
+      : {}),
   });
   const partyBuilds: CharacterBuild[] = fallbackHeroes.map((h) => ({
     ...structuredClone(h.build),
@@ -1428,6 +1477,11 @@ export async function buildGmEncounterDryRunTx(
 
   const creatures = await loadCreaturesMap(tx, campaignId);
   const heroes = await loadHeroesWithMembers(tx, campaignId);
+  const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
+    tx,
+    campaignId,
+    heroes.map((h) => h.heroId),
+  );
   const ref = normalizeMapRef(
     { mapRef: effectiveDraft.mapRef, mapPresetId: effectiveDraft.mapPresetId },
     DEFAULT_BLANK_GRID_MAP_REF,
@@ -1442,6 +1496,7 @@ export async function buildGmEncounterDryRunTx(
     userId,
     settings: camp.settings ?? DEFAULT_GM_CAMPAIGN_SETTINGS,
     customResolver,
+    artifactPowersByHeroId,
     simulatedPartyLevel: input.simulatedPartyLevel,
     simulatedPartySize: input.simulatedPartySize,
   });
@@ -1468,6 +1523,11 @@ export async function buildGmEncounterDryRun(
       if (!enc) throw new GmCampaignError("Encontro não encontrado.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
+        tx,
+        campaignId,
+        heroes.map((h) => h.heroId),
+      );
       const effectiveDraft = draftOverride ?? enc.draft;
       const ref = normalizeMapRef(
         { mapRef: effectiveDraft.mapRef, mapPresetId: effectiveDraft.mapPresetId },
@@ -1483,6 +1543,7 @@ export async function buildGmEncounterDryRun(
         userId,
         settings: camp.settings,
         customResolver,
+        artifactPowersByHeroId,
       });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -1504,6 +1565,11 @@ export async function buildGmEncounterDryRunFromDraft(
       if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
+        tx,
+        campaignId,
+        heroes.map((h) => h.heroId),
+      );
       const ref = normalizeMapRef(
         { mapRef: draft.mapRef, mapPresetId: draft.mapPresetId },
         DEFAULT_BLANK_GRID_MAP_REF,
@@ -1518,6 +1584,7 @@ export async function buildGmEncounterDryRunFromDraft(
         userId,
         settings: camp.settings,
         customResolver,
+        artifactPowersByHeroId,
       });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -1849,6 +1916,152 @@ export async function readGmSessionSnapshot(
       }
 
       const nowMs = Date.now();
+      const artifactsEnabled = isGmArtifactsEnabled();
+      let ownedArtifacts: PlayerOwnedArtifactView[] | undefined;
+      let artifactRevelations: PlayerArtifactRevelationView[] | undefined;
+      let campaignArtifacts: GmSessionSnapshot["campaignArtifacts"] | undefined;
+      let hiddenOwnArtifactInstanceIds: Set<string> | undefined;
+
+      if (artifactsEnabled) {
+        try {
+          const defRows = await tx
+            .select()
+            .from(gmArtifactDefinition)
+            .where(
+              and(
+                eq(gmArtifactDefinition.campaignId, campaignId),
+                isNull(gmArtifactDefinition.archivedAt),
+              ),
+            );
+          const instRows = await tx
+            .select()
+            .from(gmArtifactInstance)
+            .where(eq(gmArtifactInstance.campaignId, campaignId));
+          const revRows = await tx
+            .select()
+            .from(gmArtifactRevelation)
+            .where(eq(gmArtifactRevelation.campaignId, campaignId));
+          const defById = new Map(defRows.map((d) => [d.id, rowToArtifactDefinition(d)]));
+          const effectiveIsPlayer = member.role !== "gm" || Boolean(options?.viewAsPlayer);
+          const inspectedHero =
+            member.role === "gm" && options?.viewAsPlayer && options.asHeroId
+              ? heroes.find((h) => h.id === options.asHeroId) ?? heroes[0]
+              : heroByUser.get(userId);
+
+          if (effectiveIsPlayer) {
+            const viewerUid = inspectedHero?.ownerId ?? userId;
+            hiddenOwnArtifactInstanceIds = inspectedHero
+              ? await loadHiddenArtifactInstanceIdsForPlayerInTx(tx, campaignId, inspectedHero.id)
+              : new Set<string>();
+            ownedArtifacts = [];
+            if (inspectedHero) {
+              for (const instRow of instRows) {
+                if (instRow.holderKind !== "hero" || instRow.holderId !== inspectedHero.id) continue;
+                const def = defById.get(instRow.definitionId);
+                if (!def) continue;
+                const projected = projectOwnedArtifactForPlayer(def, rowToArtifactInstance(instRow));
+                if (projected) ownedArtifacts.push(projected);
+              }
+            }
+            const instById = new Map(instRows.map((r) => [r.id, r]));
+            artifactRevelations = revRows
+              .map((r) => {
+                const inst = instById.get(r.instanceId);
+                const def = inst ? defById.get(inst.definitionId) : undefined;
+                const isOwned = Boolean(
+                  inspectedHero &&
+                    inst &&
+                    inst.holderKind === "hero" &&
+                    inst.holderId === inspectedHero.id,
+                );
+                const safeName =
+                  def && (def.visibility === "public" || (isOwned && inst?.identified))
+                    ? def.name
+                    : "Relíquia revelada";
+                return projectRevelationForPlayer(
+                  {
+                    id: r.id,
+                    campaignId: r.campaignId,
+                    instanceId: r.instanceId,
+                    powerId: r.powerId,
+                    createdBy: r.createdBy,
+                    title: r.title,
+                    draftText: r.draftText,
+                    draftAssetId: r.draftAssetId,
+                    status: r.status,
+                    publishedTitle: r.publishedTitle,
+                    publishedText: r.publishedText,
+                    publishedAssetId: r.publishedAssetId,
+                    audienceUserIds: r.audienceUserIds ?? [],
+                    revokedUserIds: r.revokedUserIds ?? [],
+                    revealedAt: r.revealedAt ? r.revealedAt.toISOString() : null,
+                    revealedSessionId: r.revealedSessionId,
+                    revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
+                    revision: r.revision,
+                    createdAt: r.createdAt.toISOString(),
+                    updatedAt: r.updatedAt.toISOString(),
+                  },
+                  viewerUid,
+                  safeName,
+                );
+              })
+              .filter((item): item is NonNullable<typeof item> => item !== null);
+          } else {
+            const heroNameById = new Map(heroes.map((h) => [h.id, h.name]));
+            campaignArtifacts = instRows.map((instRow) => {
+              const def = defById.get(instRow.definitionId);
+              const charges = def
+                ? syncPowerChargesWithDefinition(instRow.powerCharges ?? {}, def.powers)
+                : (instRow.powerCharges ?? {});
+              const powerSummary = (def?.powers ?? [])
+                .map((p) => {
+                  const ch = charges[p.id];
+                  const uses =
+                    ch && ch.max !== null && ch.remaining !== null
+                      ? `${ch.remaining}/${ch.max}`
+                      : "ilimitado";
+                  return `${p.name} (${uses})`;
+                })
+                .join(" · ");
+              const holderLabel =
+                instRow.holderKind === "hero" && instRow.holderId
+                  ? (heroNameById.get(instRow.holderId) ?? "Herói")
+                  : instRow.holderKind === "vault"
+                    ? "Cofre"
+                    : instRow.holderKind;
+              return {
+                instanceId: instRow.id,
+                definitionId: instRow.definitionId,
+                name: def?.name ?? "Artefato",
+                holderKind: instRow.holderKind,
+                holderId: instRow.holderId,
+                holderLabel,
+                equipState: instRow.equipState,
+                identified: instRow.identified,
+                powerSummary,
+                revelations: revRows
+                  .filter((r) => r.instanceId === instRow.id)
+                  .map((r) => ({
+                    id: r.id,
+                    powerId: r.powerId,
+                    title: r.title,
+                    status: r.status,
+                    audienceUserIds: r.audienceUserIds ?? [],
+                    revision: r.revision,
+                  })),
+              };
+            });
+          }
+        } catch (err) {
+          const code =
+            err && typeof err === "object"
+              ? ((err as { code?: unknown; cause?: { code?: unknown } }).code ??
+                (err as { cause?: { code?: unknown } }).cause?.code)
+              : undefined;
+          if (code !== "42P01") throw err;
+        }
+      }
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
@@ -1862,6 +2075,11 @@ export async function readGmSessionSnapshot(
           member.role === "gm" && options?.viewAsPlayer ? (options.asHeroId ?? null) : null,
         viewerUserId: userId,
         settings: camp.settings,
+        artifactsEnabled,
+        ...(ownedArtifacts ? { ownedArtifacts } : {}),
+        ...(artifactRevelations ? { artifactRevelations } : {}),
+        ...(campaignArtifacts ? { campaignArtifacts } : {}),
+        ...(hiddenOwnArtifactInstanceIds ? { hiddenOwnArtifactInstanceIds } : {}),
         members: members.map((m) => {
           const h = heroByUser.get(m.userId);
           return {
@@ -1899,7 +2117,11 @@ async function syncCombatHeroVitals(
 ) {
   for (const c of run.combat.combatants) {
     if (c.team !== "party" || !c.ownerId) continue;
-    const vitals = extractHeroVitals(c, nowIso);
+    const [existingHero] = await tx
+      .select({ vitals: gmHero.vitals })
+      .from(gmHero)
+      .where(and(eq(gmHero.id, c.id), eq(gmHero.campaignId, campaignId)));
+    const vitals = extractHeroVitals(c, nowIso, existingHero?.vitals);
     await tx
       .update(gmHero)
       .set({ vitals, updatedAt: new Date(nowIso) })
@@ -2519,6 +2741,11 @@ export async function executeGmSessionCommand(
             400,
           );
         }
+        const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
+          tx,
+          campaignId,
+          heroes.map((h) => h.heroId),
+        );
         const runData = startEncounterFromRevision({
           revisionId: revRow.id,
           revision: revRow.data,
@@ -2527,6 +2754,7 @@ export async function executeGmSessionCommand(
           currentScene: nextScene,
           fromCurrentScene: cmd.fromCurrentScene,
           settings: camp.settings,
+          artifactPowersByHeroId,
         });
         const runId = randomUUID();
         await tx.insert(gmEncounterRun).values({
@@ -2939,6 +3167,8 @@ export async function executeGmSessionCommand(
             ...hero.vitals,
             ...(cmd.fullHeal ? { currentHp: fresh.currentHp, maxHpSnapshot: fresh.maxHpSnapshot } : {}),
             ...(cmd.clearConditions ? { conditions: [], activeEffects: [] } : {}),
+            spentPreparedEntryIds: [],
+            spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
             updatedAt: nowIso,
           };
           await tx
@@ -2946,13 +3176,24 @@ export async function executeGmSessionCommand(
             .set({ vitals: updated, updatedAt: now })
             .where(and(eq(gmHero.id, hero.heroId), eq(gmHero.campaignId, campaignId)));
         }
+        const rechargedArtifacts = await rechargeCampaignArtifactsOnLongRestInTx(tx, {
+          campaignId,
+          sessionId,
+          actorUserId: userId,
+          heroIds: heroes.map((h) => h.heroId),
+          now,
+        });
+        extraReceipt.rechargedArtifacts = rechargedArtifacts;
         await appendEvent(tx, {
           campaignId,
           sessionId,
           visibility: "public",
           kind: "scene",
           actorUserId: userId,
-          summary: "O grupo descansou e recuperou seus pontos de vida.",
+          summary:
+            rechargedArtifacts > 0
+              ? `O grupo realizou um descanso longo, recuperando PV, preparações diárias e ${rechargedArtifacts} artefato(s) elegível(is).`
+              : "O grupo realizou um descanso longo e recuperou PV e preparações diárias.",
         });
         break;
       }
@@ -3094,11 +3335,12 @@ export async function executeGmSessionCommand(
             .from(character)
             .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
           if (sourceChar) {
-            await writeBuildAndSnapshot(tx, {
+            const cleanGlobalBuild = stripCampaignArtifactsFromBuild({
               ...granted.build,
               id: sourceChar.id,
               ownerId: sourceChar.ownerId,
             });
+            await writeBuildAndSnapshot(tx, cleanGlobalBuild);
           }
         }
 
@@ -3167,11 +3409,12 @@ export async function executeGmSessionCommand(
             .from(character)
             .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
           if (sourceChar) {
-            await writeBuildAndSnapshot(tx, {
+            const cleanGlobalBuild = stripCampaignArtifactsFromBuild({
               ...identified.build,
               id: sourceChar.id,
               ownerId: sourceChar.ownerId,
             });
+            await writeBuildAndSnapshot(tx, cleanGlobalBuild);
           }
         }
 
@@ -3225,6 +3468,415 @@ export async function executeGmSessionCommand(
           },
         });
         if (rollPayload) extraReceipt.roll = rollPayload;
+        break;
+      }
+
+      case "artifact_activate_power": {
+        if (!isGmArtifactsEnabled()) {
+          throw new GmCampaignError("Artefatos personalizados de campanha indisponíveis.", 404);
+        }
+        const [instRow] = await tx
+          .select()
+          .from(gmArtifactInstance)
+          .where(
+            and(
+              eq(gmArtifactInstance.id, cmd.instanceId),
+              eq(gmArtifactInstance.campaignId, campaignId),
+            ),
+          )
+          .for("update");
+        if (!instRow) throw new GmCampaignError("Instância de artefato não encontrada.", 404);
+        if (cmd.expectedRevision !== undefined && instRow.revision !== cmd.expectedRevision) {
+          throw new GmCampaignError(
+            "Este artefato foi atualizado por outra ação. Sincronize e tente novamente.",
+            409,
+            instRow.revision,
+          );
+        }
+        if (instRow.holderKind !== "hero" || !instRow.holderId) {
+          throw new GmCampaignError("Este artefato não está sob posse de um herói.", 409);
+        }
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(and(eq(gmHero.id, instRow.holderId), eq(gmHero.campaignId, campaignId)))
+          .for("update");
+        if (!heroRow) throw new GmCampaignError("Herói portador não encontrado.", 404);
+        if (!isGm && heroRow.ownerId !== userId) {
+          throw new GmCampaignError("Você só pode ativar artefatos do seu próprio herói.", 403);
+        }
+
+        const [defRow] = await tx
+          .select()
+          .from(gmArtifactDefinition)
+          .where(
+            and(
+              eq(gmArtifactDefinition.id, instRow.definitionId),
+              eq(gmArtifactDefinition.campaignId, campaignId),
+            ),
+          );
+        if (!defRow || defRow.state !== "active" || defRow.archivedAt) {
+          throw new GmCampaignError("Este artefato não está ativo nesta campanha.", 409);
+        }
+        const definition = rowToArtifactDefinition(defRow);
+        const instance = rowToArtifactInstance(instRow);
+        const power = definition.powers.find((p) => p.id === cmd.powerId);
+        if (!power) throw new GmCampaignError("Poder não encontrado no artefato.", 404);
+        if (!isGm && (definition.visibility === "gm-secret" || power.visibility === "gm-secret")) {
+          throw new GmCampaignError("Você não tem acesso a este poder.", 403);
+        }
+
+        if (power.kind === "narrative-revelation") {
+          throw new GmCampaignError(
+            "Revelações narrativas exigem preparação e confirmação explícita do Mestre.",
+            400,
+          );
+        }
+
+        if (power.kind === "substitute-prepared-spell") {
+          if (!cmd.sacrificedEntryId || !cmd.targetSpellId) {
+            throw new GmCampaignError(
+              "Informe a preparação a sacrificar e a magia alternativa desejada.",
+              400,
+            );
+          }
+          const targetSpell = resolveCompendiumSubstitutionSpell(cmd.targetSpellId);
+          if (!targetSpell) {
+            throw new GmCampaignError(`Magia desconhecida no compêndio: ${cmd.targetSpellId}`, 400);
+          }
+
+          const defMap = new Map([[definition.id, definition]]);
+          const freshPowers = buildCombatantArtifactPowers(defMap, [instance]);
+
+          if (sess.phase === "combat" && activeRunRow) {
+            const run = structuredClone(activeRunRow.data);
+            if (run.combat.pendingAoo) {
+              throw new GmCampaignError("Resolva o Ataque de Oportunidade pendente primeiro.", 409);
+            }
+            const active = currentActor(run.combat);
+            if (active.id !== heroRow.id) {
+              throw new GmCampaignError("Só é possível ativar este poder no turno do portador.", 409);
+            }
+            const actorIdx = run.combat.combatants.findIndex((c) => c.id === heroRow.id);
+            if (actorIdx < 0) {
+              throw new GmCampaignError("Herói portador não está neste combate.", 409);
+            }
+            // Garante snapshot autoritativo atualizado diretamente do banco antes de validar
+            const otherPowers = (run.combat.combatants[actorIdx]!.artifactPowers ?? []).filter(
+              (p) => p.instanceId !== instance.id,
+            );
+            run.combat.combatants[actorIdx]!.artifactPowers = [...otherPowers, ...freshPowers];
+
+            const prevLogLen = run.combat.log.length;
+            try {
+              run.combat = applyAction(
+                run.combat,
+                {
+                  type: "artifact-cast",
+                  actorId: heroRow.id,
+                  artifactInstanceId: instance.id,
+                  artifactPowerId: power.id,
+                  sacrificedEntryId: cmd.sacrificedEntryId,
+                  spellId: cmd.targetSpellId,
+                  ...(cmd.targetId ? { targetId: cmd.targetId } : {}),
+                  ...(cmd.defensive ? { defensive: true } : {}),
+                },
+                {
+                  ...combatApplyOpts(run),
+                  resolveSubstitutionSpell: resolveCompendiumSubstitutionSpell,
+                },
+              );
+            } catch (err) {
+              throw new GmCampaignError(
+                err instanceof Error ? err.message : "Não foi possível conjurar via artefato.",
+                400,
+              );
+            }
+
+            if (run.vision?.stealthedUnits?.[heroRow.id]) {
+              delete run.vision.stealthedUnits[heroRow.id];
+            }
+
+            const newLogs = run.combat.log.slice(prevLogLen);
+            const castSummary =
+              newLogs.map((l) => l.message).join(" ") ||
+              `${heroRow.name} ativou ${power.name} (${definition.name}).`;
+
+            const spentResult = await lockAndSpendArtifactPowerChargeInTx(tx, {
+              campaignId,
+              sessionId,
+              instanceId: instance.id,
+              powerId: power.id,
+              expectedHolderHeroId: heroRow.id,
+              actorUserId: userId,
+              summary: castSummary,
+              payload: {
+                sacrificedEntryId: cmd.sacrificedEntryId,
+                targetSpellId: cmd.targetSpellId,
+                inCombat: true,
+              },
+              now,
+            });
+
+            const syncedRun = syncRunVisionMemory(run);
+            await tx
+              .update(gmEncounterRun)
+              .set({ data: syncedRun, updatedAt: now })
+              .where(eq(gmEncounterRun.id, activeRunRow.id));
+            await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "combat",
+              actorUserId: userId,
+              summary: castSummary,
+              payload: {
+                artifactInstanceId: instance.id,
+                powerId: power.id,
+                targetSpellId: cmd.targetSpellId,
+                remainingUses: spentResult.remainingUses,
+              },
+            });
+            extraReceipt.remainingUses = spentResult.remainingUses;
+            extraReceipt.instanceRevision = spentResult.instance.revision;
+            break;
+          }
+
+          // Ativação fora de combate (fase de cena)
+          const simCombatant = combatantFromBuild(
+            { ...structuredClone(heroRow.build), id: heroRow.id, ownerId: heroRow.ownerId },
+            { x: 0, y: 0 },
+          );
+          applyHeroVitalsToCombatant(simCombatant, heroRow.vitals);
+          simCombatant.artifactPowers = freshPowers;
+
+          const val = validateSpellSubstitution({
+            actor: simCombatant,
+            artifactInstanceId: instance.id,
+            artifactPowerId: power.id,
+            sacrificedEntryId: cmd.sacrificedEntryId,
+            targetSpell,
+            inCombat: false,
+          });
+          if (!val.ok) {
+            throw new GmCampaignError(val.error, 400);
+          }
+
+          const nextSpent = Array.from(
+            new Set([...(heroRow.vitals.spentPreparedEntryIds ?? []), val.sacrificedEntry.entryId]),
+          );
+          await tx
+            .update(gmHero)
+            .set({
+              vitals: {
+                ...heroRow.vitals,
+                spentPreparedEntryIds: nextSpent,
+                updatedAt: nowIso,
+              },
+              updatedAt: now,
+            })
+            .where(eq(gmHero.id, heroRow.id));
+
+          const summary = `${heroRow.name} ativa ${power.name} (${definition.name}): sacrifica preparação de ${val.sacrificedCircle}º círculo e conjura ${val.targetSpell.namePt} (${val.targetCircle}º círculo · CD ${val.spellDc} · NC ${val.casterLevel} · Comp.: ${val.componentsLabelPt})${val.requiresManualAdjudication ? " [Adjudicação manual do Mestre]" : ""}.`;
+          const spentResult = await lockAndSpendArtifactPowerChargeInTx(tx, {
+            campaignId,
+            sessionId,
+            instanceId: instance.id,
+            powerId: power.id,
+            expectedHolderHeroId: heroRow.id,
+            actorUserId: userId,
+            summary,
+            payload: {
+              sacrificedEntryId: val.sacrificedEntry.entryId,
+              targetSpellId: val.targetSpell.id,
+              targetCircle: val.targetCircle,
+              spellDc: val.spellDc,
+              inCombat: false,
+              manualAdjudication: val.requiresManualAdjudication,
+            },
+            now,
+          });
+
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "scene",
+            actorUserId: userId,
+            summary,
+            payload: {
+              artifactInstanceId: instance.id,
+              powerId: power.id,
+              targetSpellId: val.targetSpell.id,
+              remainingUses: spentResult.remainingUses,
+              manualAdjudication: val.requiresManualAdjudication,
+            },
+          });
+          extraReceipt.remainingUses = spentResult.remainingUses;
+          extraReceipt.instanceRevision = spentResult.instance.revision;
+          break;
+        }
+
+        // power.kind === "gm-adjudicated"
+        if (!isGm && !power.payload.allowPlayerTrigger) {
+          throw new GmCampaignError("Este poder de artefato exige ativação pelo Mestre.", 403);
+        }
+        if (power.conditions.requireIdentified && !instance.identified) {
+          throw new GmCampaignError("Este artefato ainda não foi identificado.", 400);
+        }
+        if (power.conditions.requireEquipped && instance.equipState !== "equipped") {
+          throw new GmCampaignError(`${definition.name} precisa estar equipado para usar ${power.name}.`, 400);
+        }
+        if (power.conditions.disableWhenMelded && activeRunRow) {
+          const liveActor = activeRunRow.data.combat.combatants.find((c) => c.id === heroRow.id);
+          if (liveActor?.meldedEquipment) {
+            throw new GmCampaignError(
+              `${power.name} está desativado enquanto o equipamento estiver fundido.`,
+              400,
+            );
+          }
+        }
+
+        let rollSummary = "";
+        let rollPayload: Record<string, unknown> | undefined;
+        if (power.payload.rollExpr) {
+          const rng = createRng(randomInt(1, 2_147_483_647));
+          const rolled = rollDice(rng, power.payload.rollExpr);
+          rollSummary = ` · Rolagem ${power.payload.rollExpr} = ${rolled.total} [${rolled.rolls.join(", ")}]`;
+          rollPayload = { expr: power.payload.rollExpr, total: rolled.total, rolls: rolled.rolls };
+        }
+
+        const summary = `[Artefato · Arbitragem] ${heroRow.name} ativou ${power.name} (${definition.name}): ${power.payload.ruleSummaryPt}${rollSummary}${cmd.note ? ` — ${cmd.note}` : ""}`;
+        const spentResult = await lockAndSpendArtifactPowerChargeInTx(tx, {
+          campaignId,
+          sessionId,
+          instanceId: instance.id,
+          powerId: power.id,
+          expectedHolderHeroId: heroRow.id,
+          actorUserId: userId,
+          summary,
+          payload: { ...(rollPayload ? { roll: rollPayload } : {}), ...(cmd.note ? { note: cmd.note } : {}) },
+          now,
+        });
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "gm-intervention",
+          actorUserId: userId,
+          summary,
+          payload: {
+            artifactInstanceId: instance.id,
+            powerId: power.id,
+            remainingUses: spentResult.remainingUses,
+            ...(rollPayload ? { roll: rollPayload } : {}),
+          },
+        });
+        extraReceipt.remainingUses = spentResult.remainingUses;
+        extraReceipt.instanceRevision = spentResult.instance.revision;
+        if (rollPayload) extraReceipt.roll = rollPayload;
+        break;
+      }
+
+      case "artifact_reveal": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode revelar visões de artefatos.", 403);
+        if (!isGmArtifactsEnabled()) {
+          throw new GmCampaignError("Artefatos personalizados de campanha indisponíveis.", 404);
+        }
+        const [rev] = await tx
+          .select()
+          .from(gmArtifactRevelation)
+          .where(
+            and(
+              eq(gmArtifactRevelation.id, cmd.revelationId),
+              eq(gmArtifactRevelation.campaignId, campaignId),
+              eq(gmArtifactRevelation.instanceId, cmd.instanceId),
+            ),
+          )
+          .for("update");
+        if (!rev) throw new GmCampaignError("Revelação não encontrada.", 404);
+        if (cmd.expectedRevision !== undefined && rev.revision !== cmd.expectedRevision) {
+          throw new GmCampaignError("Conflito de revisão na revelação.", 409, rev.revision);
+        }
+        const [instRow] = await tx
+          .select()
+          .from(gmArtifactInstance)
+          .where(
+            and(
+              eq(gmArtifactInstance.id, cmd.instanceId),
+              eq(gmArtifactInstance.campaignId, campaignId),
+            ),
+          );
+        if (!instRow) throw new GmCampaignError("Instância de artefato não encontrada.", 404);
+
+        const validMembers = await tx
+          .select({ userId: gmMember.userId })
+          .from(gmMember)
+          .where(
+            and(
+              eq(gmMember.campaignId, campaignId),
+              eq(gmMember.status, "active"),
+              inArray(gmMember.userId, cmd.audienceUserIds),
+            ),
+          );
+        const validIds = validMembers.map((m) => m.userId);
+        if (validIds.length === 0) {
+          throw new GmCampaignError("Selecione ao menos um destinatário ativo da campanha.", 400);
+        }
+
+        const mergedAudience = Array.from(new Set([...(rev.audienceUserIds ?? []), ...validIds]));
+        const nextRevoked = (rev.revokedUserIds ?? []).filter((id) => !validIds.includes(id));
+
+        await tx
+          .update(gmArtifactRevelation)
+          .set({
+            status: "revealed",
+            publishedTitle: rev.title,
+            publishedText: rev.draftText,
+            publishedAssetId: rev.draftAssetId,
+            audienceUserIds: mergedAudience,
+            revokedUserIds: nextRevoked,
+            revealedAt: now,
+            revealedSessionId: sessionId,
+            revokedAt: null,
+            revision: rev.revision + 1,
+            updatedAt: now,
+          })
+          .where(eq(gmArtifactRevelation.id, rev.id));
+
+        await tx.insert(gmArtifactCustodyLog).values({
+          id: randomUUID(),
+          campaignId,
+          definitionId: instRow.definitionId,
+          instanceId: instRow.id,
+          sessionId,
+          actorUserId: userId,
+          action: "revelation_published",
+          summary: `Revelação "${rev.title}" divulgada em sessão para ${validIds.length} destinatário(s).`,
+          payload: { revelationId: rev.id, audienceUserIds: validIds },
+          createdAt: now,
+        });
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "actor-private",
+          audienceUserIds: validIds,
+          kind: "scene",
+          actorUserId: userId,
+          summary: `[Visão / Revelação] ${rev.title}: ${rev.draftText}`,
+          payload: {
+            revelationId: rev.id,
+            instanceId: instRow.id,
+            powerId: rev.powerId,
+            ...(rev.draftAssetId ? { assetId: rev.draftAssetId } : {}),
+          },
+        });
+        extraReceipt.revelationId = rev.id;
+        extraReceipt.audienceUserIds = validIds;
         break;
       }
 

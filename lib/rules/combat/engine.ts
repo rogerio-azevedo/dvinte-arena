@@ -76,6 +76,11 @@ import { getSpell } from "../spells/catalog";
 import { resolveCombatConsumableFromLegacyId } from "../spells/consumables";
 import { getSpellEffect } from "../spells/effects";
 import {
+  spellInfoFromEngineCatalog,
+  validateSpellSubstitution,
+  type SubstitutionSpellInfo,
+} from "./artifact-substitution";
+import {
   activeEffectAcDelta,
   activeEffectAttackBonus,
   adjustDamageForType,
@@ -199,6 +204,8 @@ export interface ApplyActionOptions {
   revealHpInLog?: (target: Combatant) => boolean;
   /** Regra opcional D&D 3.5 (F3): retorna 0, 20 ou 50 (% de falha por camuflagem de iluminação). */
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
+  /** Resolver opcional de magias do compêndio SRD 3.5 para substituição por artefato (injetado pelo servidor). */
+  resolveSubstitutionSpell?: (spellId: string) => SubstitutionSpellInfo | null;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -2820,7 +2827,251 @@ function spendSpell(actor: Combatant, spellId: string): boolean {
   const prepared = actor.spells.find((entry) => entry.id === spellId && entry.remaining > 0);
   if (!prepared) return false;
   prepared.remaining -= 1;
+  if (actor.preparedEntries && actor.preparedEntries.length > 0) {
+    const entry =
+      actor.preparedEntries.find(
+        (e) => e.spellId === spellId && !e.spent && !e.domainRestricted,
+      ) ?? actor.preparedEntries.find((e) => e.spellId === spellId && !e.spent);
+    if (entry) entry.spent = true;
+  }
   return true;
+}
+
+function validateExecutableSubstitutionTarget(
+  state: CombatState,
+  actor: Combatant,
+  spell: ReturnType<typeof getSpell>,
+  targetId?: string,
+): Combatant {
+  if (spell.target === "self") {
+    return actor;
+  }
+  const target = state.combatants.find((c) => c.id === targetId);
+  if (!target) {
+    throw new Error("Escolha um alvo válido para a magia.");
+  }
+  if (spell.target === "ally") {
+    if (target.team !== actor.team || hasCondition(target, "dead") || target.hp <= -10) {
+      throw new Error("O alvo precisa ser um aliado válido.");
+    }
+  } else {
+    if (target.team === actor.team || hasCondition(target, "dead") || target.hp <= 0) {
+      throw new Error("O alvo precisa ser um inimigo ativo.");
+    }
+  }
+  if (combatDistanceFeet(state, actor, target) > spell.rangeFeet) {
+    throw new Error("Alvo fora do alcance da magia.");
+  }
+  if (!sees(state, actor.position, target.position, actor.size, target.size)) {
+    throw new Error("Sem linha de efeito/visão até o alvo.");
+  }
+  return target;
+}
+
+function resolveArtifactCastAction(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+  options: ApplyActionOptions,
+): void {
+  if (!action.artifactInstanceId || !action.artifactPowerId || !action.sacrificedEntryId || !action.spellId) {
+    throw new Error("Dados incompletos para ativar substituição de magia por artefato.");
+  }
+  const targetSpellInfo =
+    options.resolveSubstitutionSpell?.(action.spellId) ?? spellInfoFromEngineCatalog(action.spellId);
+  const val = validateSpellSubstitution({
+    actor,
+    artifactInstanceId: action.artifactInstanceId,
+    artifactPowerId: action.artifactPowerId,
+    sacrificedEntryId: action.sacrificedEntryId,
+    targetSpell: targetSpellInfo,
+    inCombat: true,
+  });
+  if (!val.ok) {
+    throw new Error(val.error);
+  }
+
+  let execSpellDef: ReturnType<typeof getSpell> | null = null;
+  let resolvedTarget: Combatant | undefined;
+  if (val.executable) {
+    execSpellDef = { ...getSpell(val.targetSpell.id), level: val.targetCircle };
+    resolvedTarget = validateExecutableSubstitutionTarget(state, actor, execSpellDef, action.targetId);
+  } else if (action.targetId) {
+    resolvedTarget = state.combatants.find((c) => c.id === action.targetId);
+  }
+
+  const grappleCheckShape: ReturnType<typeof getSpell> = execSpellDef ?? {
+    id: val.targetSpell.id,
+    name: val.targetSpell.namePt,
+    level: val.targetCircle,
+    school: val.targetSpell.school,
+    target: "enemy",
+    rangeFeet: 30,
+    description: val.targetSpell.summaryPt,
+    classes: ["cleric"],
+    components: {
+      verbal: val.targetSpell.components.verbal,
+      somatic: val.targetSpell.components.somatic,
+      material: val.targetSpell.components.material,
+    },
+  };
+
+  if (isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
+    const grappleCheck = canCastInGrappleState(state, actor, grappleCheckShape);
+    if (!grappleCheck.allowed) {
+      throw new Error(grappleCheck.reason ?? "Conjuração bloqueada enquanto agarrado.");
+    }
+  }
+
+  let spent = false;
+  const spendAtomic = () => {
+    if (spent) return;
+    spent = true;
+    val.sacrificedEntry.spent = true;
+    const legacy = actor.spells.find(
+      (s) => s.id === val.sacrificedEntry.spellId && s.remaining > 0,
+    );
+    if (legacy) legacy.remaining -= 1;
+    if (val.power.remainingUses !== null) {
+      val.power.remainingUses = Math.max(0, val.power.remainingUses - 1);
+    }
+    spendStandardAction(actor);
+  };
+
+  if (resolvedTarget && resolvedTarget.id !== actor.id) {
+    faceToward(actor, resolvedTarget.position);
+  }
+
+  // Regras normais de Concentração agarrado
+  if (isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
+    const grappleCheck = canCastInGrappleState(state, actor, grappleCheckShape);
+    if (grappleCheck.concentrationDc !== null) {
+      const dc = grappleCheck.concentrationDc;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      log(state, {
+        type: "concentration",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message:
+          total >= dc
+            ? `${actor.name} mantém Concentração agarrado (${total} contra CD ${dc}).`
+            : `${actor.name} perde a magia substituída agarrado (Concentração ${total} contra CD ${dc}).`,
+      });
+      if (total < dc) {
+        spendAtomic();
+        checkEnd(state);
+        return;
+      }
+    }
+  } else if (action.defensive && threatenedByEnemy(state, actor)) {
+    // Regras normais de conjuração na defensiva (CD 15 + círculo REAL da magia lançada)
+    const dc = 15 + val.targetCircle;
+    const roll = rollD20(rng);
+    const bonus = concentrationBonus(actor);
+    const total = roll + bonus;
+    log(state, {
+      type: "concentration",
+      actorId: actor.id,
+      dice: [{ sides: 20, value: roll }],
+      bonus,
+      dc,
+      total,
+      message:
+        total >= dc
+          ? `${actor.name} conjura na defensiva via ${val.power.powerName} (${total} contra CD ${dc}).`
+          : `${actor.name} falha na Concentração (${total} contra CD ${dc}) e perde a magia substituída.`,
+    });
+    if (total < dc) {
+      spendAtomic();
+      checkEnd(state);
+      return;
+    }
+  } else if (threatenedByEnemy(state, actor)) {
+    const hpBefore = actor.hp;
+    provokeAoo(state, actor, actor.position, rng, "conjuração", {
+      aooMode: "auto",
+      interrupted: action,
+      remainingPath: [],
+      moveOpts: {},
+    });
+    const damageTaken = Math.max(0, hpBefore - actor.hp);
+    if (!canAct(actor)) {
+      spendAtomic();
+      checkEnd(state);
+      return;
+    }
+    if (damageTaken > 0) {
+      const dc = 10 + damageTaken + val.targetCircle;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      log(state, {
+        type: "concentration",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message:
+          total >= dc
+            ? `${actor.name} mantém Concentração após sofrer dano (${total} contra CD ${dc}).`
+            : `${actor.name} perde a magia substituída ao sofrer dano (Concentração ${total} contra CD ${dc}).`,
+      });
+      if (total < dc) {
+        spendAtomic();
+        checkEnd(state);
+        return;
+      }
+    }
+  }
+
+  spendAtomic();
+
+  const chargesText =
+    val.power.remainingUses === null
+      ? "ilimitado"
+      : `${val.power.remainingUses}/${val.power.maxUses ?? "?"} usos restantes`;
+  log(state, {
+    type: "cast",
+    actorId: actor.id,
+    ...(resolvedTarget ? { targetId: resolvedTarget.id } : {}),
+    message: `${actor.name} ativa ${val.power.powerName} (${val.power.artifactName}, ${chargesText}): sacrifica preparação de ${val.sacrificedCircle}º círculo e conjura ${val.targetSpell.namePt} (${val.targetCircle}º círculo · CD ${val.spellDc} · NC ${val.casterLevel} · Comp.: ${val.componentsLabelPt}).`,
+  });
+
+  if (val.executable && execSpellDef) {
+    // Usa o atributo e NC da progressão (ex.: SAB do Clérigo em multiclasse Clérigo/Mago), preservando a referência real do combatente
+    const prevCl = actor.casterLevel;
+    const prevAbility = actor.spellAbility;
+    actor.casterLevel = val.casterLevel;
+    actor.spellAbility = val.progression.spellAbility;
+    const effectiveAction: CombatAction = {
+      ...action,
+      ...(resolvedTarget ? { targetId: resolvedTarget.id } : {}),
+    };
+    try {
+      resolveSpellEffect(state, actor, execSpellDef, effectiveAction, rng, val.casterLevel);
+    } finally {
+      actor.casterLevel = prevCl;
+      actor.spellAbility = prevAbility;
+    }
+  } else {
+    log(state, {
+      type: "cast",
+      actorId: actor.id,
+      ...(resolvedTarget ? { targetId: resolvedTarget.id } : {}),
+      dc: val.spellDc,
+      manualAdjudication: true,
+      message: `[Adjudicação manual do Mestre] ${val.targetSpell.namePt}: Tempo ${val.targetSpell.castingTimePt} · Alcance ${val.targetSpell.rangeTextPt} · Duração ${val.targetSpell.durationTextPt} · Resistência ${val.targetSpell.saveTextPt} (CD ${val.spellDc}) · RM ${val.targetSpell.srTextPt}.${val.targetSpell.components.materialTextPt ? ` Material: ${val.targetSpell.components.materialTextPt}.` : ""}${val.targetSpell.components.xpCost ? " Possui custo de XP." : ""}`,
+    });
+  }
+
+  checkEnd(state);
 }
 
 function spellDc(actor: Combatant, level: number, school?: string): number {
@@ -6495,6 +6746,18 @@ function applyActionImpl(
     actor.facing = normalizeFacing(action.facing);
     next.actionLog.push(action);
     next.rngState = rng.state();
+    return next;
+  }
+  if (action.type === "artifact-cast") {
+    resolveArtifactCastAction(next, actor, action, rng, options);
+    syncMoveFlag(actor);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    checkEnd(next);
+    if (next.status === "active" && !next.pendingAoo && !canAct(currentActor(next))) {
+      advanceTurn(next, rng, false);
+      next.rngState = rng.state();
+    }
     return next;
   }
   const customMove =

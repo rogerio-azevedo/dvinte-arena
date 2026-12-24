@@ -162,14 +162,27 @@ export function projectCombatForPlayer(
   combat: CombatState,
   settings: GmCampaignSettings,
   hiddenUnitIds: ReadonlySet<string> = new Set(),
+  viewerHeroIds?: readonly string[],
 ): { combat: CombatState; enemyVitality: Record<string, PublicEnemyVitality> } {
   const enemyVitality: Record<string, PublicEnemyVitality> = {};
   const visibleCombatants: Combatant[] = [];
+  const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
 
   for (const c of combat.combatants) {
     if (hiddenUnitIds.has(c.id)) continue;
     if (c.team === "party") {
-      visibleCombatants.push(structuredClone(c));
+      const cloned = structuredClone(c);
+      const isViewerHero = viewerHeroSet ? viewerHeroSet.has(c.id) : true;
+      if (!isViewerHero) {
+        // Nunca expõe artefatos/poderes/preparações de outros jogadores no estado de combate
+        delete cloned.artifactPowers;
+        delete cloned.preparedEntries;
+      } else if (cloned.artifactPowers) {
+        cloned.artifactPowers = cloned.artifactPowers.filter(
+          (p) => !p.secret && (!p.requireIdentified || p.identified),
+        );
+      }
+      visibleCombatants.push(cloned);
     } else {
       const { combatant, vitality } = redactEnemyCombatant(c, settings.showEnemyHpToPlayers);
       visibleCombatants.push(combatant);
@@ -392,6 +405,7 @@ export function projectEncounterRunForPlayer(
     input.run.combat,
     input.settings,
     hiddenIds,
+    input.viewerHeroIds,
   );
   const legalActions = computeLegalActionsForViewer(
     input.run.combat,
@@ -521,6 +535,7 @@ export function projectSceneForViewer(
   viewerHeroIds: readonly string[],
   nowMs: number,
   includeAmbientCaptions = false,
+  hiddenOwnArtifactInstanceIds?: ReadonlySet<string>,
 ): ProjectedSceneView {
   const s = sceneEnvelope.sceneState;
   const mapRef = normalizeMapRef({
@@ -660,7 +675,14 @@ export function projectSceneForViewer(
     party:
       viewerRole === "gm"
         ? structuredClone(s.party)
-        : s.party.map((memberBuild) => redactBuildForPlayer(memberBuild)),
+        : s.party.map((memberBuild) =>
+            redactBuildForPlayer(memberBuild, {
+              hideCampaignArtifacts: !viewerHeroIds.includes(memberBuild.id),
+              ...(viewerHeroIds.includes(memberBuild.id) && hiddenOwnArtifactInstanceIds
+                ? { hiddenArtifactInstanceIds: hiddenOwnArtifactInstanceIds }
+                : {}),
+            }),
+          ),
     placements: structuredClone(s.placements),
     partyAlerted: s.partyAlerted,
     activeAmbientLoops: [...sceneEnvelope.activeAmbientLoops],
@@ -737,6 +759,11 @@ export function projectSessionSnapshot(input: {
   campaignCreatures?: GmSessionSnapshot["campaignCreatures"];
   campaignChapters?: GmSessionSnapshot["campaignChapters"];
   planSnapshot?: GmSessionSnapshot["planSnapshot"];
+  artifactsEnabled?: boolean;
+  ownedArtifacts?: PlayerSessionSnapshot["ownedArtifacts"];
+  artifactRevelations?: PlayerSessionSnapshot["artifactRevelations"];
+  campaignArtifacts?: GmSessionSnapshot["campaignArtifacts"];
+  hiddenOwnArtifactInstanceIds?: ReadonlySet<string>;
   events: readonly GmEventEntry[];
   nowMs: number;
 }): GmSessionSnapshot | PlayerSessionSnapshot {
@@ -782,6 +809,8 @@ export function projectSessionSnapshot(input: {
     effectiveRole,
     viewerHeroIds,
     input.nowMs,
+    false,
+    input.hiddenOwnArtifactInstanceIds,
   );
   const projectedEvents = projectEventsForViewer(
     input.events,
@@ -812,6 +841,11 @@ export function projectSessionSnapshot(input: {
       viewingAsPlayer: Boolean(input.viewingAsPlayer),
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
+      ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
+      ...(input.ownedArtifacts ? { ownedArtifacts: structuredClone(input.ownedArtifacts) } : {}),
+      ...(input.artifactRevelations
+        ? { artifactRevelations: structuredClone(input.artifactRevelations) }
+        : {}),
       settings: structuredClone(input.settings),
       members: structuredClone(input.members),
       scene: projectedScene,
@@ -838,6 +872,7 @@ export function projectSessionSnapshot(input: {
     viewerRole: "gm",
     viewingAsPlayer: false,
     you: input.viewerUserId,
+    ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
     settings: structuredClone(input.settings),
     members: structuredClone(input.members),
     scene: projectedScene,
@@ -852,6 +887,9 @@ export function projectSessionSnapshot(input: {
       ? { campaignChapters: structuredClone(input.campaignChapters) }
       : {}),
     ...(input.planSnapshot ? { planSnapshot: structuredClone(input.planSnapshot) } : {}),
+    ...(input.campaignArtifacts
+      ? { campaignArtifacts: structuredClone(input.campaignArtifacts) }
+      : {}),
     encounter: gmEncounter,
   };
 }

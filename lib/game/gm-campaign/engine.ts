@@ -20,6 +20,7 @@ import type {
   CombatAction,
   CombatState,
   Combatant,
+  CombatantArtifactPowerSnapshot,
   Condition,
   HeroVitals,
   Position,
@@ -95,16 +96,30 @@ export function initialHeroVitals(build: CharacterBuild, nowIso: string): HeroVi
     maxHpSnapshot: c.maxHp,
     conditions: [],
     activeEffects: [],
+    spentPreparedEntryIds: [],
+    spellRestEpoch: 1,
     updatedAt: nowIso,
   };
 }
 
-export function extractHeroVitals(combatant: Combatant, nowIso: string): HeroVitals {
+export function extractHeroVitals(
+  combatant: Combatant,
+  nowIso: string,
+  previousVitals?: HeroVitals | null,
+): HeroVitals {
+  const spentFromCombat = (combatant.preparedEntries ?? [])
+    .filter((entry) => entry.spent)
+    .map((entry) => entry.entryId);
+  const mergedSpent = Array.from(
+    new Set([...(previousVitals?.spentPreparedEntryIds ?? []), ...spentFromCombat]),
+  );
   return {
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
     activeEffects: structuredClone(combatant.activeEffects ?? []),
+    spentPreparedEntryIds: mergedSpent,
+    spellRestEpoch: previousVitals?.spellRestEpoch ?? 1,
     updatedAt: nowIso,
   };
 }
@@ -117,6 +132,26 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   }
   if (vitals.activeEffects?.length) {
     combatant.activeEffects = structuredClone(vitals.activeEffects);
+  }
+  if (vitals.spentPreparedEntryIds?.length && combatant.preparedEntries?.length) {
+    const spentSet = new Set(vitals.spentPreparedEntryIds);
+    const touchedSpellIds = new Set<string>();
+    for (const entry of combatant.preparedEntries) {
+      if (!spentSet.has(entry.entryId) || entry.spent) continue;
+      entry.spent = true;
+      touchedSpellIds.add(entry.spellId);
+      const legacy = combatant.spells.find(
+        (s) => s.id === entry.spellId && s.remaining > 0,
+      );
+      if (legacy) legacy.remaining -= 1;
+    }
+    for (const spellId of touchedSpellIds) {
+      const unspent = combatant.preparedEntries.filter(
+        (e) => e.spellId === spellId && !e.spent,
+      ).length;
+      const legacy = combatant.spells.find((s) => s.id === spellId);
+      if (legacy) legacy.remaining = Math.min(legacy.remaining, unspent);
+    }
   }
   syncHpConditions(combatant);
 }
@@ -392,6 +427,7 @@ export function startEncounterFromRevision(input: {
   currentScene?: GmSessionSceneState | null;
   fromCurrentScene?: boolean;
   settings?: GmCampaignSettings;
+  artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
 }): GmEncounterRunData {
   const { revision, heroes, seed, currentScene, fromCurrentScene } = input;
   const revisionRef = normalizeMapRef(
@@ -470,6 +506,10 @@ export function startEncounterFromRevision(input: {
       }
     }
     applyHeroVitalsToCombatant(combatant, member.vitals);
+    const heroPowers = input.artifactPowersByHeroId?.get(member.heroId);
+    if (heroPowers && heroPowers.length > 0) {
+      combatant.artifactPowers = structuredClone(heroPowers);
+    }
     for (const cell of cellKeysFor(map, combatant.position, combatant.size)) {
       occupied.add(cell);
     }

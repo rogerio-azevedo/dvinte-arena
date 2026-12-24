@@ -28,6 +28,10 @@ import type {
   HeroSceneStance,
   TableSceneState,
 } from "@/lib/tabletop/scene";
+import type {
+  PlayerArtifactRevelationView,
+  PlayerOwnedArtifactView,
+} from "./artifacts";
 import type { GmMapVisualSpec } from "./map-draft";
 import type {
   GmProposedRewards,
@@ -373,6 +377,7 @@ export interface GmSessionSnapshotBase {
   viewingAsPlayer: boolean;
   viewingAsHeroId?: string | null;
   you: string;
+  artifactsEnabled?: boolean;
   settings: GmCampaignSettings;
   members: Array<{
     userId: string;
@@ -390,6 +395,8 @@ export interface GmSessionSnapshotBase {
 
 export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
+  ownedArtifacts?: PlayerOwnedArtifactView[];
+  artifactRevelations?: PlayerArtifactRevelationView[];
   encounter: {
     title: string;
     mapPresetId: string;
@@ -453,6 +460,25 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     proposedRewards: GmProposedRewards;
     sceneIds: string[];
   };
+  campaignArtifacts?: Array<{
+    instanceId: string;
+    definitionId: string;
+    name: string;
+    holderKind: string;
+    holderId: string | null;
+    holderLabel: string;
+    equipState: string;
+    identified: boolean;
+    powerSummary: string;
+    revelations: Array<{
+      id: string;
+      powerId: string;
+      title: string;
+      status: string;
+      audienceUserIds: string[];
+      revision: number;
+    }>;
+  }>;
   encounter: {
     encounterId: string;
     revisionId: string;
@@ -637,6 +663,24 @@ export type GmSessionCommand =
       summary: string;
       rollExpr?: string;
       visibility: "public" | "gm-secret";
+    }
+  | {
+      type: "artifact_activate_power";
+      instanceId: string;
+      powerId: string;
+      sacrificedEntryId?: string;
+      targetSpellId?: string;
+      targetId?: string;
+      defensive?: boolean;
+      note?: string;
+      expectedRevision?: number;
+    }
+  | {
+      type: "artifact_reveal";
+      instanceId: string;
+      revelationId: string;
+      audienceUserIds: string[];
+      expectedRevision?: number;
     }
   | { type: "close_session" };
 

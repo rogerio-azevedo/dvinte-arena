@@ -546,6 +546,24 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     rollExpr: z.string().trim().regex(/^\d{1,2}d\d{1,3}([+-]\d{1,3})?$/i).optional(),
     visibility: z.enum(["public", "gm-secret"]).default("public"),
   }),
+  z.object({
+    type: z.literal("artifact_activate_power"),
+    instanceId: z.uuid(),
+    powerId: z.string().trim().min(1).max(80),
+    sacrificedEntryId: z.string().trim().min(1).max(180).optional(),
+    targetSpellId: z.string().trim().min(1).max(120).optional(),
+    targetId: z.string().trim().min(1).max(100).optional(),
+    defensive: z.boolean().optional(),
+    note: z.string().trim().max(300).optional(),
+    expectedRevision: z.number().int().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal("artifact_reveal"),
+    instanceId: z.uuid(),
+    revelationId: z.uuid(),
+    audienceUserIds: z.array(z.string().min(1)).min(1).max(16),
+    expectedRevision: z.number().int().min(1).optional(),
+  }),
   z.object({ type: z.literal("close_session") }),
 ]);
 

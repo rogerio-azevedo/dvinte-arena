@@ -93,11 +93,13 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
     spellId: z.string().min(1),
     slotCircle: z.number().int().min(0).max(9).optional(),
     listId: z.string().min(1).optional(),
+    domainSlot: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("unprepare"),
     spellId: z.string().min(1),
     slotCircle: z.number().int().min(0).max(9),
+    domainSlot: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("set-domains"),
@@ -272,12 +274,18 @@ export function applyGrimoireCommand(
     preparedSpells: Object.fromEntries(
       Object.entries(current.grimoire?.preparedSpells ?? {}).map(([k, v]) => [k, [...v]]),
     ),
+    ...(current.grimoire?.domainPreparedSpells
+      ? { domainPreparedSpells: { ...current.grimoire.domainPreparedSpells } }
+      : {}),
     spellSnapshots: { ...(current.grimoire?.spellSnapshots ?? {}) },
     revision: (current.grimoire?.revision ?? 0) + 1,
   };
 
   if (command.action === "rest") {
-    if (command.clearPrepared) grimoire.preparedSpells = {};
+    if (command.clearPrepared) {
+      grimoire.preparedSpells = {};
+      if (grimoire.domainPreparedSpells) grimoire.domainPreparedSpells = {};
+    }
     return { ok: true, build: { ...current, grimoire } };
   }
 
@@ -433,7 +441,8 @@ export function applyGrimoireCommand(
       };
     }
 
-    const slots = slotsForProgression(prog, score, effectiveDomains(current).length > 0);
+    const hasClericDomains = effectiveDomains(current).length > 0;
+    const slots = slotsForProgression(prog, score, hasClericDomains);
     const maxSlots = slots[targetCircle] ?? 0;
     if (maxSlots <= 0) {
       return {
@@ -444,11 +453,54 @@ export function applyGrimoireCommand(
     }
 
     const key = progressions.length > 1 ? `${prog.listId}:${targetCircle}` : String(targetCircle);
+    const useDomainSlot =
+      Boolean(command.domainSlot) || (prog.listId === "cleric" && circleHit.viaDomain);
+
+    if (useDomainSlot) {
+      if (prog.listId !== "cleric" || !hasClericDomains || targetCircle < 1) {
+        return {
+          ok: false,
+          error: "Espaços de domínio só estão disponíveis para Clérigos a partir do 1º círculo.",
+          status: 400,
+        };
+      }
+      if (!circleHit.viaDomain) {
+        // Permite preparar magia que também está na lista de um dos domínios ativos
+        const inAnyDomain = effectiveDomains(current).some(
+          (dom) =>
+            spellEntry.levelsByList[dom] !== undefined ||
+            VARIANT_DOMAIN_SPELLS[dom]?.[spellEntry.id] !== undefined,
+        );
+        if (!inAnyDomain) {
+          return {
+            ok: false,
+            error: `${spellEntry.namePt} não pertence aos seus domínios divinos.`,
+            status: 400,
+          };
+        }
+      }
+      grimoire.domainPreparedSpells = { ...(grimoire.domainPreparedSpells ?? {}) };
+      if (grimoire.domainPreparedSpells[key]) {
+        return {
+          ok: false,
+          error: `O espaço de domínio do ${targetCircle}º círculo já está preenchido.`,
+          status: 400,
+        };
+      }
+      grimoire.domainPreparedSpells[key] = spellEntry.id;
+      grimoire.spellSnapshots![spellEntry.id] = snapshotSpell(spellEntry, spellCircle);
+      return { ok: true, build: { ...current, grimoire } };
+    }
+
+    const normalMax =
+      prog.listId === "cleric" && hasClericDomains && targetCircle >= 1
+        ? Math.max(0, maxSlots - (grimoire.domainPreparedSpells?.[key] ? 1 : 0))
+        : maxSlots;
     const currentPrepared = grimoire.preparedSpells![key] ?? [];
-    if (currentPrepared.length >= maxSlots) {
+    if (currentPrepared.length >= normalMax) {
       return {
         ok: false,
-        error: `Todos os espaços do ${targetCircle}º círculo (${prog.labelPt}) já estão preenchidos (${currentPrepared.length}/${maxSlots}).`,
+        error: `Todos os espaços do ${targetCircle}º círculo (${prog.labelPt}) já estão preenchidos (${currentPrepared.length}/${normalMax}).`,
         status: 400,
       };
     }
@@ -459,11 +511,33 @@ export function applyGrimoireCommand(
   }
 
   if (command.action === "unprepare") {
+    if (command.domainSlot && grimoire.domainPreparedSpells) {
+      const domainKey = Object.keys(grimoire.domainPreparedSpells).find(
+        (k) =>
+          (k === String(command.slotCircle) || k.endsWith(`:${command.slotCircle}`)) &&
+          grimoire.domainPreparedSpells![k] === spellEntry.id,
+      );
+      if (domainKey) {
+        delete grimoire.domainPreparedSpells[domainKey];
+        return { ok: true, build: { ...current, grimoire } };
+      }
+    }
     const candidateKeys = Object.keys(grimoire.preparedSpells!).filter(
       (k) => k === String(command.slotCircle) || k.endsWith(`:${command.slotCircle}`),
     );
     const hitKey = candidateKeys.find((k) => grimoire.preparedSpells![k]!.includes(spellEntry.id));
     if (!hitKey) {
+      if (grimoire.domainPreparedSpells) {
+        const domainKey = Object.keys(grimoire.domainPreparedSpells).find(
+          (k) =>
+            (k === String(command.slotCircle) || k.endsWith(`:${command.slotCircle}`)) &&
+            grimoire.domainPreparedSpells![k] === spellEntry.id,
+        );
+        if (domainKey) {
+          delete grimoire.domainPreparedSpells[domainKey];
+          return { ok: true, build: { ...current, grimoire } };
+        }
+      }
       return { ok: false, error: "Magia não está preparada neste círculo.", status: 400 };
     }
     const list = grimoire.preparedSpells![hitKey]!;

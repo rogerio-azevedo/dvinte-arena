@@ -45,6 +45,8 @@ import type {
   AbilityScores,
   AttackProfile,
   CharacterBuild,
+  CombatCasterProgressionSnapshot,
+  CombatPreparedSpellEntry,
   Combatant,
   Position,
 } from "@/lib/rules/types";
@@ -727,6 +729,123 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   };
 }
 
+function parsePreparedKey(
+  key: string,
+  fallbackProgressionId: string,
+): { progressionId: string; circle: number } | null {
+  if (key.includes(":")) {
+    const [progId, circleRaw] = key.split(":");
+    const circle = Number(circleRaw);
+    if (!progId || !Number.isInteger(circle) || circle < 0 || circle > 9) return null;
+    return { progressionId: progId, circle };
+  }
+  const circle = Number(key);
+  if (!Number.isInteger(circle) || circle < 0 || circle > 9) return null;
+  return { progressionId: fallbackProgressionId, circle };
+}
+
+/**
+ * Preserva identidade única, progressão conjuradora, círculo e restrição de domínio
+ * para todas as preparações de magia do personagem em combate e na mesa.
+ */
+export function buildPreparedSpellEntries(
+  build: CharacterBuild,
+  progressions = effectiveCasterProgressions(build),
+  scores = summarizeBuild(build).scores,
+): CombatPreparedSpellEntry[] {
+  const preparedProgressions = progressions.filter((p) => p.casting === "prepared");
+  if (preparedProgressions.length === 0) return [];
+
+  const defaultPrepared =
+    preparedProgressions.find((p) => p.listId === build.classId) ?? preparedProgressions[0]!;
+  const hasClericDomains = effectiveDomains(build).length > 0;
+  const progById = new Map(preparedProgressions.map((p) => [p.listId, p]));
+  const entries: CombatPreparedSpellEntry[] = [];
+
+  const hasGrimoirePrepared =
+    Boolean(build.grimoire?.preparedSpells && Object.keys(build.grimoire.preparedSpells).length > 0) ||
+    Boolean(
+      build.grimoire?.domainPreparedSpells &&
+        Object.keys(build.grimoire.domainPreparedSpells).length > 0,
+    );
+
+  if (hasGrimoirePrepared) {
+    const explicitDomainKeys = new Set<string>();
+    for (const [rawKey, spellId] of Object.entries(build.grimoire?.domainPreparedSpells ?? {})) {
+      if (!spellId) continue;
+      const parsed = parsePreparedKey(rawKey, defaultPrepared.listId);
+      if (!parsed) continue;
+      const prog = progById.get(parsed.progressionId);
+      if (!prog) continue;
+      explicitDomainKeys.add(`${parsed.progressionId}:${parsed.circle}`);
+      entries.push({
+        entryId: `prep:${parsed.progressionId}:${parsed.circle}:dom:${spellId}`,
+        spellId,
+        progressionId: parsed.progressionId,
+        circle: parsed.circle,
+        domainRestricted: true,
+        spent: false,
+        executable: isEngineExecutableSpell(spellId),
+      });
+    }
+
+    for (const [rawKey, spellIds] of Object.entries(build.grimoire?.preparedSpells ?? {})) {
+      const parsed = parsePreparedKey(rawKey, defaultPrepared.listId);
+      if (!parsed) continue;
+      const prog = progById.get(parsed.progressionId);
+      if (!prog) continue;
+      const normalSlots = applyAbilityBonusSlots(prog.baseSlotsPerDay, scores[prog.spellAbility]);
+      const normalCap = normalSlots[parsed.circle] ?? 0;
+      const hasExplicitDomainForCircle = explicitDomainKeys.has(
+        `${parsed.progressionId}:${parsed.circle}`,
+      );
+
+      spellIds.forEach((spellId, idx) => {
+        const engineSpell = SPELLS.find((s) => s.id === spellId);
+        const notBaseCleric =
+          parsed.progressionId === "cleric" &&
+          engineSpell !== undefined &&
+          engineSpell.levelsByList?.cleric === undefined &&
+          !engineSpell.classes.includes("cleric");
+        const exceedsNormalCap =
+          parsed.progressionId === "cleric" &&
+          parsed.circle >= 1 &&
+          hasClericDomains &&
+          !hasExplicitDomainForCircle &&
+          idx >= normalCap;
+        const domainRestricted = notBaseCleric || exceedsNormalCap;
+        entries.push({
+          entryId: `prep:${parsed.progressionId}:${parsed.circle}:${idx}:${spellId}`,
+          spellId,
+          progressionId: parsed.progressionId,
+          circle: parsed.circle,
+          domainRestricted,
+          spent: false,
+          executable: isEngineExecutableSpell(spellId),
+        });
+      });
+    }
+    return entries;
+  }
+
+  // Fallback retrocompatível para fichas legadas sem `build.grimoire.preparedSpells`
+  const legacyIds = normalizeSpells(build);
+  legacyIds.forEach((spellId, idx) => {
+    const def = SPELLS.find((s) => s.id === spellId);
+    const circle = def?.levelsByList?.[defaultPrepared.listId] ?? def?.level ?? 0;
+    entries.push({
+      entryId: `legacy:${defaultPrepared.listId}:${circle}:${idx}:${spellId}`,
+      spellId,
+      progressionId: defaultPrepared.listId,
+      circle,
+      domainRestricted: false,
+      spent: false,
+      executable: isEngineExecutableSpell(spellId),
+    });
+  });
+  return entries;
+}
+
 export function combatantFromBuild(
   build: CharacterBuild,
   position: Position,
@@ -765,13 +884,18 @@ export function combatantFromBuild(
           spells.push({ id, remaining: 1 });
         }
       }
-    } else if (build.grimoire.preparedSpells) {
+    } else if (build.grimoire.preparedSpells || build.grimoire.domainPreparedSpells) {
       const counts = new Map<string, number>();
-      for (const list of Object.values(build.grimoire.preparedSpells)) {
+      for (const list of Object.values(build.grimoire.preparedSpells ?? {})) {
         for (const id of list) {
           if (isEngineExecutableSpell(id)) {
             counts.set(id, (counts.get(id) ?? 0) + 1);
           }
+        }
+      }
+      for (const id of Object.values(build.grimoire.domainPreparedSpells ?? {})) {
+        if (id && isEngineExecutableSpell(id)) {
+          counts.set(id, (counts.get(id) ?? 0) + 1);
         }
       }
       for (const [id, count] of counts) {
@@ -851,6 +975,26 @@ export function combatantFromBuild(
     improvedEvasion:
       rogueLevel >= 10 || monkLevel >= 9 || prestigePassives.improvedEvasion,
   });
+  const preparedEntries = buildPreparedSpellEntries(build, progressions, scores);
+  if (preparedEntries.length > 0) {
+    combatant.preparedEntries = preparedEntries;
+  }
+  if (progressions.length > 0) {
+    const casterProgressions: CombatCasterProgressionSnapshot[] = progressions.map((p) => ({
+      listId: p.listId,
+      labelPt: p.labelPt,
+      caster: p.caster,
+      casting: p.casting,
+      spellAbility: p.spellAbility,
+      casterLevel: p.casterLevel,
+      effectiveTableLevel: p.effectiveTableLevel,
+      maxUnlockedCircle: p.maxUnlockedCircle,
+      baseSlotsPerDay: [...p.baseSlotsPerDay],
+    }));
+    combatant.casterProgressions = casterProgressions;
+  }
+  combatant.alignment = build.alignment;
+  if (build.deityId) combatant.deityId = build.deityId;
   combatant.saves = { ...summary.saves };
   combatant.dodge = summary.dodge;
   combatant.deflection = summary.deflection;
