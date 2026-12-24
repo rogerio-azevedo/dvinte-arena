@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { hasPendingExplorationRoute } from "@/lib/campaign/exploration";
@@ -7,6 +8,8 @@ import { getCatalogItem } from "@/lib/data/srd";
 import type { CampaignChapter, CampaignJourneyProgress, CampaignSaveV1, CampaignStage } from "@/lib/campaign/types";
 import { CampaignExploration, ExplorationJournalSummary } from "./CampaignExploration";
 import { CampaignInventory, type CampaignEquipmentHandler, type CampaignTokenHandler } from "./CampaignInventory";
+import { CampaignWorldMap } from "./CampaignWorldMap";
+import { ChapterPathGraph } from "./ChapterPathGraph";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
 const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]";
@@ -37,6 +40,74 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
   return null;
 }
 
+function InlineStageMedia({
+  title,
+  videoUrl,
+  posterUrl,
+}: {
+  title: string;
+  videoUrl?: string;
+  posterUrl?: string;
+}) {
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [hidden, setHidden] = useState(false);
+
+  if (videoUrl && !videoFailed && !hidden) {
+    return (
+      <div className="bg-[#0c0908]">
+        <div className="relative aspect-video w-full bg-black">
+          <video
+            key={videoUrl}
+            controls
+            playsInline
+            preload="metadata"
+            poster={posterUrl}
+            aria-label={title}
+            className="h-full w-full object-cover"
+            onError={() => setVideoFailed(true)}
+          >
+            <source src={videoUrl} type="video/mp4" onError={() => setVideoFailed(true)} />
+          </video>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#1a120e] px-4 py-2 text-xs text-[#b9a48a]">
+          <span>Cena em vídeo · Use os controles para assistir ou siga direto para o encontro.</span>
+          <button
+            type="button"
+            onClick={() => setHidden(true)}
+            className="rounded-full border border-[#3a2a1c] bg-[#221812] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]/60"
+          >
+            Ocultar vídeo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {posterUrl && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={posterUrl} alt={title} className="aspect-[21/9] w-full object-cover" />
+      )}
+      {videoUrl && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#1a120e] px-4 py-2 text-xs text-[#b9a48a]">
+          <span>{videoFailed ? "Vídeo indisponível — exibindo imagem e narração em prosa." : "Vídeo oculto."}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setVideoFailed(false);
+              setHidden(false);
+            }}
+            className="rounded-full border border-[#3a2a1c] bg-[#221812] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]/60"
+          >
+            {videoFailed ? "Tentar vídeo novamente" : "Mostrar vídeo"}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function CampaignJourneyPanel({ chapter, stage, progress, save, error, onAdvance, onChoice, onCombat, onSkip, onOverview, onEquipment, onToken, onExploreCommit, onApplyExplorationOutcome }: {
   chapter: CampaignChapter; stage: CampaignStage; progress: CampaignJourneyProgress; save: CampaignSaveV1;
   error: string | null; onAdvance: () => void; onChoice: (id: string) => void; onCombat: () => void;
@@ -44,6 +115,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
   onExploreCommit?: (transform: (current: CampaignSaveV1) => CampaignSaveV1) => void;
   onApplyExplorationOutcome?: (targetId: string) => void;
 }) {
+  const [mapOpen, setMapOpen] = useState(false);
   const pendingSocialRoute = hasPendingExplorationRoute(save);
   if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
     return <main>
@@ -72,10 +144,30 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#d4a054]">
         <span>Capítulo {chapter.number} · {chapter.title} · {progress.completedStageIds.length} {progress.completedStageIds.length === 1 ? "etapa concluída" : "etapas concluídas"}</span>
-        <span>{(save.settings || chapter.number >= 3) ? DIFFICULTIES.find(d=>d.id===(save.settings?.difficulty ?? "adventurer"))?.label+" · " : ""}Progresso local salvo neste navegador</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMapOpen((current) => !current)}
+            className="rounded-full border border-[#d4a054]/40 bg-[#221812] px-3 py-1 text-xs text-[#f0c36a] hover:border-[#d4a054]"
+          >
+            {mapOpen ? "Ocultar mapa e trilha" : "Mapa geral e caminhos"}
+          </button>
+          <span>{(save.settings || chapter.number >= 3) ? DIFFICULTIES.find(d=>d.id===(save.settings?.difficulty ?? "adventurer"))?.label+" · " : ""}Progresso local salvo</span>
+        </div>
       </div>
+      {mapOpen && (
+        <div className="space-y-4">
+          <CampaignWorldMap save={save} compact />
+          <ChapterPathGraph chapter={chapter} progress={progress} />
+        </div>
+      )}
       <article className="overflow-hidden rounded-3xl border border-[#d4a054]/35 bg-[#221812] shadow-xl">
-        {stage.posterUrl && <img src={stage.posterUrl} alt="" className="aspect-[21/9] w-full object-cover" />}
+        <InlineStageMedia
+          key={`${stage.id}:${stage.videoUrl ?? ""}`}
+          title={stage.title}
+          videoUrl={stage.videoUrl}
+          posterUrl={stage.posterUrl}
+        />
         <div className="space-y-4 p-5 sm:p-7">
           <p className="text-xs uppercase tracking-[0.18em] text-[#c45c26]">
             {stage.kind === "choice" ? "Decisão de história" : stage.kind === "encounter" ? "Encontro tático" : stage.kind === "ending" ? "Desfecho" : "Cena narrativa"}
@@ -84,13 +176,46 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
           <div className="space-y-3 text-sm leading-7 text-[#e6d7be]">
             {stage.prose.map((line, index) => <p key={index}>{line}</p>)}
           </div>
+          {stage.id === "bridge-gallery" && progress.events.includes("bridge-brena-torch-lent") && (
+            <p className="rounded-xl border border-[#d4a054]/45 bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">
+              🔥 <strong>Tocha de Brena recebida:</strong> guardada na mochila de{" "}
+              <strong>{save.party[0]?.name ?? "líder do grupo"}</strong>. Durante o combate, clique em{" "}
+              <strong>Acender Tocha</strong> na barra do tabuleiro para iluminar o breu da galeria.
+            </p>
+          )}
           {stage.kind === "encounter" && <p className="rounded-xl border border-[#57402a] p-3 text-sm text-[#d4a054]">Objetivo: {stage.encounter.objective}</p>}
           {stage.kind === "choice" ? (
             <div className="grid gap-3 sm:grid-cols-2">{stage.options.map((option) => (
-              <button key={option.id} type="button" onClick={() => onChoice(option.id)}
-                className="rounded-xl border border-[#d4a054]/40 bg-[#1a120e] p-4 text-left hover:border-[#c45c26]">
-                <span className="block text-sm font-semibold text-[#f3e6d0]">{option.label}</span>
-                {option.description && <span className="mt-1 block text-xs text-[#b9a48a]">{option.description}</span>}
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onChoice(option.id)}
+                className="group overflow-hidden rounded-xl border border-[#d4a054]/40 bg-[#1a120e] text-left transition hover:border-[#c45c26]"
+              >
+                {option.imageUrl && (
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#120d0a]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={option.imageUrl}
+                      alt={option.label}
+                      className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                    />
+                    {option.routeBadge && (
+                      <span className="absolute left-2.5 top-2.5 rounded-full bg-[#140f0c]/85 px-2.5 py-0.5 text-[10px] font-semibold text-[#f0c36a] backdrop-blur-sm">
+                        {option.routeBadge}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="p-4">
+                  {!option.imageUrl && option.routeBadge && (
+                    <span className="mb-1 inline-block rounded-full bg-[#2a1d14] px-2 py-0.5 text-[10px] font-semibold text-[#f0c36a]">
+                      {option.routeBadge}
+                    </span>
+                  )}
+                  <span className="block text-sm font-semibold text-[#f3e6d0]">{option.label}</span>
+                  {option.description && <span className="mt-1 block text-xs text-[#b9a48a]">{option.description}</span>}
+                </div>
               </button>
             ))}</div>
           ) : (
@@ -120,7 +245,9 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
               Confirme o desfecho da abordagem social no painel Explorar abaixo para continuar.
             </p>
           )}
-          <p className="text-xs text-[#8f7b65]">Cena em texto. O vídeo poderá ser acrescentado depois sem interromper a campanha.</p>
+          {!stage.videoUrl && (
+            <p className="text-xs text-[#8f7b65]">Cena em texto. O vídeo poderá ser acrescentado depois sem interromper a campanha.</p>
+          )}
         </div>
       </article>
       {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}

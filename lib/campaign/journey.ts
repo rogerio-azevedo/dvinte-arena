@@ -76,7 +76,7 @@ function transition(save: CampaignSaveV1, progress: CampaignJourneyProgress, sta
   };
   return bump(save, {
     phase: "chapter_scene", journeys: storeJourney(save, updated),
-    activeCombat: null, activeCombatVision: null, checkpoint: null, lastEncounterSummary: null,
+    activeCombat: null, activeCombatVision: null, checkpoint: null, lastEncounterSummary: null, postCombat: null,
   }, timestamp);
 }
 
@@ -204,7 +204,7 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
       !chapter.journey.requiredEncounterIds.every((id) => progress.rewards[id])) return save;
   const updated: CampaignJourneyProgress = { ...progress, completed: true, completedStageIds: unique(progress.completedStageIds, stage.id) };
   return bump(save, {
-    phase: "chapter_complete", journeys: storeJourney(save, updated), activeCombat: null, activeCombatVision: null, checkpoint: null,
+    phase: "chapter_complete", journeys: storeJourney(save, updated), activeCombat: null, activeCombatVision: null, checkpoint: null, postCombat: null,
     completedChapterIds: unique(save.completedChapterIds, chapter.id),
     claimedRewards: { ...save.claimedRewards, [chapter.id]: save.claimedRewards[chapter.id] ?? {
       chapterId: chapter.id, grantedAt: timestamp ?? new Date().toISOString(), storyXpEach: 0,

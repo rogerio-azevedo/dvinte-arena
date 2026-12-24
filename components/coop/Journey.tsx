@@ -2,10 +2,19 @@
 
 import { useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
+import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
+import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
+import { PostCombatBar } from "@/components/campaign/PostCombatBar";
+import {
+  buildPostCombatLiveCue,
+  buildPostCombatMarkers,
+  getPostCombatSpec,
+} from "@/lib/campaign/post-combat";
 import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { currentActor } from "@/lib/rules/combat/engine";
+import { chebyshevSquares } from "@/lib/rules/grid";
 import {
   CAMPAIGN_VALDORIA,
   FIRST_CHAPTER_ID,
@@ -77,7 +86,7 @@ function describeStory(state: TableState): StoryView {
       eyebrow: chapterLabel,
       title: stage.title,
       prose: stage.prose,
-      videoUrl: stage.kind === "scene" ? stage.videoUrl : undefined,
+      videoUrl: stage.videoUrl,
       posterUrl: stage.posterUrl,
     };
   }
@@ -210,6 +219,7 @@ function StoryMedia({
 
 export function Journey({ state, admin, play, busy }: Props) {
   const { chapter, stage, progress } = scene(state);
+  const [showMap, setShowMap] = useState(false);
   const next = getNextChapter(chapter.id);
   const complete = progress.phase === "chapter_complete";
   const story = describeStory(state);
@@ -217,9 +227,31 @@ export function Journey({ state, admin, play, busy }: Props) {
   const ready = state.party.every((h) =>
     state.session?.participants.includes(h.ownerId!),
   );
+  const chapterProgress = progress.journeys?.[chapter.id] ?? null;
+  const fullSaveForMap = {
+    ...progress,
+    mode: "local-pilot" as const,
+    revision: state.revision,
+    party: state.party,
+  };
   return (
     <>
-      <small>{story.eyebrow}</small>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <small>{story.eyebrow}</small>
+        <button
+          type="button"
+          className={s.muted}
+          onClick={() => setShowMap((current) => !current)}
+        >
+          {showMap ? "Ocultar mapa e progresso" : "Mapa geral e caminhos"}
+        </button>
+      </div>
+      {showMap && (
+        <div className="my-2 space-y-3">
+          <CampaignWorldMap save={fullSaveForMap} compact />
+          <ChapterPathGraph chapter={chapter} progress={chapterProgress} />
+        </div>
+      )}
       <h2>{story.title}</h2>
       {(story.videoUrl || story.posterUrl) && (
         <StoryMedia
@@ -238,6 +270,59 @@ export function Journey({ state, admin, play, busy }: Props) {
       {story.prose.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
+      {stage?.id === "bridge-gallery" &&
+        chapterProgress?.events.includes("bridge-brena-torch-lent") && (
+          <p className="rounded-xl border border-[#d4a054]/45 bg-[#2a1d14] px-3.5 py-2.5 text-sm text-[#f0c36a]">
+            🔥 <strong>Tocha de Brena recebida:</strong> está na mochila de{" "}
+            <strong>{state.party[0]?.name ?? "líder do grupo"}</strong>. No combate,
+            use <strong>Acender Tocha</strong> no topo do tabuleiro para iluminar o
+            breu da galeria.
+          </p>
+        )}
+      {stage?.kind === "choice" && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {stage.options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              disabled={busy || !admin}
+              onClick={() => admin && play({ type: "choice", optionId: option.id })}
+              className="!flex !flex-col !items-stretch !overflow-hidden !rounded-xl !border !border-[#d4a054]/40 !bg-[#1a120e] !p-0 !text-left !text-[#f3e6d0] hover:!border-[#c45c26] disabled:!opacity-80"
+            >
+              {option.imageUrl && (
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#120d0a]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={option.imageUrl}
+                    alt={option.label}
+                    className="h-full w-full object-cover"
+                  />
+                  {option.routeBadge && (
+                    <span className="absolute left-2 top-2 rounded-full bg-[#140f0c]/85 px-2.5 py-0.5 text-[10px] font-semibold text-[#f0c36a]">
+                      {option.routeBadge}
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="space-y-1 p-3.5">
+                {!option.imageUrl && option.routeBadge && (
+                  <span className="inline-block rounded-full bg-[#2a1d14] px-2 py-0.5 text-[10px] font-semibold text-[#f0c36a]">
+                    {option.routeBadge}
+                  </span>
+                )}
+                <span className="block text-sm font-semibold text-[#ffebcb]">
+                  {option.label}
+                </span>
+                {option.description && (
+                  <span className="block text-xs font-normal text-[#c9b79f]">
+                    {option.description}
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
       {!admin ? (
         <p>Aguardando o anfitrião conduzir a história.</p>
       ) : complete ? (
@@ -253,17 +338,8 @@ export function Journey({ state, admin, play, busy }: Props) {
             Você concluiu os capítulos disponíveis. O progresso permanece salvo.
           </p>
         )
-      ) : stage?.kind === "choice" ? (
-        stage.options.map((option) => (
-          <button
-            key={option.id}
-            disabled={busy}
-            onClick={() => play({ type: "choice", optionId: option.id })}
-          >
-            {option.label} {option.description}
-          </button>
-        ))
-      ) : stage?.kind === "encounter" || progress.phase === "chapter_intro" ? (
+      ) : stage?.kind === "choice" ? null : stage?.kind === "encounter" ||
+        progress.phase === "chapter_intro" ? (
         <>
           <p>
             {stage?.kind === "encounter"
@@ -302,8 +378,9 @@ export function Battle({
   admin,
   play,
   busy,
+  presentationEpoch = 0,
   exit,
-}: Props & { exit: () => void }) {
+}: Props & { presentationEpoch?: number; exit: () => void }) {
   const { chapter, stage, progress } = scene(state);
   const combat = progress.activeCombat!;
   const encounter =
@@ -319,24 +396,109 @@ export function Battle({
   );
   const myHero = state.party.find((h) => h.ownerId === state.you) ?? null;
   const activeLightSet = new Set(state.activeLightIds ?? []);
+  const brenaLentTorch = Boolean(
+    progress.journeys?.[chapter.id]?.events.includes("bridge-brena-torch-lent"),
+  );
   const lightItems =
     state.combatVision?.enabled && myHero
       ? heroOwnedLightItems(myHero).map((item) => ({
           ...item,
           active: activeLightSet.has(item.id),
+          title:
+            item.id === "torch" && brenaLentTorch
+              ? "Tocha emprestada por Brena na entrada da galeria (na sua mochila)"
+              : `${item.label} na mochila de ${myHero.name}`,
         }))
       : [];
+  const allyTorchHolder =
+    state.combatVision?.enabled && lightItems.length === 0
+      ? state.party.find(
+          (hero) =>
+            hero.ownerId !== state.you && heroOwnedLightItems(hero).length > 0,
+        )
+      : null;
+  const allyLightLit = Boolean(
+    allyTorchHolder &&
+      state.combatVision?.visibleLightSources.some(
+        (src) => src.id.startsWith(`hero-light:${allyTorchHolder.id}:`),
+      ),
+  );
+  const lightStatusText = allyTorchHolder
+    ? allyLightLit
+      ? `🔥 Luz ativa com ${allyTorchHolder.name}${brenaLentTorch ? " (tocha de Brena)" : ""}`
+      : `Tocha na mochila de ${allyTorchHolder.name}${brenaLentTorch ? " (emprestada por Brena)" : ""}`
+    : null;
+  const isExploringPostCombat = Boolean(won && progress.postCombat?.active);
+  const fullSaveForExplore = {
+    ...progress,
+    mode: "local-pilot" as const,
+    revision: state.revision,
+    party: state.party,
+  };
+  const postCombatMarkers = isExploringPostCombat
+    ? buildPostCombatMarkers(fullSaveForExplore)
+    : [];
+  const postCombatLiveCue = isExploringPostCombat
+    ? buildPostCombatLiveCue(progress.postCombat?.activeCue)
+    : null;
+  const handleCoopMarkerClick = (markerId: string) => {
+    if (!myHero || !progress.postCombat?.active) return;
+    const spec = getPostCombatSpec(progress.postCombat.encounterId, combat.map);
+    const item = spec.interactables.find((i) => i.id === markerId);
+    const myUnit = combat.combatants.find((c) => c.id === myHero.id);
+    if (!item || !myUnit) return;
+    if (chebyshevSquares(myUnit.position, item.position) <= 2) {
+      void play({ type: "explore-interact", targetId: markerId });
+    } else {
+      void play({ type: "explore-move", destination: item.position });
+    }
+  };
   return (
     <ArenaClient
       skipInitialPlayback
+      presentationEpoch={presentationEpoch}
       title={encounter?.title ?? chapter.title}
       combat={combat}
       vision={state.combatVision ?? null}
       lightItems={lightItems}
+      lightStatusText={lightStatusText}
       onToggleLight={
         myHero
           ? (itemId, active) => play({ type: "light", itemId, active })
           : undefined
+      }
+      postCombatMode={
+        isExploringPostCombat && progress.postCombat && myHero
+          ? {
+              activeHeroId: myHero.id,
+              markers: postCombatMarkers,
+              liveCue: postCombatLiveCue,
+              onMoveHero: (_heroId, destination) =>
+                play({ type: "explore-move", destination }),
+              onClickMarker: handleCoopMarkerClick,
+              bar: (
+                <PostCombatBar
+                  save={fullSaveForExplore}
+                  combat={combat}
+                  postCombat={progress.postCombat}
+                  builds={state.party}
+                  activeHeroId={myHero.id}
+                  busy={busy}
+                  onSense={(_heroId, sense, choiceId) =>
+                    void play({
+                      type: "explore-sense",
+                      sense,
+                      ...(choiceId ? { choiceId } : {}),
+                    })
+                  }
+                  onSearch={() => void play({ type: "explore-search" })}
+                  onInteract={(_heroId, targetId) =>
+                    void play({ type: "explore-interact", targetId })
+                  }
+                />
+              ),
+            }
+          : null
       }
       builds={state.party}
       scenePreset={
@@ -358,23 +520,49 @@ export function Battle({
         exitLabel: "Grupo",
         onExit: exit,
         stageLabel: "Cap. " + chapter.number + " · " + chapter.title,
-        badge: "Cooperativo · rev. " + state.revision,
+        badge: isExploringPostCombat
+          ? "Exploração Livre · rev. " + state.revision
+          : "Cooperativo · rev. " + state.revision,
       }}
       topBanner={
-        <div
-          data-testid="turn"
-          className="rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
-        >
-          {unit?.ownerId === state.you
-            ? "Sua vez"
-            : unit
-              ? "Vez de " + unit.name
-              : "Fim do encontro"}{" "}
-          · rev. {state.revision}
-        </div>
+        isExploringPostCombat ? (
+          <div
+            data-testid="turn"
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/45 bg-black/85 px-4 py-1 text-xs text-amber-100 shadow-lg"
+          >
+            <span className="font-semibold text-[#9de6b1]">Exploração livre pós-combate</span>
+            <span>· rev. {state.revision}</span>
+            {admin ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void play({ type: "advance" })}
+                className="rounded-full bg-[#c45c26] px-3 py-0.5 text-[11px] font-semibold text-white hover:bg-[#d46b2c] disabled:opacity-50"
+              >
+                Avançar jornada →
+              </button>
+            ) : (
+              <span className="text-[#c9b79f]">
+                (anfitrião avança quando terminarem de explorar)
+              </span>
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid="turn"
+            className="rounded-xl bg-black/80 px-4 py-1 text-sm text-amber-100"
+          >
+            {unit?.ownerId === state.you
+              ? "Sua vez"
+              : unit
+                ? "Vez de " + unit.name
+                : "Fim do encontro"}{" "}
+            · rev. {state.revision}
+          </div>
+        )
       }
       renderEndOverlay={({ presenting }) =>
-        presenting || combat.status === "active" ? null : (
+        presenting || combat.status === "active" || isExploringPostCombat ? null : (
           <div className={s.overlay}>
             <section className={s.end}>
               <h2>{won ? "Vitória" : "Derrota"}</h2>
@@ -401,12 +589,21 @@ export function Battle({
               )}
               {admin ? (
                 won ? (
-                  <button
-                    disabled={busy}
-                    onClick={() => play({ type: "advance" })}
-                  >
-                    Continuar jornada
-                  </button>
+                  <>
+                    <button
+                      disabled={busy}
+                      onClick={() => play({ type: "explore-start" })}
+                    >
+                      Explorar a masmorra
+                    </button>
+                    <button
+                      className={s.muted}
+                      disabled={busy}
+                      onClick={() => play({ type: "advance" })}
+                    >
+                      Continuar jornada
+                    </button>
+                  </>
                 ) : (
                   <>
                     {!canRetry && (

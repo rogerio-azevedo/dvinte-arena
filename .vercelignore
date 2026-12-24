@@ -8,3 +8,5 @@ coverage
 .vercel
 *.tsbuildinfo
 livros
+pnpm-lock.yaml
+assets/campaign/valedoria/*-flow-v1.mp4

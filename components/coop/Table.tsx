@@ -53,6 +53,12 @@ export function Table({ id }: { id: string }) {
   const generation = useRef(0);
   const presentation = useRef(new OnlinePresentationCursor());
   const [presentationEpoch, setPresentationEpoch] = useState(0);
+  const stateRef = useRef<TableState | undefined>(undefined);
+  const entryRef = useRef<Entry | null | undefined>(undefined);
+  useEffect(() => {
+    stateRef.current = state;
+    entryRef.current = entry;
+  }, [state, entry]);
   const characters = useSyncExternalStore(
     subscribeCharacters,
     loadCharacters,
@@ -75,28 +81,51 @@ export function Table({ id }: { id: string }) {
   const refresh = useCallback(async () => {
     const tick = ++generation.current;
     try {
-      const mine = (await api<Entry[]>("")).find((e) => e.id === id);
-      const data =
-        mine && !mine.inviteId && (!mine.sessionId || mine.joined)
-          ? await api<TableState>(path)
-          : undefined;
+      let data: TableState | undefined;
+      if (stateRef.current) {
+        try {
+          data = await api<TableState>(path);
+        } catch (err) {
+          if (err instanceof RoomRequestError && err.status === 404) {
+            const mine = (await api<Entry[]>("")).find((e) => e.id === id);
+            if (tick !== generation.current) return;
+            identify(mine ?? null);
+            presentation.current.suspend();
+            set(undefined);
+            disconnect(false);
+            return;
+          }
+          throw err;
+        }
+      } else {
+        const mine = (await api<Entry[]>("")).find((e) => e.id === id);
+        data =
+          mine && !mine.inviteId && (!mine.sessionId || mine.joined)
+            ? await api<TableState>(path)
+            : undefined;
+        if (tick !== generation.current) return;
+        identify(mine ?? null);
+      }
       if (tick !== generation.current) return;
-      identify(mine ?? null);
       if (data) {
         const next = presentation.current.accept(data.revision, document.hidden);
         setPresentationEpoch(next.epoch);
       } else presentation.current.suspend();
-      set((last) =>
-        data && last && (last.revision > data.revision || (last.revision === data.revision && last.you === data.you))
-          ? last
-          : data,
-      );
+      set((last) => {
+        const resolved =
+          data && last && (last.revision > data.revision || (last.revision === data.revision && last.you === data.you))
+            ? last
+            : data;
+        stateRef.current = resolved;
+        return resolved;
+      });
       disconnect(false);
     } catch (e) {
       if (tick !== generation.current) return;
       presentation.current.suspend();
       if (e instanceof RoomRequestError) {
         set(undefined);
+        stateRef.current = undefined;
         identify(undefined);
         fail(roomMessage(e));
       }
@@ -159,7 +188,12 @@ export function Table({ id }: { id: string }) {
       clearInterval(timer);
     };
   }, [path, refresh, admitted, sessionId]);
-  async function send(body: object) {
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => fail(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+  async function send(body: object, opts?: { retryLightOnConflict?: () => object | null }) {
     if (active.current) return;
     active.current = true;
     lock(true);
@@ -168,7 +202,25 @@ export function Table({ id }: { id: string }) {
       const result = await api<{ requestId?: string }>(path, body);
       if (result.requestId) requested(result.requestId);
     } catch (e) {
-      fail(roomMessage(e));
+      if (
+        opts?.retryLightOnConflict &&
+        e instanceof RoomRequestError &&
+        e.status === 409
+      ) {
+        await refresh();
+        const retryBody = opts.retryLightOnConflict();
+        if (retryBody) {
+          try {
+            await api(path, retryBody);
+          } catch (retryErr) {
+            fail(roomMessage(retryErr));
+          }
+        } else {
+          fail(roomMessage(e));
+        }
+      } else {
+        fail(roomMessage(e));
+      }
     } finally {
       await refresh();
       lock(false);
@@ -176,14 +228,28 @@ export function Table({ id }: { id: string }) {
     }
   }
   const play: Play = async (command) => {
-    if (!entry) return;
+    const currentEntry = entryRef.current;
+    const currentState = stateRef.current;
+    if (!currentEntry && !currentState) return;
     if (command.type === "start" || command.type === "retry") show(false);
-    await send({
-      command,
-      key: crypto.randomUUID(),
-      sessionId: state ? sessionId : entry.sessionId,
-      expectedRevision: revision ?? entry.revision,
-    });
+    const buildBody = () => {
+      const s = stateRef.current;
+      const e = entryRef.current;
+      const expected = s?.revision ?? e?.revision;
+      if (!expected) return null;
+      return {
+        command,
+        key: crypto.randomUUID(),
+        sessionId: s ? (s.session?.id ?? null) : (e?.sessionId ?? null),
+        expectedRevision: expected,
+      };
+    };
+    const payload = buildBody();
+    if (!payload) return;
+    await send(
+      payload,
+      command.type === "light" ? { retryLightOnConflict: buildBody } : undefined,
+    );
   };
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -235,16 +301,35 @@ export function Table({ id }: { id: string }) {
     return (
       <>
         {message && (
-          <button className={s.error} onClick={() => show(true)}>
-            {message} · Grupo
-          </button>
+          <div
+            role="alert"
+            className="fixed left-4 top-14 z-50 flex max-w-md items-center gap-2 rounded-xl border border-[#e08a7a]/50 bg-[#2a120f]/95 px-3.5 py-2 text-xs text-[#ffe2db] shadow-2xl backdrop-blur-md"
+          >
+            <span className="flex-1">{message}</span>
+            <button
+              type="button"
+              onClick={() => show(true)}
+              className="shrink-0 rounded-full border border-[#d4a054]/40 px-2 py-0.5 text-[11px] text-[#f0c36a] hover:border-[#d4a054]"
+            >
+              Grupo
+            </button>
+            <button
+              type="button"
+              onClick={() => fail("")}
+              aria-label="Fechar aviso"
+              className="shrink-0 rounded-full bg-white/10 px-1.5 py-0.5 text-xs text-[#ffe2db] hover:bg-white/20"
+            >
+              ×
+            </button>
+          </div>
         )}
         <Battle
-          key={`${state.session?.id}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}:${presentationEpoch}`}
+          key={`${state.session?.id}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}`}
           state={state}
           play={play}
           admin={admin}
           busy={busy || offline}
+          presentationEpoch={presentationEpoch}
           exit={() => show(true)}
         />
       </>

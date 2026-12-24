@@ -11,9 +11,13 @@ import { CHAPTER05_JOURNEY } from "./ch05";
  */
 export const VALDORIA_MEDIA = {
   cover: "/campaign/valedoria/cover.webp",
+  worldMap: "/campaign/valedoria/scenes/world-map.webp",
   prologueVideo: "/campaign/valedoria/prologue.mp4",
   chapter01Poster: "/campaign/valedoria/ch01-poster.webp",
   chapter01IntroVideo: "/campaign/valedoria/ch01-intro.mp4",
+  chapter03Poster: "/campaign/valedoria/scenes/ch03-poster.webp",
+  chapter04Poster: "/campaign/valedoria/scenes/ch04-poster.webp",
+  chapter05Poster: "/campaign/valedoria/scenes/ch05-poster.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -23,6 +27,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "a-caravana-perdida",
     title: "A caravana perdida",
     location: "Estrada da Clareira",
+    mapCoords: { x: 18, y: 74 },
     recommendedLevel: 1,
     summary:
       "Uma caravana vinda dos arredores de Valdória desapareceu na estrada da clareira. Rastreie a carroça, sobreviva à emboscada dos lobos e resgate quem restou.",
@@ -103,6 +108,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "moinho-abandonado",
     title: "Moinho abandonado",
     location: "Colina do Moinho Velho",
+    mapCoords: { x: 20, y: 36 },
     recommendedLevel: 2,
     summary:
       "Investigue o moinho abandonado indicado pelo sobrevivente e descubra quem roubou a pedra da caravana.",
@@ -116,9 +122,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "minas-de-cobre",
     title: "Minas de cobre",
     location: "Galerias de Cobre de Valdória",
+    mapCoords: { x: 33, y: 24 },
     recommendedLevel: 2,
     summary: "Desça às antigas minas de cobre onde ecos metálicos ressoam desde a rachadura do sino.",
     status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter03Poster,
     journey: CHAPTER03_JOURNEY,
   },
   {
@@ -127,9 +135,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "cripta-sem-descanso",
     title: "Cripta sem descanso",
     location: "Catacumbas do Vale",
+    mapCoords: { x: 48, y: 21 },
     recommendedLevel: 3,
     summary: "Enfrente os mortos despertados pelo 13º toque nas criptas sob o antigo cemitério e descubra o selo do rio.",
     status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter04Poster,
     journey: CHAPTER04_JOURNEY,
   },
   {
@@ -138,10 +148,12 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "ponte-dos-exilados",
     title: "Ponte dos exilados",
     location: "Travessia do Rio Cinzento",
+    mapCoords: { x: 45, y: 75 },
     recommendedLevel: 4,
     summary:
       "Atravesse a ponte vigiada ao cair da noite — pela passarela em penumbra ou pela galeria subterrânea no breu — e recupere o manifesto do capitão.",
     status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter05Poster,
     journey: CHAPTER05_JOURNEY,
   },
   {
@@ -150,6 +162,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "floresta-esquecida",
     title: "Floresta esquecida",
     location: "Mata Antiga de Valdória",
+    mapCoords: { x: 70, y: 72 },
     recommendedLevel: 4,
     summary: "Cruze as trilhas tomadas por feras e ruínas onde nenhum sineiro pisa há séculos.",
     status: "locked",
@@ -161,6 +174,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "desfiladeiro",
     title: "Desfiladeiro",
     location: "Garganta de Pedra",
+    mapCoords: { x: 88, y: 55 },
     recommendedLevel: 5,
     summary: "Rompa o bloqueio nas escarpas estreitas antes que os invasores fechem a passagem.",
     status: "locked",
@@ -172,6 +186,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "torre-de-racha-pedra",
     title: "Torre de Racha-Pedra",
     location: "Fortaleza da Serra",
+    mapCoords: { x: 83, y: 21 },
     recommendedLevel: 6,
     summary: "Infiltre a torre dominada por Racha-Pedra e recupere o segredo das pedras de ressonância.",
     status: "locked",
@@ -183,6 +198,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "passagem-inundada",
     title: "Passagem inundada",
     location: "Aquedutos Submersos",
+    mapCoords: { x: 47, y: 57 },
     recommendedLevel: 6,
     summary: "Avance pelas câmaras alagadas sob as muralhas para retornar a Valdória pelo subsolo.",
     status: "locked",
@@ -194,6 +210,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "cidade-sitiada",
     title: "Cidade sitiada",
     location: "Praças de Valdória",
+    mapCoords: { x: 60, y: 42 },
     recommendedLevel: 7,
     summary: "Defenda os portões de Valdória sob o cerco das hordas atraídas pelo sino partido.",
     status: "locked",
@@ -205,6 +222,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "ultimo-sineiro",
     title: "Último sineiro",
     location: "Campanário de Bronze",
+    mapCoords: { x: 68, y: 24 },
     recommendedLevel: 8,
     summary: "Suba ao campanário rachado e descubra a verdade sobre o último guardião do sino.",
     status: "locked",
@@ -216,6 +234,7 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     slug: "coracao-do-abismo",
     title: "Coração do abismo",
     location: "Fenda Sob Valdória",
+    mapCoords: { x: 86, y: 44 },
     recommendedLevel: 9,
     summary: "Desça à origem do 13º toque e sele o abismo antes que Valdória desapareça para sempre.",
     status: "locked",
@@ -229,6 +248,7 @@ export const CAMPAIGN_VALDORIA: CampaignDefinition = {
   subtitle: "Campanha Original · Modo História",
   tagline: "Trezentos anos de paz encerrados por um 13º toque.",
   coverUrl: VALDORIA_MEDIA.cover,
+  worldMapUrl: VALDORIA_MEDIA.worldMap,
   loreSummary: [
     "Durante trezentos anos, Valdória foi protegida pelo grande sino de bronze no alto do campanário. Seus doze toques mantinham a escuridão além das fronteiras do vale.",
     "Em uma noite sem lua, ouviu-se um 13º toque. O bronze secular rachou com um estampido que ecoou pelas montanhas — e, desde então, monstros avançam pelas estradas e os mortos deixam seus túmulos.",

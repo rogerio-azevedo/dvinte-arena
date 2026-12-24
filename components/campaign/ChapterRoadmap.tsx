@@ -3,6 +3,7 @@
 import type { CampaignChapter, CampaignSaveV1 } from "@/lib/campaign/types";
 import { canAccessChapter, isChapterPlayable } from "@/lib/campaign/valdoria";
 import { hasJourneyProgress, journeyProgress, latestJourney } from "@/lib/campaign/journey";
+import { CampaignWorldMap } from "./CampaignWorldMap";
 
 export function ChapterRoadmap({
   chapters,
@@ -49,6 +50,17 @@ export function ChapterRoadmap({
           Concluídos no piloto: {save.completedChapterIds.length} / {chapters.length}
         </p>
       </div>
+
+      {/* Mapa Geral Interativo e Progressão de Valdória */}
+      <CampaignWorldMap
+        chapters={chapters}
+        save={save}
+        onSelectChapter={(chapterId) => {
+          if (chapterId === ch1.id && ch1ActiveCombat) onResumeCombat();
+          else if (chapterId === ch1.id && ch1Done && !journeyLocked) onViewCompletion();
+          else onPlayChapter(chapterId);
+        }}
+      />
 
       {/* Capítulo 1 — Piloto Jogável */}
       <article className="overflow-hidden rounded-2xl border border-[#c45c26]/60 bg-[#221812] shadow-xl">
@@ -178,9 +190,18 @@ export function ChapterRoadmap({
           return (
           <article
             key={chapter.id}
-            className="flex flex-col justify-between gap-2 rounded-xl border border-[#3a2a1c]/80 bg-[#1a120e]/70 p-4 opacity-80"
+            className="flex flex-col justify-between gap-2 overflow-hidden rounded-xl border border-[#3a2a1c]/80 bg-[#1a120e]/70 opacity-85"
           >
             <div>
+              {chapter.posterUrl && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={chapter.posterUrl}
+                  alt={`Ilustração do Capítulo ${chapter.number}: ${chapter.title}`}
+                  className="aspect-[16/7] w-full object-cover"
+                />
+              )}
+              <div className="p-4">
               <div className="flex items-center justify-between gap-2 text-xs text-[#8f7b65]">
                 <span>
                   Cap. {chapter.number} · {isChapterPlayable(chapter) ? "Desafio adaptável" : `Nv guia ${chapter.recommendedLevel}`}
@@ -192,8 +213,9 @@ export function ChapterRoadmap({
               <h3 className="mt-1.5 text-base font-medium text-[#e6d7be]">{chapter.title}</h3>
               <p className="mt-0.5 text-xs text-[#8f7b65]">{chapter.location}</p>
               <p className="mt-2 text-xs leading-5 text-[#b9a48a]">{chapter.summary}</p>
+              </div>
             </div>
-            {isChapterPlayable(chapter)&&<button type="button" disabled={!accessible||newer} onClick={()=>onPlayChapter(chapter.id)} className={accessible&&!newer?"self-start rounded-full bg-[#c45c26] px-4 py-2 text-xs text-white":"self-start rounded-full border border-[#57402a] px-4 py-2 text-xs text-[#8f7b65]"}>{done ? (newer ? `Capítulo ${chapter.number} concluído` : `Ver desfecho do Capítulo ${chapter.number}`) : progress ? `Retomar Capítulo ${chapter.number}` : accessible ? `Jogar Capítulo ${chapter.number}` : `Capítulo ${chapter.number} bloqueado`}</button>}
+            {isChapterPlayable(chapter)&&<div className="px-4 pb-4"><button type="button" disabled={!accessible||newer} onClick={()=>onPlayChapter(chapter.id)} className={accessible&&!newer?"self-start rounded-full bg-[#c45c26] px-4 py-2 text-xs text-white":"self-start rounded-full border border-[#57402a] px-4 py-2 text-xs text-[#8f7b65]"}>{done ? (newer ? `Capítulo ${chapter.number} concluído` : `Ver desfecho do Capítulo ${chapter.number}`) : progress ? `Retomar Capítulo ${chapter.number}` : accessible ? `Jogar Capítulo ${chapter.number}` : `Capítulo ${chapter.number} bloqueado`}</button></div>}
           </article>
         );})}
       </div>

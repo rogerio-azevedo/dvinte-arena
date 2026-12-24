@@ -110,7 +110,22 @@ const command = z.discriminatedUnion("type", [
       "retry",
       "skip",
       "pass",
+      "explore-start",
+      "explore-search",
     ]),
+  }),
+  z.strictObject({
+    type: z.literal("explore-move"),
+    destination: pos,
+  }),
+  z.strictObject({
+    type: z.literal("explore-sense"),
+    sense: z.enum(["listen", "spot"]),
+    choiceId: token.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("explore-interact"),
+    targetId: token,
   }),
   z.strictObject({
     type: z.enum(["invite", "revoke"]),

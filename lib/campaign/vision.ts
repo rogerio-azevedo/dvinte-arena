@@ -315,12 +315,13 @@ export function projectCampaignCombatForViewer(input: {
   );
 
   const safeLog = combat.log
-    .filter((event) => {
+    .map((event, index) => ({ event, seq: event.seq ?? index }))
+    .filter(({ event }) => {
       if (event.actorId && hiddenIds.has(event.actorId)) return false;
       if (event.targetId && hiddenIds.has(event.targetId)) return false;
       return true;
     })
-    .map((event) => structuredClone(event));
+    .map(({ event, seq }) => ({ ...structuredClone(event), seq }));
 
   const safePendingAoo =
     combat.pendingAoo &&

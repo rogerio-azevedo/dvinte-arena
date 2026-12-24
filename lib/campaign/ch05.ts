@@ -268,6 +268,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-arrival",
       kind: "scene",
       title: "Chegada ao anoitecer",
+      posterUrl: "/campaign/valedoria/scenes/ch05-poster.webp",
       prose: [
         "A marca dos coveiros conduz à antiga ponte de pedra sobre o Rio Cinzento. O dia já cedeu lugar à penumbra; dois braseiros queimam junto aos arcos enquanto a neblina do rio encobre a outra margem.",
         "Junto ao cais baixo, a barqueira Brena observa viajantes adultos barrados no posto. “A ponte servia para atravessar. Agora serve para selecionar quem pode fugir. Vi um carro coberto de lona passar ao cair da noite, pesado demais para mercadoria comum.”",
@@ -279,6 +280,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-approach",
       kind: "choice",
       title: "A passagem sem luz",
+      posterUrl: "/campaign/valedoria/scenes/ch05-poster.webp",
       prose: [
         "Brena aponta para a grade enferrujada sob o arco oeste. “Lá embaixo não entra lua nem braseiro; só sobrou uma tocha velha na boca do túnel e uma arandela junto à saída. A chama denuncia o grupo, mas andar sem luz em galeria fechada é arriscado.”",
         "As duas rotas levam ao posto interno onde o capitão guarda o manifesto da carga. Nenhuma exige magia ou composição específica: se ninguém carregar fonte de luz, Brena empresta uma tocha reserva ao escolher a galeria.",
@@ -289,6 +291,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
           label: "Entrar na Galeria das Correntes (rota subterrânea)",
           description:
             "Contornar o bloqueio pelo túnel em escuridão real sob a ponte. Brena empresta uma tocha se o grupo não tiver fonte de luz.",
+          imageUrl: "/campaign/valedoria/scenes/ch05-branch-gallery.webp",
+          routeBadge: "Subterrâneo · Escuridão total",
           nextStageId: "bridge-gallery",
           event: "bridge-route-gallery",
           lendLightIfNone: { itemId: "torch", event: "bridge-brena-torch-lent" },
@@ -298,6 +302,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
           label: "Abordar o Posto da Ponte (rota direta)",
           description:
             "Avançar pela passarela vigiada sob penumbra e neblina do rio contra o bloqueio orc.",
+          imageUrl: "/campaign/valedoria/scenes/ch05-branch-blockade.webp",
+          routeBadge: "Passarela · Penumbra e neblina",
           nextStageId: "bridge-blockade",
           event: "bridge-route-blockade",
         },
@@ -307,6 +313,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-gallery",
       kind: "encounter",
       title: "Galeria das correntes",
+      videoUrl: "/campaign/valedoria/ch05-brena-torch.mp4",
+      posterUrl: "/campaign/valedoria/scenes/ch05-brena-torch-poster.webp",
       prose: [
         "O ar úmido do rio enche a galeria estreita. Uma tocha fixa ilumina apenas a boca do corredor; além da bifurcação, paredes de alvenaria e curvas fechadas escondem o que vigia as câmaras internas.",
         "Acenda sua fonte de luz ou use magias de iluminação se precisar enxergar no breu. Caso decidam recuar da galeria, ainda será possível voltar à superfície e enfrentar o posto da ponte.",
@@ -328,6 +336,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-blockade",
       kind: "encounter",
       title: "Posto da ponte",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-blockade.webp",
       prose: [
         "Dois braseiros recortam a neblina na passarela de pedra. Os guardas orcs seguram posição atrás dos pilares e de uma carroça de carga atravessada na via.",
         "A penumbra limita o alcance visual sobre o tabuleiro — avancem com cautela para revelar quem vigia atrás dos arcos.",
@@ -345,6 +354,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-parley",
       kind: "choice",
       title: "Brena e os refugiados",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-refugees.webp",
       prose: [
         "No abrigo junto ao parapeito, Brena reúne viajantes adultos com trouxas presas às costas. “Se abrirem espaço junto ao muro, posso levar estes viajantes ao caminho seguro antes que os reforços fechem a outra margem. Não precisam lutar por eles de novo.”",
         "A escolha é narrativa e não concede XP nem saque adicionais. Qualquer decisão mantém o acesso ao arquivo do capitão e ao manifesto da carga.",
@@ -355,6 +365,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
           label: "Abrir espaço para Brena guiar os refugiados",
           description:
             "Ajudar os viajantes a alcançar a passagem segura sem combate ou recompensa fictícia.",
+          imageUrl: "/campaign/valedoria/scenes/ch05-branch-refugees.webp",
+          routeBadge: "Escolha narrativa · Refugiados",
           nextStageId: "bridge-refugees",
           event: "bridge-refugees-helped",
         },
@@ -363,6 +375,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
           label: "Pedir a direção do posto e seguir direto ao arquivo",
           description:
             "Avançar imediatamente atrás do manifesto, preservando a pista principal.",
+          imageUrl: "/campaign/valedoria/scenes/ch05-branch-archive.webp",
+          routeBadge: "Rota direta · Casa de Pedágio",
           nextStageId: "bridge-captain",
           event: "bridge-trail-prioritized",
         },
@@ -372,6 +386,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-refugees",
       kind: "scene",
       title: "A travessia silenciosa",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-refugees.webp",
       prose: [
         "Vocês mantêm a vigília junto ao muro enquanto Brena sinaliza com uma lanterna coberta e conduz os viajantes pelo acesso lateral longe dos braseiros.",
         "“Vão lembrar de vocês”, diz a barqueira antes de se afastar. “O carro seguiu a estrada da mata, para onde o curandeiro conhecia as trilhas — o manifesto está no arquivo do capitão logo adiante.”",
@@ -382,6 +397,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-captain",
       kind: "encounter",
       title: "Arquivo do capitão",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-archive.webp",
       prose: [
         "A casa de pedágio ao fim da ponte está mergulhada em sombra parcial, cortada apenas por dois braseiros distantes. Paredes de pedra dividem dois corredores laterais até a sala do arquivo.",
         "Empunhando um machado pesado de guerra, o Capitão Orc mantém a guarda sobre o manifesto da carga. Derrotá-lo revelará o destino do comboio.",
@@ -399,6 +415,7 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-ending",
       kind: "ending",
       title: "O manifesto da ponte",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-archive.webp",
       prose: [
         "Sobre a mesa do arquivo, o manifesto selado registra a passagem de uma carga pesada escoltada ao anoitecer: o comboio atravessou o Rio Cinzento e seguiu para a Mata Antiga de Valdória, na direção das trilhas dos curandeiros.",
         "Com a travessia conquistada e o itinerário em mãos, a busca pela pedra de ressonância segue além do rio. O Capítulo 6 (Floresta esquecida) permanecerá bloqueado até ficar jogável.",

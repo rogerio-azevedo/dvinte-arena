@@ -546,7 +546,12 @@ export async function executeCampaign(
             (cmd.type !== "act" &&
               cmd.type !== "equipment" &&
               cmd.type !== "token" &&
-              cmd.type !== "light")
+              cmd.type !== "light" &&
+              cmd.type !== "explore-start" &&
+              cmd.type !== "explore-move" &&
+              cmd.type !== "explore-sense" &&
+              cmd.type !== "explore-search" &&
+              cmd.type !== "explore-interact")
           )
             throw error;
           throw new CampaignError("invalid");

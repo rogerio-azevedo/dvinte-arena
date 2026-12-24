@@ -19,6 +19,7 @@ import {
   toggleCampaignHeroLight,
   type HeroLightItemId,
 } from "./vision";
+import { parsePostCombatState } from "./post-combat";
 import {
   CAMPAIGN_SAVE_VERSION,
   CAMPAIGN_STORAGE_KEY,
@@ -355,6 +356,11 @@ export function parseCampaignSave(
         }
       : null;
 
+  const postCombat =
+    activeCombat && activeCombat.status === "party_won"
+      ? parsePostCombatState(data.postCombat)
+      : null;
+
   return {
     save: {
       schemaVersion: CAMPAIGN_SAVE_VERSION,
@@ -376,6 +382,7 @@ export function parseCampaignSave(
       checkpoint,
       activeCombat,
       ...(activeCombat && activeCombatVision ? { activeCombatVision } : {}),
+      ...(postCombat ? { postCombat } : {}),
       chapterAttempts,
       lastEncounterSummary,
     },
@@ -627,6 +634,7 @@ export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): C
     save,
     {
       phase: "chapter_complete",
+      postCombat: null,
     },
     timestamp,
   );
@@ -696,8 +704,15 @@ export function toggleActiveCombatHeroLight(
   active: boolean,
   timestamp?: string,
 ): CampaignSaveV1 {
-  if (save.phase !== "combat" || !save.activeCombat || save.activeCombat.status !== "active") {
-    throw new Error("Iluminação só pode ser alterada durante um combate ativo.");
+  const canToggleDuringPostCombat = Boolean(
+    save.activeCombat?.status === "party_won" && save.postCombat?.active,
+  );
+  if (
+    save.phase !== "combat" ||
+    !save.activeCombat ||
+    (save.activeCombat.status !== "active" && !canToggleDuringPostCombat)
+  ) {
+    throw new Error("Iluminação só pode ser alterada durante um combate ou exploração pós-combate.");
   }
   const hero = save.party.find((h) => h.id === heroId);
   if (!hero) throw new Error("Herói não encontrado no grupo.");

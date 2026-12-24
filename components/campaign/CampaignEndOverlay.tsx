@@ -17,6 +17,7 @@ export function CampaignEndOverlay({
   accumulatedDamage,
   presenting,
   encounterStage,
+  onExploreDungeon,
   onSkipOptional,
   onCompleteChapter,
   onRestartCheckpoint,
@@ -30,6 +31,7 @@ export function CampaignEndOverlay({
   accumulatedDamage: DamageTally;
   presenting: boolean;
   encounterStage?: CampaignEncounterStage;
+  onExploreDungeon?: () => void;
   onSkipOptional?: () => void;
   onCompleteChapter: () => void;
   onRestartCheckpoint: () => void;
@@ -165,13 +167,28 @@ export function CampaignEndOverlay({
 
         <div className="mt-5 flex flex-wrap gap-2.5">
           {won ? (
-            <button
-              type="button"
-              onClick={onCompleteChapter}
-              className="rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
-            >
-              {encounterStage ? "Continuar história" : `Concluir Capítulo ${chapter.number}`}
-            </button>
+            <>
+              {onExploreDungeon && (
+                <button
+                  type="button"
+                  onClick={onExploreDungeon}
+                  className="rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
+                >
+                  Explorar a masmorra
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onCompleteChapter}
+                className={
+                  onExploreDungeon
+                    ? "rounded-full border border-[#d4a054]/50 bg-[#241912] px-5 py-2.5 text-sm font-semibold text-[#f0c36a] hover:border-[#d4a054]"
+                    : "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d46b2c]"
+                }
+              >
+                {encounterStage ? "Continuar história" : `Concluir Capítulo ${chapter.number}`}
+              </button>
+            </>
           ) : (
             <button
               type="button"

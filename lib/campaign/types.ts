@@ -100,6 +100,8 @@ export interface CampaignChapter {
   slug: string;
   title: string;
   location: string;
+  /** Coordenadas percentuais (0..100) do marco no mapa geral de Valdória. */
+  mapCoords?: { x: number; y: number };
   recommendedLevel: number;
   summary: string;
   status: ChapterAvailability;
@@ -117,11 +119,11 @@ interface CampaignStageBase {
   title: string;
   prose: string[];
   posterUrl?: string;
+  /** Optional film; the stage prose and navigation remain authoritative if unavailable. */
+  videoUrl?: string;
 }
 export interface CampaignNarrativeStage extends CampaignStageBase {
   kind: "scene";
-  /** Optional film; the stage prose and navigation remain authoritative if unavailable. */
-  videoUrl?: string;
   nextStageId: string;
 }
 export interface CampaignChoiceStage extends CampaignStageBase {
@@ -130,6 +132,10 @@ export interface CampaignChoiceStage extends CampaignStageBase {
     id: string;
     label: string;
     description?: string;
+    /** Ilustração 16:9 opcional para representar visualmente este caminho/bifurcação. */
+    imageUrl?: string;
+    /** Etiqueta curta opcional (ex.: "Subterrâneo · Escuridão total"). */
+    routeBadge?: string;
     nextStageId: string;
     event?: string;
     /** Item mundano emprestado (ex.: tocha de Brena) persistido na mochila somente se nenhum herói carregar luz. */
@@ -179,6 +185,7 @@ export interface CampaignDefinition {
   subtitle: string;
   tagline: string;
   coverUrl: string;
+  worldMapUrl?: string;
   loreSummary: string[];
   prologue: CampaignSceneMedia;
   chapters: CampaignChapter[];
@@ -234,6 +241,8 @@ export interface CampaignSaveV1 {
   exploration?: import("./exploration/types").CampaignExplorationState;
   /** PV atual/total e condições carregadas entre cenas e encontros (inspirado em health/health_now). */
   partyVitals?: Record<string, HeroVitals>;
+  /** Estado de exploração livre pós-combate na mesma masmorra 3D (movimento livre, tesouros e pistas Ouvi/Vi). */
+  postCombat?: import("./post-combat").PostCombatState | null;
   settings?: CampaignSettings;
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;

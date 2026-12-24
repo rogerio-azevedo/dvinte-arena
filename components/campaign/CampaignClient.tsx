@@ -63,13 +63,26 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { canAct, isOutOfFight } from "@/lib/rules/conditions";
-import type { CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
+import {
+  beginPostCombatExploration,
+  buildPostCombatLiveCue,
+  buildPostCombatMarkers,
+  getPostCombatSpec,
+  interactInPostCombat,
+  moveHeroInPostCombat,
+  reactToPostCombatSense,
+  searchAreaInPostCombat,
+  type PostCombatSense,
+} from "@/lib/campaign/post-combat";
+import { chebyshevSquares } from "@/lib/rules/grid";
+import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay } from "./CampaignEndOverlay";
 import { CampaignJourneyPanel, CampaignJourneySummary } from "./CampaignJourneyPanel";
 import { ChapterRoadmap } from "./ChapterRoadmap";
 import { PartySelector } from "./PartySelector";
+import { PostCombatBar } from "./PostCombatBar";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { StoryVideoPlayer } from "./StoryVideoPlayer";
 
@@ -143,6 +156,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   const [partyNotice, setPartyNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
+  const [exploreHeroId, setExploreHeroId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
 
@@ -508,7 +522,17 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const fogActive = Boolean(combatVision?.enabled);
     const monsters = displayedCombat.combatants.filter((c) => c.team === "monsters");
     const aliveMonsters = monsters.filter((m) => !isOutOfFight(m)).length;
+    const isExploringPostCombat = Boolean(
+      activeCombat.status === "party_won" && save.postCombat?.active,
+    );
+    const activeExploreHeroId =
+      (exploreHeroId && save.party.some((h) => h.id === exploreHeroId)
+        ? exploreHeroId
+        : save.party[0]?.id) ?? "";
     const activePartyHero = (() => {
+      if (isExploringPostCombat) {
+        return save.party.find((h) => h.id === activeExploreHeroId) ?? save.party[0] ?? null;
+      }
       if (activeCombat.status !== "active") return null;
       const cur = currentActor(activeCombat);
       if (cur.team === "party") {
@@ -529,6 +553,63 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             active: activeLightIds.has(item.id),
           }))
         : [];
+    const postCombatMarkers = isExploringPostCombat ? buildPostCombatMarkers(save) : [];
+    const postCombatLiveCue = isExploringPostCombat
+      ? buildPostCombatLiveCue(save.postCombat?.activeCue)
+      : null;
+
+    const handlePostCombatMove = (heroId: string, destination: Position) => {
+      try {
+        const latest = getClientCampaignSnapshot().save;
+        commitCampaignSave(moveHeroInPostCombat(latest, heroId, destination));
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível mover para lá.");
+      }
+    };
+    const handlePostCombatSense = (heroId: string, sense: PostCombatSense, choiceId?: string) => {
+      try {
+        const latest = getClientCampaignSnapshot().save;
+        commitCampaignSave(reactToPostCombatSense(latest, heroId, sense, choiceId));
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível registrar percepção.");
+      }
+    };
+    const handlePostCombatSearch = (heroId: string) => {
+      try {
+        const latest = getClientCampaignSnapshot().save;
+        commitCampaignSave(searchAreaInPostCombat(latest, heroId));
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível procurar.");
+      }
+    };
+    const handlePostCombatInteract = (heroId: string, targetId: string) => {
+      try {
+        const latest = getClientCampaignSnapshot().save;
+        commitCampaignSave(interactInPostCombat(latest, heroId, targetId));
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Aproxime-se para inspecionar.");
+      }
+    };
+    const handleClickMarker = (markerId: string) => {
+      if (!save.postCombat?.active) return;
+      const spec = getPostCombatSpec(save.postCombat.encounterId, displayedCombat.map);
+      const item = spec.interactables.find((i) => i.id === markerId);
+      const unit = displayedCombat.combatants.find((c) => c.id === activeExploreHeroId);
+      if (!item || !unit) return;
+      if (chebyshevSquares(unit.position, item.position) <= 2) {
+        handlePostCombatInteract(activeExploreHeroId, markerId);
+      } else {
+        handlePostCombatMove(activeExploreHeroId, item.position);
+      }
+    };
+    const finishEncounter = () =>
+      stage?.kind === "encounter"
+        ? handleJourneyAction(advanceJourneyEncounter)
+        : commitCampaignSave(finishChapterScreen(save));
 
     return (
       <>
@@ -547,7 +628,39 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
               ? (itemId, active) => handleToggleLight(activePartyHero.id, itemId, active)
               : undefined
           }
-          turnBannerOverride={hiddenMonsterActing ? "Movimento nas sombras..." : undefined}
+          turnBannerOverride={
+            isExploringPostCombat
+              ? null
+              : hiddenMonsterActing
+                ? "Movimento nas sombras..."
+                : undefined
+          }
+          postCombatMode={
+            isExploringPostCombat && save.postCombat
+              ? {
+                  activeHeroId: activeExploreHeroId,
+                  markers: postCombatMarkers,
+                  liveCue: postCombatLiveCue,
+                  onMoveHero: handlePostCombatMove,
+                  onClickMarker: handleClickMarker,
+                  onSelectHero: setExploreHeroId,
+                  bar: (
+                    <PostCombatBar
+                      save={save}
+                      combat={displayedCombat}
+                      postCombat={save.postCombat}
+                      builds={save.party}
+                      activeHeroId={activeExploreHeroId}
+                      onSelectHero={setExploreHeroId}
+                      canSwitchHero
+                      onSense={handlePostCombatSense}
+                      onSearch={handlePostCombatSearch}
+                      onInteract={handlePostCombatInteract}
+                    />
+                  ),
+                }
+              : null
+          }
           scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : campaignBattlePreset(stage?.kind === "encounter" ? stage.encounter.id : undefined)}
           builds={save.party}
           stage={activeChapter.number}
@@ -561,36 +674,55 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             exitLabel: onSelectSave ? "Partidas" : "Campanha",
             onExit: onSelectSave ?? (() => commitCampaignSave(returnToCampaignOverview(save))),
             stageLabel: `Cap. ${activeChapter.number} · ${activeChapter.title}`,
-            badge: "Modo História · Piloto Local",
+            badge: isExploringPostCombat ? "Exploração Livre · Masmorra" : "Modo História · Piloto Local",
           }}
           topBanner={
-            <div className="rounded-full border border-[#d4a054]/30 bg-[#1a120e]/85 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-lg backdrop-blur-sm">
-              <span className="font-semibold text-[#d4a054]">Objetivo:</span> {stage?.kind === "encounter" ? stage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
-              <span className="text-[#e6d7be]">
-                {fogActive
-                  ? aliveMonsters > 0
-                    ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
-                    : "Área sob neblina"
-                  : `${aliveMonsters}/${monsters.length} restantes`}
-              </span>
-            </div>
+            isExploringPostCombat ? (
+              <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/45 bg-[#1a120e]/92 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-xl backdrop-blur-md">
+                <span className="font-semibold text-[#9de6b1]">Vitória · Exploração Livre</span>
+                <span className="text-[#c9b79f]">
+                  Explore a masmorra, procure tesouros e reaja a pistas (Ouvi / Vi)
+                </span>
+                <button
+                  type="button"
+                  onClick={finishEncounter}
+                  className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#d46b2c]"
+                >
+                  {stage?.kind === "encounter" ? "Avançar jornada →" : `Concluir Cap. ${activeChapter.number} →`}
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-full border border-[#d4a054]/30 bg-[#1a120e]/85 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-lg backdrop-blur-sm">
+                <span className="font-semibold text-[#d4a054]">Objetivo:</span> {stage?.kind === "encounter" ? stage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
+                <span className="text-[#e6d7be]">
+                  {fogActive
+                    ? aliveMonsters > 0
+                      ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
+                      : "Área sob neblina"
+                    : `${aliveMonsters}/${monsters.length} restantes`}
+                </span>
+              </div>
+            )
           }
-          renderEndOverlay={({ combat, presenting: isPresenting, currentDamage, accumulatedDamage }) => (
-            <CampaignEndOverlay
-              chapter={activeChapter}
-              save={save}
-              combat={combat}
-              builds={save.party}
-              currentDamage={currentDamage}
-              accumulatedDamage={accumulatedDamage}
-              presenting={isPresenting}
-              encounterStage={stage?.kind === "encounter" ? stage : undefined}
-              onSkipOptional={() => handleJourneyAction(skipOptionalEncounter)}
-              onCompleteChapter={() => stage?.kind === "encounter" ? handleJourneyAction(advanceJourneyEncounter) : commitCampaignSave(finishChapterScreen(save))}
-              onRestartCheckpoint={handleRestartCheckpoint}
-              onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
-            />
-          )}
+          renderEndOverlay={({ combat, presenting: isPresenting, currentDamage, accumulatedDamage }) =>
+            isExploringPostCombat ? null : (
+              <CampaignEndOverlay
+                chapter={activeChapter}
+                save={save}
+                combat={combat}
+                builds={save.party}
+                currentDamage={currentDamage}
+                accumulatedDamage={accumulatedDamage}
+                presenting={isPresenting}
+                encounterStage={stage?.kind === "encounter" ? stage : undefined}
+                onExploreDungeon={() => handleJourneyAction(beginPostCombatExploration)}
+                onSkipOptional={() => handleJourneyAction(skipOptionalEncounter)}
+                onCompleteChapter={finishEncounter}
+                onRestartCheckpoint={handleRestartCheckpoint}
+                onReturnOverview={() => commitCampaignSave(returnToCampaignOverview(save))}
+              />
+            )
+          }
         />
       </>
     );

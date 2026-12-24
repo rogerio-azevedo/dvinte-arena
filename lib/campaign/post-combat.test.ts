@@ -1,0 +1,207 @@
+import { describe, expect, test } from "vitest";
+import { inBounds } from "@/lib/rules/grid";
+import { CAMPAIGN_VALDORIA } from "./valdoria";
+import {
+  createInitialCampaignSave,
+  parseCampaignSave,
+  startChapterCombat,
+  toggleActiveCombatHeroLight,
+  updateActiveCombat,
+} from "./storage";
+import {
+  POST_COMBAT_CATALOG,
+  beginPostCombatExploration,
+  getMatchingActiveCue,
+  getPostCombatSpec,
+  interactInPostCombat,
+  moveHeroInPostCombat,
+  reactToPostCombatSense,
+  searchAreaInPostCombat,
+} from "./post-combat";
+import { transition } from "@/lib/server/campaign/rules";
+import { openChapterIntro } from "./storage";
+import { chooseJourneyOption, advanceJourneyScene } from "./journey";
+import { defaultPilotParty } from "./party";
+
+function wonCh1Save() {
+  const base = startChapterCombat(createInitialCampaignSave(defaultPilotParty(), "2026-12-24T00:00:00.000Z"));
+  const combat = structuredClone(base.activeCombat!);
+  for (const unit of combat.combatants) {
+    if (unit.team === "monsters") {
+      unit.hp = -10;
+      unit.conditions = ["dead"];
+    }
+  }
+  combat.status = "party_won";
+  return updateActiveCombat(base, combat, "2026-12-24T00:01:00.000Z");
+}
+
+describe("post-combat free dungeon exploration", () => {
+  test("every curated encounter POI and cue coordinate is inside bounds and not on a wall", () => {
+    const encounters: Array<{ id: string; width: number; height: number; walls: string[] }> = [];
+    for (const ch of CAMPAIGN_VALDORIA.chapters) {
+      if (ch.encounter) {
+        encounters.push({ id: ch.encounter.id, ...ch.encounter.map });
+      }
+      for (const st of ch.journey?.stages ?? []) {
+        if (st.kind === "encounter") {
+          encounters.push({ id: st.encounter.id, ...st.encounter.map });
+        }
+      }
+    }
+
+    expect(encounters.length).toBeGreaterThanOrEqual(11);
+    for (const enc of encounters) {
+      const spec = POST_COMBAT_CATALOG[enc.id];
+      expect(spec, `Missing curated postCombat spec for ${enc.id}`).toBeDefined();
+      const wallSet = new Set(enc.walls);
+      for (const poi of spec!.interactables) {
+        expect(inBounds(poi.position, enc), `${enc.id} POI ${poi.id} out of bounds`).toBe(true);
+        expect(
+          wallSet.has(`${poi.position.x},${poi.position.y}`),
+          `${enc.id} POI ${poi.id} placed inside wall ${poi.position.x},${poi.position.y}`,
+        ).toBe(false);
+      }
+      for (const cue of spec!.cues) {
+        expect(inBounds(cue.position, enc), `${enc.id} cue ${cue.id} out of bounds`).toBe(true);
+      }
+    }
+  });
+
+  test("free movement triggers proximity cue, neutral Ouvi/Vi rolls zero dice outside window, and confirmed cue + loot are idempotent", () => {
+    const won = wonCh1Save();
+    const heroId = won.party[0]!.id;
+    let save = beginPostCombatExploration(won, "2026-12-24T00:02:00.000Z");
+    expect(save.postCombat?.active).toBe(true);
+    expect(save.postCombat?.revealedInteractableIds).toContain("ch01-wagon-chest");
+    expect(save.postCombat?.revealedInteractableIds).not.toContain("ch01-boot-tracks");
+
+    // Clicking "Ouvi algo!" before approaching any cue produces neutral feedback and zero combat log rolls
+    const logCountBefore = save.activeCombat!.log.length;
+    save = reactToPostCombatSense(save, heroId, "listen", undefined, 10_000);
+    expect(save.activeCombat!.log.length).toBe(logCountBefore);
+    expect(save.postCombat?.entries.at(-1)?.text).toMatch(/eco silencioso/i);
+
+    // Move hero freely toward the northern bushes (10,3) -> within triggerRadius of ch01-bush-rustle (11,3)
+    save = moveHeroInPostCombat(save, heroId, { x: 10, y: 3 }, 20_000);
+    expect(save.activeCombat!.combatants.find((c) => c.id === heroId)?.position).toEqual({
+      x: 10,
+      y: 3,
+    });
+    const matched = getMatchingActiveCue(save, "listen", 25_000);
+    expect(matched?.spec.id).toBe("ch01-bush-rustle");
+
+    // Boost hero's listen/search so check succeeds deterministically
+    save = {
+      ...save,
+      party: save.party.map((h) =>
+        h.id === heroId
+          ? { ...h, skillRanks: { ...h.skillRanks, listen: 20, search: 20 } }
+          : h,
+      ),
+    };
+
+    // Confirm perception with the right option -> rolls d20 in combat log and reveals hidden clue
+    save = reactToPostCombatSense(save, heroId, "listen", "cloth-rustle", 25_000);
+    expect(save.activeCombat!.log.length).toBeGreaterThan(logCountBefore);
+    expect(save.postCombat?.revealedInteractableIds).toContain("ch01-boot-tracks");
+
+    // Loot the newly revealed clue once -> adds 6 gp (600 cp) and marks looted
+    const moneyBefore = save.party.find((h) => h.id === heroId)?.goldCp ?? 0;
+    save = interactInPostCombat(save, heroId, "ch01-boot-tracks");
+    expect(save.party.find((h) => h.id === heroId)?.goldCp).toBe(moneyBefore + 600);
+    expect(save.postCombat?.lootedInteractableIds).toContain("ch01-boot-tracks");
+
+    // Interacting a second time is strictly idempotent (no duplicate gold)
+    const afterSecond = interactInPostCombat(save, heroId, "ch01-boot-tracks");
+    expect(afterSecond).toBe(save);
+
+    // Reloading via parseCampaignSave preserves active postCombat state
+    const restored = parseCampaignSave(JSON.stringify(save), save.party);
+    expect(restored.save.postCombat?.active).toBe(true);
+    expect(restored.save.postCombat?.lootedInteractableIds).toContain("ch01-boot-tracks");
+  });
+
+  test("active Procurar discovers nearby hidden POI and search cannot be spammed endlessly on the same spot", () => {
+    const won = wonCh1Save();
+    const heroId = won.party[0]!.id;
+    let save = beginPostCombatExploration(won);
+    save = {
+      ...save,
+      party: save.party.map((h) =>
+        h.id === heroId ? { ...h, skillRanks: { ...h.skillRanks, search: 20 } } : h,
+      ),
+    };
+    // Move near hidden ch01-boot-tracks at (11,3)
+    save = moveHeroInPostCombat(save, heroId, { x: 10, y: 4 }, 10_000);
+    save = searchAreaInPostCombat(save, heroId);
+    expect(save.postCombat?.revealedInteractableIds).toContain("ch01-boot-tracks");
+
+    // Repeated search on same area warns without rolling again
+    const logBefore = save.activeCombat!.log.length;
+    save = searchAreaInPostCombat(save, heroId);
+    expect(save.activeCombat!.log.length).toBe(logBefore);
+    expect(save.postCombat?.entries.at(-1)?.text).toMatch(/já vasculhou/i);
+  });
+
+  test("co-op server transition supports explore-start, explore-move, light toggle during exploration, and explore-interact", () => {
+    const baseParty = defaultPilotParty().slice(0, 2).map((h, i) => ({
+      ...h,
+      ownerId: `user-${i + 1}`,
+      bag: i === 0 ? [...(h.bag ?? []), "torch"] : [...(h.bag ?? [])],
+    }));
+    let save = createInitialCampaignSave(baseParty, "2026-12-24T00:00:00.000Z");
+    save = {
+      ...save,
+      prologueCompleted: true,
+      completedChapterIds: [
+        "ch01-caravana-perdida",
+        "ch02-moinho-abandonado",
+        "ch03-minas-de-cobre",
+        "ch04-cripta-sem-descanso",
+      ],
+    };
+    save = openChapterIntro(save, "ch05-ponte-dos-exilados", "2026-12-24T00:00:00.000Z");
+    save = advanceJourneyScene(save, "2026-12-24T00:00:01.000Z");
+    save = chooseJourneyOption(save, "route-gallery", "2026-12-24T00:00:02.000Z");
+    save = startChapterCombat(save, "ch05-ponte-dos-exilados", "2026-12-24T00:00:03.000Z");
+
+    // Mark monsters dead and party_won
+    const wonCombat = structuredClone(save.activeCombat!);
+    for (const c of wonCombat.combatants) {
+      if (c.team === "monsters") {
+        c.hp = -10;
+        c.conditions = ["dead"];
+      }
+    }
+    wonCombat.status = "party_won";
+    save = updateActiveCombat(save, wonCombat, "2026-12-24T00:01:00.000Z");
+
+    // Host starts exploration
+    save = transition(save, "user-1", true, { type: "explore-start" }, "2026-12-24T00:01:10.000Z");
+    expect(save.postCombat?.active).toBe(true);
+
+    // Player 1 can still toggle torch during post-combat exploration!
+    save = toggleActiveCombatHeroLight(save, baseParty[0]!.id, "torch", true, "2026-12-24T00:01:12.000Z");
+    expect(save.activeCombatVision?.lightSources.some((s) => s.id.includes("torch"))).toBe(true);
+
+    // Player 2 moves freely to the gallery chest (12,5) and loots it!
+    const spec = getPostCombatSpec("valdoria-ch05-gallery", save.activeCombat!.map);
+    const visiblePoi = spec.interactables.find((i) => i.visibility === "visible")!;
+    save = transition(
+      save,
+      "user-2",
+      false,
+      { type: "explore-move", destination: visiblePoi.position },
+      "2026-12-24T00:01:15.000Z",
+    );
+    save = transition(
+      save,
+      "user-2",
+      false,
+      { type: "explore-interact", targetId: visiblePoi.id },
+      "2026-12-24T00:01:20.000Z",
+    );
+    expect(save.postCombat?.lootedInteractableIds).toContain(visiblePoi.id);
+  });
+});

@@ -35,6 +35,14 @@ import {
   resolveCampaignActionWithFogBump,
   type HeroLightItemId,
 } from "@/lib/campaign/vision";
+import {
+  beginPostCombatExploration,
+  interactInPostCombat,
+  moveHeroInPostCombat,
+  reactToPostCombatSense,
+  searchAreaInPostCombat,
+  type PostCombatSense,
+} from "@/lib/campaign/post-combat";
 import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
@@ -42,7 +50,7 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
 import { validateTerrainLayout } from "@/lib/rules/terrain";
-import type { CharacterBuild, CombatAction } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, Position } from "@/lib/rules/types";
 
 export class CampaignError extends Error {
   constructor(
@@ -277,12 +285,15 @@ export function selectRoster(
 }
 
 export type GameCommand =
-  | { type: "advance" | "start" | "retry" | "skip" }
+  | { type: "advance" | "start" | "retry" | "skip" | "explore-start" | "explore-search" }
   | { type: "chapter"; chapterId: string }
   | { type: "choice"; optionId: string }
   | { type: "equipment"; equipment: CampaignEquipmentCommand }
   | { type: "token"; tokenId: string }
   | { type: "light"; itemId: HeroLightItemId; active: boolean }
+  | { type: "explore-move"; destination: Position }
+  | { type: "explore-sense"; sense: PostCombatSense; choiceId?: string }
+  | { type: "explore-interact"; targetId: string }
   | { type: "act"; action: CombatAction };
 
 function advance(save: CampaignSaveV1, now: string) {
@@ -303,6 +314,7 @@ function advance(save: CampaignSaveV1, now: string) {
         checkpoint: null,
         activeCombat: null,
         activeCombatVision: null,
+        postCombat: null,
       };
     default:
       throw new CampaignError("invalid");
@@ -362,13 +374,60 @@ export function transition(
   } else if (cmd.type === "light") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
+    const canLight =
+      save.phase === "combat" &&
+      save.activeCombatVision?.enabled &&
+      (save.activeCombat?.status === "active" ||
+        (save.activeCombat?.status === "party_won" && Boolean(save.postCombat?.active)));
+    requireRule(canLight, "conflict");
+    next = toggleActiveCombatHeroLight(save, hero.id, cmd.itemId, cmd.active, now);
+  } else if (cmd.type === "explore-move") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
     requireRule(
       save.phase === "combat" &&
-        save.activeCombat?.status === "active" &&
-        save.activeCombatVision?.enabled,
+        save.activeCombat?.status === "party_won" &&
+        Boolean(save.postCombat?.active),
       "conflict",
     );
-    next = toggleActiveCombatHeroLight(save, hero.id, cmd.itemId, cmd.active, now);
+    next = moveHeroInPostCombat(save, hero.id, cmd.destination, Date.parse(now) || Date.now(), now);
+  } else if (cmd.type === "explore-sense") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(
+      save.phase === "combat" &&
+        save.activeCombat?.status === "party_won" &&
+        Boolean(save.postCombat?.active),
+      "conflict",
+    );
+    next = reactToPostCombatSense(
+      save,
+      hero.id,
+      cmd.sense,
+      cmd.choiceId,
+      Date.parse(now) || Date.now(),
+      now,
+    );
+  } else if (cmd.type === "explore-search") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(
+      save.phase === "combat" &&
+        save.activeCombat?.status === "party_won" &&
+        Boolean(save.postCombat?.active),
+      "conflict",
+    );
+    next = searchAreaInPostCombat(save, hero.id, now);
+  } else if (cmd.type === "explore-interact") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(
+      save.phase === "combat" &&
+        save.activeCombat?.status === "party_won" &&
+        Boolean(save.postCombat?.active),
+      "conflict",
+    );
+    next = interactInPostCombat(save, hero.id, cmd.targetId, now);
   } else if (cmd.type === "equipment") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -411,6 +470,13 @@ export function transition(
         break;
       case "skip":
         next = skipOptionalEncounter(save, now);
+        break;
+      case "explore-start":
+        requireRule(
+          save.phase === "combat" && save.activeCombat?.status === "party_won",
+          "conflict",
+        );
+        next = beginPostCombatExploration(save, now);
         break;
       default:
         throw new CampaignError("invalid");
