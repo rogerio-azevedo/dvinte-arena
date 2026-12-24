@@ -370,8 +370,15 @@ export function healthColor(hp: number, maxHp: number): string {
   return "#ef4444";
 }
 
-export function showsHpNumbers(team: Team, showEnemyHpNumbers = false): boolean {
-  return team === "party" || showEnemyHpNumbers;
+export function showsHpNumbers(
+  team: Team,
+  options: boolean | { showEnemyHpNumbers?: boolean; viewerTeam?: Team } = false,
+): boolean {
+  if (typeof options === "boolean") {
+    return team === "party" || options;
+  }
+  const viewerTeam = options.viewerTeam ?? "party";
+  return team === viewerTeam || Boolean(options.showEnemyHpNumbers);
 }
 
 export function statusHpLabel(hp: number, maxHp: number): string {
@@ -403,9 +410,13 @@ export function statusTexture(
     maxHp: number;
     team: Team;
   },
-  options?: { showEnemyHpNumbers?: boolean },
+  options?: { showEnemyHpNumbers?: boolean; viewerTeam?: Team },
 ): THREE.CanvasTexture {
-  const showBar = showsHpNumbers(combatant.team, options?.showEnemyHpNumbers);
+  const viewerTeam = options?.viewerTeam ?? "party";
+  const showBar = showsHpNumbers(combatant.team, {
+    showEnemyHpNumbers: options?.showEnemyHpNumbers,
+    viewerTeam,
+  });
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
   const label = tokenStatusLabel(combatant.name);
@@ -419,7 +430,7 @@ export function statusTexture(
   ctx.lineWidth = 6;
   ctx.strokeStyle = "rgba(0,0,0,0.9)";
   ctx.strokeText(label, cx, 26);
-  ctx.fillStyle = combatant.team === "party" ? "#cfe8f7" : "#f7d2cb";
+  ctx.fillStyle = combatant.team === viewerTeam ? "#cfe8f7" : "#f7d2cb";
   ctx.fillText(label, cx, 26);
   if (showBar) {
     const barW = 200;

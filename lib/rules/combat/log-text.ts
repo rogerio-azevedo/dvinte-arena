@@ -33,6 +33,14 @@ export function withdrawText(input: { actor: string; feet: number }): string {
   return `${input.actor} recua ${formatMeters(input.feet)} (o primeiro quadrado não provoca).`;
 }
 
+export function totalDefenseText(input: {
+  actor: string;
+  bonus: number;
+  ac: number;
+}): string {
+  return `${input.actor} assume defesa total (+${input.bonus} de esquiva na CA → CA ${input.ac} até o próximo turno; não faz ataques de oportunidade).`;
+}
+
 export function aooText(input: {
   reactor: string;
   mover: string;
@@ -214,6 +222,7 @@ export function logTag(type: string): string | null {
   if (type === "charge") return "Investida";
   if (type === "five-foot-step") return "Ajuste";
   if (type === "withdraw") return "Retirada";
+  if (type === "defend" || type === "total-defense") return "Defesa total";
   if (type === "aoo" || type === "aoo-denied" || type === "aoo-window") return "Oportunidade";
   if (type === "down") return "Queda";
   if (type === "sneak-denied") return "Furtivo";

@@ -1,7 +1,7 @@
 import type { CombatState, LastMove, Position, Team } from "@/lib/rules/types";
 
-export function showsHpBar(team: Team): boolean {
-  return team === "party";
+export function showsHpBar(team: Team, viewerTeam: Team = "party"): boolean {
+  return team === viewerTeam;
 }
 
 export function withDisplayedHp(

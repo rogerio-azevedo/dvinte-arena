@@ -47,7 +47,10 @@ export async function POST(
     }
   }
   try {
-    found.combat = applyPlayerAction(found.combat, action, { autoMonsters: found.mode !== 'pvp' });
+    found.combat = applyPlayerAction(found.combat, action, {
+      autoMonsters: found.mode !== "pvp",
+      revealHpInLog: found.mode === "pvp" ? () => false : undefined,
+    });
     found.log.push(action);
   } catch (error) {
     return Response.json(

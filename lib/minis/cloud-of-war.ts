@@ -138,35 +138,81 @@ export function encodeCellVisionRgba(code: CellVisionCode): [number, number, num
   }
 }
 
-const NOISE_GLSL = /* glsl */ `
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+const NOISE_TEX_SIZE = 128;
+let sharedNoiseTex: THREE.DataTexture | null = null;
+
+function periodicHash(ix: number, iy: number, period: number, seed: number): number {
+  const x = ((ix % period) + period) % period;
+  const y = ((iy % period) + period) % period;
+  const h = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  return h - Math.floor(h);
 }
 
-float valueNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+function periodicValueNoise(u: number, v: number, period: number, seed: number): number {
+  const fx = u * period;
+  const fy = v * period;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const tx = fx - ix;
+  const ty = fy - iy;
+  const ux = tx * tx * (3 - 2 * tx);
+  const uy = ty * ty * (3 - 2 * ty);
+  const a = periodicHash(ix, iy, period, seed);
+  const b = periodicHash(ix + 1, iy, period, seed);
+  const c = periodicHash(ix, iy + 1, period, seed);
+  const d = periodicHash(ix + 1, iy + 1, period, seed);
+  const ab = a + (b - a) * ux;
+  const cd = c + (d - c) * ux;
+  return ab + (cd - ab) * uy;
 }
 
-float fbm(vec2 p) {
-  float value = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < 4; i++) {
-    value += amp * valueNoise(p);
-    p = p * 2.04 + vec2(17.1, 31.7);
+function periodicFbm(u: number, v: number, basePeriod: number, seed: number): number {
+  let value = 0;
+  let amp = 0.5;
+  let period = basePeriod;
+  let norm = 0;
+  for (let i = 0; i < 4; i += 1) {
+    value += amp * periodicValueNoise(u, v, period, seed + i * 19.3);
+    norm += amp;
+    period *= 2;
     amp *= 0.5;
   }
-  return value;
+  return value / norm;
 }
-`;
+
+/**
+ * Gera (uma única vez) uma textura tileável RGBA 128x128 com fBM pré-assado,
+ * substituindo 16 avaliações procedurais por pixel na GPU por 2 lookups de textura.
+ */
+function getSharedCloudNoiseTexture(): THREE.DataTexture {
+  if (sharedNoiseTex) return sharedNoiseTex;
+  const data = new Uint8Array(NOISE_TEX_SIZE * NOISE_TEX_SIZE * 4);
+  for (let y = 0; y < NOISE_TEX_SIZE; y += 1) {
+    const v = y / NOISE_TEX_SIZE;
+    for (let x = 0; x < NOISE_TEX_SIZE; x += 1) {
+      const u = x / NOISE_TEX_SIZE;
+      const idx = (y * NOISE_TEX_SIZE + x) * 4;
+      data[idx] = Math.round(periodicFbm(u, v, 4, 1.1) * 255);
+      data[idx + 1] = Math.round(periodicFbm(u, v, 8, 7.7) * 255);
+      data[idx + 2] = Math.round(periodicFbm(u, v, 6, 13.3) * 255);
+      data[idx + 3] = Math.round(periodicFbm(u, v, 6, 29.9) * 255);
+    }
+  }
+  const tex = new THREE.DataTexture(
+    data,
+    NOISE_TEX_SIZE,
+    NOISE_TEX_SIZE,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  sharedNoiseTex = tex;
+  return tex;
+}
 
 const VEIL_VERTEX_SHADER = /* glsl */ `
 varying vec2 vWorldXZ;
@@ -189,24 +235,28 @@ varying vec2 vWorldXZ;
 varying vec2 vBoardUv;
 
 uniform sampler2D uVisionTex;
+uniform sampler2D uNoiseTex;
 uniform vec2 uBoardSize;
 uniform float uTime;
 uniform float uGmTranslucent;
 uniform float uEnabled;
-
-${NOISE_GLSL}
 
 void main() {
   if (uEnabled < 0.5) discard;
 
   vec2 halfTexel = 0.5 / uBoardSize;
   vec2 clampedUv = clamp(vBoardUv, halfTexel, 1.0 - halfTexel);
-
-  // Leve warp orgânico na borda sem engolir células isoladas (1x1)
-  float warpA = fbm(vWorldXZ * 0.42 + vec2(uTime * 0.05, -uTime * 0.035));
-  float warpB = fbm(vWorldXZ * 0.42 + vec2(-uTime * 0.04, uTime * 0.055) + 9.3);
-  vec2 uvOffset = (vec2(warpA, warpB) - 0.5) * (0.34 / uBoardSize);
   vec4 visRaw = texture2D(uVisionTex, clampedUv);
+
+  // Saída rápida em células totalmente iluminadas e visíveis sem darkvision
+  if (visRaw.g > 0.99 && visRaw.b < 0.01 && visRaw.a < 0.02 &&
+      vBoardUv.x > 0.0 && vBoardUv.x < 1.0 && vBoardUv.y > 0.0 && vBoardUv.y < 1.0) {
+    discard;
+  }
+
+  // Leve warp orgânico na borda via lookup rápido na textura pré-assada
+  vec2 noiseSample = texture2D(uNoiseTex, vWorldXZ * 0.065 + vec2(uTime * 0.008, -uTime * 0.006)).ba;
+  vec2 uvOffset = (noiseSample - 0.5) * (0.34 / uBoardSize);
   vec4 visWarped = texture2D(uVisionTex, clamp(clampedUv + uvOffset, halfTexel, 1.0 - halfTexel));
 
   // Atenua suavemente além da borda do tabuleiro para nunca vazar faixas/corredores fora do grid
@@ -221,19 +271,15 @@ void main() {
   float dimness = mix(visWarped.a, 1.0, 1.0 - insideBoard);
 
   // Cores do véu no solo:
-  // 1) Visão no escuro (Anão/Meio-orc): tonalidade fria prateada-azulada estilo monocromático 3.5
   vec3 dvColor = vec3(0.50, 0.60, 0.76);
   float dvAlpha = smoothstep(0.25, 0.85, darkvision) * visible * 0.22;
 
-  // 2) Penumbra (luz fraca): escurecimento sutil quente-frio nas bordas da luz
   vec3 dimColor = vec3(0.04, 0.05, 0.09);
   float dimAlpha = visible * (1.0 - darkvision) * smoothstep(0.18, 0.72, dimness) * 0.42;
 
-  // 3) Memória explorada fora da visão atual
   vec3 memColor = vec3(0.04, 0.06, 0.10);
   float memAlpha = explored * (1.0 - visible) * 0.68;
 
-  // 4) Não explorado: blackout total sobre piso, grade e obstáculos baixos
   vec3 unexpColor = vec3(0.015, 0.02, 0.035);
   float unexpAlpha = (1.0 - explored) * 0.99;
 
@@ -282,32 +328,37 @@ varying vec2 vBoardUv;
 varying float vLift;
 
 uniform sampler2D uVisionTex;
+uniform sampler2D uNoiseTex;
 uniform vec2 uBoardSize;
 uniform float uTime;
 uniform float uGmTranslucent;
 uniform float uEnabled;
-
-${NOISE_GLSL}
 
 void main() {
   if (uEnabled < 0.5) discard;
 
   vec2 halfTexel = 0.5 / uBoardSize;
   vec2 clampedUv = clamp(vBoardUv, halfTexel, 1.0 - halfTexel);
+  vec4 visRaw = texture2D(uVisionTex, clampedUv);
 
-  // Camadas de nuvens fBM se deslocando em velocidades diferentes
-  vec2 drift1 = vec2(uTime * 0.075, -uTime * 0.045);
-  vec2 drift2 = vec2(-uTime * 0.055, uTime * 0.065);
-  float n1 = fbm(vWorldXZ * 0.34 + drift1);
-  float n2 = fbm(vWorldXZ * 0.62 + drift2 + vec2(n1 * 1.15, -n1 * 0.85));
+  // Saída rápida sobre o núcleo de áreas totalmente visíveis
+  if (visRaw.g > 0.98 &&
+      vBoardUv.x > 0.02 && vBoardUv.x < 0.98 && vBoardUv.y > 0.02 && vBoardUv.y < 0.98) {
+    discard;
+  }
+
+  // 2 lookups rápidos na textura tileável de fBM em vez de 16 loops procedurais por pixel
+  vec2 drift1 = vec2(uTime * 0.012, -uTime * 0.007);
+  vec2 drift2 = vec2(-uTime * 0.009, uTime * 0.011);
+  vec4 s1 = texture2D(uNoiseTex, vWorldXZ * 0.055 + drift1);
+  vec4 s2 = texture2D(uNoiseTex, vWorldXZ * 0.095 + drift2 + vec2(s1.r * 0.14, -s1.r * 0.11));
+  float n1 = s1.r;
+  float n2 = s2.g;
   float clouds = clamp(n1 * 0.58 + n2 * 0.52, 0.0, 1.0);
 
-  // Distorce suavemente a fronteira da visão sem engolir células isoladas 1x1 (como o próprio herói no breu)
   vec2 edgeWarp = (vec2(n1, n2) - 0.5) * (0.38 / uBoardSize);
-  vec4 visRaw = texture2D(uVisionTex, clampedUv);
   vec4 visWarped = texture2D(uVisionTex, clamp(clampedUv + edgeWarp, halfTexel, 1.0 - halfTexel));
 
-  // Fora do tabuleiro jogável, atenua visibilidade para 0 (elimina faixas/corredores esticados na borda!)
   vec2 over = max(vec2(0.0), max(-vBoardUv, vBoardUv - 1.0)) * uBoardSize;
   float outsideDist = length(over);
   float insideBoard = 1.0 - smoothstep(0.0, 2.0, outsideDist);
@@ -319,7 +370,6 @@ void main() {
   float unexpMask = clamp(1.0 - explored, 0.0, 1.0);
   float memMask = explored * (1.0 - visible);
 
-  // Paleta de Cloud of War: névoa densa e opaca com cristas prateadas sutis
   vec3 deepMist = vec3(0.018, 0.024, 0.042);
   vec3 midCloud = vec3(0.065, 0.088, 0.135);
   vec3 rimWisp = vec3(0.19, 0.25, 0.36);
@@ -328,16 +378,13 @@ void main() {
   vec3 cloudColor = mix(deepMist, midCloud, smoothstep(0.20, 0.64, clouds));
   cloudColor = mix(cloudColor, rimWisp, crest * 0.48);
 
-  // Borda de transição brilhando levemente onde a luz empurra a névoa
   float frontier = smoothstep(0.08, 0.42, visible) * (1.0 - smoothstep(0.42, 0.78, visible));
   cloudColor += vec3(0.10, 0.11, 0.15) * frontier * clouds;
 
-  // 100% opaco em áreas não exploradas sobre piso/grade; props e árvores fora da visão são ocultados pelo scene culling
   float alphaUnexp = smoothstep(0.06, 0.48, unexpMask) * (0.97 + clouds * 0.03);
   float alphaMem = memMask * (0.18 + clouds * 0.18);
   float rawAlpha = clamp(alphaUnexp + alphaMem, 0.0, 1.0);
 
-  // Dissolve totalmente sobre células visíveis (inclusive célula 1x1 do próprio herói no breu)
   rawAlpha *= (1.0 - smoothstep(0.32, 0.74, visible));
 
   float gmScale = mix(1.0, 0.28, uGmTranslucent);
@@ -430,15 +477,18 @@ export class CloudOfWarLayer {
     this.texture.needsUpdate = true;
 
     const boardSize = new THREE.Vector2(this.width, this.height);
+    const noiseTex = getSharedCloudNoiseTexture();
+    const hasElevation = Boolean(map.terrainLayout);
 
     // Camada 1: Véu no solo (Darkvision monocromático, penumbra, memória explorada e blackout)
     const veilGeo = new THREE.PlaneGeometry(
       this.width + 24,
       this.height + 24,
-      Math.min(72, (this.width + 24) * 2),
-      Math.min(72, (this.height + 24) * 2),
+      hasElevation ? Math.min(56, this.width + 24) : Math.min(28, this.width + 12),
+      hasElevation ? Math.min(56, this.height + 24) : Math.min(28, this.height + 12),
     );
-    elevatePlaneForMap(veilGeo, map, 0.04);
+    if (hasElevation) elevatePlaneForMap(veilGeo, map, 0.04);
+    else veilGeo.translate(0, 0, 0.04);
     veilGeo.rotateX(-Math.PI / 2);
 
     this.veilMat = new THREE.ShaderMaterial({
@@ -446,6 +496,7 @@ export class CloudOfWarLayer {
       fragmentShader: VEIL_FRAGMENT_SHADER,
       uniforms: {
         uVisionTex: { value: this.texture },
+        uNoiseTex: { value: noiseTex },
         uBoardSize: { value: boardSize },
         uTime: { value: 0 },
         uGmTranslucent: { value: 0 },
@@ -463,10 +514,11 @@ export class CloudOfWarLayer {
     const cloudGeo = new THREE.PlaneGeometry(
       this.width + 28,
       this.height + 28,
-      Math.min(84, (this.width + 28) * 2),
-      Math.min(84, (this.height + 28) * 2),
+      hasElevation ? Math.min(60, this.width + 28) : Math.min(32, this.width + 14),
+      hasElevation ? Math.min(60, this.height + 28) : Math.min(32, this.height + 14),
     );
-    elevatePlaneForMap(cloudGeo, map, 0.14);
+    if (hasElevation) elevatePlaneForMap(cloudGeo, map, 0.14);
+    else cloudGeo.translate(0, 0, 0.14);
     cloudGeo.rotateX(-Math.PI / 2);
 
     this.cloudMat = new THREE.ShaderMaterial({
@@ -474,6 +526,7 @@ export class CloudOfWarLayer {
       fragmentShader: CLOUD_FRAGMENT_SHADER,
       uniforms: {
         uVisionTex: { value: this.texture },
+        uNoiseTex: { value: noiseTex },
         uBoardSize: { value: boardSize },
         uTime: { value: 0 },
         uGmTranslucent: { value: 0 },

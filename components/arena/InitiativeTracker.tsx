@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { showsHpBar } from "@/lib/game/hp-display";
 import { FloatingPanel } from "./FloatingPanel";
-import type { CombatState, Combatant } from "@/lib/rules/types";
+import type { CombatState, Combatant, Team } from "@/lib/rules/types";
 
 const CONDITION_LABEL: Record<string, string> = {
   dying: "Morrendo",
@@ -42,11 +42,13 @@ function gone(unit: Combatant): boolean {
 export function InitiativeTracker({
   combat,
   currentId,
+  viewerTeam = "party",
   onHover,
   onRect,
 }: {
   combat: CombatState;
   currentId?: string;
+  viewerTeam?: Team;
   onHover: (id: string | undefined) => void;
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
@@ -68,7 +70,7 @@ export function InitiativeTracker({
         </div>
       }
     >
-      <ol className="max-h-[min(420px,50vh)] space-y-1 overflow-auto">
+      <ol className="max-h-[min(420px,50vh)] w-56 space-y-1 overflow-auto">
         {combat.initiative.map((entry) => {
           const unit = combat.combatants.find((c) => c.id === entry.id);
           if (!unit) return null;
@@ -97,7 +99,7 @@ export function InitiativeTracker({
               ) : (
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
-                    unit.team === "party" ? "bg-[#1d4560]" : "bg-[#5c1f1f]"
+                    unit.team === viewerTeam ? "bg-[#1d4560]" : "bg-[#5c1f1f]"
                   }`}
                 >
                   {initials(unit.name)}
@@ -108,7 +110,7 @@ export function InitiativeTracker({
                   <p className={`truncate text-sm ${dead ? "line-through" : ""}`}>{unit.name}</p>
                   <span className="text-xs text-[#d4a054]">{entry.total}</span>
                 </div>
-                {showsHpBar(unit.team) && (
+                {showsHpBar(unit.team, viewerTeam) && (
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#3a2a1c]">
                     <div
                       className={`h-full ${hpColor(Math.max(0, unit.hp), unit.maxHp)}`}
@@ -186,11 +188,13 @@ export function InitiativeTracker({
 export function InitiativeStrip({
   combat,
   currentId,
+  viewerTeam = "party",
   hoverId,
   onHover,
 }: {
   combat: CombatState;
   currentId?: string;
+  viewerTeam?: Team;
   hoverId?: string;
   onHover: (id: string | undefined) => void;
 }) {
@@ -215,11 +219,11 @@ export function InitiativeStrip({
             aria-current={active ? "true" : undefined}
             className={`relative flex h-9 max-w-32 shrink-0 items-center overflow-hidden rounded-lg border px-2 text-xs ${
               active ? "border-[#d4a054]" : hoverId === unit.id ? "border-[#f3e6d0]/60" : "border-transparent"
-            } ${unit.team === "party" ? "bg-[#1d4560]" : "bg-[#5c1f1f]"}`}
+            } ${unit.team === viewerTeam ? "bg-[#1d4560]" : "bg-[#5c1f1f]"}`}
             onClick={() => onHover(hoverId === unit.id ? undefined : unit.id)}
           >
             <span className="truncate">{unit.name}</span>
-            {showsHpBar(unit.team) && (
+            {showsHpBar(unit.team, viewerTeam) && (
               <span
                 className={`absolute bottom-0 left-0 h-1 ${hpColor(Math.max(0, unit.hp), unit.maxHp)}`}
                 style={{ width: `${Math.max(0, Math.min(100, (unit.hp / Math.max(1, unit.maxHp)) * 100))}%` }}

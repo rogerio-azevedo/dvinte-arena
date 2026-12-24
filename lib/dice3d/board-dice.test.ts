@@ -48,7 +48,8 @@ vi.mock("@/lib/minis/caravan-scenery", async (importOriginal) => {
   return { ...actual, buildCaravanScenery: vi.fn(async () => {}) };
 });
 
-import { BoardScene, type BoardSceneProps } from "@/lib/minis/board-scene";
+import { BoardScene, isPermanentlyDead, type BoardSceneProps } from "@/lib/minis/board-scene";
+import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardDice } from "./board-dice";
 import { BOARD_DICE_FLOOR_Y } from "./throw";
 
@@ -283,5 +284,99 @@ describe("BoardScene integrated 3D dice geometry", () => {
       dice: { key: "", throws: [] },
     });
     expect(inspect.boardDice.meshes).toHaveLength(0);
+  });
+
+  it("hides base disc and floating label on dead monsters and lets clicks pass through to cells or living occupants", () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillStyle: "",
+      strokeStyle: "",
+      font: "",
+      textAlign: "",
+      textBaseline: "",
+      lineWidth: 1,
+      fillRect: () => {},
+      strokeText: () => {},
+      fillText: () => {},
+      measureText: () => ({ width: 80 }),
+    } as unknown as CanvasRenderingContext2D);
+
+    const deadKobold = makeCombatant({
+      id: "k-dead",
+      name: "Kobold 3",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 5 },
+      abilities: { str: 10, dex: 12, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 4,
+      bab: 1,
+      attacks: [],
+    });
+    deadKobold.hp = -4;
+    deadKobold.conditions = ["dead"];
+
+    const liveKobold = makeCombatant({
+      id: "k-live",
+      name: "Kobold 1",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 6, y: 5 },
+      abilities: { str: 10, dex: 12, con: 10, int: 10, wis: 10, cha: 10 },
+      hp: 4,
+      bab: 1,
+      attacks: [],
+    });
+
+    expect(isPermanentlyDead(deadKobold)).toBe(true);
+    expect(isPermanentlyDead(liveKobold)).toBe(false);
+
+    board.update({
+      ...baseProps,
+      combat: {
+        ...baseProps.combat,
+        combatants: [deadKobold, liveKobold],
+      } as CombatState,
+    });
+
+    const minis = (
+      board as unknown as {
+        minis: Map<
+          string,
+          {
+            base: THREE.Mesh;
+            ring: THREE.Mesh;
+            facingMark: THREE.Mesh;
+            status: THREE.Sprite;
+            root: THREE.Group;
+          }
+        >;
+      }
+    ).minis;
+    const deadMini = minis.get("k-dead")!;
+    const liveMini = minis.get("k-live")!;
+    expect(deadMini.base.visible).toBe(false);
+    expect(deadMini.ring.visible).toBe(false);
+    expect(deadMini.facingMark.visible).toBe(false);
+    expect(deadMini.status.visible).toBe(false);
+    expect(liveMini.base.visible).toBe(true);
+    expect(liveMini.status.visible).toBe(true);
+
+    // Click right on the square when ONLY the dead monster is there -> invokes onSquare, NOT onToken!
+    const onSquare = vi.fn<(pos: Position) => void>();
+    const onToken = vi.fn<(id: string) => void>();
+    board.update({
+      ...baseProps,
+      onSquare,
+      onToken,
+      combat: {
+        ...baseProps.combat,
+        combatants: [deadKobold],
+      } as CombatState,
+    });
+    inspect.scene.updateMatrixWorld(true);
+    const screenPt = projectToScreen(deadMini.root.position, inspect.camera);
+    pointer("pointerdown", screenPt.x, screenPt.y);
+    pointer("pointerup", screenPt.x, screenPt.y, { buttons: 0 });
+    expect(onToken).not.toHaveBeenCalled();
+    expect(onSquare).toHaveBeenCalledWith({ x: 6, y: 5 });
   });
 });

@@ -9,8 +9,8 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import { attackFxPending, nextProneVisual, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
-import { isOutOfFight } from "@/lib/rules/conditions";
-import type { CombatState, Combatant, Condition, HighlightSquare, Position } from "@/lib/rules/types";
+import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
+import type { CombatState, Combatant, Condition, HighlightSquare, Position, Team } from "@/lib/rules/types";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -97,6 +97,15 @@ export interface BoardPathPreview {
   tone: "move" | "step";
 }
 
+export interface BoardExplorationMarker {
+  id: string;
+  x: number;
+  y: number;
+  kind: "chest" | "clue" | "secret" | "mechanism";
+  label: string;
+  looted?: boolean;
+}
+
 export interface BoardSceneProps {
   combat: CombatState;
   /** Visual only: never persisted and never determines collision or legality. */
@@ -111,10 +120,18 @@ export interface BoardSceneProps {
   heroStances?: Record<string, HeroSceneStance>;
   /** Ephemeral perception visual cue (e.g. low-opacity passing shadow), played once per cueOccurrenceId. */
   liveCue?: EphemeralCueBroadcast | null;
+  /** Marcadores 3D de baús, pistas e segredos na exploração pós-combate. */
+  explorationMarkers?: BoardExplorationMarker[];
+  /** Callback ao clicar diretamente em um marcador 3D de exploração. */
+  onClickMarker?: (markerId: string) => void;
   /** Projeção opcional de Cloud of War e iluminação dinâmica (D&D 3.5). */
   vision?: ViewerVisionProjection | null;
   /** Quando true (visão do GM), exibe PV numérico também nos tokens de inimigos. */
   showEnemyHpNumbers?: boolean;
+  /** Time do espectador atual (usado para exibir barra/números de PV de aliados e ocultar de adversários no PvP). */
+  viewerTeam?: Team;
+  /** Incrementado quando há snap de sincronização online (cancela walk em curso sem desmontar o WebGL). */
+  resetEpoch?: number;
   selectedId?: string;
   currentId?: string;
   highlights: HighlightSquare[];
@@ -256,6 +273,10 @@ function isGone(c: Combatant): boolean {
   return isOutOfFight(c);
 }
 
+export function isPermanentlyDead(c: Combatant): boolean {
+  return hasCondition(c, "dead") || c.hp <= -10 || (c.kind === "monster" && c.hp <= 0);
+}
+
 export class BoardScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -269,7 +290,10 @@ export class BoardScene {
   private highlightGroup = new THREE.Group();
   private previewGroup = new THREE.Group();
   private holdGroup = new THREE.Group();
+  private markerGroup = new THREE.Group();
   private fxGroup = new THREE.Group();
+  private markerKey = "";
+  private animatedMarkers: THREE.Object3D[] = [];
   private boardDice: BoardDice;
   private cellMeshes: THREE.Mesh[] = [];
   private terrainOccluders: THREE.Mesh[] = [];
@@ -321,6 +345,11 @@ export class BoardScene {
   private campfireLit = true;
   private gridMaterial: THREE.LineBasicMaterial | null = null;
   private cloudOfWar: CloudOfWarLayer | null = null;
+  private lastVisionSynced: ViewerVisionProjection | null | undefined = undefined;
+  private visionSyncPrimed = false;
+  private fogObjects: THREE.Object3D[] = [];
+  private diceSyncKey = "";
+  private fogPixelRatioActive = false;
   private dynamicLightsGroup = new THREE.Group();
   private dynamicPointLights: THREE.PointLight[] = [];
   private activeCueFx: ActivePerceptionCueFx[] = [];
@@ -356,6 +385,7 @@ export class BoardScene {
       this.highlightGroup,
       this.previewGroup,
       this.holdGroup,
+      this.markerGroup,
       this.fxGroup,
       this.dynamicLightsGroup,
       this.boardDice.group,
@@ -403,9 +433,11 @@ export class BoardScene {
     const customKey = cv
       ? `${cv.floorColor}|${cv.floorStyle}|${cv.ambientLight}|${cv.backgroundUrl ?? ""}|${cv.backgroundTransform ? `${cv.backgroundTransform.scale},${cv.backgroundTransform.offsetX},${cv.backgroundTransform.offsetY},${cv.backgroundTransform.rotationDeg},${cv.backgroundTransform.extendEdgeColor ?? ""}` : ""}|${cv.walls.join(",")}|${cv.doors.map((d) => `${d.cell}:${d.state}:${d.orientation}`).join(",")}|${cv.props.map((p) => `${p.id}:${p.kind}:${p.cell}:${p.rotationDeg}:${p.scale}`).join(",")}|${cv.spawns.map((s) => `${s.kind}:${s.cell}`).join(",")}`
       : "";
+    const previousMapKey = this.mapKey;
     const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}|${terrainLayoutKey(combat.map)}|${customKey}`;
     if (mapKey !== this.mapKey) {
       this.mapKey = mapKey;
+      this.diceSyncKey = "";
       this.boardDice.clear();
       this.buildBoard();
       this.resize();
@@ -423,10 +455,23 @@ export class BoardScene {
       this.previewKey = previewKey;
       this.syncPathPreview();
     }
+    const markerKey = (this.props.explorationMarkers ?? [])
+      .map((m) => `${m.id}:${m.x},${m.y}:${m.kind}:${m.looted ? 1 : 0}`)
+      .join("|");
+    if (markerKey !== this.markerKey) {
+      this.markerKey = markerKey;
+      this.syncExplorationMarkers();
+    }
 
     const wasPrimed = this.primed;
+    const epochChanged = (props.resetEpoch ?? 0) !== (previous.resetEpoch ?? 0);
+    if (epochChanged && this.moving) {
+      this.moving = null;
+    }
     const incomingMove =
-      previous.combat !== combat && shouldAnimateMove(previous.combat.lastMove, combat.lastMove)
+      !epochChanged &&
+      previous.combat !== combat &&
+      shouldAnimateMove(previous.combat.lastMove, combat.lastMove)
         ? combat.lastMove!
         : null;
     this.syncMinis(incomingMove?.actorId);
@@ -458,7 +503,11 @@ export class BoardScene {
       );
       if (cueHandle) this.activeCueFx.push(cueHandle);
     }
-    this.syncVisionState(false);
+    if (!this.visionSyncPrimed || this.lastVisionSynced !== props.vision || mapKey !== previousMapKey) {
+      this.visionSyncPrimed = true;
+      this.lastVisionSynced = props.vision;
+      this.syncVisionState(epochChanged);
+    }
     this.syncDice();
     this.reportAnimating();
   }
@@ -469,6 +518,9 @@ export class BoardScene {
     const height = canvas.clientHeight || this.mount.clientHeight;
     const rects: TokenScreenRect[] = [];
     for (const mini of this.minis.values()) {
+      if (!mini.root.visible) continue;
+      const combatant = this.props.combat.combatants.find((c) => c.id === mini.id);
+      if (combatant && isPermanentlyDead(combatant)) continue;
       const world = mini.root.position.clone();
       world.y += mini.height * 0.45;
       const projected = world.project(this.camera);
@@ -516,6 +568,8 @@ export class BoardScene {
     disposeObject(this.highlightGroup);
     disposeObject(this.previewGroup);
     disposeObject(this.holdGroup);
+    disposeObject(this.markerGroup);
+    this.animatedMarkers = [];
     disposeObject(this.fxGroup);
     this.boardDice.dispose();
     this.renderer.dispose();
@@ -524,6 +578,18 @@ export class BoardScene {
   }
 
   private syncDice(): void {
+    const dice = this.props.dice;
+    const throwsKey = dice?.throws.length
+      ? `${dice.key}|${dice.monster ? 1 : 0}|${dice.fading ? 1 : 0}|${dice.throws.map((t) => `${t.kind}:${t.sides}:${t.value}`).join(",")}`
+      : "";
+    if (throwsKey === this.diceSyncKey) return;
+    this.diceSyncKey = throwsKey;
+    if (!throwsKey) {
+      if (this.boardDice.meshes.length > 0) {
+        this.boardDice.clear();
+      }
+      return;
+    }
     const { width, height, walls } = this.props.combat.map;
     const obstacles: BoardObstacle[] = [];
     for (const key of walls) {
@@ -613,18 +679,27 @@ export class BoardScene {
       const alive = () => !this.disposed && group.parent === this.boardGroup;
       if (scenery === "valdoria-caravan") {
         void buildCaravanScenery(group, alive).then(() => {
-          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+          if (alive()) {
+            this.rebuildFogObjectCache();
+            this.syncSceneryFogVisibility(this.props.vision ?? null);
+          }
         });
         void addCampaignGround(group, scenery, this.props.combat.map, alive);
       } else if (scenery === "camp-night") {
         const built = buildCampNightScenery(group, alive);
         this.campFireFlicker = built.flicker;
         void built.ready.then(() => {
-          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+          if (alive()) {
+            this.rebuildFogObjectCache();
+            this.syncSceneryFogVisibility(this.props.vision ?? null);
+          }
         });
       } else {
         void buildCampaignBattleScenery(group, scenery, alive).then(() => {
-          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+          if (alive()) {
+            this.rebuildFogObjectCache();
+            this.syncSceneryFogVisibility(this.props.vision ?? null);
+          }
         });
         void addCampaignGround(group, scenery, this.props.combat.map, alive);
       }
@@ -636,7 +711,10 @@ export class BoardScene {
       this.terrainOccluders = built.occluders;
       this.gridMaterial = built.gridMaterial;
       void built.ready.then(() => {
-        if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+        if (alive()) {
+          this.rebuildFogObjectCache();
+          this.syncSceneryFogVisibility(this.props.vision ?? null);
+        }
       });
     }
     const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.95 });
@@ -736,6 +814,15 @@ export class BoardScene {
       rim.receiveShadow = true;
       this.boardGroup.add(rim);
     }
+    this.rebuildFogObjectCache();
+  }
+
+  private rebuildFogObjectCache(): void {
+    const items: THREE.Object3D[] = [];
+    this.boardGroup.traverse((obj) => {
+      if (obj.userData.fogWorldPos) items.push(obj);
+    });
+    this.fogObjects = items;
   }
 
   private syncHighlights(): void {
@@ -878,6 +965,88 @@ export class BoardScene {
     destRing.position.copy(destPoint);
     destRing.position.y += 0.006;
     this.previewGroup.add(destRing);
+  }
+
+  private syncExplorationMarkers(): void {
+    disposeObject(this.markerGroup);
+    this.markerGroup.clear();
+    this.animatedMarkers = [];
+    const markers = this.props.explorationMarkers ?? [];
+    for (const marker of markers) {
+      const world = this.cellToWorld({ x: marker.x, y: marker.y });
+      const holder = new THREE.Group();
+      holder.position.copy(world);
+      holder.userData.markerId = marker.id;
+
+      const isChest = marker.kind === "chest";
+      const accent = marker.looted
+        ? 0x6b5b4a
+        : isChest
+          ? 0xf0c36a
+          : marker.kind === "secret"
+            ? 0x7dd3fc
+            : 0xfbbf24;
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.4, 24),
+        new THREE.MeshBasicMaterial({
+          color: accent,
+          transparent: true,
+          opacity: marker.looted ? 0.25 : 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.025;
+      ring.userData.markerId = marker.id;
+      holder.add(ring);
+
+      if (isChest) {
+        const chestBody = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.28, 0.34),
+          new THREE.MeshStandardMaterial({
+            color: marker.looted ? 0x3b2d22 : 0x6e411d,
+            roughness: 0.7,
+            metalness: 0.18,
+          }),
+        );
+        chestBody.position.y = 0.16;
+        chestBody.castShadow = true;
+        chestBody.userData.markerId = marker.id;
+        const trim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.48, 0.06, 0.36),
+          new THREE.MeshStandardMaterial({
+            color: accent,
+            emissive: marker.looted ? 0x000000 : accent,
+            emissiveIntensity: marker.looted ? 0 : 0.45,
+            roughness: 0.35,
+            metalness: 0.65,
+          }),
+        );
+        trim.position.y = 0.26;
+        trim.userData.markerId = marker.id;
+        holder.add(chestBody, trim);
+      } else {
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.16, 0),
+          new THREE.MeshStandardMaterial({
+            color: accent,
+            emissive: marker.looted ? 0x000000 : accent,
+            emissiveIntensity: marker.looted ? 0 : 0.65,
+            roughness: 0.25,
+            metalness: 0.2,
+          }),
+        );
+        crystal.position.y = 0.38;
+        crystal.userData.markerId = marker.id;
+        crystal.userData.baseY = 0.38;
+        holder.add(crystal);
+        if (!marker.looted) this.animatedMarkers.push(crystal);
+      }
+
+      this.markerGroup.add(holder);
+    }
   }
 
   private syncMinis(skipId?: string): void {
@@ -1048,9 +1217,15 @@ export class BoardScene {
     const status = new THREE.Sprite(
       new THREE.SpriteMaterial({ transparent: true, depthTest: false }),
     );
+    const viewerTeam = this.props.viewerTeam ?? "party";
     status.scale.set(
       1.3,
-      showsHpNumbers(combatant.team, this.props.showEnemyHpNumbers) ? 0.57 : 0.28,
+      showsHpNumbers(combatant.team, {
+        showEnemyHpNumbers: this.props.showEnemyHpNumbers,
+        viewerTeam,
+      })
+        ? 0.57
+        : 0.28,
       1,
     );
     status.position.y = BASE_HEIGHT + elevation + visualHeight + 0.3;
@@ -1196,34 +1371,46 @@ export class BoardScene {
     const pendingAttack = attackFxPending([...this.fxQueue, ...this.props.fx], combatant.id);
     const showAc = isCurrent || isSelected;
     const showEnemyHp = Boolean(this.props.showEnemyHpNumbers);
-    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showEnemyHp ? 1 : 0}|${showAc ? publicAc(combatant) : ""}`;
+    const viewerTeam = this.props.viewerTeam ?? "party";
+    const statusKey = `${combatant.name}|${combatant.hp}|${combatant.maxHp}|${showEnemyHp ? 1 : 0}|${viewerTeam}|${showAc ? publicAc(combatant) : ""}`;
     if (statusKey !== mini.statusKey) {
       mini.statusKey = statusKey;
       const material = mini.status.material as THREE.SpriteMaterial;
       material.map?.dispose();
-      material.map = statusTexture(combatant, { showEnemyHpNumbers: showEnemyHp });
+      material.map = statusTexture(combatant, { showEnemyHpNumbers: showEnemyHp, viewerTeam });
       material.needsUpdate = true;
       const canvas = material.map.image as HTMLCanvasElement;
       mini.status.scale.set(
         statusSpriteWidth(canvas.width),
-        showsHpNumbers(combatant.team, showEnemyHp) ? 0.57 : 0.28,
+        showsHpNumbers(combatant.team, { showEnemyHpNumbers: showEnemyHp, viewerTeam })
+          ? 0.57
+          : 0.28,
         1,
       );
     }
 
     const holdFalls = Boolean(this.props.holdFalls) || pendingAttack;
+    const dead = isPermanentlyDead(combatant);
     if (isGone(combatant) && !holdFalls && !mini.fallen) {
       if (!this.primed) {
         mini.fallen = true;
         mini.posedDeath = true;
         mini.figure.rotation.x = -Math.PI / 2;
-        mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
+        mini.figure.position.y = (dead ? 0 : BASE_HEIGHT) + mini.radius * 0.45;
         mini.figure.position.z = mini.radius * 0.3;
       } else if (!this.fxRunning) {
-        void this.fall(mini);
+        void this.fall(mini, dead);
       }
     } else if (!isGone(combatant) && mini.fallen && !holdFalls) {
       this.standUp(mini);
+    }
+    const hideCorpseChrome = dead && mini.fallen && !holdFalls;
+    mini.base.visible = !hideCorpseChrome;
+    mini.ring.visible = !hideCorpseChrome;
+    mini.facingMark.visible = !hideCorpseChrome;
+    mini.status.visible = !hideCorpseChrome;
+    if (hideCorpseChrome) {
+      mini.turnRing.visible = false;
     }
     const wantsProne =
       combatant.conditions.includes("prone") ||
@@ -1236,7 +1423,7 @@ export class BoardScene {
     if (!this.fxRunning) {
       if (mini.fallen && !mini.posedDeath) {
         mini.figure.rotation.x = -Math.PI / 2;
-        mini.figure.position.y = BASE_HEIGHT + mini.radius * 0.6;
+        mini.figure.position.y = (hideCorpseChrome ? 0 : BASE_HEIGHT) + mini.radius * 0.45;
         mini.figure.position.z = mini.radius * 0.3;
       } else if (!mini.fallen) {
         this.applyRestingPose(mini);
@@ -1278,6 +1465,11 @@ export class BoardScene {
   private syncVisionState(snap: boolean): void {
     const vision = this.props.vision ?? null;
     const isCampNight = this.sceneryPreset() === "camp-night";
+    const fogActive = Boolean(vision?.enabled);
+    if (fogActive !== this.fogPixelRatioActive && typeof window !== "undefined") {
+      this.fogPixelRatioActive = fogActive;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, fogActive ? 1.5 : 2));
+    }
 
     if (this.cloudOfWar) {
       if (!this.cloudOfWar.matchesDimensions(this.props.combat.map.width, this.props.combat.map.height)) {
@@ -1396,12 +1588,12 @@ export class BoardScene {
     const width = vision?.width ?? this.props.combat.map.width;
     const height = vision?.height ?? this.props.combat.map.height;
 
-    this.boardGroup.traverse((obj) => {
+    for (const obj of this.fogObjects) {
       const pos = obj.userData.fogWorldPos as { x: number; z: number } | undefined;
-      if (!pos) return;
+      if (!pos) continue;
       if (!enforceHide || !vision) {
         obj.visible = true;
-        return;
+        continue;
       }
       const rawX = Math.floor(pos.x + width / 2);
       const rawY = Math.floor(pos.z + height / 2);
@@ -1409,23 +1601,21 @@ export class BoardScene {
       if (inside) {
         const code = vision.cells[rawY * width + rawX] ?? 0;
         obj.visible = code >= CELL_VISION_CODE.explored;
-        return;
+        continue;
       }
-      // Árvores / cenários perimetrais fora da grade: exige borda + vizinhos laterais explorados
-      // (evita que uma única ponta de penumbra tangenciando a borda revele uma árvore isolada além da luz)
       const bx = Math.max(0, Math.min(width - 1, rawX));
       const by = Math.max(0, Math.min(height - 1, rawY));
       const edgeCode = vision.cells[by * width + bx] ?? 0;
       if (edgeCode < CELL_VISION_CODE.explored) {
         obj.visible = false;
-        return;
+        continue;
       }
       if (
         edgeCode === CELL_VISION_CODE["visible-bright"] ||
         edgeCode === CELL_VISION_CODE["visible-darkvision"]
       ) {
         obj.visible = true;
-        return;
+        continue;
       }
       const alongX = rawY < 0 || rawY >= height;
       const prevCode = alongX
@@ -1435,7 +1625,7 @@ export class BoardScene {
         ? vision.cells[by * width + Math.min(width - 1, bx + 1)] ?? 0
         : vision.cells[Math.min(height - 1, by + 1) * width + bx] ?? 0;
       obj.visible = prevCode >= CELL_VISION_CODE.explored && nextCode >= CELL_VISION_CODE.explored;
-    });
+    }
   }
 
   private applyFacing(mini: Mini, facing: number): void {
@@ -1602,6 +1792,14 @@ export class BoardScene {
     this.cloudOfWar?.step(dt);
     if (this.activeCueFx.length > 0) {
       this.activeCueFx = this.activeCueFx.filter((cueFx) => cueFx.update(now));
+    }
+    if (!this.reducedMotion && this.animatedMarkers.length > 0) {
+      const t = time / 1000;
+      for (const obj of this.animatedMarkers) {
+        const baseY = (obj.userData.baseY as number | undefined) ?? 0.38;
+        obj.rotation.y += dt * 1.4;
+        obj.position.y = baseY + Math.sin(t * 2.6 + obj.id) * 0.06;
+      }
     }
 
     for (const mini of this.minis.values()) {
@@ -1918,7 +2116,7 @@ export class BoardScene {
     }
 
     if (fx.killed && targetCombatant && !target.fallen) {
-      await this.fall(target);
+      await this.fall(target, isPermanentlyDead(targetCombatant));
     }
     await attackerRecovery;
   }
@@ -1927,6 +2125,10 @@ export class BoardScene {
     mini.fallen = false;
     mini.prone = false;
     mini.posedDeath = false;
+    mini.base.visible = true;
+    mini.ring.visible = true;
+    mini.facingMark.visible = true;
+    mini.status.visible = true;
     mini.figure.rotation.x = 0;
     mini.figure.position.y = BASE_HEIGHT + mini.elevation;
     mini.figure.position.z = 0;
@@ -2253,23 +2455,31 @@ export class BoardScene {
     requestAnimationFrame(step);
   }
 
-  private async fall(mini: Mini): Promise<void> {
+  private async fall(mini: Mini, permanentDeath = false): Promise<void> {
     const wasProne = mini.prone;
     mini.fallen = true;
     mini.prone = false;
     mini.turnRing.visible = false;
+    const hideChrome = () => {
+      if (!permanentDeath) return;
+      mini.base.visible = false;
+      mini.ring.visible = false;
+      mini.facingMark.visible = false;
+      mini.status.visible = false;
+    };
     const deathClip = wasProne ? null : this.playDeath(mini);
     if (deathClip) {
       mini.posedDeath = true;
       const durationMs = Math.max(500, (mini.motion?.duration(deathClip) ?? 0.6) * 1000);
       await this.wait(durationMs);
+      hideChrome();
       return;
     }
     mini.posedDeath = false;
     const startRotX = mini.figure.rotation.x;
     const startY = mini.figure.position.y;
     const startZ = mini.figure.position.z;
-    const endY = BASE_HEIGHT + mini.radius * 0.6;
+    const endY = (permanentDeath ? 0 : BASE_HEIGHT) + mini.radius * 0.45;
     const endZ = mini.radius * 0.3;
     await this.tween(wasProne ? 260 : 500, (t) => {
       const k = easeOut(t);
@@ -2280,6 +2490,7 @@ export class BoardScene {
     mini.figure.rotation.x = -Math.PI / 2;
     mini.figure.position.y = endY;
     mini.figure.position.z = endZ;
+    hideChrome();
     await this.wait(wasProne ? 200 : 400);
   }
 
@@ -2293,13 +2504,25 @@ export class BoardScene {
   }
 
   private pickMini(): string | null {
-    const roots = [...this.minis.values()].map((mini) => mini.root);
+    const byId = new Map(this.props.combat.combatants.map((c) => [c.id, c]));
+    const roots = [...this.minis.values()]
+      .filter((mini) => {
+        if (!mini.root.visible) return false;
+        const unit = byId.get(mini.id);
+        return !(unit && isPermanentlyDead(unit));
+      })
+      .map((mini) => mini.root);
+    if (roots.length === 0) return null;
     const hits = this.raycaster.intersectObjects(roots, true);
+    let fallbackDeadOrDown: string | null = null;
     for (const hit of hits) {
       const id = hit.object.userData.combatantId as string | undefined;
-      if (id) return id;
+      if (!id) continue;
+      const unit = byId.get(id);
+      if (unit && !isGone(unit)) return id;
+      if (!fallbackDeadOrDown) fallbackDeadOrDown = id;
     }
-    return null;
+    return fallbackDeadOrDown;
   }
 
   private pickCell(): Position | null {
@@ -2540,6 +2763,11 @@ export class BoardScene {
     this.pointerDownAt = null;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
     if (!down || Math.hypot(event.clientX - down.x, event.clientY - down.y) > slopFor(event)) return;
+    const markerId = this.pickMarker();
+    if (markerId && this.props.onClickMarker) {
+      this.props.onClickMarker(markerId);
+      return;
+    }
     const id = this.pickMini();
     if (id) {
       this.props.onToken(id);
@@ -2548,6 +2776,16 @@ export class BoardScene {
     const cell = this.pickCell();
     if (cell) this.props.onSquare(cell);
   };
+
+  private pickMarker(): string | null {
+    if (this.markerGroup.children.length === 0) return null;
+    const hits = this.raycaster.intersectObjects(this.markerGroup.children, true);
+    for (const hit of hits) {
+      const id = hit.object.userData.markerId as string | undefined;
+      if (id) return id;
+    }
+    return null;
+  }
 
   private onPointerLeave = (): void => {
     this.reportHoverCell(null);

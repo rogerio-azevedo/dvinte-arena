@@ -10,6 +10,7 @@ const TAG_CLASS: Record<string, string> = {
   Investida: "bg-[#c45c26] text-white",
   Ajuste: "bg-[#3a5a40] text-[#d8f3dc]",
   Retirada: "bg-[#3d4f6f] text-[#d6e4ff]",
+  "Defesa total": "bg-[#1e3a5f] text-[#dbeafe]",
   Oportunidade: "bg-[#7a4b12] text-[#f0c36a]",
   Queda: "bg-[#7f1d1d] text-[#fecaca]",
   Furtivo: "bg-[#3b1d5c] text-[#e9d5ff]",
@@ -53,9 +54,17 @@ export function CombatLog({
       title="Registro"
       defaultX={9999}
       defaultY={16}
+      resizable={{
+        defaultW: 320,
+        defaultH: 340,
+        minW: 240,
+        maxW: 560,
+        minH: 160,
+        maxH: 620,
+      }}
       onRect={onRect}
     >
-      <CombatLogBody combat={combat} builds={builds} listClassName="max-h-[min(420px,50vh)] overflow-auto" />
+      <CombatLogBody combat={combat} builds={builds} listClassName="min-h-0 flex-1 overflow-auto pr-1" />
     </FloatingPanel>
   );
 }
@@ -73,12 +82,12 @@ export function CombatLogBody({
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+    endRef.current?.scrollIntoView?.({ block: "end" });
   }, [combat.log.length, tab]);
 
   return (
     <>
-      <div className="mb-2 flex gap-1">
+      <div className="mb-2 flex shrink-0 gap-1">
         <button
           type="button"
           className={`rounded px-2 py-1 text-xs ${tab === "log" ? "bg-[#c45c26]" : "bg-[#3a2a1c]"}`}
@@ -95,15 +104,15 @@ export function CombatLogBody({
         </button>
       </div>
       {tab === "party" ? (
-        <ul className="space-y-1 text-sm text-[#b9a48a]">
+        <ul className="min-h-0 flex-1 space-y-1 overflow-auto text-sm text-[#b9a48a]">
           {builds.map((build) => (
-            <li key={build.id}>
+            <li key={build.id} className="truncate">
               {build.name} nv{build.level} · {build.xp} XP
             </li>
           ))}
         </ul>
       ) : (
-        <ol className={`space-y-1 text-xs text-[#b9a48a] ${listClassName}`}>
+        <ol className={`space-y-1 break-words text-xs text-[#b9a48a] ${listClassName}`}>
           {visibleLog(combat.log).map((entry, index) => {
             const tag = entryTag(entry);
             return (

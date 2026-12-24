@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { HeroCard } from "./HeroCard";
+import { CombatLog } from "./CombatLog";
+import type { CombatState } from "@/lib/rules/types";
 
 afterEach(() => {
   cleanup();
@@ -86,5 +88,52 @@ describe("HeroCard floating panel", () => {
     expect(screen.getByText(/PV 31\/31 · CA 10/i)).toBeTruthy();
     const badge = screen.getByRole("status");
     expect(badge.textContent).toMatch(/Caído · −4 ataque · CA 18 dist\./i);
+  });
+
+  test("renders for red team in PvP when viewerTeam is monsters and hides opponent card", () => {
+    const redHero = { ...hero, id: "pc-red", name: "RadBuguer", team: "monsters" as const };
+    const { rerender } = render(<HeroCard actor={redHero} viewerTeam="monsters" />);
+    expect(screen.getByText("RadBuguer")).toBeTruthy();
+    expect(screen.getByText(/PV 31\/31/i)).toBeTruthy();
+
+    rerender(<HeroCard actor={hero} viewerTeam="monsters" />);
+    expect(screen.queryByText("Ulka")).toBeNull();
+  });
+
+  test("CombatLog has bounded default size, supports drag-resize, persists dimensions, and resets on double click", () => {
+    const combat: CombatState = {
+      seed: 1,
+      rngState: 1,
+      round: 1,
+      turnIndex: 0,
+      initiative: [],
+      combatants: [],
+      map: { width: 8, height: 8, walls: [] },
+      log: [{ type: "defend", tag: "total-defense", message: "RadBuguer assume defesa total (+4 de esquiva na CA → CA 21)." }],
+      status: "active",
+      actionLog: [],
+    };
+    render(<CombatLog combat={combat} builds={[]} />);
+    expect(screen.getByText("Defesa total")).toBeTruthy();
+
+    const handle = screen.getByRole("separator", { name: "Redimensionar painel" });
+    fireEvent.pointerDown(handle, { clientX: 300, clientY: 300, pointerId: 2 });
+    fireEvent.pointerMove(handle, { clientX: 420, clientY: 420, pointerId: 2 });
+    fireEvent.pointerUp(handle, { clientX: 420, clientY: 420, pointerId: 2 });
+
+    const resized = JSON.parse(window.localStorage.getItem("dvinte:panel:log") ?? "{}") as {
+      w?: number;
+      h?: number;
+    };
+    expect(resized.w).toBe(440);
+    expect(resized.h).toBe(460);
+
+    fireEvent.doubleClick(handle);
+    const reset = JSON.parse(window.localStorage.getItem("dvinte:panel:log") ?? "{}") as {
+      w?: number;
+      h?: number;
+    };
+    expect(reset.w).toBe(320);
+    expect(reset.h).toBe(340);
   });
 });

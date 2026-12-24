@@ -27,13 +27,14 @@ import { positionsBeforePlayback } from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import type { TradeCommand } from "@/lib/client/trade";
-import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward } from "@/lib/rules/types";
+import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import type { HeroLightItemId } from "@/lib/campaign/vision";
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
-import type { BoardPathPreview } from "@/lib/minis/board-scene";
+import type { BoardExplorationMarker, BoardPathPreview } from "@/lib/minis/board-scene";
+import type { EphemeralCueBroadcast } from "@/lib/tabletop/scene";
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
 import {
   ActionBar,
@@ -111,9 +112,13 @@ export function ArenaClient({
   accessibleTargets = false,
   scenePreset,
   vision = null,
+  viewerTeam: viewerTeamProp,
+  presentationEpoch = 0,
   lightItems = [],
+  lightStatusText = null,
   onToggleLight,
   turnBannerOverride,
+  postCombatMode,
   renderEndOverlay,
   skipInitialPlayback = false,
 }: {
@@ -146,9 +151,21 @@ export function ArenaClient({
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
   vision?: ViewerVisionProjection | null;
-  lightItems?: Array<{ id: HeroLightItemId; label: string; active: boolean }>;
+  viewerTeam?: Team;
+  presentationEpoch?: number;
+  lightItems?: Array<{ id: HeroLightItemId; label: string; active: boolean; title?: string }>;
+  lightStatusText?: string | null;
   onToggleLight?: (itemId: HeroLightItemId, active: boolean) => void | Promise<void>;
   turnBannerOverride?: string | null;
+  postCombatMode?: {
+    activeHeroId: string;
+    markers: BoardExplorationMarker[];
+    liveCue?: EphemeralCueBroadcast | null;
+    onMoveHero: (heroId: string, pos: Position) => void | Promise<void>;
+    onClickMarker?: (markerId: string) => void;
+    onSelectHero?: (heroId: string) => void;
+    bar: ReactNode;
+  } | null;
   skipInitialPlayback?: boolean;
   renderEndOverlay?: (args: {
     combat: CombatState;
@@ -235,7 +252,13 @@ export function ArenaClient({
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
-  const { view, notifySettled, consumeFx } = useDiceFeed(combat, muted, phone, skipInitialPlayback);
+  const { view, notifySettled, consumeFx } = useDiceFeed(
+    combat,
+    muted,
+    phone,
+    skipInitialPlayback,
+    presentationEpoch,
+  );
   const displayCombat = useMemo(() => {
     const positions = {
       ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
@@ -257,6 +280,7 @@ export function ArenaClient({
     displayActor && canControl(displayActor.id)
       ? displayActor
       : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
+  const viewerTeam: Team = viewerTeamProp ?? ownHero?.team ?? "party";
   const phoneHeroId = phone ? ownHero?.id : undefined;
   const banner =
     turnBannerOverride !== undefined
@@ -328,13 +352,18 @@ export function ArenaClient({
 
   useEffect(() => {
     refreshZone();
-    const timer = window.setInterval(refreshZone, 400);
     window.addEventListener("resize", refreshZone);
+    if (view.throws.length === 0) {
+      return () => {
+        window.removeEventListener("resize", refreshZone);
+      };
+    }
+    const timer = window.setInterval(refreshZone, 400);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("resize", refreshZone);
     };
-  }, [refreshZone, combat.combatants, view.throws.length]);
+  }, [refreshZone, combat.combatants.length, view.throws.length]);
 
   const rememberRect = useCallback((rect: AvoidRect | null) => {
     if (!rect) return;
@@ -552,8 +581,21 @@ export function ArenaClient({
   }
 
   function handleSquare(pos: Position) {
+    if (postCombatMode) {
+      if (!busy) void postCombatMode.onMoveHero(postCombatMode.activeHeroId, pos);
+      return;
+    }
     if (effectiveMode !== "move" && effectiveMode !== "step") {
-      const occupant = phone && displayCombat.combatants.find((c) => c.position.x === pos.x && c.position.y === pos.y);
+      const occupant =
+        phone &&
+        displayCombat.combatants.find(
+          (c) =>
+            c.position.x === pos.x &&
+            c.position.y === pos.y &&
+            !hasCondition(c, "dead") &&
+            c.hp > -10 &&
+            !(c.kind === "monster" && c.hp <= 0),
+        );
       if (occupant) handleToken(occupant.id);
       return;
     }
@@ -561,7 +603,26 @@ export function ArenaClient({
   }
 
   function handleToken(id: string) {
+    if (postCombatMode) {
+      const clicked = displayCombat.combatants.find((c) => c.id === id);
+      if (clicked && clicked.team === "party" && canControl(clicked.id)) {
+        postCombatMode.onSelectHero?.(clicked.id);
+      } else if (clicked && !busy) {
+        void postCombatMode.onMoveHero(postCombatMode.activeHeroId, clicked.position);
+      }
+      return;
+    }
     if (!playerTurn || !actor) return;
+    if (effectiveMode === "move" || effectiveMode === "step") {
+      const clicked = displayCombat.combatants.find((c) => c.id === id);
+      if (
+        clicked &&
+        (hasCondition(clicked, "dead") || clicked.hp <= -10 || (clicked.kind === "monster" && clicked.hp <= 0))
+      ) {
+        tryMove(clicked.position);
+      }
+      return;
+    }
     if (effectiveMode === "cast" && effectiveSpellId) {
       const defensive = legal.find(
         (a) => a.type === "cast" && a.spellId === effectiveSpellId && a.targetId === id && a.defensive,
@@ -788,7 +849,13 @@ export function ArenaClient({
       <div className="flex h-full flex-col phone:landscape:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {phone && (
-            <InitiativeStrip combat={displayCombat} currentId={actor?.id} hoverId={hoverId} onHover={setHoverId} />
+            <InitiativeStrip
+              combat={displayCombat}
+              currentId={actor?.id}
+              viewerTeam={viewerTeam}
+              hoverId={hoverId}
+              onHover={setHoverId}
+            />
           )}
           <div
             ref={stageRef}
@@ -802,12 +869,22 @@ export function ArenaClient({
               onReady={bindBoard}
               combat={displayCombat}
               scenePreset={scenePreset}
+              sceneMode={postCombatMode ? "exploration" : "combat"}
               vision={vision}
-              selectedId={actor?.id}
-              currentId={actor?.id}
-              highlights={highlights}
-              pathPreview={boardPathPreview}
-              canDragCurrent={playerTurn && (effectiveMode === "move" || effectiveMode === "step") && !animating}
+              viewerTeam={viewerTeam}
+              resetEpoch={presentationEpoch}
+              liveCue={postCombatMode?.liveCue ?? null}
+              explorationMarkers={postCombatMode?.markers}
+              onClickMarker={postCombatMode?.onClickMarker}
+              selectedId={postCombatMode ? postCombatMode.activeHeroId : actor?.id}
+              currentId={postCombatMode ? postCombatMode.activeHeroId : actor?.id}
+              highlights={postCombatMode ? [] : highlights}
+              pathPreview={postCombatMode ? null : boardPathPreview}
+              canDragCurrent={
+                postCombatMode
+                  ? !busy && !animating
+                  : playerTurn && (effectiveMode === "move" || effectiveMode === "step") && !animating
+              }
               fx={view.fx}
               dice={boardDice}
               holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
@@ -816,6 +893,15 @@ export function ArenaClient({
               onHoverSquare={setHoveredSquare}
               onToken={handleToken}
               onDrop={tryMove}
+              onDropToken={
+                postCombatMode
+                  ? (tokenId, pos) => {
+                      if (busy || !canControl(tokenId)) return false;
+                      void postCombatMode.onMoveHero(tokenId, pos);
+                      return true;
+                    }
+                  : undefined
+              }
               onAnimatingChange={setAnimating}
               onFxDone={handleFxDone}
               onDiceSettled={notifySettled}
@@ -831,6 +917,7 @@ export function ArenaClient({
                 <InitiativeTracker
                   combat={displayCombat}
                   currentId={actor?.id}
+                  viewerTeam={viewerTeam}
                   onHover={setHoverId}
                   onRect={rememberRect}
                 />
@@ -842,22 +929,23 @@ export function ArenaClient({
                   defaultY={280}
                   onRect={rememberRect}
                 >
-                  <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+                  <div className="w-48">
+                    <DamageMeter builds={builds} current={currentDamage} accumulated={accumulatedDamage} />
+                  </div>
                 </FloatingPanel>
                 <HeroCard
                   combat={displayCombat}
+                  viewerTeam={viewerTeam}
                   onRect={rememberRect}
                   actor={
-                    playerTurn
+                    displayActor?.team === viewerTeam
                       ? displayActor
-                      : (displayActor?.team === "party" || displayActor?.ownerId)
-                        ? displayActor
-                        : null
+                      : ownHero
                   }
                 />
               </div>
             )}
-            {!phone && actionBar}
+            {!phone && (postCombatMode ? postCombatMode.bar : actionBar)}
             {(topBanner || vision?.enabled) && (
               <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center gap-1.5 px-4">
                 {topBanner}
@@ -876,12 +964,23 @@ export function ArenaClient({
                     <span className="text-[#b9a48a]">
                       {vision.observerSummary.badges.join(" · ")}
                     </span>
+                    {lightStatusText && (
+                      <span className="rounded-full border border-[#d4a054]/25 bg-[#221812] px-2 py-0.5 text-[10px] text-[#f0c36a]">
+                        {lightStatusText}
+                      </span>
+                    )}
                     {onToggleLight &&
                       lightItems.map((item) => (
                         <button
                           key={item.id}
                           type="button"
-                          disabled={Boolean(busy) || animating || view.playing || combat.status !== "active"}
+                          title={item.title}
+                          disabled={
+                            Boolean(busy) ||
+                            animating ||
+                            view.playing ||
+                            (combat.status !== "active" && !postCombatMode)
+                          }
                           onClick={() => void onToggleLight(item.id, !item.active)}
                           className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
                             item.active
@@ -987,7 +1086,13 @@ export function ArenaClient({
                           ? { hp: sheetToken.hp, maxHp: sheetToken.maxHp, spells: sheetToken.spells }
                           : null
                       }
-                      party={builds.map((build) => ({ id: build.id, name: build.name }))}
+                      party={builds
+                        .filter((build) => {
+                          if (combat.status !== "active") return true;
+                          const unit = combat.combatants.find((c) => c.id === build.id);
+                          return !unit || unit.team === viewerTeam;
+                        })
+                        .map((build) => ({ id: build.id, name: build.name }))}
                       onSelectHero={setSheetId}
                       onChanged={onBuildChange}
                     />
@@ -1002,7 +1107,7 @@ export function ArenaClient({
         {phone && (
           <aside className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e] landscape:w-80 landscape:justify-end landscape:overflow-auto landscape:border-l landscape:border-t-0">
             {ownHero && <HeroLine hero={ownHero} combat={displayCombat} />}
-            {actionBar}
+            {postCombatMode ? postCombatMode.bar : actionBar}
             <PhoneNav onOpen={setPhonePanel} onOpenSheet={toggleSheet} />
           </aside>
         )}

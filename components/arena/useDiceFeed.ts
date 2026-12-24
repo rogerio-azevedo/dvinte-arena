@@ -13,7 +13,7 @@ import {
   type PlaybackStep,
 } from "@/lib/game/dice-feed";
 import { moveAnimationMs } from "@/lib/game/move-animation";
-import type { CombatState, DieRoll, LastMove, Position } from "@/lib/rules/types";
+import type { CombatEvent, CombatState, DieRoll, LastMove, Position } from "@/lib/rules/types";
 
 export interface TrayThrow {
   sides: number;
@@ -81,10 +81,37 @@ function throwsFrom(stages: DiceStage[]): TrayThrow[] {
   );
 }
 
+function eventSeq(event: CombatEvent, index: number): number {
+  return event.seq ?? index;
+}
+
+function maxSeqInLog(log: CombatEvent[], upTo = log.length): number {
+  let max = -1;
+  const limit = Math.min(upTo, log.length);
+  for (let i = 0; i < limit; i++) {
+    const seq = eventSeq(log[i]!, i);
+    if (seq > max) max = seq;
+  }
+  return max;
+}
+
+function logUsesExplicitSeq(log: CombatEvent[]): boolean {
+  return log.some((event) => event.seq !== undefined);
+}
+
 /** `autoDismiss` clears the dice after the reading time instead of waiting for the turn to pass. */
-export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = false, skipInitialPlayback = false) {
+export function useDiceFeed(
+  combat: CombatState,
+  muted: boolean,
+  autoDismiss = false,
+  skipInitialPlayback = false,
+  resetEpoch = 0,
+) {
   const [view, setView] = useState<DiceFeedView>(() => openingView(combat, skipInitialPlayback));
-  const seenLog = useRef(skipInitialPlayback ? combat.log.length : initialSeenLog(combat));
+  const initialSeen = skipInitialPlayback ? combat.log.length : initialSeenLog(combat);
+  const seenLog = useRef(initialSeen);
+  const seenSeq = useRef(maxSeqInLog(combat.log, initialSeen));
+  const lastResetEpoch = useRef(resetEpoch);
   const queue = useRef<PlaybackStep[]>([]);
   const positionsShownRef = useRef<Record<string, Position>>(
     openingView(combat, skipInitialPlayback).positionsShown,
@@ -98,6 +125,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
   const mutedRef = useRef(muted);
   const abortRef = useRef<() => void>(() => {});
   const latestLogLength = useRef(combat.log.length);
+  const latestMaxSeq = useRef(maxSeqInLog(combat.log));
   const settledAt = useRef(0);
   const lastHp = useRef<Record<string, number>>({});
   const hpShownRef = useRef<Record<string, number>>({});
@@ -133,7 +161,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
       timers.current.push(id);
     });
 
-  const abortPlayback = (seen = 0) => {
+  const abortPlayback = (seen = 0, seq = -1) => {
     clearTimers();
     const pending = settledWait.current;
     settledWait.current = null;
@@ -145,6 +173,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
     generation.current += 1;
     queue.current = [];
     seenLog.current = seen;
+    seenSeq.current = seq;
     ownerId.current = undefined;
     lastHp.current = {};
     hpShownRef.current = {};
@@ -154,7 +183,12 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
 
   useEffect(() => {
     latestLogLength.current = combat.log.length;
-    abortRef.current = () => abortPlayback(skipInitialPlayback ? latestLogLength.current : 0);
+    latestMaxSeq.current = maxSeqInLog(combat.log);
+    abortRef.current = () =>
+      abortPlayback(
+        skipInitialPlayback ? latestLogLength.current : 0,
+        skipInitialPlayback ? latestMaxSeq.current : -1,
+      );
   });
 
   const notifySettled = () => {
@@ -383,19 +417,51 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
   };
 
   useEffect(() => {
-    if (combat.log.length < seenLog.current) {
-      abortPlayback(skipInitialPlayback ? combat.log.length : 0);
-    }
-    if (combat.log.length <= seenLog.current) {
-      seenLog.current = combat.log.length;
+    if (resetEpoch !== lastResetEpoch.current) {
+      lastResetEpoch.current = resetEpoch;
+      abortPlayback(combat.log.length, maxSeqInLog(combat.log));
       for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
-      setView((current) =>
-        current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
-      );
       return;
     }
-    const fresh = combat.log.slice(seenLog.current);
-    seenLog.current = combat.log.length;
+
+    const usesSeq = logUsesExplicitSeq(combat.log);
+    let fresh: CombatEvent[];
+
+    if (usesSeq) {
+      // Log filtrado por Fog of War: eventos ocultos podem sumir e reaparecer ao acender/apagar tocha.
+      // Nunca reprocessamos eventos com seq <= seenSeq.current!
+      fresh = combat.log.filter((event, index) => eventSeq(event, index) > seenSeq.current);
+      if (fresh.length === 0) {
+        seenLog.current = combat.log.length;
+        for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
+        setView((current) =>
+          current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
+        );
+        return;
+      }
+      seenSeq.current = Math.max(seenSeq.current, maxSeqInLog(combat.log));
+      seenLog.current = combat.log.length;
+    } else {
+      if (combat.log.length < seenLog.current) {
+        abortPlayback(
+          skipInitialPlayback ? combat.log.length : 0,
+          skipInitialPlayback ? maxSeqInLog(combat.log) : -1,
+        );
+      }
+      if (combat.log.length <= seenLog.current) {
+        seenLog.current = combat.log.length;
+        seenSeq.current = Math.max(seenSeq.current, maxSeqInLog(combat.log));
+        for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
+        setView((current) =>
+          current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
+        );
+        return;
+      }
+      fresh = combat.log.slice(seenLog.current);
+      seenLog.current = combat.log.length;
+      seenSeq.current = Math.max(seenSeq.current, maxSeqInLog(combat.log));
+    }
+
     const held = { ...hpShownRef.current };
     let heldChanged = false;
     for (const combatant of combat.combatants) {
@@ -438,7 +504,7 @@ export function useDiceFeed(combat: CombatState, muted: boolean, autoDismiss = f
     void pump();
     // pump reads the latest queue through refs; listing it would restart playback every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combat.log, combat.combatants]);
+  }, [combat.log, combat.combatants, resetEpoch]);
 
   const dismiss = autoDismiss || turnPassedSinceDice(combat.log);
   const { batch, playing: viewPlaying } = view;

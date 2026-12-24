@@ -22,10 +22,12 @@ vi.mock("./ArenaClient", () => ({
   ArenaClient: ({
     combat,
     skipInitialPlayback,
+    presentationEpoch = 0,
     shell,
   }: {
     combat: CombatState;
     skipInitialPlayback: boolean;
+    presentationEpoch?: number;
     shell?: { onExit?: () => void; stageLabel?: string };
   }) => {
     const [mount] = useState(() => ++mocks.mounted);
@@ -33,7 +35,7 @@ vi.mock("./ArenaClient", () => ({
     return (
       <div>
         <div data-testid="arena-view">
-          {mount}:{combat.log.length}:{skipInitialPlayback ? "skip" : "replay"}
+          {mount}:{presentationEpoch}:{combat.log.length}:{skipInitialPlayback ? "skip" : "replay"}
         </div>
         {shell?.stageLabel && <span data-testid="stage-label">{shell.stageLabel}</span>}
         {shell?.onExit && (
@@ -98,29 +100,29 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("PvP page joins mid-fight without replay, animates contiguous snapshots and remounts only after gap/reconnect", async () => {
+test("PvP page joins mid-fight without replay, animates contiguous snapshots and snaps presentationEpoch without remounting WebGL", async () => {
   render(<MultiplayerArena arenaId="qa" />);
   await waitFor(() =>
-    expect(screen.getByTestId("arena-view").textContent).toBe("1:5:skip"),
+    expect(screen.getByTestId("arena-view").textContent).toBe("1:0:5:skip"),
   );
   async function update(version: number, logs: number) {
     payload = body(version, logs);
     await act(async () => mocks.source!.onmessage!());
   }
   await update(2, 7);
-  expect(screen.getByTestId("arena-view").textContent).toBe("1:7:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:0:7:skip");
   await update(2, 7);
-  expect(screen.getByTestId("arena-view").textContent).toBe("1:7:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:0:7:skip");
   await update(5, 16);
-  expect(screen.getByTestId("arena-view").textContent).toBe("2:16:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:1:16:skip");
   await update(6, 18);
-  expect(screen.getByTestId("arena-view").textContent).toBe("2:18:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:1:18:skip");
   await act(async () => window.dispatchEvent(new Event("offline")));
   payload = body(7, 23);
   await act(async () => window.dispatchEvent(new Event("online")));
-  expect(screen.getByTestId("arena-view").textContent).toBe("3:23:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:2:23:skip");
   await update(8, 25);
-  expect(screen.getByTestId("arena-view").textContent).toBe("3:25:skip");
+  expect(screen.getByTestId("arena-view").textContent).toBe("1:2:25:skip");
 });
 
 test("registra presença ativa ao entrar na arena e marca saída imediata ao clicar em Sair", async () => {

@@ -1,7 +1,7 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { getMonster } from "@/lib/data/srd";
-import { applyAction, currentActor, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { applyAction, currentActor, getLegalActions, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { hasCondition } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
@@ -198,9 +198,12 @@ export function startArenaCombat(input: {
 export function applyPlayerAction(
   combat: CombatState,
   action: CombatAction,
-  options?: { autoMonsters?: boolean },
+  options?: { autoMonsters?: boolean; revealHpInLog?: ApplyActionOptions["revealHpInLog"] },
 ): CombatState {
-  let next = applyAction(combat, action, { aooMode: "prompt" });
+  let next = applyAction(combat, action, {
+    aooMode: "prompt",
+    ...(options?.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+  });
   if (
     options?.autoMonsters !== false &&
     next.status === "active" &&

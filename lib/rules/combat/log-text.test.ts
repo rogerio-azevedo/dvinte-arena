@@ -12,6 +12,7 @@ import {
   sneakDeniedText,
   moveText,
   stepText,
+  totalDefenseText,
   withdrawText,
 } from "./log-text";
 
@@ -45,6 +46,14 @@ describe("log text", () => {
     expect(withdrawText({ actor: "Goblin", feet: 40 })).toBe(
       "Goblin recua 12 m (o primeiro quadrado não provoca).",
     );
+  });
+
+  test("total defense explains the +4 dodge AC bonus and resulting AC", () => {
+    expect(totalDefenseText({ actor: "RadBuguer", bonus: 4, ac: 21 })).toBe(
+      "RadBuguer assume defesa total (+4 de esquiva na CA → CA 21 até o próximo turno; não faz ataques de oportunidade).",
+    );
+    expect(logTag("defend")).toBe("Defesa total");
+    expect(logTag("total-defense")).toBe("Defesa total");
   });
 
   test("an opportunity attack counts uses and names Combat Reflexes", () => {

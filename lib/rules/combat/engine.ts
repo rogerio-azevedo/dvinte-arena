@@ -133,6 +133,7 @@ import {
   formatMeters,
   moveText,
   stepText,
+  totalDefenseText,
   withdrawText,
 } from "./log-text";
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
@@ -587,6 +588,16 @@ function endRage(state: CombatState, actor: Combatant): void {
   log(state, { type: "buff", actorId: actor.id, message: `${actor.name} fica fatigado.` });
 }
 
+function stepTurnIndex(state: CombatState): void {
+  if (state.status !== "active") return;
+  state.turnIndex += 1;
+  if (state.turnIndex >= state.initiative.length) {
+    state.turnIndex = 0;
+    state.round += 1;
+    log(state, { type: "round", message: `Rodada ${state.round}.` });
+  }
+}
+
 function skipInactive(state: CombatState, rng: Rng): void {
   if (state.initiative.length === 0) return;
   const anyonePending = state.combatants.some(
@@ -599,7 +610,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
   while (state.status === "active" && guard < 50) {
     const actor = currentActor(state);
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
-      advanceTurn(state, rng, false);
+      stepTurnIndex(state);
       guard += 1;
       continue;
     }
@@ -682,12 +693,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
       checkEnd(state);
       if (state.status !== "active") return;
-      advanceTurn(state, rng, false);
+      stepTurnIndex(state);
       guard += 1;
       continue;
     }
     if (hasCondition(actor, "stable") || hasCondition(actor, "sleeping") || hasCondition(actor, "unconscious") || hasCondition(actor, "petrified")) {
-      advanceTurn(state, rng, false);
+      stepTurnIndex(state);
       guard += 1;
       continue;
     }
@@ -770,7 +781,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
     }
     if (hasCondition(actor, "dead") || !canAct(actor)) {
       if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed")) {
-        advanceTurn(state, rng, false);
+        stepTurnIndex(state);
         guard += 1;
         continue;
       }
@@ -805,7 +816,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           checkEnd(state);
           if (state.status !== "active") return;
           if (!canAct(actor)) {
-            advanceTurn(state, rng, false);
+            stepTurnIndex(state);
             guard += 1;
             continue;
           }
@@ -829,7 +840,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           message: `${actor.name} recuperou os movimentos (${eff.label ?? eff.effectSpecId} encerrou).`,
         });
       }
-      advanceTurn(state, rng, false);
+      stepTurnIndex(state);
       guard += 1;
       continue;
     }
@@ -840,7 +851,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         actorId: actor.id,
         message: `${actor.name} está atordoado e perde o turno.`,
       });
-      advanceTurn(state, rng, false);
+      stepTurnIndex(state);
       guard += 1;
       continue;
     }
@@ -856,7 +867,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       actor.rageRounds -= 1;
       if (actor.rageRounds <= 0) endRage(state, actor);
       if (!canAct(actor)) {
-        advanceTurn(state, rng, false);
+        stepTurnIndex(state);
         guard += 1;
         continue;
       }
@@ -872,7 +883,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       });
       checkEnd(state);
       if (state.status !== "active" || !canAct(actor)) {
-        advanceTurn(state, rng, false);
+        stepTurnIndex(state);
         guard += 1;
         continue;
       }
@@ -892,12 +903,7 @@ function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
   if (state.status !== "active") return;
   const actor = currentActor(state);
   if (fromAction) actor.flatFooted = false;
-  state.turnIndex += 1;
-  if (state.turnIndex >= state.initiative.length) {
-    state.turnIndex = 0;
-    state.round += 1;
-    log(state, { type: "round", message: `Rodada ${state.round}.` });
-  }
+  stepTurnIndex(state);
   skipInactive(state, rng);
 }
 
@@ -6701,7 +6707,15 @@ function applyActionImpl(
   } else if (action.type === "total-defense") {
     addCondition(actor, "total-defense");
     spendStandardAction(actor);
-    log(next, { type: "defend", actorId: actor.id, message: `${actor.name} assume defesa total.` });
+    const ac = publicAc(actor, next);
+    log(next, {
+      type: "defend",
+      tag: "total-defense",
+      actorId: actor.id,
+      bonus: 4,
+      total: ac,
+      message: totalDefenseText({ actor: actor.name, bonus: 4, ac }),
+    });
   } else if (action.type === "rage") {
     beginRage(next, actor);
   } else if (action.type === "smite") {

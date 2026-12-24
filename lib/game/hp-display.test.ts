@@ -36,9 +36,16 @@ function combat(combatants: Combatant[]): CombatState {
 }
 
 describe("showsHpBar", () => {
-  test("shows hit points for characters and hides them for monsters", () => {
+  test("shows hit points for characters and hides them for monsters by default", () => {
     expect(showsHpBar("party")).toBe(true);
     expect(showsHpBar("monsters")).toBe(false);
+  });
+
+  test("in PvP shows hit points only for the viewer's own team", () => {
+    expect(showsHpBar("party", "party")).toBe(true);
+    expect(showsHpBar("monsters", "party")).toBe(false);
+    expect(showsHpBar("monsters", "monsters")).toBe(true);
+    expect(showsHpBar("party", "monsters")).toBe(false);
   });
 });
 

@@ -300,8 +300,9 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         </p>
       )}
       <ArenaClient
-        key={`${arenaId}:${data.stage}:${data.combat.seed}:${presentationEpoch}`}
+        key={`${arenaId}:${data.stage}:${data.combat.seed}`}
         skipInitialPlayback
+        presentationEpoch={presentationEpoch}
         title={data.title}
         combat={data.combat}
         builds={data.builds}

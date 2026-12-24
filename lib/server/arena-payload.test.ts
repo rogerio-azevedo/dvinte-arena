@@ -36,6 +36,38 @@ describe("arenaPayload", () => {
   test("includes the open trades so the other player can see the offer", () => {
     expect(arenaPayload(record, "user_1").trades).toEqual([]);
   });
+
+  test("redacts enemy team HP and log PV annotations during active PvP for both sides", () => {
+    const pvpRecord = {
+      ...record,
+      mode: "pvp",
+      combat: {
+        status: "active",
+        combatants: [
+          { id: "p-blue", name: "Legolas", team: "party", ownerId: "u-blue", hp: 11, maxHp: 23 },
+          { id: "p-red", name: "RadBuguer", team: "monsters", ownerId: "u-red", hp: 19, maxHp: 31 },
+        ],
+        log: [
+          { type: "damage", actorId: "p-red", targetId: "p-blue", message: "Legolas sofre 5 de dano (PV 11)." },
+          { type: "damage", actorId: "p-blue", targetId: "p-red", message: "RadBuguer sofre 4 de dano (PV 19)." },
+        ],
+      },
+    } as unknown as ArenaRecord;
+
+    const blueView = arenaPayload(pvpRecord, "u-blue");
+    expect(blueView.combat.combatants.find((c) => c.id === "p-blue")?.hp).toBe(11);
+    expect(blueView.combat.combatants.find((c) => c.id === "p-red")?.hp).toBe(1);
+    expect(blueView.combat.combatants.find((c) => c.id === "p-red")?.maxHp).toBe(1);
+    expect(blueView.combat.log[0]?.message).toContain("(PV 11)");
+    expect(blueView.combat.log[1]?.message).toBe("RadBuguer sofre 4 de dano.");
+
+    const redView = arenaPayload(pvpRecord, "u-red");
+    expect(redView.combat.combatants.find((c) => c.id === "p-red")?.hp).toBe(19);
+    expect(redView.combat.combatants.find((c) => c.id === "p-blue")?.hp).toBe(1);
+    expect(redView.combat.combatants.find((c) => c.id === "p-blue")?.maxHp).toBe(1);
+    expect(redView.combat.log[0]?.message).toBe("Legolas sofre 5 de dano.");
+    expect(redView.combat.log[1]?.message).toContain("(PV 19)");
+  });
 });
 
 describe("isNewerArenaVersion", () => {

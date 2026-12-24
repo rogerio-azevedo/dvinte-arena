@@ -382,3 +382,80 @@ test("two viewers: present live action in one, jump directly to same authoritati
   expect(returning.result.current.view.positionsShown).toEqual({});
  } finally {vi.useRealTimers()}
 });
+
+test("toggling torch under Fog of War hides and re-reveals old log entries without replaying or teleporting", async () => {
+  vi.useFakeTimers();
+  try {
+    const heroMove: CombatEvent = {
+      seq: 0,
+      type: "move",
+      actorId: "pc",
+      path: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+      message: "pc anda",
+    };
+    const orcAttack: CombatEvent = {
+      seq: 1,
+      type: "miss",
+      actorId: "orc",
+      targetId: "pc",
+      dice: [{ sides: 20, value: 4 }],
+      total: 6,
+      dc: 15,
+      message: "orc erra",
+    };
+    const heroAttack: CombatEvent = {
+      seq: 2,
+      type: "miss",
+      actorId: "pc",
+      targetId: "orc",
+      dice: [{ sides: 20, value: 7 }],
+      total: 9,
+      dc: 14,
+      message: "pc erra",
+    };
+    const newHeroAttack: CombatEvent = {
+      seq: 3,
+      type: "miss",
+      actorId: "pc",
+      targetId: "orc",
+      dice: [{ sides: 20, value: 12 }],
+      total: 14,
+      dc: 14,
+      message: "pc ataca de novo",
+    };
+
+    const full = combatWith([heroMove, orcAttack, heroAttack]);
+    const hook = renderHook(
+      ({ combat, epoch }) => useDiceFeed(combat, true, false, true, epoch),
+      { initialProps: { combat: full, epoch: 0 } },
+    );
+
+    // Torch OFF: orc events (seq 1 & 2) are filtered out of visible log
+    hook.rerender({ combat: combatWith([heroMove]), epoch: 0 });
+    await pass(400);
+    expect(hook.result.current.view.playing).toBe(false);
+    expect(hook.result.current.view.throws).toEqual([]);
+    expect(hook.result.current.view.positionsShown).toEqual({});
+
+    // Torch ON: orc events (seq 1 & 2) reappear -> must NOT replay them!
+    hook.rerender({ combat: full, epoch: 0 });
+    await pass(400);
+    expect(hook.result.current.view.playing).toBe(false);
+    expect(hook.result.current.view.throws).toEqual([]);
+    expect(hook.result.current.view.positionsShown).toEqual({});
+
+    // Genuine new event (seq 3) plays normally
+    hook.rerender({ combat: combatWith([heroMove, orcAttack, heroAttack, newHeroAttack]), epoch: 0 });
+    await pass(350);
+    expect(hook.result.current.view.playing).toBe(true);
+    expect(hook.result.current.view.throws).toHaveLength(1);
+
+    // Incrementing resetEpoch snaps immediately without unmounting
+    hook.rerender({ combat: combatWith([heroMove, orcAttack, heroAttack, newHeroAttack]), epoch: 1 });
+    expect(hook.result.current.view.playing).toBe(false);
+    expect(hook.result.current.view.throws).toEqual([]);
+    expect(hook.result.current.view.positionsShown).toEqual({});
+  } finally {
+    vi.useRealTimers();
+  }
+});

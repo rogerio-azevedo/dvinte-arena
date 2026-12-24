@@ -86,6 +86,33 @@ function createTextTexture(
   return texture;
 }
 
+export interface D4CornerPlacement {
+  /** Posição no canvas em pixels (origem no canto superior esquerdo). */
+  x: number;
+  y: number;
+  /** Rotação em radianos (horária no Canvas 2D) para o topo do dígito apontar para o vértice. */
+  rotation: number;
+}
+
+/**
+ * Mapeia o índice de canto `k ∈ {0, 1, 2}` de uma face do tetraedro em `D4_FACES`
+ * para a posição e rotação no canvas correspondente ao UV `af + k * (2π/3)` (`af = 7π/6`).
+ * - `k = 0` (210°): canto inferior esquerdo → rotação `4π/3` (-120°)
+ * - `k = 1` (330°): canto inferior direito → rotação `2π/3` (+120°)
+ * - `k = 2` (90°):  topo central → rotação `0`
+ */
+export function d4CornerPlacement(cornerIndex: number, textureSize = TEXTURE_SIZE): D4CornerPlacement {
+  const rotations = [(Math.PI * 4) / 3, (Math.PI * 2) / 3, 0];
+  const rotation = rotations[cornerIndex] ?? 0;
+  const half = textureSize / 2;
+  const offset = textureSize * 0.27;
+  return {
+    x: half + Math.sin(rotation) * offset,
+    y: half - Math.cos(rotation) * offset,
+    rotation,
+  };
+}
+
 function createD4Texture(
   corners: string[],
   color: string,
@@ -103,15 +130,16 @@ function createD4Texture(
     context.fillStyle = color;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.font = `bold ${Math.round(TEXTURE_SIZE / 5)}pt Arial, sans-serif`;
-    const spots = [
-      [TEXTURE_SIZE / 2, TEXTURE_SIZE * 0.22],
-      [TEXTURE_SIZE * 0.28, TEXTURE_SIZE * 0.7],
-      [TEXTURE_SIZE * 0.72, TEXTURE_SIZE * 0.7],
-    ];
+    context.font = `bold ${Math.round(TEXTURE_SIZE / 5.5)}pt Arial, sans-serif`;
+    const half = TEXTURE_SIZE / 2;
+    const offset = TEXTURE_SIZE * 0.27;
     corners.forEach((text, index) => {
-      const spot = spots[index] ?? spots[0]!;
-      context.fillText(text, spot[0]!, spot[1]!);
+      const { rotation } = d4CornerPlacement(index, TEXTURE_SIZE);
+      context.save();
+      context.translate(half, half);
+      context.rotate(rotation);
+      context.fillText(text, 0, -offset);
+      context.restore();
     });
   }
   const texture = new THREE.CanvasTexture(canvas);

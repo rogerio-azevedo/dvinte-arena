@@ -582,6 +582,8 @@ export interface OpposedCheckSummary {
 }
 
 export interface CombatEvent {
+  /** Índice monotônico no log completo (evita replays quando o Fog of War oculta/revela eventos antigos). */
+  seq?: number;
   type: string;
   message: string;
   actorId?: string;

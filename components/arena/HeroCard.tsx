@@ -6,7 +6,7 @@ import { publicAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
 import { elevationAt, hasTerrain } from "@/lib/rules/terrain";
-import type { CombatState, Combatant, Hold } from "@/lib/rules/types";
+import type { CombatState, Combatant, Hold, Team } from "@/lib/rules/types";
 import { FloatingPanel } from "./FloatingPanel";
 
 function describeHoldForActor(
@@ -43,14 +43,16 @@ function describeHoldForActor(
 export function HeroCard({
   actor,
   combat,
+  viewerTeam = "party",
   onRect,
 }: {
   actor: Combatant | null;
   combat?: CombatState;
+  viewerTeam?: Team;
   onRect?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
 }) {
   const { openEntry } = useCompendium();
-  if (!actor || actor.team !== "party") return null;
+  if (!actor || actor.team !== viewerTeam) return null;
   const attack = actor.attacks[0];
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(actor, combat);

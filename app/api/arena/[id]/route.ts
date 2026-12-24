@@ -24,7 +24,10 @@ export async function GET(
     ? { type: "end-turn" as const, actorId: currentActor(found.combat).id } : null;
   const expired = decline ?? skip ?? idle ?? pvpIdle;
   if (expired) {
-    found.combat = applyPlayerAction(found.combat, expired, { autoMonsters: found.mode !== 'pvp' });
+    found.combat = applyPlayerAction(found.combat, expired, {
+      autoMonsters: found.mode !== "pvp",
+      revealHpInLog: found.mode === "pvp" ? () => false : undefined,
+    });
     found.log.push(expired);
     const saved = await saveArena(found);
     found = saved.ok ? saved.arena : await loadArena(id);

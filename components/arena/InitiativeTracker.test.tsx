@@ -45,4 +45,48 @@ describe("InitiativeTracker", () => {
     expect(screen.getByText("Fúria")).toBeTruthy();
     expect(screen.queryByText("Fúr")).toBeNull();
   });
+
+  test("no PvP exibe barra de vida apenas para o time do espectador", () => {
+    const blue = makeCombatant({
+      id: "blue",
+      name: "Legolas",
+      team: "party",
+      position: { x: 1, y: 1 },
+      abilities,
+      hp: 20,
+      bab: 2,
+      attacks: [],
+    });
+    const red = makeCombatant({
+      id: "red",
+      name: "RadBuguer",
+      team: "monsters",
+      position: { x: 2, y: 1 },
+      abilities,
+      hp: 25,
+      bab: 2,
+      attacks: [],
+    });
+    const pvp: CombatState = {
+      seed: 1,
+      rngState: 1,
+      round: 1,
+      turnIndex: 0,
+      initiative: [
+        { id: blue.id, total: 18, dex: 12 },
+        { id: red.id, total: 14, dex: 10 },
+      ],
+      combatants: [blue, red],
+      map: { width: 8, height: 8, walls: [] },
+      log: [],
+      status: "active",
+      actionLog: [],
+    };
+    const { container } = render(
+      <InitiativeTracker combat={pvp} currentId="blue" viewerTeam="monsters" onHover={() => undefined} />,
+    );
+    const items = container.querySelectorAll("li");
+    expect(items[0]?.querySelector(".bg-emerald-500")).toBeNull();
+    expect(items[1]?.querySelector(".bg-emerald-500")).not.toBeNull();
+  });
 });
