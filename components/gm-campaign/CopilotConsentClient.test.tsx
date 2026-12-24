@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GM_COPILOT_SCOPE_DESCRIPTORS } from "@/lib/game/gm-copilot/scopes";
 import { CopilotConsentClient } from "./CopilotConsentClient";
+
+const oauthConsentMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -14,7 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     oauth2: {
-      consent: vi.fn(),
+      consent: (...args: unknown[]) => oauthConsentMock(...args),
     },
   },
 }));
@@ -24,6 +27,7 @@ describe("CopilotConsentClient", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
+    oauthConsentMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
 
@@ -101,5 +105,176 @@ describe("CopilotConsentClient", () => {
     expect(realCheckbox.checked).toBe(false);
     const enabledBtn = screen.getByRole("button", { name: /Autorizar \(1 campanha\)/i }) as HTMLButtonElement;
     expect(enabledBtn.disabled).toBe(false);
+  });
+
+  it("exibe novos escopos do Atlas como opcionais DESMARCADOS quando cliente envia apenas os 6 legados, exigindo marcação explícita", async () => {
+    const legacySix = [
+      "campaign:read",
+      "campaign:draft",
+      "campaign:npc:read",
+      "campaign:npc:draft",
+      "campaign:roster:draft",
+      "campaign:encounter:draft",
+    ] as const;
+
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            client: {
+              clientId: "https://chatgpt.com/oauth/client.json",
+              name: "ChatGPT",
+              uri: "https://chatgpt.com",
+            },
+            resource: "https://www.dvinte.app.br/api/mcp",
+            rawRequestedScopes: [
+              "openid",
+              "offline_access",
+              ...legacySix,
+              "campaign:world:read",
+              "campaign:world:draft",
+            ],
+            requestedCopilotScopes: [...legacySix],
+            previouslyConsentedScopes: [],
+            optionalAdditionalScopes: ["campaign:world:read", "campaign:world:draft"],
+            existingOAuthConsentScopes: [],
+            hasExistingOAuthConsent: false,
+            availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
+            gmCampaigns: [
+              {
+                id: "11111111-1111-4111-8111-111111111111",
+                title: "As Cinzas do Primeiro Deus",
+                status: "active",
+                alreadyAuthorized: false,
+                existingScopes: [],
+                existingExpiresAt: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            acceptedScopeString:
+              "openid offline_access campaign:read campaign:draft campaign:npc:read campaign:npc:draft campaign:roster:draft campaign:encounter:draft campaign:world:read campaign:world:draft",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+
+    oauthConsentMock.mockResolvedValueOnce({ data: {}, error: null });
+
+    render(<CopilotConsentClient />);
+
+    await waitFor(() => expect(screen.getByText("ChatGPT")).toBeTruthy());
+
+    // Os 2 escopos do Atlas aparecem como opcionais e nascem DESMARCADOS (zero concessão implícita!)
+    const worldReadCb = screen.getByLabelText(/campaign:world:read/i) as HTMLInputElement;
+    const worldDraftCb = screen.getByLabelText(/campaign:world:draft/i) as HTMLInputElement;
+    const campaignReadCb = screen.getByLabelText(/campaign:read/i) as HTMLInputElement;
+    expect(campaignReadCb.checked).toBe(true);
+    expect(worldReadCb.checked).toBe(false);
+    expect(worldDraftCb.checked).toBe(false);
+
+    // Mestre marca explicitamente ambos os escopos do Atlas + seleciona a campanha
+    fireEvent.click(worldReadCb);
+    fireEvent.click(worldDraftCb);
+    fireEvent.click(screen.getByLabelText(/As Cinzas do Primeiro Deus/i));
+
+    fireEvent.click(screen.getByRole("button", { name: /Autorizar \(1 campanha\)/i }));
+
+    await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
+
+    const consentCall = fetchMock.mock.calls[1]!;
+    const consentBody = JSON.parse(String(consentCall[1]?.body)) as {
+      campaignIds: string[];
+      scopes: string[];
+    };
+    expect(consentBody.campaignIds).toEqual(["11111111-1111-4111-8111-111111111111"]);
+    expect(consentBody.scopes).toEqual([
+      ...legacySix,
+      "campaign:world:read",
+      "campaign:world:draft",
+    ]);
+    expect(oauthConsentMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accept: true,
+        scope: expect.stringContaining("campaign:world:read campaign:world:draft"),
+      }),
+    );
+  });
+
+  it("em reautorização incremental preserva escopos anteriores, mantém opcional desmarcado e permite recusar sem gravar grants", async () => {
+    const legacySix = [
+      "campaign:read",
+      "campaign:draft",
+      "campaign:npc:read",
+      "campaign:npc:draft",
+      "campaign:roster:draft",
+      "campaign:encounter:draft",
+    ] as const;
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          client: {
+            clientId: "https://chatgpt.com/oauth/client.json",
+            name: "ChatGPT",
+            uri: "https://chatgpt.com",
+          },
+          resource: "https://www.dvinte.app.br/api/mcp",
+          rawRequestedScopes: [
+            "openid",
+            "offline_access",
+            ...legacySix,
+            "campaign:world:read",
+            "campaign:world:draft",
+          ],
+          requestedCopilotScopes: ["campaign:world:read"],
+          previouslyConsentedScopes: [...legacySix],
+          optionalAdditionalScopes: ["campaign:world:draft"],
+          existingOAuthConsentScopes: [...legacySix],
+          hasExistingOAuthConsent: true,
+          availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
+          gmCampaigns: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              title: "As Cinzas do Primeiro Deus",
+              status: "active",
+              alreadyAuthorized: true,
+              existingScopes: [...legacySix],
+              existingExpiresAt: "2027-01-20T00:00:00.000Z",
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    oauthConsentMock.mockResolvedValueOnce({ data: {}, error: null });
+
+    render(<CopilotConsentClient />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/Reautorização incremental de conexão ativa/i)).toBeTruthy(),
+    );
+
+    // Escopo solicitado agora + 6 anteriores preservados estão marcados; opcional world:draft desmarcado
+    expect((screen.getByLabelText(/Ler Atlas do Mundo da campanha/i) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/Ler campanha autorizada/i) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/Criar e revisar rascunhos privados no Atlas/i) as HTMLInputElement).checked).toBe(false);
+    // Campanha existente exibe contagem atual mas continua desmarcada por padrão
+    expect(screen.getByText(/Escopos atuais \(6\)/i)).toBeTruthy();
+    expect((screen.getByLabelText(/As Cinzas do Primeiro Deus/i) as HTMLInputElement).checked).toBe(false);
+
+    // Clicar em Recusar chama oauth2.consent({ accept: false }) sem chamar /api/mesa/conexoes-ia/consent
+    fireEvent.click(screen.getByRole("button", { name: /^Recusar$/i }));
+    await waitFor(() => expect(oauthConsentMock).toHaveBeenCalledTimes(1));
+    expect(oauthConsentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ accept: false }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

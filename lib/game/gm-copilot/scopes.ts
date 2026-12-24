@@ -99,7 +99,7 @@ export function normalizeGmCopilotScopes(raw: readonly string[]): GmCopilotScope
       unique.add(trimmed);
     }
   }
-  return Array.from(unique);
+  return GM_COPILOT_SCOPES.filter((scope) => unique.has(scope));
 }
 
 export function parseSpaceDelimitedScopes(scopeString: string | null | undefined): string[] {

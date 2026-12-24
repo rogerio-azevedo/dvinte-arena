@@ -307,6 +307,9 @@ export function CopilotConnectionsClient() {
               const consentedCopilotScopes = data.availableScopes.filter((s) =>
                 conn.oauthConsentScopes.includes(s.scope),
               );
+              const unconsentedCopilotScopes = data.availableScopes.filter(
+                (s) => !conn.oauthConsentScopes.includes(s.scope),
+              );
 
               return (
                 <div
@@ -338,6 +341,15 @@ export function CopilotConnectionsClient() {
                           <span className="text-[#f3e6d0]">
                             {conn.oauthConsentScopes.join(", ")}
                           </span>
+                        </p>
+                      )}
+                      {conn.hasActiveOAuthConsent && unconsentedCopilotScopes.length > 0 && (
+                        <p className="text-xs text-[#d4a054]">
+                          Novos escopos disponíveis ainda não consentidos:{" "}
+                          <span className="font-mono">
+                            {unconsentedCopilotScopes.map((s) => s.scope).join(", ")}
+                          </span>
+                          . Reautorize ou reconecte pelo assistente para consentir explicitamente.
                         </p>
                       )}
                     </div>

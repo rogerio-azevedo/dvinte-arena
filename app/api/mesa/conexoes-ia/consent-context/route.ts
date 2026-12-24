@@ -8,11 +8,13 @@ import {
   gmCopilotGrant,
   gmMember,
   oauthClient,
+  oauthConsent,
 } from "@/lib/db/schema";
 import {
   GM_COPILOT_SCOPE_DESCRIPTORS,
   normalizeGmCopilotScopes,
   parseSpaceDelimitedScopes,
+  type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
 import { gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
@@ -21,6 +23,7 @@ import {
   isMcpAllowedForUser,
   isMcpEnabled,
 } from "@/lib/server/gm-copilot/config";
+import { DVINTE_CLIENT_SCOPE_PARAM } from "@/lib/server/gm-copilot/oauth-authorize";
 
 const consentContextSchema = z.object({
   oauthQuery: z.string().min(10).max(8_192),
@@ -69,7 +72,47 @@ export async function POST(request: Request) {
     }
 
     const rawRequestedScopes = parseSpaceDelimitedScopes(params.get("scope"));
-    const requestedCopilotScopes = normalizeGmCopilotScopes(rawRequestedScopes);
+    const selectableFromSigned = normalizeGmCopilotScopes(rawRequestedScopes);
+    const selectableCopilotScopes: GmCopilotScope[] =
+      selectableFromSigned.length > 0 ? selectableFromSigned : ["campaign:read"];
+    const selectableSet = new Set<GmCopilotScope>(selectableCopilotScopes);
+
+    const rawClientRequestedScopes = params.has(DVINTE_CLIENT_SCOPE_PARAM)
+      ? parseSpaceDelimitedScopes(params.get(DVINTE_CLIENT_SCOPE_PARAM))
+      : rawRequestedScopes;
+    const clientRequestedNormalized = normalizeGmCopilotScopes(
+      rawClientRequestedScopes,
+    ).filter((scope) => selectableSet.has(scope));
+    const requestedCopilotScopes: GmCopilotScope[] =
+      clientRequestedNormalized.length > 0
+        ? clientRequestedNormalized
+        : ["campaign:read"];
+    const requestedSet = new Set<GmCopilotScope>(requestedCopilotScopes);
+
+    const [existingConsent] = await db
+      .select({ scopes: oauthConsent.scopes })
+      .from(oauthConsent)
+      .where(
+        and(
+          eq(oauthConsent.userId, identity.userId),
+          eq(oauthConsent.clientId, client.clientId),
+        ),
+      )
+      .limit(1);
+
+    const existingOAuthConsentScopes = normalizeGmCopilotScopes(
+      existingConsent?.scopes ?? [],
+    ).filter((scope) => selectableSet.has(scope));
+
+    const previouslyConsentedScopes = existingOAuthConsentScopes.filter(
+      (scope) => !requestedSet.has(scope),
+    );
+    const previouslyConsentedSet = new Set<GmCopilotScope>(previouslyConsentedScopes);
+
+    const optionalAdditionalScopes = selectableCopilotScopes.filter(
+      (scope) => !requestedSet.has(scope) && !previouslyConsentedSet.has(scope),
+    );
+
     const resource = getMcpResourceUrl();
     const now = new Date();
 
@@ -119,8 +162,12 @@ export async function POST(request: Request) {
       },
       resource,
       rawRequestedScopes,
-      requestedCopilotScopes:
-        requestedCopilotScopes.length > 0 ? requestedCopilotScopes : ["campaign:read"],
+      clientRequestedScopes: rawClientRequestedScopes,
+      requestedCopilotScopes,
+      previouslyConsentedScopes,
+      optionalAdditionalScopes,
+      existingOAuthConsentScopes,
+      hasExistingOAuthConsent: Boolean(existingConsent),
       availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
       gmCampaigns: gmCampaignRows.map((c) => {
         const existing = existingByCampaign.get(c.id);
@@ -129,7 +176,7 @@ export async function POST(request: Request) {
           title: c.title,
           status: c.status,
           alreadyAuthorized: Boolean(existing),
-          existingScopes: existing?.scopes ?? [],
+          existingScopes: existing ? normalizeGmCopilotScopes(existing.scopes) : [],
           existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
         };
       }),

@@ -18,7 +18,12 @@ interface ConsentContextResponse {
   };
   resource: string;
   rawRequestedScopes: string[];
+  clientRequestedScopes?: string[];
   requestedCopilotScopes: GmCopilotScope[];
+  previouslyConsentedScopes?: GmCopilotScope[];
+  optionalAdditionalScopes?: GmCopilotScope[];
+  existingOAuthConsentScopes?: GmCopilotScope[];
+  hasExistingOAuthConsent?: boolean;
   availableScopes: GmCopilotScopeDescriptor[];
   gmCampaigns: Array<{
     id: string;
@@ -28,6 +33,10 @@ interface ConsentContextResponse {
     existingScopes: GmCopilotScope[];
     existingExpiresAt: string | null;
   }>;
+}
+
+function dedupeCopilotScopes(scopes: readonly GmCopilotScope[]): GmCopilotScope[] {
+  return Array.from(new Set(scopes));
 }
 
 function extractSignedOAuthQuery(searchParams: URLSearchParams): string | null {
@@ -77,7 +86,15 @@ export function CopilotConsentClient() {
       .then((res) => {
         if (!active) return;
         setContext(res);
-        setSelectedScopes(res.requestedCopilotScopes);
+        // Pré-marca apenas os escopos pedidos pelo cliente e os já consentidos anteriormente
+        // (preservados em reautorizações incrementais). Escopos adicionais opcionais nascem
+        // estritamente DESMARCADOS para consentimento explícito do Mestre.
+        setSelectedScopes(
+          dedupeCopilotScopes([
+            ...res.requestedCopilotScopes,
+            ...(res.previouslyConsentedScopes ?? []),
+          ]),
+        );
         setSelectedCampaignIds([]);
         setError(null);
       })
@@ -97,6 +114,14 @@ export function CopilotConsentClient() {
       active = false;
     };
   }, [signedOAuthQuery]);
+
+  function toggleScope(scope: GmCopilotScope, checked: boolean) {
+    setSelectedScopes((prev) =>
+      checked
+        ? dedupeCopilotScopes([...prev, scope])
+        : prev.filter((s) => s !== scope),
+    );
+  }
 
   async function handleDeny() {
     if (!signedOAuthQuery || busy) return;
@@ -191,6 +216,28 @@ export function CopilotConsentClient() {
     );
   }
 
+  const requestedDescriptors = context
+    ? context.availableScopes.filter((desc) =>
+        context.requestedCopilotScopes.includes(desc.scope),
+      )
+    : [];
+  const previouslyConsentedList = context?.previouslyConsentedScopes ?? [];
+  const previouslyConsentedDescriptors = context
+    ? context.availableScopes.filter((desc) =>
+        previouslyConsentedList.includes(desc.scope),
+      )
+    : [];
+  const optionalAdditionalList = context?.optionalAdditionalScopes ?? [];
+  const optionalAdditionalDescriptors = context
+    ? context.availableScopes.filter((desc) =>
+        optionalAdditionalList.includes(desc.scope),
+      )
+    : [];
+  const existingConsentSet = new Set(context?.existingOAuthConsentScopes ?? []);
+  const isIncrementalReauth = Boolean(
+    context?.hasExistingOAuthConsent || previouslyConsentedDescriptors.length > 0,
+  );
+
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
       <div className="space-y-2">
@@ -234,53 +281,158 @@ export function CopilotConsentClient() {
             </p>
           </section>
 
+          {isIncrementalReauth && (
+            <div className="rounded-xl border border-[#d4a054]/50 bg-[#241a10] px-4 py-3 text-xs text-[#f3e6d0]">
+              <p className="font-semibold text-[#f0c36a]">
+                Reautorização incremental de conexão ativa
+              </p>
+              <p className="mt-1 text-[#cbb89e]">
+                As permissões que você já havia concedido a este assistente permanecem preservadas
+                abaixo (você pode desmarcar qualquer uma). Apenas as campanhas selecionadas no
+                passo 2 terão suas permissões atualizadas; as demais continuam inalteradas.
+              </p>
+            </div>
+          )}
+
           {/* Escopos */}
-          <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
-              1. Permissões solicitadas
-            </h2>
+          <section className="rounded-2xl border border-[#3a2a1c] bg-[#1a130e] p-5 space-y-4">
             <div className="space-y-2.5">
-              {context.availableScopes
-                .filter((desc) =>
-                  context.requestedCopilotScopes.includes(desc.scope),
-                )
-                .map((desc) => {
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-[#f0c36a]">
+                1. Permissões solicitadas
+              </h2>
+              {requestedDescriptors.map((desc) => {
+                const checked = selectedScopes.includes(desc.scope);
+                const isNewInReauth =
+                  isIncrementalReauth && !existingConsentSet.has(desc.scope);
+                return (
+                  <label
+                    key={desc.scope}
+                    className="flex items-start gap-3 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={checked}
+                      onChange={(e) => toggleScope(desc.scope, e.target.checked)}
+                    />
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[#f3e6d0]">
+                          {desc.label}
+                        </span>
+                        <code className="rounded bg-[#221812] px-1.5 py-0.5 text-[11px] text-[#f0c36a]">
+                          {desc.scope}
+                        </code>
+                        {isNewInReauth && (
+                          <span className="rounded-full border border-[#c45c26]/60 bg-[#c45c26]/15 px-2 py-0.5 text-[10px] font-medium text-[#f0c36a]">
+                            Novo pedido
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[#b9a48a]">{desc.description}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {previouslyConsentedDescriptors.length > 0 && (
+              <div className="space-y-2.5 border-t border-[#3a2a1c] pt-4">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                    Permissões anteriores preservadas
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#b9a48a]">
+                    Já autorizadas anteriormente para este assistente e mantidas nesta
+                    reautorização para não perder acesso às ferramentas atuais.
+                  </p>
+                </div>
+                {previouslyConsentedDescriptors.map((desc) => {
                   const checked = selectedScopes.includes(desc.scope);
                   return (
                     <label
                       key={desc.scope}
-                      className="flex items-start gap-3 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5 text-xs"
+                      className="flex items-start gap-3 rounded-xl border border-emerald-900/50 bg-[#121612] p-3.5 text-xs"
                     >
                       <input
                         type="checkbox"
                         className="mt-0.5"
                         checked={checked}
-                        onChange={(e) => {
-                          setSelectedScopes((prev) =>
-                            e.target.checked
-                              ? [...prev, desc.scope]
-                              : prev.filter((s) => s !== desc.scope),
-                          );
-                        }}
+                        onChange={(e) => toggleScope(desc.scope, e.target.checked)}
                       />
                       <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-[#f3e6d0]">
                             {desc.label}
                           </span>
-                          <code className="rounded bg-[#221812] px-1.5 py-0.5 text-[11px] text-[#f0c36a]">
+                          <code className="rounded bg-[#1a241b] px-1.5 py-0.5 text-[11px] text-emerald-200">
                             {desc.scope}
                           </code>
+                          <span className="rounded-full border border-emerald-700/50 bg-emerald-950/60 px-2 py-0.5 text-[10px] text-emerald-200">
+                            Já concedido
+                          </span>
                         </div>
                         <p className="text-[#b9a48a]">{desc.description}</p>
                       </div>
                     </label>
                   );
                 })}
-            </div>
+              </div>
+            )}
+
+            {optionalAdditionalDescriptors.length > 0 && (
+              <div className="space-y-2.5 border-t border-[#3a2a1c] pt-4">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f0c36a]">
+                    Permissões adicionais disponíveis no DVinte (opcionais — desmarcadas por padrão)
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[#b9a48a]">
+                    O assistente não incluiu estes escopos no pedido inicial. Marque
+                    explicitamente apenas se quiser conceder acesso agora (nada é concedido sem
+                    sua marcação).
+                  </p>
+                </div>
+                {optionalAdditionalDescriptors.map((desc) => {
+                  const checked = selectedScopes.includes(desc.scope);
+                  return (
+                    <label
+                      key={desc.scope}
+                      className={`flex items-start gap-3 rounded-xl border p-3.5 text-xs transition ${
+                        checked
+                          ? "border-[#c45c26] bg-[#24160e]"
+                          : "border-[#3a2a1c] bg-[#140f0c]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={checked}
+                        onChange={(e) => toggleScope(desc.scope, e.target.checked)}
+                      />
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#f3e6d0]">
+                            {desc.label}
+                          </span>
+                          <code className="rounded bg-[#221812] px-1.5 py-0.5 text-[11px] text-[#f0c36a]">
+                            {desc.scope}
+                          </code>
+                          <span className="rounded-full border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] text-[#cbb89e]">
+                            Opcional
+                          </span>
+                        </div>
+                        <p className="text-[#b9a48a]">{desc.description}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
             <p className="text-[11px] text-[#8f7c66]">
-              Não concedido: publicar mapas, excluir dados, alterar permissões, criar convites,
-              acessar seu e-mail pessoal ou agir em sessões ao vivo.
+              Não concedido: publicar mapas ou Atlas, revelar itens aos jogadores, excluir dados,
+              alterar permissões, criar convites, acessar seu e-mail pessoal ou agir em sessões ao
+              vivo.
             </p>
           </section>
 
@@ -316,15 +468,16 @@ export function CopilotConsentClient() {
                   return (
                     <label
                       key={c.id}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
+                      className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition ${
                         checked
                           ? "border-[#c45c26] bg-[#261810]"
                           : "border-[#3a2a1c] bg-[#140f0c]"
                       }`}
                     >
-                      <span className="flex items-center gap-3">
+                      <span className="flex items-start gap-3">
                         <input
                           type="checkbox"
+                          className="mt-1"
                           checked={checked}
                           onChange={(e) => {
                             setSelectedCampaignIds((prev) =>
@@ -334,8 +487,16 @@ export function CopilotConsentClient() {
                             );
                           }}
                         />
-                        <span className="font-medium text-[#f3e6d0]">
-                          {c.title}
+                        <span className="space-y-0.5">
+                          <span className="block font-medium text-[#f3e6d0]">
+                            {c.title}
+                          </span>
+                          {c.alreadyAuthorized && c.existingScopes.length > 0 && (
+                            <span className="block font-mono text-[11px] text-[#b9a48a]">
+                              Escopos atuais ({c.existingScopes.length}):{" "}
+                              {c.existingScopes.join(", ")}
+                            </span>
+                          )}
                         </span>
                       </span>
                       <span className="text-xs text-[#b9a48a]">
@@ -345,6 +506,10 @@ export function CopilotConsentClient() {
                     </label>
                   );
                 })}
+                <p className="text-[11px] text-[#8f7c66]">
+                  Campanhas não marcadas não recebem acesso e mantêm suas autorizações atuais sem
+                  ampliação.
+                </p>
               </div>
             )}
           </section>

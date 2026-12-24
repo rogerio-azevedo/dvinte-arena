@@ -1,6 +1,9 @@
+import { and, eq } from "drizzle-orm";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { db } from "@/lib/db/client";
+import { oauthConsent } from "@/lib/db/schema";
 import {
   GM_COPILOT_SCOPES,
   normalizeGmCopilotScopes,
@@ -11,6 +14,7 @@ import { gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import { isMcpAllowedForUser, isMcpEnabled } from "@/lib/server/gm-copilot/config";
 import { saveUserCampaignGrants } from "@/lib/server/gm-copilot/grants";
+import { DVINTE_CLIENT_SCOPE_PARAM } from "@/lib/server/gm-copilot/oauth-authorize";
 
 const consentCommitSchema = z.object({
   oauthQuery: z.string().min(10).max(8_192),
@@ -74,6 +78,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const clientOriginalSet = params.has(DVINTE_CLIENT_SCOPE_PARAM)
+      ? new Set(parseSpaceDelimitedScopes(params.get(DVINTE_CLIENT_SCOPE_PARAM)))
+      : requestedSet;
+
+    const [existingConsent] = await db
+      .select({ scopes: oauthConsent.scopes })
+      .from(oauthConsent)
+      .where(
+        and(
+          eq(oauthConsent.userId, identity.userId),
+          eq(oauthConsent.clientId, clientId),
+        ),
+      )
+      .limit(1);
+    const existingConsentSet = new Set(existingConsent?.scopes ?? []);
+
     const result = await saveUserCampaignGrants({
       userId: identity.userId,
       email: identity.email,
@@ -84,10 +104,22 @@ export async function POST(request: Request) {
       origin: request.headers.get("origin"),
     });
 
-    // Preserva openid / offline_access se foram originalmente pedidos no fluxo OAuth.
+    // Preserva openid / offline_access quando pedidos pelo cliente ou já presentes
+    // no consentimento anterior (evita perder refresh_token em reautorizações incrementais).
     const finalOAuthScopes: string[] = [];
-    if (requestedSet.has("openid")) finalOAuthScopes.push("openid");
-    if (requestedSet.has("offline_access")) finalOAuthScopes.push("offline_access");
+    if (
+      requestedSet.has("openid") &&
+      (clientOriginalSet.has("openid") || existingConsentSet.has("openid"))
+    ) {
+      finalOAuthScopes.push("openid");
+    }
+    if (
+      requestedSet.has("offline_access") &&
+      (clientOriginalSet.has("offline_access") ||
+        existingConsentSet.has("offline_access"))
+    ) {
+      finalOAuthScopes.push("offline_access");
+    }
     for (const s of acceptedCopilot) finalOAuthScopes.push(s);
 
     return {

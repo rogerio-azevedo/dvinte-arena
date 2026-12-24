@@ -3,7 +3,6 @@ import {
   isJsonContentType,
   McpServer,
   originValidationResponse,
-  requireScopes,
   type AuthInfo,
 } from "@modelcontextprotocol/server";
 import { createResourceServerChallenge } from "@better-auth/oauth-provider";
@@ -16,6 +15,10 @@ import {
 } from "better-auth/oauth2";
 import type { JWTPayload } from "jose";
 import { auth } from "@/lib/auth";
+import {
+  normalizeGmCopilotScopes,
+  type GmCopilotScope,
+} from "@/lib/game/gm-copilot/scopes";
 import {
   getMcpAllowedOriginHostnames,
   getMcpIssuerUrl,
@@ -124,6 +127,34 @@ function getPrincipalFromExtra(extra: {
 }
 
 /**
+ * Desafio `403 insufficient_scope` cumulativo (RFC 6750 §3.1 + MCP step-up authorization):
+ * mantém os escopos válidos já presentes no token e acrescenta apenas os escopos faltantes
+ * necessários para a tool chamada, impedindo que reautorizações incrementais percam escopos antigos.
+ */
+function requireCumulativeScopes(
+  first: GmCopilotScope,
+  ...rest: readonly GmCopilotScope[]
+) {
+  const requiredScopes: [GmCopilotScope, ...GmCopilotScope[]] = [first, ...rest];
+  return ({ authInfo }: { authInfo?: AuthInfo }) => {
+    if (!authInfo) return undefined;
+    const activeScopes = new Set(authInfo.scopes);
+    if (requiredScopes.every((scope) => activeScopes.has(scope))) {
+      return undefined;
+    }
+    const existingValid = normalizeGmCopilotScopes(authInfo.scopes);
+    const cumulative = normalizeGmCopilotScopes([
+      ...existingValid,
+      ...requiredScopes,
+    ]) as [GmCopilotScope, ...GmCopilotScope[]];
+    return {
+      scopes: cumulative,
+      errorDescription: `Missing required scope: ${requiredScopes.join(", ")}`,
+    };
+  };
+}
+
+/**
  * Fábrica stateless por requisição: constrói um McpServer novo a cada request,
  * sem estado global em memória (seguro para Vercel Functions / serverless).
  */
@@ -157,7 +188,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (_args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -178,7 +209,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -199,7 +230,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -220,7 +251,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -241,7 +272,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -262,7 +293,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -287,7 +318,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -308,7 +339,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -329,7 +360,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -350,7 +381,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -371,7 +402,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -392,7 +423,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -417,7 +448,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -438,7 +469,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -459,7 +490,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -480,7 +511,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -505,7 +536,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -526,7 +557,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:npc:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:npc:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -547,7 +578,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:roster:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:roster:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -568,7 +599,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:roster:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:roster:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -593,7 +624,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -614,7 +645,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -635,7 +666,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:encounter:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:encounter:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -656,7 +687,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:encounter:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:encounter:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -681,7 +712,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -702,7 +733,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:read"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:read"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -723,7 +754,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -744,7 +775,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -765,7 +796,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -786,7 +817,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -807,7 +838,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -828,7 +859,7 @@ export function buildDvinteMcpServer(): McpServer {
         idempotentHint: true,
         openWorldHint: false,
       },
-      scopeChallenge: requireScopes("campaign:world:draft"),
+      scopeChallenge: requireCumulativeScopes("campaign:world:draft"),
     },
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
@@ -869,9 +900,12 @@ function challengeFromError(
   error: unknown,
   resource: string,
   request: Request,
+  challengeScopes?: readonly string[],
 ): Response {
   const challenge = createResourceServerChallenge(error, resource, {
-    challengeScopes: ["campaign:read"],
+    ...(challengeScopes && challengeScopes.length > 0
+      ? { challengeScopes: [...challengeScopes] }
+      : {}),
     request,
   });
   if (!challenge) {
@@ -880,6 +914,9 @@ function challengeFromError(
   const headers = new Headers(challenge.headers);
   headers.set("Cache-Control", "no-store");
   headers.set("X-Robots-Tag", "noindex");
+  if (headers.has("www-authenticate")) {
+    headers.set("Access-Control-Expose-Headers", "WWW-Authenticate");
+  }
   return jsonRpcErrorResponse(challenge.statusCode, challenge.message, headers);
 }
 
@@ -911,10 +948,11 @@ function buildAuthInfoFromClaims(
  * Handler HTTP principal de POST /api/mcp:
  * 1. Verifica feature flag MCP_ENABLED (503 se desligado)
  * 2. Valida Origin contra allowlist (rejeita origem ilegítima ou "null" com 403; permite ausência de Origin)
- * 3. Valida Content-Type application/json e limite de tamanho (128 KB)
- * 4. Verifica Bearer OAuth 2.1 contra JWKS local do Better Auth (assinatura, issuer, audience=resource, exp, azp, DPoP replay)
+ * 3. Verifica Bearer OAuth 2.1 contra JWKS local do Better Auth ANTES de rejeitar Content-Type/tamanho,
+ *    para que sondas anônimas de descoberta recebam sempre 401 + WWW-Authenticate RFC 9728 (sem estreitar escopo)
+ * 4. Valida Content-Type application/json e limite de tamanho (128 KB)
  * 5. Nunca aceita cookies de sessão web nem ID tokens
- * 6. Despacha para createMcpHandler stateless
+ * 6. Despacha para createMcpHandler stateless (com 403 insufficient_scope cumulativo + Expose-Headers)
  */
 export async function handleMcpPostRequest(request: Request): Promise<Response> {
   if (!isMcpEnabled()) {
@@ -932,21 +970,6 @@ export async function handleMcpPostRequest(request: Request): Promise<Response> 
     originRejected.headers.set("Cache-Control", "no-store");
     originRejected.headers.set("X-Robots-Tag", "noindex");
     return originRejected;
-  }
-
-  if (!isJsonContentType(request.headers.get("content-type"))) {
-    return jsonRpcErrorResponse(
-      415,
-      "Content-Type deve ser application/json.",
-    );
-  }
-
-  const contentLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > MCP_MAX_REQUEST_BODY_BYTES) {
-    return jsonRpcErrorResponse(
-      413,
-      "Corpo da requisição MCP excede o limite de 128 KB.",
-    );
   }
 
   const resource = getMcpResourceUrl();
@@ -989,6 +1012,21 @@ export async function handleMcpPostRequest(request: Request): Promise<Response> 
     return challengeFromError(error, resource, request);
   }
 
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return jsonRpcErrorResponse(
+      415,
+      "Content-Type deve ser application/json.",
+    );
+  }
+
+  const contentLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > MCP_MAX_REQUEST_BODY_BYTES) {
+    return jsonRpcErrorResponse(
+      413,
+      "Corpo da requisição MCP excede o limite de 128 KB.",
+    );
+  }
+
   const rawAuthHeader = request.headers.get("authorization") ?? "";
   const rawToken = rawAuthHeader.replace(/^(Bearer|DPoP)\s+/i, "").trim();
   const authInfo = buildAuthInfoFromClaims(claims, principal, rawToken);
@@ -998,6 +1036,9 @@ export async function handleMcpPostRequest(request: Request): Promise<Response> 
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "no-store");
     headers.set("X-Robots-Tag", "noindex");
+    if (headers.has("www-authenticate")) {
+      headers.set("Access-Control-Expose-Headers", "WWW-Authenticate");
+    }
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
