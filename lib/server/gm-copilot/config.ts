@@ -42,6 +42,27 @@ export function isMcpLiveSessionAllowedForUser(
 }
 
 /**
+ * Condução delegada de encontros (Fatia 3C) — fail-closed em TODOS os ambientes.
+ * Exige MCP_ENABLED=true, MCP_LIVE_SESSION_ENABLED=true E MCP_DELEGATED_COMBAT_ENABLED=true.
+ */
+export function isMcpDelegatedCombatEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpLiveSessionEnabled(env)) return false;
+  const raw = env.MCP_DELEGATED_COMBAT_ENABLED?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "on";
+}
+
+export function isMcpDelegatedCombatAllowedForUser(
+  userId: string,
+  email?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isMcpDelegatedCombatEnabled(env)) return false;
+  return isMcpAllowedForUser(userId, email, env);
+}
+
+/**
  * Allowlist do piloto MCP:
  * - Exige MCP_ENABLED=true e acesso ao Modo Campanha com Mestre.
  * - Em produção (NODE_ENV === "production"), MCP_PILOT_ALLOWLIST vazia é FAIL-CLOSED (ninguém autorizado).

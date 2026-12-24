@@ -13,6 +13,7 @@ import {
   gmCampaignRoster,
   gmChapter,
   gmCommand,
+  gmCopilotCombatDelegation,
   gmCopilotProposal,
   gmCreature,
   gmEncounter,
@@ -288,6 +289,22 @@ async function buildSceneFromCampaignSceneTx(
     sceneTraps: structuredClone(sceneRow.data.traps ?? []),
     sceneCues: structuredClone(sceneRow.data.cues ?? []),
   });
+}
+
+export async function appendGmSessionEventTx(
+  tx: Tx,
+  input: {
+    campaignId: string;
+    sessionId: string;
+    visibility: GmEventVisibility;
+    audienceUserIds?: string[];
+    kind: GmEventKind;
+    actorUserId?: string;
+    summary: string;
+    payload?: Record<string, unknown>;
+  },
+): Promise<GmEventEntry> {
+  return appendEvent(tx, input);
 }
 
 async function appendEvent(
@@ -2111,6 +2128,46 @@ export async function readGmSessionSnapshot(
   );
 }
 
+export async function syncCombatHeroVitalsTx(
+  tx: Tx,
+  campaignId: string,
+  run: GmEncounterRunData,
+  nowIso: string,
+) {
+  return syncCombatHeroVitals(tx, campaignId, run, nowIso);
+}
+
+function isMissingCopilotRelationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code =
+    (err as { code?: unknown; cause?: { code?: unknown } }).code ??
+    (err as { cause?: { code?: unknown } }).cause?.code;
+  return code === "42P01";
+}
+
+async function completeActiveDelegationsInTx(
+  tx: Tx,
+  filter: { encounterRunId?: string; sessionId?: string },
+  now: Date,
+) {
+  const cond = filter.encounterRunId
+    ? eq(gmCopilotCombatDelegation.encounterRunId, filter.encounterRunId)
+    : eq(gmCopilotCombatDelegation.sessionId, filter.sessionId!);
+  try {
+    await tx
+      .update(gmCopilotCombatDelegation)
+      .set({ status: "completed", completedAt: now, updatedAt: now })
+      .where(
+        and(
+          cond,
+          inArray(gmCopilotCombatDelegation.status, ["active", "paused_for_gm"]),
+        ),
+      );
+  } catch (err) {
+    if (!isMissingCopilotRelationError(err)) throw err;
+  }
+}
+
 async function syncCombatHeroVitals(
   tx: Tx,
   campaignId: string,
@@ -2235,6 +2292,7 @@ export async function executeGmSessionCommand(
 
     // Carregar run ativa se existir
     let activeRunRow: typeof gmEncounterRun.$inferSelect | undefined;
+    let activeDelegation: typeof gmCopilotCombatDelegation.$inferSelect | undefined;
     if (sess.activeRunId) {
       const [row] = await tx
         .select()
@@ -2247,6 +2305,26 @@ export async function executeGmSessionCommand(
         )
         .for("update");
       activeRunRow = row;
+      if (row) {
+        try {
+          const [delRow] = await tx
+            .select()
+            .from(gmCopilotCombatDelegation)
+            .where(
+              and(
+                eq(gmCopilotCombatDelegation.encounterRunId, row.id),
+                eq(gmCopilotCombatDelegation.status, "active"),
+              ),
+            )
+            .orderBy(desc(gmCopilotCombatDelegation.createdAt))
+            .limit(1);
+          if (delRow && delRow.expiresAt.getTime() > now.getTime()) {
+            activeDelegation = delRow;
+          }
+        } catch (err) {
+          if (!isMissingCopilotRelationError(err)) throw err;
+        }
+      }
     }
 
     let extraReceipt: Record<string, unknown> = {};
@@ -2255,6 +2333,15 @@ export async function executeGmSessionCommand(
       aooMode: "prompt",
       shouldPromptAoo: (reactor) => {
         if (reactor.team === "party" && reactor.ownerId) return true;
+        if (
+          activeDelegation &&
+          activeDelegation.delegatedCombatantIds.includes(reactor.id)
+        ) {
+          const aooPolicy =
+            (activeDelegation.directiveJson as { aooPolicy?: string })?.aooPolicy ??
+            "auto_engine";
+          return aooPolicy === "copilot_prompt";
+        }
         return run.unitControl[reactor.id] === "manual";
       },
       revealHpInLog: (target) =>
@@ -2860,6 +2947,9 @@ export async function executeGmSessionCommand(
           .set({ data: syncedRun, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
         await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+        if (syncedRun.combat.status !== "active") {
+          await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
+        }
 
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
         const summaryLine = newLogs[newLogs.length - 1]?.message;
@@ -2918,6 +3008,9 @@ export async function executeGmSessionCommand(
           .set({ data: syncedRun, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
         await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+        if (syncedRun.combat.status !== "active") {
+          await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
+        }
 
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
         if (newLogs.length > 0) {
@@ -3145,6 +3238,7 @@ export async function executeGmSessionCommand(
           .update(gmEncounterRun)
           .set({ status: "finished", data: run, updatedAt: now })
           .where(eq(gmEncounterRun.id, activeRunRow.id));
+        await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
         if (cmd.returnToScene) {
           nextActiveRunId = null;
           nextPhase = "scene";
@@ -3911,6 +4005,7 @@ export async function executeGmSessionCommand(
               eq(gmCopilotProposal.status, "pending"),
             ),
           );
+        await completeActiveDelegationsInTx(tx, { sessionId }, now);
         await appendEvent(tx, {
           campaignId,
           sessionId,

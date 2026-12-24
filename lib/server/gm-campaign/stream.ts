@@ -1,6 +1,12 @@
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { gmCopilotProposal, gmMember, gmSession, session } from "@/lib/db/schema";
+import {
+  gmCopilotCombatDelegation,
+  gmCopilotProposal,
+  gmMember,
+  gmSession,
+  session,
+} from "@/lib/db/schema";
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import { assertCampaignUuid, assertEntityUuid, gmApi } from "./api";
 import { GmCampaignError } from "./errors";
@@ -93,6 +99,30 @@ export function gmSessionStream(
       }
     }
 
+    async function readDelegationFingerprint(): Promise<string> {
+      try {
+        const [row] = await db
+          .select({
+            id: gmCopilotCombatDelegation.id,
+            status: gmCopilotCombatDelegation.status,
+            updatedEpoch: sql<string>`extract(epoch from ${gmCopilotCombatDelegation.updatedAt})::text`,
+          })
+          .from(gmCopilotCombatDelegation)
+          .where(
+            and(
+              eq(gmCopilotCombatDelegation.sessionId, sid),
+              eq(gmCopilotCombatDelegation.campaignId, cid),
+            ),
+          )
+          .orderBy(desc(gmCopilotCombatDelegation.updatedAt))
+          .limit(1);
+        return row ? `${row.status}:${row.id}:${row.updatedEpoch}` : "none:0:0";
+      } catch (err) {
+        if (isMissingRelationError(err)) return "none:0:0";
+        throw err;
+      }
+    }
+
     const initial = await readState();
     if (!initial) {
       throw new GmCampaignError("Sessão indisponível.", 404);
@@ -100,6 +130,8 @@ export function gmSessionStream(
 
     const initialProposalsFp =
       initial.role === "gm" ? await readProposalsFingerprint() : null;
+    const initialDelegationFp =
+      initial.role === "gm" ? await readDelegationFingerprint() : null;
 
     const encoder = new TextEncoder();
     let stop: (cancelled?: boolean) => void;
@@ -107,6 +139,7 @@ export function gmSessionStream(
       start(controller) {
         let lastRevision = initial.revision;
         let lastProposalsFp = initialProposalsFp ?? "0:0";
+        let lastDelegationFp = initialDelegationFp ?? "none:0:0";
         let closed = false;
         let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -115,6 +148,10 @@ export function gmSessionStream(
         const sendProposals = (fp: string) =>
           controller.enqueue(
             encoder.encode(`event: proposals\ndata: ${fp}\n\n`),
+          );
+        const sendDelegation = (fp: string) =>
+          controller.enqueue(
+            encoder.encode(`event: delegation\ndata: ${fp}\n\n`),
           );
         const abort = () => stop();
         const limit = setTimeout(abort, 50_000);
@@ -143,10 +180,17 @@ export function gmSessionStream(
               send(current.revision);
             }
             if (current.role === "gm") {
-              const fp = await readProposalsFingerprint();
+              const [fp, delFp] = await Promise.all([
+                readProposalsFingerprint(),
+                readDelegationFingerprint(),
+              ]);
               if (!closed && fp !== lastProposalsFp) {
                 lastProposalsFp = fp;
                 sendProposals(fp);
+              }
+              if (!closed && delFp !== lastDelegationFp) {
+                lastDelegationFp = delFp;
+                sendDelegation(delFp);
               }
             }
             pollTimer = setTimeout(tick, pollDelayFor(current.phase));
@@ -164,6 +208,13 @@ export function gmSessionStream(
           !initialProposalsFp.startsWith("0:")
         ) {
           sendProposals(initialProposalsFp);
+        }
+        if (
+          initial.role === "gm" &&
+          initialDelegationFp &&
+          !initialDelegationFp.startsWith("none:")
+        ) {
+          sendDelegation(initialDelegationFp);
         }
         pollTimer = setTimeout(tick, pollDelayFor(initial.phase));
       },

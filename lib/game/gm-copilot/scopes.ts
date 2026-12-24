@@ -11,6 +11,7 @@ export const GM_COPILOT_SCOPES = [
   "campaign:narrative:draft",
   "session:read",
   "session:propose",
+  "session:combat:delegate",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -113,6 +114,13 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Propor ações ao vivo e rascunhos de recap",
     description:
       "Permite enviar propostas tipadas de direção de mesa (áudio, luz/fog, pistas, portas, NPCs de cena, spawn oculto, testes reais pelo motor e cartões read-aloud) para a fila privada do Mestre e criar rascunhos privados de recap pós-sessão. Nada entra em vigor sem aprovação explícita do Mestre na UI.",
+    readOnly: false,
+  },
+  {
+    scope: "session:combat:delegate",
+    label: "Condução delegada de encontros (combatentes autorizados)",
+    description:
+      "Permite consultar o turno e executar exclusivamente ações táticas legais no motor do DVinte para os combatentes específicos (sem dono jogador) delegados pelo Mestre em um encontro ativo. Nunca controla heróis de jogadores, nunca edita fichas/regras/saque/XP e nunca fabrica resultados de dados.",
     readOnly: false,
   },
 ];

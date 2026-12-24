@@ -28,6 +28,7 @@ import {
 import type { CueAudience } from "@/lib/tabletop/scene";
 import { MapRefPicker } from "./MapRefPicker";
 import { SessionCopilotBar } from "./SessionCopilotBar";
+import { SessionDelegationPanel } from "./SessionDelegationPanel";
 
 const COMMON_CONDITIONS: Array<{ id: Condition; label: string }> = [
   { id: "prone", label: "Caído" },
@@ -74,6 +75,7 @@ interface GmSessionControlPanelProps {
   onInspectAsHero: (heroId: string | null) => void;
   onOpenWrapUp: () => void;
   proposalsSignal?: number;
+  delegationSignal?: number;
   onPendingProposalsChange?: (count: number) => void;
   onProposalApproved?: () => void;
   onSend: (cmd: GmSessionCommand) => Promise<void>;
@@ -94,6 +96,7 @@ export function GmSessionControlPanel({
   onInspectAsHero,
   onOpenWrapUp,
   proposalsSignal,
+  delegationSignal,
   onPendingProposalsChange,
   onProposalApproved,
   onSend,
@@ -278,6 +281,15 @@ export function GmSessionControlPanel({
         proposalsSignal={proposalsSignal}
         onPendingProposalsChange={onPendingProposalsChange}
         onProposalApproved={onProposalApproved}
+      />
+      <SessionDelegationPanel
+        campaignId={snapshot.campaignId}
+        sessionId={snapshot.sessionId}
+        phase={snapshot.phase}
+        revision={snapshot.revision}
+        hasEncounter={Boolean(snapshot.encounter)}
+        delegationSignal={delegationSignal}
+        onMutated={onProposalApproved}
       />
       <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
         {(

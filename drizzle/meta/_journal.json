@@ -169,6 +169,13 @@
       "when": 1798135332753,
       "tag": "0023_gm_copilot_proposals_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798136623718,
+      "tag": "0024_gm_copilot_combat_delegation",
+      "breakpoints": true
     }
   ]
 }

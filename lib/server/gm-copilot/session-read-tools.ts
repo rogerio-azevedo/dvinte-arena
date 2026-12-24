@@ -1,7 +1,7 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
-import { gmEvent } from "@/lib/db/schema";
+import { gmCopilotCombatDelegation, gmEvent, gmSession } from "@/lib/db/schema";
 import { findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import type { GmMapDoor } from "@/lib/game/gm-campaign/map-draft";
 import type { GmSessionSnapshot } from "@/lib/game/gm-campaign/types";
@@ -562,15 +562,78 @@ export async function runGetSessionState(
       throw new Error("Projeção de sessão não corresponde ao papel de Mestre.");
     }
 
+    // Consulta leve de activeRunId e delegação ativa para orientar clientes MCP sem cópia manual de UUID
+    let activeRunId: string | null = null;
+    let activeDelegationSummary: {
+      delegationId: string;
+      encounterRunId: string;
+      status: string;
+      delegatedCombatantIds: string[];
+      aooPolicy: string;
+      visibilityPolicy: string;
+      pauseReason: string | null;
+    } | null = null;
+
+    const [sessMeta] = await db
+      .select({ activeRunId: gmSession.activeRunId })
+      .from(gmSession)
+      .where(
+        and(
+          eq(gmSession.id, snapshot.sessionId),
+          eq(gmSession.campaignId, grant.campaignId),
+        ),
+      );
+    activeRunId = sessMeta?.activeRunId ?? null;
+
+    if (activeRunId) {
+      try {
+        const [delRow] = await db
+          .select()
+          .from(gmCopilotCombatDelegation)
+          .where(
+            and(
+              eq(gmCopilotCombatDelegation.encounterRunId, activeRunId),
+              eq(gmCopilotCombatDelegation.sessionId, snapshot.sessionId),
+              inArray(gmCopilotCombatDelegation.status, ["active", "paused_for_gm"]),
+            ),
+          )
+          .orderBy(desc(gmCopilotCombatDelegation.createdAt))
+          .limit(1);
+        if (delRow && delRow.expiresAt.getTime() > Date.now()) {
+          const dir = delRow.directiveJson as {
+            aooPolicy?: string;
+            visibilityPolicy?: string;
+          };
+          activeDelegationSummary = {
+            delegationId: delRow.id,
+            encounterRunId: delRow.encounterRunId,
+            status: delRow.status,
+            delegatedCombatantIds: [...delRow.delegatedCombatantIds],
+            aooPolicy: dir.aooPolicy ?? "auto_engine",
+            visibilityPolicy: dir.visibilityPolicy ?? "combatant_perception",
+            pauseReason: delRow.pauseReason,
+          };
+        }
+      } catch {
+        // Ignora caso a migração 0024 ainda não tenha sido aplicada
+      }
+    }
+
     const base = {
       ok: true,
       untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
       campaignId: grant.campaignId,
       sessionId: snapshot.sessionId,
+      ...(activeRunId ? { encounterRunId: activeRunId } : {}),
       phase: snapshot.phase,
       revision: snapshot.revision,
       view: input.view,
-      copilotCapabilities: { read: true, propose: liveConfig.proposeEnabled, delegate: false },
+      copilotCapabilities: {
+        read: true,
+        propose: liveConfig.proposeEnabled,
+        delegate: activeDelegationSummary?.status === "active",
+      },
+      ...(activeDelegationSummary ? { delegation: activeDelegationSummary } : {}),
       copilotExpiresAt: liveConfig.expiresAt,
       ...sessionTableUrl(grant.campaignId, snapshot.sessionId),
     };

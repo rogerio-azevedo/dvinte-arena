@@ -11,7 +11,7 @@ import {
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import type { GmCopilotScope } from "@/lib/game/gm-copilot/scopes";
 import { session, user } from "./auth";
-import { gmCampaign, gmSession } from "./gm-campaigns";
+import { gmCampaign, gmEncounterRun, gmSession } from "./gm-campaigns";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -429,5 +429,64 @@ export const gmCopilotDraft = pgTable(
   (t) => [
     index("gm_copilot_draft_session_kind_idx").on(t.sessionId, t.kind, t.status),
     index("gm_copilot_draft_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export type GmCopilotDelegationStatus =
+  | "active"
+  | "paused_for_gm"
+  | "revoked"
+  | "completed"
+  | "expired";
+
+export interface GmCopilotDelegationTurnState {
+  round: number;
+  turnIndex: number;
+  actorId: string;
+  actionsCount: number;
+  acknowledgedTriggers?: string[];
+}
+
+/**
+ * Contrato/lease de delegação tática por encontro ativo (Fatia 3C).
+ * Sempre desligado por padrão; vinculado estritamente a 1 encounterRunId, 1 cliente OAuth
+ * e a uma lista fechada de combatantIds sem dono jogador (`!ownerId`).
+ * Encerrado atomicamente ao finalizar o encontro ou fechar a sessão.
+ */
+export const gmCopilotCombatDelegation = pgTable(
+  "gm_copilot_combat_delegation",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    encounterRunId: text("encounter_run_id")
+      .notNull()
+      .references(() => gmEncounterRun.id, { onDelete: "cascade" }),
+    grantedByUserId: text("granted_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    allowedClientId: text("allowed_client_id").notNull(),
+    status: text("status")
+      .$type<GmCopilotDelegationStatus>()
+      .notNull()
+      .default("active"),
+    pauseReason: text("pause_reason"),
+    delegatedCombatantIds: text("delegated_combatant_ids").array().notNull(),
+    directiveJson: jsonb("directive_json").$type<Record<string, unknown>>().notNull(),
+    turnStateJson: jsonb("turn_state_json").$type<GmCopilotDelegationTurnState | null>(),
+    expiresAt: time("expires_at").notNull(),
+    revokedAt: time("revoked_at"),
+    completedAt: time("completed_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_copilot_delegation_run_status_idx").on(t.encounterRunId, t.status),
+    index("gm_copilot_delegation_session_status_idx").on(t.sessionId, t.status),
+    index("gm_copilot_delegation_expires_idx").on(t.expiresAt),
   ],
 );

@@ -227,6 +227,7 @@ export function SessionTableClient({
   const [perceptionReady, setPerceptionReady] = useState(false);
   const [freeDiceExpr, setFreeDiceExpr] = useState("1d20");
   const [proposalsSignal, setProposalsSignal] = useState(0);
+  const [delegationSignal, setDelegationSignal] = useState(0);
   const [pendingProposalsBadge, setPendingProposalsBadge] = useState(0);
   const [showWrapUp, setShowWrapUp] = useState(false);
   const [showMySheetModal, setShowMySheetModal] = useState(false);
@@ -310,9 +311,14 @@ export function SessionTableClient({
       }
       setProposalsSignal((n) => n + 1);
     };
+    const onDelegation = () => {
+      setDelegationSignal((n) => n + 1);
+    };
     source.addEventListener("proposals", onProposals as EventListener);
+    source.addEventListener("delegation", onDelegation as EventListener);
     return () => {
       source.removeEventListener("proposals", onProposals as EventListener);
+      source.removeEventListener("delegation", onDelegation as EventListener);
       source.close();
     };
   }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
@@ -1561,6 +1567,7 @@ export function SessionTableClient({
                 }}
                 onOpenWrapUp={() => setShowWrapUp(true)}
                 proposalsSignal={proposalsSignal}
+                delegationSignal={delegationSignal}
                 onPendingProposalsChange={setPendingProposalsBadge}
                 onProposalApproved={() => void loadSnapshot(viewAsPlayer, viewAsHeroId)}
                 onSend={sendCommand}

@@ -5,6 +5,7 @@ import { db } from "@/lib/db/client";
 import {
   gmCampaign,
   gmCopilotAuditLog,
+  gmCopilotCombatDelegation,
   gmCopilotDraft,
   gmCopilotGrant,
   gmCopilotIdempotency,
@@ -39,6 +40,7 @@ export class McpAuthzError extends Error {
     readonly code:
       | "MCP_DISABLED"
       | "LIVE_SESSION_DISABLED"
+      | "DELEGATED_COMBAT_DISABLED"
       | "SESSION_COPILOT_DISABLED"
       | "USER_NOT_ALLOWED"
       | "INVALID_TOKEN"
@@ -1071,6 +1073,23 @@ export async function revokeEntireCopilotClient(
         ),
       );
 
+    await tx
+      .update(gmCopilotCombatDelegation)
+      .set({
+        status: "revoked",
+        revokedAt: now,
+        pauseReason: "Conexão OAuth revogada pelo Mestre.",
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(gmCopilotCombatDelegation.grantedByUserId, userId),
+          eq(gmCopilotCombatDelegation.allowedClientId, clientId),
+          inArray(gmCopilotCombatDelegation.status, ["active", "paused_for_gm"]),
+        ),
+      )
+      .catch(() => {});
+
     await tx.insert(gmCopilotAuditLog).values({
       id: randomUUID(),
       correlationId,
@@ -1094,6 +1113,7 @@ export async function cleanupCopilotOperationalRows(): Promise<{
   expiredProposalsMarked: number;
   oldProposalsDeleted: number;
   expiredDraftsDeleted: number;
+  expiredDelegationsMarked: number;
 }> {
   const now = new Date();
   const auditCutoff = new Date(
@@ -1135,11 +1155,24 @@ export async function cleanupCopilotOperationalRows(): Promise<{
     .returning({ id: gmCopilotDraft.id })
     .catch(() => []);
 
+  const markedDelegations = await db
+    .update(gmCopilotCombatDelegation)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        inArray(gmCopilotCombatDelegation.status, ["active", "paused_for_gm"]),
+        lt(gmCopilotCombatDelegation.expiresAt, now),
+      ),
+    )
+    .returning({ id: gmCopilotCombatDelegation.id })
+    .catch(() => []);
+
   return {
     expiredIdempotencyDeleted: deletedIdemp.length,
     oldAuditDeleted: deletedAudit.length,
     expiredProposalsMarked: markedProposals.length,
     oldProposalsDeleted: deletedOldProposals.length,
     expiredDraftsDeleted: deletedDrafts.length,
+    expiredDelegationsMarked: markedDelegations.length,
   };
 }

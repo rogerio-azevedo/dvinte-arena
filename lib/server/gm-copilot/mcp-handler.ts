@@ -124,6 +124,12 @@ import {
   runReviseRosterHeroDraft,
 } from "./roster-tools";
 import {
+  executeDelegatedCombatActionInputSchema,
+  getDelegatedTurnContextInputSchema,
+  runExecuteDelegatedCombatAction,
+  runGetDelegatedTurnContext,
+} from "./session-delegate-tools";
+import {
   cancelSessionProposalInputSchema,
   createSessionRecapDraftInputSchema,
   listPendingSessionProposalsInputSchema,
@@ -229,7 +235,7 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.6.0",
+      version: "0.7.0",
     },
     {
       instructions:
@@ -237,7 +243,8 @@ export function buildDvinteMcpServer(): McpServer {
         "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
         "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
-        "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. Nunca role dados pelo jogador/mestre nem fabrique resultados mecânicos. " +
+        "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. " +
+        "Quando o Mestre ativar Condução Delegada para um encontro (copilotCapabilities.delegate === true e escopo session:combat:delegate), use get_delegated_turn_context(campaignId, sessionId, encounterRunId) para ler a diretiva, percepção e legalActions do combatente da vez, e execute_delegated_combat_action escolhendo EXCLUSIVAMENTE uma ação presente em legalActions. Nunca fabrique rolagens/dano, nunca controle heróis de jogadores e nunca aplique consequências externas ao encontro sem propor ao Mestre. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
         "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas, acampamentos e rascunhos de recap criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
@@ -1555,6 +1562,52 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runCreateSessionRecapDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia 3C — Condução Delegada de Encontros (escopo session:combat:delegate)
+  // =========================================================================
+
+  server.registerTool(
+    "get_delegated_turn_context",
+    {
+      title: "Consultar turno e ações legais de combatente delegado",
+      description:
+        "Consulta se há um turno (ou AoO opt-in) ativo para um combatente explicitamente delegado pelo Mestre neste encounterRunId, retornando diretivas, percepção (combatant_perception por padrão), miniatura ASCII, recursos restantes e a lista fechada de legalActions calculadas pelo motor do DVinte. Requer MCP_DELEGATED_COMBAT_ENABLED=true e escopos session:read + session:combat:delegate.",
+      inputSchema: getDelegatedTurnContextInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read", "session:combat:delegate"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetDelegatedTurnContext(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "execute_delegated_combat_action",
+    {
+      title: "Executar ação tática estritamente legal de combatente delegado",
+      description:
+        "Submete uma ação presente em legalActions (via actionKey ou objeto action exato) para um combatente não controlado por jogador explicitamente delegado neste encounterRunId. O motor determinístico do DVinte resolve todas as rolagens, dano, resistências, consumo de slots, AoO e stopConditions pós-ação. Exige expectedRevision, idempotencyKey e escopos session:read + session:combat:delegate.",
+      inputSchema: executeDelegatedCombatActionInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read", "session:combat:delegate"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runExecuteDelegatedCombatAction(principal, args));
     },
   );
 
