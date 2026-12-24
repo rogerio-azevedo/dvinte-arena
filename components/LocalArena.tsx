@@ -50,6 +50,10 @@ function monstersActing(combat: CombatState | null): boolean {
   return actor.team === "monsters" && canAct(actor);
 }
 
+function nextCombatSeed(): number {
+  return Date.now() % 100000;
+}
+
 export function LocalArena() {
   const router = useRouter();
   const roster = useSyncExternalStore(
@@ -139,7 +143,7 @@ export function LocalArena() {
   }
 
   function start(nextStage = 1, party = builds) {
-    const seed = Date.now() % 100000;
+    const seed = nextCombatSeed();
     const started = startArenaCombat({
       builds: party,
       stage: nextStage,
@@ -350,32 +354,41 @@ export function LocalArena() {
     // Arena Sandbox local: calcula recompensa e consumo EXCLUSIVAMENTE em memória
     // sobre os snapshots sbx_*. Nunca chama /api/arena/local/settle nem refreshCharacters().
     if (runIsSandbox) {
-      const monsters = combat.combatants.filter((c) => c.team === "monsters");
-      const xpEach = partyXpGain(
-        builds.map((build) => build.level),
-        monsters.map((monster) => monster.cr),
-      );
-      const seed = combat.seed ?? 1;
-      const items: Record<string, string[]> = {};
-      const nextBuilds = builds.map((build, index) => {
-        const loot = rollLoot({ build, stage, seed, index });
-        items[build.id] = loot;
-        const unit = combat.combatants.find((c) => c.id === build.id);
-        return {
-          ...mergeProgress(
-            build,
-            xpEach,
-            loot,
-            unit?.usedItems ?? [],
-            unit?.usedItemInstances ?? [],
-          ),
-          id: build.id,
-          ownerId: build.ownerId,
-        };
+      let cancelled = false;
+      let applied = false;
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        const monsters = combat.combatants.filter((c) => c.team === "monsters");
+        const xpEach = partyXpGain(
+          builds.map((build) => build.level),
+          monsters.map((monster) => monster.cr),
+        );
+        const seed = combat.seed ?? 1;
+        const items: Record<string, string[]> = {};
+        const nextBuilds = builds.map((build, index) => {
+          const loot = rollLoot({ build, stage, seed, index });
+          items[build.id] = loot;
+          const unit = combat.combatants.find((c) => c.id === build.id);
+          return {
+            ...mergeProgress(
+              build,
+              xpEach,
+              loot,
+              unit?.usedItems ?? [],
+              unit?.usedItemInstances ?? [],
+            ),
+            id: build.id,
+            ownerId: build.ownerId,
+          };
+        });
+        applied = true;
+        setBuilds(nextBuilds);
+        setReward({ stage, xpEach, items });
       });
-      setBuilds(nextBuilds);
-      setReward({ stage, xpEach, items });
-      return;
+      return () => {
+        cancelled = true;
+        if (!applied) claimed.current = null;
+      };
     }
 
     let cancelled = false;

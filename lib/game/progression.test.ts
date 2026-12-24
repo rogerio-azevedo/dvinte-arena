@@ -59,4 +59,24 @@ describe("awardXp", () => {
     const same = mergeProgress(veteran, 10, []);
     expect(same.level).toBe(10);
   });
+
+  test("leveling a multiclass hero advances primary base class stack in sync with total level", () => {
+    const multiclass: CharacterBuild = {
+      ...build,
+      classId: "fighter",
+      level: 13,
+      xp: 90500,
+      spells: [],
+      classes: [
+        { classId: "fighter", level: 7 },
+        { classId: "justiciar", level: 6 },
+      ],
+    };
+    const up = mergeProgress(multiclass, 2400, []);
+    expect(up.level).toBe(14);
+    expect(up.classes).toEqual([
+      { classId: "fighter", level: 8 },
+      { classId: "justiciar", level: 6 },
+    ]);
+  });
 });

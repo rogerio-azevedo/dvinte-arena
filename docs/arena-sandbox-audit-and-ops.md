@@ -85,3 +85,21 @@ Todos os caminhos que gravam fichas, progresso, inventário ou economia foram au
    - Arenas legadas (`legacy-persistent`), PvP avulso, Modo História e Campanha GM continuam operando normalmente.
 2. Não é necessário reverter o schema em emergência (todas as colunas são aditivas e compatíveis com o código anterior).
 3. Caso se deseje reverter o código após desligar a flag, encerrar ou expirar arenas sandbox abertas primeiro.
+
+---
+
+## 4. Checklist de Homologação (Rogério)
+
+Antes de ligar `ARENA_CAMPAIGN_SANDBOX_ENABLED=true` em produção:
+
+- [ ] Confirmar aplicação da migration aditiva `drizzle/0025_arena_campaign_sandbox.sql` e backfill das linhas existentes em `lobby_player`, `arena` e `arena_participant`.
+- [ ] Confirmar `ARENA_CAMPAIGN_SANDBOX_ENABLED` inicialmente desligada (`false` / ausente) no deploy inicial e verificar que arenas legadas, PvP avulso, Modo História e Campanha GM operam sem regressão.
+- [ ] Em ambiente de homologação (ou após ativar a flag controlada):
+  - [ ] Selecionar um personagem de campanha reivindicado no lobby (`/lobby/<code>`) e conferir badge **Treino · sem progresso permanente** e aviso global **Arena Sandbox**.
+  - [ ] Em sala mista (personagem de campanha + herói avulso), confirmar que o pronto de todos é resetado ao mudar a política e ambos veem o aviso antes de confirmar pronto.
+  - [ ] Jogar PvE até vencer uma etapa, conferir recompensa temporária, ajuste temporário de equipamento, bloqueio de loja/troca e avanço para a etapa 2.
+  - [ ] Jogar PvP 1×1 / 2×2 misto, confirmar ausência de recompensa e revanche com nova cópia limpa.
+  - [ ] Testar `/arena/local` com personagem de campanha e grupo misto; confirmar ausência de alteração na lista `/characters` e na ficha oficial da campanha (`/mesa/[campaignId]`).
+  - [ ] Validar logs estruturados (`scope: "arena_sandbox"`) para `policy_decided`, `settlement` e `cross_context_write_blocked` (sem segredos/builds).
+  - [ ] Testar rollback rápido desligando `ARENA_CAMPAIGN_SANDBOX_ENABLED=false` durante run sandbox ativo: novos comandos bloqueados (`503`), política mantida como `sandbox`, zero impacto em salas legadas.
+

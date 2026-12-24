@@ -81,11 +81,28 @@ export function mergeProgress(
     }
   }
 
+  const nextClasses =
+    stored.classes && stored.classes.length > 0 && level > stored.level
+      ? (() => {
+          const cloned = stored.classes.map((entry) => ({ ...entry }));
+          const currentTotal = cloned.reduce((sum, entry) => sum + entry.level, 0);
+          const delta = Math.max(0, level - currentTotal);
+          if (delta > 0) {
+            cloned[0] = { ...cloned[0]!, level: cloned[0]!.level + delta };
+          }
+          return cloned;
+        })()
+      : stored.classes;
+
   return {
     ...stored,
     xp,
     level,
-    spells: level > stored.level ? normalizeSpells({ ...stored, level }) : stored.spells,
+    ...(nextClasses ? { classes: nextClasses } : {}),
+    spells:
+      level > stored.level
+        ? normalizeSpells({ ...stored, level, ...(nextClasses ? { classes: nextClasses } : {}) })
+        : stored.spells,
     bag: [...bag, ...loot],
     ...(inventoryInstances ? { inventoryInstances } : {}),
   };
