@@ -168,6 +168,69 @@ describe("useDiceFeed", () => {
     expect(result.current.view.playing).toBe(false);
   });
 
+  test("ameaça de crítico não confirmada ainda rola o d20 de confirmação e mantém o ataque como hit", async () => {
+    const failedCritEvents: CombatEvent[] = [
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 20 }],
+        bonus: 5,
+        total: 25,
+        dc: 21,
+        message: "",
+      },
+      {
+        type: "crit-fail",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 9 }],
+        bonus: 5,
+        total: 14,
+        dc: 21,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 8, value: 3 }],
+        bonus: 1,
+        total: 4,
+        dealt: 0,
+        drLabel: "RD 10/prata",
+        message: "",
+      },
+    ];
+    const { result } = renderHook(() => useDiceFeed(combatWith(failedCritEvents), true));
+
+    await pass(350);
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.throws.map((t) => t.kind)).toEqual(["attack", "confirm"]);
+
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual(["attack", "confirm"]);
+    expect(result.current.view.visibleStages[0]?.outcome).toBe("hit");
+    expect(result.current.view.visibleStages[1]?.outcome).toBe("fail");
+
+    await pass(400);
+    await act(async () => {
+      result.current.notifySettled();
+    });
+    expect(result.current.view.visibleStages.map((s) => s.kind)).toEqual([
+      "attack",
+      "confirm",
+      "damage",
+    ]);
+    expect(result.current.view.fx).toHaveLength(1);
+    expect(result.current.view.fx[0]?.outcome).toBe("hit");
+    expect(result.current.view.playing).toBe(false);
+  });
+
   test("resistência seguida de dano só exibe o dano e o FX após os dados de dano assentarem", async () => {
     const saveAndDamage: CombatEvent[] = [
       {

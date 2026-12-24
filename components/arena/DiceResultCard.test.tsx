@@ -164,4 +164,43 @@ describe("DiceResultCard", () => {
     expect(screen.getByText("Imune (elfo imune)")).toBeTruthy();
     expect(screen.getByText("IMUNE")).toBeTruthy();
   });
+
+  test("exibe o rótulo da confirmação quando o crítico não confirma no card e na linha compacta", () => {
+    const hitAttack: DiceStage = {
+      ...attack,
+      bonus: 5,
+      total: 25,
+      dc: 21,
+      outcome: "hit",
+      label: "Legolas ataca Licantropo-urso",
+    };
+    const failedConfirm: DiceStage = {
+      kind: "confirm",
+      dice: [{ sides: 20, value: 9 }],
+      bonus: 5,
+      total: 14,
+      dc: 21,
+      outcome: "fail",
+      label: "Crítico não confirmado",
+    };
+    const damage: DiceStage = {
+      kind: "damage",
+      dice: [{ sides: 8, value: 3 }],
+      bonus: 1,
+      total: 4,
+      dealt: 0,
+      drLabel: "RD 10/prata",
+      label: "Dano",
+    };
+    const stages = [hitAttack, failedConfirm, damage];
+    render(
+      <div style={{ position: "relative", width: 800, height: 600 }}>
+        <DiceResultCard batch={{ ...batch, stages }} stages={stages} zone={zone} />
+        <DiceResultLine stages={stages} />
+      </div>,
+    );
+    expect(screen.getByText("Crítico não confirmado: 1d20 (9) + 5 = 14 vs CA 21")).toBeTruthy();
+    expect(screen.getByText(/Crítico não confirmado \(14\)/)).toBeTruthy();
+    expect(screen.getAllByText("ACERTO")).toHaveLength(2);
+  });
 });

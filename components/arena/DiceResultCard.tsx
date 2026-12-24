@@ -67,11 +67,13 @@ export function DiceResultLine({ stages }: { stages: DiceStage[] }) {
   if (!first) return null;
   const badge = resultBadge(stages);
   const extras = rest
-    .filter((stage) => stage.kind !== "confirm")
+    .filter((stage) => stage.kind !== "confirm" || stage.outcome === "fail")
     .map((stage) =>
-      stage.dealt !== undefined
-        ? `${stage.label} ${stage.dealt} (${stage.drLabel ?? "RD"})`
-        : `${stage.label} ${stage.total}`,
+      stage.kind === "confirm"
+        ? `Crítico não confirmado (${stage.total})`
+        : stage.dealt !== undefined
+          ? `${stage.label} ${stage.dealt} (${stage.drLabel ?? "RD"})`
+          : `${stage.label} ${stage.total}`,
     );
 
   return (
@@ -206,7 +208,6 @@ export function DiceResultCard({
               : "";
           const showDirectSummary =
             stage.kind === "attack" ||
-            stage.kind === "confirm" ||
             stage.kind === "skill" ||
             stage.kind === "save" ||
             stage.kind === "opposed" ||

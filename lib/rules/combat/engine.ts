@@ -122,6 +122,7 @@ import {
   aooText,
   attackModifiers,
   bleedText,
+  critConfirmText,
   formatAttackRoll,
   formatOpposedCheck,
   chargeText,
@@ -1880,19 +1881,32 @@ function resolveAttack(
   if (threat) {
     const confirmRoll = rollD20(rng);
     const confirm = confirmRoll + attackBonus;
-    if (confirmRoll === 20 || confirm >= ac) {
+    const confirmNatural: 1 | 20 | undefined =
+      confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
+    const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+    if (confirmed) {
       multiplier = attack.critMultiplier;
-      log(state, {
-        type: "crit",
-        actorId: attacker.id,
-        targetId: target.id,
-        dice: [{ sides: 20, value: confirmRoll }],
-        bonus: attackBonus,
-        dc: ac,
-        total: confirm,
-        message: `Crítico confirmado (${confirm}).`,
-      });
     }
+    log(state, {
+      type: confirmed ? "crit" : "crit-fail",
+      actorId: attacker.id,
+      targetId: target.id,
+      dice: [{ sides: 20, value: confirmRoll }],
+      bonus: attackBonus,
+      dc: ac,
+      total: confirm,
+      cover: appliedCover,
+      ...(confirmNatural ? { natural: confirmNatural } : {}),
+      message: critConfirmText({
+        confirmed,
+        d20: confirmRoll,
+        bonus: attackBonus,
+        total: confirm,
+        ac,
+        cover: appliedCover,
+        multiplier: attack.critMultiplier,
+      }),
+    });
   }
 
   const damageSides = parseDice(attack.damage).sides;

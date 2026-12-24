@@ -432,17 +432,21 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if (event.type === "crit" && event.dice && event.dice.length > 0) {
+    if ((event.type === "crit" || event.type === "crit-fail") && event.dice && event.dice.length > 0) {
       if (!open) startBatch(event);
-      open!.stages[0]!.outcome = "crit";
+      const confirmed = event.type === "crit";
+      if (confirmed && open!.stages[0]) {
+        open!.stages[0]!.outcome = "crit";
+      }
       open!.stages.push({
         kind: "confirm",
         dice: event.dice,
         bonus: event.bonus ?? 0,
         total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
         dc: event.dc,
-        outcome: "crit",
-        label: "Confirmação de crítico",
+        outcome: confirmed ? "crit" : "fail",
+        label: confirmed ? "Crítico confirmado" : "Crítico não confirmado",
+        natural: event.natural,
       });
       continue;
     }

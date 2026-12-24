@@ -159,7 +159,50 @@ describe("segmentByTurn", () => {
     const [batch] = segmentByTurn(events, combatants)[0]!.batches;
     expect(batch.stages.map((stage) => stage.kind)).toEqual(["attack", "confirm", "damage"]);
     expect(batch.stages[0]?.outcome).toBe("crit");
+    expect(batch.stages[1]?.label).toBe("Crítico confirmado");
     expect(stageSummary(batch.stages[0]!)).toContain("d20");
+  });
+
+  test("an unconfirmed critical adds a failed confirm stage while keeping attack outcome as hit", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "hit",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 20 }],
+        bonus: 5,
+        dc: 21,
+        total: 25,
+        message: "",
+      },
+      {
+        type: "crit-fail",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 20, value: 9 }],
+        bonus: 5,
+        dc: 21,
+        total: 14,
+        message: "",
+      },
+      {
+        type: "damage",
+        actorId: "pc",
+        targetId: "orc",
+        dice: [{ sides: 8, value: 3 }],
+        bonus: 1,
+        total: 4,
+        dealt: 0,
+        drLabel: "RD 10/prata",
+        message: "",
+      },
+    ];
+    const [batch] = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batch.stages.map((stage) => stage.kind)).toEqual(["attack", "confirm", "damage"]);
+    expect(batch.stages[0]?.outcome).toBe("hit");
+    expect(batch.stages[1]?.outcome).toBe("fail");
+    expect(batch.stages[1]?.label).toBe("Crítico não confirmado");
+    expect(batch.fx?.outcome).toBe("hit");
   });
 });
 

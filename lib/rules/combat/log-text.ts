@@ -100,6 +100,31 @@ export function formatAttackRoll(input: {
   return `${parts.join(" + ")} = ${input.total} vs CA ${input.ac}${cover}`;
 }
 
+export function critConfirmText(input: {
+  confirmed: boolean;
+  d20: number;
+  bonus: number;
+  total: number;
+  ac: number;
+  cover?: number;
+  multiplier?: number;
+}): string {
+  const bonus =
+    input.bonus === 0
+      ? ""
+      : input.bonus > 0
+        ? ` + ${input.bonus}`
+        : ` − ${Math.abs(input.bonus)}`;
+  const cover = input.cover && input.cover > 0 ? ` (cobertura +${input.cover})` : "";
+  const nat = input.d20 === 20 ? " (20 natural)" : input.d20 === 1 ? " (1 natural)" : "";
+  const roll = `d20 ${input.d20}${bonus} = ${input.total} vs CA ${input.ac}${cover}${nat}`;
+  if (input.confirmed) {
+    const mult = input.multiplier ? ` (×${input.multiplier})` : "";
+    return `Crítico confirmado${mult}: ${roll}.`;
+  }
+  return `Crítico não confirmado: ${roll} → acerto normal.`;
+}
+
 export function attackRollText(input: {
   d20: number;
   bab: number;
@@ -185,6 +210,7 @@ export function sneakDeniedText(input: {
 }
 
 export function logTag(type: string): string | null {
+  if (type === "crit" || type === "crit-fail") return "Crítico";
   if (type === "charge") return "Investida";
   if (type === "five-foot-step") return "Ajuste";
   if (type === "withdraw") return "Retirada";

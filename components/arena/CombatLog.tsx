@@ -6,6 +6,7 @@ import { logTag } from "@/lib/rules/combat/log-text";
 import type { CharacterBuild, CombatEvent, CombatState } from "@/lib/rules/types";
 
 const TAG_CLASS: Record<string, string> = {
+  Crítico: "bg-[#7a4b12] text-[#f0c36a]",
   Investida: "bg-[#c45c26] text-white",
   Ajuste: "bg-[#3a5a40] text-[#d8f3dc]",
   Retirada: "bg-[#3d4f6f] text-[#d6e4ff]",

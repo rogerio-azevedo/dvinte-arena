@@ -5,6 +5,7 @@ import {
   aooDeniedText,
   aooText,
   chargeText,
+  critConfirmText,
   damageText,
   downText,
   logTag,
@@ -158,7 +159,46 @@ describe("log text", () => {
     );
   });
 
+  test("crit confirmation messages explain both confirmed and unconfirmed threats", () => {
+    expect(
+      critConfirmText({
+        confirmed: true,
+        d20: 17,
+        bonus: 5,
+        total: 22,
+        ac: 21,
+        cover: 4,
+        multiplier: 3,
+      }),
+    ).toBe("Crítico confirmado (×3): d20 17 + 5 = 22 vs CA 21 (cobertura +4).");
+
+    expect(
+      critConfirmText({
+        confirmed: false,
+        d20: 9,
+        bonus: 5,
+        total: 14,
+        ac: 21,
+        cover: 4,
+        multiplier: 3,
+      }),
+    ).toBe("Crítico não confirmado: d20 9 + 5 = 14 vs CA 21 (cobertura +4) → acerto normal.");
+
+    expect(
+      critConfirmText({
+        confirmed: false,
+        d20: 1,
+        bonus: 25,
+        total: 26,
+        ac: 15,
+        multiplier: 2,
+      }),
+    ).toBe("Crítico não confirmado: d20 1 + 25 = 26 vs CA 15 (1 natural) → acerto normal.");
+  });
+
   test("log tags follow the action type", () => {
+    expect(logTag("crit")).toBe("Crítico");
+    expect(logTag("crit-fail")).toBe("Crítico");
     expect(logTag("charge")).toBe("Investida");
     expect(logTag("five-foot-step")).toBe("Ajuste");
     expect(logTag("withdraw")).toBe("Retirada");

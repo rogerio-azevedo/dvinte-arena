@@ -2863,4 +2863,81 @@ describe("full attack and higher slots", () => {
     const done = next.combatants.find((c) => c.id === "pc-1")!;
     expect(done.spellSlots.find((slot) => slot.level === 2)?.remaining).toBe(0);
   });
+
+  test("an unconfirmed critical threat logs crit-fail with confirmation roll and deals normal damage", () => {
+    let foundFail = false;
+    let foundConfirm = false;
+    for (let seed = 1; seed < 400 && (!foundFail || !foundConfirm); seed++) {
+      const state = duel(seed);
+      state.turnIndex = state.initiative.findIndex((entry) => entry.id === "pc-1");
+      const hero = state.combatants.find((c) => c.id === "pc-1")!;
+      const goblin = state.combatants.find((c) => c.id === "m-1")!;
+      hero.position = { x: 4, y: 5 };
+      goblin.position = { x: 5, y: 5 };
+      goblin.armorBonus = 10; // CA alta para forçar ameaça (20 natural) com falhas de confirmação
+      goblin.hp = 60;
+      goblin.maxHp = 60;
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const hit = next.log.find((e) => e.type === "hit" && e.actorId === "pc-1");
+      if (!hit || hit.dice?.[0]?.value !== 20) continue;
+      const critFail = next.log.find((e) => e.type === "crit-fail" && e.actorId === "pc-1");
+      const critPass = next.log.find((e) => e.type === "crit" && e.actorId === "pc-1");
+      const dmg = next.log.find((e) => e.type === "damage" && e.actorId === "pc-1");
+      if (critFail && !foundFail) {
+        foundFail = true;
+        expect(critPass).toBeUndefined();
+        expect(critFail.dice).toHaveLength(1);
+        expect(critFail.dc).toBe(hit.dc);
+        expect(critFail.bonus).toBe(hit.bonus);
+        expect(critFail.message).toContain("Crítico não confirmado:");
+        expect(critFail.message).toContain("→ acerto normal.");
+        expect(dmg?.dice).toHaveLength(1); // dano normal, não multiplicado
+      }
+      if (critPass && !foundConfirm) {
+        foundConfirm = true;
+        expect(critFail).toBeUndefined();
+        expect(critPass.message).toContain("Crítico confirmado (×2):");
+        expect(dmg?.dice).toHaveLength(2);
+      }
+    }
+    expect(foundFail).toBe(true);
+    expect(foundConfirm).toBe(true);
+  });
+
+  test("a natural 1 on a critical confirmation roll fails even when total meets target AC", () => {
+    let checkedNat1 = false;
+    for (let seed = 1; seed < 500 && !checkedNat1; seed++) {
+      const state = duel(seed);
+      state.turnIndex = state.initiative.findIndex((entry) => entry.id === "pc-1");
+      const hero = state.combatants.find((c) => c.id === "pc-1")!;
+      const goblin = state.combatants.find((c) => c.id === "m-1")!;
+      hero.position = { x: 4, y: 5 };
+      hero.bab = 20;
+      goblin.position = { x: 5, y: 5 };
+      goblin.armorBonus = 0;
+      goblin.naturalArmor = 0;
+      goblin.hp = 80;
+      goblin.maxHp = 80;
+      const next = applyAction(state, {
+        type: "attack",
+        actorId: "pc-1",
+        targetId: "m-1",
+        attackId: "longsword",
+      });
+      const critFail = next.log.find((e) => e.type === "crit-fail" && e.actorId === "pc-1");
+      if (!critFail) continue;
+      checkedNat1 = true;
+      expect(critFail.dice?.[0]?.value).toBe(1);
+      expect(critFail.natural).toBe(1);
+      expect(critFail.total!).toBeGreaterThanOrEqual(critFail.dc!);
+      expect(critFail.message).toContain("(1 natural)");
+      expect(next.log.find((e) => e.type === "damage")?.dice).toHaveLength(1);
+    }
+    expect(checkedNat1).toBe(true);
+  });
 });
