@@ -1,11 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { GmLocation } from "@/lib/game/gm-campaign/organizer";
 import {
+  WORLD_MAP_EXPLORATION_LABELS,
   WORLD_MAP_PIN_STYLE_META,
+  WORLD_MAP_ROUTE_TRAVEL_META,
+  formatRouteMetricLabel,
   resolvePinDisplayLabel,
+  type GmWorldMapPartyState,
   type GmWorldMapPin,
+  type GmWorldMapPoint,
+  type GmWorldMapRoute,
 } from "@/lib/game/gm-campaign/world-map";
 import {
   DEFAULT_WORLD_CAMERA,
@@ -41,6 +47,18 @@ export interface WorldMapViewerProps {
   locationById: ReadonlyMap<string, GmLocation>;
   selectedPinId: string | null;
   onSelectPin: (pinId: string | null) => void;
+  routes?: GmWorldMapRoute[];
+  selectedRouteId?: string | null;
+  onSelectRoute?: (routeId: string | null) => void;
+  draftRouteWaypoints?: GmWorldMapPoint[];
+  routeDrawMode?: boolean;
+  onAddRouteWaypoint?: (x: number, y: number, snapPinId?: string | null) => void;
+  partyState?: GmWorldMapPartyState | null;
+  partyHistoryTrail?: GmWorldMapPoint[];
+  placePartyMode?: boolean;
+  onPlacePartyAt?: (x: number, y: number, snapPinId?: string | null) => void;
+  onMoveParty?: (x: number, y: number) => void;
+  fogEnabled?: boolean;
   editable?: boolean;
   addMode?: boolean;
   onAddPinAt?: (x: number, y: number) => void;
@@ -68,6 +86,18 @@ export function WorldMapViewer({
   locationById,
   selectedPinId,
   onSelectPin,
+  routes = [],
+  selectedRouteId = null,
+  onSelectRoute,
+  draftRouteWaypoints = [],
+  routeDrawMode = false,
+  onAddRouteWaypoint,
+  partyState = null,
+  partyHistoryTrail = [],
+  placePartyMode = false,
+  onPlacePartyAt,
+  onMoveParty,
+  fogEnabled = false,
   editable = false,
   addMode = false,
   onAddPinAt,
@@ -76,6 +106,7 @@ export function WorldMapViewer({
   isGmView = false,
   className = "",
 }: WorldMapViewerProps) {
+  const mistMaskId = useId().replace(/:/g, "");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -88,20 +119,25 @@ export function WorldMapViewer({
 
   const [camera, setCamera] = useState<WorldCamera>(DEFAULT_WORLD_CAMERA);
   const [showLabels, setShowLabels] = useState(true);
+  const [showRoutes, setShowRoutes] = useState(true);
+  const [showMist, setShowMist] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cssFullscreen, setCssFullscreen] = useState(false);
   const [hoveredPinId, setHoveredPinId] = useState<string | null>(null);
   const [focusedPinId, setFocusedPinId] = useState<string | null>(null);
   const [isPanning, setIsPanning] = useState(false);
 
-  // Estado local enquanto o mestre arrasta um pin (feedback instantâneo sem lag de rede)
   const [draggingPin, setDraggingPin] = useState<{
     id: string;
     x: number;
     y: number;
   } | null>(null);
 
-  // Reset de estado de imagem quando muda a URL/versão
+  const [draggingParty, setDraggingParty] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+
   const [prevImageUrl, setPrevImageUrl] = useState(imageUrl);
   if (imageUrl !== prevImageUrl) {
     setPrevImageUrl(imageUrl);
@@ -119,7 +155,6 @@ export function WorldMapViewer({
     [naturalSize, imageWidth, imageHeight],
   );
 
-  // Refs para handlers nativos sem stale closures
   const cameraRef = useRef(camera);
   const viewportRef = useRef(viewport);
   const imageRef = useRef(effectiveImage);
@@ -133,7 +168,6 @@ export function WorldMapViewer({
     imageRef.current = effectiveImage;
   }, [effectiveImage]);
 
-  // Medição responsiva do palco com ResizeObserver
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
@@ -159,7 +193,6 @@ export function WorldMapViewer({
     return () => observer.disconnect();
   }, []);
 
-  // Acompanha estado nativo de Fullscreen API
   useEffect(() => {
     const onFsChange = () => {
       const active = document.fullscreenElement === containerRef.current;
@@ -170,7 +203,6 @@ export function WorldMapViewer({
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Foca câmera em um ponto quando solicitado (ex.: clicar em um local na lista lateral)
   const lastFocusNonceRef = useRef<number | null>(null);
   useEffect(() => {
     if (!focusTarget || focusTarget.nonce === lastFocusNonceRef.current) return;
@@ -196,7 +228,6 @@ export function WorldMapViewer({
     renderedRectRef.current = renderedRect;
   }, [renderedRect]);
 
-  // Listener nativo de wheel (passive: false) para zoom ancorado no cursor sem rolar a página
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -223,7 +254,6 @@ export function WorldMapViewer({
     return () => stage.removeEventListener("wheel", handleWheel);
   }, []);
 
-  // Gestos de ponteiro no palco: pan (1 dedo / botão esquerdo) + pinch-zoom (2 dedos)
   const activePointersRef = useRef<Map<number, PointerPos>>(new Map());
   const panGestureRef = useRef<{
     pointerId: number;
@@ -239,9 +269,10 @@ export function WorldMapViewer({
     lastMidY: number;
   } | null>(null);
 
+  const isSpecialPlacementMode = editable && (addMode || routeDrawMode || placePartyMode);
+
   const handleStagePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      // Ignora botão direito/auxiliar em mouse
       if (e.pointerType === "mouse" && e.button !== 0) return;
       const stage = stageRef.current;
       if (!stage) return;
@@ -353,11 +384,23 @@ export function WorldMapViewer({
           const sx = e.clientX - bounds.left;
           const sy = e.clientY - bounds.top;
           const rect = renderedRectRef.current;
-          if (editable && addMode && onAddPinAt && isScreenPointInsideMap(sx, sy, rect)) {
+          if (editable && routeDrawMode && onAddRouteWaypoint && isScreenPointInsideMap(sx, sy, rect)) {
+            const world = screenToClampedWorld(sx, sy, rect);
+            onAddRouteWaypoint(Number(world.x.toFixed(4)), Number(world.y.toFixed(4)), null);
+          } else if (
+            editable &&
+            placePartyMode &&
+            onPlacePartyAt &&
+            isScreenPointInsideMap(sx, sy, rect)
+          ) {
+            const world = screenToClampedWorld(sx, sy, rect);
+            onPlacePartyAt(Number(world.x.toFixed(4)), Number(world.y.toFixed(4)), null);
+          } else if (editable && addMode && onAddPinAt && isScreenPointInsideMap(sx, sy, rect)) {
             const world = screenToClampedWorld(sx, sy, rect);
             onAddPinAt(Number(world.x.toFixed(4)), Number(world.y.toFixed(4)));
-          } else if (!addMode) {
+          } else if (!isSpecialPlacementMode) {
             onSelectPin(null);
+            onSelectRoute?.(null);
           }
         }
       }
@@ -369,7 +412,18 @@ export function WorldMapViewer({
         }
       }
     },
-    [editable, addMode, onAddPinAt, onSelectPin],
+    [
+      editable,
+      addMode,
+      routeDrawMode,
+      placePartyMode,
+      isSpecialPlacementMode,
+      onAddPinAt,
+      onAddRouteWaypoint,
+      onPlacePartyAt,
+      onSelectPin,
+      onSelectRoute,
+    ],
   );
 
   // Arrasto de pins pelo mestre
@@ -386,7 +440,7 @@ export function WorldMapViewer({
   const handlePinPointerDown = useCallback(
     (pin: GmWorldMapPin, e: React.PointerEvent<HTMLButtonElement>) => {
       e.stopPropagation();
-      if (!editable || addMode) return;
+      if (!editable || isSpecialPlacementMode) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
 
       e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -400,7 +454,7 @@ export function WorldMapViewer({
         lastWorldY: pin.y,
       };
     },
-    [editable, addMode],
+    [editable, isSpecialPlacementMode],
   );
 
   const handlePinPointerMove = useCallback(
@@ -448,6 +502,78 @@ export function WorldMapViewer({
       }
     },
     [onMovePin, onSelectPin],
+  );
+
+  // Arrasto do marcador do grupo pelo mestre
+  const partyDragRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    moved: boolean;
+    lastWorldX: number;
+    lastWorldY: number;
+  } | null>(null);
+
+  const handlePartyPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (!partyState || !editable || isSpecialPlacementMode) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      partyDragRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        moved: false,
+        lastWorldX: partyState.x,
+        lastWorldY: partyState.y,
+      };
+    },
+    [partyState, editable, isSpecialPlacementMode],
+  );
+
+  const handlePartyPointerMove = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = partyDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+
+    const dist = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
+    if (!drag.moved && dist < DRAG_THRESHOLD_PX) return;
+    drag.moved = true;
+
+    const stage = stageRef.current;
+    if (!stage) return;
+    const bounds = stage.getBoundingClientRect();
+    const world = screenToClampedWorld(
+      e.clientX - bounds.left,
+      e.clientY - bounds.top,
+      renderedRectRef.current,
+    );
+    const wx = Number(world.x.toFixed(4));
+    const wy = Number(world.y.toFixed(4));
+    drag.lastWorldX = wx;
+    drag.lastWorldY = wy;
+    setDraggingParty({ x: wx, y: wy });
+  }, []);
+
+  const handlePartyPointerUpOrCancel = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      const drag = partyDragRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      partyDragRef.current = null;
+      if (drag.moved && e.type === "pointerup") {
+        setDraggingParty(null);
+        onMoveParty?.(drag.lastWorldX, drag.lastWorldY);
+      } else {
+        setDraggingParty(null);
+      }
+    },
+    [onMoveParty],
   );
 
   // Controles de câmera
@@ -509,13 +635,12 @@ export function WorldMapViewer({
         await el.requestFullscreen();
         return;
       } catch {
-        // Fallback CSS fullscreen caso o navegador bloqueie Fullscreen API
+        // Fallback CSS fullscreen
       }
     }
     setCssFullscreen(true);
   }, [cssFullscreen]);
 
-  // Atalhos de teclado acessíveis no viewer
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
@@ -560,6 +685,9 @@ export function WorldMapViewer({
       } else if (e.key === "l" || e.key === "L") {
         e.preventDefault();
         setShowLabels((v) => !v);
+      } else if (e.key === "r" || e.key === "R") {
+        e.preventDefault();
+        setShowRoutes((v) => !v);
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         void handleToggleFullscreen();
@@ -568,6 +696,8 @@ export function WorldMapViewer({
           setCssFullscreen(false);
         } else if (selectedPinId) {
           onSelectPin(null);
+        } else if (selectedRouteId) {
+          onSelectRoute?.(null);
         }
       }
     },
@@ -578,11 +708,13 @@ export function WorldMapViewer({
       handleToggleFullscreen,
       cssFullscreen,
       selectedPinId,
+      selectedRouteId,
       onSelectPin,
+      onSelectRoute,
     ],
   );
 
-  // Calcula posições de tela e filtro anti-sobreposição dos rótulos (sempre nítidos em 1:1!)
+  // Projeção de pins
   const projectedPins = useMemo(() => {
     return pins.map((pin) => {
       const effectiveX = draggingPin?.id === pin.id ? draggingPin.x : pin.x;
@@ -631,6 +763,78 @@ export function WorldMapViewer({
     );
   }, [showLabels, projectedPins, viewport, camera.zoom]);
 
+  // Projeção de rotas em espaço de tela (stroke sempre 1:1 nítido!)
+  const projectedRoutes = useMemo(() => {
+    if (!showRoutes) return [];
+    return routes
+      .filter((r) => r.waypoints.length >= 2)
+      .map((route) => {
+        const pts = route.waypoints.map((w) => worldToScreen(w.x, w.y, renderedRect));
+        const d = pts
+          .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+          .join(" ");
+        const midIdx = Math.floor(pts.length / 2);
+        const a = pts[Math.max(0, midIdx - 1)]!;
+        const b = pts[Math.min(pts.length - 1, midIdx)]!;
+        const midpoint =
+          pts.length % 2 === 1
+            ? pts[midIdx]!
+            : { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const metric = formatRouteMetricLabel(route);
+        const travelMeta =
+          WORLD_MAP_ROUTE_TRAVEL_META[route.travelType] ?? WORLD_MAP_ROUTE_TRAVEL_META.road;
+        return { route, pts, d, midpoint, metric, travelMeta };
+      });
+  }, [routes, showRoutes, renderedRect]);
+
+  const projectedDraftRoutePts = useMemo(() => {
+    if (!routeDrawMode || draftRouteWaypoints.length === 0) return [];
+    return draftRouteWaypoints.map((w) => worldToScreen(w.x, w.y, renderedRect));
+  }, [routeDrawMode, draftRouteWaypoints, renderedRect]);
+
+  const projectedParty = useMemo(() => {
+    if (!partyState) return null;
+    const x = draggingParty ? draggingParty.x : partyState.x;
+    const y = draggingParty ? draggingParty.y : partyState.y;
+    const screen = worldToScreen(x, y, renderedRect);
+    return { x, y, screen };
+  }, [partyState, draggingParty, renderedRect]);
+
+  const projectedHistoryTrailD = useMemo(() => {
+    if (partyHistoryTrail.length < 2) return "";
+    const pts = partyHistoryTrail.map((p) => worldToScreen(p.x, p.y, renderedRect));
+    return pts
+      .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(" ");
+  }, [partyHistoryTrail, renderedRect]);
+
+  // Clareiras de névoa leve sobre áreas descobertas/visitadas (NÃO é fog tático!)
+  const mistClearings = useMemo(() => {
+    if (!fogEnabled || !showMist) return [];
+    const base = Math.min(effectiveImage.width, effectiveImage.height);
+    const items: Array<{ key: string; cx: number; cy: number; r: number }> = [];
+    for (const pin of pins) {
+      if (pin.explorationStatus === "discovered" || pin.explorationStatus === "visited") {
+        const radiusFactor = pin.revealRadius ?? 0.12;
+        items.push({
+          key: `pin-${pin.id}`,
+          cx: pin.x * effectiveImage.width,
+          cy: pin.y * effectiveImage.height,
+          r: Math.max(0.03, Math.min(0.45, radiusFactor)) * base,
+        });
+      }
+    }
+    if (partyState) {
+      items.push({
+        key: "party-clearing",
+        cx: (draggingParty?.x ?? partyState.x) * effectiveImage.width,
+        cy: (draggingParty?.y ?? partyState.y) * effectiveImage.height,
+        r: 0.11 * base,
+      });
+    }
+    return items;
+  }, [fogEnabled, showMist, pins, partyState, draggingParty, effectiveImage]);
+
   const fullscreenActive = isFullscreen || cssFullscreen;
   const zoomPercent = Math.round(camera.zoom * 100);
   const coverZoom = computeCoverZoom(viewport, effectiveImage);
@@ -651,7 +855,7 @@ export function WorldMapViewer({
           "radial-gradient(circle at 50% 45%, #12222b 0%, #0b141a 62%, #070c10 100%)",
       }}
     >
-      {/* Palco interativo (touch-action: none apenas aqui dentro) */}
+      {/* Palco interativo */}
       <div
         ref={stageRef}
         data-testid="world-map-stage"
@@ -661,14 +865,14 @@ export function WorldMapViewer({
         onPointerCancel={handleStagePointerUpOrCancel}
         style={{ touchAction: "none" }}
         className={`relative h-full w-full overflow-hidden ${
-          editable && addMode
+          isSpecialPlacementMode
             ? "cursor-crosshair"
             : isPanning
               ? "cursor-grabbing"
               : "cursor-grab"
         }`}
       >
-        {/* Imagem do atlas com proporção intrínseca preservada e transform compartilhado */}
+        {/* Imagem do atlas */}
         {!imageError ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -708,6 +912,231 @@ export function WorldMapViewer({
           </div>
         )}
 
+        {/* Camada de névoa leve de exploração sobre regiões não exploradas (shared transform!) */}
+        {fogEnabled && showMist && !imageError && (
+          <svg
+            data-testid="world-map-mist-overlay"
+            aria-hidden="true"
+            viewBox={`0 0 ${effectiveImage.width} ${effectiveImage.height}`}
+            preserveAspectRatio="none"
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: `${renderedRect.width}px`,
+              height: `${renderedRect.height}px`,
+              transform: `translate3d(${renderedRect.offsetX}px, ${renderedRect.offsetY}px, 0)`,
+              transformOrigin: "0 0",
+              willChange: "transform",
+            }}
+            className="pointer-events-none"
+          >
+            <defs>
+              <radialGradient id={`${mistMaskId}-grad`}>
+                <stop offset="0%" stopColor="black" stopOpacity="1" />
+                <stop offset="68%" stopColor="black" stopOpacity="0.92" />
+                <stop offset="100%" stopColor="black" stopOpacity="0" />
+              </radialGradient>
+              <mask id={mistMaskId}>
+                <rect
+                  x="0"
+                  y="0"
+                  width={effectiveImage.width}
+                  height={effectiveImage.height}
+                  fill="white"
+                />
+                {mistClearings.map((c) => (
+                  <circle
+                    key={c.key}
+                    cx={c.cx}
+                    cy={c.cy}
+                    r={c.r}
+                    fill={`url(#${mistMaskId}-grad)`}
+                  />
+                ))}
+              </mask>
+            </defs>
+            <rect
+              x="0"
+              y="0"
+              width={effectiveImage.width}
+              height={effectiveImage.height}
+              fill={isGmView ? "rgba(8, 16, 22, 0.30)" : "rgba(8, 16, 22, 0.56)"}
+              mask={`url(#${mistMaskId})`}
+            />
+          </svg>
+        )}
+
+        {/* Camada SVG de trilha histórica do grupo e rotas de viagem editáveis */}
+        {(projectedHistoryTrailD || projectedRoutes.length > 0 || projectedDraftRoutePts.length > 0) && (
+          <svg
+            data-testid="world-map-routes-overlay"
+            width={viewport.width}
+            height={viewport.height}
+            viewBox={`0 0 ${viewport.width} ${viewport.height}`}
+            className="pointer-events-none absolute inset-0 overflow-visible"
+          >
+            {/* Histórico de deslocamento do grupo */}
+            {projectedHistoryTrailD && (
+              <path
+                d={projectedHistoryTrailD}
+                fill="none"
+                stroke="rgba(245, 196, 105, 0.45)"
+                strokeWidth={2}
+                strokeDasharray="3 6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Rotas persistidas */}
+            {projectedRoutes.map(({ route, d, travelMeta }) => {
+              const isSelected = route.id === selectedRouteId;
+              const isCurrent = route.isCurrentRoute;
+              const isDraft = route.status === "draft";
+              const dash = isDraft ? "4 5" : travelMeta.dashArray;
+              return (
+                <g key={route.id} data-testid={`world-map-route-${route.id}`}>
+                  {/* Casing escuro para leitura nítida sobre qualquer terreno */}
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="rgba(10, 14, 18, 0.85)"
+                    strokeWidth={isSelected || isCurrent ? 6.5 : 4.5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Linha principal da rota */}
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={route.color || travelMeta.defaultColor}
+                    strokeWidth={isSelected || isCurrent ? 3.5 : 2.3}
+                    strokeDasharray={dash || undefined}
+                    strokeOpacity={isDraft ? 0.78 : 0.95}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Halo de destaque para rota atual */}
+                  {isCurrent && (
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="#fff3c4"
+                      strokeWidth={1.3}
+                      strokeDasharray="6 10"
+                      strokeOpacity={0.85}
+                      strokeLinecap="round"
+                    />
+                  )}
+                  {/* Área clicável generosa */}
+                  {!isSpecialPlacementMode && onSelectRoute && (
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={16}
+                      className="pointer-events-auto cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectRoute(route.id);
+                      }}
+                    >
+                      <title>{route.name}</title>
+                    </path>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Prévia ao vivo enquanto o mestre desenha uma rota */}
+            {projectedDraftRoutePts.length > 0 && (
+              <g data-testid="world-map-draft-route">
+                {projectedDraftRoutePts.length >= 2 && (
+                  <path
+                    d={projectedDraftRoutePts
+                      .map(
+                        (p, idx) => `${idx === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`,
+                      )
+                      .join(" ")}
+                    fill="none"
+                    stroke="#f5c469"
+                    strokeWidth={3}
+                    strokeDasharray="6 4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                {projectedDraftRoutePts.map((pt, idx) => (
+                  <circle
+                    key={`draft-wp-${idx}`}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={5}
+                    fill="#1a120d"
+                    stroke="#f5c469"
+                    strokeWidth={2}
+                  />
+                ))}
+              </g>
+            )}
+          </svg>
+        )}
+
+        {/* Etiquetas HTML nítidas (1:1) no ponto médio das rotas */}
+        {showRoutes && projectedRoutes.length > 0 && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {projectedRoutes.map(({ route, midpoint, metric }) => {
+              const isSelected = route.id === selectedRouteId;
+              const isCurrent = route.isCurrentRoute;
+              if (!showLabels && !isSelected && !isCurrent) return null;
+              if (
+                midpoint.x < -100 ||
+                midpoint.x > viewport.width + 100 ||
+                midpoint.y < -60 ||
+                midpoint.y > viewport.height + 60
+              ) {
+                return null;
+              }
+              const nearParty =
+                projectedParty &&
+                Math.hypot(
+                  midpoint.x - projectedParty.screen.x,
+                  midpoint.y - projectedParty.screen.y,
+                ) < 44;
+              const labelOffsetY = nearParty ? -34 : -14;
+              return (
+                <button
+                  key={`route-lbl-${route.id}`}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isSpecialPlacementMode) onSelectRoute?.(route.id);
+                  }}
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    transform: `translate3d(${midpoint.x}px, ${(midpoint.y + labelOffsetY).toFixed(1)}px, 0) translate(-50%, -50%)`,
+                  }}
+                  className={`pointer-events-auto max-w-[220px] truncate rounded-full border px-2 py-0.5 text-[10px] font-medium shadow-[0_2px_8px_rgba(0,0,0,0.85)] ${
+                    isSelected || isCurrent
+                      ? "border-[#f5c469] bg-[#24170d]/95 text-[#fff3c4]"
+                      : route.status === "draft"
+                        ? "border-purple-400/60 bg-[#1a1024]/90 text-purple-100"
+                        : "border-[#d4a054]/55 bg-[#120d09]/90 text-[#f3e6d0]"
+                  }`}
+                >
+                  {isCurrent && <span className="mr-1 text-[#f5c469]">⚑</span>}
+                  {route.name}
+                  {metric ? ` · ${metric}` : ""}
+                  {isGmView && route.status === "draft" ? " (Rascunho)" : ""}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {!imageLoaded && !imageError && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c]/90 px-4 py-2 text-xs text-[#d4a054]">
@@ -716,7 +1145,7 @@ export function WorldMapViewer({
           </div>
         )}
 
-        {/* Camada de pins e rótulos HTML/SVG (sempre em resolução 1:1 para evitar texto borrado) */}
+        {/* Camada de pins e marcador do grupo (sempre 1:1 nítidos!) */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {projectedPins.map(
             ({
@@ -728,7 +1157,6 @@ export function WorldMapViewer({
               isHovered,
               isDragging,
             }) => {
-              // Oculta pins completamente fora do viewport com folga
               if (
                 screen.x < -80 ||
                 screen.x > viewport.width + 80 ||
@@ -738,8 +1166,12 @@ export function WorldMapViewer({
                 return null;
               }
               const showThisLabel = visibleLabelIds.has(pin.id);
-              const isSecret = isGmView && pin.visibility === "gm-secret";
+              const scope = pin.revealScope ?? (pin.visibility === "public" ? "public" : "gm-secret");
+              const isSecret = isGmView && scope === "gm-secret";
+              const isMembersOnly = isGmView && scope === "members";
               const needsReview = isGmView && pin.anchorStatus === "needs-review";
+              const isVisited = pin.explorationStatus === "visited";
+              const isDiscovered = pin.explorationStatus === "discovered";
               const markerScale = camera.zoom >= 2.5 ? 1.12 : 1;
 
               return (
@@ -758,16 +1190,32 @@ export function WorldMapViewer({
                   <button
                     type="button"
                     aria-label={`${label}${isSecret ? " (oculto para jogadores)" : ""}${
-                      needsReview ? " (revisar âncora)" : ""
+                      isMembersOnly ? " (revelado a membros específicos)" : ""
+                    }${needsReview ? " (revisar âncora)" : ""}${
+                      pin.explorationStatus && pin.explorationStatus !== "unexplored"
+                        ? ` · ${WORLD_MAP_EXPLORATION_LABELS[pin.explorationStatus]}`
+                        : ""
                     }`}
                     aria-pressed={isSelected}
                     title={
-                      editable && !addMode
-                        ? `${label} · Clique para inspecionar ou arraste para reposicionar`
-                        : label
+                      editable && routeDrawMode
+                        ? `Conectar rota em ${label}`
+                        : editable && placePartyMode
+                          ? `Posicionar grupo em ${label}`
+                          : editable && !addMode
+                            ? `${label} · Clique para inspecionar ou arraste para reposicionar`
+                            : label
                     }
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (editable && routeDrawMode && onAddRouteWaypoint) {
+                        onAddRouteWaypoint(pin.x, pin.y, pin.id);
+                        return;
+                      }
+                      if (editable && placePartyMode && onPlacePartyAt) {
+                        onPlacePartyAt(pin.x, pin.y, pin.id);
+                        return;
+                      }
                       if (!editable || addMode) {
                         onSelectPin(pin.id);
                       }
@@ -787,17 +1235,23 @@ export function WorldMapViewer({
                     style={{
                       transform: `translate(-50%, -50%) scale(${markerScale})`,
                       backgroundColor: styleMeta.accentBg,
-                      borderColor: isSelected ? "#fff3c4" : styleMeta.accentBorder,
+                      borderColor: isSelected
+                        ? "#fff3c4"
+                        : isVisited
+                          ? "#34d399"
+                          : styleMeta.accentBorder,
                       color: styleMeta.accentText,
                     }}
                     className={`pointer-events-auto relative flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs font-bold shadow-[0_3px_12px_rgba(0,0,0,0.85)] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-[#f5c469] motion-reduce:transition-none ${
-                      editable && !addMode ? "cursor-move" : "cursor-pointer"
+                      editable && !isSpecialPlacementMode ? "cursor-move" : "cursor-pointer"
                     } ${
                       isSelected
                         ? "ring-4 ring-[#f5c469]/55"
-                        : isHovered
-                          ? "ring-2 ring-[#f5c469]/40"
-                          : ""
+                        : isDiscovered
+                          ? "ring-2 ring-sky-300/45"
+                          : isHovered
+                            ? "ring-2 ring-[#f5c469]/40"
+                            : ""
                     } ${isSecret ? "border-dashed opacity-90" : ""}`}
                   >
                     <span aria-hidden="true" className="leading-none">
@@ -808,6 +1262,14 @@ export function WorldMapViewer({
                         aria-hidden="true"
                         className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-[#140f0c] bg-amber-400"
                       />
+                    )}
+                    {isVisited && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#140f0c] bg-emerald-500 text-[8px] font-black text-[#08150f]"
+                      >
+                        ✓
+                      </span>
                     )}
                   </button>
 
@@ -823,7 +1285,9 @@ export function WorldMapViewer({
                           ? "border-[#f5c469] bg-[#1e140d]/95 text-[#fff3c4]"
                           : isSecret
                             ? "border-purple-400/60 bg-[#1c1026]/90 text-purple-100"
-                            : "border-[#d4a054]/55 bg-[#120d09]/88 text-[#f5e7cf]"
+                            : isMembersOnly
+                              ? "border-sky-400/60 bg-[#0f1f2b]/92 text-sky-100"
+                              : "border-[#d4a054]/55 bg-[#120d09]/88 text-[#f5e7cf]"
                       }`}
                     >
                       {label}
@@ -832,25 +1296,90 @@ export function WorldMapViewer({
                           GM
                         </span>
                       )}
+                      {isMembersOnly && (
+                        <span className="ml-1 text-[9px] uppercase tracking-wider text-sky-300">
+                          Membros
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
               );
             },
           )}
+
+          {/* Marcador do Grupo (persistido na campanha) */}
+          {partyState && projectedParty && (
+            <div
+              data-testid="world-map-party-marker"
+              style={{
+                position: "absolute",
+                left: 0,
+                top: 0,
+                transform: `translate3d(${projectedParty.screen.x}px, ${projectedParty.screen.y}px, 0)`,
+                zIndex: 35,
+              }}
+              className="pointer-events-none"
+            >
+              <button
+                type="button"
+                aria-label={`Marcador do grupo: ${partyState.label}${
+                  partyState.statusNote ? ` — ${partyState.statusNote}` : ""
+                }`}
+                title={
+                  editable && !isSpecialPlacementMode
+                    ? `${partyState.label}${
+                        partyState.statusNote ? ` · ${partyState.statusNote}` : ""
+                      } · Arraste para mover o grupo`
+                    : `${partyState.label}${
+                        partyState.statusNote ? ` · ${partyState.statusNote}` : ""
+                      }`
+                }
+                onPointerDown={handlePartyPointerDown}
+                onPointerMove={handlePartyPointerMove}
+                onPointerUp={handlePartyPointerUpOrCancel}
+                onPointerCancel={handlePartyPointerUpOrCancel}
+                style={{ transform: "translate(-50%, -50%)" }}
+                className={`pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border-2 border-[#fff3c4] bg-gradient-to-br from-[#c45c26] to-[#7c2d12] text-sm font-bold text-[#fff8e7] shadow-[0_0_20px_rgba(245,196,105,0.7)] ring-4 ring-[#f5c469]/35 outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                  editable && !isSpecialPlacementMode ? "cursor-move" : "cursor-default"
+                }`}
+              >
+                <span aria-hidden="true">⚑</span>
+              </button>
+              <div
+                style={{ transform: "translate(-50%, 0)" }}
+                className="pointer-events-none absolute left-0 top-[20px] max-w-[180px] truncate rounded-full border border-[#f5c469] bg-[#2a1509]/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#fff3c4] shadow-lg"
+              >
+                {partyState.label}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Banner de modo adicionar ponto */}
+        {/* Banners de modos de edição do mestre */}
         {editable && addMode && (
           <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-[#f5c469]/70 bg-[#1a120d]/95 px-4 py-1.5 text-xs font-medium text-[#fde68a] shadow-lg">
             Clique em qualquer ponto do mapa para adicionar um marcador
           </div>
         )}
+        {editable && routeDrawMode && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-sky-400/70 bg-[#0d1922]/95 px-4 py-1.5 text-xs font-medium text-sky-100 shadow-lg">
+            Modo desenho de rota: clique em pins ou pontos do mapa ({draftRouteWaypoints.length}{" "}
+            ponto{draftRouteWaypoints.length === 1 ? "" : "s"})
+          </div>
+        )}
+        {editable && placePartyMode && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-amber-400/70 bg-[#24150a]/95 px-4 py-1.5 text-xs font-medium text-amber-100 shadow-lg">
+            Clique em um pin ou local do mapa para posicionar o marcador do grupo
+          </div>
+        )}
 
-        {/* Leitura de coordenadas durante arrasto de pin */}
-        {draggingPin && (
+        {/* Leitura de coordenadas durante arrasto */}
+        {(draggingPin || draggingParty) && (
           <div className="pointer-events-none absolute bottom-16 left-1/2 z-30 -translate-x-1/2 rounded-lg border border-[#f5c469]/60 bg-[#140f0c]/95 px-3 py-1 text-xs font-mono text-[#f0c36a] shadow-lg">
-            x: {draggingPin.x.toFixed(3)} · y: {draggingPin.y.toFixed(3)}
+            {draggingParty ? "Grupo · " : ""}x:{" "}
+            {(draggingParty?.x ?? draggingPin?.x ?? 0).toFixed(3)} · y:{" "}
+            {(draggingParty?.y ?? draggingPin?.y ?? 0).toFixed(3)}
           </div>
         )}
       </div>
@@ -926,6 +1455,40 @@ export function WorldMapViewer({
         >
           Nomes
         </button>
+
+        {(routes.length > 0 || isGmView) && (
+          <button
+            type="button"
+            onClick={() => setShowRoutes((v) => !v)}
+            aria-label="Alternar exibição de rotas"
+            aria-pressed={showRoutes}
+            title="Alternar rotas (R)"
+            className={`rounded-lg border px-2 py-1 text-[11px] font-medium sm:px-2.5 sm:py-1.5 ${
+              showRoutes
+                ? "border-[#d4a054] bg-[#2d1f15] text-[#f0c36a]"
+                : "border-[#3a2a1c] bg-[#1e1510] text-[#b9a48a]"
+            }`}
+          >
+            Rotas
+          </button>
+        )}
+
+        {fogEnabled && isGmView && (
+          <button
+            type="button"
+            onClick={() => setShowMist((v) => !v)}
+            aria-label="Alternar prévia da névoa de exploração"
+            aria-pressed={showMist}
+            title="Alternar camada de névoa leve (apenas prévia do GM)"
+            className={`rounded-lg border px-2 py-1 text-[11px] font-medium sm:px-2.5 sm:py-1.5 ${
+              showMist
+                ? "border-sky-500/70 bg-sky-950/60 text-sky-200"
+                : "border-[#3a2a1c] bg-[#1e1510] text-[#b9a48a]"
+            }`}
+          >
+            Névoa
+          </button>
+        )}
 
         <button
           type="button"

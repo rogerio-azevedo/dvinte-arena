@@ -1,8 +1,12 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GmLocation } from "@/lib/game/gm-campaign/organizer";
-import type { GmWorldMapPayload, GmWorldMapPin } from "@/lib/game/gm-campaign/world-map";
+import type {
+  GmWorldMapPayload,
+  GmWorldMapPin,
+  GmWorldMapRoute,
+} from "@/lib/game/gm-campaign/world-map";
 import { WorldMapPageClient } from "./WorldMapPageClient";
 import { WorldMapViewer } from "./WorldMapViewer";
 
@@ -267,5 +271,389 @@ describe("WorldMapViewer & WorldMapPageClient", () => {
     expect(screen.getByText(/Prévia: Como jogador/i)).toBeTruthy();
     expect(screen.queryByText("Santuário Oculto")).toBeNull();
     expect(screen.getAllByText("Thalenor").length).toBeGreaterThan(0);
+  });
+
+  it("renderiza camada de névoa leve, rotas editáveis, marcador do grupo e painel rico (capítulos, imagens, mapa tático e link compartilhável)", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const now = "2026-12-24T12:00:00.000Z";
+    const pinId = "pin-lotharan";
+    const routeActive: GmWorldMapRoute = {
+      id: "route-neruun",
+      campaignId,
+      worldMapId: "22222222-2222-4222-8222-222222222222",
+      name: "Lotharan → Pântano de Neruun",
+      fromPinId: pinId,
+      toPinId: null,
+      waypoints: [
+        { x: 0.63, y: 0.36 },
+        { x: 0.46, y: 0.5 },
+      ],
+      distanceValue: 45,
+      distanceUnit: "léguas",
+      durationDays: 3,
+      travelType: "road",
+      status: "active",
+      visibility: "public",
+      revealScope: "party",
+      revealedToUserIds: [],
+      color: "#e0a958",
+      publicNotes: "Três dias de viagem pela estrada sul.",
+      privateHazards: "SEGREDO_PERIGO_NERUUN",
+      isCurrentRoute: true,
+      revision: 1,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const routeDraft: GmWorldMapRoute = {
+      ...routeActive,
+      id: "route-tiraan",
+      name: "Caminho até Tiraan",
+      status: "draft",
+      isCurrentRoute: false,
+      privateHazards: "SEGREDO_TIRAAN",
+    };
+
+    const mockPayload: GmWorldMapPayload = {
+      role: "gm",
+      viewerUserId: "gm-1",
+      campaignTitle: "As Cinzas do Primeiro Deus",
+      activeMap: {
+        id: "22222222-2222-4222-8222-222222222222",
+        campaignId,
+        name: "Atlas de Elathar",
+        description: "",
+        assetId: "33333333-3333-4333-8333-333333333333",
+        imageUrl: `/api/mesa/${campaignId}/assets/33333333-3333-4333-8333-333333333333/file`,
+        imageWidth: 3840,
+        imageHeight: 2161,
+        status: "published",
+        visibility: "public",
+        mapScale: "world",
+        fogEnabled: true,
+        version: 1,
+        revision: 3,
+        needsAnchorReview: false,
+        previousVersionId: null,
+        pinCount: 1,
+        publicPinCount: 1,
+        publishedAt: now,
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        pins: [
+          {
+            id: pinId,
+            campaignId,
+            worldMapId: "22222222-2222-4222-8222-222222222222",
+            locationId: "loc-lotharan",
+            linkedMapId: "tac-1",
+            linkedMapVisibleToPlayers: true,
+            linkedChapterIds: ["ch-1"],
+            linkedAssetIds: ["img-1"],
+            childWorldMapId: null,
+            x: 0.63,
+            y: 0.36,
+            labelOverride: null,
+            pinStyle: "floating",
+            visibility: "public",
+            revealScope: "party",
+            revealedToUserIds: [],
+            explorationStatus: "visited",
+            revealRadius: 0.14,
+            discoveredAt: now,
+            visitedAt: now,
+            anchorStatus: "confirmed",
+            revision: 1,
+            archivedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        routes: [routeActive, routeDraft],
+        partyState: {
+          worldMapId: "22222222-2222-4222-8222-222222222222",
+          campaignId,
+          x: 0.54,
+          y: 0.43,
+          currentPinId: pinId,
+          activeRouteId: routeActive.id,
+          label: "Companhia de Caelum",
+          statusNote: "Acampados no 2º dia",
+          visibility: "public",
+          revision: 1,
+          updatedAt: now,
+        },
+        journeyEvents: [
+          {
+            id: "ev-1",
+            campaignId,
+            worldMapId: "22222222-2222-4222-8222-222222222222",
+            routeId: routeActive.id,
+            pinId,
+            chapterId: "ch-1",
+            kind: "camp",
+            title: "Acampamento da Estrada Sul",
+            dayLabel: "Dia 2",
+            publicSummary: "Noite silenciosa sob a névoa.",
+            privateNotes: "SEGREDO_ACAMPAMENTO",
+            x: 0.54,
+            y: 0.43,
+            visibility: "public",
+            revealScope: "party",
+            revealedToUserIds: [],
+            sortOrder: 1,
+            occurredAt: now,
+            revision: 1,
+            archivedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      },
+      versions: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          campaignId,
+          name: "Atlas de Elathar",
+          description: "",
+          assetId: "33333333-3333-4333-8333-333333333333",
+          imageUrl: `/api/mesa/${campaignId}/assets/33333333-3333-4333-8333-333333333333/file`,
+          imageWidth: 3840,
+          imageHeight: 2161,
+          status: "published",
+          visibility: "public",
+          mapScale: "world",
+          fogEnabled: true,
+          version: 1,
+          revision: 3,
+          needsAnchorReview: false,
+          previousVersionId: null,
+          pinCount: 1,
+          publicPinCount: 1,
+          publishedAt: now,
+          archivedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      locations: [
+        {
+          id: "loc-lotharan",
+          campaignId,
+          parentLocationId: null,
+          name: "Lotharan",
+          kind: "settlement",
+          visibility: "public",
+          publicDescription: "Cidadela flutuante sobre as nuvens.",
+          tags: [],
+          revision: 1,
+          archivedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      npcs: [],
+      chapters: [
+        {
+          id: "ch-1",
+          chapterNumber: 1,
+          title: "Partida de Lotharan",
+          status: "in_progress",
+          visibility: "public",
+          objective: "Alcançar o Pântano de Neruun em três dias.",
+          approxDateLabel: "Outono",
+          sceneLocationIds: ["loc-lotharan"],
+        },
+      ],
+      members: [
+        { userId: "gm-1", alias: "Mestre", role: "gm" },
+        { userId: "player-1", alias: "Kael", role: "player" },
+      ],
+      tacticalMaps: [
+        {
+          id: "tac-1",
+          title: "Ponte das Nuvens",
+          category: "city",
+          status: "published",
+        },
+      ],
+      availableAssets: [],
+      pinAssets: [
+        {
+          id: "img-1",
+          filename: "lotharan-vista.webp",
+          mimeType: "image/webp",
+          sizeBytes: 120_000,
+          url: `/api/mesa/${campaignId}/assets/img-1/file`,
+          kind: "handout-image",
+          visibility: "public",
+          createdAt: now,
+        },
+      ],
+      r2Configured: true,
+      pilotArtAvailable: false,
+      pilotArtInfo: null,
+    };
+
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify(mockPayload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(<WorldMapPageClient campaignId={campaignId} />);
+
+    // Névoa, rotas e marcador do grupo renderizam sobre o palco
+    await waitFor(() => expect(screen.getByTestId("world-map-mist-overlay")).toBeTruthy());
+    expect(screen.getByTestId("world-map-routes-overlay")).toBeTruthy();
+    expect(screen.getByTestId("world-map-party-marker")).toBeTruthy();
+    expect(screen.getByText(/Lotharan → Pântano de Neruun · 45 léguas · 3 dias/)).toBeTruthy();
+
+    // Hover no pin NUNCA dispara chamadas de rede (nunca revela por hover)
+    const callsBeforeHover = fetchMock.mock.calls.length;
+    const pinButton = within(screen.getByTestId(`world-map-pin-${pinId}`)).getByRole("button");
+    fireEvent.mouseEnter(pinButton);
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeHover);
+
+    // Seleciona pin -> painel rico exibe capítulo, imagem, mapa tático, rota conectada e botão Copiar link
+    fireEvent.pointerDown(pinButton, {
+      button: 0,
+      pointerId: 3,
+      pointerType: "mouse",
+      clientX: 300,
+      clientY: 200,
+    });
+    fireEvent.pointerUp(pinButton, {
+      button: 0,
+      pointerId: 3,
+      pointerType: "mouse",
+      clientX: 300,
+      clientY: 200,
+    });
+    expect((await screen.findAllByText(/Cap\. 1 · Partida de Lotharan/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ponte das Nuvens").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("lotharan-vista.webp").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Copiar link do local" })).toBeTruthy();
+
+    // Aba Jornada exibe onde o grupo parou + timeline
+    fireEvent.click(screen.getByRole("tab", { name: /Jornada/i }));
+    expect(await screen.findByText("Acampamento da Estrada Sul")).toBeTruthy();
+    expect(screen.getByText(/SEGREDO_ACAMPAMENTO/)).toBeTruthy();
+
+    // Prévia Como jogador remove rota rascunho e notas privadas da timeline!
+    fireEvent.click(screen.getByRole("button", { name: "Como jogador" }));
+    expect(screen.queryByText(/SEGREDO_ACAMPAMENTO/)).toBeNull();
+    expect(screen.queryByText(/Caminho até Tiraan/)).toBeNull();
+    expect(screen.getByText("Acampamento da Estrada Sul")).toBeTruthy();
+  });
+
+  it("abre automaticamente o pin autorizado via link interno ?pin=<id> sem iniciar combate", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const now = "2026-12-24T12:00:00.000Z";
+    const pinId = "pin-deep-1";
+    window.history.pushState({}, "", `/mesa/${campaignId}/mundo?pin=${pinId}`);
+
+    const playerPayload: GmWorldMapPayload = {
+      role: "player",
+      viewerUserId: "player-1",
+      campaignTitle: "Campanha Deep Link",
+      activeMap: {
+        id: "22222222-2222-4222-8222-222222222222",
+        campaignId,
+        name: "Atlas Publicado",
+        description: "",
+        assetId: "33333333-3333-4333-8333-333333333333",
+        imageUrl: `/api/mesa/${campaignId}/assets/33333333-3333-4333-8333-333333333333/file`,
+        imageWidth: 1920,
+        imageHeight: 1080,
+        status: "published",
+        visibility: "public",
+        mapScale: "world",
+        fogEnabled: false,
+        version: 1,
+        revision: 1,
+        needsAnchorReview: false,
+        previousVersionId: null,
+        pinCount: 1,
+        publicPinCount: 1,
+        publishedAt: now,
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        pins: [
+          {
+            id: pinId,
+            campaignId,
+            worldMapId: "22222222-2222-4222-8222-222222222222",
+            locationId: "loc-1",
+            linkedMapId: null,
+            linkedMapVisibleToPlayers: false,
+            linkedChapterIds: [],
+            linkedAssetIds: [],
+            childWorldMapId: null,
+            x: 0.4,
+            y: 0.23,
+            labelOverride: null,
+            pinStyle: "volcano",
+            visibility: "public",
+            revealScope: "public",
+            revealedToUserIds: [],
+            explorationStatus: "discovered",
+            revealRadius: 0.12,
+            discoveredAt: now,
+            visitedAt: null,
+            anchorStatus: "confirmed",
+            revision: 1,
+            archivedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        routes: [],
+        partyState: null,
+        journeyEvents: [],
+      },
+      versions: [],
+      locations: [
+        {
+          id: "loc-1",
+          campaignId,
+          parentLocationId: null,
+          name: "Tiraan",
+          kind: "dungeon",
+          visibility: "public",
+          publicDescription: "Ruínas vulcânicas ao norte.",
+          tags: [],
+          revision: 1,
+          archivedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      npcs: [],
+      chapters: [],
+      members: [],
+      tacticalMaps: [],
+      availableAssets: [],
+      pinAssets: [],
+      r2Configured: false,
+      pilotArtAvailable: false,
+      pilotArtInfo: null,
+    };
+
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify(playerPayload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(<WorldMapPageClient campaignId={campaignId} />);
+    expect(await screen.findByText("Ruínas vulcânicas ao norte.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar link do local" })).toBeTruthy();
+    window.history.pushState({}, "", "/");
   });
 });

@@ -34,6 +34,8 @@ export function WorldMapHubCard({
   }, [campaignId]);
 
   const activeMap = data?.activeMap ?? null;
+  const activeRoute = activeMap?.routes?.find((r) => r.isCurrentRoute) ?? null;
+  const partyStop = activeMap?.partyState ?? null;
 
   return (
     <section
@@ -91,6 +93,18 @@ export function WorldMapHubCard({
                 ? "Configure um mapa-múndi panorâmico exclusivo desta campanha com zoom, tela cheia e marcadores conectados aos seus locais e NPCs."
                 : "O mestre ainda não publicou um mapa-múndi para esta campanha."}
           </p>
+          {activeMap && (activeRoute || partyStop) && (
+            <p className="max-w-xl text-[11px] text-[#d4a054]">
+              {[
+                partyStop
+                  ? `⚑ ${partyStop.label}${partyStop.statusNote ? `: ${partyStop.statusNote}` : ""}`
+                  : null,
+                activeRoute ? `Rota atual: ${activeRoute.name}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
         </div>
       </div>
 

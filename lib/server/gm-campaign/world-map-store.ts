@@ -5,12 +5,17 @@ import { db } from "@/lib/db/client";
 import {
   gmAsset,
   gmCampaign,
+  gmChapter,
   gmLocation,
   gmMap,
   gmMember,
   gmNpc,
+  gmScene,
   gmWorldMap,
+  gmWorldMapJourneyEvent,
+  gmWorldMapPartyState,
   gmWorldMapPin,
+  gmWorldMapRoute,
 } from "@/lib/db/schema";
 import { normalizeCompareKey } from "@/lib/game/gm-campaign/import";
 import {
@@ -21,11 +26,18 @@ import {
 } from "@/lib/game/gm-campaign/organizer";
 import {
   ELATHAR_INITIAL_LOCATIONS_TEMPLATE,
+  normalizeVisibilityForRevealScope,
   projectWorldMapDetailForViewer,
+  resolveEffectiveRevealScope,
   type GmWorldMapAssetOption,
+  type GmWorldMapChapterSummary,
   type GmWorldMapDetail,
+  type GmWorldMapJourneyEvent,
+  type GmWorldMapMemberOption,
+  type GmWorldMapPartyState,
   type GmWorldMapPayload,
   type GmWorldMapPin,
+  type GmWorldMapRoute,
   type GmWorldMapVersionSummary,
   type WorldMapImportCandidate,
   type WorldMapImportPreviewItem,
@@ -47,9 +59,10 @@ import {
 import { readImageDimensions } from "./asset-validation";
 import { GmCampaignError } from "./errors";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type WorldMapTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = WorldMapTx;
 
-const WORLD_MAP_IMAGE_KINDS = ["world-map", "map-background", "handout-image"] as const;
+export const WORLD_MAP_IMAGE_KINDS = ["world-map", "map-background", "handout-image"] as const;
 
 function isMissingRelationError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
@@ -59,7 +72,7 @@ function isMissingRelationError(err: unknown): boolean {
   return code === "42P01";
 }
 
-async function withWorldMapTx<T>(
+export async function withWorldMapTx<T>(
   fn: (tx: Tx) => Promise<T>,
   opts?: Parameters<typeof db.transaction>[1],
 ): Promise<T> {
@@ -76,7 +89,7 @@ async function withWorldMapTx<T>(
   }
 }
 
-async function requireActiveMember(tx: Tx, campaignId: string, userId: string) {
+export async function requireActiveMember(tx: Tx, campaignId: string, userId: string) {
   const [member] = await tx
     .select()
     .from(gmMember)
@@ -93,7 +106,7 @@ async function requireActiveMember(tx: Tx, campaignId: string, userId: string) {
   return member;
 }
 
-async function requireGm(tx: Tx, campaignId: string, userId: string) {
+export async function requireGm(tx: Tx, campaignId: string, userId: string) {
   const member = await requireActiveMember(tx, campaignId, userId);
   if (member.role !== "gm") {
     throw new GmCampaignError("Apenas o mestre pode editar o mapa-múndi.", 403);
@@ -101,20 +114,106 @@ async function requireGm(tx: Tx, campaignId: string, userId: string) {
   return member;
 }
 
-function rowToPin(row: typeof gmWorldMapPin.$inferSelect): GmWorldMapPin {
+export function rowToPin(row: typeof gmWorldMapPin.$inferSelect): GmWorldMapPin {
   return {
     id: row.id,
     campaignId: row.campaignId,
     worldMapId: row.worldMapId,
     locationId: row.locationId,
     linkedMapId: row.linkedMapId,
+    linkedMapVisibleToPlayers: row.linkedMapVisibleToPlayers,
+    linkedChapterIds: row.linkedChapterIds ?? [],
+    linkedAssetIds: row.linkedAssetIds ?? [],
+    childWorldMapId: row.childWorldMapId ?? null,
     x: row.x,
     y: row.y,
     labelOverride: row.labelOverride,
     pinStyle: row.pinStyle,
     visibility: row.visibility,
+    revealScope: resolveEffectiveRevealScope(row.revealScope, row.visibility),
+    revealedToUserIds: row.revealedToUserIds ?? [],
+    explorationStatus: row.explorationStatus ?? "unexplored",
+    revealRadius: row.revealRadius ?? 0.12,
+    discoveredAt: row.discoveredAt ? row.discoveredAt.toISOString() : null,
+    visitedAt: row.visitedAt ? row.visitedAt.toISOString() : null,
     anchorStatus: row.anchorStatus,
     ...(row.notes !== null ? { notes: row.notes } : {}),
+    revision: row.revision,
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function rowToRoute(row: typeof gmWorldMapRoute.$inferSelect): GmWorldMapRoute {
+  return {
+    id: row.id,
+    campaignId: row.campaignId,
+    worldMapId: row.worldMapId,
+    name: row.name,
+    fromPinId: row.fromPinId,
+    toPinId: row.toPinId,
+    waypoints: row.waypoints ?? [],
+    distanceValue: row.distanceValue,
+    distanceUnit: row.distanceUnit,
+    durationDays: row.durationDays,
+    travelType: row.travelType,
+    status: row.status,
+    visibility: row.visibility,
+    revealScope: resolveEffectiveRevealScope(row.revealScope, row.visibility),
+    revealedToUserIds: row.revealedToUserIds ?? [],
+    color: row.color,
+    publicNotes: row.publicNotes,
+    ...(row.privateHazards !== null ? { privateHazards: row.privateHazards } : {}),
+    ...(row.privateNotes !== null ? { privateNotes: row.privateNotes } : {}),
+    isCurrentRoute: row.isCurrentRoute,
+    revision: row.revision,
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function rowToPartyState(
+  row: typeof gmWorldMapPartyState.$inferSelect,
+): GmWorldMapPartyState {
+  return {
+    worldMapId: row.worldMapId,
+    campaignId: row.campaignId,
+    x: row.x,
+    y: row.y,
+    currentPinId: row.currentPinId,
+    activeRouteId: row.activeRouteId,
+    label: row.label,
+    statusNote: row.statusNote,
+    visibility: row.visibility,
+    revision: row.revision,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function rowToJourneyEvent(
+  row: typeof gmWorldMapJourneyEvent.$inferSelect,
+): GmWorldMapJourneyEvent {
+  return {
+    id: row.id,
+    campaignId: row.campaignId,
+    worldMapId: row.worldMapId,
+    routeId: row.routeId,
+    pinId: row.pinId,
+    chapterId: row.chapterId,
+    kind: row.kind,
+    title: row.title,
+    dayLabel: row.dayLabel,
+    publicSummary: row.publicSummary,
+    ...(row.privateNotes !== null ? { privateNotes: row.privateNotes } : {}),
+    x: row.x,
+    y: row.y,
+    visibility: row.visibility,
+    revealScope: resolveEffectiveRevealScope(row.revealScope, row.visibility),
+    revealedToUserIds: row.revealedToUserIds ?? [],
+    sortOrder: row.sortOrder,
+    occurredAt: row.occurredAt.toISOString(),
     revision: row.revision,
     archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
@@ -180,6 +279,9 @@ function buildVersionSummary(
     imageHeight: row.imageHeight,
     status: row.status,
     visibility: row.visibility,
+    mapScale: row.mapScale ?? "world",
+    parentPinId: row.parentPinId ?? null,
+    fogEnabled: row.fogEnabled ?? false,
     version: row.version,
     revision: row.revision,
     needsAnchorReview: row.needsAnchorReview,
@@ -191,6 +293,108 @@ function buildVersionSummary(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+export async function assertCampaignMemberUserIds(
+  tx: Tx,
+  campaignId: string,
+  userIds: readonly string[],
+): Promise<string[]> {
+  const unique = Array.from(new Set(userIds.map((u) => u.trim()).filter(Boolean)));
+  if (unique.length === 0) return [];
+  const rows = await tx
+    .select({ userId: gmMember.userId })
+    .from(gmMember)
+    .where(
+      and(
+        eq(gmMember.campaignId, campaignId),
+        eq(gmMember.status, "active"),
+        inArray(gmMember.userId, unique),
+      ),
+    );
+  const found = new Set(rows.map((r) => r.userId));
+  for (const uid of unique) {
+    if (!found.has(uid)) {
+      throw new GmCampaignError("Membro informado não faz parte ativa desta campanha.", 404);
+    }
+  }
+  return unique;
+}
+
+export async function assertCampaignChapters(
+  tx: Tx,
+  campaignId: string,
+  chapterIds: readonly string[],
+): Promise<string[]> {
+  const unique = Array.from(new Set(chapterIds));
+  if (unique.length === 0) return [];
+  const rows = await tx
+    .select({ id: gmChapter.id })
+    .from(gmChapter)
+    .where(
+      and(
+        eq(gmChapter.campaignId, campaignId),
+        isNull(gmChapter.archivedAt),
+        inArray(gmChapter.id, unique),
+      ),
+    );
+  const found = new Set(rows.map((r) => r.id));
+  for (const id of unique) {
+    if (!found.has(id)) {
+      throw new GmCampaignError("Capítulo vinculado não encontrado nesta campanha.", 404);
+    }
+  }
+  return unique;
+}
+
+export async function assertCampaignImageAssetIds(
+  tx: Tx,
+  campaignId: string,
+  assetIds: readonly string[],
+): Promise<string[]> {
+  const unique = Array.from(new Set(assetIds));
+  if (unique.length === 0) return [];
+  const rows = await tx
+    .select({ id: gmAsset.id, kind: gmAsset.kind })
+    .from(gmAsset)
+    .where(
+      and(
+        eq(gmAsset.campaignId, campaignId),
+        isNull(gmAsset.archivedAt),
+        inArray(gmAsset.id, unique),
+      ),
+    );
+  const found = new Set(
+    rows
+      .filter((r) =>
+        WORLD_MAP_IMAGE_KINDS.includes(r.kind as (typeof WORLD_MAP_IMAGE_KINDS)[number]),
+      )
+      .map((r) => r.id),
+  );
+  for (const id of unique) {
+    if (!found.has(id)) {
+      throw new GmCampaignError("Imagem vinculada não encontrada nesta campanha.", 404);
+    }
+  }
+  return unique;
+}
+
+export async function assertCampaignSubmap(
+  tx: Tx,
+  campaignId: string,
+  currentWorldMapId: string,
+  childWorldMapId: string,
+): Promise<void> {
+  if (childWorldMapId === currentWorldMapId) {
+    throw new GmCampaignError("Um mapa não pode ser submapa de si mesmo.", 400);
+  }
+  const [child] = await tx
+    .select({ id: gmWorldMap.id, archivedAt: gmWorldMap.archivedAt })
+    .from(gmWorldMap)
+    .where(and(eq(gmWorldMap.id, childWorldMapId), eq(gmWorldMap.campaignId, campaignId)));
+  if (!child || child.archivedAt !== null) {
+    throw new GmCampaignError("Submapa não encontrado nesta campanha.", 404);
+  }
 }
 
 async function assertCampaignImageAsset(
@@ -316,27 +520,44 @@ export async function getCampaignWorldMapPayload(
         if (!selectedMapRow) {
           throw new GmCampaignError("Versão do mapa-múndi não encontrada.", 404);
         }
+      } else if (!isGm && options?.worldMapId) {
+        // Jogador pode abrir um submapa publicado/público explicitamente solicitado
+        selectedMapRow = mapRows.find((r) => r.id === options.worldMapId);
+        if (!selectedMapRow) {
+          throw new GmCampaignError("Mapa não encontrado ou não publicado.", 404);
+        }
       } else if (isGm) {
         selectedMapRow =
+          mapRows.find(
+            (r) => r.status === "published" && r.archivedAt === null && r.mapScale === "world",
+          ) ??
           mapRows.find((r) => r.status === "published" && r.archivedAt === null) ??
+          mapRows.find((r) => r.archivedAt === null && r.mapScale === "world") ??
           mapRows.find((r) => r.archivedAt === null) ??
           mapRows[0];
       } else {
-        selectedMapRow = mapRows[0];
+        selectedMapRow =
+          mapRows.find((r) => r.mapScale === "world") ?? mapRows[0];
       }
 
       // Garante que o jogador nunca receba mapa apontando para asset privado ou arquivado
-      if (!isGm && selectedMapRow) {
-        const [asset] = await tx
-          .select({ visibility: gmAsset.visibility, archivedAt: gmAsset.archivedAt })
+      const publicAssetIdsForMaps = new Set<string>();
+      if (!isGm && mapRows.length > 0) {
+        const assetIds = Array.from(new Set(mapRows.map((m) => m.assetId)));
+        const assetStates = await tx
+          .select({
+            id: gmAsset.id,
+            visibility: gmAsset.visibility,
+            archivedAt: gmAsset.archivedAt,
+          })
           .from(gmAsset)
-          .where(
-            and(
-              eq(gmAsset.id, selectedMapRow.assetId),
-              eq(gmAsset.campaignId, campaignId),
-            ),
-          );
-        if (!asset || asset.archivedAt !== null || asset.visibility !== "public") {
+          .where(and(eq(gmAsset.campaignId, campaignId), inArray(gmAsset.id, assetIds)));
+        for (const a of assetStates) {
+          if (a.archivedAt === null && a.visibility === "public") {
+            publicAssetIdsForMaps.add(a.id);
+          }
+        }
+        if (selectedMapRow && !publicAssetIdsForMaps.has(selectedMapRow.assetId)) {
           selectedMapRow = undefined;
         }
       }
@@ -358,9 +579,50 @@ export async function getCampaignWorldMapPayload(
         .map((r) => projectNpcForViewer(rowToNpc(r), member.role))
         .filter((n): n is GmNpc => n !== null);
 
-      const projectedLocations = allLocations
-        .map((loc) => projectLocationForViewer(loc, member.role))
-        .filter((l): l is GmLocation => l !== null);
+      // Capítulos e cenas vinculadas a locais (jogadores só veem capítulos públicos)
+      const chapterRows = await tx
+        .select()
+        .from(gmChapter)
+        .where(
+          isGm
+            ? and(eq(gmChapter.campaignId, campaignId), isNull(gmChapter.archivedAt))
+            : and(
+                eq(gmChapter.campaignId, campaignId),
+                eq(gmChapter.visibility, "public"),
+                isNull(gmChapter.archivedAt),
+              ),
+        )
+        .orderBy(asc(gmChapter.sortOrder), asc(gmChapter.chapterNumber));
+
+      const sceneRows = await tx
+        .select({
+          chapterId: gmScene.chapterId,
+          locationId: gmScene.locationId,
+          visibility: gmScene.visibility,
+        })
+        .from(gmScene)
+        .where(and(eq(gmScene.campaignId, campaignId), isNull(gmScene.archivedAt)));
+
+      const sceneLocsByChapter = new Map<string, Set<string>>();
+      for (const sc of sceneRows) {
+        if (!sc.chapterId || !sc.locationId) continue;
+        if (!isGm && sc.visibility !== "public") continue;
+        const set = sceneLocsByChapter.get(sc.chapterId) ?? new Set<string>();
+        set.add(sc.locationId);
+        sceneLocsByChapter.set(sc.chapterId, set);
+      }
+
+      const visibleChapterIds = new Set(chapterRows.map((c) => c.id));
+      const chapters: GmWorldMapChapterSummary[] = chapterRows.map((c) => ({
+        id: c.id,
+        chapterNumber: c.chapterNumber,
+        title: c.title,
+        status: c.status,
+        visibility: c.visibility,
+        objective: c.data?.objective ?? "",
+        approxDateLabel: c.data?.approxDateLabel ?? "",
+        sceneLocationIds: Array.from(sceneLocsByChapter.get(c.id) ?? []),
+      }));
 
       // Contagem de pins por versão (para o seletor de versões do mestre)
       const mapIds = mapRows.map((m) => m.id);
@@ -370,6 +632,7 @@ export async function getCampaignWorldMapPayload(
           .select({
             worldMapId: gmWorldMapPin.worldMapId,
             visibility: gmWorldMapPin.visibility,
+            revealScope: gmWorldMapPin.revealScope,
             locationId: gmWorldMapPin.locationId,
           })
           .from(gmWorldMapPin)
@@ -383,13 +646,87 @@ export async function getCampaignWorldMapPayload(
         for (const row of pinSummaryRows) {
           const entry = pinCountsByMap.get(row.worldMapId) ?? { total: 0, publicCount: 0 };
           entry.total += 1;
+          const scope = resolveEffectiveRevealScope(row.revealScope, row.visibility);
           const loc = row.locationId ? allLocationsById.get(row.locationId) : null;
-          const isPublic =
-            row.visibility === "public" && (!row.locationId || loc?.visibility === "public");
-          if (isPublic) entry.publicCount += 1;
+          const isPlayerReachable =
+            scope === "party" ||
+            scope === "members" ||
+            (scope === "public" && (!row.locationId || loc?.visibility === "public"));
+          if (isPlayerReachable) entry.publicCount += 1;
           pinCountsByMap.set(row.worldMapId, entry);
         }
       }
+
+      // Todos os assets de imagem da campanha (para filtrar pinAssets públicos do jogador e disponíveis do GM)
+      const allImageAssetsRows = await tx
+        .select()
+        .from(gmAsset)
+        .where(
+          isGm
+            ? and(
+                eq(gmAsset.campaignId, campaignId),
+                isNull(gmAsset.archivedAt),
+                inArray(gmAsset.kind, [...WORLD_MAP_IMAGE_KINDS]),
+              )
+            : and(
+                eq(gmAsset.campaignId, campaignId),
+                eq(gmAsset.visibility, "public"),
+                isNull(gmAsset.archivedAt),
+                inArray(gmAsset.kind, [...WORLD_MAP_IMAGE_KINDS]),
+              ),
+        )
+        .orderBy(desc(gmAsset.createdAt))
+        .limit(100);
+
+      const imageAssetOptions: GmWorldMapAssetOption[] = allImageAssetsRows.map((a) => ({
+        id: a.id,
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        url: `/api/mesa/${campaignId}/assets/${a.id}/file`,
+        kind: a.kind,
+        visibility: a.visibility,
+        createdAt: a.createdAt.toISOString(),
+      }));
+      const visibleAssetIds = new Set(imageAssetOptions.map((a) => a.id));
+
+      // Mapas táticos (para jogador: apenas publicados referenciados por pins permitidos!)
+      const allTacticalRows = await tx
+        .select({
+          id: gmMap.id,
+          title: gmMap.title,
+          category: gmMap.category,
+          status: gmMap.status,
+        })
+        .from(gmMap)
+        .where(
+          isGm
+            ? and(eq(gmMap.campaignId, campaignId), isNull(gmMap.archivedAt))
+            : and(
+                eq(gmMap.campaignId, campaignId),
+                eq(gmMap.status, "published"),
+                isNull(gmMap.archivedAt),
+              ),
+        )
+        .orderBy(desc(gmMap.updatedAt))
+        .limit(100);
+
+      const publishedTacticalMapIds = new Set(
+        allTacticalRows.filter((m) => m.status === "published").map((m) => m.id),
+      );
+
+      const visibleSubmapIds = new Set(
+        mapRows
+          .filter(
+            (m) =>
+              m.archivedAt === null &&
+              (isGm ||
+                (m.status === "published" &&
+                  m.visibility === "public" &&
+                  publicAssetIdsForMaps.has(m.assetId))),
+          )
+          .map((m) => m.id),
+      );
 
       let activeMap: GmWorldMapDetail | null = null;
       if (selectedMapRow) {
@@ -404,8 +741,48 @@ export async function getCampaignWorldMapPayload(
             ),
           )
           .orderBy(asc(gmWorldMapPin.createdAt));
+        const routeRows = await tx
+          .select()
+          .from(gmWorldMapRoute)
+          .where(
+            and(
+              eq(gmWorldMapRoute.campaignId, campaignId),
+              eq(gmWorldMapRoute.worldMapId, selectedMapRow.id),
+              isNull(gmWorldMapRoute.archivedAt),
+            ),
+          )
+          .orderBy(desc(gmWorldMapRoute.isCurrentRoute), asc(gmWorldMapRoute.createdAt));
+        const partyRows = await tx
+          .select()
+          .from(gmWorldMapPartyState)
+          .where(
+            and(
+              eq(gmWorldMapPartyState.campaignId, campaignId),
+              eq(gmWorldMapPartyState.worldMapId, selectedMapRow.id),
+            ),
+          )
+          .limit(1);
+        const journeyRows = await tx
+          .select()
+          .from(gmWorldMapJourneyEvent)
+          .where(
+            and(
+              eq(gmWorldMapJourneyEvent.campaignId, campaignId),
+              eq(gmWorldMapJourneyEvent.worldMapId, selectedMapRow.id),
+              isNull(gmWorldMapJourneyEvent.archivedAt),
+            ),
+          )
+          .orderBy(
+            asc(gmWorldMapJourneyEvent.occurredAt),
+            asc(gmWorldMapJourneyEvent.sortOrder),
+            asc(gmWorldMapJourneyEvent.createdAt),
+          );
 
         const pins = pinRows.map(rowToPin);
+        const routes = routeRows.map(rowToRoute);
+        const partyState = partyRows[0] ? rowToPartyState(partyRows[0]) : null;
+        const journeyEvents = journeyRows.map(rowToJourneyEvent);
+
         const counts = pinCountsByMap.get(selectedMapRow.id) ?? {
           total: pins.length,
           publicCount: pins.filter((p) => p.visibility === "public").length,
@@ -413,13 +790,71 @@ export async function getCampaignWorldMapPayload(
         const rawDetail: GmWorldMapDetail = {
           ...buildVersionSummary(selectedMapRow, counts),
           pins,
+          routes,
+          partyState,
+          journeyEvents,
         };
-        activeMap = projectWorldMapDetailForViewer(rawDetail, allLocationsById, member.role);
+        activeMap = projectWorldMapDetailForViewer(rawDetail, allLocationsById, member.role, {
+          viewerUserId: userId,
+          permittedTacticalMapIds: publishedTacticalMapIds,
+          visibleSubmapIds,
+          visibleChapterIds,
+          visibleAssetIds,
+        });
       }
 
+      // Locais projetados: para jogador, inclui locais públicos + locais descobertos explicitamente
+      // via pin ("party" / "members") SEM vazar privateNotes nem locais de outros membros!
+      const discoveredPinLocationIds = new Set<string>();
+      if (!isGm && activeMap) {
+        for (const p of activeMap.pins) {
+          if (
+            p.locationId &&
+            (p.revealScope === "party" || p.revealScope === "members")
+          ) {
+            discoveredPinLocationIds.add(p.locationId);
+          }
+        }
+      }
+
+      const projectedLocations: GmLocation[] = [];
+      for (const loc of allLocations) {
+        const std = projectLocationForViewer(loc, member.role);
+        if (std) {
+          projectedLocations.push(std);
+        } else if (!isGm && discoveredPinLocationIds.has(loc.id) && loc.archivedAt === null) {
+          projectedLocations.push({
+            id: loc.id,
+            campaignId: loc.campaignId,
+            parentLocationId: loc.parentLocationId,
+            name: loc.name,
+            kind: loc.kind,
+            visibility: "public",
+            publicDescription: loc.publicDescription,
+            tags: [...loc.tags],
+            revision: loc.revision,
+            archivedAt: null,
+            createdAt: loc.createdAt,
+            updatedAt: loc.updatedAt,
+          });
+        }
+      }
+
+      // Para jogador: filtra sceneLocationIds dos capítulos apenas a locais autorizados
+      const visibleLocIdSet = new Set(projectedLocations.map((l) => l.id));
+      const projectedChapters: GmWorldMapChapterSummary[] = isGm
+        ? chapters
+        : chapters.map((c) => ({
+            ...c,
+            sceneLocationIds: c.sceneLocationIds.filter((lid) => visibleLocIdSet.has(lid)),
+          }));
+
+      // Para jogador: tacticalMaps e pinAssets incluem SOMENTE itens explicitamente vinculados a pins visíveis
       let versions: GmWorldMapVersionSummary[] = [];
       let tacticalMaps: Array<{ id: string; title: string; category: string; status: string }> = [];
       let availableAssets: GmWorldMapAssetOption[] = [];
+      let pinAssets: GmWorldMapAssetOption[] = [];
+      let members: GmWorldMapMemberOption[] = [];
 
       if (isGm) {
         versions = mapRows.map((row) =>
@@ -428,54 +863,66 @@ export async function getCampaignWorldMapPayload(
             pinCountsByMap.get(row.id) ?? { total: 0, publicCount: 0 },
           ),
         );
+        tacticalMaps = allTacticalRows;
+        availableAssets = imageAssetOptions.slice(0, 60);
+        pinAssets = imageAssetOptions;
 
-        const mapList = await tx
+        const memberRows = await tx
           .select({
-            id: gmMap.id,
-            title: gmMap.title,
-            category: gmMap.category,
-            status: gmMap.status,
+            userId: gmMember.userId,
+            alias: gmMember.alias,
+            role: gmMember.role,
           })
-          .from(gmMap)
-          .where(and(eq(gmMap.campaignId, campaignId), isNull(gmMap.archivedAt)))
-          .orderBy(desc(gmMap.updatedAt))
-          .limit(100);
-        tacticalMaps = mapList;
+          .from(gmMember)
+          .where(and(eq(gmMember.campaignId, campaignId), eq(gmMember.status, "active")))
+          .orderBy(asc(gmMember.alias));
+        members = memberRows;
+      } else if (activeMap) {
+        // Para jogador: apenas submapas publicados acessíveis para navegação de retorno
+        const referencedSubmapIds = new Set(
+          activeMap.pins
+            .map((p) => p.childWorldMapId)
+            .filter((id): id is string => Boolean(id)),
+        );
+        if (activeMap.id) referencedSubmapIds.add(activeMap.id);
+        const primaryWorld = mapRows.find(
+          (m) => m.mapScale === "world" && publicAssetIdsForMaps.has(m.assetId),
+        );
+        if (primaryWorld) referencedSubmapIds.add(primaryWorld.id);
 
-        const assetRows = await tx
-          .select()
-          .from(gmAsset)
-          .where(
-            and(
-              eq(gmAsset.campaignId, campaignId),
-              isNull(gmAsset.archivedAt),
-              inArray(gmAsset.kind, [...WORLD_MAP_IMAGE_KINDS]),
-            ),
-          )
-          .orderBy(desc(gmAsset.createdAt))
-          .limit(60);
+        versions = mapRows
+          .filter((r) => referencedSubmapIds.has(r.id) && publicAssetIdsForMaps.has(r.assetId))
+          .map((row) => buildVersionSummary(row, { total: 0, publicCount: 0 }));
 
-        availableAssets = assetRows.map((a) => ({
-          id: a.id,
-          filename: a.filename,
-          mimeType: a.mimeType,
-          sizeBytes: a.sizeBytes,
-          url: `/api/mesa/${campaignId}/assets/${a.id}/file`,
-          kind: a.kind,
-          visibility: a.visibility,
-          createdAt: a.createdAt.toISOString(),
-        }));
+        const permittedIdsFromPins = new Set(
+          activeMap.pins
+            .map((p) => p.linkedMapId)
+            .filter((id): id is string => Boolean(id)),
+        );
+        tacticalMaps = allTacticalRows.filter((m) => permittedIdsFromPins.has(m.id));
+
+        const referencedAssetIds = new Set<string>();
+        for (const p of activeMap.pins) {
+          for (const aid of p.linkedAssetIds ?? []) {
+            referencedAssetIds.add(aid);
+          }
+        }
+        pinAssets = imageAssetOptions.filter((a) => referencedAssetIds.has(a.id));
       }
 
       return {
         role: member.role,
+        viewerUserId: userId,
         campaignTitle: campaign.title,
         activeMap,
         versions,
         locations: projectedLocations,
         npcs: projectedNpcs,
+        chapters: projectedChapters,
+        members,
         tacticalMaps,
         availableAssets,
+        pinAssets,
         r2Configured: isGm ? isAssetStorageConfigured() : false,
         pilotArtAvailable: isGm ? Boolean(pilotMeta?.available) : false,
         pilotArtInfo:
@@ -555,6 +1002,8 @@ export async function createCampaignWorldMap(
           assetId,
           imageWidth: pilot.width,
           imageHeight: pilot.height,
+          mapScale: input.mapScale,
+          parentPinId: input.parentPinId ?? null,
           now,
         });
       });
@@ -608,6 +1057,8 @@ export async function createCampaignWorldMap(
       assetId: input.assetId,
       imageWidth: width,
       imageHeight: height,
+      mapScale: input.mapScale,
+      parentPinId: input.parentPinId ?? null,
       now: new Date(),
     });
   });
@@ -623,6 +1074,8 @@ async function insertWorldMapVersionTx(
     assetId: string;
     imageWidth: number;
     imageHeight: number;
+    mapScale?: "world" | "region" | "city" | "dungeon";
+    parentPinId?: string | null;
     now: Date;
   },
 ): Promise<GmWorldMapDetail> {
@@ -632,6 +1085,21 @@ async function insertWorldMapVersionTx(
     .from(gmCampaign)
     .where(eq(gmCampaign.id, params.campaignId))
     .for("update");
+
+  if (params.parentPinId) {
+    const [parentPin] = await tx
+      .select({ id: gmWorldMapPin.id, archivedAt: gmWorldMapPin.archivedAt })
+      .from(gmWorldMapPin)
+      .where(
+        and(
+          eq(gmWorldMapPin.id, params.parentPinId),
+          eq(gmWorldMapPin.campaignId, params.campaignId),
+        ),
+      );
+    if (!parentPin || parentPin.archivedAt !== null) {
+      throw new GmCampaignError("Ponto pai do submapa não encontrado nesta campanha.", 404);
+    }
+  }
 
   const [maxRow] = await tx
     .select({ maxVersion: sql<number>`coalesce(max(${gmWorldMap.version}), 0)` })
@@ -659,6 +1127,9 @@ async function insertWorldMapVersionTx(
     imageHeight: params.imageHeight,
     status: "draft",
     visibility: "gm-secret",
+    mapScale: params.mapScale ?? "world",
+    parentPinId: params.parentPinId ?? null,
+    fogEnabled: false,
     version: nextVersion,
     revision: 1,
     needsAnchorReview: false,
@@ -669,10 +1140,25 @@ async function insertWorldMapVersionTx(
     updatedAt: params.now,
   });
 
+  if (params.parentPinId) {
+    await tx
+      .update(gmWorldMapPin)
+      .set({ childWorldMapId: id, updatedAt: params.now })
+      .where(
+        and(
+          eq(gmWorldMapPin.id, params.parentPinId),
+          eq(gmWorldMapPin.campaignId, params.campaignId),
+        ),
+      );
+  }
+
   const [created] = await tx.select().from(gmWorldMap).where(eq(gmWorldMap.id, id));
   return {
     ...buildVersionSummary(created!, { total: 0, publicCount: 0 }),
     pins: [],
+    routes: [],
+    partyState: null,
+    journeyEvents: [],
   };
 }
 
@@ -732,18 +1218,22 @@ export async function updateCampaignWorldMap(
       }
       await assertCampaignImageAsset(tx, campaignId, existing.assetId);
 
-      // Rebaixa qualquer outra versão publicada para rascunho (preservando histórico reversível)
-      const prevPublished = await tx
-        .select()
-        .from(gmWorldMap)
-        .where(
-          and(
-            eq(gmWorldMap.campaignId, campaignId),
-            eq(gmWorldMap.status, "published"),
-            ne(gmWorldMap.id, existing.id),
-          ),
-        )
-        .for("update");
+      // Rebaixa qualquer outra versão publicada da mesma escala (preservando submapas publicados e histórico reversível)
+      const prevPublished =
+        existing.mapScale === "world"
+          ? await tx
+              .select()
+              .from(gmWorldMap)
+              .where(
+                and(
+                  eq(gmWorldMap.campaignId, campaignId),
+                  eq(gmWorldMap.status, "published"),
+                  eq(gmWorldMap.mapScale, "world"),
+                  ne(gmWorldMap.id, existing.id),
+                ),
+              )
+              .for("update")
+          : [];
 
       for (const prev of prevPublished) {
         await tx
@@ -880,6 +1370,8 @@ export async function updateCampaignWorldMap(
           ...(input.needsAnchorReview !== undefined
             ? { needsAnchorReview: input.needsAnchorReview }
             : {}),
+          ...(input.fogEnabled !== undefined ? { fogEnabled: input.fogEnabled } : {}),
+          ...(input.mapScale !== undefined ? { mapScale: input.mapScale } : {}),
           revision: existing.revision + 1,
           updatedAt: now,
         })
@@ -898,6 +1390,42 @@ export async function updateCampaignWorldMap(
         ),
       )
       .orderBy(asc(gmWorldMapPin.createdAt));
+    const routeRows = await tx
+      .select()
+      .from(gmWorldMapRoute)
+      .where(
+        and(
+          eq(gmWorldMapRoute.campaignId, campaignId),
+          eq(gmWorldMapRoute.worldMapId, existing.id),
+          isNull(gmWorldMapRoute.archivedAt),
+        ),
+      )
+      .orderBy(desc(gmWorldMapRoute.isCurrentRoute), asc(gmWorldMapRoute.createdAt));
+    const partyRows = await tx
+      .select()
+      .from(gmWorldMapPartyState)
+      .where(
+        and(
+          eq(gmWorldMapPartyState.campaignId, campaignId),
+          eq(gmWorldMapPartyState.worldMapId, existing.id),
+        ),
+      )
+      .limit(1);
+    const journeyRows = await tx
+      .select()
+      .from(gmWorldMapJourneyEvent)
+      .where(
+        and(
+          eq(gmWorldMapJourneyEvent.campaignId, campaignId),
+          eq(gmWorldMapJourneyEvent.worldMapId, existing.id),
+          isNull(gmWorldMapJourneyEvent.archivedAt),
+        ),
+      )
+      .orderBy(
+        asc(gmWorldMapJourneyEvent.occurredAt),
+        asc(gmWorldMapJourneyEvent.sortOrder),
+        asc(gmWorldMapJourneyEvent.createdAt),
+      );
 
     const pins = pinRows.map(rowToPin);
     return {
@@ -906,6 +1434,9 @@ export async function updateCampaignWorldMap(
         publicCount: pins.filter((p) => p.visibility === "public").length,
       }),
       pins,
+      routes: routeRows.map(rowToRoute),
+      partyState: partyRows[0] ? rowToPartyState(partyRows[0]) : null,
+      journeyEvents: journeyRows.map(rowToJourneyEvent),
     };
   });
 }
@@ -956,6 +1487,32 @@ export async function createWorldMapPin(
     if (input.linkedMapId) {
       await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
     }
+    const linkedChapterIds = await assertCampaignChapters(
+      tx,
+      campaignId,
+      input.linkedChapterIds ?? [],
+    );
+    const linkedAssetIds = await assertCampaignImageAssetIds(
+      tx,
+      campaignId,
+      input.linkedAssetIds ?? [],
+    );
+    if (input.childWorldMapId) {
+      await assertCampaignSubmap(tx, campaignId, input.worldMapId, input.childWorldMapId);
+    }
+
+    const { revealScope, visibility } = normalizeVisibilityForRevealScope(
+      input.revealScope,
+      input.visibility,
+    );
+    const revealedToUserIds =
+      revealScope === "members"
+        ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds ?? [])
+        : [];
+    const explorationStatus = input.explorationStatus ?? "unexplored";
+    const discoveredAt =
+      explorationStatus === "discovered" || explorationStatus === "visited" ? now : null;
+    const visitedAt = explorationStatus === "visited" ? now : null;
 
     const pinId = randomUUID();
     await tx.insert(gmWorldMapPin).values({
@@ -964,11 +1521,21 @@ export async function createWorldMapPin(
       worldMapId: input.worldMapId,
       locationId: resolvedLocationId,
       linkedMapId: input.linkedMapId ?? null,
+      linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers ?? false,
+      linkedChapterIds,
+      linkedAssetIds,
+      childWorldMapId: input.childWorldMapId ?? null,
       x: input.x,
       y: input.y,
       labelOverride: input.labelOverride?.trim() || null,
       pinStyle: input.pinStyle,
-      visibility: input.visibility,
+      visibility,
+      revealScope,
+      revealedToUserIds,
+      explorationStatus,
+      revealRadius: input.revealRadius ?? 0.12,
+      discoveredAt,
+      visitedAt,
       anchorStatus: input.anchorStatus,
       notes: input.notes !== undefined ? input.notes : null,
       revision: 1,
@@ -1015,8 +1582,49 @@ export async function updateWorldMapPin(
     if (input.linkedMapId !== undefined && input.linkedMapId !== null) {
       await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
     }
+    const validatedChapterIds =
+      input.linkedChapterIds !== undefined
+        ? await assertCampaignChapters(tx, campaignId, input.linkedChapterIds)
+        : undefined;
+    const validatedAssetIds =
+      input.linkedAssetIds !== undefined
+        ? await assertCampaignImageAssetIds(tx, campaignId, input.linkedAssetIds)
+        : undefined;
+    if (input.childWorldMapId !== undefined && input.childWorldMapId !== null) {
+      await assertCampaignSubmap(tx, campaignId, existing.worldMapId, input.childWorldMapId);
+    }
 
     const now = new Date();
+    const shouldUpdateVisibilityScope =
+      input.revealScope !== undefined || input.visibility !== undefined;
+    const normalizedVis = shouldUpdateVisibilityScope
+      ? normalizeVisibilityForRevealScope(input.revealScope, input.visibility)
+      : {
+          revealScope: resolveEffectiveRevealScope(existing.revealScope, existing.visibility),
+          visibility: existing.visibility,
+        };
+    const nextRevealedTo =
+      normalizedVis.revealScope === "members"
+        ? input.revealedToUserIds !== undefined
+          ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds)
+          : (existing.revealedToUserIds ?? [])
+        : [];
+
+    let nextDiscoveredAt = existing.discoveredAt;
+    let nextVisitedAt = existing.visitedAt;
+    if (input.explorationStatus !== undefined) {
+      if (input.explorationStatus === "unexplored") {
+        nextDiscoveredAt = null;
+        nextVisitedAt = null;
+      } else if (input.explorationStatus === "discovered") {
+        nextDiscoveredAt = existing.discoveredAt ?? now;
+        nextVisitedAt = null;
+      } else if (input.explorationStatus === "visited") {
+        nextDiscoveredAt = existing.discoveredAt ?? now;
+        nextVisitedAt = existing.visitedAt ?? now;
+      }
+    }
+
     await tx
       .update(gmWorldMapPin)
       .set({
@@ -1024,11 +1632,35 @@ export async function updateWorldMapPin(
         ...(input.y !== undefined ? { y: input.y } : {}),
         ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
         ...(input.linkedMapId !== undefined ? { linkedMapId: input.linkedMapId } : {}),
+        ...(input.linkedMapVisibleToPlayers !== undefined
+          ? { linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers }
+          : {}),
+        ...(validatedChapterIds !== undefined ? { linkedChapterIds: validatedChapterIds } : {}),
+        ...(validatedAssetIds !== undefined ? { linkedAssetIds: validatedAssetIds } : {}),
+        ...(input.childWorldMapId !== undefined
+          ? { childWorldMapId: input.childWorldMapId }
+          : {}),
         ...(input.labelOverride !== undefined
           ? { labelOverride: input.labelOverride ? input.labelOverride.trim() || null : null }
           : {}),
         ...(input.pinStyle !== undefined ? { pinStyle: input.pinStyle } : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+        ...(shouldUpdateVisibilityScope
+          ? {
+              visibility: normalizedVis.visibility,
+              revealScope: normalizedVis.revealScope,
+              revealedToUserIds: nextRevealedTo,
+            }
+          : input.revealedToUserIds !== undefined && normalizedVis.revealScope === "members"
+            ? { revealedToUserIds: nextRevealedTo }
+            : {}),
+        ...(input.explorationStatus !== undefined
+          ? {
+              explorationStatus: input.explorationStatus,
+              discoveredAt: nextDiscoveredAt,
+              visitedAt: nextVisitedAt,
+            }
+          : {}),
+        ...(input.revealRadius !== undefined ? { revealRadius: input.revealRadius } : {}),
         ...(input.anchorStatus !== undefined ? { anchorStatus: input.anchorStatus } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
         revision: existing.revision + 1,

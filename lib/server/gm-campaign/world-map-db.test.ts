@@ -3,7 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { GmWorldMapDetail, GmWorldMapPayload, GmWorldMapPin } from "@/lib/game/gm-campaign/world-map";
+import type {
+  GmWorldMapDetail,
+  GmWorldMapJourneyEvent,
+  GmWorldMapPartyState,
+  GmWorldMapPayload,
+  GmWorldMapPin,
+  GmWorldMapRoute,
+} from "@/lib/game/gm-campaign/world-map";
 
 const TEST_DB_URL = process.env.WORLD_MAP_QA_DATABASE_URL?.trim();
 const HAS_QA_DB = Boolean(TEST_DB_URL);
@@ -38,6 +45,7 @@ describe.skipIf(!HAS_QA_DB)(
     const ORIGIN = "http://localhost:3000";
     const GM_EMAIL = `gm.world.${randomUUID().slice(0, 8)}@dvinte.local`;
     const PLAYER_EMAIL = `player.world.${randomUUID().slice(0, 8)}@dvinte.local`;
+    const PLAYER_B_EMAIL = `playerb.world.${randomUUID().slice(0, 8)}@dvinte.local`;
     const OUTSIDER_EMAIL = `outsider.world.${randomUUID().slice(0, 8)}@dvinte.local`;
     const PASS = "WorldMapQa!2026";
 
@@ -46,16 +54,25 @@ describe.skipIf(!HAS_QA_DB)(
     let worldMapRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/route");
     let pinsRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/pins/route");
     let pinIdRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/pins/[pinId]/route");
+    let pinRevealRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/pins/[pinId]/reveal/route");
+    let routesRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/routes/route");
+    let routeIdRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/routes/[routeId]/route");
+    let partyRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/party/route");
+    let journeyRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/journey/route");
+    let journeyIdRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/journey/[eventId]/route");
     let importRoute: typeof import("@/app/api/mesa/[campaignId]/world-map/import-locations/route");
     let assetsRoute: typeof import("@/app/api/mesa/[campaignId]/assets/route");
     let assetFileRoute: typeof import("@/app/api/mesa/[campaignId]/assets/[assetId]/file/route");
     let gmStore: typeof import("@/lib/server/gm-campaign/store");
     let organizerStore: typeof import("@/lib/server/gm-campaign/organizer-store");
+    let mapStore: typeof import("@/lib/server/gm-campaign/map-store");
 
     let gmUserId = "";
     let gmCookie = "";
     let playerUserId = "";
     let playerCookie = "";
+    let playerBUserId = "";
+    let playerBCookie = "";
     let outsiderCookie = "";
 
     let campaignAId = "";
@@ -104,6 +121,18 @@ describe.skipIf(!HAS_QA_DB)(
       worldMapRoute = await import("@/app/api/mesa/[campaignId]/world-map/route");
       pinsRoute = await import("@/app/api/mesa/[campaignId]/world-map/pins/route");
       pinIdRoute = await import("@/app/api/mesa/[campaignId]/world-map/pins/[pinId]/route");
+      pinRevealRoute = await import(
+        "@/app/api/mesa/[campaignId]/world-map/pins/[pinId]/reveal/route"
+      );
+      routesRoute = await import("@/app/api/mesa/[campaignId]/world-map/routes/route");
+      routeIdRoute = await import(
+        "@/app/api/mesa/[campaignId]/world-map/routes/[routeId]/route"
+      );
+      partyRoute = await import("@/app/api/mesa/[campaignId]/world-map/party/route");
+      journeyRoute = await import("@/app/api/mesa/[campaignId]/world-map/journey/route");
+      journeyIdRoute = await import(
+        "@/app/api/mesa/[campaignId]/world-map/journey/[eventId]/route"
+      );
       importRoute = await import(
         "@/app/api/mesa/[campaignId]/world-map/import-locations/route"
       );
@@ -113,6 +142,7 @@ describe.skipIf(!HAS_QA_DB)(
       );
       gmStore = await import("@/lib/server/gm-campaign/store");
       organizerStore = await import("@/lib/server/gm-campaign/organizer-store");
+      mapStore = await import("@/lib/server/gm-campaign/map-store");
 
       async function signUp(name: string, email: string) {
         const res = await authRoutes.POST(
@@ -135,10 +165,14 @@ describe.skipIf(!HAS_QA_DB)(
       playerUserId = player.id;
       playerCookie = player.cookie;
 
+      const playerB = await signUp("Jogador B Atlas", PLAYER_B_EMAIL);
+      playerBUserId = playerB.id;
+      playerBCookie = playerB.cookie;
+
       const outsider = await signUp("Estranho", OUTSIDER_EMAIL);
       outsiderCookie = outsider.cookie;
 
-      // Campanha A (principal) com GM + Player
+      // Campanha A (principal) com GM + Player A + Player B
       const campA = await gmStore.createGmCampaign(gmUserId, {
         title: "Campanha A · Atlas QA",
         description: "Fixture principal",
@@ -147,13 +181,19 @@ describe.skipIf(!HAS_QA_DB)(
       campaignAId = campA.id;
       const invA = await gmStore.createGmInvite(gmUserId, campaignAId, {
         expiresInHours: 24,
-        maxUses: 2,
+        maxUses: 4,
       });
       await gmStore.acceptGmInvite(playerUserId, "Jogador Atlas", invA.token, {
         alias: "Kael",
         quickClassId: "fighter",
         quickLevel: 3,
         quickName: "Kael",
+      });
+      await gmStore.acceptGmInvite(playerBUserId, "Jogador B Atlas", invA.token, {
+        alias: "Lyra",
+        quickClassId: "wizard",
+        quickLevel: 3,
+        quickName: "Lyra",
       });
 
       // Campanha B (isolamento cross-tenant)
@@ -619,6 +659,391 @@ describe.skipIf(!HAS_QA_DB)(
         { params: Promise.resolve({ campaignId: campaignAId, assetId: assetV1.id }) },
       );
       expect(playerFileAfterRevoke.status).toBe(404);
+    });
+
+    it("Fatia 2: valida revelação por grupo/membro, névoa, capítulos/imagens/mapa tático permitido, rotas, marcador do grupo, timeline e isolamento ACL", async () => {
+      // Cria capítulos (1 público, 1 secreto), imagens (1 pública, 1 secreta) e mapa tático publicado
+      const pubChapter = await organizerStore.createCampaignChapter(gmUserId, campaignAId, {
+        chapterNumber: 1,
+        title: "A Estrada para Neruun",
+        status: "in_progress",
+        visibility: "public",
+        objective: "Chegar ao Pântano de Neruun em 3 dias",
+        publicNotes: "Partindo de Lotharan",
+        privateNotes: "SEGREDO_CAPITULO_PUB",
+        approxDateLabel: "Outono",
+        recap: "",
+        completedObjectives: [],
+        branches: [],
+        hooks: [],
+        linkedEncounterIds: [],
+      });
+      const secChapter = await organizerStore.createCampaignChapter(gmUserId, campaignAId, {
+        chapterNumber: 2,
+        title: "Segredo dos Elandor",
+        status: "not_started",
+        visibility: "gm-secret",
+        objective: "Confidencial",
+        publicNotes: "",
+        privateNotes: "SEGREDO_CAPITULO_OCULTO",
+        approxDateLabel: "",
+        recap: "",
+        completedObjectives: [],
+        branches: [],
+        hooks: [],
+        linkedEncounterIds: [],
+      });
+
+      const pubTactical = await mapStore.createCampaignMap(gmUserId, campaignAId, {
+        mode: "blank",
+        title: "Ponte de Lotharan",
+        description: "Mapa tático permitido",
+        category: "town",
+        tags: [],
+      });
+      await mapStore.publishCampaignMap(gmUserId, campaignAId, pubTactical.id);
+
+      const draftTactical = await mapStore.createCampaignMap(gmUserId, campaignAId, {
+        mode: "blank",
+        title: "Masmorra Secreta Rascunho",
+        description: "",
+        category: "dungeon",
+        tags: [],
+      });
+
+      // Sobe imagem de atlas + 1 handout público + 1 handout privado
+      const makeUpload = async (name: string, kind: string, visibility: string) => {
+        const f = new FormData();
+        f.append(
+          "file",
+          new File([Buffer.from(makeSyntheticPng(1920, 1080))], name, { type: "image/png" }),
+        );
+        f.append("kind", kind);
+        f.append("visibility", visibility);
+        const r = await assetsRoute.POST(
+          req(`/api/mesa/${campaignAId}/assets`, { method: "POST", cookie: gmCookie, body: f }),
+          { params: Promise.resolve({ campaignId: campaignAId }) },
+        );
+        expect(r.status).toBe(200);
+        return (await r.json()) as { id: string };
+      };
+
+      const atlasAsset = await makeUpload("atlas-f2.png", "world-map", "gm-secret");
+      const pubHandout = await makeUpload("handout-pub.png", "handout-image", "public");
+      const secHandout = await makeUpload("handout-sec.png", "handout-image", "gm-secret");
+
+      // Cria mapa-múndi v3 com névoa habilitada e publica
+      const createRes = await worldMapRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: { mode: "asset", name: "Atlas Elathar Fatia 2", assetId: atlasAsset.id },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(createRes.status).toBe(200);
+      const wm = (await createRes.json()) as GmWorldMapDetail;
+
+      const fogRes = await worldMapRoute.PATCH(
+        req(`/api/mesa/${campaignAId}/world-map`, {
+          method: "PATCH",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            expectedRevision: wm.revision,
+            action: "update",
+            fogEnabled: true,
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(fogRes.status).toBe(200);
+      const wmFog = (await fogRes.json()) as GmWorldMapDetail;
+      expect(wmFog.fogEnabled).toBe(true);
+
+      const pubWmRes = await worldMapRoute.PATCH(
+        req(`/api/mesa/${campaignAId}/world-map`, {
+          method: "PATCH",
+          cookie: gmCookie,
+          json: { worldMapId: wm.id, expectedRevision: wmFog.revision, action: "publish" },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(pubWmRes.status).toBe(200);
+
+      // Cria 2 pins: Pin Lotharan (grupo) + Pin Câmara (inicialmente gm-secret)
+      const p1Res = await pinsRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/pins`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            x: 0.63,
+            y: 0.36,
+            locationId: publicLocationId,
+            linkedMapId: pubTactical.id,
+            linkedMapVisibleToPlayers: true,
+            linkedChapterIds: [pubChapter.id, secChapter.id],
+            linkedAssetIds: [pubHandout.id, secHandout.id],
+            labelOverride: "Lotharan",
+            pinStyle: "floating",
+            revealScope: "party",
+            explorationStatus: "discovered",
+            notes: "SEGREDO_LOTHARAN",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(p1Res.status).toBe(200);
+      const { pin: pinLotharan } = (await p1Res.json()) as { pin: GmWorldMapPin };
+
+      const p2Res = await pinsRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/pins`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            x: 0.46,
+            y: 0.5,
+            locationId: secretLocationId,
+            linkedMapId: draftTactical.id,
+            linkedMapVisibleToPlayers: true,
+            labelOverride: "Câmara de Neruun",
+            pinStyle: "swamp",
+            revealScope: "gm-secret",
+            explorationStatus: "unexplored",
+            notes: "SEGREDO_NERUUN_PIN",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(p2Res.status).toBe(200);
+      const { pin: pinNeruun } = (await p2Res.json()) as { pin: GmWorldMapPin };
+
+      // Revelação explícita de Pin Neruun APENAS para Player A (Kael), registrando evento na timeline!
+      const playerRevealForbidden = await pinRevealRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/pins/${pinNeruun.id}/reveal`, {
+          method: "POST",
+          cookie: playerCookie,
+          json: { expectedRevision: 1, revealScope: "party" },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId, pinId: pinNeruun.id }) },
+      );
+      expect(playerRevealForbidden.status).toBe(403);
+
+      const revealMemberRes = await pinRevealRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/pins/${pinNeruun.id}/reveal`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            expectedRevision: pinNeruun.revision,
+            revealScope: "members",
+            revealedToUserIds: [playerUserId],
+            explorationStatus: "discovered",
+            recordDiscoveryEvent: true,
+            dayLabel: "Dia 1",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId, pinId: pinNeruun.id }) },
+      );
+      expect(revealMemberRes.status).toBe(200);
+
+      // Cria 2 rotas: ativa (Lotharan → Neruun, 3 dias) + rascunho secreto (Tiraan)
+      const rActiveRes = await routesRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/routes`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            name: "Estrada Lotharan → Pântano de Neruun",
+            fromPinId: pinLotharan.id,
+            toPinId: pinNeruun.id,
+            waypoints: [
+              { x: 0.63, y: 0.36 },
+              { x: 0.54, y: 0.43 },
+              { x: 0.46, y: 0.5 },
+            ],
+            distanceValue: 45,
+            distanceUnit: "léguas",
+            durationDays: 3,
+            travelType: "road",
+            status: "active",
+            revealScope: "party",
+            publicNotes: "Três dias de marcha pela estrada imperial.",
+            privateHazards: "EMBOSCADA_PANTANO_SECRETA",
+            privateNotes: "NOTA_PRIVADA_ROTA_ATIVA",
+            isCurrentRoute: true,
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(rActiveRes.status).toBe(200);
+      const activeRoute = (await rActiveRes.json()) as GmWorldMapRoute;
+
+      const rDraftRes = await routesRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/routes`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            name: "Caminho até Tiraan",
+            waypoints: [
+              { x: 0.46, y: 0.5 },
+              { x: 0.4, y: 0.23 },
+            ],
+            durationDays: 5,
+            travelType: "wilderness",
+            status: "draft",
+            revealScope: "party",
+            privateHazards: "PERIGO_TIRAAN_SECRETO",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(rDraftRes.status).toBe(200);
+
+      // Concorrência otimista na rota (409 com revisão obsoleta)
+      const staleRoutePatch = await routeIdRoute.PATCH(
+        req(`/api/mesa/${campaignAId}/world-map/routes/${activeRoute.id}`, {
+          method: "PATCH",
+          cookie: gmCookie,
+          json: { expectedRevision: 99, durationDays: 4 },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId, routeId: activeRoute.id }) },
+      );
+      expect(staleRoutePatch.status).toBe(409);
+
+      // Posiciona marcador do grupo (marca pinLotharan como visitado + registra histórico)
+      const playerPartyForbidden = await partyRoute.PUT(
+        req(`/api/mesa/${campaignAId}/world-map/party`, {
+          method: "PUT",
+          cookie: playerCookie,
+          json: { worldMapId: wm.id, x: 0.5, y: 0.5 },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(playerPartyForbidden.status).toBe(403);
+
+      const partyUpsertRes = await partyRoute.PUT(
+        req(`/api/mesa/${campaignAId}/world-map/party`, {
+          method: "PUT",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            x: 0.63,
+            y: 0.36,
+            currentPinId: pinLotharan.id,
+            activeRouteId: activeRoute.id,
+            label: "Companhia de Elathar",
+            statusNote: "Preparando suprimentos para 3 dias de estrada",
+            visibility: "public",
+            markPinVisited: true,
+            recordHistory: true,
+            historyDayLabel: "Dia 1",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(partyUpsertRes.status).toBe(200);
+      const { partyState: savedParty } = (await partyUpsertRes.json()) as {
+        partyState: GmWorldMapPartyState;
+      };
+      expect(savedParty.label).toBe("Companhia de Elathar");
+
+      // Registra acampamento público com nota privada GM
+      const campEvRes = await journeyRoute.POST(
+        req(`/api/mesa/${campaignAId}/world-map/journey`, {
+          method: "POST",
+          cookie: gmCookie,
+          json: {
+            worldMapId: wm.id,
+            routeId: activeRoute.id,
+            pinId: pinLotharan.id,
+            chapterId: pubChapter.id,
+            kind: "camp",
+            title: "Acampamento do 2º dia",
+            dayLabel: "Dia 2",
+            publicSummary: "Noite sob névoa densa.",
+            privateNotes: "SEGREDO_EVENTO_ACAMPAMENTO",
+            x: 0.54,
+            y: 0.43,
+            revealScope: "party",
+          },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(campEvRes.status).toBe(200);
+      const campEv = (await campEvRes.json()) as GmWorldMapJourneyEvent;
+
+      // Edição + concorrência otimista na timeline
+      const staleEvPatch = await journeyIdRoute.PATCH(
+        req(`/api/mesa/${campaignAId}/world-map/journey/${campEv.id}`, {
+          method: "PATCH",
+          cookie: gmCookie,
+          json: { expectedRevision: 5, title: "Conflito" },
+        }),
+        { params: Promise.resolve({ campaignId: campaignAId, eventId: campEv.id }) },
+      );
+      expect(staleEvPatch.status).toBe(409);
+
+      // Verifica payload de Player A (Kael — tem acesso ao pin de membro + pin do grupo)
+      const playerAGet = await worldMapRoute.GET(
+        req(`/api/mesa/${campaignAId}/world-map`, { cookie: playerCookie }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(playerAGet.status).toBe(200);
+      const playerARaw = await playerAGet.text();
+      expect(playerARaw).not.toContain("SEGREDO_LOTHARAN");
+      expect(playerARaw).not.toContain("SEGREDO_NERUUN_PIN");
+      expect(playerARaw).not.toContain("SEGREDO_CAMARA");
+      expect(playerARaw).not.toContain("SEGREDO_CAPITULO_OCULTO");
+      expect(playerARaw).not.toContain("Segredo dos Elandor");
+      expect(playerARaw).not.toContain("EMBOSCADA_PANTANO_SECRETA");
+      expect(playerARaw).not.toContain("PERIGO_TIRAAN_SECRETO");
+      expect(playerARaw).not.toContain("Caminho até Tiraan");
+      expect(playerARaw).not.toContain("SEGREDO_EVENTO_ACAMPAMENTO");
+      expect(playerARaw).not.toContain("handout-sec.png");
+      expect(playerARaw).not.toContain("Masmorra Secreta Rascunho");
+
+      const playerAData = JSON.parse(playerARaw) as GmWorldMapPayload;
+      expect(playerAData.activeMap?.fogEnabled).toBe(true);
+      expect(playerAData.activeMap?.pins.map((p) => p.id).sort()).toEqual(
+        [pinLotharan.id, pinNeruun.id].sort(),
+      );
+      const lotharanForA = playerAData.activeMap?.pins.find((p) => p.id === pinLotharan.id);
+      expect(lotharanForA?.explorationStatus).toBe("visited");
+      expect(lotharanForA?.linkedMapId).toBe(pubTactical.id);
+      expect(lotharanForA?.linkedChapterIds).toEqual([pubChapter.id]);
+      expect(lotharanForA?.linkedAssetIds).toEqual([pubHandout.id]);
+      const neruunForA = playerAData.activeMap?.pins.find((p) => p.id === pinNeruun.id);
+      expect(neruunForA?.linkedMapId).toBeNull(); // draft tactical map bloqueado
+      expect(playerAData.activeMap?.routes).toHaveLength(1);
+      expect(playerAData.activeMap?.routes?.[0]?.id).toBe(activeRoute.id);
+      expect(playerAData.activeMap?.partyState?.label).toBe("Companhia de Elathar");
+      expect(playerAData.activeMap?.journeyEvents?.length).toBe(3); // discovery + party_move + camp
+      expect(playerAData.members).toEqual([]);
+
+      // Verifica payload de Player B (Lyra — NÃO está em revealedToUserIds de pinNeruun!)
+      const playerBGet = await worldMapRoute.GET(
+        req(`/api/mesa/${campaignAId}/world-map`, { cookie: playerBCookie }),
+        { params: Promise.resolve({ campaignId: campaignAId }) },
+      );
+      expect(playerBGet.status).toBe(200);
+      const playerBRaw = await playerBGet.text();
+      expect(playerBRaw).not.toContain("Câmara de Neruun");
+      expect(playerBRaw).not.toContain("Câmara Proibida");
+      expect(playerBRaw).not.toContain("EMBOSCADA_PANTANO_SECRETA");
+      expect(playerBRaw).not.toContain("Caminho até Tiraan");
+
+      const playerBData = JSON.parse(playerBRaw) as GmWorldMapPayload;
+      expect(playerBData.activeMap?.pins.map((p) => p.id)).toEqual([pinLotharan.id]);
+      expect(playerBData.activeMap?.routes?.[0]?.toPinId).toBeNull();
+      expect(playerBData.activeMap?.journeyEvents?.length).toBe(2); // party_move + camp (sem discovery de Player A!)
+
+      // Confirma que a viagem NÃO criou sessões, combates ou mudanças de inventário/XP
+      const campSummary = await gmStore.getGmCampaignDetail(gmUserId, campaignAId);
+      expect(campSummary.sessions).toHaveLength(0);
+      expect("encounters" in campSummary ? campSummary.encounters : []).toHaveLength(0);
     });
   },
 );

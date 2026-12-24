@@ -5,13 +5,24 @@ import { describe, expect, it } from "vitest";
 import type { GmLocation } from "@/lib/game/gm-campaign/organizer";
 import {
   ELATHAR_INITIAL_LOCATIONS_TEMPLATE,
+  formatRouteMetricLabel,
   projectWorldMapDetailForViewer,
+  projectWorldMapJourneyEventForViewer,
+  projectWorldMapPartyStateForViewer,
   projectWorldMapPinForViewer,
+  projectWorldMapRouteForViewer,
   resolvePinDisplayLabel,
+  worldMapJourneyEventCreateSchema,
+  worldMapPartyStateUpsertSchema,
   worldMapPinCreateSchema,
   worldMapPinPatchSchema,
+  worldMapPinRevealSchema,
+  worldMapRouteCreateSchema,
   type GmWorldMapDetail,
+  type GmWorldMapJourneyEvent,
+  type GmWorldMapPartyState,
   type GmWorldMapPin,
+  type GmWorldMapRoute,
 } from "@/lib/game/gm-campaign/world-map";
 import {
   DEFAULT_WORLD_CAMERA,
@@ -331,6 +342,341 @@ describe("WorldMap Schema, Projeções Anti-Vazamento e Validação Binária", (
 
     // Template opcional contém exatamente os 18 locais transcritos
     expect(ELATHAR_INITIAL_LOCATIONS_TEMPLATE).toHaveLength(18);
+  });
+
+  it("aplica ACL Fatia 2: revelação por grupo/membro, mapa tático permitido, rotas rascunho/perigos, marcador do grupo e timeline", () => {
+    const now = "2026-12-24T12:00:00.000Z";
+    const playerA = "user-player-a";
+    const playerB = "user-player-b";
+    const pubChapterId = "77777777-7777-4777-8777-777777777771";
+    const secChapterId = "77777777-7777-4777-8777-777777777772";
+    const pubAssetId = "88888888-8888-4888-8888-888888888881";
+    const secAssetId = "88888888-8888-4888-8888-888888888882";
+    const pubTacticalId = "99999999-9999-4999-8999-999999999991";
+    const draftTacticalId = "99999999-9999-4999-8999-999999999992";
+    const pubSubmapId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const draftSubmapId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+
+    const locMap = new Map<string, GmLocation>([
+      [
+        publicLocId,
+        {
+          id: publicLocId,
+          campaignId,
+          parentLocationId: null,
+          name: "Lotharan",
+          kind: "settlement",
+          visibility: "public",
+          publicDescription: "Cidadela flutuante.",
+          tags: [],
+          revision: 1,
+          archivedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      [
+        secretLocId,
+        {
+          id: secretLocId,
+          campaignId,
+          parentLocationId: null,
+          name: "Refúgio de Elenwë",
+          kind: "landmark",
+          visibility: "gm-secret",
+          publicDescription: "Descoberto apenas por batedor.",
+          privateNotes: "SEGREDO_REFUGIO",
+          tags: [],
+          revision: 1,
+          archivedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    ]);
+
+    const partyPin: GmWorldMapPin = {
+      id: "pin-party",
+      campaignId,
+      worldMapId,
+      locationId: publicLocId,
+      linkedMapId: pubTacticalId,
+      linkedMapVisibleToPlayers: true,
+      linkedChapterIds: [pubChapterId, secChapterId],
+      linkedAssetIds: [pubAssetId, secAssetId],
+      childWorldMapId: pubSubmapId,
+      x: 0.63,
+      y: 0.36,
+      labelOverride: null,
+      pinStyle: "floating",
+      visibility: "public",
+      revealScope: "party",
+      revealedToUserIds: [],
+      explorationStatus: "visited",
+      revealRadius: 0.14,
+      discoveredAt: now,
+      visitedAt: now,
+      anchorStatus: "confirmed",
+      notes: "SEGREDO_PIN_PARTY",
+      revision: 2,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const memberOnlyPin: GmWorldMapPin = {
+      id: "pin-member-a",
+      campaignId,
+      worldMapId,
+      locationId: secretLocId,
+      linkedMapId: draftTacticalId,
+      linkedMapVisibleToPlayers: true,
+      linkedChapterIds: [],
+      linkedAssetIds: [],
+      childWorldMapId: draftSubmapId,
+      x: 0.45,
+      y: 0.5,
+      labelOverride: "Santuário Secreto",
+      pinStyle: "secret",
+      visibility: "public",
+      revealScope: "members",
+      revealedToUserIds: [playerA],
+      explorationStatus: "discovered",
+      revealRadius: 0.1,
+      discoveredAt: now,
+      visitedAt: null,
+      anchorStatus: "confirmed",
+      notes: "SEGREDO_MEMBRO",
+      revision: 1,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const activeRoute: GmWorldMapRoute = {
+      id: "route-active",
+      campaignId,
+      worldMapId,
+      name: "Estrada Lotharan → Pântano de Neruun",
+      fromPinId: partyPin.id,
+      toPinId: memberOnlyPin.id,
+      waypoints: [
+        { x: 0.63, y: 0.36 },
+        { x: 0.54, y: 0.43 },
+        { x: 0.46, y: 0.5 },
+      ],
+      distanceValue: 45,
+      distanceUnit: "léguas",
+      durationDays: 3,
+      travelType: "road",
+      status: "active",
+      visibility: "public",
+      revealScope: "party",
+      revealedToUserIds: [],
+      color: "#e0a958",
+      publicNotes: "Estrada imperial parcialmente alagada no trecho sul.",
+      privateHazards: "EMBOSCADA_NO_PANTANO",
+      privateNotes: "NOTA_MESTRE_ROTA",
+      isCurrentRoute: true,
+      revision: 1,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const draftRoute: GmWorldMapRoute = {
+      ...activeRoute,
+      id: "route-draft",
+      name: "Caminho até Tiraan (rascunho)",
+      status: "draft",
+      isCurrentRoute: false,
+      privateHazards: "PERIGO_TIRAAN",
+    };
+
+    const partyState: GmWorldMapPartyState = {
+      worldMapId,
+      campaignId,
+      x: 0.54,
+      y: 0.43,
+      currentPinId: memberOnlyPin.id,
+      activeRouteId: activeRoute.id,
+      label: "Grupo",
+      statusNote: "Acampados no 2º dia",
+      visibility: "public",
+      revision: 1,
+      updatedAt: now,
+    };
+
+    const publicEvent: GmWorldMapJourneyEvent = {
+      id: "ev-camp",
+      campaignId,
+      worldMapId,
+      routeId: activeRoute.id,
+      pinId: partyPin.id,
+      chapterId: secChapterId,
+      kind: "camp",
+      title: "Acampamento sob a névoa",
+      dayLabel: "Dia 2",
+      publicSummary: "Fogueira protegida entre as ruínas da estrada.",
+      privateNotes: "ESPIRITO_OBSERVANDO",
+      x: 0.54,
+      y: 0.43,
+      visibility: "public",
+      revealScope: "party",
+      revealedToUserIds: [],
+      sortOrder: 1,
+      occurredAt: now,
+      revision: 1,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const memberOnlyEvent: GmWorldMapJourneyEvent = {
+      ...publicEvent,
+      id: "ev-member-a",
+      title: "Visão de Elenwë",
+      revealScope: "members",
+      revealedToUserIds: [playerA],
+    };
+
+    const fullMap: GmWorldMapDetail = {
+      id: worldMapId,
+      campaignId,
+      name: "Atlas de Elathar",
+      description: "",
+      assetId: "66666666-6666-4666-8666-666666666666",
+      imageUrl: `/api/mesa/${campaignId}/assets/66666666-6666-4666-8666-666666666666/file`,
+      imageWidth: 3840,
+      imageHeight: 2161,
+      status: "published",
+      visibility: "public",
+      mapScale: "world",
+      fogEnabled: true,
+      version: 1,
+      revision: 3,
+      needsAnchorReview: false,
+      previousVersionId: null,
+      pinCount: 2,
+      publicPinCount: 2,
+      publishedAt: now,
+      archivedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      pins: [partyPin, memberOnlyPin],
+      routes: [activeRoute, draftRoute],
+      partyState,
+      journeyEvents: [publicEvent, memberOnlyEvent],
+    };
+
+    const ctxBase = {
+      permittedTacticalMapIds: new Set([pubTacticalId]),
+      visibleSubmapIds: new Set([pubSubmapId]),
+      visibleChapterIds: new Set([pubChapterId]),
+      visibleAssetIds: new Set([pubAssetId]),
+    };
+
+    // Player A vê pin-party + pin-member-a (mas sem notas privadas, sem capítulos/assets/submapas/mapas táticos não autorizados!)
+    const projA = projectWorldMapDetailForViewer(fullMap, locMap, "player", {
+      ...ctxBase,
+      viewerUserId: playerA,
+    })!;
+    expect(projA.pins.map((p) => p.id)).toEqual(["pin-party", "pin-member-a"]);
+    expect(projA.pins[0]!.linkedMapId).toBe(pubTacticalId);
+    expect(projA.pins[0]!.linkedChapterIds).toEqual([pubChapterId]);
+    expect(projA.pins[0]!.linkedAssetIds).toEqual([pubAssetId]);
+    expect(projA.pins[0]!.childWorldMapId).toBe(pubSubmapId);
+    expect(projA.pins[0]!.notes).toBeUndefined();
+    expect(projA.pins[1]!.linkedMapId).toBeNull(); // draft tactical map bloqueado!
+    expect(projA.pins[1]!.childWorldMapId).toBeNull(); // draft submap bloqueado!
+    expect(projA.pins[1]!.revealedToUserIds).toEqual([]); // lista de membros ocultada!
+    expect(projA.routes?.map((r) => r.id)).toEqual(["route-active"]); // draftRoute ocultada!
+    expect(projA.routes?.[0]?.privateHazards).toBeUndefined();
+    expect(projA.routes?.[0]?.privateNotes).toBeUndefined();
+    expect(projA.journeyEvents?.map((e) => e.id)).toEqual(["ev-camp", "ev-member-a"]);
+    expect(projA.journeyEvents?.[0]?.privateNotes).toBeUndefined();
+    expect(projA.journeyEvents?.[0]?.chapterId).toBeNull(); // secChapterId filtrado!
+
+    // Player B NÃO vê pin-member-a, NÃO vê ev-member-a, e partyState/route zeram ponteiros para pin-member-a!
+    const projB = projectWorldMapDetailForViewer(fullMap, locMap, "player", {
+      ...ctxBase,
+      viewerUserId: playerB,
+    })!;
+    expect(projB.pins.map((p) => p.id)).toEqual(["pin-party"]);
+    expect(projB.routes?.[0]?.toPinId).toBeNull();
+    expect(projB.partyState?.currentPinId).toBeNull();
+    expect(projB.journeyEvents?.map((e) => e.id)).toEqual(["ev-camp"]);
+
+    // Party state secreto não chega ao jogador
+    expect(
+      projectWorldMapPartyStateForViewer(
+        { ...partyState, visibility: "gm-secret" },
+        "player",
+        new Set(["pin-party"]),
+        new Set(["route-active"]),
+      ),
+    ).toBeNull();
+
+    // Formatação narrativa da rota (nunca inferida por pixels)
+    expect(formatRouteMetricLabel(activeRoute)).toBe("45 léguas · 3 dias");
+    expect(
+      formatRouteMetricLabel({ distanceValue: null, distanceUnit: "", durationDays: 1 }),
+    ).toBe("1 dia");
+
+    // Validação Zod rejeita rota com < 2 waypoints ou coords fora de [0..1]
+    expect(
+      worldMapRouteCreateSchema.safeParse({
+        worldMapId,
+        name: "Curta",
+        waypoints: [{ x: 0.5, y: 0.5 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      worldMapRouteCreateSchema.safeParse({
+        worldMapId,
+        name: "Invalida",
+        waypoints: [
+          { x: -0.2, y: 0.5 },
+          { x: 0.8, y: 0.5 },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      worldMapPinRevealSchema.safeParse({
+        expectedRevision: 1,
+        revealScope: "party",
+        explorationStatus: "discovered",
+      }).success,
+    ).toBe(true);
+    expect(
+      worldMapPartyStateUpsertSchema.safeParse({
+        worldMapId,
+        x: 0.5,
+        y: 0.5,
+      }).success,
+    ).toBe(true);
+    expect(
+      worldMapJourneyEventCreateSchema.safeParse({
+        worldMapId,
+        title: "Acampamento",
+        kind: "camp",
+      }).success,
+    ).toBe(true);
+
+    // Projeções individuais também preservam segurança direta
+    expect(
+      projectWorldMapRouteForViewer(draftRoute, "player", new Set(["pin-party"]), playerA),
+    ).toBeNull();
+    expect(
+      projectWorldMapJourneyEventForViewer(
+        memberOnlyEvent,
+        "player",
+        new Set(["pin-party"]),
+        new Set(["route-active"]),
+        new Set([pubChapterId]),
+        playerB,
+      ),
+    ).toBeNull();
   });
 
   it("valida asset world-map (PNG/WebP/tamanho/SVG bloqueado) e lê dimensões 3840×2161 da arte piloto", async () => {
