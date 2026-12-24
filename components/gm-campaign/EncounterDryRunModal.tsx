@@ -18,9 +18,7 @@ import {
   type DryRunSessionState,
 } from "@/lib/game/gm-campaign/dry-run";
 import type { BoardPathPreview } from "@/lib/minis/board-scene";
-import { isOutOfFight } from "@/lib/rules/conditions";
 import { getSpell } from "@/lib/rules/spells/catalog";
-import { isCombatThreatenedBy } from "@/lib/rules/terrain";
 import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
 import {
   feetToMetersLabel,
@@ -235,36 +233,9 @@ export function EncounterDryRunModal({
     );
     if (!matching || !matching.destination) return null;
     const path = matching.path?.length ? matching.path : [actor.position, matching.destination];
-    // Calcula AoO somente contra inimigos presentes no estado projetado (nunca vaza inimigos ocultos).
-    const aooFrom: Position[] = [];
-    if (matching.type === "move" && path.length >= 2) {
-      const visibleEnemies = projected.combat.combatants.filter(
-        (c) => c.team !== actor.team && !isOutOfFight(c),
-      );
-      for (let i = 0; i < path.length - 1; i += 1) {
-        const stepCell = path[i]!;
-        const threatened = visibleEnemies.some((enemy) =>
-          isCombatThreatenedBy(
-            projected.combat,
-            stepCell,
-            actor.size,
-            enemy.position,
-            enemy.size,
-            enemy.reachFeet,
-          ),
-        );
-        if (threatened) aooFrom.push(stepCell);
-      }
-    }
     return {
       path,
-      aooFrom,
-      tone:
-        matching.type === "five-foot-step"
-          ? "step"
-          : aooFrom.length > 0
-            ? "risk"
-            : "move",
+      tone: matching.type === "five-foot-step" ? "step" : "move",
     };
   }, [state.mode, projected, hoveredSquare, effectiveMoveMode]);
 

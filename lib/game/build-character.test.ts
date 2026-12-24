@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { KNOWLEDGE_SKILL_IDS } from "@/lib/data/srd";
 import {
   combatantFromBuild,
+  defaultSpellsForClass,
   findSkillLine,
   spellSlotsFor,
   summarizeBuild,
@@ -474,6 +475,46 @@ describe("skill and finesse feats", () => {
     const legacyLine = legacySummary.skills.find((s) => s.id === "knowledge");
     expect(legacyLine?.ranks).toBe(5);
     expect(findSkillLine(legacySummary.skills, "knowledge")?.ranks).toBe(5);
+  });
+
+  test("validates Cleric domains, applies Travel/Trickery/Plant class skills, and grants Sun Greater Turning", () => {
+    const cleric: CharacterBuild = {
+      ...fighter,
+      name: "Pelorino",
+      raceId: "human",
+      classId: "cleric",
+      level: 1,
+      baseScores: { str: 12, dex: 13, con: 14, int: 8, wis: 15, cha: 10 },
+      feats: ["toughness", "dodge"],
+      weaponId: "mace",
+      spells: defaultSpellsForClass("cleric", 1, 15),
+      domains: ["domain:sun", "domain:travel"],
+    };
+
+    expect(validateBuild(cleric)).toEqual([]);
+    const summary = summarizeBuild(cleric);
+    expect(summary.greaterTurningPerDay).toBe(1);
+    expect(summary.skills.find((s) => s.id === "survival")?.classSkill).toBe(true);
+
+    const trickery = summarizeBuild({ ...cleric, domains: ["domain:trickery", "domain:plant"] });
+    expect(trickery.skills.find((s) => s.id === "bluff")?.classSkill).toBe(true);
+    expect(trickery.skills.find((s) => s.id === "disguise")?.classSkill).toBe(true);
+    expect(trickery.skills.find((s) => s.id === "hide")?.classSkill).toBe(true);
+    expect(trickery.skills.find((s) => s.id === "knowledge-nature")?.classSkill).toBe(true);
+
+    // Rejects domains on non-Clerics, duplicates, >2 domains, or invalid IDs
+    expect(validateBuild({ ...fighter, domains: ["domain:sun"] })).toContain(
+      "Apenas Clérigos escolhem domínios divinos.",
+    );
+    expect(validateBuild({ ...cleric, domains: ["domain:sun", "domain:sun"] })).toContain(
+      "Escolha domínios diferentes para o Clérigo.",
+    );
+    expect(
+      validateBuild({ ...cleric, domains: ["domain:sun", "domain:healing", "domain:war"] }),
+    ).toContain("Você pode escolher no máximo 2 domínios divinos.");
+    expect(validateBuild({ ...cleric, domains: ["domain:fake"] })).toContain(
+      "Domínio inválido: domain:fake",
+    );
   });
 });
 

@@ -243,4 +243,30 @@ describe("AoO-aware pathfinding and movement preview", () => {
     expect(preview!.active.elevationDeltaFeet).toBe(5);
     expect(preview!.active.aooCount).toBe(0);
   });
+
+  test("avoidAoo: false computes pure shortest path without leaking threats or detouring", () => {
+    const state = setupPartyTurn({ x: 2, y: 4 }, [{ id: "m-1", name: "Kobold 3", pos: { x: 4, y: 5 } }], {
+      speed: 30,
+    });
+    const blindIndex = getMoveRouteIndex(state, "pc-1", { avoidAoo: false });
+    expect(blindIndex).toBeTruthy();
+    expect(blindIndex!.threats).toHaveLength(0);
+
+    const preview = previewMoveTo(state, "pc-1", { x: 6, y: 4 }, { routeIndex: blindIndex });
+    expect(preview).toBeTruthy();
+    // Shortest geometric path straight across (20 ft), no safe detour and no previewed AoO info
+    expect(preview!.active.distanceFeet).toBe(20);
+    expect(preview!.active.aooCount).toBe(0);
+    expect(preview!.active.aooTriggers).toHaveLength(0);
+    expect(preview!.directAlternative).toBeNull();
+
+    // Actually executing the movement still provokes the real AoO in the combat engine
+    const afterMove = applyAction(state, {
+      type: "move",
+      actorId: "pc-1",
+      destination: { x: 6, y: 4 },
+      path: preview!.active.path,
+    });
+    expect(afterMove.log.some((e) => e.type === "aoo" && e.actorId === "m-1")).toBe(true);
+  });
 });

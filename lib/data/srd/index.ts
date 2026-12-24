@@ -20,6 +20,13 @@ export type {
   PrestigeClassRequirements,
   PrestigeSpellAdvancement,
 } from "./prestige-classes";
+export {
+  CLERIC_DOMAINS_CATALOG,
+  getClericDomain,
+  isCoreClericDomain,
+  isSelectableClericDomain,
+} from "./domains";
+export type { ClericDomainDef, ClericDomainSource } from "./domains";
 export { FEATS, getFeat } from "./feats";
 export type { FeatDef, FeatEffect, FeatPrereq } from "./feats";
 export { featHasEffect } from "./feats";

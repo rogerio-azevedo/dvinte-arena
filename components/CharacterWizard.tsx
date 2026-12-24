@@ -11,7 +11,11 @@ import {
   FEATS,
   RACES,
   SKILLS,
+  getClericDomain,
 } from "@/lib/data/srd";
+import { CLERIC_CORE_DOMAINS, foldSearchText } from "@/lib/data/compendium/glossary";
+import { allowedAlignmentsForClass } from "@/lib/game/alignment";
+import { multiclassClassSkills } from "@/lib/game/multiclass";
 import {
   POINT_BUY_BUDGET,
   POINT_BUY_TIERS,
@@ -73,11 +77,7 @@ const FAVORED_ENEMIES = [
 ] as const;
 
 function alignmentsFor(classId: string) {
-  return ALIGNMENTS.filter((item) => {
-    if (classId === "paladin") return item.id === "LB";
-    if (classId === "barbarian") return !item.id.startsWith("L");
-    return true;
-  });
+  return allowedAlignmentsForClass(classId);
 }
 const POINT_BUY_PRESETS: Record<PointBuyBudget, { label: string; scores: AbilityScores }> = {
   15: {
@@ -182,11 +182,16 @@ function clampSkills(
   ranks: Record<string, number>,
   classId: string,
   level: number,
+  domains: string[] = [],
 ): Record<string, number> {
-  const cls = CLASSES.find((item) => item.id === classId)!;
+  const classSkillSet = multiclassClassSkills({
+    classId,
+    level,
+    domains: classId === "cleric" && domains.length > 0 ? domains : undefined,
+  });
   const next: Record<string, number> = {};
   for (const [skillId, value] of Object.entries(ranks)) {
-    const max = maxSkillRanks(level, cls.classSkills.includes(skillId));
+    const max = maxSkillRanks(level, classSkillSet.has(skillId));
     if (value > 0) next[skillId] = Math.min(value, max);
   }
   return next;
@@ -261,6 +266,8 @@ function CharacterWizardInner({
   const [spells, setSpells] = useState<string[]>([]);
   const [spellsTouched, setSpellsTouched] = useState(false);
   const [favoredEnemy, setFavoredEnemy] = useState("humanoid");
+  const [domains, setDomains] = useState<string[]>([]);
+  const [domainQuery, setDomainQuery] = useState("");
   const [tokenId, setTokenId] = useState(defaultTokenForClass("fighter"));
   const [tokenTouched, setTokenTouched] = useState(false);
   const [skillFilter, setSkillFilter] = useState<"all" | "class">("all");
@@ -313,6 +320,19 @@ function CharacterWizardInner({
         ? spellSlotsFor(classId, level, spellScore)
         : [];
   const allowedAlignments = alignmentsFor(classId);
+  const activeDomains = useMemo(
+    () => (classId === "cleric" ? domains : []),
+    [classId, domains],
+  );
+  const classSkillSet = useMemo(
+    () =>
+      multiclassClassSkills({
+        classId,
+        level,
+        domains: activeDomains.length > 0 ? activeDomains : undefined,
+      }),
+    [classId, level, activeDomains],
+  );
 
   const effectiveDivineMetamagicId = useMemo(
     () =>
@@ -339,6 +359,7 @@ function CharacterWizardInner({
       armorId,
       shieldId,
       spells,
+      domains: activeDomains.length > 0 ? activeDomains : undefined,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
       xp: xpForLevel(level),
       tokenId,
@@ -354,7 +375,7 @@ function CharacterWizardInner({
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId, effectiveDivineMetamagicId]);
+  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, activeDomains, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId, effectiveDivineMetamagicId]);
 
   function fillSpells(
     nextClassId: string,
@@ -398,7 +419,7 @@ function CharacterWizardInner({
     setArmorId(gear.armorId);
     setShieldId(gear.shieldId);
     setBag(gear.bag);
-    setSkillRanks((current) => clampSkills(current, classId, next));
+    setSkillRanks((current) => clampSkills(current, classId, next, activeDomains));
     setFeats((current) => current.slice(0, featSlotsFor(raceId, classId, next)));
     setSpellsTouched(false);
     fillSpells(classId, scores, raceId, next, nextLevelBonuses);
@@ -407,25 +428,43 @@ function CharacterWizardInner({
   function applyRace(next: string) {
     setRaceId(next);
     setFeats((current) => current.slice(0, featSlotsFor(next, classId, level)));
-    setSkillRanks((current) => clampSkills(current, classId, level));
+    setSkillRanks((current) => clampSkills(current, classId, level, activeDomains));
     setSpellsTouched(false);
     fillSpells(classId, scores, next, level, levelBonuses);
   }
 
   function applyClass(next: string) {
+    const nextDomains = next === "cleric" ? domains : [];
     setClassId(next);
+    if (next !== "cleric") {
+      setDomains([]);
+      setDomainQuery("");
+    }
     const gear = purchaseFromKit(next, level);
     setWeaponId(gear.weaponId);
     setArmorId(gear.armorId);
     setShieldId(gear.shieldId);
     setBag(gear.bag);
-    setSkillRanks((current) => clampSkills(current, next, level));
+    setSkillRanks((current) => clampSkills(current, next, level, nextDomains));
     setFeats((current) => current.slice(0, featSlotsFor(raceId, next, level)));
     if (!tokenTouched) setTokenId(suggestedTokenForWeapon(gear.weaponId, next));
     const allowed = alignmentsFor(next);
     setAlignment((current) => (allowed.some((item) => item.id === current) ? current : allowed[0]!.id));
     setSpellsTouched(false);
     fillSpells(next, scores, raceId, level, levelBonuses);
+  }
+
+  function toggleDomain(domainId: string) {
+    setError(null);
+    setDomains((current) => {
+      const next = current.includes(domainId)
+        ? current.filter((item) => item !== domainId)
+        : current.length < 2
+          ? [...current, domainId]
+          : current;
+      setSkillRanks((ranks) => clampSkills(ranks, classId, level, next));
+      return next;
+    });
   }
 
   function assignScores(next: AbilityScores) {
@@ -483,7 +522,7 @@ function CharacterWizardInner({
   }
 
   function changeSkill(skillId: string, delta: number) {
-    const classSkill = cls.classSkills.includes(skillId);
+    const classSkill = classSkillSet.has(skillId);
     const max = maxSkillRanks(level, classSkill);
     const current = skillRanks[skillId] ?? 0;
     const next = current + delta;
@@ -513,6 +552,9 @@ function CharacterWizardInner({
   function stepError(index: number): string | null {
     const label = steps[index];
     if (label === "Identidade" && !name.trim()) return "Dê um nome ao personagem.";
+    if (label === "Raça e classe" && classId === "cleric" && activeDomains.length !== 2) {
+      return "Escolha 2 domínios para o Clérigo.";
+    }
     if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${pointBuyBudget}.`;
     if (label === "Atributos" && levelBonusRemaining !== 0) {
       return levelPointBudget === 1
@@ -602,6 +644,7 @@ function CharacterWizardInner({
       armorId,
       shieldId,
       spells,
+      domains: activeDomains.length > 0 ? activeDomains : undefined,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
       xp: xpForLevel(level),
       tokenId,
@@ -649,7 +692,7 @@ function CharacterWizardInner({
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   const visibleSkills = SKILLS.filter((skill) => {
-    if (skillFilter === "class" && !cls.classSkills.includes(skill.id)) return false;
+    if (skillFilter === "class" && !classSkillSet.has(skill.id)) return false;
     if (!foldedSkillQuery) return true;
     const foldedName = skill.name
       .normalize("NFD")
@@ -657,9 +700,16 @@ function CharacterWizardInner({
       .toLowerCase();
     return foldedName.includes(foldedSkillQuery) || skill.id.includes(foldedSkillQuery);
   }).slice().sort((a, b) => {
-    const aClass = cls.classSkills.includes(a.id) ? 0 : 1;
-    const bClass = cls.classSkills.includes(b.id) ? 0 : 1;
+    const aClass = classSkillSet.has(a.id) ? 0 : 1;
+    const bClass = classSkillSet.has(b.id) ? 0 : 1;
     return aClass - bClass || a.name.localeCompare(b.name, "pt-BR");
+  });
+  const foldedDomainQuery = foldSearchText(domainQuery);
+  const visibleDomains = CLERIC_CORE_DOMAINS.map((id) => getClericDomain(id)).filter((dom): dom is NonNullable<typeof dom> => {
+    if (!dom) return false;
+    if (!foldedDomainQuery) return true;
+    const haystack = foldSearchText(`${dom.name} ${dom.shortName} ${dom.grantedPowerPt} ${dom.notePt ?? ""} ${dom.id}`);
+    return haystack.includes(foldedDomainQuery);
   });
   const archer = visualRole(tokenId)==="ranger";
   const offer = stepName==="Aparência" && archer ? bowOffer({classId,level,weaponId,armorId,shieldId,bag}) : null;
@@ -813,6 +863,81 @@ function CharacterWizardInner({
                 ))}
               </div>
             </div>
+            {classId === "cleric" && (
+              <div>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-[#d4a054]">Domínios do Clérigo</p>
+                  <span className="text-xs text-[#b9a48a]">
+                    {activeDomains.length} de 2 escolhidos
+                  </span>
+                </div>
+                <p className="mb-3 text-xs text-[#b9a48a]">
+                  Escolha 2 domínios divinos (SRD 3.5). Cada domínio concede um poder especial e
+                  libera magias de domínio no grimório (+1 espaço por círculo). Para seguir{" "}
+                  <strong className="text-[#f0e2c0]">Servo Radiante de Pelor</strong>, inclua o{" "}
+                  <strong className="text-[#f0e2c0]">Domínio do Sol</strong> e tendência Neutro e Bom.
+                </p>
+                {activeDomains.length > 0 && (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {activeDomains.map((domId) => {
+                      const def = getClericDomain(domId);
+                      return (
+                        <button
+                          key={domId}
+                          type="button"
+                          onClick={() => toggleDomain(domId)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#c45c26] bg-[#2a1c14] px-2.5 py-1 text-xs text-[#f3e6d0]"
+                        >
+                          <span>{def?.name ?? domId}</span>
+                          <span aria-hidden="true" className="text-[#d4a054]">×</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <input
+                  type="search"
+                  aria-label="Buscar domínio de Clérigo"
+                  placeholder="Buscar domínio (ex.: Sol, Cura, Guerra, Conhecimento)..."
+                  value={domainQuery}
+                  onChange={(e) => setDomainQuery(e.target.value)}
+                  className="mb-3 w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
+                />
+                <div className="grid max-h-72 gap-2 overflow-auto pr-1 sm:grid-cols-2">
+                  {visibleDomains.map((dom) => {
+                    const selected = activeDomains.includes(dom.id);
+                    const locked = !selected && activeDomains.length >= 2;
+                    return (
+                      <button
+                        key={dom.id}
+                        type="button"
+                        disabled={locked}
+                        aria-pressed={selected}
+                        className={`rounded-xl border px-3 py-2.5 text-left disabled:opacity-40 ${
+                          selected
+                            ? "border-[#c45c26] bg-[#2a1c14]"
+                            : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
+                        }`}
+                        onClick={() => toggleDomain(dom.id)}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-medium text-[#f0e2c0]">{dom.name}</span>
+                          {selected && (
+                            <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
+                              escolhido
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-[#b9a48a]">{dom.grantedPowerPt}</p>
+                        {dom.notePt && (
+                          <p className="mt-1 text-[10px] text-[#d4a054]">{dom.notePt}</p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {classId === "ranger" && (
               <div>
                 <p className="mb-2 text-sm text-[#d4a054]">Inimigo Predileto</p>
@@ -1267,7 +1392,7 @@ function CharacterWizardInner({
                 </div>
                 <div className="max-h-[28rem] space-y-2 overflow-auto pr-1">
                   {visibleSkills.map((skill) => {
-                    const classSkill = cls.classSkills.includes(skill.id);
+                    const classSkill = classSkillSet.has(skill.id);
                     const ranks = skillRanks[skill.id] ?? 0;
                     const max = maxSkillRanks(level, classSkill);
                     const abilityScore = preview?.scores[skill.ability] ?? scores[skill.ability];
@@ -1438,6 +1563,11 @@ function CharacterWizardInner({
             <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
             <h2 className="text-xl text-[#efc383]">{name.trim()}</h2>
             <p>{preview.race.name} · {preview.cls.name} · Nível {level}</p>
+            {activeDomains.length > 0 && (
+              <p className="text-sm text-[#d4a054]">
+                Domínios: {activeDomains.map((id) => getClericDomain(id)?.name ?? id).join(" · ")}
+              </p>
+            )}
             <p>{preview.weapon.name} · {preview.armor.name} · {selectedToken?.label}</p>
             <p className="text-xs text-[#b9a48a]">
               Compra de pontos: {pointBuyTier.label} · {pointBuyBudget} pontos
@@ -1488,6 +1618,11 @@ function CharacterWizardInner({
               {preview.race.name} {preview.cls.name} {level} ·{" "}
               {ALIGNMENTS.find((item) => item.id === alignment)?.label}
             </p>
+            {activeDomains.length > 0 && (
+              <p className="text-xs text-[#d4a054]">
+                Domínios: {activeDomains.map((id) => getClericDomain(id)?.shortName ?? id).join(" · ")}
+              </p>
+            )}
             <ul className="grid grid-cols-2 gap-2">
               <li className="rounded-lg bg-[#140f0c] px-2 py-2">PV {preview.hp}</li>
               <li className="rounded-lg bg-[#140f0c] px-2 py-2">CA {preview.ac}</li>
@@ -1528,6 +1663,9 @@ function CharacterWizardInner({
             )}
             {preview.turnUndeadPerDay !== undefined && (
               <p>Expulsões/dia: {preview.turnUndeadPerDay}</p>
+            )}
+            {preview.greaterTurningPerDay !== undefined && (
+              <p>Expulsões Maiores/dia: {preview.greaterTurningPerDay}</p>
             )}
             {selectedToken && <p>Token: {selectedToken.label}</p>}
             <p>

@@ -22,11 +22,13 @@ export function ClassesPanel({
   build,
   editable,
   onChanged,
+  onEditDomains,
   performClass = runCharacterClassCommand,
 }: {
   build: CharacterBuild;
   editable: boolean;
   onChanged?: (next: CharacterBuild) => void;
+  onEditDomains?: () => void;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
 }) {
   const { openEntry } = useCompendium();
@@ -257,7 +259,7 @@ export function ClassesPanel({
                 </div>
 
                 {/* Live Prerequisite Checklist */}
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   {req.checks.map((c, idx) => (
                     <span
                       key={idx}
@@ -270,6 +272,19 @@ export function ClassesPanel({
                       {c.met ? "✓" : "○"} {c.labelPt}
                     </span>
                   ))}
+                  {editable &&
+                    onEditDomains &&
+                    p.requirements.requiredDomains &&
+                    p.requirements.requiredDomains.length > 0 &&
+                    req.checks.some((c) => !c.met && c.labelPt.startsWith("Acesso ao ")) && (
+                      <button
+                        type="button"
+                        onClick={onEditDomains}
+                        className="rounded-full border border-[#d4a054]/60 bg-[#2a1d12] px-2 py-0.5 text-[10px] text-[#f0c36a] hover:border-[#f0c36a]"
+                      >
+                        Escolher domínio →
+                      </button>
+                    )}
                 </div>
                 {p.requirements.specialNotePt && (
                   <p className="mt-1.5 text-[10px] text-[#9b866e]">{p.requirements.specialNotePt}</p>

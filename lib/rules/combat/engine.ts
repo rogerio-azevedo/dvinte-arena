@@ -4318,7 +4318,11 @@ export interface MoveRouteIndex {
   threats: MovementThreatSpec[];
 }
 
-export function getMoveRouteIndex(state: CombatState, actorId: string): MoveRouteIndex | null {
+export function getMoveRouteIndex(
+  state: CombatState,
+  actorId: string,
+  opts: { avoidAoo?: boolean } = {},
+): MoveRouteIndex | null {
   const actor = overlayActor(state, actorId);
   if (!actor) return null;
   if (hasCondition(actor, "prone") || hasCondition(actor, "disabled") || actor.usedFullRound) {
@@ -4327,13 +4331,14 @@ export function getMoveRouteIndex(state: CombatState, actorId: string): MoveRout
   if (isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0) return null;
   const remaining = remainingMoveFeet(actor);
   if (remaining < 5) return null;
-  const threats = movementThreatsFor(state, actor);
+  const avoidAoo = opts.avoidAoo !== false;
+  const threats = avoidAoo ? movementThreatsFor(state, actor) : [];
   const routes = computeReachableMoveRoutes(
     state,
     actor,
     Math.min(remaining, actor.speed),
     threats,
-    { startingDiagonals: actor.diagonalsMoved ?? 0, avoidAoo: true },
+    { startingDiagonals: actor.diagonalsMoved ?? 0, avoidAoo },
   );
   return { actorId: actor.id, routes, threats };
 }

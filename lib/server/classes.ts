@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
 import { CLASSES, isPrestigeClassId } from "@/lib/data/srd";
+import { baseClassAlignmentError } from "@/lib/game/alignment";
 import {
   checkPrestigeRequirements,
   classLevelOf,
@@ -28,17 +29,6 @@ export type ClassLevelCommand = z.infer<typeof ClassLevelCommandSchema>;
 export type ClassLevelResult =
   | { ok: true; build: CharacterBuild }
   | { ok: false; error: string; status?: number };
-
-function baseAlignmentError(classId: string, alignment: CharacterBuild["alignment"]): string | null {
-  if (classId === "paladin" && alignment !== "LB") return "Paladino precisa ser Leal e Bom.";
-  if (classId === "barbarian" && alignment.startsWith("L")) return "Bárbaro não pode ser Leal.";
-  if (classId === "bard" && alignment.startsWith("L")) return "Bardo não pode ser Leal.";
-  if (classId === "monk" && !alignment.startsWith("L")) return "Monge precisa ser Leal.";
-  if (classId === "druid" && !alignment.includes("N")) {
-    return "Druida precisa ter componente Neutro na tendência.";
-  }
-  return null;
-}
 
 /**
  * Aplica adição ou remoção de nível multiclasse / Classe de Prestígio com validação formal SRD 3.5.
@@ -70,7 +60,7 @@ export function applyClassLevelCommand(
         };
       }
     } else {
-      const alignErr = baseAlignmentError(command.classId, current.alignment);
+      const alignErr = baseClassAlignmentError(command.classId, current.alignment);
       if (alignErr) return { ok: false, error: alignErr, status: 400 };
     }
 

@@ -5,6 +5,7 @@ import {
   KNOWLEDGE_SKILL_IDS,
   PRESTIGE_CLASSES,
   getClass,
+  getClericDomain,
   getPrestigeClass,
   getSkillLabel,
   isKnowledgeSkillId,
@@ -195,12 +196,10 @@ export function multiclassClassSkills(
     const list = entry.prestigeDef?.classSkills ?? entry.baseDef!.classSkills;
     for (const id of list) set.add(id);
   }
-  const domains = effectiveDomains(build);
-  if (domains.includes("domain:knowledge")) {
-    for (const id of KNOWLEDGE_SKILL_IDS) set.add(id);
-  }
-  if (domains.includes("domain:animal")) {
-    set.add("knowledge-nature");
+  for (const dom of effectiveDomains(build)) {
+    const def = getClericDomain(dom);
+    if (!def?.classSkills) continue;
+    for (const id of def.classSkills) set.add(id);
   }
   return set;
 }

@@ -301,4 +301,84 @@ describe("CharacterSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /Escolher domínios/i }));
     expect(screen.getByRole("button", { name: "Salvar domínios" })).toBeTruthy();
   });
+
+  test("lets editable characters change alignment inline while respecting active class restrictions", async () => {
+    const clericLg: CharacterBuild = {
+      ...hero,
+      id: "cleric-align-1",
+      name: "Aurelius",
+      classId: "cleric",
+      level: 6,
+      alignment: "LB",
+      weaponId: "mace",
+    };
+    const performAlignment = vi.fn().mockResolvedValue({ ...clericLg, alignment: "NB" });
+
+    render(
+      <CharacterSheet
+        build={clericLg}
+        editable
+        perform={vi.fn()}
+        performAlignment={performAlignment}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar tendência" }));
+    fireEvent.click(screen.getByRole("button", { name: "Neutro e Bom" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar tendência" }));
+
+    expect(performAlignment).toHaveBeenCalledWith("cleric-align-1", "NB");
+
+    // Radiant Servant of Pelor locks incompatible alignments in the picker
+    cleanup();
+    const radiant: CharacterBuild = {
+      ...clericLg,
+      alignment: "NB",
+      domains: ["domain:sun", "domain:healing"],
+      classes: [
+        { classId: "cleric", level: 6 },
+        { classId: "radiant-servant-of-pelor", level: 1 },
+      ],
+    };
+    render(<CharacterSheet build={radiant} editable perform={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar tendência" }));
+    expect((screen.getByRole("button", { name: "Leal e Bom" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Neutro e Bom" }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Alignment editing is hidden when alignmentEditable is false
+    cleanup();
+    render(
+      <CharacterSheet
+        build={clericLg}
+        editable
+        alignmentEditable={false}
+        perform={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Editar tendência" })).toBeNull();
+  });
+
+  test("offers a direct shortcut from header and Classes tab to configure Cleric domains", () => {
+    const clericNoDomains: CharacterBuild = {
+      ...hero,
+      id: "cleric-nodom",
+      name: "Darius",
+      classId: "cleric",
+      level: 6,
+      alignment: "NB",
+      skillRanks: { heal: 5, "knowledge-religion": 9 },
+      feats: ["extra-turning"],
+      weaponId: "mace",
+    };
+    render(<CharacterSheet build={clericNoDomains} editable perform={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Classes" }));
+    fireEvent.change(screen.getByLabelText("Buscar classe de prestígio"), {
+      target: { value: "Pelor" },
+    });
+    expect(screen.getByText(/Acesso ao Domínio do Sol/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Escolher domínio/i }));
+    expect(screen.getByRole("button", { name: "Salvar domínios" })).toBeTruthy();
+  });
 });

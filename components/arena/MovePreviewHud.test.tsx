@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, test } from "vitest";
 import type { MoveSquarePreview } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
 
@@ -68,21 +68,18 @@ const baseSafePreview: MoveSquarePreview = {
 };
 
 describe("MovePreviewHud", () => {
-  test("displays distance, remaining movement, elevation delta, safe AoO badge, and direct shortcut toggle", () => {
-    const onToggleDirect = vi.fn();
-    render(<MovePreviewHud preview={baseSafePreview} onToggleDirect={onToggleDirect} />);
+  test("displays distance, remaining movement, and elevation delta without leaking AoO or safe-route hints", () => {
+    render(<MovePreviewHud preview={baseSafePreview} />);
 
     expect(screen.getByText(/7,5 m \(4 quad\.\)/i)).toBeTruthy();
     expect(screen.getByText(/Restam 1,5 m \(até 10,5 m c\/ Pad\)/i)).toBeTruthy();
     expect(screen.getByText(/↑ \+1,5 m/i)).toBeTruthy();
-    expect(screen.getByText(/Sem AoO/i)).toBeTruthy();
-
-    const toggleBtn = screen.getByRole("button", { name: /Atalho direto \(6 m, 1 AoO\)/i });
-    fireEvent.click(toggleBtn);
-    expect(onToggleDirect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/AoO/i)).toBeNull();
+    expect(screen.queryByText(/Atalho direto/i)).toBeNull();
+    expect(screen.queryByText(/segura/i)).toBeNull();
   });
 
-  test("displays AoO reactor names and standard-action spend warning for risky double-move routes", () => {
+  test("does not reveal AoO reactor names on risky double-move routes", () => {
     const riskyPreview: MoveSquarePreview = {
       ...baseSafePreview,
       active: {
@@ -94,11 +91,12 @@ describe("MovePreviewHud", () => {
     };
     render(<MovePreviewHud preview={riskyPreview} />);
 
-    expect(screen.getByText(/⚠ AoO \(1\): Kobold 3/i)).toBeTruthy();
     expect(screen.getByText(/Restam 3 m · consome Pad/i)).toBeTruthy();
+    expect(screen.queryByText(/AoO/i)).toBeNull();
+    expect(screen.queryByText(/Kobold 3/i)).toBeNull();
   });
 
-  test("displays dedicated five-foot-step summary", () => {
+  test("displays dedicated five-foot-step summary without AoO badges", () => {
     const stepPreview: MoveSquarePreview = {
       mode: "step",
       destination: { x: 3, y: 5 },
@@ -135,6 +133,6 @@ describe("MovePreviewHud", () => {
 
     expect(screen.getByText(/Passo de ajuste · 1,5 m/i)).toBeTruthy();
     expect(screen.getByText(/Resta 0 m/i)).toBeTruthy();
-    expect(screen.getByText(/Sem AoO/i)).toBeTruthy();
+    expect(screen.queryByText(/AoO/i)).toBeNull();
   });
 });

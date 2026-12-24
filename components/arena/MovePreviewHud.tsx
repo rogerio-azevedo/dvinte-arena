@@ -3,40 +3,19 @@
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import type { MoveSquarePreview } from "@/lib/rules/combat/engine";
 
-function uniqueReactorNames(preview: MoveSquarePreview): string[] {
-  const seen = new Set<string>();
-  const names: string[] = [];
-  for (const trigger of preview.active.aooTriggers) {
-    for (const reactor of trigger.reactors) {
-      if (seen.has(reactor.id)) continue;
-      seen.add(reactor.id);
-      names.push(reactor.name);
-    }
-  }
-  return names;
-}
-
 export function MovePreviewHud({
   preview,
   phone = false,
-  onToggleDirect,
 }: {
   preview: MoveSquarePreview;
   phone?: boolean;
-  onToggleDirect?: () => void;
 }) {
-  const { active, safe, directAlternative, usingDirect, mode } = preview;
+  const { active, mode } = preview;
   const squares = Math.max(0, active.path.length - 1);
-  const reactors = uniqueReactorNames(preview);
-  const hasRisk = active.aooCount > 0;
   const elevDelta = active.elevationDeltaFeet;
 
   const borderClass =
-    mode === "step"
-      ? "border-[#7de4f0]/45"
-      : hasRisk
-        ? "border-[#e07a72]/60"
-        : "border-[#9fd67f]/45";
+    mode === "step" ? "border-[#7de4f0]/45" : "border-[#9fd67f]/45";
 
   const remainingText =
     mode === "step"
@@ -78,51 +57,6 @@ export function MovePreviewHud({
           <span className="text-[#fde68a]">
             {elevDelta > 0 ? `↑ +${formatMeters(elevDelta)}` : `↓ −${formatMeters(Math.abs(elevDelta))}`}
           </span>
-        </>
-      )}
-
-      <span className="text-[#d4a054]/40" aria-hidden="true">
-        ·
-      </span>
-
-      {hasRisk ? (
-        <span className="rounded-full bg-[#6e2418]/90 px-2 py-0.5 font-medium text-[#ffd0c7]">
-          ⚠ AoO ({active.aooCount}): {reactors.join(", ")}
-        </span>
-      ) : (
-        <span
-          className={`rounded-full px-2 py-0.5 font-medium ${
-            mode === "step"
-              ? "bg-[#1c4b55]/90 text-[#c9f4fa]"
-              : "bg-[#24451e]/90 text-[#c8f2b2]"
-          }`}
-        >
-          Sem AoO
-        </span>
-      )}
-
-      {directAlternative && (
-        <>
-          <span className="text-[#d4a054]/40" aria-hidden="true">
-            ·
-          </span>
-          {onToggleDirect ? (
-            <button
-              type="button"
-              onClick={onToggleDirect}
-              className="rounded-full border border-[#d4a054]/30 bg-[#2b1f17] px-2 py-0.5 text-[11px] text-[#e6d7be] hover:bg-[#3a2a1c]"
-            >
-              {usingDirect
-                ? `Usar segura (${formatMeters(safe.distanceFeet)})`
-                : `Atalho direto (${formatMeters(directAlternative.distanceFeet)}, ${directAlternative.aooCount} AoO) · Shift`}
-            </button>
-          ) : (
-            <span className="text-[11px] text-[#b9a48a]">
-              {usingDirect
-                ? `Solte Shift p/ segura (${formatMeters(safe.distanceFeet)})`
-                : `Shift: direta (${formatMeters(directAlternative.distanceFeet)}, ${directAlternative.aooCount} AoO)`}
-            </span>
-          )}
         </>
       )}
     </div>

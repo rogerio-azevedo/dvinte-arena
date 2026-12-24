@@ -215,9 +215,6 @@ export function ArenaClient({
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
-  const [shiftDirect, setShiftDirect] = useState(false);
-  const [directRouteActorId, setDirectRouteActorId] = useState<string | null>(null);
-  const preferDirectRoute = Boolean(actor && directRouteActorId === actor.id);
   const [previewFacing, setPreviewFacing] = useState<number | null>(null);
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
@@ -294,24 +291,6 @@ export function ArenaClient({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSheet]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Shift") setShiftDirect(true);
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Shift") setShiftDirect(false);
-    };
-    const onBlur = () => setShiftDirect(false);
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, []);
 
   const presenting = animating || view.playing || view.fx.length > 0;
   const heroIds = builds.map((build) => build.id);
@@ -493,45 +472,25 @@ export function ArenaClient({
   }, [climbGroups]);
 
   const routeIndex = useMemo(
-    () => (ownTurn && actor ? getMoveRouteIndex(combat, actor.id) : null),
+    () => (ownTurn && actor ? getMoveRouteIndex(combat, actor.id, { avoidAoo: false }) : null),
     [ownTurn, actor, combat],
   );
-  const hasAnyDirectAlternative = useMemo(() => {
-    if (!routeIndex) return false;
-    for (const pair of routeIndex.routes.values()) {
-      if (pair.direct.length !== pair.safe.length) return true;
-      for (let i = 0; i < pair.direct.length; i++) {
-        if (pair.direct[i]!.x !== pair.safe[i]!.x || pair.direct[i]!.y !== pair.safe[i]!.y) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }, [routeIndex]);
-  const useDirectRoute = shiftDirect || preferDirectRoute;
 
   const movePreview = useMemo(() => {
     if (!playerTurn || !actor || presenting || !hoveredSquare) return null;
     if (effectiveMode !== "move" && effectiveMode !== "step") return null;
     return previewMoveTo(combat, actor.id, hoveredSquare, {
       mode: effectiveMode,
-      preferDirect: useDirectRoute,
       routeIndex,
       legal,
     });
-  }, [playerTurn, actor, presenting, hoveredSquare, effectiveMode, combat, useDirectRoute, routeIndex, legal]);
+  }, [playerTurn, actor, presenting, hoveredSquare, effectiveMode, combat, routeIndex, legal]);
 
   const boardPathPreview = useMemo<BoardPathPreview | null>(() => {
     if (!movePreview) return null;
     return {
       path: movePreview.active.path,
-      aooFrom: movePreview.active.aooTriggers.map((trigger) => trigger.from),
-      tone:
-        movePreview.mode === "step"
-          ? "step"
-          : movePreview.active.aooCount > 0
-            ? "risk"
-            : "move",
+      tone: movePreview.mode === "step" ? "step" : "move",
     };
   }, [movePreview]);
 
@@ -565,7 +524,6 @@ export function ArenaClient({
     }
     const planned = previewMoveTo(combat, actor.id, pos, {
       mode: "move",
-      preferDirect: useDirectRoute,
       routeIndex,
       legal,
     });
@@ -809,13 +767,6 @@ export function ArenaClient({
       onAction={onAction}
       onPreviewFacing={setPreviewFacing}
       movePreview={movePreview}
-      showRouteToggle={hasAnyDirectAlternative}
-      preferDirectRoute={useDirectRoute}
-      onToggleDirectRoute={() =>
-        setDirectRouteActorId((current) =>
-          actor && current === actor.id ? null : (actor?.id ?? null),
-        )
-      }
     />
   );
 
@@ -869,7 +820,9 @@ export function ArenaClient({
               onFxDone={handleFxDone}
               onDiceSettled={notifySettled}
             />
-            {scenePreset && <p className="pointer-events-none absolute bottom-2 right-4 z-10 hidden whitespace-nowrap rounded-full bg-[#1a120e]/80 px-2.5 py-1 text-[10px] text-[#e6d7be] sm:block">Arraste o fundo para girar · Direito para deslocar · Roda para zoom</p>}
+            <p className="pointer-events-none absolute bottom-2 right-4 z-10 hidden whitespace-nowrap rounded-full bg-[#1a120e]/80 px-2.5 py-1 text-[10px] text-[#e6d7be] sm:block">
+              Arraste o fundo para girar · Direito para deslocar · Roda para zoom
+            </p>
             {!phone && (
               <DiceResultCard batch={view.batch} stages={view.visibleStages} zone={zone} fading={view.fading} />
             )}

@@ -89,6 +89,7 @@ export function CampaignInventory({
           build={hero}
           editable
           featsEditable={false}
+          alignmentEditable={false}
           tokenEditable={Boolean(onChangeToken)}
           party={party.map((member) => ({ id: member.id, name: member.name }))}
           onSelectHero={setSelectedId}

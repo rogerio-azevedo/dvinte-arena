@@ -1,19 +1,27 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { changeAlignment } from "@/lib/client/alignment";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
 import { changeToken } from "@/lib/client/token";
 import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
+import { getClericDomain } from "@/lib/data/srd";
+import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
-import { ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
-import { effectiveCasterProgressions, formatClassSummaryPt } from "@/lib/game/multiclass";
+import { ALIGNMENTS, ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
+import {
+  effectiveCasterProgressions,
+  effectiveDomains,
+  formatClassSummaryPt,
+  maxSelectableDomains,
+} from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
-import type { CharacterBuild, EquipSlot } from "@/lib/rules/types";
+import type { Alignment, CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
@@ -37,6 +45,7 @@ export function CharacterSheet({
   build,
   editable,
   featsEditable = editable,
+  alignmentEditable = editable,
   tokenEditable = editable,
   combat,
   party,
@@ -44,11 +53,13 @@ export function CharacterSheet({
   onChanged,
   perform = changeEquipment,
   performFeats = changeFeats,
+  performAlignment = changeAlignment,
   performToken = changeToken,
 }: {
   build: CharacterBuild;
   editable: boolean;
   featsEditable?: boolean;
+  alignmentEditable?: boolean;
   tokenEditable?: boolean;
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
@@ -56,16 +67,23 @@ export function CharacterSheet({
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
   performFeats?: (id: string, selection: FeatSelection) => Promise<CharacterBuild>;
+  performAlignment?: (id: string, alignment: Alignment) => Promise<CharacterBuild>;
   performToken?: (id: string, tokenId: string) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<Tab>("bag");
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
   const [selectedBagId, setSelectedBagId] = useState<string | null>(null);
   const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
+  const [alignmentEditor, setAlignmentEditor] = useState<{ heroId: string; alignment: Alignment } | null>(null);
+  const [domainEditRequest, setDomainEditRequest] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const summary = summarizeBuild(build);
+  const activeDomains = effectiveDomains(build);
+  const selectableDomainLimit = maxSelectableDomains(build);
+  const editingAlignment = Boolean(alignmentEditable && alignmentEditor?.heroId === build.id);
+  const draftAlignment = editingAlignment ? alignmentEditor!.alignment : build.alignment;
   const primaryProgression =
     effectiveCasterProgressions(build).find((p) => p.listId === build.classId) ??
     effectiveCasterProgressions(build)[0];
@@ -115,15 +133,81 @@ export function CharacterSheet({
     if (saved) setDraftToken(null);
   }
 
+  async function saveAlignment() {
+    if (!editingAlignment || draftAlignment === build.alignment) return;
+    const saved = await save(
+      performAlignment(build.id, draftAlignment),
+      "Não foi possível mudar a tendência.",
+    );
+    if (saved) setAlignmentEditor(null);
+  }
+
+  function openDomainsEditor() {
+    setTab("spells");
+    setDomainEditRequest((count) => count + 1);
+    setError(null);
+    panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }
+
   return (
     <section className="grid gap-4 text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
       <div className="grid gap-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-2xl text-[#d4a054]">{build.name}</h2>
-            <p className="text-sm text-[#b9a48a]">
-              {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-[#b9a48a]">
+              <p>
+                {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
+              </p>
+              {alignmentEditable && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setError(null);
+                    setAlignmentEditor((current) =>
+                      current?.heroId === build.id
+                        ? null
+                        : { heroId: build.id, alignment: build.alignment },
+                    );
+                  }}
+                  className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
+                >
+                  {editingAlignment ? "Fechar tendência" : "Editar tendência"}
+                </button>
+              )}
+            </div>
+            {(activeDomains.length > 0 || selectableDomainLimit > 0) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
+                <span className="text-[#d4a054]">Domínios:</span>
+                {activeDomains.length > 0 ? (
+                  activeDomains.map((domId) => {
+                    const def = getClericDomain(domId);
+                    return (
+                      <span
+                        key={domId}
+                        title={def?.grantedPowerPt}
+                        className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[11px] text-[#f0e2c0]"
+                      >
+                        {def?.shortName ?? domId}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <span className="text-[#9b866e]">nenhum</span>
+                )}
+                {editable && selectableDomainLimit > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openDomainsEditor}
+                    className="rounded-full border border-[#3a2a1c] px-2 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
+                  >
+                    Editar domínios
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <p className="text-sm text-[#f3e6d0]">
             PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
@@ -131,6 +215,65 @@ export function CharacterSheet({
             {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
           </p>
         </header>
+        {editingAlignment && (
+          <div className="grid gap-2.5 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[#d4a054]">Alterar tendência</span>
+              <span className="text-[11px] text-[#9b866e]">
+                Atual: {ALIGNMENT_LABEL[build.alignment]}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {ALIGNMENTS.map((item) => {
+                const restriction = alignmentRestrictionForBuild(build, item.id);
+                const selected = draftAlignment === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy || Boolean(restriction)}
+                    title={restriction ?? item.label}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setError(null);
+                      setAlignmentEditor({ heroId: build.id, alignment: item.id });
+                    }}
+                    className={`rounded-lg border px-2 py-1.5 text-center text-[11px] disabled:cursor-not-allowed disabled:opacity-35 ${
+                      selected
+                        ? "border-[#c45c26] bg-[#2a1c14] text-[#f3e6d0]"
+                        : "border-[#3a2a1c] bg-[#18110c] text-[#b9a48a] hover:border-[#d4a054]/60"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+            {ALIGNMENTS.some((item) => alignmentRestrictionForBuild(build, item.id) !== null) && (
+              <p className="text-[11px] text-[#9b866e]">
+                Opções desativadas conflitam com os requisitos de tendência das classes ativas.
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setAlignmentEditor(null)}
+                className="rounded-full border border-[#3a2a1c] px-3 py-1 text-[11px] text-[#b9a48a]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={busy || draftAlignment === build.alignment}
+                onClick={() => void saveAlignment()}
+                className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] text-white disabled:opacity-40"
+              >
+                Salvar tendência
+              </button>
+            </div>
+          </div>
+        )}
         {party && party.length > 1 && (
           <div className="flex flex-wrap gap-2">
             {party.map((hero) => (
@@ -144,6 +287,7 @@ export function CharacterSheet({
                   setSelectedSlot(null);
                   setSelectedBagId(null);
                   setDraftToken(null);
+                  setAlignmentEditor(null);
                   setError(null);
                   onSelectHero?.(hero.id);
                 }}
@@ -230,7 +374,12 @@ export function CharacterSheet({
           />
         )}
         {tab === "classes" && (
-          <ClassesPanel build={build} editable={editable} onChanged={onChanged} />
+          <ClassesPanel
+            build={build}
+            editable={editable}
+            onChanged={onChanged}
+            onEditDomains={selectableDomainLimit > 0 ? openDomainsEditor : undefined}
+          />
         )}
         {tab === "feats" && (
           <FeatsPanel
@@ -251,6 +400,7 @@ export function CharacterSheet({
             character={characterContext}
             build={build}
             editable={editable}
+            openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
           />
         )}

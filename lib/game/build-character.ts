@@ -6,6 +6,7 @@ import {
   getClass,
   getRace,
   isKnowledgeSkillId,
+  isSelectableClericDomain,
   resolveLoadout,
 } from "@/lib/data/srd";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
@@ -34,11 +35,14 @@ import type {
   Combatant,
   Position,
 } from "@/lib/rules/types";
+import { baseClassAlignmentError } from "./alignment";
 import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
 import {
   classLevelOf,
   effectiveCasterProgressions,
+  effectiveDomains,
+  maxSelectableDomains,
   multiclassBab,
   multiclassBaseSaves,
   multiclassClassSkills,
@@ -183,22 +187,31 @@ export function validateBuild(build: CharacterBuild): string[] {
   }
   try {
     const cls = getClass(build.classId);
-    if (cls.id === "paladin" && build.alignment !== "LB") {
-      errors.push("Paladino precisa ser Leal e Bom.");
-    }
-    if ((cls.id === "barbarian" || cls.id === "bard") && build.alignment.startsWith("L")) {
-      errors.push(
-        cls.id === "bard" ? "Bardo não pode ser Leal." : "Bárbaro não pode ser Leal.",
-      );
-    }
-    if (cls.id === "monk" && !build.alignment.startsWith("L")) {
-      errors.push("Monge precisa ser Leal.");
-    }
-    if (cls.id === "druid" && !build.alignment.includes("N")) {
-      errors.push("Druida precisa ter componente Neutro na tendência.");
-    }
+    const alignError = baseClassAlignmentError(cls.id, build.alignment);
+    if (alignError) errors.push(alignError);
     if (cls.id === "ranger" && !build.favoredEnemy) {
       errors.push("Escolha o Inimigo Predileto.");
+    }
+    if (build.domains && build.domains.length > 0) {
+      const maxDomains = maxSelectableDomains(build);
+      if (maxDomains <= 0) {
+        errors.push("Apenas Clérigos escolhem domínios divinos.");
+      } else {
+        const uniqueDomains = new Set(build.domains);
+        if (uniqueDomains.size !== build.domains.length) {
+          errors.push("Escolha domínios diferentes para o Clérigo.");
+        } else if (build.domains.length > maxDomains) {
+          errors.push(`Você pode escolher no máximo ${maxDomains} domínios divinos.`);
+        } else {
+          const hasRadiantBonus = classLevelOf(build, "radiant-servant-of-pelor") >= 5;
+          for (const dom of build.domains) {
+            if (!isSelectableClericDomain(dom, hasRadiantBonus)) {
+              errors.push(`Domínio inválido: ${dom}`);
+              break;
+            }
+          }
+        }
+      }
     }
     if (cls.casting && cls.spellAbility && hasArenaSpellList(cls.id)) {
       const score = abilityScoresFor(build)[cls.spellAbility];
@@ -547,13 +560,16 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     : undefined;
   const turnUndeadPerDay = turnUndeadParts ? Math.max(0, totalOf(turnUndeadParts)) : undefined;
   const radiantServantLevel = classLevelOf(build, "radiant-servant-of-pelor");
+  const hasSunDomain = effectiveDomains(build).includes("domain:sun");
   const greaterTurningParts: RollModifier[] | undefined =
     radiantServantLevel >= 1
       ? [
           { label: "base", value: 3 },
           { label: "Carisma", value: abilityModifier(scores.cha) },
         ]
-      : undefined;
+      : hasSunDomain && hasTurnUndead(build)
+        ? [{ label: "Domínio do Sol", value: 1 }]
+        : undefined;
   const greaterTurningPerDay = greaterTurningParts
     ? Math.max(0, totalOf(greaterTurningParts))
     : undefined;

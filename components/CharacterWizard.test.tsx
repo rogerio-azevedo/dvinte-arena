@@ -18,7 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function goToAttributesStep(options: { name: string; level?: number; raceName?: string; className?: string }) {
+function goToAttributesStep(options: {
+  name: string;
+  level?: number;
+  raceName?: string;
+  className?: string;
+  domains?: string[];
+}) {
   fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
     target: { value: options.name },
   });
@@ -34,6 +40,11 @@ function goToAttributesStep(options: { name: string; level?: number; raceName?: 
   }
   if (options.className) {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${options.className}`) }));
+  }
+  if (options.domains) {
+    for (const domainName of options.domains) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${domainName}`) }));
+    }
   }
   fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 }
@@ -297,7 +308,11 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
       level: 6,
       raceName: "Humano",
       className: "Clérigo",
+      domains: ["Domínio do Sol", "Domínio da Cura"],
     });
+
+    // Sun domain shows 1/day Greater Turning right in the preview sidebar
+    expect(screen.getByText("Expulsões Maiores/dia: 1")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
     fireEvent.click(
@@ -363,5 +378,42 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
       "extra-turning",
     ]);
     expect(completed[0]!.divineMetamagicFeatId).toBe("persistent-spell");
+    expect(completed[0]!.domains).toEqual(["domain:sun", "domain:healing"]);
+  });
+
+  test("requires choosing 2 Cleric domains in Raça e classe and applies domain class skills", () => {
+    render(<CharacterWizard onComplete={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
+      target: { value: "Pelorino" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^Clérigo/ }));
+
+    // Cannot proceed without selecting 2 domains
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("Escolha 2 domínios para o Clérigo.")).toBeTruthy();
+
+    // Search and pick Domínio do Sol and Domínio da Viagem (grants Sobrevivência as class skill)
+    const domainSearch = screen.getByLabelText("Buscar domínio de Clérigo");
+    fireEvent.change(domainSearch, { target: { value: "sol" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Domínio do Sol/ }));
+    fireEvent.change(domainSearch, { target: { value: "viagem" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Domínio da Viagem/ }));
+
+    expect(screen.getByText("2 de 2 escolhidos")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "Atributos" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "Perícias e talentos" })).toBeTruthy();
+
+    // Sobrevivência should appear as a class skill (máx. 4 at level 1) thanks to Domínio da Viagem
+    const skillSearch = screen.getByPlaceholderText("Buscar perícia");
+    fireEvent.change(skillSearch, { target: { value: "sobrevivencia" } });
+    expect(screen.getByText("Sobrevivência")).toBeTruthy();
+    expect(screen.getByText(/máx\. 4/)).toBeTruthy();
   });
 });

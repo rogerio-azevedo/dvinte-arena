@@ -263,9 +263,6 @@ export function ActionBar({
   onAttackChoice,
   onDefensiveCast,
   movePreview = null,
-  showRouteToggle = false,
-  preferDirectRoute = false,
-  onToggleDirectRoute,
 }: {
   actor: Combatant | null;
   mode: ActionMode;
@@ -294,9 +291,6 @@ export function ActionBar({
   onAttackChoice?: (choice: AttackChoice) => void;
   onDefensiveCast?: (value: boolean) => void;
   movePreview?: MoveSquarePreview | null;
-  showRouteToggle?: boolean;
-  preferDirectRoute?: boolean;
-  onToggleDirectRoute?: () => void;
 }) {
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
@@ -1156,30 +1150,6 @@ export function ActionBar({
       </div>
     ) : null;
 
-  const routeToggleChip =
-    mode === "move" && showRouteToggle && onToggleDirectRoute ? (
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={preferDirectRoute}
-        title={
-          preferDirectRoute
-            ? "Modo rota direta: prefere o menor percurso mesmo provocando ataque de oportunidade. Clique para voltar à rota segura."
-            : "Modo rota segura: sugere desvios sem ataque de oportunidade. Clique (ou segure Shift) para usar atalho direto arriscado."
-        }
-        className={`shrink-0 rounded-full border px-3 text-xs font-medium shadow-lg transition-colors ${
-          phone ? "h-9" : "py-1.5"
-        } ${
-          preferDirectRoute
-            ? "border-[#e07a72]/70 bg-[#6e2418]/95 text-[#ffd0c7]"
-            : "border-[#9fd67f]/35 bg-[#221812]/95 text-[#d8efc9] hover:bg-[#3a2a1c]"
-        }`}
-        onClick={onToggleDirectRoute}
-      >
-        {preferDirectRoute ? "Rota: Direta (arriscada)" : "Rota: Segura"}
-      </button>
-    ) : null;
-
   const totalMoveFeet = actor ? remainingMoveFeet(actor) : 0;
   const primaryMoveFeet = actor ? moveActionRemainingFeet(actor) : 0;
   const budget = actor && (
@@ -1209,7 +1179,7 @@ export function ActionBar({
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
     const hasContextualRow = Boolean(
-      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons || routeToggleChip,
+      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons,
     );
     const hasUtilityRow = Boolean(actor);
 
@@ -1217,7 +1187,7 @@ export function ActionBar({
       <div className="px-2 pb-2">
         {movePreview && !disabled && (
           <div className="mb-1.5 flex justify-center">
-            <MovePreviewHud preview={movePreview} phone onToggleDirect={onToggleDirectRoute} />
+            <MovePreviewHud preview={movePreview} phone />
           </div>
         )}
         <div className="flex min-h-7 items-center justify-between gap-2 px-1 text-xs text-[#b9a48a]">
@@ -1236,7 +1206,6 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
-              {routeToggleChip}
               {activeSpellChip}
               {showPhoneTargets &&
                 targets.map((target) => (
@@ -1331,7 +1300,7 @@ export function ActionBar({
     targets.length > 0;
 
   const hasDesktopContextStrip = Boolean(
-    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets || routeToggleChip,
+    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets,
   );
 
   return (
@@ -1340,7 +1309,7 @@ export function ActionBar({
       className="pointer-events-none absolute inset-x-0 bottom-4 z-40 flex flex-col items-center gap-2 px-4"
     >
       {movePreview && !disabled && !desktopPopoverBody && (
-        <MovePreviewHud preview={movePreview} onToggleDirect={onToggleDirectRoute} />
+        <MovePreviewHud preview={movePreview} />
       )}
 
       {desktopPopoverBody && desktopPopoverTitle && (
@@ -1371,7 +1340,6 @@ export function ActionBar({
       {hasDesktopContextStrip && (
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
-          {routeToggleChip}
           {activeSpellChip}
           {styleButtons}
           {showDesktopTargets && (

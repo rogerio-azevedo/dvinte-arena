@@ -94,8 +94,7 @@ export type { BoardDiceState };
 
 export interface BoardPathPreview {
   path: Position[];
-  aooFrom: Position[];
-  tone: "move" | "step" | "risk";
+  tone: "move" | "step";
 }
 
 export interface BoardSceneProps {
@@ -418,7 +417,7 @@ export class BoardScene {
     }
     const preview = this.props.pathPreview;
     const previewKey = preview
-      ? `${mapKey}|${preview.tone}|${preview.path.map((p) => `${p.x},${p.y}`).join(">")}|${preview.aooFrom.map((p) => `${p.x},${p.y}`).join(";")}`
+      ? `${mapKey}|${preview.tone}|${preview.path.map((p) => `${p.x},${p.y}`).join(">")}`
       : "";
     if (previewKey !== this.previewKey) {
       this.previewKey = previewKey;
@@ -822,9 +821,7 @@ export class BoardScene {
     const palette =
       preview.tone === "step"
         ? { line: 0x7de4f0, marker: 0xd8f8fc }
-        : preview.tone === "risk"
-          ? { line: 0xf97316, marker: 0xffd0c7 }
-          : { line: 0xb8f28a, marker: 0xe9ffd2 };
+        : { line: 0xb8f28a, marker: 0xe9ffd2 };
 
     const points = preview.path.map((cell) => {
       const world = this.cellToWorld(cell);
@@ -881,40 +878,6 @@ export class BoardScene {
     destRing.position.copy(destPoint);
     destRing.position.y += 0.006;
     this.previewGroup.add(destRing);
-
-    // Marcadores vermelhos de alerta exatamente nas casas de saída que provocam AoO.
-    const seenAoo = new Set<string>();
-    for (const cell of preview.aooFrom) {
-      const k = `${cell.x},${cell.y}`;
-      if (seenAoo.has(k)) continue;
-      seenAoo.add(k);
-      const world = this.cellToWorld(cell);
-      const y = world.y + 0.095;
-      const aooRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.26, 0.36, 20),
-        new THREE.MeshBasicMaterial({
-          color: 0xef4444,
-          transparent: true,
-          opacity: 0.95,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-      );
-      aooRing.rotation.x = -Math.PI / 2;
-      aooRing.position.set(world.x, y, world.z);
-      this.previewGroup.add(aooRing);
-
-      const cross = new THREE.LineSegments(
-        new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(world.x - 0.18, y + 0.005, world.z - 0.18),
-          new THREE.Vector3(world.x + 0.18, y + 0.005, world.z + 0.18),
-          new THREE.Vector3(world.x + 0.18, y + 0.005, world.z - 0.18),
-          new THREE.Vector3(world.x - 0.18, y + 0.005, world.z + 0.18),
-        ]),
-        new THREE.LineBasicMaterial({ color: 0xfecaca }),
-      );
-      this.previewGroup.add(cross);
-    }
   }
 
   private syncMinis(skipId?: string): void {
@@ -2420,8 +2383,15 @@ export class BoardScene {
     }
     if (event.button === 1 || event.button === 2) {
       event.preventDefault();
-      if(this.sceneryPreset() && event.button === 2) this.mousePan = event;
-      else this.orbit = { x: event.clientX, y: event.clientY };
+      this.cancelDrag();
+      this.pointerDownAt = null;
+      if (event.button === 2) {
+        this.orbit = null;
+        this.mousePan = { clientX: event.clientX, clientY: event.clientY };
+      } else {
+        this.mousePan = null;
+        this.orbit = { x: event.clientX, y: event.clientY };
+      }
       this.renderer.domElement.setPointerCapture(event.pointerId);
       this.renderer.domElement.style.cursor = "grabbing";
       return;
@@ -2438,7 +2408,7 @@ export class BoardScene {
     if (id && canDragId && !this.fxRunning && !this.moving) {
       this.drag = { id, startX: event.clientX, startY: event.clientY, active: false };
       this.renderer.domElement.setPointerCapture(event.pointerId);
-    } else if(this.sceneryPreset() && event.pointerType === "mouse") {
+    } else if (event.pointerType === "mouse") {
       this.renderer.domElement.setPointerCapture(event.pointerId);
     }
   };
@@ -2451,13 +2421,23 @@ export class BoardScene {
   }
 
   private onPointerMove = (event: PointerEvent): void => {
-    if(this.mousePan){
+    if (this.mousePan) {
       this.reportHoverCell(null);
-      this.moveTouches([this.mousePan],[event]);
-      this.mousePan = event; return;
+      this.moveTouches([this.mousePan], [event]);
+      this.mousePan = { clientX: event.clientX, clientY: event.clientY };
+      return;
     }
-    if(this.sceneryPreset() && event.pointerType === "mouse" && !this.drag && !this.orbit && (event.buttons & 1) && this.pointerDownAt && Math.hypot(event.clientX-this.pointerDownAt.x,event.clientY-this.pointerDownAt.y) >= CLICK_SLOP_PX){
-      this.orbit = this.pointerDownAt; this.pointerDownAt=null;
+    if (
+      event.pointerType === "mouse" &&
+      !this.drag &&
+      !this.orbit &&
+      (event.buttons & 1) &&
+      this.pointerDownAt &&
+      Math.hypot(event.clientX - this.pointerDownAt.x, event.clientY - this.pointerDownAt.y) >=
+        CLICK_SLOP_PX
+    ) {
+      this.orbit = this.pointerDownAt;
+      this.pointerDownAt = null;
       this.reportHoverCell(null);
       this.renderer.domElement.style.cursor = "grabbing";
     }

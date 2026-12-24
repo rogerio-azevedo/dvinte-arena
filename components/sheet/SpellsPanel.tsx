@@ -20,7 +20,7 @@ import {
   SUPPORT_LEVEL_PT,
 } from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry } from "@/lib/data/compendium/schema";
-import { SPELLS, getClass } from "@/lib/data/srd";
+import { SPELLS, getClass, getClericDomain } from "@/lib/data/srd";
 import {
   applyAbilityBonusSlots,
   casterLevelForClass,
@@ -41,6 +41,7 @@ export function SpellsPanel({
   character,
   build,
   editable = false,
+  openDomainsSignal = 0,
   onChanged,
   performGrimoire = runCharacterGrimoireCommand,
 }: {
@@ -49,13 +50,16 @@ export function SpellsPanel({
   character?: CompendiumCharacterContext;
   build?: CharacterBuild;
   editable?: boolean;
+  openDomainsSignal?: number;
   onChanged?: (next: CharacterBuild) => void;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
 }) {
   const { openEntry } = useCompendium();
   const [browsing, setBrowsing] = useState(false);
-  const [editingDomains, setEditingDomains] = useState(false);
+  const [editingDomains, setEditingDomains] = useState(() => openDomainsSignal > 0);
+  const [lastDomainsSignal, setLastDomainsSignal] = useState(openDomainsSignal);
   const [draftDomains, setDraftDomains] = useState<string[]>(() => build?.domains ?? []);
+  const [browseList, setBrowseList] = useState<string>("");
   const [browseCircle, setBrowseCircle] = useState<string>("all");
   const [browseQuery, setBrowseQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -96,6 +100,40 @@ export function SpellsPanel({
     ],
     [hasRadiantBonusDomain],
   );
+  if (openDomainsSignal !== lastDomainsSignal) {
+    setLastDomainsSignal(openDomainsSignal);
+    if (openDomainsSignal > 0 && editable && selectableDomainLimit > 0) {
+      setDraftDomains(build?.domains ?? []);
+      setEditingDomains(true);
+    }
+  }
+  const browseableLists = useMemo(() => {
+    const lists: { id: string; label: string }[] = [];
+    const seen = new Set<string>();
+    const add = (id: string, label: string) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      lists.push({ id, label });
+    };
+    if (primaryProgression) {
+      add(primaryProgression.listId, primaryProgression.labelPt);
+    } else if (build && cls) {
+      add(build.classId, cls.name);
+    }
+    for (const prog of progressions) {
+      add(prog.listId, prog.labelPt);
+    }
+    for (const dom of activeDomains) {
+      if ((CLERIC_CORE_DOMAINS as readonly string[]).includes(dom)) {
+        add(dom, formatSpellListPt(dom));
+      }
+    }
+    return lists;
+  }, [primaryProgression, build, cls, progressions, activeDomains]);
+  const effectiveBrowseList =
+    browseList && browseableLists.some((item) => item.id === browseList)
+      ? browseList
+      : (browseableLists[0]?.id ?? build?.classId ?? "");
 
   const dailySlots = useMemo(() => {
     if (!build || !cls || !isCaster) return [];
@@ -126,17 +164,17 @@ export function SpellsPanel({
   }, [browsing, browseQuery]);
 
   const browseKey = build
-    ? `${build.classId}::${browseCircle}::${debouncedQuery.trim()}`
+    ? `${effectiveBrowseList}::${browseCircle}::${debouncedQuery.trim()}`
     : "";
 
   useEffect(() => {
-    if (!browsing || !build || !isCaster || catalogState.key === browseKey) return;
+    if (!browsing || !build || !isCaster || !effectiveBrowseList || catalogState.key === browseKey) return;
     const controller = new AbortController();
     fetchCompendiumSearch(
       {
         q: debouncedQuery.trim() || undefined,
         kinds: ["spell"],
-        spellList: build.classId,
+        spellList: effectiveBrowseList,
         spellLevel: browseCircle !== "all" ? Number(browseCircle) : undefined,
         sort: "name",
         page: 1,
@@ -153,7 +191,7 @@ export function SpellsPanel({
         // silent fallback
       });
     return () => controller.abort();
-  }, [browsing, build, isCaster, browseCircle, debouncedQuery, browseKey, catalogState.key]);
+  }, [browsing, build, isCaster, effectiveBrowseList, browseCircle, debouncedQuery, browseKey, catalogState.key]);
 
   async function runGrimoire(command: GrimoireCommandInput, okText: string): Promise<boolean> {
     if (!build || !editable || busy) return false;
@@ -266,6 +304,21 @@ export function SpellsPanel({
                 )}
               </div>
 
+              {activeDomains.length > 0 && !editingDomains && (
+                <ul className="mt-1.5 grid gap-1 text-[10px] text-[#9b866e]">
+                  {activeDomains.map((domId) => {
+                    const def = getClericDomain(domId);
+                    if (!def) return null;
+                    return (
+                      <li key={domId}>
+                        <strong className="text-[#e6d7be]">{def.shortName}:</strong>{" "}
+                        {def.grantedPowerPt}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
               {editingDomains && editable && selectableDomainLimit > 0 && (
                 <div className="mt-2 grid gap-2 rounded-lg border border-[#3a2a1c] bg-[#18110c] p-2.5">
                   <p className="text-[10px] text-[#9b866e]">
@@ -277,6 +330,7 @@ export function SpellsPanel({
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {domainChoices.map((dom) => {
+                      const def = getClericDomain(dom);
                       const selected = draftDomains.includes(dom);
                       const atLimit = !selected && draftDomains.length >= selectableDomainLimit;
                       return (
@@ -284,6 +338,7 @@ export function SpellsPanel({
                           key={dom}
                           type="button"
                           disabled={busy || atLimit}
+                          title={def?.grantedPowerPt}
                           onClick={() =>
                             setDraftDomains((prev) =>
                               prev.includes(dom)
@@ -304,6 +359,20 @@ export function SpellsPanel({
                       );
                     })}
                   </div>
+                  {draftDomains.length > 0 && (
+                    <ul className="grid gap-1 border-t border-[#2a1f16] pt-1.5 text-[10px] text-[#9b866e]">
+                      {draftDomains.map((domId) => {
+                        const def = getClericDomain(domId);
+                        if (!def) return null;
+                        return (
+                          <li key={domId}>
+                            <strong className="text-[#e6d7be]">{def.name}:</strong>{" "}
+                            {def.grantedPowerPt}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -363,6 +432,20 @@ export function SpellsPanel({
               onChange={(e) => setBrowseQuery(e.target.value)}
               className="min-w-[10rem] flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
             />
+            {browseableLists.length > 1 && (
+              <select
+                aria-label="Filtrar lista ou domínio no grimório"
+                value={effectiveBrowseList}
+                onChange={(e) => setBrowseList(e.target.value)}
+                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                {browseableLists.map((list) => (
+                  <option key={list.id} value={list.id}>
+                    {list.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               aria-label="Filtrar círculo no grimório"
               value={browseCircle}
@@ -381,12 +464,15 @@ export function SpellsPanel({
           <p className="text-[11px] text-[#9b866e]">
             {catalogState.key !== browseKey
               ? "Consultando compêndio..."
-              : `${catalogState.total} magias na lista de ${cls.name} (círculos acima do seu nível aparecem para consulta)`}
+              : `${catalogState.total} magias na lista de ${formatSpellListPt(effectiveBrowseList)} (círculos acima do seu nível aparecem para consulta)`}
           </p>
 
           <ul className="grid max-h-72 gap-1.5 overflow-auto pr-1">
             {catalogState.items.map((item) => {
-              const circle = item.spellLevels?.[build.classId] ?? 0;
+              const circle =
+                item.spellLevels?.[effectiveBrowseList] ??
+                item.spellLevels?.[build.classId] ??
+                0;
               const unlocked =
                 cls.casting === "spontaneous"
                   ? (knownBudget[circle] ?? 0) > 0
