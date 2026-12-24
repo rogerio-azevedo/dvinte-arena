@@ -3,6 +3,7 @@ export const GM_COPILOT_SCOPES = [
   "campaign:draft",
   "campaign:npc:read",
   "campaign:npc:draft",
+  "campaign:roster:draft",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -49,6 +50,13 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Criar e revisar NPCs privados e fichas combatentes",
     description:
       "Permite criar e revisar rascunhos privados (gm-secret) de NPCs narrativos e fichas combatentes (sem dono jogador). Nunca torna NPCs públicos, não altera personagens de jogadores e não inicia combate.",
+    readOnly: false,
+  },
+  {
+    scope: "campaign:roster:draft",
+    label: "Criar e revisar heróis pré-cadastrados (elenco)",
+    description:
+      "Permite criar e atualizar fichas de heróis pré-cadastrados (sem dono/claim) para revisão do mestre e reivindicação manual posterior por jogadores. Nunca altera heróis já assumidos por jogadores.",
     readOnly: false,
   },
 ];

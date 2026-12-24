@@ -97,6 +97,7 @@ describe.skipIf(!HAS_QA_DB)(
       process.env.MCP_RESOURCE_URL = RESOURCE;
       process.env.GM_CAMPAIGN_ENABLED = "true";
       process.env.MCP_ENABLED = "true";
+      process.env.MCP_RATE_LIMIT_WRITE_PER_MIN = "80";
 
       db = (await import("@/lib/db/client")).db;
       schema = await import("@/lib/db/schema");
@@ -227,6 +228,7 @@ describe.skipIf(!HAS_QA_DB)(
 
     afterAll(() => {
       process.env.MCP_ENABLED = "false";
+      delete process.env.MCP_RATE_LIMIT_WRITE_PER_MIN;
     });
 
     async function callMcpRpc(
@@ -972,6 +974,196 @@ describe.skipIf(!HAS_QA_DB)(
       );
       expect(clericUnit.casterLevel).toBe(12);
       expect(clericUnit.ownerId).toBeUndefined();
+    });
+
+    it("Fatia C: Heróis pré-cadastrados (nível 1 e nível 16), isolamento de escopo, claim manual protegido e zero vazamento de notas privadas", async () => {
+      // 1) Token só com campaign:npc:draft NÃO pode criar herói no elenco (exige campaign:roster:draft)
+      const npcOnly = await issueToken(
+        "openid campaign:read campaign:npc:read campaign:npc:draft",
+        ["campaign:read", "campaign:npc:read", "campaign:npc:draft"],
+      );
+      const rosterDenied = await callMcpRpc(npcOnly.accessToken, "tools/call", {
+        name: "create_roster_hero_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "roster-denied-scope",
+          blueprint: {
+            name: "Paladino Bloqueado",
+            mode: "auto",
+            raceId: "human",
+            classId: "paladin",
+            level: 1,
+            alignment: "LB",
+          },
+        },
+      });
+      expect(rosterDenied.status).toBe(403);
+
+      // 2) Emite token com campaign:roster:draft
+      const { accessToken } = await issueToken(
+        "openid offline_access campaign:read campaign:npc:read campaign:roster:draft",
+        ["campaign:read", "campaign:npc:read", "campaign:roster:draft"],
+      );
+
+      // Cria herói pré-cadastrado nível 1 (Paladino LB)
+      const lvl1Prev = await callMcpRpc(accessToken, "tools/call", {
+        name: "preview_character_build",
+        arguments: {
+          campaignId: pilotCampaignId,
+          seed: 10101,
+          blueprint: {
+            name: "Sir Cedric",
+            mode: "auto",
+            raceId: "human",
+            classId: "paladin",
+            level: 1,
+            alignment: "LB",
+            pointBuyBudget: 28,
+          },
+        },
+      });
+      const lvl1PrevSc = (
+        lvl1Prev.body.result as { structuredContent: { previewHash: string; seed: number } }
+      ).structuredContent;
+
+      const hero1Res = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_roster_hero_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "roster-hero-lvl1-v1",
+          blueprint: {
+            name: "Sir Cedric",
+            mode: "auto",
+            raceId: "human",
+            classId: "paladin",
+            level: 1,
+            alignment: "LB",
+            pointBuyBudget: 28,
+          },
+          seed: lvl1PrevSc.seed,
+          expectedPreviewHash: lvl1PrevSc.previewHash,
+          playerLabel: "Vaga Tanque",
+          publicSummary: "Escudeiro recém-ordenado.",
+          privateNotes: "SEGREDO_ROSTER_CEDRIC_LINHAGEM",
+        },
+      });
+      const hero1Sc = (
+        hero1Res.body.result as {
+          structuredContent: {
+            ok: boolean;
+            rosterId: string;
+            claimed: boolean;
+            claimedByUserId: string | null;
+            linkedHeroId: string | null;
+            previewHash: string;
+            revision: number;
+            editUrl: string;
+          };
+        }
+      ).structuredContent;
+      expect(hero1Sc.ok).toBe(true);
+      expect(hero1Sc.claimed).toBe(false);
+      expect(hero1Sc.claimedByUserId).toBeNull();
+      expect(hero1Sc.linkedHeroId).toBeNull();
+      expect(hero1Sc.previewHash).toBe(lvl1PrevSc.previewHash);
+      expect(hero1Sc.editUrl).toBe(
+        `/mesa/${pilotCampaignId}?section=overview&rosterId=${hero1Sc.rosterId}`,
+      );
+
+      // Confere que a build salva é EXATAMENTE a build validada (sem regeneração pós-aprovação)
+      const gotHero1 = await callMcpRpc(accessToken, "tools/call", {
+        name: "get_roster_hero",
+        arguments: { campaignId: pilotCampaignId, rosterId: hero1Sc.rosterId },
+      });
+      const gotHero1Sc = (
+        gotHero1.body.result as {
+          structuredContent: { buildHash: string; build: { ownerId?: string } };
+        }
+      ).structuredContent;
+      expect(gotHero1Sc.buildHash).toBe(lvl1PrevSc.previewHash);
+      expect(gotHero1Sc.build.ownerId).toBeUndefined();
+
+      // Jogador NÃO enxerga privateNotes do roster
+      const playerRoster = await organizerStore.listCampaignRoster(playerUserId, pilotCampaignId);
+      const visibleCedric = playerRoster.find((h) => h.id === hero1Sc.rosterId);
+      expect(visibleCedric).toBeDefined();
+      expect(visibleCedric?.privateNotes).toBeUndefined();
+
+      // 3) Cria herói pré-cadastrado nível 16 (Feiticeiro com grimório e gear mágico)
+      const hero16Res = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_roster_hero_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "roster-hero-lvl16-v1",
+          blueprint: {
+            name: "Lyra Estrela-Alta",
+            mode: "auto",
+            raceId: "elf",
+            classId: "sorcerer",
+            level: 16,
+            alignment: "CB",
+            pointBuyBudget: 32,
+            preferences: { magicGear: true },
+          },
+          seed: 161616,
+          playerLabel: "Conjuradora Veterana",
+          publicSummary: "Arquimaga de linhagem estelar pronta para campanha épica.",
+        },
+      });
+      const hero16Sc = (
+        hero16Res.body.result as {
+          structuredContent: {
+            ok: boolean;
+            rosterId: string;
+            level: number;
+            combatSummary: { casterLevel: number };
+          };
+        }
+      ).structuredContent;
+      expect(hero16Sc.ok).toBe(true);
+      expect(hero16Sc.level).toBe(16);
+      expect(hero16Sc.combatSummary.casterLevel).toBe(16);
+
+      // 4) revise_roster_hero_draft com optimistic locking
+      const revHero1 = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_roster_hero_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          rosterId: hero1Sc.rosterId,
+          expectedRevision: 1,
+          idempotencyKey: "roster-cedric-rev2",
+          publicSummary: "Cavaleiro recém-promovido com escudo brilhante.",
+        },
+      });
+      expect(
+        (revHero1.body.result as { structuredContent: { revision: number } }).structuredContent
+          .revision,
+      ).toBe(2);
+
+      // 5) Simula jogador reivindicando manualmente o herói -> MCP NÃO pode mais alterar!
+      await db
+        .update(schema.gmCampaignRoster)
+        .set({ claimedByUserId: playerUserId })
+        .where(eq(schema.gmCampaignRoster.id, hero1Sc.rosterId));
+
+      const editClaimedDenied = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_roster_hero_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          rosterId: hero1Sc.rosterId,
+          expectedRevision: 2,
+          idempotencyKey: "roster-cedric-after-claim",
+          publicSummary: "Não deve sobrescrever herói de jogador!",
+        },
+      });
+      expect(
+        (editClaimedDenied.body.result as { isError?: boolean; structuredContent: { errorCode: string } })
+          .isError,
+      ).toBe(true);
+      expect(
+        (editClaimedDenied.body.result as { structuredContent: { errorCode: string } })
+          .structuredContent.errorCode,
+      ).toBe("REVISION_CONFLICT");
     });
   },
 );

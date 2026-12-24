@@ -1362,54 +1362,215 @@ export async function listCampaignRoster(
   );
 }
 
+export async function createRosterHeroTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof rosterHeroCreateSchema> & { validatedBuild?: CharacterBuild },
+): Promise<GmRosterHero> {
+  await requireGm(tx, campaignId, userId);
+  const id = randomUUID();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  const build: CharacterBuild = input.validatedBuild
+    ? {
+        ...structuredClone(input.validatedBuild),
+        id,
+        name: input.name,
+        ownerId: undefined,
+      }
+    : {
+        ...generateCharacter({
+          classId: input.classId,
+          raceId: input.raceId,
+          level: input.level,
+          name: input.name,
+          seed: input.seed ?? randomInt(1, 2147483647),
+        }),
+        id,
+        name: input.name,
+        ownerId: undefined,
+      };
+
+  const vitals = makeInitialVitals(build, nowIso, input.currentHp);
+
+  await tx.insert(gmCampaignRoster).values({
+    id,
+    campaignId,
+    name: build.name,
+    playerLabel: input.playerLabel,
+    raceId: build.raceId,
+    classId: build.classId,
+    level: build.level,
+    build,
+    vitals,
+    publicSummary: input.publicSummary,
+    privateNotes: input.privateNotes ?? null,
+    claimedByUserId: null,
+    linkedHeroId: null,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx
+    .select()
+    .from(gmCampaignRoster)
+    .where(eq(gmCampaignRoster.id, id));
+  return rowToRosterHero(created!);
+}
+
 export async function createRosterHero(
   userId: string,
   campaignId: string,
   input: z.infer<typeof rosterHeroCreateSchema>,
 ): Promise<GmRosterHero> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const id = randomUUID();
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const generated = generateCharacter({
-      classId: input.classId,
-      level: input.level,
-      seed: input.seed ?? randomInt(1, 2147483647),
-    });
-    const build: CharacterBuild = {
-      ...generated,
-      id,
-      name: input.name,
-      raceId: input.raceId,
+  return withOrganizerTx((tx) => createRosterHeroTx(tx, userId, campaignId, input));
+}
+
+export async function updateRosterHeroTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  rosterId: string,
+  input: z.infer<typeof rosterHeroPatchSchema> & { validatedBuild?: CharacterBuild },
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    rejectClaimed?: boolean;
+  },
+): Promise<GmRosterHero> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmCampaignRoster)
+    .where(and(eq(gmCampaignRoster.id, rosterId), eq(gmCampaignRoster.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Personagem do elenco não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Personagem do elenco arquivado não pode ser revisado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (
+    options?.rejectClaimed &&
+    (existing.claimedByUserId !== null || existing.linkedHeroId !== null)
+  ) {
+    throw new GmCampaignError(
+      "Este herói já foi assumido por um jogador e não pode ser alterado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError(
+      "expectedRevision é obrigatório para atualizar este herói pré-cadastrado.",
+      400,
+    );
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este personagem foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  let nextName = input.name ?? existing.name;
+  let nextClass = input.classId ?? existing.classId;
+  let nextRace = input.raceId ?? existing.raceId;
+  let nextLevel = input.level ?? existing.level;
+
+  let nextBuild = structuredClone(existing.build);
+  let nextVitals = structuredClone(existing.vitals);
+
+  if (input.validatedBuild) {
+    nextName = input.name ?? input.validatedBuild.name;
+    nextBuild = {
+      ...structuredClone(input.validatedBuild),
+      id: existing.id,
+      name: nextName,
       ownerId: undefined,
     };
-    const vitals = makeInitialVitals(build, nowIso, input.currentHp);
-
-    await tx.insert(gmCampaignRoster).values({
-      id,
-      campaignId,
-      name: input.name,
-      playerLabel: input.playerLabel,
-      raceId: input.raceId,
-      classId: input.classId,
-      level: input.level,
-      build,
-      vitals,
-      publicSummary: input.publicSummary,
-      privateNotes: input.privateNotes ?? null,
-      claimedByUserId: null,
-      linkedHeroId: null,
-      revision: 1,
-      createdAt: now,
-      updatedAt: now,
+    nextRace = nextBuild.raceId;
+    nextClass = nextBuild.classId;
+    nextLevel = nextBuild.level;
+    nextVitals = makeInitialVitals(nextBuild, nowIso, input.currentHp);
+  } else if (
+    nextClass !== existing.classId ||
+    nextLevel !== existing.level ||
+    nextRace !== existing.raceId
+  ) {
+    const regen = generateCharacter({
+      classId: nextClass,
+      raceId: nextRace,
+      level: nextLevel,
+      name: nextName,
+      seed: randomInt(1, 2147483647),
     });
-    const [created] = await tx
-      .select()
-      .from(gmCampaignRoster)
-      .where(eq(gmCampaignRoster.id, id));
-    return rowToRosterHero(created!);
-  });
+    nextBuild = { ...regen, id: existing.id, name: nextName, ownerId: undefined };
+    nextVitals = makeInitialVitals(nextBuild, nowIso, input.currentHp);
+  } else {
+    nextBuild.name = nextName;
+    if (input.currentHp !== undefined) {
+      nextVitals = {
+        ...nextVitals,
+        currentHp: Math.max(-20, Math.min(nextVitals.maxHpSnapshot ?? 999, input.currentHp)),
+        updatedAt: nowIso,
+      };
+    }
+  }
+
+  let claimedByUserId = existing.claimedByUserId;
+  let linkedHeroId = existing.linkedHeroId;
+  if (input.linkedHeroId !== undefined) {
+    if (input.linkedHeroId === null) {
+      linkedHeroId = null;
+      claimedByUserId = null;
+    } else {
+      const [heroRow] = await tx
+        .select({ id: gmHero.id, ownerId: gmHero.ownerId })
+        .from(gmHero)
+        .where(and(eq(gmHero.id, input.linkedHeroId), eq(gmHero.campaignId, campaignId)));
+      if (!heroRow) {
+        throw new GmCampaignError("Herói da campanha não encontrado para vínculo.", 404);
+      }
+      linkedHeroId = heroRow.id;
+      claimedByUserId = heroRow.ownerId;
+    }
+  }
+
+  await tx
+    .update(gmCampaignRoster)
+    .set({
+      name: nextName,
+      ...(input.playerLabel !== undefined ? { playerLabel: input.playerLabel } : {}),
+      raceId: nextRace,
+      classId: nextClass,
+      level: nextLevel,
+      build: nextBuild,
+      vitals: nextVitals,
+      ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
+      ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
+      claimedByUserId,
+      linkedHeroId,
+      revision: existing.revision + 1,
+      updatedAt: now,
+    })
+    .where(eq(gmCampaignRoster.id, rosterId));
+
+  const [updated] = await tx
+    .select()
+    .from(gmCampaignRoster)
+    .where(eq(gmCampaignRoster.id, rosterId));
+  return rowToRosterHero(updated!);
 }
 
 export async function updateRosterHero(
@@ -1418,98 +1579,7 @@ export async function updateRosterHero(
   rosterId: string,
   input: z.infer<typeof rosterHeroPatchSchema>,
 ): Promise<GmRosterHero> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmCampaignRoster)
-      .where(and(eq(gmCampaignRoster.id, rosterId), eq(gmCampaignRoster.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Personagem do elenco não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este personagem foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    const now = new Date();
-    const nowIso = now.toISOString();
-    const nextClass = input.classId ?? existing.classId;
-    const nextRace = input.raceId ?? existing.raceId;
-    const nextLevel = input.level ?? existing.level;
-    const nextName = input.name ?? existing.name;
-
-    let nextBuild = structuredClone(existing.build);
-    let nextVitals = structuredClone(existing.vitals);
-    if (nextClass !== existing.classId || nextLevel !== existing.level) {
-      const regen = generateCharacter({
-        classId: nextClass,
-        level: nextLevel,
-        seed: randomInt(1, 2147483647),
-      });
-      nextBuild = { ...regen, id: existing.id, name: nextName, raceId: nextRace, ownerId: undefined };
-      nextVitals = makeInitialVitals(nextBuild, nowIso, input.currentHp);
-    } else {
-      nextBuild.name = nextName;
-      nextBuild.raceId = nextRace;
-      if (input.currentHp !== undefined) {
-        nextVitals = {
-          ...nextVitals,
-          currentHp: Math.max(-20, Math.min(nextVitals.maxHpSnapshot ?? 999, input.currentHp)),
-          updatedAt: nowIso,
-        };
-      }
-    }
-
-    let claimedByUserId = existing.claimedByUserId;
-    let linkedHeroId = existing.linkedHeroId;
-    if (input.linkedHeroId !== undefined) {
-      if (input.linkedHeroId === null) {
-        linkedHeroId = null;
-        claimedByUserId = null;
-      } else {
-        const [heroRow] = await tx
-          .select({ id: gmHero.id, ownerId: gmHero.ownerId })
-          .from(gmHero)
-          .where(and(eq(gmHero.id, input.linkedHeroId), eq(gmHero.campaignId, campaignId)));
-        if (!heroRow) {
-          throw new GmCampaignError("Herói da campanha não encontrado para vínculo.", 404);
-        }
-        linkedHeroId = heroRow.id;
-        claimedByUserId = heroRow.ownerId;
-      }
-    }
-
-    await tx
-      .update(gmCampaignRoster)
-      .set({
-        name: nextName,
-        ...(input.playerLabel !== undefined ? { playerLabel: input.playerLabel } : {}),
-        raceId: nextRace,
-        classId: nextClass,
-        level: nextLevel,
-        build: nextBuild,
-        vitals: nextVitals,
-        ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
-        ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
-        claimedByUserId,
-        linkedHeroId,
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmCampaignRoster.id, rosterId));
-
-    const [updated] = await tx
-      .select()
-      .from(gmCampaignRoster)
-      .where(eq(gmCampaignRoster.id, rosterId));
-    return rowToRosterHero(updated!);
-  });
+  return withOrganizerTx((tx) => updateRosterHeroTx(tx, userId, campaignId, rosterId, input));
 }
 
 export async function archiveRosterHero(

@@ -50,6 +50,16 @@ import {
   runReviseNpcDraft,
 } from "./npc-tools";
 import {
+  createRosterHeroDraftInputSchema,
+  getRosterHeroInputSchema,
+  listRosterHeroesInputSchema,
+  reviseRosterHeroDraftInputSchema,
+  runCreateRosterHeroDraft,
+  runGetRosterHero,
+  runListRosterHeroes,
+  runReviseRosterHeroDraft,
+} from "./roster-tools";
+import {
   createMapDraftInputSchema,
   getCampaignContextInputSchema,
   getMapCatalogInputSchema,
@@ -446,6 +456,94 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseCombatNpcDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia C — Heróis pré-cadastrados (elenco) para revisão e claim manual
+  // =========================================================================
+
+  server.registerTool(
+    "list_roster_heroes",
+    {
+      title: "Listar heróis pré-cadastrados (elenco)",
+      description:
+        "Lista os heróis pré-cadastrados ativos da campanha autorizada (sem expor notas privadas do mestre).",
+      inputSchema: listRosterHeroesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListRosterHeroes(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_roster_hero",
+    {
+      title: "Consultar ficha completa de herói pré-cadastrado",
+      description:
+        "Retorna a ficha validada, vitais, notas privadas e revisão atual de um herói pré-cadastrado da campanha. Requer escopo campaign:npc:read.",
+      inputSchema: getRosterHeroInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetRosterHero(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_roster_hero_draft",
+    {
+      title: "Criar herói pré-cadastrado no elenco (sem claim)",
+      description:
+        "Cria uma ficha completa e validada no elenco pré-cadastrado da campanha (sem ownerId, sem claimedByUserId e sem linkedHeroId) para o Mestre revisar e um jogador assumir manualmente depois. Requer idempotencyKey e escopo campaign:roster:draft.",
+      inputSchema: createRosterHeroDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:roster:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateRosterHeroDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_roster_hero_draft",
+    {
+      title: "Revisar herói pré-cadastrado não assumido",
+      description:
+        "Atualiza um herói pré-cadastrado ainda não assumido por jogador, com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Rejeita heróis já reivindicados ou arquivados. Requer escopo campaign:roster:draft.",
+      inputSchema: reviseRosterHeroDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:roster:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseRosterHeroDraft(principal, args));
     },
   );
 
