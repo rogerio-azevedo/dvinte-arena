@@ -89,6 +89,7 @@ describe("generateCharacter", () => {
             weaponFocusId: build.weaponFocusId ?? build.weaponId,
             spellFocusSchool: build.spellFocusSchool ?? "evocation",
             skillFocusId: build.skillFocusId ?? "climb",
+            divineMetamagicFeatId: build.divineMetamagicFeatId,
           }).ok,
         ).toBe(true);
         for (const feat of build.feats) {

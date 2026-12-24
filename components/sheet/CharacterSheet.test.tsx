@@ -204,4 +204,57 @@ describe("CharacterSheet", () => {
     expect(screen.getByText("Guerreiro DVinte")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Salvar token" })).toBeNull();
   });
+
+  test("displays Turn Undead per day, Divine Metamagic choice, and stacked Extra Turning on a Cleric sheet", async () => {
+    const cleric: CharacterBuild = {
+      ...hero,
+      id: "cleric-1",
+      name: "Jozan",
+      classId: "cleric",
+      level: 9,
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 15, cha: 14 },
+      feats: [
+        "extend-spell",
+        "persistent-spell",
+        "divine-metamagic",
+        "extra-turning",
+        "extra-turning",
+      ],
+      divineMetamagicFeatId: "persistent-spell",
+      weaponId: "mace",
+    };
+    const performFeats = vi.fn().mockResolvedValue(cleric);
+    render(
+      <CharacterSheet
+        build={cleric}
+        editable
+        perform={vi.fn()}
+        performFeats={performFeats}
+      />,
+    );
+
+    expect(screen.getByText("Expulsões/dia")).toBeTruthy();
+    expect(screen.getByText("13")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Talentos" }));
+    expect(screen.getByText("Metamagia Divina (Magia Persistente)")).toBeTruthy();
+    expect(screen.getByText("Expulsão Adicional ×2")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar talentos" }));
+    fireEvent.change(screen.getByLabelText("Talento metamágico da Metamagia Divina"), {
+      target: { value: "extend-spell" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar talentos" }));
+
+    expect(performFeats).toHaveBeenCalledWith("cleric-1", {
+      feats: [
+        "extend-spell",
+        "persistent-spell",
+        "divine-metamagic",
+        "extra-turning",
+        "extra-turning",
+      ],
+      divineMetamagicFeatId: "extend-spell",
+    });
+  });
 });

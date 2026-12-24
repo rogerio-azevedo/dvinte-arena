@@ -15,7 +15,7 @@ import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
 import { defaultSpellsForClass, skillBudgetFor } from "./build-character";
 import { budgetCp, priceCp, purchaseFromKit } from "./shop";
 
-import { featBlockReason, featSlotsFor } from "./feats";
+import { featBlockReason, featSlotsFor, metamagicFeatsIn } from "./feats";
 
 export interface GenerateCharacterInput {
   level: number;
@@ -329,6 +329,9 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     skillFocusId: feats.includes("skill-focus")
       ? (Object.entries(skillRanks).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "climb")
       : undefined,
+    ...(feats.includes("divine-metamagic")
+      ? { divineMetamagicFeatId: metamagicFeatsIn(feats)[0]?.id }
+      : {}),
     weaponId,
     armorId: gear.armorId,
     shieldId,

@@ -269,3 +269,90 @@ describe("CharacterWizard campaign point-buy tier selector", () => {
     }
   });
 });
+
+describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
+  test("creates a level 6 Human Cleric with Extend Spell, Persistent Spell, Divine Metamagic and Extra Turning", async () => {
+    const completed: CharacterBuild[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        return new Response(JSON.stringify({ character: body }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(
+      <CharacterWizard
+        onComplete={({ build }) => {
+          completed.push(build);
+        }}
+      />,
+    );
+
+    goToAttributesStep({
+      name: "Jozan Persistente",
+      level: 6,
+      raceName: "Humano",
+      className: "Clérigo",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar ponto extra de nível em Sabedoria" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    expect(screen.getByRole("heading", { name: "Perícias e talentos" })).toBeTruthy();
+
+    // Remove default Vitalidade via the sibling decrement button
+    fireEvent.click(screen.getByRole("button", { name: "Remover uma cópia de Vitalidade" }));
+
+    const featSearch = screen.getByPlaceholderText("Buscar talento");
+
+    // 1) Estender Magia
+    fireEvent.change(featSearch, { target: { value: "Estender" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Estender Magia/i }));
+
+    // 2) Magia Persistente (buscando por "persist spell")
+    fireEvent.change(featSearch, { target: { value: "persist spell" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Magia Persistente/i }));
+
+    // 3) Metamagia Divina (buscando por "dmm")
+    fireEvent.change(featSearch, { target: { value: "dmm" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Metamagia Divina/i }));
+
+    // 4) Expulsão Adicional (buscando por "expulsao extra")
+    fireEvent.change(featSearch, { target: { value: "expulsao extra" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Expulsão Adicional/i }));
+
+    // Must choose which metamagic feat Divine Metamagic applies to
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("Escolha o talento metamágico da Metamagia Divina.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Talento metamágico da Metamagia Divina"), {
+      target: { value: "persistent-spell" },
+    });
+
+    // Preview shows daily Turn Undead attempts (Cha 8 -> -1, 3 - 1 + 4 = 6) and chosen DMM feat
+    expect(screen.getByText("Expulsões/dia: 6")).toBeTruthy();
+    expect(screen.getByText(/Metamagia Divina \(Magia Persistente\)/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Magias
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Aparência
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Revisão
+    fireEvent.click(screen.getByRole("button", { name: "Salvar personagem" }));
+
+    await waitFor(() => expect(completed).toHaveLength(1));
+    expect(completed[0]!.feats).toEqual([
+      "extend-spell",
+      "persistent-spell",
+      "divine-metamagic",
+      "extra-turning",
+    ]);
+    expect(completed[0]!.divineMetamagicFeatId).toBe("persistent-spell");
+  });
+});

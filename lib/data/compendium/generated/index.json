@@ -21830,6 +21830,37 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "divine-metamagic",
+    "kind": "feat",
+    "category": "special",
+    "editionScope": "dvinte-variant",
+    "namePt": "Metamagia Divina",
+    "nameEn": "Divine Metamagic",
+    "aliases": [
+      "divine metamagic",
+      "dmm",
+      "metamagia divina"
+    ],
+    "tags": [
+      "talento",
+      "special",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Gasta tentativas de expulsar/fascinar mortos-vivos para aplicar um talento metamágico escolhido em magias divinas sem elevar o círculo.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "divine-power",
     "kind": "spell",
     "editionScope": "core",
@@ -25032,8 +25063,8 @@
       "talento",
       "metamagic"
     ],
-    "summaryPt": "Dobra a duração da magia.",
-    "support": "reference",
+    "summaryPt": "Dobra a duração da magia (+1 círculo).",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -25053,14 +25084,15 @@
     "nameEn": "Extra Turning",
     "aliases": [
       "extra turning",
-      "expulsão adicional"
+      "expulsão adicional",
+      "expulsão extra"
     ],
     "tags": [
       "talento",
       "general"
     ],
     "summaryPt": "4 tentativas diárias extras de expulsar.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -48051,6 +48083,36 @@
       "wizard": 5
     },
     "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "persistent-spell",
+    "kind": "feat",
+    "category": "metamagic",
+    "editionScope": "dvinte-variant",
+    "namePt": "Magia Persistente",
+    "nameEn": "Persistent Spell",
+    "aliases": [
+      "persistent spell",
+      "persist spell",
+      "magia persistente"
+    ],
+    "tags": [
+      "talento",
+      "metamagic",
+      "complete-arcane",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Duração de 24 horas em magia pessoal ou de alcance fixo (+6 círculos).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {

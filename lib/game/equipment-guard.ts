@@ -29,6 +29,9 @@ function legacyBuild(incoming: CharacterBuild): { ok: true; build: CharacterBuil
       weaponFocusId: incoming.feats.includes("weapon-focus") ? incoming.weaponFocusId : undefined,
       spellFocusSchool: incoming.feats.includes("spell-focus") ? incoming.spellFocusSchool : undefined,
       skillFocusId: incoming.feats.includes("skill-focus") ? incoming.skillFocusId : undefined,
+      ...(incoming.feats.includes("divine-metamagic") && incoming.divineMetamagicFeatId
+        ? { divineMetamagicFeatId: incoming.divineMetamagicFeatId }
+        : { divineMetamagicFeatId: undefined }),
       goldCp: undefined,
     },
   };
@@ -51,6 +54,9 @@ export function equipmentForSave(
       weaponFocusId: incoming.feats.includes("weapon-focus") ? incoming.weaponFocusId : undefined,
       spellFocusSchool: incoming.feats.includes("spell-focus") ? incoming.spellFocusSchool : undefined,
       skillFocusId: incoming.feats.includes("skill-focus") ? incoming.skillFocusId : undefined,
+      ...(incoming.feats.includes("divine-metamagic") && incoming.divineMetamagicFeatId
+        ? { divineMetamagicFeatId: incoming.divineMetamagicFeatId }
+        : { divineMetamagicFeatId: undefined }),
     };
     const problem = validatePurchase(paid);
     if (problem) return { ok: false, error: problem };
@@ -75,6 +81,7 @@ export function equipmentForSave(
       weaponFocusId: existing.weaponFocusId,
       spellFocusSchool: existing.spellFocusSchool,
       skillFocusId: existing.skillFocusId,
+      divineMetamagicFeatId: existing.divineMetamagicFeatId,
       goldCp: existing.goldCp,
       inventoryInstances: existing.inventoryInstances,
       shopRevision: existing.shopRevision,

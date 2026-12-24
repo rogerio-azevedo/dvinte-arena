@@ -27,7 +27,14 @@ import {
   summarizeBuild,
   validateBuild,
 } from "@/lib/game/build-character";
-import { featBlockReason, featSlotsFor, selectableFeats } from "@/lib/game/feats";
+import {
+  featBlockReason,
+  featSlotsFor,
+  isStackableFeat,
+  matchesFeatQuery,
+  metamagicFeatsIn,
+  selectableFeats,
+} from "@/lib/game/feats";
 import { FeatChoices } from "./sheet/FeatChoices";
 import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
@@ -246,6 +253,7 @@ function CharacterWizardInner({
   const [weaponFocusId, setWeaponFocusId] = useState("");
   const [spellFocusSchool, setSpellFocusSchool] = useState("");
   const [skillFocusId, setSkillFocusId] = useState("");
+  const [divineMetamagicFeatId, setDivineMetamagicFeatId] = useState("");
   const [weaponId, setWeaponId] = useState(initialGear.weaponId);
   const [armorId, setArmorId] = useState<string | null>(initialGear.armorId);
   const [shieldId, setShieldId] = useState<string | null>(initialGear.shieldId);
@@ -306,6 +314,14 @@ function CharacterWizardInner({
         : [];
   const allowedAlignments = alignmentsFor(classId);
 
+  const effectiveDivineMetamagicId = useMemo(
+    () =>
+      metamagicFeatsIn(feats).some((feat) => feat.id === divineMetamagicFeatId)
+        ? divineMetamagicFeatId
+        : "",
+    [feats, divineMetamagicFeatId],
+  );
+
   const preview = useMemo(() => {
     const build: CharacterBuild = {
       id: "preview",
@@ -329,13 +345,16 @@ function CharacterWizardInner({
       weaponFocusId: feats.includes("weapon-focus") ? weaponFocusId || undefined : undefined,
       spellFocusSchool: feats.includes("spell-focus") ? spellFocusSchool || undefined : undefined,
       skillFocusId: feats.includes("skill-focus") ? skillFocusId || undefined : undefined,
+      divineMetamagicFeatId: feats.includes("divine-metamagic")
+        ? effectiveDivineMetamagicId || undefined
+        : undefined,
     };
     try {
       return summarizeBuild(build);
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
+  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId, effectiveDivineMetamagicId]);
 
   function fillSpells(
     nextClassId: string,
@@ -444,13 +463,22 @@ function CharacterWizardInner({
     setError(null);
     setFeats((current) => {
       const count = current.filter((item) => item === id).length;
-      if (id === "toughness" && count > 0 && current.length < featSlots) return [...current, id];
+      if (isStackableFeat(id) && count > 0 && current.length < featSlots) return [...current, id];
       if (count > 0) {
         const index = current.lastIndexOf(id);
         return current.filter((_, itemIndex) => itemIndex !== index);
       }
       if (current.length >= featSlots) return current;
       return [...current, id];
+    });
+  }
+
+  function removeOneFeat(id: string) {
+    setError(null);
+    setFeats((current) => {
+      const index = current.lastIndexOf(id);
+      if (index < 0) return current;
+      return current.filter((_, itemIndex) => itemIndex !== index);
     });
   }
 
@@ -503,6 +531,40 @@ function CharacterWizardInner({
     if (label === "Perícias e talentos" && feats.includes("skill-focus") && !skillFocusId) {
       return "Escolha a perícia do Foco em Perícia.";
     }
+    if (
+      label === "Perícias e talentos" &&
+      feats.includes("divine-metamagic") &&
+      !effectiveDivineMetamagicId
+    ) {
+      return "Escolha o talento metamágico da Metamagia Divina.";
+    }
+    if (label === "Perícias e talentos") {
+      const draft: CharacterBuild = {
+        id: "draft",
+        name: name || "Prévia",
+        raceId,
+        classId,
+        level,
+        levelScores,
+        alignment,
+        baseScores: scores,
+        skillRanks,
+        feats,
+        weaponId,
+        armorId,
+        shieldId,
+        spells,
+        xp: 0,
+        weaponFocusId: weaponFocusId || undefined,
+        spellFocusSchool: spellFocusSchool || undefined,
+        skillFocusId: skillFocusId || undefined,
+        divineMetamagicFeatId: effectiveDivineMetamagicId || undefined,
+      };
+      for (const id of feats) {
+        const reason = featBlockReason(draft, id, feats);
+        if (reason) return `${FEATS.find((item) => item.id === id)?.name ?? id}: ${reason}`;
+      }
+    }
     if (label === "Perícias e talentos" && ranksUsed > skillBudget) return "As perícias passaram do limite de graduações.";
     if (label === "Equipamento") {
       const left = budgetCp(classId, level) - spentCp(ownedIds({ weaponId, armorId, shieldId, bag }));
@@ -548,6 +610,9 @@ function CharacterWizardInner({
       weaponFocusId: feats.includes("weapon-focus") ? weaponFocusId || undefined : undefined,
       spellFocusSchool: feats.includes("spell-focus") ? spellFocusSchool || undefined : undefined,
       skillFocusId: feats.includes("skill-focus") ? skillFocusId || undefined : undefined,
+      divineMetamagicFeatId: feats.includes("divine-metamagic")
+        ? effectiveDivineMetamagicId || undefined
+        : undefined,
     };
     const errors = validateBuild(build);
     if (errors.length) {
@@ -1070,7 +1135,7 @@ function CharacterWizardInner({
                 />
                 <div className="space-y-2">
                   {selectableFeats({ feats })
-                    .filter((feat) => feat.name.toLowerCase().includes(featQuery.trim().toLowerCase()))
+                    .filter((feat) => matchesFeatQuery(feat, featQuery))
                     .map((feat) => {
                     const selected = feats.includes(feat.id);
                     const draft = {
@@ -1092,38 +1157,51 @@ function CharacterWizardInner({
                       weaponFocusId: weaponFocusId || undefined,
                       spellFocusSchool: spellFocusSchool || undefined,
                       skillFocusId: skillFocusId || undefined,
+                      divineMetamagicFeatId: effectiveDivineMetamagicId || undefined,
                     };
                     const blocked = !selected ? featBlockReason(draft, feat.id, feats) : null;
                     const locked = Boolean(blocked) || (!selected && feats.length >= featSlots);
                     const count = feats.filter((item) => item === feat.id).length;
+                    const stackable = isStackableFeat(feat.id);
                     return (
-                      <button
-                        key={feat.id}
-                        type="button"
-                        disabled={locked}
-                  className={`w-full h-full rounded-xl border px-3 py-3 text-left ${
-                          selected
-                            ? "border-[#c45c26] bg-[#2a1c14]"
-                            : "border-[#3a2a1c] bg-[#140f0c]"
-                        } disabled:opacity-40`}
-                        onClick={() => toggleFeat(feat.id)}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="text-sm text-[#f0e2c0]">
-                            {feat.name}
-                            {count > 1 ? ` ×${count}` : ""}
+                      <div key={feat.id} className="flex items-stretch gap-2">
+                        <button
+                          type="button"
+                          disabled={locked}
+                          className={`w-full h-full rounded-xl border px-3 py-3 text-left ${
+                            selected
+                              ? "border-[#c45c26] bg-[#2a1c14]"
+                              : "border-[#3a2a1c] bg-[#140f0c]"
+                          } disabled:opacity-40`}
+                          onClick={() => toggleFeat(feat.id)}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-sm text-[#f0e2c0]">
+                              {feat.name}
+                              {count > 1 ? ` ×${count}` : ""}
+                            </div>
+                            {selected && (
+                              <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
+                                escolhido
+                              </span>
+                            )}
                           </div>
-                          {selected && (
-                            <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
-                              escolhido
-                            </span>
+                          <div className="mt-1 text-xs text-[#b9a48a]">{blocked ?? feat.summary}</div>
+                          {feat.effect === "sheet" && (
+                            <div className="mt-1 text-[10px] text-[#d4a054]">vale só na ficha</div>
                           )}
-                        </div>
-                        <div className="mt-1 text-xs text-[#b9a48a]">{blocked ?? feat.summary}</div>
-                        {feat.effect === "sheet" && (
-                          <div className="mt-1 text-[10px] text-[#d4a054]">vale só na ficha</div>
+                        </button>
+                        {stackable && count > 0 && (
+                          <button
+                            type="button"
+                            aria-label={`Remover uma cópia de ${feat.name}`}
+                            className="shrink-0 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 text-xs text-[#d4a054] hover:border-[#c45c26]"
+                            onClick={() => removeOneFeat(feat.id)}
+                          >
+                            −1
+                          </button>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                   <div className="mt-3">
@@ -1133,10 +1211,14 @@ function CharacterWizardInner({
                       weaponFocusId={weaponFocusId}
                       spellFocusSchool={spellFocusSchool}
                       skillFocusId={skillFocusId}
+                      divineMetamagicFeatId={effectiveDivineMetamagicId}
                       onChange={(next) => {
                         if (next.weaponFocusId !== undefined) setWeaponFocusId(next.weaponFocusId);
                         if (next.spellFocusSchool !== undefined) setSpellFocusSchool(next.spellFocusSchool);
                         if (next.skillFocusId !== undefined) setSkillFocusId(next.skillFocusId);
+                        if (next.divineMetamagicFeatId !== undefined) {
+                          setDivineMetamagicFeatId(next.divineMetamagicFeatId);
+                        }
                       }}
                     />
                   </div>
@@ -1421,8 +1503,22 @@ function CharacterWizardInner({
             {feats.length > 0 && (
               <p>
                 Talentos:{" "}
-                {feats.map((id) => FEATS.find((feat) => feat.id === id)?.name ?? id).join(", ")}
+                {Array.from(
+                  feats.reduce((map, id) => map.set(id, (map.get(id) ?? 0) + 1), new Map<string, number>()),
+                )
+                  .map(([id, count]) => {
+                    const base = FEATS.find((feat) => feat.id === id)?.name ?? id;
+                    const suffix =
+                      id === "divine-metamagic" && effectiveDivineMetamagicId
+                        ? ` (${FEATS.find((feat) => feat.id === effectiveDivineMetamagicId)?.name ?? effectiveDivineMetamagicId})`
+                        : "";
+                    return `${base}${count > 1 ? ` ×${count}` : ""}${suffix}`;
+                  })
+                  .join(", ")}
               </p>
+            )}
+            {preview.turnUndeadPerDay !== undefined && (
+              <p>Expulsões/dia: {preview.turnUndeadPerDay}</p>
             )}
             {selectedToken && <p>Token: {selectedToken.label}</p>}
             <p>

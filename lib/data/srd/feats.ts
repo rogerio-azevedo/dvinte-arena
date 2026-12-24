@@ -12,15 +12,20 @@ export interface FeatPrereq {
   skillRanks?: { id: string; ranks: number };
   turnUndead?: boolean;
   wildShape?: boolean;
+  anyMetamagicFeat?: boolean;
 }
 
 export interface FeatDef {
   id: string;
   name: string;
+  /** Nomes alternativos (EN/PT) aceitos na busca da criação e da ficha. */
+  aliases?: string[];
   summary: string;
   /** Onde o talento vale hoje: arena, só a ficha, ou ainda sem efeito. */
   effect: FeatEffect;
   repeatable?: boolean;
+  /** Marca talentos metamágicos (usado por Metamagia Divina). */
+  metamagic?: boolean;
   prereq?: FeatPrereq;
   /** Perícias que recebem o bônus. `skillFocus` usa a perícia escolhida. */
   skillBonus?: { skills: string[]; amount: number } | { skillFocus: true; amount: number };
@@ -69,7 +74,7 @@ export const FEATS: FeatDef[] = [
   { id: "dodge", name: "Esquiva", summary: "+1 CA de esquiva.", effect: "arena", prereq: { abilities: { dex: 13 } } },
   { id: "mobility", name: "Mobilidade", summary: "+4 CA de esquiva contra ataques de oportunidade.", effect: "arena", prereq: { abilities: { dex: 13 }, feats: ["dodge"] } },
   { id: "spring-attack", name: "Ataque em Movimento", summary: "Desloca antes e depois do ataque.", effect: "arena", prereq: { abilities: { dex: 13 }, feats: ["dodge", "mobility"], bab: 4 } },
-  { id: "extra-turning", name: "Expulsão Adicional", summary: "4 tentativas diárias extras de expulsar.", effect: "none", repeatable: true, prereq: { turnUndead: true } },
+  { id: "extra-turning", name: "Expulsão Adicional", aliases: ["Extra Turning", "Expulsão Extra"], summary: "4 tentativas diárias extras de expulsar.", effect: "sheet", repeatable: true, prereq: { turnUndead: true } },
   { id: "improved-turning", name: "Expulsão Aprimorada", summary: "+1 nível efetivo para expulsão.", effect: "none", prereq: { turnUndead: true } },
   { id: "weapon-focus", name: "Foco em Arma", summary: "+1 ataque com a arma escolhida.", effect: "arena", prereq: { bab: 1 } },
   { id: "weapon-specialization", name: "Especialização em Arma", summary: "+2 de dano com a arma escolhida.", effect: "arena", repeatable: true, prereq: { feats: ["weapon-focus"], classLevel: { ...fighter, level: 4 } } },
@@ -129,15 +134,32 @@ export const FEATS: FeatDef[] = [
   { id: "scribe-scroll", name: "Escrever Pergaminho", summary: "Cria pergaminhos mágicos.", effect: "none", prereq: { casterLevel: 1 } },
   { id: "forge-ring", name: "Forjar Anel", summary: "Cria anéis mágicos.", effect: "none", prereq: { casterLevel: 12 } },
   { id: "brew-potion", name: "Preparar Poção", summary: "Cria poções mágicas.", effect: "none", prereq: { casterLevel: 3 } },
-  { id: "quicken-spell", name: "Acelerar Magia", summary: "Conjura a magia como ação livre.", effect: "none" },
-  { id: "enlarge-spell", name: "Ampliar Magia", summary: "Dobra a área da magia.", effect: "none" },
-  { id: "extend-spell", name: "Estender Magia", summary: "Dobra a duração da magia.", effect: "none" },
-  { id: "heighten-spell", name: "Elevar Magia", summary: "Conjura a magia num nível mais alto.", effect: "none" },
-  { id: "widen-spell", name: "Aumentar Magia", summary: "Dobra o alcance da magia.", effect: "none" },
-  { id: "still-spell", name: "Magia Sem Gestos", summary: "Ignora componentes gestuais.", effect: "none" },
-  { id: "silent-spell", name: "Magia Silenciosa", summary: "Ignora componentes verbais.", effect: "none" },
-  { id: "maximize-spell", name: "Maximizar Magia", summary: "Maximiza as variáveis numéricas da magia.", effect: "none" },
-  { id: "empower-spell", name: "Potencializar Magia", summary: "Aumenta em 50% as variáveis numéricas da magia.", effect: "none" },
+  { id: "quicken-spell", name: "Acelerar Magia", aliases: ["Quicken Spell"], summary: "Conjura a magia como ação livre.", effect: "none", metamagic: true },
+  { id: "enlarge-spell", name: "Ampliar Magia", aliases: ["Enlarge Spell"], summary: "Dobra a área da magia.", effect: "none", metamagic: true },
+  { id: "extend-spell", name: "Estender Magia", aliases: ["Extend Spell"], summary: "Dobra a duração da magia (+1 círculo).", effect: "sheet", metamagic: true },
+  { id: "heighten-spell", name: "Elevar Magia", aliases: ["Heighten Spell"], summary: "Conjura a magia num nível mais alto.", effect: "none", metamagic: true },
+  { id: "widen-spell", name: "Aumentar Magia", aliases: ["Widen Spell"], summary: "Dobra o alcance da magia.", effect: "none", metamagic: true },
+  { id: "still-spell", name: "Magia Sem Gestos", aliases: ["Still Spell"], summary: "Ignora componentes gestuais.", effect: "none", metamagic: true },
+  { id: "silent-spell", name: "Magia Silenciosa", aliases: ["Silent Spell"], summary: "Ignora componentes verbais.", effect: "none", metamagic: true },
+  { id: "maximize-spell", name: "Maximizar Magia", aliases: ["Maximize Spell"], summary: "Maximiza as variáveis numéricas da magia.", effect: "none", metamagic: true },
+  { id: "empower-spell", name: "Potencializar Magia", aliases: ["Empower Spell"], summary: "Aumenta em 50% as variáveis numéricas da magia.", effect: "none", metamagic: true },
+  {
+    id: "persistent-spell",
+    name: "Magia Persistente",
+    aliases: ["Persistent Spell", "Persist Spell"],
+    summary: "Duração de 24 horas em magia pessoal ou de alcance fixo (+6 círculos).",
+    effect: "sheet",
+    metamagic: true,
+    prereq: { feats: ["extend-spell"] },
+  },
+  {
+    id: "divine-metamagic",
+    name: "Metamagia Divina",
+    aliases: ["Divine Metamagic", "DMM"],
+    summary: "Gasta tentativas de expulsar/fascinar mortos-vivos para aplicar um talento metamágico escolhido em magias divinas sem elevar o círculo.",
+    effect: "sheet",
+    prereq: { turnUndead: true, anyMetamagicFeat: true },
+  },
 ];
 
 export function getFeat(id: string): FeatDef {

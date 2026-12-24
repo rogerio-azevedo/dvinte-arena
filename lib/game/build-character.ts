@@ -25,7 +25,7 @@ import type {
   Combatant,
   Position,
 } from "@/lib/rules/types";
-import { featBlockReason } from "./feats";
+import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
 import {
   classLevelOf,
@@ -284,6 +284,8 @@ export interface BuildSummary {
   deflection: number;
   weaponAttack: number;
   weaponDamage: number;
+  turnUndeadPerDay?: number;
+  turnUndeadParts?: RollModifier[];
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -474,6 +476,17 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       parts,
     };
   });
+  const extraTurningCount = build.feats.filter((id) => id === "extra-turning").length;
+  const turnUndeadParts: RollModifier[] | undefined = hasTurnUndead(build)
+    ? [
+        { label: "base", value: 3 },
+        { label: "Carisma", value: abilityModifier(scores.cha) },
+        ...(extraTurningCount > 0
+          ? [{ label: "Expulsão Adicional", value: extraTurningCount * 4 }]
+          : []),
+      ]
+    : undefined;
+  const turnUndeadPerDay = turnUndeadParts ? Math.max(0, totalOf(turnUndeadParts)) : undefined;
   return {
     race,
     cls,
@@ -518,6 +531,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     deflection: loadout.deflection,
     weaponAttack: loadout.weaponAttack,
     weaponDamage: loadout.weaponDamage,
+    ...(turnUndeadPerDay !== undefined ? { turnUndeadPerDay, turnUndeadParts } : {}),
   };
 }
 

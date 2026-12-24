@@ -14,11 +14,18 @@ export async function PUT(
     weaponFocusId?: string;
     spellFocusSchool?: string;
     skillFocusId?: string;
+    divineMetamagicFeatId?: string;
   };
-  const { feats, weaponFocusId, spellFocusSchool, skillFocusId } = body;
+  const { feats, weaponFocusId, spellFocusSchool, skillFocusId, divineMetamagicFeatId } = body;
   if (!Array.isArray(feats)) return Response.json({ error: "Pedido incompleto" }, { status: 400 });
   const result = await updateOwnedBuild(user.id, id, (current) =>
-    replaceFeats(current, { feats, weaponFocusId, spellFocusSchool, skillFocusId }),
+    replaceFeats(current, {
+      feats,
+      weaponFocusId,
+      spellFocusSchool,
+      skillFocusId,
+      divineMetamagicFeatId,
+    }),
   );
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
   return Response.json({ character: result.character });

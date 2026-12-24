@@ -1,13 +1,64 @@
 import { FEATS, SKILLS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
+import type { FeatDef } from "@/lib/data/srd/feats";
 import { applyLevelScores, applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { Ability, CharacterBuild } from "@/lib/rules/types";
+import { classLevelOf } from "./multiclass";
 
 export interface FeatSelection {
   feats: string[];
   weaponFocusId?: string;
   spellFocusSchool?: string;
   skillFocusId?: string;
+  divineMetamagicFeatId?: string;
+}
+
+const STACKABLE_FEATS = new Set(["toughness", "extra-turning"]);
+
+export function isStackableFeat(id: string): boolean {
+  return STACKABLE_FEATS.has(id);
+}
+
+export function hasTurnUndead(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+): boolean {
+  return (
+    classLevelOf(build, "cleric") >= 1 ||
+    classLevelOf(build, "paladin") >= 4 ||
+    classLevelOf(build, "blackguard") >= 3
+  );
+}
+
+export function metamagicFeatsIn(feats: string[]): FeatDef[] {
+  const seen = new Set<string>();
+  const result: FeatDef[] = [];
+  for (const id of feats) {
+    if (seen.has(id)) continue;
+    const feat = FEATS.find((item) => item.id === id);
+    if (feat?.metamagic) {
+      seen.add(id);
+      result.push(feat);
+    }
+  }
+  return result;
+}
+
+function foldQuery(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+export function matchesFeatQuery(
+  feat: Pick<FeatDef, "id" | "name" | "aliases">,
+  query: string,
+): boolean {
+  const folded = foldQuery(query);
+  if (!folded) return true;
+  const candidates = [feat.name, feat.id, ...(feat.aliases ?? [])];
+  return candidates.some((candidate) => foldQuery(candidate).includes(folded));
 }
 
 export const SPELL_SCHOOLS: { id: string; name: string }[] = [
@@ -83,10 +134,13 @@ export function featBlockReason(
     const ranks = build.skillRanks[prereq.skillRanks.id] ?? 0;
     if (ranks < prereq.skillRanks.ranks) return "Requer graduações de perícia.";
   }
-  if (prereq.turnUndead && build.classId !== "cleric") {
+  if (prereq.turnUndead && !hasTurnUndead(build)) {
     return "Requer a habilidade de expulsar mortos-vivos.";
   }
   if (prereq.wildShape) return "Requer Forma Selvagem.";
+  if (prereq.anyMetamagicFeat && metamagicFeatsIn(chosen).length === 0) {
+    return "Requer ao menos um talento metamágico.";
+  }
   if (prereq.feats?.some((id) => !chosen.includes(id))) {
     const missing = prereq.feats
       .filter((id) => !chosen.includes(id))
@@ -107,7 +161,7 @@ function duplicateAllowed(feats: string[]): boolean {
   for (const [id, count] of counts) {
     if (count === 1) continue;
     const feat = FEATS.find((item) => item.id === id);
-    if (!feat?.repeatable || id !== "toughness") return false;
+    if (!feat?.repeatable || !isStackableFeat(id)) return false;
   }
   return true;
 }
@@ -116,7 +170,7 @@ export function replaceFeats(
   build: CharacterBuild,
   selection: FeatSelection,
 ): { ok: true; build: CharacterBuild } | { ok: false; error: string } {
-  const { feats, weaponFocusId, spellFocusSchool, skillFocusId } = selection;
+  const { feats, weaponFocusId, spellFocusSchool, skillFocusId, divineMetamagicFeatId } = selection;
   if (feats.some((id) => !FEATS.some((feat) => feat.id === id))) {
     return { ok: false, error: "Talento desconhecido." };
   }
@@ -145,6 +199,10 @@ export function replaceFeats(
   if (skillFocused && !SKILLS.some((skill) => skill.id === skillFocusId)) {
     return { ok: false, error: "Escolha a perícia do Foco em Perícia." };
   }
+  const divineMetamagic = feats.includes("divine-metamagic");
+  if (divineMetamagic && !metamagicFeatsIn(feats).some((feat) => feat.id === divineMetamagicFeatId)) {
+    return { ok: false, error: "Escolha o talento metamágico da Metamagia Divina." };
+  }
   return {
     ok: true,
     build: {
@@ -153,6 +211,11 @@ export function replaceFeats(
       weaponFocusId: focused ? weaponFocusId : undefined,
       spellFocusSchool: spellFocused ? spellFocusSchool : undefined,
       skillFocusId: skillFocused ? skillFocusId : undefined,
+      ...(divineMetamagic
+        ? { divineMetamagicFeatId }
+        : build.divineMetamagicFeatId !== undefined
+          ? { divineMetamagicFeatId: undefined }
+          : {}),
     },
   };
 }

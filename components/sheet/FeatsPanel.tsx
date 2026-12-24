@@ -2,9 +2,26 @@ import { useState } from "react";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { FEATS, SKILLS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
-import { featBlockReason, featSlotsFor, focusWeaponsFor, replaceFeats, selectableFeats, spellSchoolsInGame, type FeatSelection } from "@/lib/game/feats";
+import {
+  featBlockReason,
+  featSlotsFor,
+  focusWeaponsFor,
+  isStackableFeat,
+  matchesFeatQuery,
+  metamagicFeatsIn,
+  replaceFeats,
+  selectableFeats,
+  spellSchoolsInGame,
+  type FeatSelection,
+} from "@/lib/game/feats";
 import { FeatChoices } from "./FeatChoices";
 import type { CharacterBuild } from "@/lib/rules/types";
+
+function groupFeats(ids: string[]): { id: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return [...counts.entries()].map(([id, count]) => ({ id, count }));
+}
 
 export function FeatsPanel({
   build,
@@ -24,6 +41,7 @@ export function FeatsPanel({
   const focusName = WEAPONS.find((weapon) => weapon.id === focusedWeaponId(build))?.name;
   const schoolName = spellSchoolsInGame().find((school) => school.id === build.spellFocusSchool)?.name;
   const skillName = SKILLS.find((skill) => skill.id === build.skillFocusId)?.name;
+  const divineMetamagicName = FEATS.find((feat) => feat.id === build.divineMetamagicFeatId)?.name;
 
   if (editing && editable) {
     return (
@@ -57,16 +75,20 @@ export function FeatsPanel({
       )}
       {build.feats.length === 0 && <p className="text-sm text-[#b9a48a]">Nenhum talento.</p>}
       <ul className="grid gap-2">
-        {build.feats.map((id) => {
+        {groupFeats(build.feats).map(({ id, count }) => {
           const feat = FEATS.find((item) => item.id === id);
           return (
             <li key={id} className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-[#f0e2c0]">
                   {feat?.name ?? id}
+                  {count > 1 ? ` ×${count}` : ""}
                   {id === "weapon-focus" && focusName ? ` (${focusName})` : ""}
                   {id === "spell-focus" && schoolName ? ` (${schoolName})` : ""}
                   {id === "skill-focus" && skillName ? ` (${skillName})` : ""}
+                  {id === "divine-metamagic" && divineMetamagicName
+                    ? ` (${divineMetamagicName})`
+                    : ""}
                 </p>
                 <div className="flex items-center gap-1.5">
                   {feat && feat.effect === "none" && <InactiveTag />}
@@ -113,19 +135,30 @@ function FeatsEditor({
   });
   const [spellFocusSchool, setSpellFocusSchool] = useState(build.spellFocusSchool ?? "");
   const [skillFocusId, setSkillFocusId] = useState(build.skillFocusId ?? "");
+  const [divineMetamagicFeatId, setDivineMetamagicFeatId] = useState(
+    build.divineMetamagicFeatId ?? "",
+  );
+  const effectiveDivineMetamagicId = metamagicFeatsIn(feats).some(
+    (feat) => feat.id === divineMetamagicFeatId,
+  )
+    ? divineMetamagicFeatId
+    : "";
   const focused = feats.includes("weapon-focus");
   const selection: FeatSelection = {
     feats,
     ...(focused ? { weaponFocusId } : {}),
     ...(feats.includes("spell-focus") ? { spellFocusSchool } : {}),
     ...(feats.includes("skill-focus") ? { skillFocusId } : {}),
+    ...(feats.includes("divine-metamagic")
+      ? { divineMetamagicFeatId: effectiveDivineMetamagicId }
+      : {}),
   };
   const check = replaceFeats(build, selection);
 
   function toggle(id: string) {
     setFeats((current) => {
       const count = current.filter((item) => item === id).length;
-      if (id === "toughness" && count > 0 && current.length < slots) return [...current, id];
+      if (isStackableFeat(id) && count > 0 && current.length < slots) return [...current, id];
       if (count > 0) {
         const index = current.lastIndexOf(id);
         return current.filter((_, itemIndex) => itemIndex !== index);
@@ -134,8 +167,16 @@ function FeatsEditor({
     });
   }
 
+  function removeOne(id: string) {
+    setFeats((current) => {
+      const index = current.lastIndexOf(id);
+      if (index < 0) return current;
+      return current.filter((_, itemIndex) => itemIndex !== index);
+    });
+  }
+
   const visible = selectableFeats({ feats: build.feats }).filter((feat) =>
-    feat.name.toLowerCase().includes(query.trim().toLowerCase()),
+    matchesFeatQuery(feat, query),
   );
 
   return (
@@ -153,27 +194,40 @@ function FeatsEditor({
         const selected = feats.includes(feat.id);
         const blocked = !selected ? featBlockReason(build, feat.id, feats) : null;
         const count = feats.filter((item) => item === feat.id).length;
+        const stackable = isStackableFeat(feat.id);
         return (
-          <button
-            key={feat.id}
-            type="button"
-            aria-pressed={selected}
-            disabled={busy || Boolean(blocked) || (!selected && feats.length >= slots)}
-            className={`w-full rounded-xl border px-3 py-3 text-left ${
-              selected ? "border-[#c45c26] bg-[#2a1c14]" : "border-[#3a2a1c] bg-[#140f0c]"
-            } disabled:opacity-40`}
-            onClick={() => toggle(feat.id)}
-          >
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm text-[#f0e2c0]">
-                {feat.name}
-                {count > 1 ? ` ×${count}` : ""}
+          <div key={feat.id} className="flex items-stretch gap-2">
+            <button
+              type="button"
+              aria-pressed={selected}
+              disabled={busy || Boolean(blocked) || (!selected && feats.length >= slots)}
+              className={`w-full rounded-xl border px-3 py-3 text-left ${
+                selected ? "border-[#c45c26] bg-[#2a1c14]" : "border-[#3a2a1c] bg-[#140f0c]"
+              } disabled:opacity-40`}
+              onClick={() => toggle(feat.id)}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm text-[#f0e2c0]">
+                  {feat.name}
+                  {count > 1 ? ` ×${count}` : ""}
+                </span>
+                {feat.effect === "none" && <InactiveTag />}
+                {feat.effect === "sheet" && <SheetTag />}
               </span>
-              {feat.effect === "none" && <InactiveTag />}
-              {feat.effect === "sheet" && <SheetTag />}
-            </span>
-            <span className="mt-1 block text-xs text-[#b9a48a]">{blocked ?? feat.summary}</span>
-          </button>
+              <span className="mt-1 block text-xs text-[#b9a48a]">{blocked ?? feat.summary}</span>
+            </button>
+            {stackable && count > 0 && (
+              <button
+                type="button"
+                aria-label={`Remover uma cópia de ${feat.name}`}
+                disabled={busy}
+                className="shrink-0 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 text-xs text-[#d4a054] hover:border-[#c45c26] disabled:opacity-40"
+                onClick={() => removeOne(feat.id)}
+              >
+                −1
+              </button>
+            )}
+          </div>
         );
       })}
       <FeatChoices
@@ -182,11 +236,15 @@ function FeatsEditor({
         weaponFocusId={weaponFocusId}
         spellFocusSchool={spellFocusSchool}
         skillFocusId={skillFocusId}
+        divineMetamagicFeatId={effectiveDivineMetamagicId}
         disabled={busy}
         onChange={(next) => {
           if (next.weaponFocusId !== undefined) setWeaponFocusId(next.weaponFocusId);
           if (next.spellFocusSchool !== undefined) setSpellFocusSchool(next.spellFocusSchool);
           if (next.skillFocusId !== undefined) setSkillFocusId(next.skillFocusId);
+          if (next.divineMetamagicFeatId !== undefined) {
+            setDivineMetamagicFeatId(next.divineMetamagicFeatId);
+          }
         }}
       />
       {!check.ok && <p className="text-xs text-[#b9a48a]">{check.error}</p>}

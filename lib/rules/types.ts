@@ -877,6 +877,8 @@ export interface CharacterBuild {
   spellFocusSchool?: string;
   /** Perícia escolhida para Foco em Perícia. */
   skillFocusId?: string;
+  /** Talento metamágico escolhido para Metamagia Divina. */
+  divineMetamagicFeatId?: string;
   favoredEnemy?: string;
   /** Troco da criação ou saldo atual, em peças de cobre. Ausente nas fichas antigas. */
   goldCp?: number;

@@ -28,6 +28,94 @@ const EXTRA_FEAT_PT: Readonly<Record<string, { namePt: string; summaryPt: string
   },
 };
 
+const FEAT_LIMITATIONS_PT: Readonly<Record<string, string>> = {
+  "extend-spell":
+    "Talento disponível na ficha; aplicação de metamagia em combate na arena fica para mesa.",
+  "extra-turning":
+    "Tentativas diárias de expulsar calculadas automaticamente na ficha; uso ativo de expulsão fica para mesa.",
+};
+
+export function getDvinteVariantFeats(): FeatEntry[] {
+  return [
+    FeatEntrySchema.parse({
+      id: "persistent-spell",
+      kind: "feat",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Magia Persistente",
+      nameEn: "Persistent Spell",
+      aliases: ["persistent spell", "persist spell", "magia persistente"],
+      tags: ["talento", "metamagic", "complete-arcane", "dvinte-variant"],
+      source: {
+        collection: "Variante DVinte (Complete Arcane, p. 81)",
+        file: "lib/data/srd/feats.ts",
+        anchor: "persistent-spell",
+        commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+        license: SRD_UPSTREAM_SOURCE.license,
+        oglStatus: "open-game-content",
+      },
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt: "Duração de 24 horas em magia pessoal ou de alcance fixo (+6 círculos).",
+      descriptionPt:
+        "Magia Persistente (Complete Arcane, p. 81). Transforma uma magia de alcance pessoal ou fixo (não instantânea e sem efeito descarregável) em uma magia com duração de 24 horas. Ocupa um espaço de magia 6 círculos acima do círculo original. Pré-requisitos: Estender Magia.",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "mesa"],
+      limitationsPt:
+        "Talento disponível na ficha com validação de pré-requisito; aplicação de metamagia em combate na arena fica para mesa.",
+      relatedIds: ["extend-spell", "divine-metamagic"],
+      featType: "metamagic",
+      fighterBonus: false,
+      repeatable: false,
+      prerequisitesTextPt: "Estender Magia.",
+      prerequisitesTextEn: "Extend Spell.",
+      benefitPt:
+        "Uma magia persistente passa a ter duração de 24 horas. Aplica-se apenas a magias de alcance pessoal ou fixo (não instantâneas e cujo efeito não seja descarregado). Ocupa um espaço de magia 6 círculos acima do normal.",
+      specialPt:
+        "Em magias que exigem concentração para detectar presença (como Detectar Magia), não é preciso concentrar-se para perceber a presença básica, apenas para obter informações adicionais.",
+    }),
+    FeatEntrySchema.parse({
+      id: "divine-metamagic",
+      kind: "feat",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Metamagia Divina",
+      nameEn: "Divine Metamagic",
+      aliases: ["divine metamagic", "dmm", "metamagia divina"],
+      tags: ["talento", "special", "divino", "complete-divine", "dvinte-variant"],
+      source: {
+        collection: "Variante DVinte (Complete Divine, p. 80)",
+        file: "lib/data/srd/feats.ts",
+        anchor: "divine-metamagic",
+        commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+        license: SRD_UPSTREAM_SOURCE.license,
+        oglStatus: "open-game-content",
+      },
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Gasta tentativas de expulsar/fascinar mortos-vivos para aplicar um talento metamágico escolhido em magias divinas sem elevar o círculo.",
+      descriptionPt:
+        "Metamagia Divina (Complete Divine, p. 80). Ao escolher este talento, selecione um talento metamágico que você possua. Como ação livre, você pode gastar 1 tentativa de expulsar/fascinar mortos-vivos mais 1 tentativa adicional por círculo de ajuste da metamagia para aplicá-la a uma magia divina sem aumentar o espaço gasto. Pré-requisitos: Expulsar ou fascinar mortos-vivos e possuir o talento metamágico escolhido.",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "mesa"],
+      limitationsPt:
+        "Talento e escolha de metamagia disponíveis na ficha; gasto de tentativas de expulsão e metamagia em combate ficam para mesa.",
+      relatedIds: ["extra-turning", "extend-spell", "persistent-spell"],
+      featType: "special",
+      fighterBonus: false,
+      repeatable: true,
+      prerequisitesTextPt:
+        "Habilidade de expulsar ou fascinar mortos-vivos e possuir o talento metamágico escolhido.",
+      prerequisitesTextEn: "Ability to turn or rebuke undead, plus the chosen metamagic feat.",
+      benefitPt:
+        "Como ação livre, gaste 1 tentativa de expulsar ou fascinar mortos-vivos mais 1 tentativa adicional por círculo de ajuste do talento metamágico escolhido para aplicá-lo a uma magia divina sem alterar o círculo do espaço utilizado.",
+      specialPt:
+        "Pelas regras de Complete Divine (com errata), aplica-se a um talento metamágico específico que você possua e pode ser escolhido novamente para outro talento metamágico.",
+    }),
+  ];
+}
+
 export function extractAllFeats(srdDir: string): FeatEntry[] {
   const file = "basic-rules-and-legal/feats.md";
   const md = fs.readFileSync(path.join(srdDir, file), "utf8");
@@ -88,9 +176,11 @@ export function extractAllFeats(srdDir: string): FeatEntry[] {
         editionScope: "core",
         namePt,
         nameEn,
-        aliases: [nameEn.toLowerCase(), namePt.toLowerCase()].filter(
-          (v, i, arr) => arr.indexOf(v) === i,
-        ),
+        aliases: [
+          nameEn.toLowerCase(),
+          namePt.toLowerCase(),
+          ...(legacy?.aliases ?? []).map((a) => a.toLowerCase()),
+        ].filter((v, i, arr) => arr.indexOf(v) === i),
         tags: [
           "talento",
           featType,
@@ -120,7 +210,11 @@ export function extractAllFeats(srdDir: string): FeatEntry[] {
               ? ["compendium", "sheet", "mesa"]
               : ["compendium", "sheet", "mesa"],
         ...(support === "partial"
-          ? { limitationsPt: "Bônus aplicado automaticamente na ficha; efeitos situacionais ficam para mesa." }
+          ? {
+              limitationsPt:
+                FEAT_LIMITATIONS_PT[id] ??
+                "Bônus aplicado automaticamente na ficha; efeitos situacionais ficam para mesa.",
+            }
           : {}),
         ...(support === "automated" ? { effectRef: `feat.${id}` } : {}),
         relatedIds: [],
@@ -134,6 +228,8 @@ export function extractAllFeats(srdDir: string): FeatEntry[] {
       }),
     );
   }
+
+  entries.push(...getDvinteVariantFeats());
 
   return entries.sort((a, b) => a.id.localeCompare(b.id));
 }

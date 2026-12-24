@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2584);
+    expect(entries.length).toBe(2586);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -94,7 +94,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getMagicItemShard()).toHaveLength(581);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
     expect(getSpellShard()).toHaveLength(608);
-    expect(getFeatShard()).toHaveLength(110);
+    expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(11);
     expect(getPrestigeClassShard()).toHaveLength(15);
@@ -274,11 +274,25 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   });
 
   test("talentos (110), perícias (36), classes base (11), classes de prestígio (15), raças (7), condições (37) e regras (41)", () => {
-    // Todos os 109 talentos legados + Familiar Aprimorado
+    // Todos os talentos da ficha + Familiar Aprimorado + variantes Complete Arcane/Divine
     for (const feat of FEATS) {
       expect(findCompendiumEntry(feat.id, "feat")?.kind).toBe("feat");
     }
     expect(findCompendiumEntry("improved-familiar", "feat")?.kind).toBe("feat");
+    expect(findCompendiumEntry("persistent-spell", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(findCompendiumEntry("divine-metamagic", "feat")?.editionScope).toBe("dvinte-variant");
+    expect(searchCompendium({ query: "persist spell", kinds: ["feat"] }).items[0]?.id).toBe(
+      "persistent-spell",
+    );
+    expect(searchCompendium({ query: "dmm", kinds: ["feat"] }).items[0]?.id).toBe(
+      "divine-metamagic",
+    );
+    expect(searchCompendium({ query: "expulsao extra", kinds: ["feat"] }).items[0]?.id).toBe(
+      "extra-turning",
+    );
+    expect(searchCompendium({ query: "estender magia", kinds: ["feat"] }).items[0]?.id).toBe(
+      "extend-spell",
+    );
 
     // Todas as 21 perícias legadas + 15 novas (ex.: Sobrevivência, Usar Instrumento Mágico, Atuação)
     for (const skill of SKILLS) {

@@ -22,7 +22,7 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2584);
+    expect(data.meta?.totalEntries).toBe(2586);
     expect(data.meta?.countsByKind.spell).toBe(608);
     expect(data.meta?.countsByKind["prestige-class"]).toBe(15);
     expect(data.meta?.countsByKind.monster).toBe(682);
@@ -87,6 +87,19 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const potionRes = await callEntry("potion-cure-light");
     const potionData = (await potionRes.json()) as CompendiumEntryApiResponse;
     expect(potionData.related.some((r) => r.id === "cure-light-wounds")).toBe(true);
+
+    // Talentos variante DVinte (Complete Arcane / Complete Divine) com referências cruzadas
+    const persistRes = await callEntry("persistent-spell", "?kind=feat");
+    expect(persistRes.status).toBe(200);
+    const persistData = (await persistRes.json()) as CompendiumEntryApiResponse;
+    expect(persistData.entry.namePt).toBe("Magia Persistente");
+    expect(persistData.related.some((r) => r.id === "extend-spell")).toBe(true);
+
+    const dmmRes = await callEntry("divine-metamagic", "?kind=feat");
+    expect(dmmRes.status).toBe(200);
+    const dmmData = (await dmmRes.json()) as CompendiumEntryApiResponse;
+    expect(dmmData.entry.namePt).toBe("Metamagia Divina");
+    expect(dmmData.related.some((r) => r.id === "extra-turning")).toBe(true);
 
     // 404 estrito sem fallback silencioso
     const missingRes = await callEntry("item-totalmente-inexistente");

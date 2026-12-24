@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
+import { FEATS } from "@/lib/data/srd";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { focusedWeaponId } from "./build-character";
-import { featSlotsFor, focusWeaponsFor, replaceFeats } from "./feats";
+import {
+  featBlockReason,
+  featSlotsFor,
+  focusWeaponsFor,
+  hasTurnUndead,
+  matchesFeatQuery,
+  replaceFeats,
+  selectableFeats,
+} from "./feats";
 
 const wizard: CharacterBuild = {
   id: "c1",
@@ -113,5 +122,97 @@ describe("replaceFeats", () => {
     expect(replaceFeats(mage, { feats: ["spell-focus"], spellFocusSchool: "evocation" }).ok).toBe(true);
     expect(replaceFeats(wizard, { feats: ["skill-focus"] }).ok).toBe(false);
     expect(replaceFeats(wizard, { feats: ["skill-focus"], skillFocusId: "climb" }).ok).toBe(true);
+  });
+
+  test("supports Extend Spell, Extra Turning, Persistent Spell and Divine Metamagic for a Cleric", () => {
+    const cleric: CharacterBuild = {
+      ...wizard,
+      name: "Jozan",
+      raceId: "human",
+      classId: "cleric",
+      level: 6,
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 15, cha: 14 },
+      feats: ["toughness"],
+      weaponId: "mace",
+    };
+
+    const available = selectableFeats({ feats: [] }).map((f) => f.id);
+    expect(available).toEqual(
+      expect.arrayContaining([
+        "extend-spell",
+        "extra-turning",
+        "persistent-spell",
+        "divine-metamagic",
+      ]),
+    );
+
+    // Persistent Spell requires Extend Spell
+    expect(featBlockReason(cleric, "persistent-spell", [])).toContain("Estender Magia");
+    expect(featBlockReason(cleric, "persistent-spell", ["extend-spell"])).toBeNull();
+
+    // Divine Metamagic requires Turn Undead and at least one metamagic feat
+    expect(featBlockReason(wizard, "divine-metamagic", ["extend-spell"])).toContain("expulsar");
+    expect(featBlockReason(cleric, "divine-metamagic", [])).toContain("metamágico");
+    expect(
+      featBlockReason(cleric, "divine-metamagic", ["extend-spell", "persistent-spell"]),
+    ).toBeNull();
+
+    // Divine Metamagic requires picking an owned metamagic feat
+    expect(
+      replaceFeats(cleric, {
+        feats: ["extend-spell", "persistent-spell", "divine-metamagic", "extra-turning"],
+      }).ok,
+    ).toBe(false);
+    expect(
+      replaceFeats(cleric, {
+        feats: ["extend-spell", "persistent-spell", "divine-metamagic", "extra-turning"],
+        divineMetamagicFeatId: "quicken-spell",
+      }).ok,
+    ).toBe(false);
+
+    const saved = replaceFeats(cleric, {
+      feats: ["extend-spell", "persistent-spell", "divine-metamagic", "extra-turning"],
+      divineMetamagicFeatId: "persistent-spell",
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.build.divineMetamagicFeatId).toBe("persistent-spell");
+
+    // Clears divineMetamagicFeatId when Divine Metamagic is removed
+    const cleared = replaceFeats(saved.build, {
+      feats: ["extend-spell", "persistent-spell", "extra-turning", "extra-turning"],
+    });
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    expect(cleared.build.divineMetamagicFeatId).toBeUndefined();
+    expect(cleared.build.feats.filter((id) => id === "extra-turning")).toHaveLength(2);
+  });
+
+  test("unlocks Turn Undead feats for Cleric 1+, Paladin 4+ and multiclass Cleric, and searches aliases", () => {
+    expect(hasTurnUndead({ classId: "cleric", level: 1 })).toBe(true);
+    expect(hasTurnUndead({ classId: "paladin", level: 3 })).toBe(false);
+    expect(hasTurnUndead({ classId: "paladin", level: 4 })).toBe(true);
+    expect(
+      hasTurnUndead({
+        classId: "fighter",
+        level: 4,
+        classes: [
+          { classId: "fighter", level: 3 },
+          { classId: "cleric", level: 1 },
+        ],
+      }),
+    ).toBe(true);
+
+    const extraTurning = FEATS.find((f) => f.id === "extra-turning")!;
+    const persistent = FEATS.find((f) => f.id === "persistent-spell")!;
+    const dmm = FEATS.find((f) => f.id === "divine-metamagic")!;
+    const extend = FEATS.find((f) => f.id === "extend-spell")!;
+
+    expect(matchesFeatQuery(extraTurning, "expulsao extra")).toBe(true);
+    expect(matchesFeatQuery(extraTurning, "Extra Turning")).toBe(true);
+    expect(matchesFeatQuery(persistent, "persist spell")).toBe(true);
+    expect(matchesFeatQuery(dmm, "dmm")).toBe(true);
+    expect(matchesFeatQuery(dmm, "Divine Metamagic")).toBe(true);
+    expect(matchesFeatQuery(extend, "Extend Spell")).toBe(true);
   });
 });

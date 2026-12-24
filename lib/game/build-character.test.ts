@@ -399,5 +399,40 @@ describe("skill and finesse feats", () => {
     const summary = summarizeBuild(rogue);
     expect(summary.attackParts?.some((part) => part.label === "Destreza")).toBe(true);
   });
+
+  test("calculates daily Turn Undead uses for Cleric/Paladin 4+ and stacks Extra Turning", () => {
+    expect(summarizeBuild(fighter).turnUndeadPerDay).toBeUndefined();
+    expect(
+      summarizeBuild({ ...fighter, classId: "paladin", level: 3 }).turnUndeadPerDay,
+    ).toBeUndefined();
+    expect(
+      summarizeBuild({
+        ...fighter,
+        raceId: "human",
+        classId: "paladin",
+        level: 4,
+        baseScores: { str: 14, dex: 10, con: 12, int: 10, wis: 12, cha: 14 },
+      }).turnUndeadPerDay,
+    ).toBe(5);
+
+    const cleric: CharacterBuild = {
+      ...fighter,
+      name: "Jozan",
+      raceId: "human",
+      classId: "cleric",
+      level: 6,
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 15, cha: 14 },
+      feats: ["extend-spell", "persistent-spell", "divine-metamagic", "extra-turning"],
+      divineMetamagicFeatId: "persistent-spell",
+      weaponId: "mace",
+    };
+    expect(summarizeBuild(cleric).turnUndeadPerDay).toBe(9); // 3 base + 2 Cha + 4 Extra Turning
+    expect(
+      summarizeBuild({
+        ...cleric,
+        feats: ["extra-turning", "extra-turning"],
+      }).turnUndeadPerDay,
+    ).toBe(13);
+  });
 });
 

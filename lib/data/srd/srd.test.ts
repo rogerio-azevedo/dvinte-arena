@@ -9,8 +9,8 @@ describe("SRD subset", () => {
   });
 
   test("lists the Player's Handbook feats and keeps the original ids", () => {
-    expect(FEATS).toHaveLength(109);
-    expect(new Set(FEATS.map((feat) => feat.id)).size).toBe(109);
+    expect(FEATS).toHaveLength(111);
+    expect(new Set(FEATS.map((feat) => feat.id)).size).toBe(111);
     expect(FEATS.map((feat) => feat.id)).toEqual(
       expect.arrayContaining([
         "power-attack",
@@ -24,18 +24,27 @@ describe("SRD subset", () => {
         "great-fortitude",
         "lightning-reflexes",
         "iron-will",
+        "extend-spell",
+        "extra-turning",
+        "persistent-spell",
+        "divine-metamagic",
       ]),
     );
     expect(FEATS.find((feat) => feat.id === "point-blank-shot")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "great-fortitude")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "toughness")?.repeatable).toBe(true);
+    expect(FEATS.find((feat) => feat.id === "extra-turning")?.repeatable).toBe(true);
+    expect(FEATS.find((feat) => feat.id === "extra-turning")?.effect).toBe("sheet");
+    expect(FEATS.find((feat) => feat.id === "extend-spell")?.effect).toBe("sheet");
+    expect(FEATS.find((feat) => feat.id === "persistent-spell")?.effect).toBe("sheet");
+    expect(FEATS.find((feat) => feat.id === "divine-metamagic")?.effect).toBe("sheet");
     expect(FEATS.find((feat) => feat.id === "improved-grapple")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "improved-trip")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "agile")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "improved-unarmed-strike")?.effect).toBe("arena");
     expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(36);
-    expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(12);
-    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(61);
+    expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(16);
+    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(59);
   });
 
   test("has all eleven SRD 3.5 base classes", () => {

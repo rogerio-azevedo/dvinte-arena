@@ -40,6 +40,13 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
           value={damageLabel(summary)}
           hint={detail(summary.damageParts)}
         />
+        {summary.turnUndeadPerDay !== undefined && summary.turnUndeadParts && (
+          <Stat
+            label="Expulsões/dia"
+            value={summary.turnUndeadPerDay}
+            hint={detail(summary.turnUndeadParts)}
+          />
+        )}
       </div>
     </div>
   );

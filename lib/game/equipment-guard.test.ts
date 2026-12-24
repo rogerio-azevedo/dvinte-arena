@@ -57,6 +57,37 @@ describe("equipmentForSave", () => {
     expect(result.build.skillFocusId).toBe("spellcraft");
   });
 
+  test("preserves divineMetamagicFeatId when Divine Metamagic is selected and clears it otherwise", () => {
+    const clericKit = purchaseFromKit("cleric", 6);
+    const clericHero: CharacterBuild = {
+      ...hero,
+      raceId: "human",
+      classId: "cleric",
+      level: 6,
+      weaponId: clericKit.weaponId,
+      armorId: clericKit.armorId,
+      shieldId: clericKit.shieldId,
+      bag: clericKit.bag,
+      goldCp: clericKit.goldCp,
+      gear: undefined,
+      feats: ["extend-spell", "persistent-spell", "divine-metamagic", "extra-turning"],
+      divineMetamagicFeatId: "persistent-spell",
+    };
+    const created = equipmentForSave(null, clericHero);
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.build.divineMetamagicFeatId).toBe("persistent-spell");
+
+    const withoutFeat = equipmentForSave(null, {
+      ...clericHero,
+      feats: ["extend-spell", "extra-turning"],
+      divineMetamagicFeatId: "persistent-spell",
+    });
+    expect(withoutFeat.ok).toBe(true);
+    if (!withoutFeat.ok) return;
+    expect(withoutFeat.build.divineMetamagicFeatId).toBeUndefined();
+  });
+
   test("rejects a new hero that skips the purse", () => {
     const result = equipmentForSave(null, { ...hero, goldCp: undefined, weaponId: "plus5-greatsword" });
     expect(result.ok).toBe(false);
