@@ -89,6 +89,7 @@ function buildProceduralCampfire(): { group: THREE.Group; handle: CampFireFlicke
   const group = new THREE.Group();
   const center = world(7, 5);
   group.position.set(center.x, 0.01, center.z);
+  group.userData.fogWorldPos = { x: center.x, z: center.z };
 
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x514c48, roughness: 0.96 });
   for (let i = 0; i < 9; i += 1) {
@@ -182,6 +183,7 @@ function buildCampBedrolls(): THREE.Group {
     roll.add(mat, pillow);
     roll.position.set(p.x, 0, p.z);
     roll.rotation.y = spot.yaw;
+    roll.userData.fogWorldPos = { x: p.x, z: p.z };
     group.add(roll);
   }
   return group;
@@ -209,6 +211,8 @@ function fallbackProp(spec: SceneryProp): THREE.Group {
     group.add(trunk, canopy);
   }
   group.position.set(spec.x, 0, spec.z);
+  group.userData.fogWorldPos = { x: spec.x, z: spec.z };
+  group.userData.fogPerimeter = !spec.blockedCell;
   return group;
 }
 
@@ -322,6 +326,7 @@ export function buildCampNightScenery(
         for (const entry of entries.filter((e) => e.spec.asset === asset)) {
           const fitted = fitSceneryAsset(source.clone(true), entry.spec);
           if (!fitted) continue;
+          fitted.visible = entry.fallback.visible;
           group.remove(entry.fallback);
           disposeObject(entry.fallback);
           group.add(fitted);

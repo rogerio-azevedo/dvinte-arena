@@ -610,13 +610,20 @@ export class BoardScene {
       this.boardGroup.add(group);
       const alive = () => !this.disposed && group.parent === this.boardGroup;
       if (scenery === "valdoria-caravan") {
-        void buildCaravanScenery(group, alive);
+        void buildCaravanScenery(group, alive).then(() => {
+          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+        });
         void addCampaignGround(group, scenery, this.props.combat.map, alive);
       } else if (scenery === "camp-night") {
         const built = buildCampNightScenery(group, alive);
         this.campFireFlicker = built.flicker;
+        void built.ready.then(() => {
+          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+        });
       } else {
-        void buildCampaignBattleScenery(group, scenery, alive);
+        void buildCampaignBattleScenery(group, scenery, alive).then(() => {
+          if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+        });
         void addCampaignGround(group, scenery, this.props.combat.map, alive);
       }
     } else if (customVisual) {
@@ -708,6 +715,7 @@ export class BoardScene {
         }),
       );
       wall.position.copy(this.cellToWorld({ x, y })).setY(0.35);
+      wall.userData.fogWorldPos = { x: wall.position.x, z: wall.position.z };
       wall.castShadow = true;
       wall.receiveShadow = true;
       this.boardGroup.add(wall);
@@ -1312,7 +1320,12 @@ export class BoardScene {
     }
 
     // Iluminação global modulada pelo ambiente de visão (bright | dim | darkness)
-    const rig = lightRigForAmbient(vision?.ambientLight, isCampNight);
+    const hasDarkvisionCells = Boolean(
+      vision?.enabled &&
+        !vision.gmTranslucentOverlay &&
+        vision.cells.some((c) => c === CELL_VISION_CODE["visible-darkvision"]),
+    );
+    const rig = lightRigForAmbient(vision?.ambientLight, isCampNight, hasDarkvisionCells);
     this.ambientLight.color.setHex(rig.ambientColor);
     this.ambientLight.intensity = rig.ambientIntensity;
     this.hemiLight.color.setHex(rig.hemiSkyColor);
@@ -1394,6 +1407,60 @@ export class BoardScene {
         }
       }
     }
+    // Oculta obstáculos 3D e árvores fora da área explorada/visível (evita copas furando as nuvens)
+    this.syncSceneryFogVisibility(vision);
+  }
+
+  private syncSceneryFogVisibility(vision: ViewerVisionProjection | null): void {
+    const enforceHide = Boolean(
+      vision &&
+        vision.enabled &&
+        !vision.gmTranslucentOverlay &&
+        vision.cells.length === vision.width * vision.height,
+    );
+    const width = vision?.width ?? this.props.combat.map.width;
+    const height = vision?.height ?? this.props.combat.map.height;
+
+    this.boardGroup.traverse((obj) => {
+      const pos = obj.userData.fogWorldPos as { x: number; z: number } | undefined;
+      if (!pos) return;
+      if (!enforceHide || !vision) {
+        obj.visible = true;
+        return;
+      }
+      const rawX = Math.floor(pos.x + width / 2);
+      const rawY = Math.floor(pos.z + height / 2);
+      const inside = rawX >= 0 && rawX < width && rawY >= 0 && rawY < height;
+      if (inside) {
+        const code = vision.cells[rawY * width + rawX] ?? 0;
+        obj.visible = code >= CELL_VISION_CODE.explored;
+        return;
+      }
+      // Árvores / cenários perimetrais fora da grade: exige borda + vizinhos laterais explorados
+      // (evita que uma única ponta de penumbra tangenciando a borda revele uma árvore isolada além da luz)
+      const bx = Math.max(0, Math.min(width - 1, rawX));
+      const by = Math.max(0, Math.min(height - 1, rawY));
+      const edgeCode = vision.cells[by * width + bx] ?? 0;
+      if (edgeCode < CELL_VISION_CODE.explored) {
+        obj.visible = false;
+        return;
+      }
+      if (
+        edgeCode === CELL_VISION_CODE["visible-bright"] ||
+        edgeCode === CELL_VISION_CODE["visible-darkvision"]
+      ) {
+        obj.visible = true;
+        return;
+      }
+      const alongX = rawY < 0 || rawY >= height;
+      const prevCode = alongX
+        ? vision.cells[by * width + Math.max(0, bx - 1)] ?? 0
+        : vision.cells[Math.max(0, by - 1) * width + bx] ?? 0;
+      const nextCode = alongX
+        ? vision.cells[by * width + Math.min(width - 1, bx + 1)] ?? 0
+        : vision.cells[Math.min(height - 1, by + 1) * width + bx] ?? 0;
+      obj.visible = prevCode >= CELL_VISION_CODE.explored && nextCode >= CELL_VISION_CODE.explored;
+    });
   }
 
   private applyFacing(mini: Mini, facing: number): void {

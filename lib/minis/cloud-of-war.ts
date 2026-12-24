@@ -25,11 +25,26 @@ export interface SceneLightRigPreset {
 export function lightRigForAmbient(
   ambientLight: AmbientLightLevel | undefined,
   isCampNightScenery: boolean,
+  hasDarkvisionCells = false,
 ): SceneLightRigPreset {
   const effective: AmbientLightLevel =
     ambientLight ?? (isCampNightScenery ? "dim" : "bright");
 
   if (effective === "darkness") {
+    if (hasDarkvisionCells) {
+      // Anão / Meio-orc com Visão no Escuro: iluminação fria monocromática legível nos modelos 3D
+      // (áreas não exploradas seguem ocultas pela névoa + culling de cenário fora da visão).
+      return {
+        ambientColor: 0x7388a6,
+        ambientIntensity: 0.42,
+        hemiSkyColor: 0x8da6c9,
+        hemiGroundColor: 0x1c2330,
+        hemiIntensity: 0.34,
+        keyColor: 0xa4bddf,
+        keyIntensity: 0.56,
+        gridOpacity: 0.12,
+      };
+    }
     return {
       ambientColor: 0x162033,
       ambientIntensity: 0.08,
@@ -65,7 +80,7 @@ export function lightRigForAmbient(
   };
 }
 
-const DARKVISION_EMISSIVE = 0x263952;
+const DARKVISION_EMISSIVE = 0x3a4f6e;
 
 /**
  * Aplica dessaturação monocromática fria (fiel à Visão no Escuro 3.5 em preto e branco)
@@ -80,11 +95,11 @@ export function applyDarkvisionTint(
     const base = bases[index];
     if (!base) return;
     const lum = Math.min(1, base.r * 0.299 + base.g * 0.587 + base.b * 0.114);
-    const boosted = Math.min(1, lum * 0.85 + 0.12);
-    material.color.setRGB(boosted * 0.82, boosted * 0.89, Math.min(1, boosted * 1.04));
+    const boosted = Math.min(1, lum * 0.88 + 0.16);
+    material.color.setRGB(boosted * 0.84, boosted * 0.9, Math.min(1, boosted * 1.04));
     if (hitFlash > 0) return;
     material.emissive.setHex(DARKVISION_EMISSIVE);
-    material.emissiveIntensity = 0.26;
+    material.emissiveIntensity = 0.34;
   });
 }
 
@@ -187,26 +202,28 @@ void main() {
   vec2 halfTexel = 0.5 / uBoardSize;
   vec2 clampedUv = clamp(vBoardUv, halfTexel, 1.0 - halfTexel);
 
-  // Leve warp orgânico na borda para não formar linhas duras de grade
+  // Leve warp orgânico na borda sem engolir células isoladas (1x1)
   float warpA = fbm(vWorldXZ * 0.42 + vec2(uTime * 0.05, -uTime * 0.035));
   float warpB = fbm(vWorldXZ * 0.42 + vec2(-uTime * 0.04, uTime * 0.055) + 9.3);
-  vec2 uvOffset = (vec2(warpA, warpB) - 0.5) * (0.48 / uBoardSize);
-  vec4 vis = texture2D(uVisionTex, clamp(clampedUv + uvOffset, halfTexel, 1.0 - halfTexel));
+  vec2 uvOffset = (vec2(warpA, warpB) - 0.5) * (0.34 / uBoardSize);
+  vec4 visRaw = texture2D(uVisionTex, clampedUv);
+  vec4 visWarped = texture2D(uVisionTex, clamp(clampedUv + uvOffset, halfTexel, 1.0 - halfTexel));
 
-  float explored = vis.r;
-  float visible = vis.g;
-  float darkvision = vis.b;
-  float dimness = vis.a;
-
-  // Distância fora da área jogável para fundir suavemente na orla da floresta
+  // Atenua suavemente além da borda do tabuleiro para nunca vazar faixas/corredores fora do grid
   vec2 over = max(vec2(0.0), max(-vBoardUv, vBoardUv - 1.0)) * uBoardSize;
   float outsideDist = length(over);
-  float edgeFade = 1.0 - smoothstep(8.5, 13.5, outsideDist);
+  float insideBoard = 1.0 - smoothstep(0.0, 2.0, outsideDist);
+  float edgeFade = 1.0 - smoothstep(10.5, 15.0, outsideDist);
+
+  float explored = max(visWarped.r, visRaw.r * 0.92) * insideBoard;
+  float visible = max(visWarped.g, visRaw.g * 0.92) * insideBoard;
+  float darkvision = max(visWarped.b, visRaw.b) * insideBoard;
+  float dimness = mix(visWarped.a, 1.0, 1.0 - insideBoard);
 
   // Cores do véu no solo:
   // 1) Visão no escuro (Anão/Meio-orc): tonalidade fria prateada-azulada estilo monocromático 3.5
-  vec3 dvColor = vec3(0.46, 0.56, 0.72);
-  float dvAlpha = smoothstep(0.25, 0.85, darkvision) * visible * 0.28;
+  vec3 dvColor = vec3(0.50, 0.60, 0.76);
+  float dvAlpha = smoothstep(0.25, 0.85, darkvision) * visible * 0.22;
 
   // 2) Penumbra (luz fraca): escurecimento sutil quente-frio nas bordas da luz
   vec3 dimColor = vec3(0.04, 0.05, 0.09);
@@ -285,21 +302,22 @@ void main() {
   float n2 = fbm(vWorldXZ * 0.62 + drift2 + vec2(n1 * 1.15, -n1 * 0.85));
   float clouds = clamp(n1 * 0.58 + n2 * 0.52, 0.0, 1.0);
 
-  // Distorce a fronteira da visão com o formato orgânico da nuvem
-  vec2 edgeWarp = (vec2(n1, n2) - 0.5) * (0.78 / uBoardSize);
-  vec4 vis = texture2D(uVisionTex, clamp(clampedUv + edgeWarp, halfTexel, 1.0 - halfTexel));
+  // Distorce suavemente a fronteira da visão sem engolir células isoladas 1x1 (como o próprio herói no breu)
+  vec2 edgeWarp = (vec2(n1, n2) - 0.5) * (0.38 / uBoardSize);
+  vec4 visRaw = texture2D(uVisionTex, clampedUv);
+  vec4 visWarped = texture2D(uVisionTex, clamp(clampedUv + edgeWarp, halfTexel, 1.0 - halfTexel));
 
-  float explored = vis.r;
-  float visible = vis.g;
-
-  // Fora do tabuleiro jogável, a névoa fecha completamente e só esmaece bem longe na borda
+  // Fora do tabuleiro jogável, atenua visibilidade para 0 (elimina faixas/corredores esticados na borda!)
   vec2 over = max(vec2(0.0), max(-vBoardUv, vBoardUv - 1.0)) * uBoardSize;
   float outsideDist = length(over);
-  float outsideDarken = smoothstep(0.35, 2.0, outsideDist);
-  float outerFade = 1.0 - smoothstep(9.5, 14.5, outsideDist);
+  float insideBoard = 1.0 - smoothstep(0.0, 2.0, outsideDist);
+  float outerFade = 1.0 - smoothstep(10.5, 15.5, outsideDist);
 
-  float unexpMask = clamp((1.0 - explored) + outsideDarken * (1.0 - visible * 0.85), 0.0, 1.0);
-  float memMask = explored * (1.0 - visible) * (1.0 - outsideDarken);
+  float explored = max(visWarped.r, visRaw.r * 0.94) * insideBoard;
+  float visible = max(visWarped.g, visRaw.g * 0.94) * insideBoard;
+
+  float unexpMask = clamp(1.0 - explored, 0.0, 1.0);
+  float memMask = explored * (1.0 - visible);
 
   // Paleta de Cloud of War: névoa densa e opaca com cristas prateadas sutis
   vec3 deepMist = vec3(0.018, 0.024, 0.042);
@@ -311,16 +329,16 @@ void main() {
   cloudColor = mix(cloudColor, rimWisp, crest * 0.48);
 
   // Borda de transição brilhando levemente onde a luz empurra a névoa
-  float frontier = smoothstep(0.05, 0.45, visible) * (1.0 - smoothstep(0.45, 0.92, visible));
+  float frontier = smoothstep(0.08, 0.42, visible) * (1.0 - smoothstep(0.42, 0.78, visible));
   cloudColor += vec3(0.10, 0.11, 0.15) * frontier * clouds;
 
-  // 100% opaco em áreas não exploradas para o jogador não ver obstáculos nem terreno escondido
-  float alphaUnexp = smoothstep(0.08, 0.55, unexpMask) * (0.96 + clouds * 0.04);
+  // 100% opaco em áreas não exploradas sobre piso/grade; props e árvores fora da visão são ocultados pelo scene culling
+  float alphaUnexp = smoothstep(0.06, 0.48, unexpMask) * (0.97 + clouds * 0.03);
   float alphaMem = memMask * (0.18 + clouds * 0.18);
   float rawAlpha = clamp(alphaUnexp + alphaMem, 0.0, 1.0);
 
-  // Em células visíveis, dissolve totalmente a nuvem
-  rawAlpha *= (1.0 - smoothstep(0.68, 0.96, visible));
+  // Dissolve totalmente sobre células visíveis (inclusive célula 1x1 do próprio herói no breu)
+  rawAlpha *= (1.0 - smoothstep(0.32, 0.74, visible));
 
   float gmScale = mix(1.0, 0.28, uGmTranslucent);
   float finalAlpha = rawAlpha * gmScale * outerFade;
@@ -440,14 +458,15 @@ export class CloudOfWarLayer {
     this.veilMesh.renderOrder = 3;
     this.veilMesh.raycast = () => {};
 
-    // Camada 2: Nuvens volumétricas (Cloud of War) acima de barris, caixas, rochas e paredes
+    // Camada 2: Nuvens volumétricas (Cloud of War) rente ao relevo (sem paralaxe)
+    // com depthTest: true para que a cabeça/torso do herói visível fique sempre na frente da névoa!
     const cloudGeo = new THREE.PlaneGeometry(
-      this.width + 26,
-      this.height + 26,
-      Math.min(80, (this.width + 26) * 2),
-      Math.min(80, (this.height + 26) * 2),
+      this.width + 28,
+      this.height + 28,
+      Math.min(84, (this.width + 28) * 2),
+      Math.min(84, (this.height + 28) * 2),
     );
-    elevatePlaneForMap(cloudGeo, map, 0.92);
+    elevatePlaneForMap(cloudGeo, map, 0.14);
     cloudGeo.rotateX(-Math.PI / 2);
 
     this.cloudMat = new THREE.ShaderMaterial({

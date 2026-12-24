@@ -136,11 +136,14 @@ describe("3D Cloud of War layer & darkvision visual helpers", () => {
     expect(mat.color.b).toBeCloseTo(0.1, 3);
   });
 
-  test("ambient light rig darkens progressively from bright -> dim -> darkness", () => {
+  test("ambient light rig darkens progressively from bright -> dim -> darkness and lifts slightly for darkvision", () => {
     const bright = lightRigForAmbient("bright", false);
     const dim = lightRigForAmbient("dim", true);
-    const dark = lightRigForAmbient("darkness", true);
+    const dark = lightRigForAmbient("darkness", true, false);
+    const darkDv = lightRigForAmbient("darkness", true, true);
     expect(bright.keyIntensity).toBeGreaterThan(dim.keyIntensity);
     expect(dim.keyIntensity).toBeGreaterThan(dark.keyIntensity);
+    expect(darkDv.keyIntensity).toBeGreaterThan(dark.keyIntensity);
+    expect(darkDv.ambientIntensity).toBeGreaterThan(dark.ambientIntensity);
   });
 });

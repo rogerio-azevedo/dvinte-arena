@@ -64,7 +64,10 @@ function fallback(spec:SceneryProp) {
   const group=new THREE.Group();
   if(spec.blockedCell)meshBox(group,spec.width,.52,spec.depth,spec.asset.startsWith("crate")?0x785039:0x7b8070,0,.26,0);
   else { meshBox(group,.17,.85,.17,0x775236,0,.425,0);const top=new THREE.Mesh(new THREE.ConeGeometry(.65,1.45,6),paint(0x355f34));top.position.y=1.33;top.castShadow=true;group.add(top); }
-  group.position.set(spec.x,0,spec.z);return group;
+  group.position.set(spec.x,0,spec.z);
+  group.userData.fogWorldPos={x:spec.x,z:spec.z};
+  group.userData.fogPerimeter=!spec.blockedCell;
+  return group;
 }
 export function fitSceneryAsset(model:THREE.Object3D,spec:SceneryProp) {
   // Fit in world-space *after* rotation, not just the original local bbox.
@@ -74,6 +77,8 @@ export function fitSceneryAsset(model:THREE.Object3D,spec:SceneryProp) {
   const scale=Math.min(spec.width/size.x,spec.depth/size.z,spec.maxHeight/size.y);
   if(!Number.isFinite(scale)||scale<=0)return null;
   const group=new THREE.Group();pivot.position.set(-center.x,-box.min.y,-center.z);group.add(pivot);group.scale.setScalar(scale);group.position.set(spec.x,.018,spec.z);
+  group.userData.fogWorldPos={x:spec.x,z:spec.z};
+  group.userData.fogPerimeter=!spec.blockedCell;
   model.traverse(child=>{if(child instanceof THREE.Mesh){child.castShadow=true;child.receiveShadow=true;}});
   return group;
 }
@@ -101,6 +106,7 @@ export function buildCaravanScenery(
         const clone=source.clone(true);
         const fitted=fitSceneryAsset(clone,entry.spec);
         if(!fitted)continue;
+        fitted.visible=entry.fallback.visible;
         group.remove(entry.fallback);disposeObject(entry.fallback);group.add(fitted);
       }
       // Clones share the loaded mesh resources. Owned by this scenery group, disposed with it.
