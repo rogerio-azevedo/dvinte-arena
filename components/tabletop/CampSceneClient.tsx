@@ -110,7 +110,7 @@ function monstersActing(combat: CombatState | null): boolean {
   return actor.team === "monsters" && canAct(actor);
 }
 
-export function CampSceneClient() {
+export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string }) {
   const savedRoster = useSyncExternalStore(
     subscribeCharacters,
     loadCharacters,
@@ -780,8 +780,8 @@ export function CampSceneClient() {
       {/* Top Overlay Bar */}
       <div className="pointer-events-none relative row-start-1 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-[#3a2a1c] bg-[#140f0c]/88 px-3.5 py-2 backdrop-blur-md">
-          <Link href="/" className="text-xs text-[#b9a48a] hover:text-[#f3e6d0]">
-            ← Início
+          <Link href={returnHref} className="text-xs text-[#b9a48a] hover:text-[#f3e6d0]">
+            ← Campanha
           </Link>
           <span className="text-[#3a2a1c]">|</span>
           <div>

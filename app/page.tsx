@@ -64,9 +64,9 @@ export default function Home() {
           href="/arena/local"
           className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-6 hover:border-[#c45c26]"
         >
-          <h2 className="text-xl text-[#d4a054]">Arena local</h2>
+          <h2 className="text-xl text-[#d4a054]">Jogar localmente</h2>
           <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
-            Hotseat no mesmo navegador para testar o combate e a IA dos monstros.
+            Jogue em um único navegador, controlando até seis aventureiros em combate.
           </p>
         </Link>
         <Link
@@ -90,20 +90,6 @@ export default function Home() {
           </div>
           <p className="mt-2 text-sm leading-6 text-[#e6d7be]">
             Prepare suas mesas, crie vilões de classe e monstros customizados, convide jogadores e conduza cenas 3D com som, percepção e combate tático 3.5.
-          </p>
-        </Link>
-        <Link
-          href="/mesa/acampamento"
-          className="rounded-2xl border border-[#d4a054]/50 bg-gradient-to-br from-[#1b1a22] to-[#221812] p-6 hover:border-[#d4a054]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl text-[#d4a054]">Mesa 3D · Acampamento</h2>
-            <span className="rounded-full bg-[#d4a054]/15 px-2.5 py-0.5 text-[11px] font-medium text-[#f0c36a]">
-              Prévia · Modo Mestre
-            </span>
-          </div>
-          <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
-            Formação na fogueira, vigia, estalo de galho e vulto de baixa opacidade ao vivo na mesa.
           </p>
         </Link>
       </section>

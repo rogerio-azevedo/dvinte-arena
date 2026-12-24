@@ -141,6 +141,7 @@ describe("CampaignHubClient (Onda B)", () => {
 
     // Navegação em abas hierárquicas (sem 12 abas comprimidas)
     const mesaTab = screen.getByRole("tab", { name: "Mesa & Visão Geral" });
+    expect(screen.getByRole("link", { name: /Mesa 3D · Ensaio de ambientação/ }).getAttribute("href")).toBe(`/mesa/${campaignId}/acampamento`);
     const storyTab = screen.getByRole("tab", { name: "História & Mundo" });
     const prepTab = screen.getByRole("tab", { name: "Tático & Preparo" });
     expect(mesaTab.getAttribute("aria-selected")).toBe("true");

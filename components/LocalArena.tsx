@@ -229,7 +229,7 @@ export function LocalArena() {
         <ul className="mt-6 space-y-2">
           {roster.map((character) => (
             <li key={character.id}>
-              <label className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#3a2a1c] bg-[#221812] px-4 py-3 text-[#f3e6d0] transition hover:border-[#d4a054] has-checked:border-[#d4a054] has-checked:bg-[#2a1c12]">
                 <input
                   type="checkbox"
                   checked={selected.includes(character.id)}
@@ -251,11 +251,13 @@ export function LocalArena() {
           Entrar na arena
         </button>
 
-        <section className="mt-10 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-5">
+        <details className="mt-10 rounded-2xl border border-[#3a2a1c] bg-[#1a120e]/85 p-5">
+          <summary className="cursor-pointer text-sm font-semibold text-[#d4a054]">Treino tático avançado (opcional)</summary>
+          <div className="mt-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-[#d4a054]">
-                Cenários táticos (regras v2 · Verticalidade, Agarrar e Multi-membro)
+                Cenários de treino tático
               </h2>
               <p className="mt-1 text-xs text-[#b9a48a]">
                 Usa seus heróis selecionados (ou 2 heróis piloto se nenhum estiver marcado). Não altera saves da campanha.
@@ -289,7 +291,8 @@ export function LocalArena() {
               </button>
             ))}
           </div>
-        </section>
+          </div>
+        </details>
       </main>
     );
   }

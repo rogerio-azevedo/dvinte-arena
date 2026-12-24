@@ -43,6 +43,7 @@ function lose() {
 
 test("vertical scenario defeat, rematch with full HP and fresh state, then lobby return clears cached component",()=>{
  render(<LocalArena/>);
+ fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
  fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
  const seed=last.seed;
  const full = last.combatants.filter(c=>c.team==="party").map(c=>c.maxHp);
@@ -62,6 +63,7 @@ test("vertical scenario defeat, rematch with full HP and fresh state, then lobby
  // Simulate cached local page surviving navigation: it must already be clean.
  expect(screen.getByRole("heading",{name:"Arena local"})).toBeTruthy();
  expect(screen.queryByText("O grupo caiu")).toBeNull();
+ fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
  fireEvent.click(screen.getByRole("button",{name:/Matilha de Lobos/}));
  expect(last.status).toBe("active");
  expect(last.round).toBe(1);
@@ -69,9 +71,11 @@ test("vertical scenario defeat, rematch with full HP and fresh state, then lobby
 });
 test("leaving interrupted local match returns to selection and starts a different tactical scenario",()=>{
  render(<LocalArena/>);
+ fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
  fireEvent.click(screen.getByRole("button",{name:/Arena Vertical/}));
  fireEvent.click(screen.getByRole("button",{name:"Voltar à seleção"}));
  expect(screen.getByRole("heading",{name:"Arena local"})).toBeTruthy();
+ fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
  fireEvent.click(screen.getByRole("button",{name:/Mímico de Caixote/}));
  expect(last.status).toBe("active");
  expect(last.map.terrainLayout).toBeUndefined();

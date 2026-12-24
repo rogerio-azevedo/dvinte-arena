@@ -830,6 +830,14 @@ export function CampaignHubClient({
               </button>
             );
           })}
+          {isGm && detail.status !== "archived" && (activeGroup === "table" || activeGroup === "prep") && (
+            <Link
+              href={`/mesa/${detail.id}/acampamento`}
+              className="my-1.5 inline-flex items-center gap-1 rounded-lg border border-[#d4a054]/50 bg-[#261b13] px-3 py-1 text-xs font-semibold text-[#f0c36a] transition hover:border-[#d4a054] hover:bg-[#312217] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]/75 sm:ml-auto"
+            >
+              Mesa 3D · Ensaio de ambientação →
+            </Link>
+          )}
           {activeGroup === "story" && (
             <Link
               href={`/mesa/${detail.id}/mundo`}

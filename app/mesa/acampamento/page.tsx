@@ -1,14 +1,6 @@
-import type { Metadata, Viewport } from "next";
-import { CampSceneClient } from "@/components/tabletop/CampSceneClient";
+import { redirect } from "next/navigation";
 
-export const viewport: Viewport = { viewportFit: "cover" };
-
-export const metadata: Metadata = {
-  title: "Mesa 3D · Acampamento e Percepção ao Vivo | DVinte",
-  description:
-    "Cena interativa na mesa 3D com formação de acampamento, vigia, sinais sensoriais ao vivo (estalo de galho e vulto de baixa opacidade) e transição para combate.",
-};
-
-export default function CampScenePage() {
-  return <CampSceneClient />;
+// A prévia de acampamento agora exige o contexto de uma campanha com Mestre.
+export default function LegacyCampScenePage() {
+  redirect("/mesa");
 }

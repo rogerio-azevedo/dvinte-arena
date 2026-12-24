@@ -30,31 +30,25 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <CompendiumProvider>
           <header className="border-b border-[#3a2a1c] bg-[#1a120e]/90 px-6 py-4">
-            <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-              <Link href="/" className="text-lg font-semibold tracking-wide text-[#d4a054]">
+            <nav aria-label="Navegação principal" className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-3">
+              <Link href="/" className="shrink-0 text-lg font-semibold tracking-wide text-[#d4a054]">
                 DVinte Arena
               </Link>
-              <div className="flex flex-wrap items-center gap-4 text-sm text-[#b9a48a]">
-                <Link href="/campaign" className="font-medium text-[#d4a054] hover:text-[#f3e6d0]">
-                  Modo História
-                </Link>
-                <Link href="/mesa" className="font-medium text-[#f0c36a] hover:text-[#f3e6d0]">
-                  Campanha
-                </Link>
-                <Link href="/mesa/acampamento" className="hover:text-[#f3e6d0]">
-                  Mesa 3D
-                </Link>
-                <Link href="/compendio" className="font-medium text-[#d4a054] hover:text-[#f3e6d0]">
-                  Compêndio
-                </Link>
-                <Link href="/characters">Personagens</Link>
-                <Link href="/monsters">Monstros</Link>
-                <Link href="/characters/new">Novo herói</Link>
-                <Link href="/characters/quick">Partida rápida</Link>
-                <Link href="/arena/local">Arena local</Link>
-                <Link href="/lobby">Lobby</Link>
-                <AuthStatus />
+              <div className="order-3 flex w-full flex-1 flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-[#b9a48a] md:order-none md:w-auto">
+                {[
+                  ["/lobby", "Arena"],
+                  ["/campaign", "Modo História"],
+                  ["/mesa", "Campanhas"],
+                  ["/characters", "Personagens"],
+                  ["/monsters", "Monstros"],
+                  ["/compendio", "Compêndio"],
+                ].map(([href, label]) => (
+                  <Link key={href} href={href} className="whitespace-nowrap rounded-sm py-1 transition-colors hover:text-[#f0c36a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]">
+                    {label}
+                  </Link>
+                ))}
               </div>
+              <div className="ml-auto shrink-0"><AuthStatus /></div>
             </nav>
           </header>
           <CharacterImportBanner />
