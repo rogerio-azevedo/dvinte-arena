@@ -11,6 +11,7 @@ import {
   getFeat,
   listCatalogItems,
 } from "@/lib/data/srd";
+import { SPELL_LIST_PT } from "@/lib/data/compendium/glossary";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import type { GmCreatureSpec } from "@/lib/game/gm-campaign/types";
@@ -18,6 +19,7 @@ import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { formatCp } from "@/lib/game/shop";
 import { HERO_TOKENS } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
+import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { Alignment, CharacterBuild, TacticalProfile } from "@/lib/rules/types";
 import { gmFetch } from "./client-api";
 
@@ -472,13 +474,18 @@ export function CreatureBuilder({
                   <p className="font-semibold text-[#f0c36a]">Magias & Grimório</p>
                   {selectedCreature.build.domains && selectedCreature.build.domains.length > 0 && (
                     <p className="text-[#cbb89e]">
-                      <strong>Domínios:</strong> {selectedCreature.build.domains.join(", ")}
+                      <strong>Domínios:</strong>{" "}
+                      {selectedCreature.build.domains
+                        .map((d) => SPELL_LIST_PT[d] ?? d)
+                        .join(", ")}
                     </p>
                   )}
                   {selectedCreature.build.spells.length > 0 && (
                     <p className="text-[#d6c3a9]">
                       <strong>Combate (motor):</strong>{" "}
-                      {Array.from(new Set(selectedCreature.build.spells)).join(", ")}
+                      {Array.from(new Set(selectedCreature.build.spells))
+                        .map((id) => SPELLS.find((sp) => sp.id === id)?.name ?? id)
+                        .join(", ")}
                     </p>
                   )}
                   {selectedCreature.build.grimoire?.spellSnapshots && (
