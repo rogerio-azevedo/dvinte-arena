@@ -5,6 +5,7 @@ import {
   manualImportCommitInputSchema,
 } from "./import";
 import {
+  npcPatchSchema,
   projectChapterForViewer,
   projectEntryForViewer,
   projectLocationForViewer,
@@ -114,6 +115,11 @@ describe("Onda B · Organizador de Campanha (projeção anti-vazamento)", () => 
       creatureId: "22222222-2222-4222-8222-222222222222",
       name: "Irmã Calista",
       titleRole: "Guardiã",
+      portraitTokenId: "cleric-female",
+      portraitAssetId: "99999999-9999-4999-8999-999999999999",
+      portraitUrl: "/api/mesa/camp-1/assets/99999999-9999-4999-8999-999999999999/file",
+      portraitThumbUrl:
+        "/api/mesa/camp-1/assets/99999999-9999-4999-8999-999999999999/file?variant=thumb",
       faction: "Ordem da Cinza",
       attitude: "friendly",
       status: "alive",
@@ -122,7 +128,7 @@ describe("Onda B · Organizador de Campanha (projeção anti-vazamento)", () => 
       secrets: "TRAIDORA_DO_CONSELHO",
       goals: "ROUBAR_A_CHAVE",
       inventoryNotes: "ADAGA_ENVENENADA",
-      tags: [],
+      tags: ["conselho", "sigilo"],
       revision: 1,
       archivedAt: null,
       createdAt: now,
@@ -133,8 +139,29 @@ describe("Onda B · Organizador de Campanha (projeção anti-vazamento)", () => 
     expect(npcJson).not.toContain("TRAIDORA_DO_CONSELHO");
     expect(npcJson).not.toContain("ROUBAR_A_CHAVE");
     expect(npcJson).not.toContain("ADAGA_ENVENENADA");
+    expect(npcJson).not.toContain("Ordem da Cinza");
+    expect(npcJson).not.toContain("cleric-female");
+    expect(npcJson).not.toContain("sigilo");
     expect(playerNpc.creatureId).toBeNull();
+    expect(playerNpc.faction).toBe("");
+    expect(playerNpc.attitude).toBe("unknown");
+    expect(playerNpc.status).toBe("unknown");
+    expect(playerNpc.tags).toEqual([]);
+    expect(playerNpc.portraitAssetId).toBe("99999999-9999-4999-8999-999999999999");
     expect(projectNpcForViewer({ ...npc, visibility: "gm-secret" }, "player")).toBeNull();
+
+    // PATCH parcial nunca deve sobrescrever campos não enviados com defaults do Zod v4
+    const partialPatch = npcPatchSchema.parse({
+      portraitAssetId: "99999999-9999-4999-8999-999999999999",
+      expectedRevision: 2,
+    });
+    expect(partialPatch.publicDescription).toBeUndefined();
+    expect(partialPatch.titleRole).toBeUndefined();
+    expect(partialPatch.faction).toBeUndefined();
+    expect(partialPatch.attitude).toBeUndefined();
+    expect(partialPatch.status).toBeUndefined();
+    expect(partialPatch.visibility).toBeUndefined();
+    expect(partialPatch.tags).toBeUndefined();
 
     const entry: GmCampaignEntry = {
       id: "ent-1",

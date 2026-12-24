@@ -139,13 +139,25 @@ describe("CampaignHubClient (Onda B)", () => {
     expect(screen.getByText(/2\/3 \(67%\)/)).toBeTruthy();
     expect(screen.getByText(/Descobrir quem rompeu o selo/)).toBeTruthy();
 
-    // Grupos de navegação presentes (sem 12 abas comprimidas)
-    expect(screen.getByRole("button", { name: "Mesa & Visão Geral" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "História & Mundo" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tático & Preparo" })).toBeTruthy();
+    // Navegação em abas hierárquicas (sem 12 abas comprimidas)
+    const mesaTab = screen.getByRole("tab", { name: "Mesa & Visão Geral" });
+    const storyTab = screen.getByRole("tab", { name: "História & Mundo" });
+    const prepTab = screen.getByRole("tab", { name: "Tático & Preparo" });
+    expect(mesaTab.getAttribute("aria-selected")).toBe("true");
+    expect(storyTab.getAttribute("aria-selected")).toBe("false");
+    expect(prepTab.getAttribute("aria-selected")).toBe("false");
+
+    // Teclado (ArrowRight) troca entre abas principais
+    fireEvent.keyDown(mesaTab, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: "História & Mundo" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "História & Mundo" }), {
+      key: "ArrowLeft",
+    });
 
     // Vai para Sessões & Grupo e confirma que espaço padrão é "Espaço livre (sem mapa)"
-    fireEvent.click(screen.getByRole("button", { name: /Sessões & Grupo/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Sessões & Grupo/i }));
     const select = screen.getByLabelText(/Espaço inicial/i) as HTMLSelectElement;
     expect(select.value).toBe("__blank_theater__");
   });

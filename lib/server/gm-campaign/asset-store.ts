@@ -4,7 +4,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { gmAsset, gmCampaignEntry, gmMap, gmMember } from "@/lib/db/schema";
+import { gmAsset, gmCampaignEntry, gmMap, gmMember, gmNpc } from "@/lib/db/schema";
 import type { GmContentVisibility } from "@/lib/game/gm-campaign/organizer";
 import { isR2Configured, r2DeleteObject, r2GetObject, r2PutObject } from "@/lib/server/storage/r2";
 import {
@@ -403,6 +403,23 @@ export async function readCampaignAssetBinary(
       if (!found) throw new GmCampaignError("Arquivo indisponível.", 404);
       if (!isGm && (found.archivedAt !== null || found.visibility === "gm-secret")) {
         throw new GmCampaignError("Arquivo indisponível.", 404);
+      }
+      if (!isGm && found.kind === "npc-portrait") {
+        const [publicOwner] = await tx
+          .select({ id: gmNpc.id })
+          .from(gmNpc)
+          .where(
+            and(
+              eq(gmNpc.campaignId, campaignId),
+              eq(gmNpc.portraitAssetId, found.id),
+              eq(gmNpc.visibility, "public"),
+              isNull(gmNpc.archivedAt),
+            ),
+          )
+          .limit(1);
+        if (!publicOwner) {
+          throw new GmCampaignError("Arquivo indisponível.", 404);
+        }
       }
       return found;
     },

@@ -1,0 +1,2 @@
+ALTER TABLE "gm_npc" ADD COLUMN "portrait_asset_id" text;--> statement-breakpoint
+ALTER TABLE "gm_npc" ADD CONSTRAINT "gm_npc_portrait_asset_id_gm_asset_id_fk" FOREIGN KEY ("portrait_asset_id") REFERENCES "public"."gm_asset"("id") ON DELETE set null ON UPDATE no action;

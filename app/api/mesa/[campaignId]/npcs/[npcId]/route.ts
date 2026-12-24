@@ -10,11 +10,23 @@ import {
 } from "@/lib/server/gm-campaign/api";
 import {
   archiveCampaignNpc,
+  getCampaignNpc,
   restoreCampaignNpc,
   updateCampaignNpc,
 } from "@/lib/server/gm-campaign/organizer-store";
 
 type Context = { params: Promise<{ campaignId: string; npcId: string }> };
+
+export function GET(request: Request, ctx: Context) {
+  return gmApi(request, async ({ userId }) => {
+    const { campaignId, npcId } = await ctx.params;
+    return getCampaignNpc(
+      userId,
+      assertCampaignUuid(campaignId),
+      assertEntityUuid(npcId, "NPC"),
+    );
+  });
+}
 
 export function PATCH(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {

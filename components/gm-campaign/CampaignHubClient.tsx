@@ -292,38 +292,65 @@ export function CampaignHubClient({
         setSection((cur) => (cur === "overview" ? "sessions" : cur));
       }
     }
-    gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`)
-      .then((list) => {
-        if (Array.isArray(list)) setCustomMaps(list);
-      })
-      .catch(() => undefined);
-  }, [campaignId]);
+    if (detail?.role === "gm") {
+      gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`)
+        .then((list) => {
+          if (Array.isArray(list)) setCustomMaps(list);
+        })
+        .catch(() => undefined);
+    }
+  }, [campaignId, detail?.role]);
 
   const load = useCallback(async () => {
+    let loadedRole: "gm" | "player" | null = null;
     try {
       const data = await gmFetch<CampaignDetail>(`/api/mesa/${campaignId}`);
       setDetail(data);
+      loadedRole = data.role;
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar campanha.");
     } finally {
       setLoading(false);
     }
-    await loadOverview();
-  }, [campaignId, loadOverview]);
+    try {
+      const ov = await gmFetch<GmCampaignOverview>(`/api/mesa/${campaignId}/overview`);
+      setOverview(ov);
+      setOrganizerNotice(null);
+    } catch (err) {
+      if (err instanceof GmApiClientError && err.status === 503) {
+        setOrganizerNotice(err.message);
+        setOverview(null);
+        setSection((cur) => (cur === "overview" ? "sessions" : cur));
+      }
+    }
+    if (loadedRole === "gm") {
+      gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`)
+        .then((list) => {
+          if (Array.isArray(list)) setCustomMaps(list);
+        })
+        .catch(() => undefined);
+    }
+  }, [campaignId]);
 
   useEffect(() => {
     let active = true;
     Promise.allSettled([
       gmFetch<CampaignDetail>(`/api/mesa/${campaignId}`),
       gmFetch<GmCampaignOverview>(`/api/mesa/${campaignId}/overview`),
-      gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`),
     ])
-      .then(([detailRes, overviewRes, mapsRes]) => {
+      .then(([detailRes, overviewRes]) => {
         if (!active) return;
         if (detailRes.status === "fulfilled") {
           setDetail(detailRes.value);
           setError(null);
+          if (detailRes.value.role === "gm") {
+            gmFetch<GmCustomMapSummary[]>(`/api/mesa/${campaignId}/maps`)
+              .then((list) => {
+                if (active && Array.isArray(list)) setCustomMaps(list);
+              })
+              .catch(() => undefined);
+          }
         } else {
           setError(
             detailRes.reason instanceof Error
@@ -340,9 +367,6 @@ export function CampaignHubClient({
         ) {
           setOrganizerNotice(overviewRes.reason.message);
           setSection((cur) => (cur === "overview" ? "sessions" : cur));
-        }
-        if (mapsRes.status === "fulfilled" && Array.isArray(mapsRes.value)) {
-          setCustomMaps(mapsRes.value);
         }
       })
       .finally(() => {
@@ -452,6 +476,29 @@ export function CampaignHubClient({
     return [...joined, ...preRegistered];
   }, [detail, overview]);
 
+  const handleWorldCountsSynced = useCallback(
+    (counts: { npcs: number; locations: number }) => {
+      setOverview((prev) => {
+        if (!prev) return prev;
+        if (
+          prev.counts.npcs === counts.npcs &&
+          prev.counts.locations === counts.locations
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          counts: {
+            ...prev.counts,
+            npcs: counts.npcs,
+            locations: counts.locations,
+          },
+        };
+      });
+    },
+    [],
+  );
+
   if (loading) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-12 text-sm text-[#b9a48a]">
@@ -472,7 +519,29 @@ export function CampaignHubClient({
   }
 
   const isGm = detail.role === "gm";
-  const activeGroup = groupForSection(section);
+  const effectiveSection: HubSection =
+    !isGm &&
+    (section === "artifacts" ||
+      section === "creatures" ||
+      section === "encounters" ||
+      section === "maps" ||
+      section === "session-prep")
+      ? overview
+        ? "overview"
+        : "sessions"
+      : section;
+  const activeGroup = groupForSection(effectiveSection);
+
+  const primaryGroups: ReadonlyArray<readonly [HubGroup, string]> = isGm
+    ? [
+        ["table", "Mesa & Visão Geral"],
+        ["story", "História & Mundo"],
+        ["prep", "Tático & Preparo"],
+      ]
+    : [
+        ["table", "Mesa & Visão Geral"],
+        ["story", "História & Mundo"],
+      ];
 
   const groupItems: Record<
     HubGroup,
@@ -518,6 +587,61 @@ export function CampaignHubClient({
   function selectGroup(group: HubGroup) {
     const first = groupItems[group].find((item) => !item.gmOnly || isGm);
     if (first) setSection(first.id);
+  }
+
+  function handlePrimaryTabKeyDown(
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) {
+    if (
+      e.key !== "ArrowRight" &&
+      e.key !== "ArrowLeft" &&
+      e.key !== "Home" &&
+      e.key !== "End"
+    ) {
+      return;
+    }
+    e.preventDefault();
+    let nextIdx = idx;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % primaryGroups.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + primaryGroups.length) % primaryGroups.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = primaryGroups.length - 1;
+    const nextGroup = primaryGroups[nextIdx]?.[0];
+    if (nextGroup) {
+      selectGroup(nextGroup);
+      const nextEl = document.getElementById(`campaign-group-tab-${nextGroup}`);
+      nextEl?.focus();
+    }
+  }
+
+  function handleSubTabKeyDown(
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) {
+    if (
+      e.key !== "ArrowRight" &&
+      e.key !== "ArrowLeft" &&
+      e.key !== "Home" &&
+      e.key !== "End"
+    ) {
+      return;
+    }
+    e.preventDefault();
+    let nextIdx = idx;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % visibleSubItems.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + visibleSubItems.length) % visibleSubItems.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = visibleSubItems.length - 1;
+    const nextItem = visibleSubItems[nextIdx];
+    if (nextItem) {
+      if (nextItem.id === "journal") setJournalInitialSubView("entries");
+      setSection(nextItem.id);
+      const nextEl = document.getElementById(`campaign-sub-tab-${nextItem.id}`);
+      nextEl?.focus();
+    }
   }
 
   function handleNavigateFromOverview(
@@ -590,54 +714,82 @@ export function CampaignHubClient({
         </div>
       )}
 
-      {/* Navegação agrupada (3 grupos principais + sub-abas leves; responsiva no mobile) */}
-      <nav aria-label="Navegação da campanha" className="space-y-2.5 border-b border-[#3a2a1c] pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ["table", "Mesa & Visão Geral"],
-              ["story", "História & Mundo"],
-              ...(isGm ? ([["prep", "Tático & Preparo"]] as const) : []),
-            ] as const
-          ).map(([groupId, label]) => (
-            <button
-              key={groupId}
-              type="button"
-              onClick={() => selectGroup(groupId)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                activeGroup === groupId
-                  ? "bg-[#c45c26] text-white shadow"
-                  : "border border-[#3a2a1c] bg-[#1a120e] text-[#b9a48a] hover:text-[#f3e6d0]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      {/* Navegação em abas hierárquicas (abas principais conectadas + sub-abas com indicador) */}
+      <nav aria-label="Navegação da campanha" className="w-full">
+        <div
+          role="tablist"
+          aria-label="Áreas da campanha"
+          className="flex flex-wrap items-end gap-1 border-b border-[#3a2a1c] px-0.5"
+        >
+          {primaryGroups.map(([groupId, label], idx) => {
+            const isSelected = activeGroup === groupId;
+            return (
+              <button
+                key={groupId}
+                id={`campaign-group-tab-${groupId}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => selectGroup(groupId)}
+                onKeyDown={(e) => handlePrimaryTabKeyDown(e, idx)}
+                className={`relative -mb-px shrink-0 whitespace-nowrap rounded-t-xl border px-2.5 py-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d4a054]/75 sm:px-4 sm:py-2.5 sm:text-sm ${
+                  isSelected
+                    ? "border-[#3a2a1c] border-t-2 border-t-[#c45c26] border-b-[#1c140f] bg-[#1c140f] text-[#f0c36a]"
+                    : "border-transparent bg-transparent text-[#b9a48a] hover:bg-[#1a120e]/70 hover:text-[#f3e6d0]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {visibleSubItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                if (item.id === "journal") setJournalInitialSubView("entries");
-                setSection(item.id);
-              }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                section === item.id
-                  ? "border border-[#d4a054] bg-[#2c1f16] text-[#f0c36a]"
-                  : "border border-transparent bg-[#18110d] text-[#b9a48a] hover:border-[#3a2a1c] hover:text-[#f3e6d0]"
-              }`}
-            >
-              {item.label}
-              {item.count !== undefined ? ` (${item.count})` : ""}
-            </button>
-          ))}
+        <div
+          role="tablist"
+          aria-label="Seções da área selecionada"
+          className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-b-xl border-x border-b border-[#3a2a1c] bg-[#1c140f] px-2.5 sm:px-4"
+        >
+          {visibleSubItems.map((item, idx) => {
+            const isSelected = effectiveSection === item.id;
+            return (
+              <button
+                key={item.id}
+                id={`campaign-sub-tab-${item.id}`}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => {
+                  if (item.id === "journal") setJournalInitialSubView("entries");
+                  setSection(item.id);
+                }}
+                onKeyDown={(e) => handleSubTabKeyDown(e, idx)}
+                className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#d4a054]/75 sm:text-[13px] ${
+                  isSelected
+                    ? "border-[#c45c26] text-[#f0c36a]"
+                    : "border-transparent text-[#b9a48a] hover:border-[#4b3726] hover:text-[#f3e6d0]"
+                }`}
+              >
+                <span>{item.label}</span>
+                {item.count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      isSelected
+                        ? "bg-[#c45c26]/25 text-[#f0c36a]"
+                        : "bg-[#2a1d15] text-[#a58e74]"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
           {activeGroup === "story" && (
             <Link
               href={`/mesa/${detail.id}/mundo`}
-              className="rounded-lg border border-[#d4a054]/55 bg-[#231912] px-3 py-1.5 text-xs font-semibold text-[#f0c36a] transition hover:bg-[#2f2117]"
+              className="my-1.5 inline-flex items-center gap-1 rounded-lg border border-[#d4a054]/50 bg-[#261b13] px-3 py-1 text-xs font-semibold text-[#f0c36a] transition hover:border-[#d4a054] hover:bg-[#312217] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]/75 sm:ml-auto"
             >
               Mapa-múndi →
             </Link>
@@ -646,7 +798,7 @@ export function CampaignHubClient({
       </nav>
 
       {/* VISÃO GERAL */}
-      {section === "overview" && overview && (
+      {effectiveSection === "overview" && overview && (
         <CampaignOverviewPanel
           campaignId={detail.id}
           isGm={isGm}
@@ -659,7 +811,7 @@ export function CampaignHubClient({
       )}
 
       {/* SESSÕES & GRUPO (preservada) */}
-      {section === "sessions" && (
+      {effectiveSection === "sessions" && (
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Sessões */}
           <section className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5">
@@ -1035,7 +1187,7 @@ export function CampaignHubClient({
       )}
 
       {/* HISTÓRIA E CAPÍTULOS */}
-      {section === "chapters" && (
+      {effectiveSection === "chapters" && (
         <ChapterOrganizer
           campaignId={detail.id}
           isGm={isGm}
@@ -1045,7 +1197,7 @@ export function CampaignHubClient({
       )}
 
       {/* NPCS E LOCAIS */}
-      {section === "world" && (
+      {effectiveSection === "world" && (
         <div className="space-y-5">
           <WorldMapHubCard campaignId={detail.id} isGm={isGm} />
           <NpcLocationPanel
@@ -1054,21 +1206,23 @@ export function CampaignHubClient({
             creatures={detail.creatures ?? []}
             initialNpcId={initialNpcId}
             onOpenCreature={(creatureId) => {
-              setFocusedCreatureId(creatureId);
+              setFocusedCreatureId(creatureId || undefined);
               setSection("creatures");
             }}
+            onCreaturesChanged={load}
+            onCountsSynced={handleWorldCountsSynced}
             onOverviewChanged={loadOverview}
           />
         </div>
       )}
 
       {/* ARTEFATOS DA CAMPANHA (Caixa exclusiva do Mestre em História & Mundo) */}
-      {section === "artifacts" && isGm && detail.artifactsEnabled !== false && (
+      {effectiveSection === "artifacts" && isGm && detail.artifactsEnabled !== false && (
         <CampaignArtifactsPanel campaignId={detail.id} onChanged={load} />
       )}
 
       {/* DIÁRIO E ARQUIVOS */}
-      {section === "journal" && (
+      {effectiveSection === "journal" && (
         <CampaignJournalPanel
           campaignId={detail.id}
           isGm={isGm}
@@ -1078,7 +1232,7 @@ export function CampaignHubClient({
       )}
 
       {/* VILÕES & MONSTROS (preservada + visualização/edição de ficha completa) */}
-      {section === "creatures" && isGm && (
+      {effectiveSection === "creatures" && isGm && (
         <CreatureBuilder
           campaignId={detail.id}
           creatures={detail.creatures ?? []}
@@ -1088,7 +1242,7 @@ export function CampaignHubClient({
       )}
 
       {/* ENCONTROS & ENSAIO (preservada + suporte a mapas próprios da campanha) */}
-      {section === "encounters" && isGm && (
+      {effectiveSection === "encounters" && isGm && (
         <EncounterBuilder
           campaignId={detail.id}
           campaignSettings={detail.settings}
@@ -1102,7 +1256,7 @@ export function CampaignHubClient({
       )}
 
       {/* MAPAS E CENAS (Biblioteca própria + Editor Manual C1/C2 + Criador de Cenas D) */}
-      {section === "maps" && isGm && (
+      {effectiveSection === "maps" && isGm && (
         <div className="space-y-4">
           <div className="inline-flex rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1 text-xs">
             <button
@@ -1142,7 +1296,7 @@ export function CampaignHubClient({
       )}
 
       {/* PREPARAR SESSÕES (Onda D — Planos de sessão salváveis e abertura ao vivo) */}
-      {section === "session-prep" && isGm && (
+      {effectiveSection === "session-prep" && isGm && (
         <SessionPrepPanel
           campaignId={detail.id}
           encounters={(detail.encounters ?? []).map((e) => ({

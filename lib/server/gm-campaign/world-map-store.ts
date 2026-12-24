@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/schema";
 import { normalizeCompareKey } from "@/lib/game/gm-campaign/import";
 import {
+  npcPortraitUrls,
   projectLocationForViewer,
   projectNpcForViewer,
   type GmLocation,
@@ -240,6 +241,7 @@ function rowToLocation(row: typeof gmLocation.$inferSelect): GmLocation {
 }
 
 function rowToNpc(row: typeof gmNpc.$inferSelect): GmNpc {
+  const portraitUrls = npcPortraitUrls(row.campaignId, row.portraitAssetId);
   return {
     id: row.id,
     campaignId: row.campaignId,
@@ -248,6 +250,9 @@ function rowToNpc(row: typeof gmNpc.$inferSelect): GmNpc {
     name: row.name,
     titleRole: row.titleRole,
     ...(row.portraitTokenId ? { portraitTokenId: row.portraitTokenId } : {}),
+    portraitAssetId: row.portraitAssetId ?? null,
+    portraitUrl: portraitUrls?.portraitUrl ?? null,
+    portraitThumbUrl: portraitUrls?.portraitThumbUrl ?? null,
     faction: row.faction,
     attitude: row.attitude,
     status: row.status,
@@ -575,8 +580,62 @@ export async function getCampaignWorldMapPayload(
         .from(gmNpc)
         .where(and(eq(gmNpc.campaignId, campaignId), isNull(gmNpc.archivedAt)))
         .orderBy(asc(gmNpc.name));
+      const publicLocationIds = new Set(
+        allLocations
+          .filter((loc) => loc.visibility === "public" && loc.archivedAt === null)
+          .map((loc) => loc.id),
+      );
+      const portraitIds = Array.from(
+        new Set(
+          npcRows
+            .map((r) => r.portraitAssetId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const validPortraitIds = new Set<string>();
+      if (portraitIds.length > 0) {
+        const pAssets = await tx
+          .select({
+            id: gmAsset.id,
+            visibility: gmAsset.visibility,
+            kind: gmAsset.kind,
+          })
+          .from(gmAsset)
+          .where(
+            and(
+              eq(gmAsset.campaignId, campaignId),
+              inArray(gmAsset.id, portraitIds),
+              isNull(gmAsset.archivedAt),
+            ),
+          );
+        for (const a of pAssets) {
+          if (a.kind !== "npc-portrait") continue;
+          if (isGm || a.visibility === "public") validPortraitIds.add(a.id);
+        }
+      }
       const projectedNpcs = npcRows
-        .map((r) => projectNpcForViewer(rowToNpc(r), member.role))
+        .map((r) => {
+          const baseNpc = rowToNpc(r);
+          const safePortrait =
+            baseNpc.portraitAssetId && validPortraitIds.has(baseNpc.portraitAssetId)
+              ? baseNpc.portraitAssetId
+              : null;
+          const urls = npcPortraitUrls(campaignId, safePortrait);
+          const safeLocation =
+            isGm || (baseNpc.locationId && publicLocationIds.has(baseNpc.locationId))
+              ? baseNpc.locationId
+              : null;
+          return projectNpcForViewer(
+            {
+              ...baseNpc,
+              locationId: safeLocation,
+              portraitAssetId: safePortrait,
+              portraitUrl: urls?.portraitUrl ?? null,
+              portraitThumbUrl: urls?.portraitThumbUrl ?? null,
+            },
+            member.role,
+          );
+        })
         .filter((n): n is GmNpc => n !== null);
 
       // Capítulos e cenas vinculadas a locais (jogadores só veem capítulos públicos)

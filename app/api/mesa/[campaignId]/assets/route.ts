@@ -9,7 +9,13 @@ import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 
 type Context = { params: Promise<{ campaignId: string }> };
 
-const kindSchema = z.enum(["map-background", "world-map", "document", "handout-image"]);
+const kindSchema = z.enum([
+  "map-background",
+  "world-map",
+  "document",
+  "handout-image",
+  "npc-portrait",
+]);
 const visibilitySchema = z.enum(["public", "gm-secret"]);
 
 export function GET(request: Request, ctx: Context) {

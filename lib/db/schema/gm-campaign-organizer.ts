@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   index,
   integer,
   jsonb,
@@ -22,6 +23,7 @@ import type {
 } from "@/lib/game/gm-campaign/organizer";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { user } from "./auth";
+import { gmAsset } from "./gm-campaign-assets";
 import { gmCampaign, gmCreature, gmHero } from "./gm-campaigns";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -114,6 +116,10 @@ export const gmNpc = pgTable(
     name: text("name").notNull(),
     titleRole: text("title_role").notNull().default(""),
     portraitTokenId: text("portrait_token_id"),
+    portraitAssetId: text("portrait_asset_id").references(
+      (): AnyPgColumn => gmAsset.id,
+      { onDelete: "set null" },
+    ),
     faction: text("faction").notNull().default(""),
     attitude: text("attitude").$type<GmNpcAttitude>().notNull().default("neutral"),
     status: text("status").$type<GmNpcStatus>().notNull().default("alive"),

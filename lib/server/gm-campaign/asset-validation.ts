@@ -1,6 +1,11 @@
 import { inflateRawSync, inflateSync } from "node:zlib";
 
-export type GmAssetKind = "map-background" | "world-map" | "document" | "handout-image";
+export type GmAssetKind =
+  | "map-background"
+  | "world-map"
+  | "document"
+  | "handout-image"
+  | "npc-portrait";
 
 export const MAX_IMAGE_ASSET_BYTES = 4 * 1024 * 1024; // 4 MB (seguro abaixo do limite de body da Vercel)
 export const MAX_DOCUMENT_ASSET_BYTES = 4 * 1024 * 1024; // 4 MB
@@ -345,7 +350,12 @@ export function validateAssetBinary(input: {
     throw new Error("O arquivo enviado está vazio.");
   }
 
-  if (kind === "map-background" || kind === "world-map" || kind === "handout-image") {
+  if (
+    kind === "map-background" ||
+    kind === "world-map" ||
+    kind === "handout-image" ||
+    kind === "npc-portrait"
+  ) {
     if (bytes.length > MAX_IMAGE_ASSET_BYTES) {
       throw new Error("A imagem excede o limite máximo de 4 MB.");
     }

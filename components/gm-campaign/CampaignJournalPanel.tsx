@@ -15,7 +15,7 @@ import { gmFetch, newIdempotencyKey } from "./client-api";
 interface GmAssetItem {
   id: string;
   campaignId: string;
-  kind: "map-background" | "world-map" | "document" | "handout-image";
+  kind: "map-background" | "world-map" | "document" | "handout-image" | "npc-portrait";
   visibility: GmContentVisibility;
   filename: string;
   mimeType: string;
@@ -106,7 +106,10 @@ export function CampaignJournalPanel({
       setR2Configured(assetsRes.r2Configured);
       setAssets(
         assetsRes.items.filter(
-          (a) => a.kind !== "map-background" && a.kind !== "world-map",
+          (a) =>
+            a.kind !== "map-background" &&
+            a.kind !== "world-map" &&
+            a.kind !== "npc-portrait",
         ),
       );
       setError(null);
@@ -132,7 +135,10 @@ export function CampaignJournalPanel({
         setR2Configured(assetsRes.r2Configured);
         setAssets(
         assetsRes.items.filter(
-          (a) => a.kind !== "map-background" && a.kind !== "world-map",
+          (a) =>
+            a.kind !== "map-background" &&
+            a.kind !== "world-map" &&
+            a.kind !== "npc-portrait",
         ),
       );
         setError(null);

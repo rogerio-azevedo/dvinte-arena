@@ -141,6 +141,13 @@
       "when": 1798128686747,
       "tag": "0019_gm_world_map_exploration_journey",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798128703743,
+      "tag": "0020_gm_npc_portrait_asset",
+      "breakpoints": true
     }
   ]
 }

@@ -124,6 +124,9 @@ export interface GmNpc {
   name: string;
   titleRole: string;
   portraitTokenId?: string;
+  portraitAssetId?: string | null;
+  portraitUrl?: string | null;
+  portraitThumbUrl?: string | null;
   faction: string;
   attitude: GmNpcAttitude;
   status: GmNpcStatus;
@@ -137,6 +140,18 @@ export interface GmNpc {
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export function npcPortraitUrls(
+  campaignId: string,
+  portraitAssetId: string | null | undefined,
+): { portraitUrl: string; portraitThumbUrl: string } | null {
+  if (!portraitAssetId) return null;
+  const base = `/api/mesa/${campaignId}/assets/${portraitAssetId}/file`;
+  return {
+    portraitUrl: base,
+    portraitThumbUrl: `${base}?variant=thumb`,
+  };
 }
 
 export interface GmCampaignEntry {
@@ -282,26 +297,58 @@ export const locationPatchSchema = locationCreateSchema.partial().extend({
   expectedRevision: z.number().int().min(1).optional(),
 });
 
-export const npcCreateSchema = z.object({
-  locationId: z.uuid().nullable().optional(),
-  creatureId: z.uuid().nullable().optional(),
+const npcBaseShape = {
+  locationId: z.uuid().nullable(),
+  creatureId: z.uuid().nullable(),
   name: z.string().trim().min(2).max(80),
-  titleRole: z.string().trim().max(100).default(""),
-  portraitTokenId: z.string().trim().max(100).optional(),
-  faction: z.string().trim().max(80).default(""),
-  attitude: z
-    .enum(["ally", "friendly", "neutral", "suspicious", "hostile", "unknown"])
-    .default("neutral"),
-  status: z.enum(["alive", "missing", "dead", "unknown"]).default("alive"),
-  visibility: contentVisibilitySchema.default("public"),
-  publicDescription: z.string().max(4000).default(""),
-  secrets: z.string().max(8000).optional(),
-  goals: z.string().max(4000).optional(),
-  inventoryNotes: z.string().max(4000).optional(),
-  tags: z.array(z.string().trim().min(1).max(32)).max(12).default([]),
+  titleRole: z.string().trim().max(100),
+  portraitTokenId: z.string().trim().max(100),
+  portraitAssetId: z.uuid().nullable(),
+  faction: z.string().trim().max(80),
+  attitude: z.enum(["ally", "friendly", "neutral", "suspicious", "hostile", "unknown"]),
+  status: z.enum(["alive", "missing", "dead", "unknown"]),
+  visibility: contentVisibilitySchema,
+  publicDescription: z.string().max(4000),
+  secrets: z.string().max(8000),
+  goals: z.string().max(4000),
+  inventoryNotes: z.string().max(4000),
+  tags: z.array(z.string().trim().min(1).max(32)).max(12),
+};
+
+export const npcCreateSchema = z.object({
+  locationId: npcBaseShape.locationId.optional(),
+  creatureId: npcBaseShape.creatureId.optional(),
+  name: npcBaseShape.name,
+  titleRole: npcBaseShape.titleRole.default(""),
+  portraitTokenId: npcBaseShape.portraitTokenId.optional(),
+  portraitAssetId: npcBaseShape.portraitAssetId.optional(),
+  faction: npcBaseShape.faction.default(""),
+  attitude: npcBaseShape.attitude.default("neutral"),
+  status: npcBaseShape.status.default("alive"),
+  visibility: npcBaseShape.visibility.default("public"),
+  publicDescription: npcBaseShape.publicDescription.default(""),
+  secrets: npcBaseShape.secrets.optional(),
+  goals: npcBaseShape.goals.optional(),
+  inventoryNotes: npcBaseShape.inventoryNotes.optional(),
+  tags: npcBaseShape.tags.default([]),
 });
 
-export const npcPatchSchema = npcCreateSchema.partial().extend({
+export const npcPatchSchema = z.object({
+  locationId: npcBaseShape.locationId.optional(),
+  creatureId: npcBaseShape.creatureId.optional(),
+  name: npcBaseShape.name.optional(),
+  titleRole: npcBaseShape.titleRole.optional(),
+  portraitTokenId: npcBaseShape.portraitTokenId.optional(),
+  portraitAssetId: npcBaseShape.portraitAssetId.optional(),
+  faction: npcBaseShape.faction.optional(),
+  attitude: npcBaseShape.attitude.optional(),
+  status: npcBaseShape.status.optional(),
+  visibility: npcBaseShape.visibility.optional(),
+  publicDescription: npcBaseShape.publicDescription.optional(),
+  secrets: npcBaseShape.secrets.optional(),
+  goals: npcBaseShape.goals.optional(),
+  inventoryNotes: npcBaseShape.inventoryNotes.optional(),
+  tags: npcBaseShape.tags.optional(),
   expectedRevision: z.number().int().min(1).optional(),
 });
 
@@ -458,6 +505,9 @@ export function projectNpcForViewer(
 ): GmNpc | null {
   if (role === "gm") return structuredClone(npc);
   if (npc.archivedAt !== null || npc.visibility === "gm-secret") return null;
+  const portraitUrls = npc.portraitAssetId
+    ? npcPortraitUrls(npc.campaignId, npc.portraitAssetId)
+    : null;
   return {
     id: npc.id,
     campaignId: npc.campaignId,
@@ -465,13 +515,23 @@ export function projectNpcForViewer(
     creatureId: null,
     name: npc.name,
     titleRole: npc.titleRole,
-    ...(npc.portraitTokenId ? { portraitTokenId: npc.portraitTokenId } : {}),
-    faction: npc.faction,
-    attitude: npc.attitude,
-    status: npc.status,
+    ...(npc.portraitAssetId && portraitUrls
+      ? {
+          portraitAssetId: npc.portraitAssetId,
+          portraitUrl: npc.portraitUrl ?? portraitUrls.portraitUrl,
+          portraitThumbUrl: npc.portraitThumbUrl ?? portraitUrls.portraitThumbUrl,
+        }
+      : {
+          portraitAssetId: null,
+          portraitUrl: null,
+          portraitThumbUrl: null,
+        }),
+    faction: "",
+    attitude: "unknown",
+    status: "unknown",
     visibility: "public",
     publicDescription: npc.publicDescription,
-    tags: [...npc.tags],
+    tags: [],
     revision: npc.revision,
     archivedAt: null,
     createdAt: npc.createdAt,

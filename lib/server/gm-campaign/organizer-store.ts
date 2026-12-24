@@ -1,8 +1,9 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "@/lib/db/client";
 import {
+  gmAsset,
   gmCampaign,
   gmCampaignEntry,
   gmCampaignProfile,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/game/gm-campaign/import";
 import {
   defaultCampaignProfile,
+  npcPortraitUrls,
   projectChapterForViewer,
   projectEntryForViewer,
   projectLocationForViewer,
@@ -149,6 +151,53 @@ async function assertSameCampaignCreature(tx: Tx, campaignId: string, creatureId
   if (!row) throw new GmCampaignError("Criatura não encontrada nesta campanha.", 404);
 }
 
+async function assertSameCampaignPortraitAsset(tx: Tx, campaignId: string, assetId: string) {
+  const [row] = await tx
+    .select({ id: gmAsset.id, kind: gmAsset.kind, archivedAt: gmAsset.archivedAt })
+    .from(gmAsset)
+    .where(and(eq(gmAsset.id, assetId), eq(gmAsset.campaignId, campaignId)));
+  if (!row || row.archivedAt !== null) {
+    throw new GmCampaignError("Retrato não encontrado nesta campanha.", 404);
+  }
+  if (row.kind !== "npc-portrait") {
+    throw new GmCampaignError("O arquivo selecionado não é um retrato de NPC válido.", 400);
+  }
+}
+
+async function syncNpcPortraitAssetVisibility(
+  tx: Tx,
+  campaignId: string,
+  assetId: string | null | undefined,
+) {
+  if (!assetId) return;
+  const [asset] = await tx
+    .select({ id: gmAsset.id, kind: gmAsset.kind, visibility: gmAsset.visibility })
+    .from(gmAsset)
+    .where(and(eq(gmAsset.id, assetId), eq(gmAsset.campaignId, campaignId)));
+  if (!asset || asset.kind !== "npc-portrait") return;
+
+  const [publicOwner] = await tx
+    .select({ id: gmNpc.id })
+    .from(gmNpc)
+    .where(
+      and(
+        eq(gmNpc.campaignId, campaignId),
+        eq(gmNpc.portraitAssetId, assetId),
+        eq(gmNpc.visibility, "public"),
+        isNull(gmNpc.archivedAt),
+      ),
+    )
+    .limit(1);
+
+  const desiredVisibility = publicOwner ? "public" : "gm-secret";
+  if (asset.visibility !== desiredVisibility) {
+    await tx
+      .update(gmAsset)
+      .set({ visibility: desiredVisibility, updatedAt: new Date() })
+      .where(eq(gmAsset.id, assetId));
+  }
+}
+
 function rowToProfile(
   campaignId: string,
   row: typeof gmCampaignProfile.$inferSelect | undefined,
@@ -221,15 +270,30 @@ function rowToLocation(row: typeof gmLocation.$inferSelect): GmLocation {
   };
 }
 
-function rowToNpc(row: typeof gmNpc.$inferSelect): GmNpc {
+function rowToNpc(
+  row: typeof gmNpc.$inferSelect,
+  options?: { validPortraitAssetId?: string | null; allowedLocationId?: string | null },
+): GmNpc {
+  const effectivePortraitAssetId =
+    options && "validPortraitAssetId" in options
+      ? options.validPortraitAssetId ?? null
+      : row.portraitAssetId ?? null;
+  const portraitUrls = npcPortraitUrls(row.campaignId, effectivePortraitAssetId);
+  const effectiveLocationId =
+    options && "allowedLocationId" in options
+      ? options.allowedLocationId ?? null
+      : row.locationId;
   return {
     id: row.id,
     campaignId: row.campaignId,
-    locationId: row.locationId,
+    locationId: effectiveLocationId,
     creatureId: row.creatureId,
     name: row.name,
     titleRole: row.titleRole,
     ...(row.portraitTokenId ? { portraitTokenId: row.portraitTokenId } : {}),
+    portraitAssetId: effectivePortraitAssetId,
+    portraitUrl: portraitUrls?.portraitUrl ?? null,
+    portraitThumbUrl: portraitUrls?.portraitThumbUrl ?? null,
     faction: row.faction,
     attitude: row.attitude,
     status: row.status,
@@ -244,6 +308,84 @@ function rowToNpc(row: typeof gmNpc.$inferSelect): GmNpc {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+async function buildNpcViewsForViewer(
+  tx: Tx,
+  campaignId: string,
+  rows: Array<typeof gmNpc.$inferSelect>,
+  role: "gm" | "player",
+): Promise<GmNpc[]> {
+  if (rows.length === 0) return [];
+
+  const portraitIds = Array.from(
+    new Set(rows.map((r) => r.portraitAssetId).filter((id): id is string => Boolean(id))),
+  );
+  const validPortraitIds = new Set<string>();
+  if (portraitIds.length > 0) {
+    const assetRows = await tx
+      .select({
+        id: gmAsset.id,
+        visibility: gmAsset.visibility,
+        archivedAt: gmAsset.archivedAt,
+        kind: gmAsset.kind,
+      })
+      .from(gmAsset)
+      .where(
+        and(
+          eq(gmAsset.campaignId, campaignId),
+          inArray(gmAsset.id, portraitIds),
+          isNull(gmAsset.archivedAt),
+        ),
+      );
+    for (const a of assetRows) {
+      if (a.kind !== "npc-portrait") continue;
+      if (role === "gm" || a.visibility === "public") {
+        validPortraitIds.add(a.id);
+      }
+    }
+  }
+
+  let publicLocationIds: Set<string> | null = null;
+  if (role !== "gm") {
+    const locIds = Array.from(
+      new Set(rows.map((r) => r.locationId).filter((id): id is string => Boolean(id))),
+    );
+    publicLocationIds = new Set<string>();
+    if (locIds.length > 0) {
+      const locRows = await tx
+        .select({ id: gmLocation.id })
+        .from(gmLocation)
+        .where(
+          and(
+            eq(gmLocation.campaignId, campaignId),
+            inArray(gmLocation.id, locIds),
+            eq(gmLocation.visibility, "public"),
+            isNull(gmLocation.archivedAt),
+          ),
+        );
+      for (const loc of locRows) publicLocationIds.add(loc.id);
+    }
+  }
+
+  return rows
+    .map((r) => {
+      const validPortraitAssetId =
+        r.portraitAssetId && validPortraitIds.has(r.portraitAssetId)
+          ? r.portraitAssetId
+          : null;
+      const allowedLocationId =
+        role === "gm"
+          ? r.locationId
+          : r.locationId && publicLocationIds?.has(r.locationId)
+            ? r.locationId
+            : null;
+      return projectNpcForViewer(
+        rowToNpc(r, { validPortraitAssetId, allowedLocationId }),
+        role,
+      );
+    })
+    .filter((n): n is GmNpc => n !== null);
 }
 
 function rowToEntry(row: typeof gmCampaignEntry.$inferSelect): GmCampaignEntry {
@@ -982,9 +1124,28 @@ export async function listCampaignNpcs(
             : and(eq(gmNpc.campaignId, campaignId), isNull(gmNpc.archivedAt)),
         )
         .orderBy(asc(gmNpc.name));
-      return rows
-        .map((r) => projectNpcForViewer(rowToNpc(r), member.role))
-        .filter((n): n is GmNpc => n !== null);
+      return buildNpcViewsForViewer(tx, campaignId, rows, member.role);
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+export async function getCampaignNpc(
+  userId: string,
+  campaignId: string,
+  npcId: string,
+): Promise<GmNpc> {
+  return withOrganizerTx(
+    async (tx) => {
+      const member = await requireActiveMember(tx, campaignId, userId);
+      const [row] = await tx
+        .select()
+        .from(gmNpc)
+        .where(and(eq(gmNpc.id, npcId), eq(gmNpc.campaignId, campaignId)));
+      if (!row) throw new GmCampaignError("NPC não encontrado.", 404);
+      const [projected] = await buildNpcViewsForViewer(tx, campaignId, [row], member.role);
+      if (!projected) throw new GmCampaignError("NPC não encontrado.", 404);
+      return projected;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -1003,6 +1164,9 @@ export async function createCampaignNpcTx(
   if (input.creatureId) {
     await assertSameCampaignCreature(tx, campaignId, input.creatureId);
   }
+  if (input.portraitAssetId) {
+    await assertSameCampaignPortraitAsset(tx, campaignId, input.portraitAssetId);
+  }
   const id = randomUUID();
   const now = new Date();
   await tx.insert(gmNpc).values({
@@ -1013,6 +1177,7 @@ export async function createCampaignNpcTx(
     name: input.name,
     titleRole: input.titleRole,
     portraitTokenId: input.portraitTokenId ?? null,
+    portraitAssetId: input.portraitAssetId ?? null,
     faction: input.faction,
     attitude: input.attitude,
     status: input.status,
@@ -1026,8 +1191,10 @@ export async function createCampaignNpcTx(
     createdAt: now,
     updatedAt: now,
   });
+  await syncNpcPortraitAssetVisibility(tx, campaignId, input.portraitAssetId);
   const [created] = await tx.select().from(gmNpc).where(eq(gmNpc.id, id));
-  return rowToNpc(created!);
+  const [view] = await buildNpcViewsForViewer(tx, campaignId, [created!], "gm");
+  return view!;
 }
 
 export async function createCampaignNpc(
@@ -1082,6 +1249,10 @@ export async function updateCampaignNpcTx(
   if (input.creatureId) {
     await assertSameCampaignCreature(tx, campaignId, input.creatureId);
   }
+  if (input.portraitAssetId) {
+    await assertSameCampaignPortraitAsset(tx, campaignId, input.portraitAssetId);
+  }
+  const previousPortraitAssetId = existing.portraitAssetId;
   const now = new Date();
   await tx
     .update(gmNpc)
@@ -1092,6 +1263,9 @@ export async function updateCampaignNpcTx(
       ...(input.titleRole !== undefined ? { titleRole: input.titleRole } : {}),
       ...(input.portraitTokenId !== undefined
         ? { portraitTokenId: input.portraitTokenId || null }
+        : {}),
+      ...(input.portraitAssetId !== undefined
+        ? { portraitAssetId: input.portraitAssetId }
         : {}),
       ...(input.faction !== undefined ? { faction: input.faction } : {}),
       ...(input.attitude !== undefined ? { attitude: input.attitude } : {}),
@@ -1109,7 +1283,15 @@ export async function updateCampaignNpcTx(
     })
     .where(eq(gmNpc.id, npcId));
   const [updated] = await tx.select().from(gmNpc).where(eq(gmNpc.id, npcId));
-  return rowToNpc(updated!);
+  await syncNpcPortraitAssetVisibility(tx, campaignId, updated?.portraitAssetId);
+  if (
+    previousPortraitAssetId &&
+    previousPortraitAssetId !== updated?.portraitAssetId
+  ) {
+    await syncNpcPortraitAssetVisibility(tx, campaignId, previousPortraitAssetId);
+  }
+  const [view] = await buildNpcViewsForViewer(tx, campaignId, [updated!], "gm");
+  return view!;
 }
 
 export async function updateCampaignNpc(
@@ -1135,6 +1317,7 @@ export async function archiveCampaignNpc(userId: string, campaignId: string, npc
       .update(gmNpc)
       .set({ archivedAt: now, revision: existing.revision + 1, updatedAt: now })
       .where(eq(gmNpc.id, npcId));
+    await syncNpcPortraitAssetVisibility(tx, campaignId, existing.portraitAssetId);
     return { ok: true, id: npcId, archivedAt: now.toISOString() };
   });
 }
@@ -1157,8 +1340,10 @@ export async function restoreCampaignNpc(
       .update(gmNpc)
       .set({ archivedAt: null, revision: existing.revision + 1, updatedAt: now })
       .where(eq(gmNpc.id, npcId));
+    await syncNpcPortraitAssetVisibility(tx, campaignId, existing.portraitAssetId);
     const [restored] = await tx.select().from(gmNpc).where(eq(gmNpc.id, npcId));
-    return rowToNpc(restored!);
+    const [view] = await buildNpcViewsForViewer(tx, campaignId, [restored!], "gm");
+    return view!;
   });
 }
 

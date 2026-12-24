@@ -133,6 +133,17 @@ describe("Onda C2 · Cloudflare R2 SigV4 e validação/extração de anexos", ()
       validateAssetBinary({ kind: "map-background", filename: "torre.webp", bytes: webpBytes })
         .mimeType,
     ).toBe("image/webp");
+    expect(
+      validateAssetBinary({ kind: "npc-portrait", filename: "caelum.png", bytes: pngBytes })
+        .mimeType,
+    ).toBe("image/png");
+    expect(() =>
+      validateAssetBinary({
+        kind: "npc-portrait",
+        filename: "retrato.svg",
+        bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+      }),
+    ).toThrow(/não autorizado/i);
 
     const svgBytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
     expect(() =>
