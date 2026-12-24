@@ -1,6 +1,12 @@
-import { getPrestigeClass, isPrestigeClassId } from "@/lib/data/srd";
+import {
+  clericDeityAlignmentError,
+  domainAlignmentError,
+  getDeity,
+  getPrestigeClass,
+  isPrestigeClassId,
+} from "@/lib/data/srd";
 import { ALIGNMENTS } from "@/lib/game/labels";
-import { normalizedClasses } from "@/lib/game/multiclass";
+import { classLevelOf, normalizedClasses } from "@/lib/game/multiclass";
 import type { Alignment, CharacterBuild } from "@/lib/rules/types";
 
 const VALID_ALIGNMENTS = new Set<Alignment>(["LB", "NB", "CB", "LN", "N", "CN", "LM", "NM", "CM"]);
@@ -22,6 +28,14 @@ export function baseClassAlignmentError(classId: string, alignment: Alignment): 
 
 export function allowedAlignmentsForClass(classId: string) {
   return ALIGNMENTS.filter((item) => baseClassAlignmentError(classId, item.id) === null);
+}
+
+export function allowedAlignmentsForClassAndDeity(classId: string, deityId?: string) {
+  const base = allowedAlignmentsForClass(classId);
+  if (classId !== "cleric") return base;
+  const deity = getDeity(deityId);
+  if (!deity) return base;
+  return base.filter((item) => clericDeityAlignmentError(deity, item.id) === null);
 }
 
 function prestigeAlignmentError(prestigeId: string, alignment: Alignment): string | null {
@@ -47,7 +61,7 @@ function prestigeAlignmentError(prestigeId: string, alignment: Alignment): strin
 }
 
 export function alignmentRestrictionForBuild(
-  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "deityId" | "domains">,
   alignment: Alignment,
 ): string | null {
   for (const entry of normalizedClasses(build)) {
@@ -55,6 +69,17 @@ export function alignmentRestrictionForBuild(
       ? prestigeAlignmentError(entry.classId, alignment)
       : baseClassAlignmentError(entry.classId, alignment);
     if (err) return err;
+  }
+  if (classLevelOf(build, "cleric") > 0) {
+    const deity = getDeity(build.deityId);
+    if (deity) {
+      const deityErr = clericDeityAlignmentError(deity, alignment);
+      if (deityErr) return deityErr;
+    }
+    for (const dom of build.domains ?? []) {
+      const domErr = domainAlignmentError(dom, alignment);
+      if (domErr) return domErr;
+    }
   }
   return null;
 }

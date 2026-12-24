@@ -134,6 +134,32 @@ describe("Fase 4A — 11 Classes Base, 36 Perícias e Grimório SRD 3.5 (0º–9
       applyGrimoireCommand(withDomains.build, { action: "prepare", spellId: "fireball" }).ok,
     ).toBe(false);
 
+    // Clérigo com divindade patrona só pode selecionar domínios concedidos por ela e compatíveis com a tendência
+    const pelorCleric: CharacterBuild = {
+      ...cleric,
+      alignment: "NB",
+      deityId: "pelor",
+    };
+    expect(
+      applyGrimoireCommand(pelorCleric, {
+        action: "set-domains",
+        domains: ["domain:sun", "domain:healing"],
+      }).ok,
+    ).toBe(true);
+    const badDeityDomain = applyGrimoireCommand(pelorCleric, {
+      action: "set-domains",
+      domains: ["domain:sun", "domain:travel"],
+    });
+    expect(badDeityDomain.ok).toBe(false);
+    if (!badDeityDomain.ok) expect(badDeityDomain.error).toContain("Pelor");
+
+    const badAlignDomain = applyGrimoireCommand(
+      { ...cleric, alignment: "LN", deityId: "heironeous" },
+      { action: "set-domains", domains: ["domain:good", "domain:war"] },
+    );
+    expect(badAlignDomain.ok).toBe(false);
+    if (!badAlignDomain.ok) expect(badAlignDomain.error).toContain("Domínio do Bem");
+
     // 3. Druida Nv 5 prepara Entangle (1º) e Call Lightning (3º), exige tendência com Neutro
     const druid: CharacterBuild = {
       ...cleric,

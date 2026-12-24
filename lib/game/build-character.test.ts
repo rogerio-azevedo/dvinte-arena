@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { KNOWLEDGE_SKILL_IDS } from "@/lib/data/srd";
+import { DEITY_CAUSE_ID, KNOWLEDGE_SKILL_IDS } from "@/lib/data/srd";
+import { multiclassProficiencies } from "./multiclass";
+import { shopItems } from "./shop";
 import {
   combatantFromBuild,
   defaultSpellsForClass,
@@ -515,6 +517,86 @@ describe("skill and finesse feats", () => {
     expect(validateBuild({ ...cleric, domains: ["domain:fake"] })).toContain(
       "Domínio inválido: domain:fake",
     );
+  });
+
+  test("validates deities for Clerics and lay worshippers and applies War domain favored weapon benefits", () => {
+    const clericBase: CharacterBuild = {
+      ...fighter,
+      name: "Valen",
+      raceId: "human",
+      classId: "cleric",
+      level: 1,
+      alignment: "LB",
+      baseScores: { str: 14, dex: 10, con: 13, int: 10, wis: 15, cha: 10 },
+      feats: ["toughness", "improved-initiative"],
+      weaponId: "longsword",
+      armorId: "chainmail",
+      shieldId: "light-wooden",
+      spells: defaultSpellsForClass("cleric", 1, 15),
+      deityId: "heironeous",
+      domains: ["domain:war", "domain:good"],
+    };
+
+    expect(validateBuild(clericBase)).toEqual([]);
+
+    // War domain grants proficiency + Weapon Focus (+1 attack) with Heironeous's longsword
+    const prof = multiclassProficiencies(clericBase);
+    expect(prof.extraWeaponProficiencies.has("longsword")).toBe(true);
+    expect(shopItems("cleric", ["longsword"]).some((item) => item.id === "longsword")).toBe(true);
+    const warSummary = summarizeBuild(clericBase);
+    const maceSummary = summarizeBuild({ ...clericBase, weaponId: "mace" });
+    expect(warSummary.attack).toBe(maceSummary.attack + 1);
+
+    // Invalid deity ID
+    expect(validateBuild({ ...clericBase, deityId: "fake-deity" })).toContain(
+      "Escolha uma divindade válida.",
+    );
+
+    // Non-cleric cannot use Cleric-only Cause/Ideal ID, but CAN worship racial deities as lay follower
+    expect(validateBuild({ ...fighter, deityId: DEITY_CAUSE_ID })).toContain(
+      "Devoção a uma Causa ou Ideal é exclusiva de Clérigos.",
+    );
+    expect(validateBuild({ ...fighter, raceId: "human", deityId: "moradin" })).toEqual([]);
+
+    // Cleric racial deity restriction
+    expect(
+      validateBuild({
+        ...clericBase,
+        raceId: "human",
+        deityId: "moradin",
+        domains: ["domain:earth", "domain:protection"],
+      }),
+    ).toContain("Clérigos de Moradin precisam ser da raça Anão.");
+
+    // Cleric alignment vs deity one-step rule
+    expect(
+      validateBuild({
+        ...clericBase,
+        alignment: "CM",
+        deityId: "pelor",
+        domains: ["domain:sun", "domain:healing"],
+      }).some((err) => err.includes("Pelor")),
+    ).toBe(true);
+
+    // Cleric domain outside deity's domains
+    expect(
+      validateBuild({
+        ...clericBase,
+        alignment: "NB",
+        deityId: "pelor",
+        domains: ["domain:sun", "domain:travel"],
+      }),
+    ).toContain("Domínio da Viagem não pertence aos domínios de Pelor.");
+
+    // Alignment domain mismatch
+    expect(
+      validateBuild({
+        ...clericBase,
+        alignment: "LN",
+        deityId: "heironeous",
+        domains: ["domain:good", "domain:war"],
+      }),
+    ).toContain("Domínio do Bem exige tendência Boa.");
   });
 });
 

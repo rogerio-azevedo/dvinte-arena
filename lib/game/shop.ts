@@ -74,7 +74,10 @@ export function spentCp(ids: string[]): number {
   return ids.reduce((sum, id) => sum + priceCp(id), 0);
 }
 
-export function shopItems(classId: string): CatalogItem[] {
+export function shopItems(
+  classId: string,
+  extraWeaponProficiencies: readonly string[] = [],
+): CatalogItem[] {
   const cls = getClass(classId);
   return listCatalogItems().filter((item) => {
     const baseWeaponId = item.baseId ?? item.id;
@@ -82,7 +85,8 @@ export function shopItems(classId: string): CatalogItem[] {
       item.slot === "weapon" &&
       item.proficiency === "martial" &&
       cls.weaponProficiency !== "martial" &&
-      !cls.extraWeaponProficiencies?.includes(baseWeaponId)
+      !cls.extraWeaponProficiencies?.includes(baseWeaponId) &&
+      !extraWeaponProficiencies.includes(baseWeaponId)
     ) {
       return false;
     }

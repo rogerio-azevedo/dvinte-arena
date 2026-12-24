@@ -6,6 +6,7 @@ import {
   PRESTIGE_CLASSES,
   getClass,
   getClericDomain,
+  getDeity,
   getPrestigeClass,
   getSkillLabel,
   isKnowledgeSkillId,
@@ -212,7 +213,7 @@ const ARMOR_RANK: Record<"none" | "light" | "medium" | "heavy", number> = {
 };
 
 export function multiclassProficiencies(
-  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "deityId" | "domains">,
 ): {
   weaponProficiency: "simple" | "martial";
   extraWeaponProficiencies: Set<string>;
@@ -233,6 +234,13 @@ export function multiclassProficiencies(
     const armor = def.armorProficiency ?? "none";
     if (ARMOR_RANK[armor] > ARMOR_RANK[armorProficiency]) armorProficiency = armor;
     if (def.shield) shield = true;
+  }
+
+  if (classLevelOf(build, "cleric") > 0 && effectiveDomains(build).includes("domain:war")) {
+    const deity = getDeity(build.deityId);
+    if (deity?.favoredWeaponId) {
+      extraWeaponProficiencies.add(deity.favoredWeaponId);
+    }
   }
 
   return { weaponProficiency, extraWeaponProficiencies, armorProficiency, shield };

@@ -20,7 +20,14 @@ import {
   SUPPORT_LEVEL_PT,
 } from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry } from "@/lib/data/compendium/schema";
-import { SPELLS, getClass, getClericDomain } from "@/lib/data/srd";
+import {
+  SPELLS,
+  clericDomainDeityError,
+  domainAlignmentError,
+  getClass,
+  getClericDomain,
+  getDeity,
+} from "@/lib/data/srd";
 import {
   applyAbilityBonusSlots,
   casterLevelForClass,
@@ -88,18 +95,19 @@ export function SpellsPanel({
       : 0;
   const spellAbilityMod = character?.spellAbilityMod ?? 0;
   const spellAbilityScore = 10 + spellAbilityMod * 2;
+  const deity = getDeity(build?.deityId);
   const activeDomains = useMemo(() => (build ? effectiveDomains(build) : []), [build]);
   const selectableDomainLimit = build ? maxSelectableDomains(build) : 0;
   const hasRadiantBonusDomain = build
     ? classLevelOf(build, "radiant-servant-of-pelor") >= 5
     : false;
-  const domainChoices = useMemo(
-    () => [
-      ...CLERIC_CORE_DOMAINS,
+  const domainChoices = useMemo(() => {
+    const base: readonly string[] = deity ? deity.domains : CLERIC_CORE_DOMAINS;
+    return [
+      ...base,
       ...(hasRadiantBonusDomain ? RADIANT_BONUS_DOMAINS : []),
-    ],
-    [hasRadiantBonusDomain],
-  );
+    ];
+  }, [deity, hasRadiantBonusDomain]);
   if (openDomainsSignal !== lastDomainsSignal) {
     setLastDomainsSignal(openDomainsSignal);
     if (openDomainsSignal > 0 && editable && selectableDomainLimit > 0) {
@@ -322,7 +330,8 @@ export function SpellsPanel({
               {editingDomains && editable && selectableDomainLimit > 0 && (
                 <div className="mt-2 grid gap-2 rounded-lg border border-[#3a2a1c] bg-[#18110c] p-2.5">
                   <p className="text-[10px] text-[#9b866e]">
-                    Selecione até {selectableDomainLimit} domínios de Clérigo
+                    Selecione até {selectableDomainLimit} domínios
+                    {deity ? ` de ${deity.name}` : " de Clérigo"}
                     {hasRadiantBonusDomain ? " (inclui 3º domínio bônus de Servo Radiante nv 5)" : ""}.
                     {classLevelOf(build, "church-inquisitor") >= 1
                       ? " O Domínio da Inquisição já é concedido automaticamente."
@@ -332,13 +341,20 @@ export function SpellsPanel({
                     {domainChoices.map((dom) => {
                       const def = getClericDomain(dom);
                       const selected = draftDomains.includes(dom);
+                      const alignErr = domainAlignmentError(dom, build.alignment);
+                      const deityErr = clericDomainDeityError(
+                        dom,
+                        build.deityId,
+                        hasRadiantBonusDomain,
+                      );
+                      const blockedReason = alignErr ?? deityErr;
                       const atLimit = !selected && draftDomains.length >= selectableDomainLimit;
                       return (
                         <button
                           key={dom}
                           type="button"
-                          disabled={busy || atLimit}
-                          title={def?.grantedPowerPt}
+                          disabled={busy || atLimit || (!selected && Boolean(blockedReason))}
+                          title={blockedReason ?? def?.grantedPowerPt}
                           onClick={() =>
                             setDraftDomains((prev) =>
                               prev.includes(dom)

@@ -9,6 +9,7 @@ import {
   loadCharacters,
   subscribeCharacters,
 } from "@/lib/client/characters";
+import { formatDeityLabelPt } from "@/lib/data/srd";
 import { summarizeBuild } from "@/lib/game/build-character";
 
 export function CharacterList() {
@@ -60,8 +61,11 @@ export function CharacterList() {
               >
                 <h2 className="text-xl">{character.name}</h2>
                 <p className="text-sm text-[#b9a48a]">
-                  {summary.race.name} {summary.cls.name} {character.level} · PV{" "}
-                  {summary.hp} · CA {summary.ac} · XP {character.xp}
+                  {summary.race.name} {summary.cls.name} {character.level}
+                  {formatDeityLabelPt(character.deityId)
+                    ? ` · ${formatDeityLabelPt(character.deityId)}`
+                    : ""}{" "}
+                  · PV {summary.hp} · CA {summary.ac} · XP {character.xp}
                 </p>
                 <div className="mt-3 flex gap-3">
                   <Link href={`/characters/${character.id}`} className="text-sm text-[#d4a054]">

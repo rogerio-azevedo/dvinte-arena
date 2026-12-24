@@ -8,13 +8,23 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CLASSES,
+  DEITIES_CATALOG,
+  DEITY_CAUSE_ID,
   FEATS,
   RACES,
   SKILLS,
+  clericDeityAlignmentError,
+  clericDeityRaceError,
+  clericDomainDeityError,
+  domainAlignmentError,
+  formatRaceListPt,
   getClericDomain,
+  getDeity,
+  isRecommendedDeityFor,
+  matchesDeityQuery,
 } from "@/lib/data/srd";
 import { CLERIC_CORE_DOMAINS, foldSearchText } from "@/lib/data/compendium/glossary";
-import { allowedAlignmentsForClass } from "@/lib/game/alignment";
+import { allowedAlignmentsForClassAndDeity } from "@/lib/game/alignment";
 import { multiclassClassSkills } from "@/lib/game/multiclass";
 import {
   POINT_BUY_BUDGET,
@@ -43,7 +53,7 @@ import { FeatChoices } from "./sheet/FeatChoices";
 import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
 import type { Ability, AbilityScores, Alignment, CharacterBuild, PointBuyBudget } from "@/lib/rules/types";
-import { ABILITIES, ABILITY_LABEL, ALIGNMENTS, formatSigned } from "@/lib/game/labels";
+import { ABILITIES, ABILITY_LABEL, ALIGNMENTS, ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import {
   CharacterRequestError,
   getCharactersAuthStatus,
@@ -76,8 +86,8 @@ const FAVORED_ENEMIES = [
   ["fey", "Fada"],
 ] as const;
 
-function alignmentsFor(classId: string) {
-  return allowedAlignmentsForClass(classId);
+function alignmentsFor(classId: string, deityId?: string) {
+  return allowedAlignmentsForClassAndDeity(classId, deityId);
 }
 const POINT_BUY_PRESETS: Record<PointBuyBudget, { label: string; scores: AbilityScores }> = {
   15: {
@@ -266,6 +276,9 @@ function CharacterWizardInner({
   const [spells, setSpells] = useState<string[]>([]);
   const [spellsTouched, setSpellsTouched] = useState(false);
   const [favoredEnemy, setFavoredEnemy] = useState("humanoid");
+  const [deityId, setDeityId] = useState("");
+  const [deityQuery, setDeityQuery] = useState("");
+  const [showAllDeities, setShowAllDeities] = useState(false);
   const [domains, setDomains] = useState<string[]>([]);
   const [domainQuery, setDomainQuery] = useState("");
   const [tokenId, setTokenId] = useState(defaultTokenForClass("fighter"));
@@ -319,10 +332,20 @@ function CharacterWizardInner({
       : cls.casting
         ? spellSlotsFor(classId, level, spellScore)
         : [];
-  const allowedAlignments = alignmentsFor(classId);
+  const effectiveDeityId = deityId || undefined;
+  const selectedDeity = getDeity(effectiveDeityId);
+  const isCauseDeity = classId === "cleric" && deityId === DEITY_CAUSE_ID;
+  const allowedAlignments = alignmentsFor(classId, effectiveDeityId);
   const activeDomains = useMemo(
     () => (classId === "cleric" ? domains : []),
     [classId, domains],
+  );
+  const warDomainWeapons = useMemo(
+    () =>
+      classId === "cleric" && activeDomains.includes("domain:war") && selectedDeity
+        ? [selectedDeity.favoredWeaponId]
+        : [],
+    [classId, activeDomains, selectedDeity],
   );
   const classSkillSet = useMemo(
     () =>
@@ -359,6 +382,7 @@ function CharacterWizardInner({
       armorId,
       shieldId,
       spells,
+      deityId: effectiveDeityId,
       domains: activeDomains.length > 0 ? activeDomains : undefined,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
       xp: xpForLevel(level),
@@ -375,7 +399,7 @@ function CharacterWizardInner({
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, activeDomains, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId, effectiveDivineMetamagicId]);
+  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, effectiveDeityId, activeDomains, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId, effectiveDivineMetamagicId]);
 
   function fillSpells(
     nextClassId: string,
@@ -425,19 +449,58 @@ function CharacterWizardInner({
     fillSpells(classId, scores, raceId, next, nextLevelBonuses);
   }
 
+  function filterLegalDomains(
+    candidateDomains: string[],
+    nextDeityId: string | undefined,
+    nextAlignment: Alignment,
+  ): string[] {
+    return candidateDomains.filter(
+      (dom) =>
+        domainAlignmentError(dom, nextAlignment) === null &&
+        clericDomainDeityError(dom, nextDeityId) === null,
+    );
+  }
+
   function applyRace(next: string) {
     setRaceId(next);
+    let nextDomains = activeDomains;
+    if (classId === "cleric" && selectedDeity && clericDeityRaceError(selectedDeity, next)) {
+      setDeityId("");
+      setDomains([]);
+      nextDomains = [];
+    }
     setFeats((current) => current.slice(0, featSlotsFor(next, classId, level)));
-    setSkillRanks((current) => clampSkills(current, classId, level, activeDomains));
+    setSkillRanks((current) => clampSkills(current, classId, level, nextDomains));
     setSpellsTouched(false);
     fillSpells(classId, scores, next, level, levelBonuses);
   }
 
   function applyClass(next: string) {
-    const nextDomains = next === "cleric" ? domains : [];
+    let nextDeityId = deityId;
+    if (next !== "cleric" && nextDeityId === DEITY_CAUSE_ID) {
+      nextDeityId = "";
+    } else if (next === "cleric") {
+      const existingDeity = getDeity(nextDeityId);
+      if (existingDeity && clericDeityRaceError(existingDeity, raceId)) {
+        nextDeityId = "";
+      }
+    }
     setClassId(next);
+    setDeityId(nextDeityId);
+    const allowed = alignmentsFor(next, nextDeityId || undefined);
+    const deityForNext = getDeity(nextDeityId);
+    const nextAlignment = allowed.some((item) => item.id === alignment)
+      ? alignment
+      : next === "cleric" && deityForNext
+        ? deityForNext.alignment
+        : allowed[0]!.id;
+    setAlignment(nextAlignment);
+    const nextDomains =
+      next === "cleric"
+        ? filterLegalDomains(domains, nextDeityId || undefined, nextAlignment)
+        : [];
+    setDomains(nextDomains);
     if (next !== "cleric") {
-      setDomains([]);
       setDomainQuery("");
     }
     const gear = purchaseFromKit(next, level);
@@ -448,13 +511,39 @@ function CharacterWizardInner({
     setSkillRanks((current) => clampSkills(current, next, level, nextDomains));
     setFeats((current) => current.slice(0, featSlotsFor(raceId, next, level)));
     if (!tokenTouched) setTokenId(suggestedTokenForWeapon(gear.weaponId, next));
-    const allowed = alignmentsFor(next);
-    setAlignment((current) => (allowed.some((item) => item.id === current) ? current : allowed[0]!.id));
     setSpellsTouched(false);
     fillSpells(next, scores, raceId, level, levelBonuses);
   }
 
+  function applyDeity(nextDeityId: string) {
+    setError(null);
+    setDeityId(nextDeityId);
+    if (classId !== "cleric") return;
+    const allowed = alignmentsFor("cleric", nextDeityId || undefined);
+    const nextDeity = getDeity(nextDeityId);
+    const nextAlignment = allowed.some((item) => item.id === alignment)
+      ? alignment
+      : (nextDeity?.alignment ?? allowed[0]!.id);
+    setAlignment(nextAlignment);
+    const nextDomains = filterLegalDomains(domains, nextDeityId || undefined, nextAlignment);
+    setDomains(nextDomains);
+    setSkillRanks((ranks) => clampSkills(ranks, classId, level, nextDomains));
+  }
+
+  function applyAlignment(nextAlignment: Alignment) {
+    setError(null);
+    setAlignment(nextAlignment);
+    if (classId !== "cleric") return;
+    const nextDomains = filterLegalDomains(domains, effectiveDeityId, nextAlignment);
+    if (nextDomains.length !== domains.length) {
+      setDomains(nextDomains);
+      setSkillRanks((ranks) => clampSkills(ranks, classId, level, nextDomains));
+    }
+  }
+
   function toggleDomain(domainId: string) {
+    if (domainAlignmentError(domainId, alignment)) return;
+    if (clericDomainDeityError(domainId, effectiveDeityId)) return;
     setError(null);
     setDomains((current) => {
       const next = current.includes(domainId)
@@ -552,8 +641,25 @@ function CharacterWizardInner({
   function stepError(index: number): string | null {
     const label = steps[index];
     if (label === "Identidade" && !name.trim()) return "Dê um nome ao personagem.";
-    if (label === "Raça e classe" && classId === "cleric" && activeDomains.length !== 2) {
-      return "Escolha 2 domínios para o Clérigo.";
+    if (label === "Raça e classe" && classId === "cleric") {
+      if (!deityId) {
+        return "Escolha uma divindade ou devoção a uma Causa/Ideal para o Clérigo.";
+      }
+      if (selectedDeity) {
+        const raceErr = clericDeityRaceError(selectedDeity, raceId);
+        if (raceErr) return raceErr;
+        const alignErr = clericDeityAlignmentError(selectedDeity, alignment);
+        if (alignErr) return alignErr;
+      }
+      if (activeDomains.length !== 2) {
+        return "Escolha 2 domínios para o Clérigo.";
+      }
+      for (const dom of activeDomains) {
+        const domAlignErr = domainAlignmentError(dom, alignment);
+        if (domAlignErr) return domAlignErr;
+        const domDeityErr = clericDomainDeityError(dom, effectiveDeityId);
+        if (domDeityErr) return domDeityErr;
+      }
     }
     if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${pointBuyBudget}.`;
     if (label === "Atributos" && levelBonusRemaining !== 0) {
@@ -644,6 +750,7 @@ function CharacterWizardInner({
       armorId,
       shieldId,
       spells,
+      deityId: effectiveDeityId,
       domains: activeDomains.length > 0 ? activeDomains : undefined,
       favoredEnemy: classId === "ranger" ? favoredEnemy : undefined,
       xp: xpForLevel(level),
@@ -705,12 +812,24 @@ function CharacterWizardInner({
     return aClass - bClass || a.name.localeCompare(b.name, "pt-BR");
   });
   const foldedDomainQuery = foldSearchText(domainQuery);
-  const visibleDomains = CLERIC_CORE_DOMAINS.map((id) => getClericDomain(id)).filter((dom): dom is NonNullable<typeof dom> => {
+  const domainPool: readonly string[] = selectedDeity ? selectedDeity.domains : CLERIC_CORE_DOMAINS;
+  const visibleDomains = domainPool.map((id) => getClericDomain(id)).filter((dom): dom is NonNullable<typeof dom> => {
     if (!dom) return false;
     if (!foldedDomainQuery) return true;
     const haystack = foldSearchText(`${dom.name} ${dom.shortName} ${dom.grantedPowerPt} ${dom.notePt ?? ""} ${dom.id}`);
     return haystack.includes(foldedDomainQuery);
   });
+  const foldedDeityQuery = foldSearchText(deityQuery);
+  const showingFullDeityCatalog = classId === "cleric" || showAllDeities || Boolean(foldedDeityQuery);
+  const visibleDeities = DEITIES_CATALOG.filter((deity) => {
+    if (foldedDeityQuery) return matchesDeityQuery(deity, deityQuery);
+    if (showingFullDeityCatalog) return true;
+    return isRecommendedDeityFor(deity, raceId, classId) || deity.id === deityId;
+  });
+  const showCauseOption =
+    classId === "cleric" &&
+    (!foldedDeityQuery ||
+      foldSearchText("causa ideal filosofia sem divindade especifica livre").includes(foldedDeityQuery));
   const archer = visualRole(tokenId)==="ranger";
   const offer = stepName==="Aparência" && archer ? bowOffer({classId,level,weaponId,armorId,shieldId,bag}) : null;
   const selectedToken = HERO_TOKENS.find((token) => token.id === tokenId);
@@ -845,7 +964,189 @@ function CharacterWizardInner({
               </div>
             </div>
             <div>
-              <p className="mb-2 text-sm text-[#d4a054]">Tendência</p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-[#d4a054]">Religião e divindade</p>
+                <span className="text-xs text-[#b9a48a]">
+                  {selectedDeity
+                    ? `${selectedDeity.name} (${selectedDeity.alignment})`
+                    : isCauseDeity
+                      ? "Causa ou Ideal"
+                      : classId === "cleric"
+                        ? "Obrigatório para Clérigo"
+                        : "Opcional · Sem religião"}
+                </span>
+              </div>
+              <p className="mb-3 text-xs text-[#b9a48a]">
+                {classId === "cleric"
+                  ? "Escolha a divindade patrona do Clérigo (define tendências permitidas a até 1 passo, arma predileta e os domínios disponíveis) ou opte por uma Causa/Ideal."
+                  : "Opcional. Escolha uma divindade do panteão D&D 3.5 para a fé do herói ou mantenha sem religião."}
+              </p>
+              {(selectedDeity || isCauseDeity) && (
+                <div className="mb-3 rounded-xl border border-[#c45c26]/70 bg-[#2a1c14] px-3 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-medium text-[#f3e6d0]">
+                        {selectedDeity ? `${selectedDeity.name} — ${selectedDeity.titlePt}` : "Causa ou Ideal (sem divindade específica)"}
+                      </span>
+                      {selectedDeity && (
+                        <span className="ml-2 text-[#d4a054]">
+                          {ALIGNMENT_LABEL[selectedDeity.alignment]} · Arma predileta: {selectedDeity.favoredWeaponPt}
+                        </span>
+                      )}
+                    </div>
+                    {classId !== "cleric" && (
+                      <button
+                        type="button"
+                        onClick={() => applyDeity("")}
+                        className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054]"
+                      >
+                        Remover religião
+                      </button>
+                    )}
+                  </div>
+                  {selectedDeity?.clericNotePt && classId === "cleric" && (
+                    <p className="mt-1 text-[11px] text-[#efc383]">{selectedDeity.clericNotePt}</p>
+                  )}
+                </div>
+              )}
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  aria-label="Buscar divindade"
+                  placeholder="Buscar divindade, título, domínio ou arma (ex.: Pelor, Sol, Maça)..."
+                  value={deityQuery}
+                  onChange={(e) => setDeityQuery(e.target.value)}
+                  className="min-w-[12rem] flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
+                />
+                {classId !== "cleric" && !foldedDeityQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDeities((value) => !value)}
+                    className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#d4a054] hover:border-[#d4a054]"
+                  >
+                    {showAllDeities
+                      ? "Mostrar recomendadas"
+                      : `Ver todas (${DEITIES_CATALOG.length})`}
+                  </button>
+                )}
+              </div>
+              <div className="grid max-h-80 gap-2 overflow-auto pr-1 sm:grid-cols-2">
+                {classId !== "cleric" && !foldedDeityQuery && (
+                  <button
+                    type="button"
+                    aria-pressed={!deityId}
+                    className={`rounded-xl border px-3 py-2.5 text-left ${
+                      !deityId
+                        ? "border-[#c45c26] bg-[#2a1c14]"
+                        : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
+                    }`}
+                    onClick={() => applyDeity("")}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-[#f0e2c0]">Sem religião</span>
+                      {!deityId && (
+                        <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
+                          escolhida
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-[#b9a48a]">
+                      Personagem sem divindade patrona definida.
+                    </p>
+                  </button>
+                )}
+                {showCauseOption && (
+                  <button
+                    type="button"
+                    aria-pressed={isCauseDeity}
+                    className={`rounded-xl border px-3 py-2.5 text-left ${
+                      isCauseDeity
+                        ? "border-[#c45c26] bg-[#2a1c14]"
+                        : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
+                    }`}
+                    onClick={() => applyDeity(DEITY_CAUSE_ID)}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-[#f0e2c0]">Causa ou Ideal</span>
+                      <span className="rounded-full border border-[#3a2a1c] bg-[#1a120e] px-2 py-0.5 text-[10px] text-[#d4a054]">
+                        Sem divindade
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#b9a48a]">
+                      Qualquer tendência e quaisquer 2 domínios básicos compatíveis com a tendência (PHB 3.5).
+                    </p>
+                  </button>
+                )}
+                {visibleDeities.map((deity) => {
+                  const selected = deityId === deity.id;
+                  const raceBlocked = classId === "cleric" ? clericDeityRaceError(deity, raceId) : null;
+                  const recommended = isRecommendedDeityFor(deity, raceId, classId);
+                  const domainList = deity.domains
+                    .map((id) => getClericDomain(id)?.shortName ?? id)
+                    .join(", ");
+                  return (
+                    <button
+                      key={deity.id}
+                      type="button"
+                      disabled={Boolean(raceBlocked)}
+                      title={raceBlocked ?? `${deity.name} (${ALIGNMENT_LABEL[deity.alignment]})`}
+                      aria-pressed={selected}
+                      className={`rounded-xl border px-3 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-45 ${
+                        selected
+                          ? "border-[#c45c26] bg-[#2a1c14]"
+                          : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
+                      }`}
+                      onClick={() => applyDeity(deity.id)}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="text-sm font-medium text-[#f0e2c0]">{deity.name}</span>
+                        <div className="flex items-center gap-1">
+                          <span className="rounded-full border border-[#3a2a1c] bg-[#1a120e] px-2 py-0.5 text-[10px] text-[#d4a054]">
+                            {deity.alignment}
+                          </span>
+                          {recommended && !raceBlocked && (
+                            <span className="rounded-full bg-[#362414] px-2 py-0.5 text-[10px] text-[#f5cf82]">
+                              típico
+                            </span>
+                          )}
+                          {selected && (
+                            <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
+                              escolhida
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-[#d4a054]">
+                        {deity.titlePt} · Arma: {deity.favoredWeaponPt}
+                      </p>
+                      <p className="mt-1 text-xs text-[#b9a48a]">{deity.summaryPt}</p>
+                      <p className="mt-1 text-[10px] text-[#9b866e]">
+                        Domínios: {domainList}
+                      </p>
+                      {raceBlocked && deity.clericRaceIds && (
+                        <p className="mt-1 text-[10px] text-amber-300/90">
+                          Clérigos: somente {formatRaceListPt(deity.clericRaceIds)}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {visibleDeities.length === 0 && !showCauseOption && (
+                <p className="mt-2 text-xs text-[#b9a48a]">
+                  Nenhuma divindade encontrada para &ldquo;{deityQuery}&rdquo;.
+                </p>
+              )}
+            </div>
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-[#d4a054]">Tendência</p>
+                {classId === "cleric" && selectedDeity && (
+                  <span className="text-xs text-[#b9a48a]">
+                    Até 1 passo de {selectedDeity.name} ({selectedDeity.alignment})
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {allowedAlignments.map((item) => (
                   <button
@@ -856,7 +1157,7 @@ function CharacterWizardInner({
                         ? "border-[#c45c26] bg-[#2a1c14] text-[#f3e6d0]"
                         : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a]"
                     }`}
-                    onClick={() => setAlignment(item.id)}
+                    onClick={() => applyAlignment(item.id)}
                   >
                     {item.label}
                   </button>
@@ -866,76 +1167,114 @@ function CharacterWizardInner({
             {classId === "cleric" && (
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm text-[#d4a054]">Domínios do Clérigo</p>
+                  <p className="text-sm text-[#d4a054]">
+                    {selectedDeity ? `Domínios de ${selectedDeity.name}` : "Domínios do Clérigo"}
+                  </p>
                   <span className="text-xs text-[#b9a48a]">
                     {activeDomains.length} de 2 escolhidos
                   </span>
                 </div>
-                <p className="mb-3 text-xs text-[#b9a48a]">
-                  Escolha 2 domínios divinos (SRD 3.5). Cada domínio concede um poder especial e
-                  libera magias de domínio no grimório (+1 espaço por círculo). Para seguir{" "}
-                  <strong className="text-[#f0e2c0]">Servo Radiante de Pelor</strong>, inclua o{" "}
-                  <strong className="text-[#f0e2c0]">Domínio do Sol</strong> e tendência Neutro e Bom.
-                </p>
-                {activeDomains.length > 0 && (
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {activeDomains.map((domId) => {
-                      const def = getClericDomain(domId);
-                      return (
-                        <button
-                          key={domId}
-                          type="button"
-                          onClick={() => toggleDomain(domId)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#c45c26] bg-[#2a1c14] px-2.5 py-1 text-xs text-[#f3e6d0]"
-                        >
-                          <span>{def?.name ?? domId}</span>
-                          <span aria-hidden="true" className="text-[#d4a054]">×</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                <input
-                  type="search"
-                  aria-label="Buscar domínio de Clérigo"
-                  placeholder="Buscar domínio (ex.: Sol, Cura, Guerra, Conhecimento)..."
-                  value={domainQuery}
-                  onChange={(e) => setDomainQuery(e.target.value)}
-                  className="mb-3 w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
-                />
-                <div className="grid max-h-72 gap-2 overflow-auto pr-1 sm:grid-cols-2">
-                  {visibleDomains.map((dom) => {
-                    const selected = activeDomains.includes(dom.id);
-                    const locked = !selected && activeDomains.length >= 2;
-                    return (
-                      <button
-                        key={dom.id}
-                        type="button"
-                        disabled={locked}
-                        aria-pressed={selected}
-                        className={`rounded-xl border px-3 py-2.5 text-left disabled:opacity-40 ${
-                          selected
-                            ? "border-[#c45c26] bg-[#2a1c14]"
-                            : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
-                        }`}
-                        onClick={() => toggleDomain(dom.id)}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-[#f0e2c0]">{dom.name}</span>
-                          {selected && (
-                            <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
-                              escolhido
-                            </span>
+                {!deityId ? (
+                  <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-3 text-xs text-[#b9a48a]">
+                    Escolha acima uma divindade (ou Causa/Ideal) para liberar os domínios do Clérigo.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mb-3 text-xs text-[#b9a48a]">
+                      {selectedDeity ? (
+                        <>
+                          Escolha 2 domínios concedidos por{" "}
+                          <strong className="text-[#f0e2c0]">{selectedDeity.name}</strong>. Arma predileta:{" "}
+                          <strong className="text-[#f0e2c0]">{selectedDeity.favoredWeaponPt}</strong>.
+                          {selectedDeity.id === "pelor" && (
+                            <>
+                              {" "}
+                              Para seguir <strong className="text-[#f0e2c0]">Servo Radiante de Pelor</strong>,
+                              inclua o <strong className="text-[#f0e2c0]">Domínio do Sol</strong> e tendência Neutro e Bom.
+                            </>
                           )}
-                        </div>
-                        <p className="mt-1 text-xs text-[#b9a48a]">{dom.grantedPowerPt}</p>
-                        {dom.notePt && (
-                          <p className="mt-1 text-[10px] text-[#d4a054]">{dom.notePt}</p>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                          {selectedDeity.domains.includes("domain:war") && (
+                            <>
+                              {" "}
+                              O <strong className="text-[#f0e2c0]">Domínio da Guerra</strong> concede proficiência
+                              e Foco em Arma com {selectedDeity.favoredWeaponPt}.
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          Escolha 2 domínios divinos básicos compatíveis com a tendência{" "}
+                          <strong className="text-[#f0e2c0]">{ALIGNMENT_LABEL[alignment]}</strong>. Cada domínio
+                          concede um poder especial e libera magias de domínio no grimório (+1 espaço por círculo).
+                        </>
+                      )}
+                    </p>
+                    {activeDomains.length > 0 && (
+                      <div className="mb-3 flex flex-wrap gap-1.5">
+                        {activeDomains.map((domId) => {
+                          const def = getClericDomain(domId);
+                          return (
+                            <button
+                              key={domId}
+                              type="button"
+                              onClick={() => toggleDomain(domId)}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#c45c26] bg-[#2a1c14] px-2.5 py-1 text-xs text-[#f3e6d0]"
+                            >
+                              <span>{def?.name ?? domId}</span>
+                              <span aria-hidden="true" className="text-[#d4a054]">×</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <input
+                      type="search"
+                      aria-label="Buscar domínio de Clérigo"
+                      placeholder="Buscar domínio (ex.: Sol, Cura, Guerra, Conhecimento)..."
+                      value={domainQuery}
+                      onChange={(e) => setDomainQuery(e.target.value)}
+                      className="mb-3 w-full rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-sm text-[#f3e6d0]"
+                    />
+                    <div className="grid max-h-72 gap-2 overflow-auto pr-1 sm:grid-cols-2">
+                      {visibleDomains.map((dom) => {
+                        const selected = activeDomains.includes(dom.id);
+                        const alignBlocked = domainAlignmentError(dom.id, alignment);
+                        const locked = Boolean(alignBlocked) || (!selected && activeDomains.length >= 2);
+                        return (
+                          <button
+                            key={dom.id}
+                            type="button"
+                            disabled={locked}
+                            title={alignBlocked ?? dom.name}
+                            aria-pressed={selected}
+                            className={`rounded-xl border px-3 py-2.5 text-left disabled:opacity-40 ${
+                              selected
+                                ? "border-[#c45c26] bg-[#2a1c14]"
+                                : "border-[#3a2a1c] bg-[#140f0c] hover:border-[#d4a054]/60"
+                            }`}
+                            onClick={() => toggleDomain(dom.id)}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-[#f0e2c0]">{dom.name}</span>
+                              {selected && (
+                                <span className="rounded-full bg-[#c45c26] px-2 py-0.5 text-[10px] text-white">
+                                  escolhido
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs text-[#b9a48a]">{dom.grantedPowerPt}</p>
+                            {alignBlocked && (
+                              <p className="mt-1 text-[10px] text-amber-300/90">{alignBlocked}</p>
+                            )}
+                            {!alignBlocked && dom.notePt && (
+                              <p className="mt-1 text-[10px] text-[#d4a054]">{dom.notePt}</p>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
             )}
             {classId === "ranger" && (
@@ -1452,6 +1791,7 @@ function CharacterWizardInner({
               armorId={armorId}
               shieldId={shieldId}
               bag={bag}
+              extraWeaponProficiencies={warDomainWeapons}
               onChange={(next) => {
                 setWeaponId(next.weaponId);
                 setArmorId(next.armorId);
@@ -1563,6 +1903,14 @@ function CharacterWizardInner({
             <TokenPreview classId={classId} spells={spells} tokenId={tokenId} weaponId={weaponId} shield={Boolean(shieldId && shieldId !== "none")} />
             <h2 className="text-xl text-[#efc383]">{name.trim()}</h2>
             <p>{preview.race.name} · {preview.cls.name} · Nível {level}</p>
+            {(selectedDeity || isCauseDeity) && (
+              <p className="text-sm text-[#d4a054]">
+                Religião:{" "}
+                {selectedDeity
+                  ? `${selectedDeity.name} (${selectedDeity.titlePt} · Arma predileta: ${selectedDeity.favoredWeaponPt})`
+                  : "Causa ou Ideal (sem divindade específica)"}
+              </p>
+            )}
             {activeDomains.length > 0 && (
               <p className="text-sm text-[#d4a054]">
                 Domínios: {activeDomains.map((id) => getClericDomain(id)?.name ?? id).join(" · ")}
@@ -1618,6 +1966,13 @@ function CharacterWizardInner({
               {preview.race.name} {preview.cls.name} {level} ·{" "}
               {ALIGNMENTS.find((item) => item.id === alignment)?.label}
             </p>
+            {(selectedDeity || isCauseDeity) && (
+              <p className="text-xs text-[#d4a054]">
+                {selectedDeity
+                  ? `Divindade: ${selectedDeity.name} (${selectedDeity.alignment}) · ${selectedDeity.favoredWeaponPt}`
+                  : "Religião: Causa ou Ideal"}
+              </p>
+            )}
             {activeDomains.length > 0 && (
               <p className="text-xs text-[#d4a054]">
                 Domínios: {activeDomains.map((id) => getClericDomain(id)?.shortName ?? id).join(" · ")}

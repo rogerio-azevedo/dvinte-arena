@@ -6,7 +6,7 @@ import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
 import { changeToken } from "@/lib/client/token";
 import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
-import { getClericDomain } from "@/lib/data/srd";
+import { DEITY_CAUSE_ID, getClericDomain, getDeity } from "@/lib/data/srd";
 import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
@@ -80,6 +80,8 @@ export function CharacterSheet({
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const summary = summarizeBuild(build);
+  const deity = getDeity(build.deityId);
+  const isCauseDeity = build.deityId === DEITY_CAUSE_ID;
   const activeDomains = effectiveDomains(build);
   const selectableDomainLimit = maxSelectableDomains(build);
   const editingAlignment = Boolean(alignmentEditable && alignmentEditor?.heroId === build.id);
@@ -177,6 +179,16 @@ export function CharacterSheet({
                 </button>
               )}
             </div>
+            {(deity || isCauseDeity) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
+                <span className="text-[#d4a054]">Religião:</span>
+                <span className="text-[#f0e2c0]">
+                  {deity
+                    ? `${deity.name} (${deity.titlePt} · Arma predileta: ${deity.favoredWeaponPt})`
+                    : "Causa ou Ideal"}
+                </span>
+              </div>
+            )}
             {(activeDomains.length > 0 || selectableDomainLimit > 0) && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
                 <span className="text-[#d4a054]">Domínios:</span>

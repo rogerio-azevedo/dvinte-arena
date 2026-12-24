@@ -381,4 +381,34 @@ describe("CharacterSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: /Escolher domínio/i }));
     expect(screen.getByRole("button", { name: "Salvar domínios" })).toBeTruthy();
   });
+
+  test("displays patron deity in header and limits Cleric domain and alignment editors to deity rules", () => {
+    const pelorCleric: CharacterBuild = {
+      ...hero,
+      id: "cleric-pelor-deity",
+      name: "Jozan",
+      classId: "cleric",
+      level: 6,
+      alignment: "NB",
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:healing"],
+      weaponId: "mace",
+    };
+    render(<CharacterSheet build={pelorCleric} editable perform={vi.fn()} />);
+
+    expect(screen.getByText(/Pelor \(Deus do Sol · Arma predileta: Maça\)/)).toBeTruthy();
+
+    // Alignment editor enforces Pelor's 1-step rule (LB/NB/CB allowed, LM/N disabled)
+    fireEvent.click(screen.getByRole("button", { name: "Editar tendência" }));
+    expect((screen.getByRole("button", { name: "Leal e Bom" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Leal e Mau" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Neutro" }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Domain editor lists only Pelor's 4 domains (Sol, Cura, Bem, Força) — not Viagem
+    fireEvent.click(screen.getByRole("button", { name: "Editar domínios" }));
+    expect(screen.getByText(/domínios de Pelor/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sol" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Força" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Viagem" })).toBeNull();
+  });
 });

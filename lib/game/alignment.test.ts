@@ -100,4 +100,39 @@ describe("alignment editing and restrictions", () => {
     expect(replaceAlignment(inquisitor, "LN").ok).toBe(true);
     expect(replaceAlignment(inquisitor, "NB").ok).toBe(false);
   });
+
+  test("enforces Cleric deity one-step alignment rules and alignment domains when deityId is set", () => {
+    const pelorCleric: CharacterBuild = {
+      ...baseCleric,
+      alignment: "NB",
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:healing"],
+    };
+    expect(replaceAlignment(pelorCleric, "LB").ok).toBe(true);
+    expect(replaceAlignment(pelorCleric, "CB").ok).toBe(true);
+    expect(replaceAlignment(pelorCleric, "N").ok).toBe(false);
+    expect(replaceAlignment(pelorCleric, "LM").ok).toBe(false);
+
+    const cuthbertCleric: CharacterBuild = {
+      ...baseCleric,
+      alignment: "LN",
+      deityId: "st-cuthbert",
+      domains: ["domain:law", "domain:protection"],
+    };
+    expect(replaceAlignment(cuthbertCleric, "LB").ok).toBe(true);
+    expect(replaceAlignment(cuthbertCleric, "LM").ok).toBe(false);
+
+    // Alignment domain blocks switching away from its component
+    const heironeousGood: CharacterBuild = {
+      ...baseCleric,
+      alignment: "LB",
+      deityId: "heironeous",
+      domains: ["domain:good", "domain:war"],
+    };
+    const blockedGood = replaceAlignment(heironeousGood, "LN");
+    expect(blockedGood.ok).toBe(false);
+    if (!blockedGood.ok) {
+      expect(blockedGood.error).toContain("Domínio do Bem");
+    }
+  });
 });

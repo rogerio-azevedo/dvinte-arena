@@ -851,6 +851,8 @@ export interface CharacterBuild {
   level: number;
   /** Pilha de classes para multiclasse e classes de prestígio (aditivo e retrocompatível com classId/level). */
   classes?: ClassLevelEntry[];
+  /** Divindade patrona escolhida (ID do catálogo PHB 3.5 ou "cause" para Clérigo devotado a uma causa/ideal). Ausente em fichas antigas ou sem religião. */
+  deityId?: string;
   /** Domínios escolhidos (Clérigo — até 2 domínios SRD 3.5, ex.: ["domain:fire", "domain:healing"]). */
   domains?: string[];
   /** Grimório completo 0º–9º círculo (todas as 608 magias SRD 3.5). */

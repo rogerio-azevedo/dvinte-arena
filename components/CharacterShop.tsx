@@ -29,6 +29,7 @@ export function CharacterShop({
   armorId,
   shieldId,
   bag,
+  extraWeaponProficiencies,
   onChange,
 }: {
   classId: string;
@@ -37,6 +38,7 @@ export function CharacterShop({
   armorId: string | null;
   shieldId: string | null;
   bag: string[];
+  extraWeaponProficiencies?: readonly string[];
   onChange: (next: { weaponId: string; armorId: string | null; shieldId: string | null; bag: string[] }) => void;
 }) {
   const { openEntry } = useCompendium();
@@ -47,16 +49,21 @@ export function CharacterShop({
   const owned = ownedIds({ weaponId, armorId, shieldId, bag });
   const spent = spentCp(owned);
   const left = budget - spent;
-  const proficientIds = useMemo(() => new Set(shopItems(classId).map((i) => i.id)), [classId]);
+  const proficientIds = useMemo(
+    () => new Set(shopItems(classId, extraWeaponProficiencies).map((i) => i.id)),
+    [classId, extraWeaponProficiencies],
+  );
   const items = useMemo(() => {
-    const base = showAllProficiencies ? listCatalogItems() : shopItems(classId);
+    const base = showAllProficiencies
+      ? listCatalogItems()
+      : shopItems(classId, extraWeaponProficiencies);
     const q = query.trim().toLowerCase();
     return base.filter((item) => {
       if (tabOf(item) !== tab) return false;
       if (!q) return true;
       return item.name.toLowerCase().includes(q) || item.summary.toLowerCase().includes(q);
     });
-  }, [classId, tab, query, showAllProficiencies]);
+  }, [classId, extraWeaponProficiencies, tab, query, showAllProficiencies]);
 
   function buy(item: CatalogItem) {
     if (priceCp(item.id) > left) return;

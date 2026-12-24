@@ -1,12 +1,19 @@
 import {
+  DEITY_CAUSE_ID,
   FEATS,
   KNOWLEDGE_SKILL_IDS,
   SKILLS,
+  clericDeityAlignmentError,
+  clericDeityRaceError,
+  clericDomainDeityError,
+  domainAlignmentError,
   getCatalogItem,
   getClass,
+  getDeity,
   getRace,
   isKnowledgeSkillId,
   isSelectableClericDomain,
+  isValidDeityId,
   resolveLoadout,
 } from "@/lib/data/srd";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
@@ -192,6 +199,22 @@ export function validateBuild(build: CharacterBuild): string[] {
     if (cls.id === "ranger" && !build.favoredEnemy) {
       errors.push("Escolha o Inimigo Predileto.");
     }
+    const hasClericLevels = classLevelOf(build, "cleric") > 0;
+    if (build.deityId !== undefined) {
+      if (!isValidDeityId(build.deityId)) {
+        errors.push("Escolha uma divindade válida.");
+      } else if (build.deityId === DEITY_CAUSE_ID && !hasClericLevels) {
+        errors.push("Devoção a uma Causa ou Ideal é exclusiva de Clérigos.");
+      } else if (hasClericLevels) {
+        const deity = getDeity(build.deityId);
+        if (deity) {
+          const deityRaceError = clericDeityRaceError(deity, build.raceId);
+          if (deityRaceError) errors.push(deityRaceError);
+          const deityAlignError = clericDeityAlignmentError(deity, build.alignment);
+          if (deityAlignError) errors.push(deityAlignError);
+        }
+      }
+    }
     if (build.domains && build.domains.length > 0) {
       const maxDomains = maxSelectableDomains(build);
       if (maxDomains <= 0) {
@@ -207,6 +230,16 @@ export function validateBuild(build: CharacterBuild): string[] {
           for (const dom of build.domains) {
             if (!isSelectableClericDomain(dom, hasRadiantBonus)) {
               errors.push(`Domínio inválido: ${dom}`);
+              break;
+            }
+            const domAlignErr = domainAlignmentError(dom, build.alignment);
+            if (domAlignErr) {
+              errors.push(domAlignErr);
+              break;
+            }
+            const domDeityErr = clericDomainDeityError(dom, build.deityId, hasRadiantBonus);
+            if (domDeityErr) {
+              errors.push(domDeityErr);
               break;
             }
           }
@@ -374,9 +407,20 @@ function weaponMatchesFocus(build: CharacterBuild, weaponId: string): boolean {
   return focus === weaponId || focus === base;
 }
 
+function warDomainFocusMatches(build: CharacterBuild, weaponId: string): boolean {
+  if (classLevelOf(build, "cleric") <= 0) return false;
+  if (!effectiveDomains(build).includes("domain:war")) return false;
+  const deity = getDeity(build.deityId);
+  if (!deity) return false;
+  const base = getCatalogItem(weaponId)?.baseId ?? weaponId;
+  return deity.favoredWeaponId === weaponId || deity.favoredWeaponId === base;
+}
+
 export function weaponFeatAttackBonus(build: CharacterBuild, weaponId: string): number {
-  if (!weaponMatchesFocus(build, weaponId) || !build.feats.includes("weapon-focus")) return 0;
-  return 1 + (build.feats.includes("greater-weapon-focus") ? 1 : 0);
+  const featFocus = weaponMatchesFocus(build, weaponId) && build.feats.includes("weapon-focus");
+  const warFocus = warDomainFocusMatches(build, weaponId);
+  if (!featFocus && !warFocus) return 0;
+  return 1 + (featFocus && build.feats.includes("greater-weapon-focus") ? 1 : 0);
 }
 
 export function weaponFeatDamageBonus(build: CharacterBuild, weaponId: string): number {

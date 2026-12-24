@@ -6,7 +6,11 @@ import {
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import type { SpellEntry } from "@/lib/data/compendium/schema";
 import { summarizeBuild } from "@/lib/game/build-character";
-import { isPrestigeClassId } from "@/lib/data/srd";
+import {
+  clericDomainDeityError,
+  domainAlignmentError,
+  isPrestigeClassId,
+} from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
   classLevelOf,
@@ -228,6 +232,14 @@ export function applyGrimoireCommand(
       const allowed = VALID_DOMAINS.has(dom) || (hasRadiantBonus && VALID_RADIANT_BONUS_DOMAINS.has(dom));
       if (!allowed) {
         return { ok: false, error: `Domínio inválido: ${dom}`, status: 400 };
+      }
+      const domAlignErr = domainAlignmentError(dom, current.alignment);
+      if (domAlignErr) {
+        return { ok: false, error: domAlignErr, status: 400 };
+      }
+      const domDeityErr = clericDomainDeityError(dom, current.deityId, hasRadiantBonus);
+      if (domDeityErr) {
+        return { ok: false, error: domDeityErr, status: 400 };
       }
     }
     const candidate: CharacterBuild = { ...current, domains: unique };

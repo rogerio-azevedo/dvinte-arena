@@ -23,6 +23,7 @@ function goToAttributesStep(options: {
   level?: number;
   raceName?: string;
   className?: string;
+  deityName?: string;
   domains?: string[];
 }) {
   fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
@@ -40,6 +41,9 @@ function goToAttributesStep(options: {
   }
   if (options.className) {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${options.className}`) }));
+  }
+  if (options.deityName) {
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${options.deityName}`) }));
   }
   if (options.domains) {
     for (const domainName of options.domains) {
@@ -308,6 +312,7 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
       level: 6,
       raceName: "Humano",
       className: "Clérigo",
+      deityName: "Pelor",
       domains: ["Domínio do Sol", "Domínio da Cura"],
     });
 
@@ -378,10 +383,11 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
       "extra-turning",
     ]);
     expect(completed[0]!.divineMetamagicFeatId).toBe("persistent-spell");
+    expect(completed[0]!.deityId).toBe("pelor");
     expect(completed[0]!.domains).toEqual(["domain:sun", "domain:healing"]);
   });
 
-  test("requires choosing 2 Cleric domains in Raça e classe and applies domain class skills", () => {
+  test("requires choosing a deity or Cause/Ideal and 2 Cleric domains in Raça e classe and applies domain class skills", () => {
     render(<CharacterWizard onComplete={vi.fn()} />);
 
     fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
@@ -390,6 +396,15 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Clérigo/ }));
+
+    // Cannot proceed without selecting a deity or Cause/Ideal
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(
+      screen.getByText("Escolha uma divindade ou devoção a uma Causa/Ideal para o Clérigo."),
+    ).toBeTruthy();
+
+    // Pick Causa ou Ideal to unlock all 22 core domains
+    fireEvent.click(screen.getByRole("button", { name: /^Causa ou Ideal/ }));
 
     // Cannot proceed without selecting 2 domains
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
@@ -415,5 +430,118 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
     fireEvent.change(skillSearch, { target: { value: "sobrevivencia" } });
     expect(screen.getByText("Sobrevivência")).toBeTruthy();
     expect(screen.getByText(/máx\. 4/)).toBeTruthy();
+  });
+});
+
+describe("CharacterWizard religion and deity catalog", () => {
+  test("filters Cleric alignments and domains by deity, enforces racial deities, and unlocks War domain favored weapon", () => {
+    render(<CharacterWizard onComplete={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
+      target: { value: "Aldric de Heironeous" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Clérigo/ }));
+
+    // Human Cleric cannot pick racial deity Moradin
+    const moradinBtn = screen.getByRole("button", { name: /^Moradin/ }) as HTMLButtonElement;
+    expect(moradinBtn.disabled).toBe(true);
+    expect(moradinBtn.textContent).toContain("Clérigos: somente Anão");
+
+    // Switching to Dwarf unlocks Moradin; switching back to Human clears Moradin
+    fireEvent.click(screen.getByRole("button", { name: /^Anão/ }));
+    expect((screen.getByRole("button", { name: /^Moradin/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: /^Moradin/ }));
+    expect(screen.getByText("Divindade: Moradin (LB) · Martelo de guerra")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Humano/ }));
+    expect(screen.queryByText("Divindade: Moradin (LB) · Martelo de guerra")).toBeNull();
+
+    // Search and pick Heironeous (LB): only LB, NB, LN alignments and Bem, Ordem, Guerra domains
+    const deitySearch = screen.getByLabelText("Buscar divindade");
+    fireEvent.change(deitySearch, { target: { value: "heironeous" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Heironeous/ }));
+
+    expect(screen.getByText("Até 1 passo de Heironeous (LB)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Caótico e Mau" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Leal e Bom" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Leal e Neutro" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Domínio da Viagem/ })).toBeNull();
+
+    // Pick Domínio do Bem and Domínio da Guerra while NB/LB, then switch alignment to LN
+    fireEvent.click(screen.getByRole("button", { name: "Leal e Bom" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Domínio do Bem/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Domínio da Guerra/ }));
+    expect(screen.getByText("2 de 2 escolhidos")).toBeTruthy();
+
+    // Switching to LN drops Domínio do Bem and disables it
+    fireEvent.click(screen.getByRole("button", { name: "Leal e Neutro" }));
+    expect(screen.getByText("1 de 2 escolhidos")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /^Domínio do Bem/ }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Domínio da Ordem/ }));
+    expect(screen.getByText("2 de 2 escolhidos")).toBeTruthy();
+
+    // Advance to Equipamento: Heironeous's Espada longa must be listed as proficient via Domínio da Guerra
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Atributos
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Perícias e talentos
+    fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
+    expect(screen.getByRole("button", { name: /^Espada longa/i })).toBeTruthy();
+  });
+
+  test("lets non-clerics optionally choose any deity (including racial deities as lay worshippers) and saves deityId", async () => {
+    const completed: CharacterBuild[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        return new Response(JSON.stringify({ character: body }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(
+      <CharacterWizard
+        onComplete={({ build }) => {
+          completed.push(build);
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
+      target: { value: "Garrick Devoto" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // Fighter defaults to Sem religião (optional)
+    expect(screen.getByText("Opcional · Sem religião")).toBeTruthy();
+
+    // Can search any of the 19 deities (e.g. Moradin even as a Human Fighter!)
+    fireEvent.change(screen.getByLabelText("Buscar divindade"), {
+      target: { value: "moradin" },
+    });
+    const moradinBtn = screen.getByRole("button", { name: /^Moradin/ }) as HTMLButtonElement;
+    expect(moradinBtn.disabled).toBe(false);
+    fireEvent.click(moradinBtn);
+    expect(screen.getByText("Divindade: Moradin (LB) · Martelo de guerra")).toBeTruthy();
+
+    // Complete wizard and verify deityId is persisted
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Atributos
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Perícias e talentos
+    fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Aparência
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Revisão
+    expect(screen.getByText(/Religião: Moradin \(Deus dos Anões/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar personagem" }));
+
+    await waitFor(() => expect(completed).toHaveLength(1));
+    expect(completed[0]!.deityId).toBe("moradin");
   });
 });

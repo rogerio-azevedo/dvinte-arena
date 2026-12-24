@@ -89,6 +89,7 @@ export function equipmentForSave(
       economyLog: existing.economyLog,
       rulesVersion: existing.rulesVersion,
       grimoire: existing.grimoire,
+      deityId: existing.deityId ?? incoming.deityId,
       domains: existing.domains ?? incoming.domains,
       classes: existing.classes ?? incoming.classes,
     },

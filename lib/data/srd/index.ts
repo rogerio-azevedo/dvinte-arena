@@ -27,6 +27,25 @@ export {
   isSelectableClericDomain,
 } from "./domains";
 export type { ClericDomainDef, ClericDomainSource } from "./domains";
+export {
+  DEITIES_CATALOG,
+  DEITY_CAUSE_ID,
+  allowedClericAlignmentsForDeity,
+  clericDeityAlignmentError,
+  clericDeityRaceError,
+  clericDomainDeityError,
+  domainAlignmentError,
+  formatDeityLabelPt,
+  formatRaceListPt,
+  getDeity,
+  isClericAlignmentAllowedForDeity,
+  isRecommendedDeityFor,
+  isValidDeityId,
+  matchesDeityQuery,
+  recommendedDeitiesFor,
+  selectableDomainsForCleric,
+} from "./deities";
+export type { DeityDef } from "./deities";
 export { FEATS, getFeat } from "./feats";
 export type { FeatDef, FeatEffect, FeatPrereq } from "./feats";
 export { featHasEffect } from "./feats";
