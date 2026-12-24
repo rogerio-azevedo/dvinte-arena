@@ -10,6 +10,7 @@ import {
   buildPostCombatMarkers,
   getPostCombatSpec,
 } from "@/lib/campaign/post-combat";
+import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
@@ -86,8 +87,7 @@ function describeStory(state: TableState): StoryView {
       eyebrow: chapterLabel,
       title: stage.title,
       prose: stage.prose,
-      videoUrl: stage.videoUrl,
-      posterUrl: stage.posterUrl,
+      ...getCampaignStageMedia(stage, progress.journeys?.[chapter.id]?.events),
     };
   }
   return {

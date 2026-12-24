@@ -65,7 +65,8 @@ export const CHAPTER02_JOURNEY: CampaignJourneyDefinition = {
         "Uma testemunha assustada sai de trás do muro baixo e chama o grupo."],
       nextStageId: "mara-choice" },
     { id: "mara-choice", kind: "choice", title: "O pedido de Mara",
-      posterUrl: CHAPTER02_MEDIA.posterUrl,
+      posterUrl: "/campaign/valedoria/scenes/ch02-mara-poster.webp",
+      videoUrl: "/campaign/valedoria/ch02-mara.mp4",
       prose: ["Mara procura seu filho adulto, Tomé, que foi capturado quando seguia pela estrada. Ela viu os captores levá-lo ao galpão próximo da vala.",
         "O moinho fica logo adiante. Ajudar Mara é uma escolha sua e não é obrigatório para continuar a investigação."],
       options: [

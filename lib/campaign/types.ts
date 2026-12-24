@@ -121,6 +121,9 @@ interface CampaignStageBase {
   posterUrl?: string;
   /** Optional film; the stage prose and navigation remain authoritative if unavailable. */
   videoUrl?: string;
+  /** Only present this cinematic if its narrative event actually happened. */
+  videoRequiresEvent?: string;
+  videoPosterUrl?: string;
 }
 export interface CampaignNarrativeStage extends CampaignStageBase {
   kind: "scene";

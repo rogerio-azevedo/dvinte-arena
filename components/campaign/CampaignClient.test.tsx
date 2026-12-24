@@ -541,5 +541,22 @@ describe("CampaignClient vertical slice flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ocultar vídeo" }));
     expect(document.querySelector("video")).toBeNull();
     expect(screen.getByRole("button", { name: "Mostrar vídeo" })).toBeTruthy();
+    // A party that already had light did not receive Brena's loan.
+    const chapterId = "ch05-ponte-dos-exilados";
+    const journey = galleryScene.journeys![chapterId]!;
+    const withoutLoan = {
+      ...galleryScene,
+      journeys: {
+        ...galleryScene.journeys,
+        [chapterId]: { ...journey, events: journey.events.filter((event) => event !== "bridge-brena-torch-lent") },
+      },
+    };
+    cleanup();
+    commitCampaignSave(withoutLoan);
+    render(<CampaignClient />);
+    expect(document.querySelector("video")).toBeNull();
+    expect(screen.queryByText(/Tocha de Brena recebida/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Iniciar combate" })).toBeTruthy();
+
   });
 });

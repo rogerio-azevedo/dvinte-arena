@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getNextChapter, canAccessChapter } from "@/lib/campaign/valdoria";
+import { getCampaignStageMedia } from "@/lib/campaign/stage-media";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
 import { hasPendingExplorationRoute } from "@/lib/campaign/exploration";
 import { getCatalogItem } from "@/lib/data/srd";
@@ -117,11 +118,12 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
 }) {
   const [mapOpen, setMapOpen] = useState(false);
   const pendingSocialRoute = hasPendingExplorationRoute(save);
-  if (stage.kind === "scene" && stage.videoUrl && stage.posterUrl) {
+  const media = getCampaignStageMedia(stage, progress.events);
+  if (stage.kind === "scene" && media.videoUrl && media.posterUrl) {
     return <main>
       <StoryVideoPlayer
         key={stage.id}
-        media={{ videoUrl: stage.videoUrl, posterUrl: stage.posterUrl, title: stage.title,
+        media={{ videoUrl: media.videoUrl, posterUrl: media.posterUrl, title: stage.title,
           subtitle: `Capítulo ${chapter.number} · ${chapter.title}`, prose: stage.prose }}
         primaryActionLabel="Continuar história"
         skipLabel="Pular vídeo"
@@ -163,10 +165,10 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
       )}
       <article className="overflow-hidden rounded-3xl border border-[#d4a054]/35 bg-[#221812] shadow-xl">
         <InlineStageMedia
-          key={`${stage.id}:${stage.videoUrl ?? ""}`}
+          key={`${stage.id}:${media.videoUrl ?? ""}`}
           title={stage.title}
-          videoUrl={stage.videoUrl}
-          posterUrl={stage.posterUrl}
+          videoUrl={media.videoUrl}
+          posterUrl={media.posterUrl}
         />
         <div className="space-y-4 p-5 sm:p-7">
           <p className="text-xs uppercase tracking-[0.18em] text-[#c45c26]">
@@ -245,7 +247,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
               Confirme o desfecho da abordagem social no painel Explorar abaixo para continuar.
             </p>
           )}
-          {!stage.videoUrl && (
+          {!media.videoUrl && !media.posterUrl && (
             <p className="text-xs text-[#8f7b65]">Cena em texto. O vídeo poderá ser acrescentado depois sem interromper a campanha.</p>
           )}
         </div>

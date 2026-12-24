@@ -422,5 +422,20 @@ describe("coop Journey media and scenes", () => {
     );
     expect(screen.getByText(/Tocha de Brena recebida/i)).toBeTruthy();
     expect(screen.getByText(/Acender Tocha/i)).toBeTruthy();
+    // A party that already had light did not receive Brena's loan.
+    const chapterId = "ch05-ponte-dos-exilados";
+    const journey = s.journeys![chapterId]!;
+    const withoutLoan = {
+      ...s,
+      journeys: {
+        ...s.journeys,
+        [chapterId]: { ...journey, events: journey.events.filter((event) => event !== "bridge-brena-torch-lent") },
+      },
+    };
+    cleanup();
+    render(<Journey state={makeTableState(withoutLoan, "guest-2")} admin={false} play={play} busy={false} />);
+    expect(document.querySelector("video")).toBeNull();
+    expect(screen.queryByText(/Tocha de Brena recebida/i)).toBeNull();
+
   });
 });

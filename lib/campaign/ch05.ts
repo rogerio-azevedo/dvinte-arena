@@ -280,7 +280,8 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       id: "bridge-approach",
       kind: "choice",
       title: "A passagem sem luz",
-      posterUrl: "/campaign/valedoria/scenes/ch05-poster.webp",
+      posterUrl: "/campaign/valedoria/scenes/ch05-brena-ponte-poster.webp",
+      videoUrl: "/campaign/valedoria/ch05-brena-ponte.mp4",
       prose: [
         "Brena aponta para a grade enferrujada sob o arco oeste. “Lá embaixo não entra lua nem braseiro; só sobrou uma tocha velha na boca do túnel e uma arandela junto à saída. A chama denuncia o grupo, mas andar sem luz em galeria fechada é arriscado.”",
         "As duas rotas levam ao posto interno onde o capitão guarda o manifesto da carga. Nenhuma exige magia ou composição específica: se ninguém carregar fonte de luz, Brena empresta uma tocha reserva ao escolher a galeria.",
@@ -314,7 +315,9 @@ export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
       kind: "encounter",
       title: "Galeria das correntes",
       videoUrl: "/campaign/valedoria/ch05-brena-torch.mp4",
-      posterUrl: "/campaign/valedoria/scenes/ch05-brena-torch-poster.webp",
+      videoRequiresEvent: "bridge-brena-torch-lent",
+      videoPosterUrl: "/campaign/valedoria/scenes/ch05-brena-torch-poster.webp",
+      posterUrl: "/campaign/valedoria/scenes/ch05-branch-gallery.webp",
       prose: [
         "O ar úmido do rio enche a galeria estreita. Uma tocha fixa ilumina apenas a boca do corredor; além da bifurcação, paredes de alvenaria e curvas fechadas escondem o que vigia as câmaras internas.",
         "Acenda sua fonte de luz ou use magias de iluminação se precisar enxergar no breu. Caso decidam recuar da galeria, ainda será possível voltar à superfície e enfrentar o posto da ponte.",
