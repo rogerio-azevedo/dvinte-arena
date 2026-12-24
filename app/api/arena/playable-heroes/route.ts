@@ -9,7 +9,11 @@ export async function GET() {
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }
-  const { enabled, heroes } = await listSelectableCampaignHeroes(user.id);
+  const { enabled, heroes } = await listSelectableCampaignHeroes(
+    user.id,
+    undefined,
+    user.email,
+  );
   return Response.json(
     {
       sandboxEnabled: enabled,

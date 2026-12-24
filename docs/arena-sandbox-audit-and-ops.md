@@ -62,10 +62,14 @@ Todos os caminhos que gravam fichas, progresso, inventário ou economia foram au
 
 ## 3. Feature Flag, Migração e Rollback (Operação)
 
-### Variável de ambiente
+### Variáveis de ambiente
 - `ARENA_CAMPAIGN_SANDBOX_ENABLED`
   - Padrão: **desligada (`false`)** em todos os ambientes (fail-closed).
   - Valores de ativação: `true`, `1` ou `on`.
+- `ARENA_CAMPAIGN_SANDBOX_ALLOWLIST` (opcional, para homologação restrita)
+  - Lista separada por vírgula de `userId` ou e-mail autorizados a usar personagens de campanha enquanto a feature está em homologação piloto.
+  - Quando vazia/ausente e `ARENA_CAMPAIGN_SANDBOX_ENABLED=true`, o recurso fica liberado para todos os jogadores.
+  - Para homologar em produção com os personagens reais antes de abrir para todos: configurar `ARENA_CAMPAIGN_SANDBOX_ENABLED=true` + `ARENA_CAMPAIGN_SANDBOX_ALLOWLIST=<email-rogerio>,<email-andre>`; após validar, remover `ARENA_CAMPAIGN_SANDBOX_ALLOWLIST`.
 
 ### Migração aditiva (`drizzle/0025_arena_campaign_sandbox.sql`)
 - Adiciona colunas anuláveis/com default em `lobby_player`, `arena` e `arena_participant`.

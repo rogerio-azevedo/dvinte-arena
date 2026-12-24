@@ -6,7 +6,7 @@ import {
   type PlayableHeroRef,
 } from "@/lib/game/arena-sandbox";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
-import { isArenaCampaignSandboxEnabled } from "@/lib/server/arena-sandbox/flag";
+import { isArenaCampaignSandboxAllowedForUser } from "@/lib/server/arena-sandbox/flag";
 import { resolvePlayableHero } from "@/lib/server/arena-sandbox/resolver";
 import { buildSandboxSnapshot } from "@/lib/server/arena-sandbox/snapshot";
 import { logArenaSandboxEvent } from "@/lib/server/arena-sandbox/telemetry";
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
 
-  if (!isArenaCampaignSandboxEnabled()) {
+  if (!isArenaCampaignSandboxAllowedForUser(user.id, user.email)) {
     logArenaSandboxEvent({
       event: "flag_blocked",
       surface: "local_sandbox_snapshot",

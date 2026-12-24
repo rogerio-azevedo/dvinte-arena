@@ -15,7 +15,10 @@ import {
 } from "@/lib/game/arena-sandbox";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
-import { isArenaCampaignSandboxEnabled } from "./flag";
+import {
+  isArenaCampaignSandboxAllowedForUser,
+  isArenaCampaignSandboxEnabled,
+} from "./flag";
 import {
   computeHeroSourceRevision,
   isCampaignHeroOfficiallyDead,
@@ -129,6 +132,7 @@ export async function resolvePlayableHero(
       campaignStatus: gmCampaign.status,
       memberStatus: gmMember.status,
       ownerName: userTable.name,
+      ownerEmail: userTable.email,
     })
     .from(gmHero)
     .innerJoin(gmCampaign, eq(gmCampaign.id, gmHero.campaignId))
@@ -160,6 +164,19 @@ export async function resolvePlayableHero(
       status: 404,
       error: "Personagem de campanha indisponível.",
       reason: "campaign_hero_not_found_or_not_owner",
+    };
+  }
+
+  if (!isArenaCampaignSandboxAllowedForUser(userId, found.ownerEmail)) {
+    logArenaSandboxEvent({
+      event: "flag_blocked",
+      surface,
+    });
+    return {
+      ok: false,
+      status: 403,
+      error: "Personagens de campanha na Arena estão em homologação restrita no momento.",
+      reason: "sandbox_allowlist_blocked",
     };
   }
 
@@ -262,8 +279,9 @@ export async function resolvePlayableHero(
 export async function listSelectableCampaignHeroes(
   userId: string,
   tx: DbOrTx = db,
+  userEmail?: string | null,
 ): Promise<{ enabled: boolean; heroes: SelectableCampaignHeroSummary[] }> {
-  if (!isArenaCampaignSandboxEnabled()) {
+  if (!isArenaCampaignSandboxAllowedForUser(userId, userEmail)) {
     return { enabled: false, heroes: [] };
   }
 

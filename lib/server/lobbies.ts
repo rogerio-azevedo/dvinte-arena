@@ -25,7 +25,10 @@ import {
 import { startArenaCombat } from "@/lib/game/arena-session";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild } from "@/lib/rules/types";
-import { isArenaCampaignSandboxEnabled } from "./arena-sandbox/flag";
+import {
+  isArenaCampaignSandboxAllowedForUser,
+  isArenaCampaignSandboxEnabled,
+} from "./arena-sandbox/flag";
 import {
   resolvePlayableHero,
   type ResolvedPlayableHero,
@@ -148,7 +151,7 @@ async function view(
     record.playerIds.length === 0
       ? []
       : await tx
-          .select({ id: user.id, name: user.name })
+          .select({ id: user.id, name: user.name, email: user.email })
           .from(user)
           .where(inArray(user.id, record.playerIds));
 
@@ -238,13 +241,18 @@ async function view(
     }
   }
 
+  const viewerUser = users.find((u) => u.id === you);
+
   return lobbyView(
     record,
     {
       users,
       characters: builds,
       playerHeroes,
-      sandboxEnabled: isArenaCampaignSandboxEnabled(),
+      sandboxEnabled: isArenaCampaignSandboxAllowedForUser(
+        you,
+        viewerUser?.email,
+      ),
       compositionNotice,
     },
     you,
