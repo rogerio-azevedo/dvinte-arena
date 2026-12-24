@@ -299,6 +299,7 @@ export function buildTerrainGeometry(
           const deltaH = elevationToWorldY(Math.max(1, targetElev - surface.elevationFeet));
           const wedge = makeRampWedge(deltaH, targetPos.x - pos.x, targetPos.y - pos.y);
           wedge.position.set(x, elevationToWorldY(surface.elevationFeet), z);
+          wedge.userData.fogWorldPos = { x, z };
           group.add(wedge);
         }
       }
@@ -311,11 +312,13 @@ export function buildTerrainGeometry(
     if (surface.kind === "crate-top") {
       const fb = makeCrateFallback(height);
       fb.position.set(x, 0, z);
+      fb.userData.fogWorldPos = { x, z };
       group.add(fb);
       crateEntries.push({ cell: surface.cell, pos, height, fallback: fb, x, z });
     } else {
       const block = makeLedgeBlock(height, surface.elevationFeet >= 10);
       block.position.set(x, 0, z);
+      block.userData.fogWorldPos = { x, z };
       group.add(block);
     }
 
@@ -348,6 +351,7 @@ export function buildTerrainGeometry(
       fromPos.y - toPos.y,
     );
     rungs.position.set(x, 0, z);
+    rungs.userData.fogWorldPos = { x, z };
     group.add(rungs);
   }
 
@@ -365,6 +369,8 @@ export function buildTerrainGeometry(
               const fitted = fitCrateGltfToHeight(source.clone(true), entry.height);
               if (!fitted) continue;
               fitted.position.set(entry.x, 0, entry.z);
+              fitted.userData.fogWorldPos = { x: entry.x, z: entry.z };
+              fitted.visible = entry.fallback.visible;
               group.remove(entry.fallback);
               disposeObject(entry.fallback);
               group.add(fitted);

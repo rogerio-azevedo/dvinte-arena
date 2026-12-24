@@ -30,7 +30,7 @@ export function MapLibraryPanel({
   const [maps, setMaps] = useState<GmCustomMapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingMap, setEditingMap] = useState<GmCustomMapDetail | null>(null);
-  const initialMapOpenedRef = useRef(false);
+  const lastOpenedInitialMapIdRef = useRef<string | null>(null);
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | GmMapCategory>("all");
@@ -87,12 +87,12 @@ export function MapLibraryPanel({
   }, [campaignId, includeArchived]);
 
   useEffect(() => {
-    if (!initialMapId || initialMapOpenedRef.current) return;
-    initialMapOpenedRef.current = true;
+    if (!initialMapId || lastOpenedInitialMapIdRef.current === initialMapId) return;
     let active = true;
     gmFetch<GmCustomMapDetail>(`/api/mesa/${campaignId}/maps/${initialMapId}`)
       .then((detail) => {
         if (!active) return;
+        lastOpenedInitialMapIdRef.current = initialMapId;
         setEditingMap(detail);
         setError(null);
       })

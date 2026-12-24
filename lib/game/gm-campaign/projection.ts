@@ -2,7 +2,14 @@ import { summarizeBuild } from "@/lib/game/build-character";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { distanceFeet } from "@/lib/rules/grid";
-import type { CombatAction, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
+import type {
+  CharacterBuild,
+  CombatAction,
+  CombatState,
+  Combatant,
+  HeroVitals,
+  Position,
+} from "@/lib/rules/types";
 import {
   buildViewerVisionProjection,
   collectSpellLightSources,
@@ -255,30 +262,234 @@ function computeLegalActionsForViewer(
   viewerUserId: string,
   paused: boolean,
   hiddenIds: ReadonlySet<string> = new Set(),
+  controllableActorIds?: ReadonlySet<string>,
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
   const effectiveCombat =
-    viewerRole === "player" && hiddenIds.size > 0
+    (viewerRole === "player" || Boolean(controllableActorIds)) && hiddenIds.size > 0
       ? stripHiddenCombatantsForLegalActions(combat, hiddenIds)
       : combat;
 
   if (combat.pendingAoo) {
     const reactor = combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId);
     if (!reactor) return [];
-    const allowed =
-      viewerRole === "gm"
+    const allowed = controllableActorIds
+      ? controllableActorIds.has(reactor.id)
+      : viewerRole === "gm"
         ? !reactor.ownerId || reactor.team === "monsters"
         : reactor.ownerId === viewerUserId;
     if (!allowed) return [];
     return getLegalActions(effectiveCombat, reactor.id);
   }
   const actor = currentActor(combat);
+  if (controllableActorIds) {
+    if (!controllableActorIds.has(actor.id)) return [];
+    return getLegalActions(effectiveCombat, actor.id);
+  }
   if (viewerRole === "gm") {
     // GM pode operar unidades manuais (monstros/vilões/NPCs) e vê ações válidas de todos
     return getLegalActions(combat, actor.id);
   }
   if (actor.ownerId !== viewerUserId) return [];
   return getLegalActions(effectiveCombat, actor.id);
+}
+
+export interface ProjectEncounterRunForPlayerInput {
+  run: GmEncounterRunData;
+  viewerUserId: string;
+  viewerHeroIds: readonly string[];
+  partyBuilds: readonly CharacterBuild[];
+  settings: GmCampaignSettings;
+  paused: boolean;
+  yourHeroId: string | null;
+  controllableActorIds?: ReadonlySet<string>;
+}
+
+export interface ProjectedPlayerEncounterResult {
+  encounter: NonNullable<PlayerSessionSnapshot["encounter"]>;
+  hiddenIds: ReadonlySet<string>;
+}
+
+/**
+ * Projeção compartilhada de um `GmEncounterRunData` para a vista de jogador (Mesa 3D ao vivo e Ensaio).
+ * Nunca expõe inimigos fora do campo de visão/furtivos, marcadores secretos, notas privadas nem PV exato
+ * (quando `settings.showEnemyHpToPlayers === false`), e calcula `legalActions` sem atalhos contra alvos ocultos.
+ */
+export function projectEncounterRunForPlayer(
+  input: ProjectEncounterRunForPlayerInput,
+): ProjectedPlayerEncounterResult {
+  const hiddenIds = new Set((input.run.hiddenUnits ?? []).map((u) => u.unitId));
+  let encounterVision: ViewerVisionProjection | undefined;
+
+  if (input.run.vision) {
+    const allObservers = buildCombatVisionObservers(input.run.combat);
+    const actorPositions = new Map<string, Position>();
+    const actorFacings = new Map<string, number>();
+    for (const c of input.run.combat.combatants) {
+      actorPositions.set(c.id, c.position);
+      if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+    }
+    const spellLights = collectSpellLightSources(input.run.combat.combatants);
+    const heroSet = new Set(input.viewerHeroIds);
+    const observers =
+      input.run.vision.mode === "individual"
+        ? allObservers.filter((o) => heroSet.has(o.id))
+        : allObservers;
+    const primary = observers[0];
+    encounterVision = buildViewerVisionProjection({
+      map: input.run.combat.map,
+      vision: input.run.vision,
+      observers,
+      actorPositions,
+      actorFacings,
+      extraLightSources: spellLights,
+      exploredKey:
+        input.run.vision.mode === "individual" ? (input.viewerHeroIds[0] ?? "party") : "party",
+      heroSummary:
+        input.run.vision.mode === "individual" && primary
+          ? { heroId: primary.id, heroName: primary.name ?? null }
+          : { heroId: null, heroName: null },
+    });
+    if (encounterVision.enabled) {
+      const spotBonusByHero = new Map<string, number>();
+      for (const build of input.partyBuilds) {
+        const spot = summarizeBuild(build).skills.find((sk) => sk.id === "spot")?.total ?? 0;
+        spotBonusByHero.set(build.id, spot);
+      }
+      const stealthedUnits = input.run.vision.stealthedUnits ?? {};
+      for (const c of input.run.combat.combatants) {
+        if (c.team === "party") continue;
+        if (!isPositionVisibleInProjection(encounterVision, c.position, c.size)) {
+          hiddenIds.add(c.id);
+          continue;
+        }
+        const stealth = stealthedUnits[c.id];
+        if (stealth) {
+          const spottedBySet = new Set(stealth.spottedByHeroIds ?? []);
+          const detected = observers.some((obs) => {
+            if (obs.profile.blinded) return false;
+            if (spottedBySet.has(obs.id)) return true;
+            const dist = distanceFeet(obs.position, c.position);
+            if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) {
+              return true;
+            }
+            const spotBonus = spotBonusByHero.get(obs.id) ?? 0;
+            return evaluateSpotVsHide({
+              observerSpotBonus: spotBonus,
+              targetHideTotal: stealth.hideTotal,
+              distanceFeet: dist,
+            }).spotted;
+          });
+          if (!detected) {
+            hiddenIds.add(c.id);
+          }
+        }
+      }
+    }
+  }
+
+  const { combat, enemyVitality } = projectCombatForPlayer(
+    input.run.combat,
+    input.settings,
+    hiddenIds,
+  );
+  const legalActions = computeLegalActionsForViewer(
+    input.run.combat,
+    "player",
+    input.viewerUserId,
+    input.paused,
+    hiddenIds,
+    input.controllableActorIds,
+  );
+
+  return {
+    hiddenIds,
+    encounter: {
+      title: input.run.title,
+      mapPresetId: input.run.mapPresetId,
+      mapRef: normalizeMapRef(
+        { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
+        DEFAULT_BLANK_GRID_MAP_REF,
+      ),
+      ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
+      ...(input.run.customVisual
+        ? { customVisual: filterCustomVisualForPlayer(input.run.customVisual) }
+        : {}),
+      combat,
+      enemyVitality,
+      legalActions,
+      yourHeroId: input.yourHeroId,
+      paused: input.paused,
+      ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
+      ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
+      ...(encounterVision ? { vision: encounterVision } : {}),
+    },
+  };
+}
+
+/**
+ * Projeção compartilhada de um `GmEncounterRunData` para a vista de Mestre (Mesa 3D ao vivo e Ensaio).
+ */
+export function projectEncounterRunForGm(input: {
+  run: GmEncounterRunData;
+  viewerUserId: string;
+  paused: boolean;
+  controllableActorIds?: ReadonlySet<string>;
+  hiddenIdsForLegalActions?: ReadonlySet<string>;
+}): NonNullable<GmSessionSnapshot["encounter"]> {
+  const legalActions = computeLegalActionsForViewer(
+    input.run.combat,
+    "gm",
+    input.viewerUserId,
+    input.paused,
+    input.hiddenIdsForLegalActions ?? new Set(),
+    input.controllableActorIds,
+  );
+  let gmEncounterVision: ViewerVisionProjection | undefined;
+  if (input.run.vision) {
+    const allObservers = buildCombatVisionObservers(input.run.combat);
+    const actorPositions = new Map<string, Position>();
+    const actorFacings = new Map<string, number>();
+    for (const c of input.run.combat.combatants) {
+      actorPositions.set(c.id, c.position);
+      if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+    }
+    const spellLights = collectSpellLightSources(input.run.combat.combatants);
+    gmEncounterVision = buildViewerVisionProjection({
+      map: input.run.combat.map,
+      vision: input.run.vision,
+      observers: allObservers,
+      actorPositions,
+      actorFacings,
+      extraLightSources: spellLights,
+      exploredKey: "party",
+      gmTranslucentOverlay: true,
+    });
+  }
+  return {
+    encounterId: input.run.encounterId,
+    revisionId: input.run.revisionId,
+    revisionNumber: input.run.revisionNumber,
+    title: input.run.title,
+    mapPresetId: input.run.mapPresetId,
+    mapRef: normalizeMapRef(
+      { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
+      DEFAULT_BLANK_GRID_MAP_REF,
+    ),
+    ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
+    ...(input.run.customVisual
+      ? { customVisual: structuredClone(input.run.customVisual) }
+      : {}),
+    combat: structuredClone(input.run.combat),
+    unitControl: { ...(input.run.unitControl ?? {}) },
+    hiddenUnits: structuredClone(input.run.hiddenUnits ?? []),
+    legalActions,
+    paused: input.paused,
+    ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
+    ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
+    ...(gmEncounterVision ? { vision: gmEncounterVision } : {}),
+    ...(input.run.vision ? { visionState: structuredClone(input.run.vision) } : {}),
+  };
 }
 
 function filterLiveCueByVision(
@@ -579,110 +790,17 @@ export function projectSessionSnapshot(input: {
   );
 
   if (effectiveRole === "player") {
-    let encounter: PlayerSessionSnapshot["encounter"] = null;
-    if (input.run) {
-      const hiddenIds = new Set(input.run.hiddenUnits.map((u) => u.unitId));
-      let encounterVision: ViewerVisionProjection | undefined;
-      if (input.run.vision) {
-        const allObservers = buildCombatVisionObservers(input.run.combat);
-        const actorPositions = new Map<string, Position>();
-        const actorFacings = new Map<string, number>();
-        for (const c of input.run.combat.combatants) {
-          actorPositions.set(c.id, c.position);
-          if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
-        }
-        const spellLights = collectSpellLightSources(input.run.combat.combatants);
-        const heroSet = new Set(viewerHeroIds);
-        const observers =
-          input.run.vision.mode === "individual"
-            ? allObservers.filter((o) => heroSet.has(o.id))
-            : allObservers;
-        const primary = observers[0];
-        encounterVision = buildViewerVisionProjection({
-          map: input.run.combat.map,
-          vision: input.run.vision,
-          observers,
-          actorPositions,
-          actorFacings,
-          extraLightSources: spellLights,
-          exploredKey:
-            input.run.vision.mode === "individual" ? (viewerHeroIds[0] ?? "party") : "party",
-          heroSummary:
-            input.run.vision.mode === "individual" && primary
-              ? { heroId: primary.id, heroName: primary.name ?? null }
-              : { heroId: null, heroName: null },
-        });
-        if (encounterVision.enabled) {
-          const spotBonusByHero = new Map<string, number>();
-          for (const build of input.scene.sceneState.party) {
-            const spot = summarizeBuild(build).skills.find((sk) => sk.id === "spot")?.total ?? 0;
-            spotBonusByHero.set(build.id, spot);
-          }
-          const stealthedUnits = input.run.vision.stealthedUnits ?? {};
-          for (const c of input.run.combat.combatants) {
-            if (c.team === "party") continue;
-            if (!isPositionVisibleInProjection(encounterVision, c.position, c.size)) {
-              hiddenIds.add(c.id);
-              continue;
-            }
-            const stealth = stealthedUnits[c.id];
-            if (stealth) {
-              const spottedBySet = new Set(stealth.spottedByHeroIds ?? []);
-              const detected = observers.some((obs) => {
-                if (obs.profile.blinded) return false;
-                if (spottedBySet.has(obs.id)) return true;
-                const dist = distanceFeet(obs.position, c.position);
-                if (obs.profile.blindsightFeet > 0 && dist <= obs.profile.blindsightFeet) {
-                  return true;
-                }
-                const spotBonus = spotBonusByHero.get(obs.id) ?? 0;
-                return evaluateSpotVsHide({
-                  observerSpotBonus: spotBonus,
-                  targetHideTotal: stealth.hideTotal,
-                  distanceFeet: dist,
-                }).spotted;
-              });
-              if (!detected) {
-                hiddenIds.add(c.id);
-              }
-            }
-          }
-        }
-      }
-
-      const { combat, enemyVitality } = projectCombatForPlayer(
-        input.run.combat,
-        input.settings,
-        hiddenIds,
-      );
-      const legalActions = computeLegalActionsForViewer(
-        input.run.combat,
-        "player",
-        input.viewerUserId,
-        paused,
-        hiddenIds,
-      );
-      encounter = {
-        title: input.run.title,
-        mapPresetId: input.run.mapPresetId,
-        mapRef: normalizeMapRef(
-          { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
-          DEFAULT_BLANK_GRID_MAP_REF,
-        ),
-        ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
-        ...(input.run.customVisual
-          ? { customVisual: filterCustomVisualForPlayer(input.run.customVisual) }
-          : {}),
-        combat,
-        enemyVitality,
-        legalActions,
-        yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
-        paused,
-        ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
-        ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
-        ...(encounterVision ? { vision: encounterVision } : {}),
-      };
-    }
+    const encounter = input.run
+      ? projectEncounterRunForPlayer({
+          run: input.run,
+          viewerUserId: input.viewerUserId,
+          viewerHeroIds,
+          partyBuilds: input.scene.sceneState.party,
+          settings: input.settings,
+          paused,
+          yourHeroId: effectiveInspectHeroId ?? yourMember?.heroId ?? null,
+        }).encounter
+      : null;
 
     return {
       campaignId: input.campaignId,
@@ -702,60 +820,13 @@ export function projectSessionSnapshot(input: {
     };
   }
 
-  let gmEncounter: GmSessionSnapshot["encounter"] = null;
-  if (input.run) {
-    const legalActions = computeLegalActionsForViewer(
-      input.run.combat,
-      "gm",
-      input.viewerUserId,
-      paused,
-    );
-    let gmEncounterVision: ViewerVisionProjection | undefined;
-    if (input.run.vision) {
-      const allObservers = buildCombatVisionObservers(input.run.combat);
-      const actorPositions = new Map<string, Position>();
-      const actorFacings = new Map<string, number>();
-      for (const c of input.run.combat.combatants) {
-        actorPositions.set(c.id, c.position);
-        if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
-      }
-      const spellLights = collectSpellLightSources(input.run.combat.combatants);
-      gmEncounterVision = buildViewerVisionProjection({
-        map: input.run.combat.map,
-        vision: input.run.vision,
-        observers: allObservers,
-        actorPositions,
-        actorFacings,
-        extraLightSources: spellLights,
-        exploredKey: "party",
-        gmTranslucentOverlay: true,
-      });
-    }
-    gmEncounter = {
-      encounterId: input.run.encounterId,
-      revisionId: input.run.revisionId,
-      revisionNumber: input.run.revisionNumber,
-      title: input.run.title,
-      mapPresetId: input.run.mapPresetId,
-      mapRef: normalizeMapRef(
-        { mapRef: input.run.mapRef, mapPresetId: input.run.mapPresetId },
-        DEFAULT_BLANK_GRID_MAP_REF,
-      ),
-      ...(input.run.scenePreset ? { scenePreset: input.run.scenePreset } : {}),
-      ...(input.run.customVisual
-        ? { customVisual: structuredClone(input.run.customVisual) }
-        : {}),
-      combat: structuredClone(input.run.combat),
-      unitControl: { ...input.run.unitControl },
-      hiddenUnits: structuredClone(input.run.hiddenUnits),
-      legalActions,
-      paused,
-      ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
-      ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
-      ...(gmEncounterVision ? { vision: gmEncounterVision } : {}),
-      ...(input.run.vision ? { visionState: structuredClone(input.run.vision) } : {}),
-    };
-  }
+  const gmEncounter = input.run
+    ? projectEncounterRunForGm({
+        run: input.run,
+        viewerUserId: input.viewerUserId,
+        paused,
+      })
+    : null;
 
   return {
     campaignId: input.campaignId,

@@ -745,6 +745,11 @@ export function MapEditor({
                 <option value="public">Visível</option>
                 <option value="gm-secret">Oculto (GM)</option>
               </select>
+              {(propKind === "candles" || propKind === "shelf") && (
+                <span className="text-[11px] text-amber-300/90">
+                  Decorativo: não emite luz dinâmica no Cloud of War (use fontes de luz da sessão ou tochas dos heróis).
+                </span>
+              )}
             </>
           )}
 

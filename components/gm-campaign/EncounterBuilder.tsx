@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArenaBoard3D } from "@/components/ArenaBoard3D";
-import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
 import { evaluateEncounterDifficulty } from "@/lib/game/gm-campaign/difficulty";
+import {
+  createDryRunSession,
+  type DryRunResponsePayload,
+  type DryRunSessionState,
+} from "@/lib/game/gm-campaign/dry-run";
 import { validateEncounterDraft } from "@/lib/game/gm-campaign/engine";
 import {
   resolvedMapFromRevision,
@@ -19,16 +22,16 @@ import {
   type ResolvedGmMap,
 } from "@/lib/game/gm-campaign/map-ref";
 import type {
+  GmCampaignSettings,
   GmCreatureSpec,
   GmDifficultyAssessment,
   GmEncounterDraft,
-  GmEncounterRunData,
   GmEncounterUnitSpec,
   GmMapRef,
 } from "@/lib/game/gm-campaign/types";
-import { currentActor } from "@/lib/rules/combat/engine";
 import { elevationAt } from "@/lib/rules/terrain";
-import type { AiDifficulty, CharacterBuild, CombatState } from "@/lib/rules/types";
+import type { AiDifficulty, CharacterBuild } from "@/lib/rules/types";
+import { EncounterDryRunModal } from "./EncounterDryRunModal";
 import { MapRefPicker } from "./MapRefPicker";
 import { gmFetch } from "./client-api";
 
@@ -43,6 +46,7 @@ export interface SavedEncounterSummary {
 
 interface EncounterBuilderProps {
   campaignId: string;
+  campaignSettings?: GmCampaignSettings;
   partyBuilds: CharacterBuild[];
   creatures: GmCreatureSpec[];
   encounters: SavedEncounterSummary[];
@@ -61,6 +65,7 @@ const RATING_STYLE: Record<GmDifficultyAssessment["rating"], string> = {
 
 export function EncounterBuilder({
   campaignId,
+  campaignSettings,
   partyBuilds,
   creatures,
   encounters,
@@ -125,13 +130,8 @@ export function EncounterBuilder({
     };
   }, [campaignId, customMapCache, customMapKey, customMaps, mapRef]);
 
-  // Dry-run modal state (completamente em memória, sem gravar na campanha!)
-  const [dryRun, setDryRun] = useState<{
-    title: string;
-    simulatedParty: boolean;
-    combat: CombatState;
-    scenePreset?: GmEncounterRunData["scenePreset"];
-  } | null>(null);
+  // Dry-run modal state (completamente em memória, preservando customVisual, vision e controles reais)
+  const [dryRun, setDryRun] = useState<DryRunSessionState | null>(null);
 
   const mapResolution = useMemo<{
     resolved: ResolvedGmMap | null;
@@ -438,26 +438,27 @@ export function EncounterBuilder({
       const id = targetId ?? editingId;
       // Sempre ensaia a edição atual do formulário (cópia descartável em memória, sem usar rascunho velho!).
       const res = id
-        ? await gmFetch<{
-            simulatedParty: boolean;
-            run: GmEncounterRunData;
-          }>(`/api/mesa/${campaignId}/encontros/${id}`, {
-            method: "POST",
-            json: { action: "dry-run", draft: currentDraft },
-          })
-        : await gmFetch<{
-            simulatedParty: boolean;
-            run: GmEncounterRunData;
-          }>(`/api/mesa/${campaignId}/encontros/dry-run`, {
-            method: "POST",
-            json: currentDraft,
-          });
-      setDryRun({
-        title: res.run.title,
-        simulatedParty: res.simulatedParty,
-        combat: res.run.combat,
-        scenePreset: res.run.scenePreset,
-      });
+        ? await gmFetch<DryRunResponsePayload>(
+            `/api/mesa/${campaignId}/encontros/${id}`,
+            {
+              method: "POST",
+              json: { action: "dry-run", draft: currentDraft },
+            },
+          )
+        : await gmFetch<DryRunResponsePayload>(
+            `/api/mesa/${campaignId}/encontros/dry-run`,
+            {
+              method: "POST",
+              json: currentDraft,
+            },
+          );
+      setDryRun(
+        createDryRunSession({
+          ...res,
+          settings: res.settings ?? campaignSettings,
+          partyBuilds: res.partyBuilds ?? partyBuilds,
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao gerar ensaio.");
     } finally {
@@ -840,107 +841,13 @@ export function EncounterBuilder({
         </div>
       </div>
 
-      {/* Modal interativo de Dry-run (ensaio em memória sem alterar campanha) */}
+      {/* Modal interativo de Dry-run fiel à Mesa 3D (em memória, sem alterar campanha) */}
       {dryRun && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6">
-          <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#d4a054]/60 bg-[#1a120e]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#221812] px-4 py-3">
-              <div>
-                <h3 className="text-sm font-semibold text-[#f0c36a]">
-                  Ensaio (Dry-run) · {dryRun.title}
-                </h3>
-                <p className="text-[11px] text-[#b9a48a]">
-                  Simulação descartável (não altera PV nem salva progresso).{" "}
-                  {dryRun.simulatedParty
-                    ? "Usando grupo sintético Nv 3 pois ainda não há jogadores na campanha."
-                    : "Usando cópia do grupo atual da campanha."}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDryRun((cur) => {
-                      if (!cur) return cur;
-                      const actor = currentActor(cur.combat);
-                      return {
-                        ...cur,
-                        combat: stepAiAction(cur.combat, actor.id, { singleAction: true }),
-                      };
-                    })
-                  }
-                  className="rounded-lg bg-[#3a2a1c] px-3 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  Simular 1 ação (IA)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDryRun((cur) => {
-                      if (!cur) return cur;
-                      const actor = currentActor(cur.combat);
-                      return {
-                        ...cur,
-                        combat: playAiUnitTurn(cur.combat, actor.id),
-                      };
-                    })
-                  }
-                  className="rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-medium text-white"
-                >
-                  Simular turno atual (IA)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDryRun(null)}
-                  className="rounded-lg border border-[#3a2a1c] px-3 py-1.5 text-xs text-[#b9a48a]"
-                >
-                  Fechar ensaio
-                </button>
-              </div>
-            </div>
-            <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_290px]">
-              <div className="relative min-h-[300px]">
-                <ArenaBoard3D
-                  combat={dryRun.combat}
-                  scenePreset={dryRun.scenePreset}
-                  showEnemyHpNumbers={true}
-                  currentId={currentActor(dryRun.combat).id}
-                  highlights={[]}
-                  canDragCurrent={false}
-                  fx={[]}
-                  onSquare={() => {}}
-                  onToken={() => {}}
-                  onDrop={() => false}
-                />
-              </div>
-              <div className="flex flex-col gap-2 overflow-y-auto border-l border-[#3a2a1c] bg-[#16100c] p-3 text-xs">
-                <p className="font-semibold text-[#f0c36a]">
-                  Rodada {dryRun.combat.round} · Vez de {currentActor(dryRun.combat).name}
-                </p>
-                <div className="space-y-1">
-                  {dryRun.combat.combatants.map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between rounded bg-[#221812] px-2 py-1"
-                    >
-                      <span className={c.team === "party" ? "text-sky-200" : "text-orange-200"}>
-                        {c.name}
-                      </span>
-                      <span className="text-[#b9a48a]">
-                        {c.hp}/{c.maxHp} PV
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-2 space-y-1 border-t border-[#3a2a1c] pt-2 text-[11px] text-[#b9a48a]">
-                  {dryRun.combat.log.slice(-12).map((ev, i) => (
-                    <p key={i}>• {ev.message}</p>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <EncounterDryRunModal
+          state={dryRun}
+          onChangeState={setDryRun}
+          onClose={() => setDryRun(null)}
+        />
       )}
     </div>
   );

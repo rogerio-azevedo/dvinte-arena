@@ -145,6 +145,7 @@ function makeDoorMesh(door: GmMapDoor): THREE.Group {
 
 export interface BuiltCustomMapScenery {
   occluders: THREE.Mesh[];
+  gridMaterial: THREE.LineBasicMaterial;
   ready: Promise<void>;
 }
 
@@ -274,10 +275,12 @@ export function buildCustomMapScenery(
   }
   const gridGeo = new THREE.BufferGeometry();
   gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(gridPoints, 3));
-  const gridLines = new THREE.LineSegments(
-    gridGeo,
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2 }),
-  );
+  const gridMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.2,
+  });
+  const gridLines = new THREE.LineSegments(gridGeo, gridMaterial);
   group.add(gridLines);
 
   // Paredes (excluindo células ocupadas por portas para não sobrepor a folha)
@@ -293,10 +296,12 @@ export function buildCustomMapScenery(
     const world = cellWorld(width, height, pos);
     const block = new THREE.Mesh(wallGeo, wallMat);
     block.position.set(world.x, 0.575, world.z);
+    block.userData.fogWorldPos = { x: world.x, z: world.z };
     block.castShadow = true;
     block.receiveShadow = true;
     const cap = new THREE.Mesh(wallCapGeo, wallCapMat);
     cap.position.set(world.x, 1.15, world.z);
+    cap.userData.fogWorldPos = { x: world.x, z: world.z };
     cap.castShadow = true;
     cap.receiveShadow = true;
     group.add(block, cap);
@@ -309,6 +314,7 @@ export function buildCustomMapScenery(
     const world = cellWorld(width, height, pos);
     const mesh = makeDoorMesh(door);
     mesh.position.set(world.x, 0, world.z);
+    mesh.userData.fogWorldPos = { x: world.x, z: world.z };
     group.add(mesh);
   }
 
@@ -336,6 +342,7 @@ export function buildCustomMapScenery(
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(world.x, y + 0.025, world.z);
+    ring.userData.fogWorldPos = { x: world.x, z: world.z };
     group.add(ring);
   }
 
@@ -357,6 +364,7 @@ export function buildCustomMapScenery(
     const yaw = (prop.rotationDeg * Math.PI) / 180;
     const fallback = makePropFallback(catalog, prop.scale, yaw);
     fallback.position.set(world.x, yBase, world.z);
+    fallback.userData.fogWorldPos = { x: world.x, z: world.z };
     group.add(fallback);
 
     const spec: SceneryProp = {
@@ -385,6 +393,7 @@ export function buildCustomMapScenery(
           const fitted = fitSceneryAsset(source.clone(true), entry.spec);
           if (!fitted) continue;
           fitted.position.y = entry.yBase + 0.012;
+          fitted.visible = entry.fallback.visible;
           group.remove(entry.fallback);
           disposeObject(entry.fallback);
           group.add(fitted);
@@ -398,6 +407,7 @@ export function buildCustomMapScenery(
 
   return {
     occluders,
+    gridMaterial,
     ready: Promise.all([terrainReady, propsReady, bgReady]).then(() => undefined),
   };
 }

@@ -1184,6 +1184,7 @@ function buildDryRunResponse(input: {
   creatures: Record<string, GmCreatureSpec>;
   heroes: GmHeroMemberView[];
   userId: string;
+  settings: GmCampaignSettings;
   customResolver?: CustomMapResolver;
 }) {
   const ref = normalizeMapRef(
@@ -1204,17 +1205,29 @@ function buildDryRunResponse(input: {
   }
 
   // Se ainda não há jogadores na campanha, gera 4 heróis sintéticos nível 3 para ensaio!
+  const syntheticClassLabels: Record<"fighter" | "cleric" | "rogue" | "wizard", string> = {
+    fighter: "Guerreiro",
+    cleric: "Clérigo",
+    rogue: "Ladino",
+    wizard: "Mago",
+  };
+  const usedSyntheticNames = new Set<string>();
   const fallbackHeroes: GmHeroMemberView[] =
     input.heroes.length > 0
       ? input.heroes
       : (["fighter", "cleric", "rogue", "wizard"] as const).map((cls, idx) => {
           const b = generateCharacter({ classId: cls, level: 3, seed: 500 + idx });
+          const uniqueName = usedSyntheticNames.has(b.name)
+            ? `${b.name} (${syntheticClassLabels[cls]})`
+            : b.name;
+          usedSyntheticNames.add(uniqueName);
+          const buildWithUniqueName = uniqueName === b.name ? b : { ...b, name: uniqueName };
           return {
             heroId: `sim-hero-${idx + 1}`,
             userId: input.userId,
             alias: "Simulação",
-            build: b,
-            vitals: initialHeroVitals(b, new Date().toISOString()),
+            build: buildWithUniqueName,
+            vitals: initialHeroVitals(buildWithUniqueName, new Date().toISOString()),
           };
         });
 
@@ -1240,15 +1253,23 @@ function buildDryRunResponse(input: {
     revision: revData,
     heroes: fallbackHeroes,
     seed: randomInt(1, 2147483647),
+    settings: input.settings,
   });
+  const partyBuilds: CharacterBuild[] = fallbackHeroes.map((h) => ({
+    ...structuredClone(h.build),
+    id: h.heroId,
+    ownerId: h.userId,
+  }));
   const difficulty = evaluateEncounterDifficulty(
     revData.draft,
-    fallbackHeroes.map((h) => h.build),
+    partyBuilds,
     input.creatures,
     resolved.map,
   );
   return {
     simulatedParty: input.heroes.length === 0,
+    settings: structuredClone(input.settings),
+    partyBuilds,
     difficulty,
     run,
   };
@@ -1263,6 +1284,11 @@ export async function buildGmEncounterDryRun(
   return db.transaction(
     async (tx) => {
       await requireGm(tx, campaignId, userId);
+      const [camp] = await tx
+        .select({ settings: gmCampaign.settings })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, campaignId));
+      if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
       const [enc] = await tx
         .select()
         .from(gmEncounter)
@@ -1283,6 +1309,7 @@ export async function buildGmEncounterDryRun(
         creatures,
         heroes,
         userId,
+        settings: camp.settings,
         customResolver,
       });
     },
@@ -1298,6 +1325,11 @@ export async function buildGmEncounterDryRunFromDraft(
   return db.transaction(
     async (tx) => {
       await requireGm(tx, campaignId, userId);
+      const [camp] = await tx
+        .select({ settings: gmCampaign.settings })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, campaignId));
+      if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
       const ref = normalizeMapRef(
@@ -1312,6 +1344,7 @@ export async function buildGmEncounterDryRunFromDraft(
         creatures,
         heroes,
         userId,
+        settings: camp.settings,
         customResolver,
       });
     },

@@ -140,6 +140,17 @@ export function CampaignHubClient({
     resolveInitialSection(initialSection, initialMapId),
   );
   const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
+  const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}`;
+  const [prevInitialRouteKey, setPrevInitialRouteKey] = useState(initialRouteKey);
+  if (initialRouteKey !== prevInitialRouteKey) {
+    setPrevInitialRouteKey(initialRouteKey);
+    if (initialSection || initialMapId) {
+      setSection(resolveInitialSection(initialSection, initialMapId));
+      if (initialMapId) {
+        setMapsSubView("maps");
+      }
+    }
+  }
   const [customMaps, setCustomMaps] = useState<GmCustomMapSummary[]>([]);
   const [journalInitialSubView, setJournalInitialSubView] = useState<"entries" | "import">(
     "entries",
@@ -234,7 +245,7 @@ export function CampaignHubClient({
           overviewRes.reason.status === 503
         ) {
           setOrganizerNotice(overviewRes.reason.message);
-          setSection("sessions");
+          setSection((cur) => (cur === "overview" ? "sessions" : cur));
         }
         if (mapsRes.status === "fulfilled" && Array.isArray(mapsRes.value)) {
           setCustomMaps(mapsRes.value);
@@ -911,6 +922,7 @@ export function CampaignHubClient({
       {section === "encounters" && isGm && (
         <EncounterBuilder
           campaignId={detail.id}
+          campaignSettings={detail.settings}
           partyBuilds={partyBuilds}
           creatures={detail.creatures ?? []}
           encounters={detail.encounters ?? []}

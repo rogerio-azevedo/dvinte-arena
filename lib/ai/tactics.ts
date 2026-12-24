@@ -1258,6 +1258,9 @@ export function stepAiAction(
     aooMode: options.aooMode ?? "auto",
     ...(options.shouldPromptAoo ? { shouldPromptAoo: options.shouldPromptAoo } : {}),
     ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
+    ...(options.getConcealmentPercent
+      ? { getConcealmentPercent: options.getConcealmentPercent }
+      : {}),
   };
   try {
     const action = chooseMonsterAction(state, { difficulty: options.difficulty, vision: options.vision });

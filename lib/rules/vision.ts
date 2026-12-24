@@ -463,12 +463,23 @@ export function hasVisionLineOfSight(
   } = {},
 ): boolean {
   if (from.x === to.x && from.y === to.y) return true;
-  if (map.terrainLayout) {
-    return traceTerrainRay(map, from, opts.fromSize ?? "medium", to, opts.toSize ?? "medium", {
-      fromProne: opts.fromProne,
-    }).los;
-  }
   const opaque = opts.opaqueWalls ?? getVisionOpaqueWalls(map);
+  if (map.terrainLayout) {
+    const visionMap: ArenaMap =
+      map.visionWalls || map.transparentWalls?.length
+        ? { ...map, walls: Array.from(opaque) }
+        : map;
+    return traceTerrainRay(
+      visionMap,
+      from,
+      opts.fromSize ?? "medium",
+      to,
+      opts.toSize ?? "medium",
+      {
+        fromProne: opts.fromProne,
+      },
+    ).los;
+  }
   return traceFlatVisionRay(from, to, opaque, map.width, map.height).visible;
 }
 

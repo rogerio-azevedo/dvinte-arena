@@ -434,6 +434,14 @@ export function startEncounterFromRevision(input: {
     } catch {
       defaultPartySpawns = [];
     }
+  } else if (customVisual?.spawns.length) {
+    defaultPartySpawns = customVisual.spawns
+      .filter((sp) => sp.kind === "party")
+      .map((sp) => {
+        const match = /^(\d+),(\d+)$/.exec(sp.cell);
+        return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+      })
+      .filter((pos): pos is Position => pos !== null);
   }
 
   const occupied = new Set<string>();
@@ -513,18 +521,15 @@ export function startEncounterFromRevision(input: {
     }
   }
 
+  const fallbackVisionSource = resolvedRevisionMap ?? {
+    sceneMode: "tactical" as const,
+    defaultAmbientLight: customVisual?.ambientLight ?? "bright",
+    defaultLightSources: [],
+  };
   const inheritedVision: SessionVisionState =
     useSceneMap && currentScene?.vision
       ? structuredClone(currentScene.vision)
-      : resolvedRevisionMap
-        ? defaultVisionForResolvedMap(resolvedRevisionMap, input.settings)
-        : createInitialSessionVisionState({
-            enabled: Boolean(
-              input.settings?.fogOfWarDefaultMode && input.settings.fogOfWarDefaultMode !== "off",
-            ),
-            mode: input.settings?.fogOfWarDefaultMode ?? "off",
-            ambientLight: "bright",
-          });
+      : defaultVisionForResolvedMap(fallbackVisionSource, input.settings);
 
   const runData: GmEncounterRunData = {
     schemaVersion: 1,

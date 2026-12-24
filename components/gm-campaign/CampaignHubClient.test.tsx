@@ -11,6 +11,10 @@ vi.mock("@/components/ArenaBoard3D", () => ({
   ArenaBoard3D: () => <div data-testid="arena-board-3d" />,
 }));
 
+vi.mock("./MapPreview3D", () => ({
+  MapPreview3D: () => <div data-testid="map-preview-3d" />,
+}));
+
 describe("CampaignHubClient (Onda B)", () => {
   const fetchMock = vi.fn<typeof fetch>();
 
@@ -144,5 +148,145 @@ describe("CampaignHubClient (Onda B)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sessões & Grupo/i }));
     const select = screen.getByLabelText(/Espaço inicial/i) as HTMLSelectElement;
     expect(select.value).toBe("__blank_theater__");
+  });
+
+  it("abre diretamente a aba Mapas e Cenas quando recebe initialSection/initialMapId e atualiza quando as props mudam", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const mapId = "44444444-4444-4444-8444-444444444444";
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === `/api/mesa/${campaignId}`) {
+        return new Response(
+          JSON.stringify({
+            id: campaignId,
+            title: "Campanha Link Mapa",
+            description: "",
+            status: "active",
+            revision: 1,
+            settings: {
+              version: 1,
+              showEnemyHpToPlayers: false,
+              allowPlayerFreeRoll: true,
+              defaultAiDifficulty: "heroic",
+            },
+            role: "gm",
+            you: "gm-1",
+            members: [],
+            sessions: [],
+            creatures: [],
+            encounters: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `/api/mesa/${campaignId}/overview`) {
+        return new Response(
+          JSON.stringify({
+            profile: {
+              campaignId,
+              mode: "fresh",
+              worldName: "",
+              premisePrivate: "",
+              rulesVariant: "D&D 3.5 SRD",
+              progressionMethod: "milestone",
+              startingLevel: 1,
+              currentChapterId: null,
+              currentWhereWeAre: "",
+              nextSessionNote: "",
+              narrativePending: [],
+              revision: 1,
+              updatedAt: "2026-12-23T12:00:00.000Z",
+            },
+            progress: { totalChapters: 0, notStarted: 0, inProgress: 0, completed: 0 },
+            currentChapter: null,
+            counts: {
+              chapters: 0,
+              locations: 0,
+              npcs: 0,
+              entries: 0,
+              rosterHeroes: 0,
+              joinedHeroes: 0,
+              creatures: 0,
+              encounters: 0,
+              sessions: 0,
+            },
+            roster: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `/api/mesa/${campaignId}/maps/${mapId}`) {
+        return new Response(
+          JSON.stringify({
+            id: mapId,
+            campaignId,
+            title: "Pátio Deep Link",
+            description: "",
+            category: "ruin",
+            status: "published",
+            favorite: false,
+            sourcePresetId: null,
+            tags: [],
+            width: 18,
+            height: 12,
+            hasVerticality: false,
+            thumbnailSvg: null,
+            latestRevisionId: "55555555-5555-4555-8555-555555555555",
+            latestRevisionNumber: 2,
+            revision: 2,
+            archivedAt: null,
+            updatedAt: "2026-12-23T12:00:00.000Z",
+            createdAt: "2026-12-23T12:00:00.000Z",
+            draft: {
+              schemaVersion: 1,
+              title: "Pátio Deep Link",
+              width: 18,
+              height: 12,
+              cellMeters: 1.5,
+              floor: { color: "#4f4a43", style: "stone" },
+              ambientLight: "dim",
+              walls: [],
+              doors: [],
+              props: [],
+              elevations: [],
+              spawns: [],
+              secretZones: [],
+              notes: [],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const { rerender } = render(
+      <CampaignHubClient
+        campaignId={campaignId}
+        initialSection="maps"
+        initialMapId={mapId}
+      />,
+    );
+
+    await waitFor(() =>
+      expect((screen.getByLabelText(/Título do mapa/i) as HTMLInputElement).value).toBe(
+        "Pátio Deep Link",
+      ),
+    );
+
+    // Navegação por prop para Encontros & Ensaio sincroniza a aba corretamente
+    rerender(
+      <CampaignHubClient
+        campaignId={campaignId}
+        initialSection="encounters"
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByText(/Adicionar unidades ao encontro/i)).toBeTruthy(),
+    );
   });
 });

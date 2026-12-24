@@ -402,7 +402,7 @@ export class BoardScene {
 
     const cv = props.customVisual;
     const customKey = cv
-      ? `${cv.floorColor}|${cv.floorStyle}|${cv.backgroundUrl ?? ""}|${cv.backgroundTransform ? `${cv.backgroundTransform.scale},${cv.backgroundTransform.offsetX},${cv.backgroundTransform.offsetY},${cv.backgroundTransform.rotationDeg},${cv.backgroundTransform.extendEdgeColor ?? ""}` : ""}|${cv.doors.map((d) => `${d.cell}:${d.state}:${d.orientation}`).join(",")}|${cv.props.length}`
+      ? `${cv.floorColor}|${cv.floorStyle}|${cv.ambientLight}|${cv.backgroundUrl ?? ""}|${cv.backgroundTransform ? `${cv.backgroundTransform.scale},${cv.backgroundTransform.offsetX},${cv.backgroundTransform.offsetY},${cv.backgroundTransform.rotationDeg},${cv.backgroundTransform.extendEdgeColor ?? ""}` : ""}|${cv.walls.join(",")}|${cv.doors.map((d) => `${d.cell}:${d.state}:${d.orientation}`).join(",")}|${cv.props.map((p) => `${p.id}:${p.kind}:${p.cell}:${p.rotationDeg}:${p.scale}`).join(",")}|${cv.spawns.map((s) => `${s.kind}:${s.cell}`).join(",")}`
       : "";
     const mapKey = `${combat.map.width}x${combat.map.height}|${combat.map.walls.join(";")}|${combat.map.background ?? ""}|${this.sceneryPreset() ?? ""}|${terrainLayoutKey(combat.map)}|${customKey}`;
     if (mapKey !== this.mapKey) {
@@ -597,7 +597,10 @@ export class BoardScene {
     this.gridMaterial = null;
     const scenery = this.sceneryPreset();
     const customVisual = !scenery ? this.props.customVisual : undefined;
-    const rig = lightRigForAmbient(this.props.vision?.ambientLight, scenery === "camp-night");
+    const effectiveAmbient = this.props.vision?.ambientLight ?? customVisual?.ambientLight;
+    const liftDarkness =
+      !this.props.vision?.enabled || Boolean(this.props.vision?.gmTranslucentOverlay);
+    const rig = lightRigForAmbient(effectiveAmbient, scenery === "camp-night", liftDarkness);
     this.ambientLight.color.setHex(rig.ambientColor);
     this.ambientLight.intensity = rig.ambientIntensity;
     this.hemiLight.color.setHex(rig.hemiSkyColor);
@@ -632,6 +635,10 @@ export class BoardScene {
       const alive = () => !this.disposed && group.parent === this.boardGroup;
       const built = buildCustomMapScenery(group, customVisual, this.props.combat.map, alive);
       this.terrainOccluders = built.occluders;
+      this.gridMaterial = built.gridMaterial;
+      void built.ready.then(() => {
+        if (alive()) this.syncSceneryFogVisibility(this.props.vision ?? null);
+      });
     }
     const floorMaterial = new THREE.MeshStandardMaterial({ color: 0x2a1f16, roughness: 0.95 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, height), floorMaterial);
@@ -1320,12 +1327,17 @@ export class BoardScene {
     }
 
     // Iluminação global modulada pelo ambiente de visão (bright | dim | darkness)
+    const effectiveAmbient = vision?.ambientLight ?? this.props.customVisual?.ambientLight;
     const hasDarkvisionCells = Boolean(
       vision?.enabled &&
         !vision.gmTranslucentOverlay &&
         vision.cells.some((c) => c === CELL_VISION_CODE["visible-darkvision"]),
     );
-    const rig = lightRigForAmbient(vision?.ambientLight, isCampNight, hasDarkvisionCells);
+    const liftDarkness =
+      hasDarkvisionCells ||
+      !vision?.enabled ||
+      Boolean(vision?.gmTranslucentOverlay);
+    const rig = lightRigForAmbient(effectiveAmbient, isCampNight, liftDarkness);
     this.ambientLight.color.setHex(rig.ambientColor);
     this.ambientLight.intensity = rig.ambientIntensity;
     this.hemiLight.color.setHex(rig.hemiSkyColor);
