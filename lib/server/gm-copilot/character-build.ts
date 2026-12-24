@@ -10,6 +10,7 @@ import {
   getPrestigeClass,
   getRace,
   isPrestigeClassId,
+  isSelectableClericDomain,
 } from "@/lib/data/srd";
 import { findCompendiumEntry, getCompendiumManifest } from "@/lib/data/compendium/query";
 import type { SpellEntry } from "@/lib/data/compendium/schema";
@@ -37,7 +38,9 @@ import {
   checkPrestigeRequirements,
   classLevelOf,
   effectiveCasterProgressions,
+  effectiveDomains,
   formatClassSummaryPt,
+  maxSelectableDomains,
   multiclassClassSkills,
   multiclassProficiencies,
   multiclassSkillBudget,
@@ -71,7 +74,7 @@ import type {
   GrimoireSpellSnapshot,
   PointBuyBudget,
 } from "@/lib/rules/types";
-import { CLERIC_DOMAINS, dailyGrimoireSlots } from "@/lib/server/grimoire";
+import { dailyGrimoireSlots } from "@/lib/server/grimoire";
 import { VALID_FAVORED_ENEMIES } from "./character-catalog";
 
 const HTML_OR_SCRIPT_PATTERN = /<\s*\/?\s*[a-z][^>]*>|javascript:|data:text\/html/i;
@@ -136,7 +139,6 @@ const GEAR_KEY_TO_ITEM_SLOT: Record<GearKey, string> = {
   feet: "feet",
 };
 
-const VALID_CLERIC_DOMAINS = new Set<string>(CLERIC_DOMAINS);
 const VALID_SKILLS = new Set<string>(SKILLS.map((s) => s.id));
 const VALID_GEAR_KEYS = new Set<string>(GEAR_KEYS);
 
@@ -258,7 +260,7 @@ export const characterBlueprintSchema = z
     skillFocusId: z.string().trim().min(1).max(50).optional(),
     divineMetamagicFeatId: z.string().trim().min(1).max(60).optional(),
     favoredEnemy: z.string().trim().min(1).max(40).optional(),
-    domains: z.array(z.string().trim().min(1).max(40)).max(2).optional(),
+    domains: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
     spells: z.array(z.string().trim().min(1).max(80)).max(80).optional(),
     grimoire: grimoireInputSchema.optional(),
     weaponId: z.string().trim().min(1).max(80).optional(),
@@ -1444,12 +1446,19 @@ export function compileAndValidateCharacterBlueprint(
   }
 
   // 4. Domínios de Clérigo
-  const clericLevels = classStack
-    .filter((e) => e.classId === "cleric")
-    .reduce((sum, e) => sum + e.level, 0);
+  const classesField = classStack.length > 1 || isPrestigeClassId(classStack[0]!.classId)
+    ? classStack
+    : undefined;
+  const classCoreForDomains = {
+    classId: blueprint.classId,
+    level: blueprint.level,
+    ...(classesField ? { classes: classesField } : {}),
+  };
+  const maxDomains = maxSelectableDomains(classCoreForDomains);
+  const hasRadiantBonus = classLevelOf(classCoreForDomains, "radiant-servant-of-pelor") >= 5;
   let domains: string[] | undefined;
   if (blueprint.domains !== undefined) {
-    if (clericLevels === 0 && blueprint.domains.length > 0) {
+    if (maxDomains === 0 && blueprint.domains.length > 0) {
       errors.push({
         field: "domains",
         code: "DOMAINS_REQUIRE_CLERIC",
@@ -1463,32 +1472,42 @@ export function compileAndValidateCharacterBlueprint(
           field: "domains",
           code: "DUPLICATE_DOMAIN",
           message: "Não repita o mesmo domínio de Clérigo.",
-          suggestion: "Escolha até 2 domínios distintos.",
+          suggestion: `Escolha até ${maxDomains} domínios distintos.`,
+        });
+      }
+      if (uniqueDomains.length > maxDomains) {
+        errors.push({
+          field: "domains",
+          code: "TOO_MANY_DOMAINS",
+          message: `Você pode escolher no máximo ${maxDomains} domínios divinos nesta classe.`,
+          suggestion: `Reduza domains para no máximo ${maxDomains} itens.`,
         });
       }
       for (const dom of uniqueDomains) {
-        if (!VALID_CLERIC_DOMAINS.has(dom)) {
+        if (!isSelectableClericDomain(dom, hasRadiantBonus)) {
           errors.push({
             field: "domains",
             code: "UNKNOWN_DOMAIN",
-            message: `Domínio desconhecido: "${dom}".`,
+            message: `Domínio inválido ou não selecionável para esta classe: "${dom}".`,
             suggestion: "Consulte get_character_catalog(category='domains').",
           });
         }
       }
       if (uniqueDomains.length > 0) domains = uniqueDomains;
     }
-  } else if (blueprint.mode === "auto" && clericLevels > 0) {
-    const autoDoms = Array.from(new Set([...autoRequiredDomains, "domain:war", "domain:protection"])).slice(
-      0,
-      2,
-    );
+  } else if (blueprint.mode === "auto" && maxDomains > 0) {
+    const autoDoms = Array.from(
+      new Set([
+        ...autoRequiredDomains,
+        "domain:war",
+        "domain:protection",
+        ...(hasRadiantBonus ? ["domain:glory"] : []),
+      ]),
+    )
+      .filter((dom) => isSelectableClericDomain(dom, hasRadiantBonus))
+      .slice(0, maxDomains);
     domains = autoDoms;
   }
-
-  const classesField = classStack.length > 1 || isPrestigeClassId(classStack[0]!.classId)
-    ? classStack
-    : undefined;
 
   const partialCore = {
     raceId: blueprint.raceId,
@@ -1497,6 +1516,7 @@ export function compileAndValidateCharacterBlueprint(
     ...(classesField ? { classes: classesField } : {}),
     ...(domains ? { domains } : {}),
   };
+  const resolvedDomains = effectiveDomains(partialCore);
 
   const scoresBeforeGear = applyLevelScores(
     applyRacialScores(baseScores, raceDef.abilityMods),
@@ -2152,7 +2172,7 @@ export function compileAndValidateCharacterBlueprint(
           });
           continue;
         }
-        const circle = resolveCompendiumSpellCircle(sp, primaryProgression, domains);
+        const circle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
         if (circle === null) {
           errors.push({
             field: "grimoire.spellbook",
@@ -2201,7 +2221,7 @@ export function compileAndValidateCharacterBlueprint(
               });
               continue;
             }
-            const circle = resolveCompendiumSpellCircle(sp, primaryProgression, domains);
+            const circle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
             if (circle === null) {
               errors.push({
                 field: "grimoire.knownSpells",
@@ -2247,7 +2267,7 @@ export function compileAndValidateCharacterBlueprint(
             });
             continue;
           }
-          const nativeCircle = resolveCompendiumSpellCircle(sp, primaryProgression, domains);
+          const nativeCircle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
           if (nativeCircle === null) {
             errors.push({
               field: `grimoire.preparedSpells.${circleKey}`,

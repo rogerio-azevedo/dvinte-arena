@@ -8,6 +8,7 @@ import {
   SHIELDS,
   WEAPONS,
   getCatalogItem,
+  getClericDomain,
   getFeat,
   listCatalogItems,
 } from "@/lib/data/srd";
@@ -476,7 +477,7 @@ export function CreatureBuilder({
                     <p className="text-[#cbb89e]">
                       <strong>Domínios:</strong>{" "}
                       {selectedCreature.build.domains
-                        .map((d) => SPELL_LIST_PT[d] ?? d)
+                        .map((d) => getClericDomain(d)?.name ?? SPELL_LIST_PT[d] ?? d)
                         .join(", ")}
                     </p>
                   )}

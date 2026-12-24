@@ -1,18 +1,19 @@
 import { z } from "zod";
 import {
   CLASSES,
+  CLERIC_DOMAINS_CATALOG,
   FEATS,
   PRESTIGE_CLASSES,
   RACES,
   SKILLS,
   getClass,
+  isCoreClericDomain,
   listCatalogItems,
   wealthForLevel,
 } from "@/lib/data/srd";
 import {
   BODY_SLOT_PT,
   SCHOOL_PT,
-  SPELL_LIST_PT,
   foldSearchText,
 } from "@/lib/data/compendium/glossary";
 import { getCompendiumManifest } from "@/lib/data/compendium/query";
@@ -26,7 +27,6 @@ import { HERO_TOKENS } from "@/lib/minis/kaykit";
 import { POINT_BUY_TIERS } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
-import { CLERIC_DOMAINS } from "@/lib/server/grimoire";
 
 export type EngineSupportTier = "executable" | "sheet-only" | "unsupported";
 
@@ -168,7 +168,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         races: RACES.length,
         baseClasses: CLASSES.length,
         prestigeClasses: PRESTIGE_CLASSES.length,
-        domains: CLERIC_DOMAINS.length,
+        domains: CLERIC_DOMAINS_CATALOG.length,
         skills: SKILLS.length,
         featsTotal: FEATS.length,
         featsExecutable: FEATS.filter((f) => f.effect === "arena").length,
@@ -296,17 +296,17 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
   }
 
   if (filter.category === "domains") {
-    const filtered = CLERIC_DOMAINS.map((id) => ({
-      id,
-      name: SPELL_LIST_PT[id] ?? id,
-      grantsClassSkills:
-        id === "domain:knowledge"
-          ? ["Todas as 10 especialidades de Conhecimento"]
-          : id === "domain:animal"
-            ? ["knowledge-nature"]
-            : [],
+    const filtered = CLERIC_DOMAINS_CATALOG.map((dom) => ({
+      id: dom.id,
+      name: dom.name,
+      shortName: dom.shortName,
+      source: dom.source,
+      coreSelectable: isCoreClericDomain(dom.id),
+      grantedPower: dom.grantedPowerPt,
+      note: dom.notePt ?? null,
+      grantsClassSkills: dom.classSkills ? [...dom.classSkills] : [],
       supportStatus: "executable" as EngineSupportTier,
-    })).filter((d) => matchesSearch(searchFolded, [d.id, d.name]));
+    })).filter((d) => matchesSearch(searchFolded, [d.id, d.name, d.shortName, d.grantedPower]));
     const page = paginate(filtered, filter.cursor, filter.limit);
     return { ...header, ...page };
   }
