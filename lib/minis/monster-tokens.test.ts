@@ -58,6 +58,12 @@ import {
   BODAK_TOKEN,
   MOHRG_TOKEN,
 } from "./mortos-vivos";
+import {
+  CAO_INFERNAL_TOKEN,
+  BARGHEST_TOKEN,
+  DIABO_DAS_CORRENTES_TOKEN,
+  VROCK_TOKEN,
+} from "./extraplanares";
 
 function inspectGlb(publicUrl: string) {
   const diskPath = resolve(process.cwd(), "public", publicUrl.replace(/^\//, ""));
@@ -87,10 +93,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 63 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(63);
+  test("registers all 67 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(67);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(63);
+    expect(new Set(ids).size).toBe(67);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -364,6 +370,11 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("wight")?.url).toBe(WIGHT_TOKEN.url);
     expect(miniSpec("bodak")?.url).toBe(BODAK_TOKEN.url);
     expect(miniSpec("mohrg")?.url).toBe(MOHRG_TOKEN.url);
+    expect(miniSpec("hellhound")?.url).toBe(CAO_INFERNAL_TOKEN.url);
+    expect(miniSpec("barghest")?.url).toBe(BARGHEST_TOKEN.url);
+    expect(miniSpec("greater-barghest")?.url).toBe(BARGHEST_TOKEN.url);
+    expect(miniSpec("chain-devil")?.url).toBe(DIABO_DAS_CORRENTES_TOKEN.url);
+    expect(miniSpec("vrock")?.url).toBe(VROCK_TOKEN.url);
     expect(isKaykitMonster("gnoll")).toBe(true);
     expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
       right: "Skeleton_Blade",

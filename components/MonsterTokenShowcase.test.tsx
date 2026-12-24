@@ -253,4 +253,32 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("switches directly across Cão Infernal, Barghest, Diabo das Correntes, and Vrock with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, miniId, size, kind, cue] of [
+      [/Cão Infernal/, "cao-infernal", "hellhound", "medium", "natural", "426 ms"],
+      [/Barghest/, "barghest", "barghest", "medium", "natural", "432 ms"],
+      [/Diabo das Correntes/, "diabo-das-correntes", "chain-devil", "medium", "melee", "444 ms"],
+      [/Vrock/, "vrock", "vrock", "large", "natural", "461 ms"],
+      [/Cão Infernal/, "cao-infernal", "hellhound", "medium", "natural", "426 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(miniId);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(board.getAttribute("data-fx-kind")).toBe(kind);
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+  });
+
 });

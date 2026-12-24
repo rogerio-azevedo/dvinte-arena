@@ -1,0 +1,234 @@
+[
+  {
+    "id": "cao-infernal",
+    "label": "Cão Infernal",
+    "displayName": "Cão Infernal",
+    "url": "/minis/tokens/monsters/cao-infernal.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1 (quadrúpede)",
+    "scale": 0.8222222222222222,
+    "targetHeight": 0.74,
+    "previewYaw": -0.52,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "ranged": "Dragon_Breath",
+      "spell": "Dragon_Breath"
+    },
+    "impactCueMs": 426,
+    "breathVisual": "fire",
+    "breathReleaseMs": 480,
+    "spellReleaseMs": 480,
+    "projectileSocket": "Spell_Origin",
+    "walkTimeScale": 1.18,
+    "monsterIds": [
+      "hellhound"
+    ],
+    "notes": "Quadrúpede negro-obsidiana com brasas discretas no dorso e garganta, distinto dos lobos existentes. Ataque principal de mordida flamejante (Attack) e sopro ígneo em cone (Dragon_Breath via Spell_Origin) coerentes com a ficha executável (hellhound-breath, 2d6 fogo, Ref CD 13).",
+    "sha256": "9eef67230ab75eeebd382c1e0a156ada13e15cf60b06a1afa219e8d7b110ef3f",
+    "bytes": 291380,
+    "rawBounds": [
+      0.5117,
+      1.121,
+      1.4855
+    ],
+    "scaledBounds": [
+      0.338,
+      0.74,
+      0.981
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 426,
+    "strikeForwardReach": 0.333,
+    "attackReturnError": 0,
+    "deathCoreY": 0.184,
+    "deathEndHeight": 0.367,
+    "breathSocketPos": [
+      0.011,
+      0.405,
+      0.597
+    ],
+    "seconds": {
+      "Idle": 1.8,
+      "Walk": 0.72,
+      "Attack": 0.92,
+      "Dragon_Breath": 1.45,
+      "Hit": 0.52,
+      "Death": 1.15
+    }
+  },
+  {
+    "id": "barghest",
+    "label": "Barghest",
+    "displayName": "Barghest",
+    "url": "/minis/tokens/monsters/barghest.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1 (quadrúpede · Grande 2×2 no Barghest maior)",
+    "scale": 0.9,
+    "targetHeight": 0.81,
+    "previewYaw": -0.54,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 432,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "barghest",
+      "greater-barghest"
+    ],
+    "notes": "Fera lupina sobrenatural azul-acinzentada com juba eriçada, mandíbula pesada com presas salientes e patas dianteiras garras-mão distintas dos lobos e do Worg. Bote e mordida conforme as fichas do Barghest (Médio 1×1, ND 4) e Barghest maior (Grande 2×2, ND 5). Garras secundárias, poderes similares a magia, devorar e mudar de forma não estão simulados.",
+    "sha256": "5d13754bea2bff1ad9e59762c017fba4d94936679e81c1af65e283ca41fecb5d",
+    "bytes": 272324,
+    "rawBounds": [
+      0.7118,
+      1.0266,
+      1.4658
+    ],
+    "scaledBounds": [
+      0.562,
+      0.81,
+      1.157
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 432,
+    "strikeForwardReach": 0.353,
+    "attackReturnError": 0,
+    "deathCoreY": 0.26,
+    "deathEndHeight": 0.526,
+    "seconds": {
+      "Idle": 1.9,
+      "Walk": 0.78,
+      "Attack": 0.96,
+      "Hit": 0.54,
+      "Death": 1.18
+    }
+  },
+  {
+    "id": "diabo-das-correntes",
+    "label": "Diabo das Correntes",
+    "displayName": "Diabo das Correntes",
+    "url": "/minis/tokens/monsters/diabo-das-correntes.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.2,
+    "targetHeight": 1.08,
+    "previewYaw": -0.52,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 444,
+    "heavyImpactShake": 0.25,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "chain-devil"
+    ],
+    "notes": "Humanoide infernal envolto em elos forjados com corrente farpada articulada em 4 segmentos e impacto seco de chicotada conforme a ficha (chain, 2d4). Correntes dançantes, olhar perturbador, regeneração e agarrão não estão simulados.",
+    "sha256": "2de32d1dd8d1db412cfe0f2fb32533127ee07e4572e248c5df02ae015de3d7e6",
+    "bytes": 508684,
+    "rawBounds": [
+      1.3643,
+      1.7144,
+      0.8142
+    ],
+    "scaledBounds": [
+      0.859,
+      1.08,
+      0.513
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 444,
+    "strikeForwardReach": 0.726,
+    "attackReturnError": 0,
+    "deathCoreY": 0.298,
+    "deathEndHeight": 0.575,
+    "seconds": {
+      "Idle": 1.95,
+      "Walk": 0.84,
+      "Attack": 1.06,
+      "Hit": 0.56,
+      "Death": 1.24
+    }
+  },
+  {
+    "id": "vrock",
+    "label": "Vrock",
+    "displayName": "Vrock",
+    "url": "/minis/tokens/monsters/vrock.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (movimento alado visual)",
+    "scale": 1.1866666666666668,
+    "targetHeight": 1.78,
+    "previewYaw": -0.58,
+    "embeddedFlight": true,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack"
+    },
+    "impactCueMs": 461,
+    "heavyImpactShake": 0.35,
+    "walkTimeScale": 1.08,
+    "monsterIds": [
+      "vrock"
+    ],
+    "notes": "Demônio aviano abutre com asas emplumadas articuladas, colar de plumas e braços longos com garras negras; batida de asas visual no Walk e rasgo de garras no Attack conforme a ficha (claw, 2d6, alcance 3 m). Regras de voo, esporos, guincho atordoante, dança da ruína e invocação não estão simulados.",
+    "sha256": "b0f0452e0d57af1bcf453ce8b6a63f60e0d4d71a6b5c252c7ae7cf21b359a758",
+    "bytes": 423664,
+    "rawBounds": [
+      2.3659,
+      2.1589,
+      1.8787
+    ],
+    "scaledBounds": [
+      1.951,
+      1.78,
+      1.549
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 461,
+    "strikeForwardReach": 0.531,
+    "attackReturnError": 0,
+    "deathCoreY": 0.362,
+    "deathEndHeight": 0.82,
+    "seconds": {
+      "Idle": 2,
+      "Walk": 1,
+      "Attack": 1.04,
+      "Hit": 0.58,
+      "Death": 1.28
+    }
+  }
+]

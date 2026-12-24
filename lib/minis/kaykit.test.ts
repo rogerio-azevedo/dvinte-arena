@@ -67,6 +67,11 @@ describe("kaykitLoadout", () => {
     expect(kaykitLoadout("wight", "slam", false)).toBeNull();
     expect(kaykitLoadout("bodak", "slam", false)).toBeNull();
     expect(kaykitLoadout("mohrg", "slam", false)).toBeNull();
+    expect(kaykitLoadout("hellhound", "bite", false)).toBeNull();
+    expect(kaykitLoadout("barghest", "bite", false)).toBeNull();
+    expect(kaykitLoadout("greater-barghest", "bite", false)).toBeNull();
+    expect(kaykitLoadout("chain-devil", "chain", false)).toBeNull();
+    expect(kaykitLoadout("vrock", "claw", false)).toBeNull();
   });
 });
 
@@ -113,6 +118,14 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("wight", "natural", "slam")).toBe("Attack");
     expect(kaykitAttackClip("bodak", "natural", "slam")).toBe("Attack");
     expect(kaykitAttackClip("mohrg", "natural", "slam")).toBe("Attack");
+    expect(kaykitAttackClip("hellhound", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("hellhound", "ranged", "hellhound-breath")).toBe("Dragon_Breath");
+    expect(attackVisual("hellhound", "natural", "bite")).toBe("melee");
+    expect(attackVisual("hellhound", "ranged", "hellhound-breath")).toBe("spell");
+    expect(kaykitAttackClip("barghest", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("greater-barghest", "natural", "bite")).toBe("Attack");
+    expect(kaykitAttackClip("chain-devil", "melee", "chain")).toBe("Attack");
+    expect(kaykitAttackClip("vrock", "natural", "claw")).toBe("Attack");
     expect(kaykitAttackClip("gnoll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });

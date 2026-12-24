@@ -1,5 +1,6 @@
 import { ABERRATIONS } from "./aberracoes";
 import { CRIATURAS_MITICAS_TOKENS } from "./criaturas-miticas";
+import { EXTRAPLANARES_TOKENS } from "./extraplanares";
 import { LEGENDARY_BEASTS } from "./feras";
 import { FORGE_TOKENS } from "./forja";
 import { GIANTS } from "./gigantes";
@@ -870,4 +871,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...LEGENDARY_BEASTS,
   ...CRIATURAS_MITICAS_TOKENS,
   ...MORTOS_VIVOS_TOKENS,
+  ...EXTRAPLANARES_TOKENS,
 ];
