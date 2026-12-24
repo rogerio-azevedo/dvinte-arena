@@ -1814,7 +1814,7 @@ export class BoardScene {
     if (fx.gesture !== false && actor && actor !== target) {
       const actorPos = actor.root.position.clone();
       this.faceTowards(actor, targetPos);
-      const ranged = fx.attackKind === "ranged" || fx.attackKind === "ranged-touch";
+      const ranged = fx.attackKind === "ranged" || (fx.attackKind === "ranged-touch" && !customMonster?.attackClips.rangedContact);
       const weaponId = actorCombatant ? figureWeaponId(actorCombatant) : undefined;
       const visual = attackVisual(actorMiniId, fx.attackKind, weaponId);
       const clip = kaykitAttackClip(actorMiniId, fx.attackKind, weaponId);

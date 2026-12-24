@@ -30,6 +30,11 @@ const CLIP_LABELS: Record<string, string> = {
   Walk: "Andar",
   Running_A: "Investida",
   Attack: "Ataque",
+  Claw_Right: "Pinça direita",
+  Tentacle_Right: "Tentáculo direito",
+  Otyugh_Bite: "Mordida",
+  Inspect_Bite: "Mordida · inspeção",
+  Inspect_Strands: "Filamentos · inspeção",
   Spear_Thrust: "Estocada",
   Axe_Heavy_Chop: "Golpe de Machado",
   Sword_Shield_Slash: "Corte de Espada",
@@ -657,6 +662,11 @@ export function MonsterTokenPreview({
             <span className="font-medium text-[#d4a054]">Animações do token ({actions.length})</span>
             <span>Clipe ativo: {activeClip === "Dragon_Breath" && activeBreathType ? BREATHS[activeBreathType].label : clipLabel(activeClip)}</span>
           </div>
+          {clips.includes("Inspect_Strands") && (
+            <p className="mb-2 text-xs text-[#b9a48a]">
+              A ficha usa toque à distância. A mordida e a extensão dos filamentos são demonstrações visuais, sem arrastar o alvo.
+            </p>
+          )}
           {monsterTok?.inspection && (
             <p className="mb-2 text-xs text-[#b9a48a]">
               Disfarce e revelação são só animações de inspeção. Não mudam o combate.

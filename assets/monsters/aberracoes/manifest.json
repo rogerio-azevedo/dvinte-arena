@@ -1,0 +1,174 @@
+[
+  {
+    "id": "aboleth",
+    "label": "Abolete",
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/aboleth.glb",
+    "monsterIds": [
+      "aboleth"
+    ],
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "targetHeight": 1.51,
+    "scale": 0.7023255813953488,
+    "previewYaw": -0.75,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "meleeVariants": [
+        "Tentacle_2",
+        "Tentacle_3",
+        "Tentacle_4"
+      ]
+    },
+    "impactCueMs": 530,
+    "notes": "Um tentáculo por golpe. Nado visual, sem controle mental, poderes psiônicos ou efeitos de muco.",
+    "bytes": 964280,
+    "sha256": "e608e61688acb2a371f53197f6c043b55d08b88bc2b5de75c9183f4a5d2b6f77",
+    "seconds": {
+      "Idle": 2.84,
+      "Walk": 1.568,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.437,
+      "Tentacle_2": 1.06,
+      "Tentacle_3": 1.06,
+      "Tentacle_4": 1.06
+    }
+  },
+  {
+    "id": "chuul",
+    "label": "Chuul",
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/chuul.glb",
+    "monsterIds": [
+      "chuul"
+    ],
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "targetHeight": 1.49,
+    "scale": 0.9933333333333333,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "meleeVariants": [
+        "Claw_Right"
+      ],
+      "byId": {
+        "claw-left": "Attack",
+        "claw-right": "Claw_Right"
+      }
+    },
+    "impactCueMs": 510,
+    "notes": "Pinças alternadas. A paralisia dos tentáculos bucais não é simulada.",
+    "bytes": 681892,
+    "sha256": "318b0f920c92f3b93229e44dadbddfaa884f6364878f343eb2ff0198289ccf7e",
+    "seconds": {
+      "Idle": 2.84,
+      "Walk": 1.126,
+      "Attack": 1.02,
+      "Hit": 0.52,
+      "Death": 1.437,
+      "Claw_Right": 1.02
+    }
+  },
+  {
+    "id": "otyugh",
+    "label": "Otyugh",
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/otyugh.glb",
+    "monsterIds": [
+      "otyugh"
+    ],
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "targetHeight": 1.47,
+    "scale": 0.98,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "meleeVariants": [
+        "Tentacle_Right"
+      ],
+      "byId": {
+        "tentacle-left": "Attack",
+        "tentacle-right": "Tentacle_Right",
+        "bite": "Otyugh_Bite"
+      }
+    },
+    "impactCueMs": 555,
+    "notes": "Dois tentáculos espinhosos e mordida. A doença não é simulada.",
+    "bytes": 735632,
+    "sha256": "408a77f56f2d4bd5d6f87f860cbde9ee4e857191f2aa07e9b759033e208b8196",
+    "seconds": {
+      "Idle": 2.84,
+      "Walk": 1.427,
+      "Attack": 1.11,
+      "Hit": 0.52,
+      "Death": 1.437,
+      "Tentacle_Right": 1.11,
+      "Otyugh_Bite": 1.11
+    }
+  },
+  {
+    "id": "roper",
+    "label": "Enlaçador",
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/roper.glb",
+    "monsterIds": [
+      "roper"
+    ],
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "targetHeight": 1.72,
+    "scale": 1.1466666666666667,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "rangedContact": "Attack"
+    },
+    "impactCueMs": 580,
+    "notes": "A ficha executável usa toque à distância. Extensão dos filamentos e mordida só para inspeção. Sem arrasto ou enfraquecimento.",
+    "bytes": 1509112,
+    "sha256": "22da7f63a088ba766059963ebaebeee0a86c2932e1ddef8aa3205d02e89f8a57",
+    "seconds": {
+      "Idle": 2.84,
+      "Walk": 2.17,
+      "Attack": 1.16,
+      "Hit": 0.52,
+      "Death": 1.437,
+      "Inspect_Bite": 1.16,
+      "Inspect_Strands": 1.58
+    }
+  }
+]

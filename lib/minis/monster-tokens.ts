@@ -1,3 +1,4 @@
+import { ABERRATIONS } from "./aberracoes";
 import { CRIATURAS_MITICAS_TOKENS } from "./criaturas-miticas";
 import { LEGENDARY_BEASTS } from "./feras";
 import { FORGE_TOKENS } from "./forja";
@@ -19,6 +20,9 @@ export interface MonsterAttackClips {
   melee: string;
   /** Alternativas visuais do mesmo golpe, com duração e impacto idênticos. */
   meleeVariants?: readonly string[];
+  byId?: Readonly<Record<string, string>>;
+  /** Gesto de toque à distância sem projétil ou magia. */
+  rangedContact?: string;
   natural?: string;
   claw?: string;
   tail?: string;
@@ -859,6 +863,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...BATCH6_TOKENS,
   ...EXPANSAO_VALDORIA_TOKENS,
   ...FORGE_TOKENS,
+  ...ABERRATIONS,
   ...LEGENDARY_BEASTS,
   ...CRIATURAS_MITICAS_TOKENS,
 ];

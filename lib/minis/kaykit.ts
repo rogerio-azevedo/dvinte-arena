@@ -410,6 +410,9 @@ export function kaykitAttackClip(
 ): string | null {
   const customMonster = resolveMonsterToken(miniId);
   if (customMonster) {
+    const clips = customMonster.attackClips;
+    if (attackKind === "ranged-touch" && clips.rangedContact) return clips.rangedContact;
+    if (attackKind === "natural" && weaponId && clips.byId?.[weaponId]) return clips.byId[weaponId];
     if (attackKind === "ranged-touch" || attackKind === "touch") {
       return customMonster.attackClips.spell ?? customMonster.attackClips.melee;
     }
@@ -462,6 +465,7 @@ export function attackVisual(
 ): HeroAttackVisual {
   const customMonster = resolveMonsterToken(miniId);
   if (customMonster) {
+    if (attackKind === "ranged-touch" && customMonster.attackClips.rangedContact) return "melee";
     if (attackKind === "ranged-touch" || attackKind === "touch") return "spell";
     if (attackKind === "ranged" && customMonster.breathVisual) return "spell";
     if (attackKind === "ranged" || customMonster.attack === "bow") return "bow";

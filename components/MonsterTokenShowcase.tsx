@@ -64,7 +64,7 @@ function previewMonster(token: MonsterToken, position: Position, id = "preview-m
       {
         id: ranged ? "shortbow" : "signature",
         name: ranged ? "Arco curto" : spell ? "Magia (prévia)" : "Ataque",
-        kind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
+        kind: ranged ? "ranged" : spell || token.attackClips.rangedContact ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
         damage: "1d8",
         damageType: ranged ? "piercing" : "slashing",
         critRange: 20,
@@ -244,7 +244,7 @@ export function MonsterTokenShowcase() {
       {
         actorId: previewMonsterId("single", token.id),
         targetId: "preview-hero",
-        attackKind: ranged ? "ranged" : spell ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
+        attackKind: ranged ? "ranged" : spell || token.attackClips.rangedContact ? "ranged-touch" : token.attackClips.natural === token.attackClips.melee ? "natural" : "melee",
         outcome: "hit",
         damage: 6,
         killed: false,
