@@ -504,4 +504,42 @@ describe("CampaignClient vertical slice flow", () => {
     expect(screen.getByText("Nesta partida")).toBeTruthy();
   });
 
+  test("renders Brena's Flow torch video and guidance banner on Chapter 5 bridge-gallery encounter", () => {
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done = {
+      ...createInitialCampaignSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete" as const,
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: "2026-12-24T00:00:00.000Z", storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    const ch5Choice = advanceJourneyScene(openChapterIntro(ch4Done, "ch05-ponte-dos-exilados"));
+    const galleryScene = chooseJourneyOption(ch5Choice, "route-gallery");
+    commitCampaignSave(galleryScene);
+
+    render(<CampaignClient />);
+
+    const video = document.querySelector("video");
+    expect(video).toBeTruthy();
+    expect(video?.getAttribute("poster")).toBe("/campaign/valedoria/scenes/ch05-brena-torch-poster.webp");
+    expect(video?.querySelector("source")?.getAttribute("src")).toBe("/campaign/valedoria/ch05-brena-torch.mp4");
+    expect(screen.getByText(/Tocha de Brena recebida/i)).toBeTruthy();
+    expect(screen.getByText(/Acender Tocha/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Iniciar combate" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar vídeo" }));
+    expect(document.querySelector("video")).toBeNull();
+    expect(screen.getByRole("button", { name: "Mostrar vídeo" })).toBeTruthy();
+  });
 });

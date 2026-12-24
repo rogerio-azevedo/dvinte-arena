@@ -377,4 +377,50 @@ describe("coop Journey media and scenes", () => {
       active: true,
     });
   });
+
+  test("renders Brena's Flow torch video and holder guidance in coop Journey for both host and guest", () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...makeBaseSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: NOW, storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW);
+    s = advanceJourneyScene(s, NOW);
+    s = chooseJourneyOption(s, "route-gallery", NOW);
+
+    render(
+      <Journey
+        state={makeTableState(s, "guest-2")}
+        admin={false}
+        play={play}
+        busy={false}
+      />,
+    );
+
+    const video = screen.getByLabelText("Galeria das correntes") as HTMLVideoElement;
+    expect(video.tagName).toBe("VIDEO");
+    expect(video.getAttribute("poster")).toBe(
+      "/campaign/valedoria/scenes/ch05-brena-torch-poster.webp",
+    );
+    expect(video.querySelector("source")?.getAttribute("src")).toBe(
+      "/campaign/valedoria/ch05-brena-torch.mp4",
+    );
+    expect(screen.getByText(/Tocha de Brena recebida/i)).toBeTruthy();
+    expect(screen.getByText(/Acender Tocha/i)).toBeTruthy();
+  });
 });
