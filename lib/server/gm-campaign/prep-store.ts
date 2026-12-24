@@ -268,48 +268,161 @@ export async function listCampaignScenes(
   );
 }
 
+export async function createCampaignSceneTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof sceneCreateSchema>,
+): Promise<GmScene> {
+  await requireGm(tx, campaignId, userId);
+  await assertChapterInCampaign(tx, campaignId, input.chapterId);
+  await assertLocationInCampaign(tx, campaignId, input.locationId);
+  await assertEncounterInCampaign(tx, campaignId, input.linkedEncounterId);
+  await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
+  await assertMapRefInCampaign(tx, campaignId, input.mapRef);
+
+  const id = randomUUID();
+  const now = new Date();
+  await tx.insert(gmScene).values({
+    id,
+    campaignId,
+    chapterId: input.chapterId ?? null,
+    locationId: input.locationId ?? null,
+    title: input.title,
+    kind: input.kind,
+    sortOrder: input.sortOrder,
+    status: input.status,
+    visibility: input.visibility,
+    mapRef: input.mapRef,
+    linkedEncounterId: input.linkedEncounterId ?? null,
+    npcIds: input.npcIds,
+    data: {
+      publicDescription: input.publicDescription,
+      gmNotes: input.gmNotes,
+      clues: input.clues,
+      traps: input.traps,
+      cues: input.cues,
+    },
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx.select().from(gmScene).where(eq(gmScene.id, id));
+  return rowToScene(created!);
+}
+
 export async function createCampaignScene(
   userId: string,
   campaignId: string,
   input: z.infer<typeof sceneCreateSchema>,
 ): Promise<GmScene> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    await assertChapterInCampaign(tx, campaignId, input.chapterId);
-    await assertLocationInCampaign(tx, campaignId, input.locationId);
-    await assertEncounterInCampaign(tx, campaignId, input.linkedEncounterId);
-    await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
-    await assertMapRefInCampaign(tx, campaignId, input.mapRef);
+  return db.transaction((tx) => createCampaignSceneTx(tx, userId, campaignId, input));
+}
 
-    const id = randomUUID();
-    const now = new Date();
-    await tx.insert(gmScene).values({
-      id,
-      campaignId,
-      chapterId: input.chapterId ?? null,
-      locationId: input.locationId ?? null,
-      title: input.title,
-      kind: input.kind,
-      sortOrder: input.sortOrder,
-      status: input.status,
-      visibility: input.visibility,
-      mapRef: input.mapRef,
-      linkedEncounterId: input.linkedEncounterId ?? null,
-      npcIds: input.npcIds,
-      data: {
-        publicDescription: input.publicDescription,
-        gmNotes: input.gmNotes,
-        clues: input.clues,
-        traps: input.traps,
-        cues: input.cues,
-      },
-      revision: 1,
-      createdAt: now,
+export async function updateCampaignSceneTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  sceneId: string,
+  input: z.infer<typeof scenePatchSchema>,
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    requireStillDraftAndGmSecret?: boolean;
+  },
+): Promise<GmScene> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmScene)
+    .where(and(eq(gmScene.id, sceneId), eq(gmScene.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Cena não encontrada.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Cena arquivada não pode ser editada pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireStillDraftAndGmSecret) {
+    if (existing.visibility !== "gm-secret") {
+      throw new GmCampaignError(
+        "ALREADY_VISIBLE_TO_PLAYERS: Esta cena já foi tornada visível aos jogadores pelo mestre e não pode ser alterada via MCP.",
+        409,
+        existing.revision,
+      );
+    }
+    if (existing.status !== "draft") {
+      throw new GmCampaignError(
+        `ALREADY_VISIBLE_TO_PLAYERS: Esta cena não está mais em rascunho (status "${existing.status}") e não pode ser alterada via MCP.`,
+        409,
+        existing.revision,
+      );
+    }
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError("expectedRevision é obrigatório para editar esta cena.", 400);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Esta cena foi alterada em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+
+  if (input.chapterId !== undefined) {
+    await assertChapterInCampaign(tx, campaignId, input.chapterId);
+  }
+  if (input.locationId !== undefined) {
+    await assertLocationInCampaign(tx, campaignId, input.locationId);
+  }
+  if (input.linkedEncounterId !== undefined) {
+    await assertEncounterInCampaign(tx, campaignId, input.linkedEncounterId);
+  }
+  if (input.npcIds !== undefined) {
+    await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
+  }
+  if (input.mapRef !== undefined) {
+    await assertMapRefInCampaign(tx, campaignId, input.mapRef);
+  }
+
+  const nextData = {
+    publicDescription: input.publicDescription ?? existing.data.publicDescription,
+    gmNotes: input.gmNotes !== undefined ? input.gmNotes : existing.data.gmNotes,
+    clues: input.clues ?? existing.data.clues,
+    traps: input.traps ?? existing.data.traps,
+    cues: input.cues ?? existing.data.cues,
+  };
+
+  const now = new Date();
+  await tx
+    .update(gmScene)
+    .set({
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
+      ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+      ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+      ...(input.mapRef !== undefined ? { mapRef: input.mapRef } : {}),
+      ...(input.linkedEncounterId !== undefined
+        ? { linkedEncounterId: input.linkedEncounterId }
+        : {}),
+      ...(input.npcIds !== undefined ? { npcIds: input.npcIds } : {}),
+      data: nextData,
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
-    const [created] = await tx.select().from(gmScene).where(eq(gmScene.id, id));
-    return rowToScene(created!);
-  });
+    })
+    .where(eq(gmScene.id, sceneId));
+
+  const [updated] = await tx.select().from(gmScene).where(eq(gmScene.id, sceneId));
+  return rowToScene(updated!);
 }
 
 export async function updateCampaignScene(
@@ -318,74 +431,9 @@ export async function updateCampaignScene(
   sceneId: string,
   input: z.infer<typeof scenePatchSchema>,
 ): Promise<GmScene> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmScene)
-      .where(and(eq(gmScene.id, sceneId), eq(gmScene.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Cena não encontrada.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Esta cena foi alterada em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    if (input.chapterId !== undefined) {
-      await assertChapterInCampaign(tx, campaignId, input.chapterId);
-    }
-    if (input.locationId !== undefined) {
-      await assertLocationInCampaign(tx, campaignId, input.locationId);
-    }
-    if (input.linkedEncounterId !== undefined) {
-      await assertEncounterInCampaign(tx, campaignId, input.linkedEncounterId);
-    }
-    if (input.npcIds !== undefined) {
-      await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
-    }
-    if (input.mapRef !== undefined) {
-      await assertMapRefInCampaign(tx, campaignId, input.mapRef);
-    }
-
-    const nextData = {
-      publicDescription: input.publicDescription ?? existing.data.publicDescription,
-      gmNotes: input.gmNotes !== undefined ? input.gmNotes : existing.data.gmNotes,
-      clues: input.clues ?? existing.data.clues,
-      traps: input.traps ?? existing.data.traps,
-      cues: input.cues ?? existing.data.cues,
-    };
-
-    const now = new Date();
-    await tx
-      .update(gmScene)
-      .set({
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.kind !== undefined ? { kind: input.kind } : {}),
-        ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
-        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
-        ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
-        ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
-        ...(input.mapRef !== undefined ? { mapRef: input.mapRef } : {}),
-        ...(input.linkedEncounterId !== undefined
-          ? { linkedEncounterId: input.linkedEncounterId }
-          : {}),
-        ...(input.npcIds !== undefined ? { npcIds: input.npcIds } : {}),
-        data: nextData,
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmScene.id, sceneId));
-
-    const [updated] = await tx.select().from(gmScene).where(eq(gmScene.id, sceneId));
-    return rowToScene(updated!);
-  });
+  return db.transaction((tx) =>
+    updateCampaignSceneTx(tx, userId, campaignId, sceneId, input),
+  );
 }
 
 export async function archiveCampaignScene(
@@ -460,51 +508,161 @@ export async function listSessionPlans(
   );
 }
 
+export async function createSessionPlanTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof sessionPlanCreateSchema>,
+): Promise<GmSessionPlan> {
+  await requireGm(tx, campaignId, userId);
+  await assertChapterInCampaign(tx, campaignId, input.chapterId);
+  await assertIdsInCampaign(tx, campaignId, input.sceneIds, "scene");
+  await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
+  await assertIdsInCampaign(tx, campaignId, input.encounterIds, "encounter");
+
+  const id = randomUUID();
+  const now = new Date();
+  await tx.insert(gmSessionPlan).values({
+    id,
+    campaignId,
+    chapterId: input.chapterId ?? null,
+    title: input.title,
+    scheduledForLabel: input.scheduledForLabel,
+    status: input.status,
+    data: {
+      previousSummary: input.previousSummary,
+      playerRecap: input.playerRecap,
+      startingPoint: input.startingPoint,
+      sceneIds: input.sceneIds,
+      objectives: input.objectives,
+      npcIds: input.npcIds,
+      clues: input.clues,
+      encounterIds: input.encounterIds,
+      proposedRewards: input.proposedRewards,
+      checklist: input.checklist,
+      gmNotes: input.gmNotes,
+    },
+    linkedSessionId: null,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx
+    .select()
+    .from(gmSessionPlan)
+    .where(eq(gmSessionPlan.id, id));
+  return rowToPlan(created!);
+}
+
 export async function createSessionPlan(
   userId: string,
   campaignId: string,
   input: z.infer<typeof sessionPlanCreateSchema>,
 ): Promise<GmSessionPlan> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    await assertChapterInCampaign(tx, campaignId, input.chapterId);
-    await assertIdsInCampaign(tx, campaignId, input.sceneIds, "scene");
-    await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
-    await assertIdsInCampaign(tx, campaignId, input.encounterIds, "encounter");
+  return db.transaction((tx) => createSessionPlanTx(tx, userId, campaignId, input));
+}
 
-    const id = randomUUID();
-    const now = new Date();
-    await tx.insert(gmSessionPlan).values({
-      id,
-      campaignId,
-      chapterId: input.chapterId ?? null,
-      title: input.title,
-      scheduledForLabel: input.scheduledForLabel,
-      status: input.status,
-      data: {
-        previousSummary: input.previousSummary,
-        playerRecap: input.playerRecap,
-        startingPoint: input.startingPoint,
-        sceneIds: input.sceneIds,
-        objectives: input.objectives,
-        npcIds: input.npcIds,
-        clues: input.clues,
-        encounterIds: input.encounterIds,
-        proposedRewards: input.proposedRewards,
-        checklist: input.checklist,
-        gmNotes: input.gmNotes,
-      },
-      linkedSessionId: null,
-      revision: 1,
-      createdAt: now,
+export async function updateSessionPlanTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  planId: string,
+  input: z.infer<typeof sessionPlanPatchSchema>,
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    requireStillDraft?: boolean;
+  },
+): Promise<GmSessionPlan> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmSessionPlan)
+    .where(and(eq(gmSessionPlan.id, planId), eq(gmSessionPlan.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Plano de sessão não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Plano de sessão arquivado não pode ser editado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (
+    options?.requireStillDraft &&
+    (existing.status !== "draft" || existing.linkedSessionId !== null)
+  ) {
+    throw new GmCampaignError(
+      `ALREADY_VISIBLE_TO_PLAYERS: Este plano de sessão não está mais em rascunho (status "${existing.status}") ou já foi vinculado a uma sessão ao vivo e não pode ser alterado via MCP.`,
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError(
+      "expectedRevision é obrigatório para editar este plano de sessão.",
+      400,
+    );
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este plano de sessão foi alterado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+
+  if (input.chapterId !== undefined) {
+    await assertChapterInCampaign(tx, campaignId, input.chapterId);
+  }
+  if (input.sceneIds !== undefined) {
+    await assertIdsInCampaign(tx, campaignId, input.sceneIds, "scene");
+  }
+  if (input.npcIds !== undefined) {
+    await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
+  }
+  if (input.encounterIds !== undefined) {
+    await assertIdsInCampaign(tx, campaignId, input.encounterIds, "encounter");
+  }
+
+  const nextData = {
+    previousSummary: input.previousSummary ?? existing.data.previousSummary,
+    playerRecap: input.playerRecap ?? existing.data.playerRecap,
+    startingPoint: input.startingPoint ?? existing.data.startingPoint,
+    sceneIds: input.sceneIds ?? existing.data.sceneIds,
+    objectives: input.objectives ?? existing.data.objectives,
+    npcIds: input.npcIds ?? existing.data.npcIds,
+    clues: input.clues ?? existing.data.clues,
+    encounterIds: input.encounterIds ?? existing.data.encounterIds,
+    proposedRewards: input.proposedRewards ?? existing.data.proposedRewards,
+    checklist: input.checklist ?? existing.data.checklist,
+    gmNotes: input.gmNotes !== undefined ? input.gmNotes : existing.data.gmNotes,
+  };
+
+  const now = new Date();
+  await tx
+    .update(gmSessionPlan)
+    .set({
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.scheduledForLabel !== undefined
+        ? { scheduledForLabel: input.scheduledForLabel }
+        : {}),
+      ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      data: nextData,
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
-    const [created] = await tx
-      .select()
-      .from(gmSessionPlan)
-      .where(eq(gmSessionPlan.id, id));
-    return rowToPlan(created!);
-  });
+    })
+    .where(eq(gmSessionPlan.id, planId));
+
+  const [updated] = await tx
+    .select()
+    .from(gmSessionPlan)
+    .where(eq(gmSessionPlan.id, planId));
+  return rowToPlan(updated!);
 }
 
 export async function updateSessionPlan(
@@ -513,74 +671,9 @@ export async function updateSessionPlan(
   planId: string,
   input: z.infer<typeof sessionPlanPatchSchema>,
 ): Promise<GmSessionPlan> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmSessionPlan)
-      .where(and(eq(gmSessionPlan.id, planId), eq(gmSessionPlan.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Plano de sessão não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este plano de sessão foi alterado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    if (input.chapterId !== undefined) {
-      await assertChapterInCampaign(tx, campaignId, input.chapterId);
-    }
-    if (input.sceneIds !== undefined) {
-      await assertIdsInCampaign(tx, campaignId, input.sceneIds, "scene");
-    }
-    if (input.npcIds !== undefined) {
-      await assertIdsInCampaign(tx, campaignId, input.npcIds, "npc");
-    }
-    if (input.encounterIds !== undefined) {
-      await assertIdsInCampaign(tx, campaignId, input.encounterIds, "encounter");
-    }
-
-    const nextData = {
-      previousSummary: input.previousSummary ?? existing.data.previousSummary,
-      playerRecap: input.playerRecap ?? existing.data.playerRecap,
-      startingPoint: input.startingPoint ?? existing.data.startingPoint,
-      sceneIds: input.sceneIds ?? existing.data.sceneIds,
-      objectives: input.objectives ?? existing.data.objectives,
-      npcIds: input.npcIds ?? existing.data.npcIds,
-      clues: input.clues ?? existing.data.clues,
-      encounterIds: input.encounterIds ?? existing.data.encounterIds,
-      proposedRewards: input.proposedRewards ?? existing.data.proposedRewards,
-      checklist: input.checklist ?? existing.data.checklist,
-      gmNotes: input.gmNotes !== undefined ? input.gmNotes : existing.data.gmNotes,
-    };
-
-    const now = new Date();
-    await tx
-      .update(gmSessionPlan)
-      .set({
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.scheduledForLabel !== undefined
-          ? { scheduledForLabel: input.scheduledForLabel }
-          : {}),
-        ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
-        ...(input.status !== undefined ? { status: input.status } : {}),
-        data: nextData,
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmSessionPlan.id, planId));
-
-    const [updated] = await tx
-      .select()
-      .from(gmSessionPlan)
-      .where(eq(gmSessionPlan.id, planId));
-    return rowToPlan(updated!);
-  });
+  return db.transaction((tx) =>
+    updateSessionPlanTx(tx, userId, campaignId, planId, input),
+  );
 }
 
 export async function archiveSessionPlan(

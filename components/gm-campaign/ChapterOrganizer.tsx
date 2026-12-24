@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   GmChapter,
   GmChapterBranch,
@@ -14,6 +14,7 @@ interface ChapterOrganizerProps {
   campaignId: string;
   isGm: boolean;
   encounters: Array<{ id: string; title: string }>;
+  initialChapterId?: string;
   onOverviewChanged: () => Promise<void>;
 }
 
@@ -33,8 +34,10 @@ export function ChapterOrganizer({
   campaignId,
   isGm,
   encounters,
+  initialChapterId,
   onOverviewChanged,
 }: ChapterOrganizerProps) {
+  const lastOpenedChapterIdRef = useRef<string | null>(null);
   const [chapters, setChapters] = useState<GmChapter[]>([]);
   const [loading, setLoading] = useState(true);
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -84,6 +87,37 @@ export function ChapterOrganizer({
         if (!active) return;
         setChapters(list);
         setError(null);
+        if (
+          isGm &&
+          initialChapterId &&
+          lastOpenedChapterIdRef.current !== initialChapterId
+        ) {
+          const hit = list.find((ch) => ch.id === initialChapterId);
+          if (hit) {
+            lastOpenedChapterIdRef.current = initialChapterId;
+            setEditing(hit);
+            setChapterNumber(hit.chapterNumber);
+            setTitle(hit.title);
+            setStatus(hit.status);
+            setVisibility(hit.visibility);
+            setApproxDateLabel(hit.approxDateLabel);
+            setObjective(hit.objective);
+            setPublicNotes(hit.publicNotes);
+            setPrivateNotes(hit.privateNotes ?? "");
+            setRecap(hit.recap);
+            setCompletedObjectivesText(hit.completedObjectives.join("\n"));
+            setBranchesText(
+              hit.branches
+                .map((b) => [b.label, b.condition, b.notes].filter(Boolean).join(" | "))
+                .join("\n"),
+            );
+            setHooksText(hit.hooks.map((h) => h.text).join("\n"));
+            setEndingNote(hit.endingNote ?? "");
+            setLinkedEncounterIds(hit.linkedEncounterIds);
+            setMarkAsCurrent(hit.isCurrent);
+            setShowForm(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -95,7 +129,7 @@ export function ChapterOrganizer({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived]);
+  }, [campaignId, includeArchived, initialChapterId, isGm]);
 
   function openNew() {
     const nextNum =

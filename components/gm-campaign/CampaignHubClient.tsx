@@ -128,6 +128,11 @@ const VALID_HUB_SECTIONS = new Set<HubSection>([
 function resolveInitialSection(params: {
   initialSection?: string;
   initialMapId?: string;
+  initialSceneId?: string;
+  initialChapterId?: string;
+  initialLocationId?: string;
+  initialPlanId?: string;
+  initialEntryId?: string;
   initialNpcId?: string;
   initialCreatureId?: string;
   initialRosterId?: string;
@@ -139,8 +144,11 @@ function resolveInitialSection(params: {
   ) {
     return params.initialSection as HubSection;
   }
-  if (params.initialMapId) return "maps";
-  if (params.initialNpcId) return "world";
+  if (params.initialMapId || params.initialSceneId) return "maps";
+  if (params.initialChapterId) return "chapters";
+  if (params.initialNpcId || params.initialLocationId) return "world";
+  if (params.initialPlanId) return "session-prep";
+  if (params.initialEntryId) return "journal";
   if (params.initialCreatureId) return "creatures";
   if (params.initialEncounterId) return "encounters";
   if (params.initialRosterId) return "overview";
@@ -150,7 +158,13 @@ function resolveInitialSection(params: {
 export function CampaignHubClient({
   campaignId,
   initialSection,
+  initialView,
   initialMapId,
+  initialSceneId,
+  initialChapterId,
+  initialLocationId,
+  initialPlanId,
+  initialEntryId,
   initialNpcId,
   initialCreatureId,
   initialRosterId,
@@ -158,7 +172,13 @@ export function CampaignHubClient({
 }: {
   campaignId: string;
   initialSection?: string;
+  initialView?: string;
   initialMapId?: string;
+  initialSceneId?: string;
+  initialChapterId?: string;
+  initialLocationId?: string;
+  initialPlanId?: string;
+  initialEntryId?: string;
   initialNpcId?: string;
   initialCreatureId?: string;
   initialRosterId?: string;
@@ -175,6 +195,11 @@ export function CampaignHubClient({
     resolveInitialSection({
       initialSection,
       initialMapId,
+      initialSceneId,
+      initialChapterId,
+      initialLocationId,
+      initialPlanId,
+      initialEntryId,
       initialNpcId,
       initialCreatureId,
       initialRosterId,
@@ -185,14 +210,22 @@ export function CampaignHubClient({
     initialCreatureId,
   );
   const [focusedNpcId, setFocusedNpcId] = useState<string | undefined>(initialNpcId);
-  const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
-  const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}|${initialNpcId ?? ""}|${initialCreatureId ?? ""}|${initialRosterId ?? ""}|${initialEncounterId ?? ""}`;
+  const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">(() =>
+    initialView === "scenes" || Boolean(initialSceneId) ? "scenes" : "maps",
+  );
+  const initialRouteKey = `${initialSection ?? ""}|${initialView ?? ""}|${initialMapId ?? ""}|${initialSceneId ?? ""}|${initialChapterId ?? ""}|${initialLocationId ?? ""}|${initialPlanId ?? ""}|${initialEntryId ?? ""}|${initialNpcId ?? ""}|${initialCreatureId ?? ""}|${initialRosterId ?? ""}|${initialEncounterId ?? ""}`;
   const [prevInitialRouteKey, setPrevInitialRouteKey] = useState(initialRouteKey);
   if (initialRouteKey !== prevInitialRouteKey) {
     setPrevInitialRouteKey(initialRouteKey);
     if (
       initialSection ||
+      initialView ||
       initialMapId ||
+      initialSceneId ||
+      initialChapterId ||
+      initialLocationId ||
+      initialPlanId ||
+      initialEntryId ||
       initialNpcId ||
       initialCreatureId ||
       initialRosterId ||
@@ -202,13 +235,20 @@ export function CampaignHubClient({
         resolveInitialSection({
           initialSection,
           initialMapId,
+          initialSceneId,
+          initialChapterId,
+          initialLocationId,
+          initialPlanId,
+          initialEntryId,
           initialNpcId,
           initialCreatureId,
           initialRosterId,
           initialEncounterId,
         }),
       );
-      if (initialMapId) {
+      if (initialView === "scenes" || initialSceneId) {
+        setMapsSubView("scenes");
+      } else if (initialMapId) {
         setMapsSubView("maps");
       }
       if (initialCreatureId) {
@@ -1196,6 +1236,7 @@ export function CampaignHubClient({
           campaignId={detail.id}
           isGm={isGm}
           encounters={(detail.encounters ?? []).map((e) => ({ id: e.id, title: e.title }))}
+          initialChapterId={initialChapterId}
           onOverviewChanged={loadOverview}
         />
       )}
@@ -1209,6 +1250,7 @@ export function CampaignHubClient({
             isGm={isGm}
             creatures={detail.creatures ?? []}
             initialNpcId={focusedNpcId}
+            initialLocationId={initialLocationId}
             onOpenCreature={(creatureId) => {
               setFocusedCreatureId(creatureId || undefined);
               setSection("creatures");
@@ -1231,6 +1273,7 @@ export function CampaignHubClient({
           campaignId={detail.id}
           isGm={isGm}
           initialSubView={journalInitialSubView}
+          initialEntryId={initialEntryId}
           onOverviewChanged={loadOverview}
         />
       )}
@@ -1301,6 +1344,7 @@ export function CampaignHubClient({
             <SceneCreatorPanel
               campaignId={detail.id}
               encounters={(detail.encounters ?? []).map((e) => ({ id: e.id, title: e.title }))}
+              initialSceneId={initialSceneId}
               onChanged={loadOverview}
             />
           )}
@@ -1316,6 +1360,7 @@ export function CampaignHubClient({
             title: e.title,
             latestRevisionNumber: e.latestRevisionNumber,
           }))}
+          initialPlanId={initialPlanId}
           onJumpToSection={(target) => {
             if (target === "scenes") {
               setMapsSubView("scenes");

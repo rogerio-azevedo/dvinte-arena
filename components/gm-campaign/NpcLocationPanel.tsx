@@ -27,6 +27,7 @@ interface NpcLocationPanelProps {
   isGm: boolean;
   creatures: GmCreatureSpec[];
   initialNpcId?: string;
+  initialLocationId?: string;
   onOpenCreature?: (creatureId: string) => void;
   onCreaturesChanged?: () => Promise<void>;
   onCountsSynced?: (counts: { npcs: number; locations: number }) => void;
@@ -146,18 +147,22 @@ export function NpcLocationPanel({
   isGm,
   creatures,
   initialNpcId,
+  initialLocationId,
   onOpenCreature,
   onCreaturesChanged,
   onCountsSynced,
   onOverviewChanged,
 }: NpcLocationPanelProps) {
   const lastOpenedInitialNpcIdRef = useRef<string | null>(null);
+  const lastOpenedInitialLocationIdRef = useRef<string | null>(null);
   const initialUi = useMemo(
     () => readPersistedNpcUiState(campaignId, isGm),
     [campaignId, isGm],
   );
 
-  const [subView, setSubView] = useState<"npcs" | "locations">("npcs");
+  const [subView, setSubView] = useState<"npcs" | "locations">(() =>
+    initialLocationId && !initialNpcId ? "locations" : "npcs",
+  );
   const [npcs, setNpcs] = useState<GmNpc[]>([]);
   const [locations, setLocations] = useState<GmLocation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -299,6 +304,24 @@ export function NpcLocationPanel({
             setDrawerNpcId(hit.id);
             setDrawerTab("story");
           }
+        } else if (
+          isGm &&
+          initialLocationId &&
+          lastOpenedInitialLocationIdRef.current !== initialLocationId
+        ) {
+          const locHit = locList.find((l) => l.id === initialLocationId);
+          if (locHit) {
+            lastOpenedInitialLocationIdRef.current = initialLocationId;
+            setSubView("locations");
+            setEditingLoc(locHit);
+            setLocName(locHit.name);
+            setLocKind(locHit.kind);
+            setLocParentId(locHit.parentLocationId ?? "");
+            setLocVisibility(locHit.visibility);
+            setLocPublicDesc(locHit.publicDescription);
+            setLocPrivateNotes(locHit.privateNotes ?? "");
+            setShowLocForm(true);
+          }
         }
       })
       .catch((err) => {
@@ -311,7 +334,7 @@ export function NpcLocationPanel({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived, initialNpcId, isGm, syncActiveCounts]);
+  }, [campaignId, includeArchived, initialLocationId, initialNpcId, isGm, syncActiveCounts]);
 
   const locationById = useMemo(
     () => new Map(locations.map((l) => [l.id, l])),

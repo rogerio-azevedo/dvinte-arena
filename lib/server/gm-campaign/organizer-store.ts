@@ -151,6 +151,25 @@ async function assertSameCampaignCreature(tx: Tx, campaignId: string, creatureId
   if (!row) throw new GmCampaignError("Criatura não encontrada nesta campanha.", 404);
 }
 
+async function assertSameCampaignEncounters(
+  tx: Tx,
+  campaignId: string,
+  encounterIds: readonly string[],
+) {
+  const uniqueIds = [...new Set(encounterIds)];
+  if (uniqueIds.length === 0) return;
+  const rows = await tx
+    .select({ id: gmEncounter.id })
+    .from(gmEncounter)
+    .where(and(eq(gmEncounter.campaignId, campaignId), inArray(gmEncounter.id, uniqueIds)));
+  if (rows.length !== uniqueIds.length) {
+    throw new GmCampaignError(
+      "Um ou mais encontros vinculados não pertencem a esta campanha.",
+      404,
+    );
+  }
+}
+
 async function assertSameCampaignPortraitAsset(tx: Tx, campaignId: string, assetId: string) {
   const [row] = await tx
     .select({ id: gmAsset.id, kind: gmAsset.kind, archivedAt: gmAsset.archivedAt })
@@ -702,66 +721,197 @@ export async function listCampaignChapters(
   );
 }
 
+export async function createCampaignChapterTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof chapterCreateSchema>,
+  options?: { validateEncounterLinks?: boolean },
+): Promise<GmChapter> {
+  await requireGm(tx, campaignId, userId);
+  if (options?.validateEncounterLinks && input.linkedEncounterIds.length > 0) {
+    await assertSameCampaignEncounters(tx, campaignId, input.linkedEncounterIds);
+  }
+  const profile = await ensureProfileRow(tx, campaignId);
+  const [orderRow] = await tx
+    .select({ maxSort: sql<number>`coalesce(max(${gmChapter.sortOrder}), -1)::int` })
+    .from(gmChapter)
+    .where(eq(gmChapter.campaignId, campaignId));
+
+  const id = randomUUID();
+  const now = new Date();
+  const sortOrder = input.sortOrder ?? (orderRow?.maxSort ?? -1) + 1;
+  const data: GmChapterData = {
+    schemaVersion: 1,
+    objective: input.objective,
+    publicNotes: input.publicNotes,
+    ...(input.privateNotes ? { privateNotes: input.privateNotes } : {}),
+    approxDateLabel: input.approxDateLabel,
+    recap: input.recap,
+    completedObjectives: input.completedObjectives,
+    branches: input.branches,
+    hooks: input.hooks,
+    linkedEncounterIds: input.linkedEncounterIds,
+    ...(input.endingNote ? { endingNote: input.endingNote } : {}),
+  };
+
+  await tx.insert(gmChapter).values({
+    id,
+    campaignId,
+    chapterNumber: input.chapterNumber,
+    sortOrder,
+    title: input.title,
+    status: input.status,
+    visibility: input.visibility,
+    data,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  let currentId = profile.currentChapterId;
+  if (input.markAsCurrent) {
+    currentId = id;
+    await tx
+      .update(gmCampaignProfile)
+      .set({
+        currentChapterId: id,
+        revision: profile.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(gmCampaignProfile.campaignId, campaignId));
+  }
+
+  const [created] = await tx.select().from(gmChapter).where(eq(gmChapter.id, id));
+  return rowToChapter(created!, currentId);
+}
+
 export async function createCampaignChapter(
   userId: string,
   campaignId: string,
   input: z.infer<typeof chapterCreateSchema>,
 ): Promise<GmChapter> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const profile = await ensureProfileRow(tx, campaignId);
-    const [orderRow] = await tx
-      .select({ maxSort: sql<number>`coalesce(max(${gmChapter.sortOrder}), -1)::int` })
-      .from(gmChapter)
-      .where(eq(gmChapter.campaignId, campaignId));
+  return withOrganizerTx((tx) => createCampaignChapterTx(tx, userId, campaignId, input));
+}
 
-    const id = randomUUID();
-    const now = new Date();
-    const sortOrder = input.sortOrder ?? (orderRow?.maxSort ?? -1) + 1;
-    const data: GmChapterData = {
-      schemaVersion: 1,
-      objective: input.objective,
-      publicNotes: input.publicNotes,
-      ...(input.privateNotes ? { privateNotes: input.privateNotes } : {}),
-      approxDateLabel: input.approxDateLabel,
-      recap: input.recap,
-      completedObjectives: input.completedObjectives,
-      branches: input.branches,
-      hooks: input.hooks,
-      linkedEncounterIds: input.linkedEncounterIds,
-      ...(input.endingNote ? { endingNote: input.endingNote } : {}),
-    };
+export async function updateCampaignChapterTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  chapterId: string,
+  input: z.infer<typeof chapterPatchSchema>,
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    requireStillGmSecret?: boolean;
+    validateEncounterLinks?: boolean;
+  },
+): Promise<GmChapter> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmChapter)
+    .where(and(eq(gmChapter.id, chapterId), eq(gmChapter.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Capítulo não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Capítulo arquivado não pode ser editado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireStillGmSecret && existing.visibility !== "gm-secret") {
+    throw new GmCampaignError(
+      "ALREADY_VISIBLE_TO_PLAYERS: Este capítulo já foi tornado visível aos jogadores pelo mestre e não pode ser alterado via MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError("expectedRevision é obrigatório para editar este capítulo.", 400);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este capítulo foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.validateEncounterLinks && input.linkedEncounterIds !== undefined) {
+    await assertSameCampaignEncounters(tx, campaignId, input.linkedEncounterIds);
+  }
 
-    await tx.insert(gmChapter).values({
-      id,
-      campaignId,
-      chapterNumber: input.chapterNumber,
-      sortOrder,
-      title: input.title,
-      status: input.status,
-      visibility: input.visibility,
-      data,
-      revision: 1,
-      createdAt: now,
+  const now = new Date();
+  const nextData: GmChapterData = {
+    schemaVersion: 1,
+    objective: input.objective ?? existing.data.objective ?? "",
+    publicNotes: input.publicNotes ?? existing.data.publicNotes ?? "",
+    ...(input.privateNotes !== undefined
+      ? input.privateNotes
+        ? { privateNotes: input.privateNotes }
+        : {}
+      : existing.data.privateNotes
+        ? { privateNotes: existing.data.privateNotes }
+        : {}),
+    approxDateLabel: input.approxDateLabel ?? existing.data.approxDateLabel ?? "",
+    recap: input.recap ?? existing.data.recap ?? "",
+    completedObjectives: input.completedObjectives ?? existing.data.completedObjectives ?? [],
+    branches: input.branches ?? existing.data.branches ?? [],
+    hooks: input.hooks ?? existing.data.hooks ?? [],
+    linkedEncounterIds: input.linkedEncounterIds ?? existing.data.linkedEncounterIds ?? [],
+    ...(input.endingNote !== undefined
+      ? input.endingNote
+        ? { endingNote: input.endingNote }
+        : {}
+      : existing.data.endingNote
+        ? { endingNote: existing.data.endingNote }
+        : {}),
+  };
+
+  await tx
+    .update(gmChapter)
+    .set({
+      ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}),
+      ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+      data: nextData,
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
+    })
+    .where(eq(gmChapter.id, chapterId));
 
-    let currentId = profile.currentChapterId;
-    if (input.markAsCurrent) {
-      currentId = id;
-      await tx
-        .update(gmCampaignProfile)
-        .set({
-          currentChapterId: id,
-          revision: profile.revision + 1,
-          updatedAt: now,
-        })
-        .where(eq(gmCampaignProfile.campaignId, campaignId));
-    }
+  const profile = await ensureProfileRow(tx, campaignId);
+  let currentId = profile.currentChapterId;
+  if (input.markAsCurrent === true) {
+    currentId = chapterId;
+    await tx
+      .update(gmCampaignProfile)
+      .set({
+        currentChapterId: chapterId,
+        revision: profile.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(gmCampaignProfile.campaignId, campaignId));
+  } else if (input.markAsCurrent === false && currentId === chapterId) {
+    currentId = null;
+    await tx
+      .update(gmCampaignProfile)
+      .set({
+        currentChapterId: null,
+        revision: profile.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(gmCampaignProfile.campaignId, campaignId));
+  }
 
-    const [created] = await tx.select().from(gmChapter).where(eq(gmChapter.id, id));
-    return rowToChapter(created!, currentId);
-  });
+  const [updated] = await tx.select().from(gmChapter).where(eq(gmChapter.id, chapterId));
+  return rowToChapter(updated!, currentId);
 }
 
 export async function updateCampaignChapter(
@@ -770,93 +920,9 @@ export async function updateCampaignChapter(
   chapterId: string,
   input: z.infer<typeof chapterPatchSchema>,
 ): Promise<GmChapter> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmChapter)
-      .where(and(eq(gmChapter.id, chapterId), eq(gmChapter.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Capítulo não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este capítulo foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    const now = new Date();
-    const nextData: GmChapterData = {
-      schemaVersion: 1,
-      objective: input.objective ?? existing.data.objective ?? "",
-      publicNotes: input.publicNotes ?? existing.data.publicNotes ?? "",
-      ...(input.privateNotes !== undefined
-        ? input.privateNotes
-          ? { privateNotes: input.privateNotes }
-          : {}
-        : existing.data.privateNotes
-          ? { privateNotes: existing.data.privateNotes }
-          : {}),
-      approxDateLabel: input.approxDateLabel ?? existing.data.approxDateLabel ?? "",
-      recap: input.recap ?? existing.data.recap ?? "",
-      completedObjectives: input.completedObjectives ?? existing.data.completedObjectives ?? [],
-      branches: input.branches ?? existing.data.branches ?? [],
-      hooks: input.hooks ?? existing.data.hooks ?? [],
-      linkedEncounterIds: input.linkedEncounterIds ?? existing.data.linkedEncounterIds ?? [],
-      ...(input.endingNote !== undefined
-        ? input.endingNote
-          ? { endingNote: input.endingNote }
-          : {}
-        : existing.data.endingNote
-          ? { endingNote: existing.data.endingNote }
-          : {}),
-    };
-
-    await tx
-      .update(gmChapter)
-      .set({
-        ...(input.chapterNumber !== undefined ? { chapterNumber: input.chapterNumber } : {}),
-        ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
-        ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
-        data: nextData,
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmChapter.id, chapterId));
-
-    const profile = await ensureProfileRow(tx, campaignId);
-    let currentId = profile.currentChapterId;
-    if (input.markAsCurrent === true) {
-      currentId = chapterId;
-      await tx
-        .update(gmCampaignProfile)
-        .set({
-          currentChapterId: chapterId,
-          revision: profile.revision + 1,
-          updatedAt: now,
-        })
-        .where(eq(gmCampaignProfile.campaignId, campaignId));
-    } else if (input.markAsCurrent === false && currentId === chapterId) {
-      currentId = null;
-      await tx
-        .update(gmCampaignProfile)
-        .set({
-          currentChapterId: null,
-          revision: profile.revision + 1,
-          updatedAt: now,
-        })
-        .where(eq(gmCampaignProfile.campaignId, campaignId));
-    }
-
-    const [updated] = await tx.select().from(gmChapter).where(eq(gmChapter.id, chapterId));
-    return rowToChapter(updated!, currentId);
-  });
+  return withOrganizerTx((tx) =>
+    updateCampaignChapterTx(tx, userId, campaignId, chapterId, input),
+  );
 }
 
 export async function setCurrentCampaignChapter(
@@ -972,35 +1038,117 @@ export async function listCampaignLocations(
   );
 }
 
+export async function createCampaignLocationTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof locationCreateSchema>,
+): Promise<GmLocation> {
+  await requireGm(tx, campaignId, userId);
+  if (input.parentLocationId) {
+    await assertSameCampaignLocation(tx, campaignId, input.parentLocationId);
+  }
+  const id = randomUUID();
+  const now = new Date();
+  await tx.insert(gmLocation).values({
+    id,
+    campaignId,
+    parentLocationId: input.parentLocationId ?? null,
+    name: input.name,
+    kind: input.kind,
+    visibility: input.visibility,
+    publicDescription: input.publicDescription,
+    privateNotes: input.privateNotes ?? null,
+    tags: input.tags,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx.select().from(gmLocation).where(eq(gmLocation.id, id));
+  return rowToLocation(created!);
+}
+
 export async function createCampaignLocation(
   userId: string,
   campaignId: string,
   input: z.infer<typeof locationCreateSchema>,
 ): Promise<GmLocation> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    if (input.parentLocationId) {
-      await assertSameCampaignLocation(tx, campaignId, input.parentLocationId);
-    }
-    const id = randomUUID();
-    const now = new Date();
-    await tx.insert(gmLocation).values({
-      id,
-      campaignId,
-      parentLocationId: input.parentLocationId ?? null,
-      name: input.name,
-      kind: input.kind,
-      visibility: input.visibility,
-      publicDescription: input.publicDescription,
-      privateNotes: input.privateNotes ?? null,
-      tags: input.tags,
-      revision: 1,
-      createdAt: now,
+  return withOrganizerTx((tx) => createCampaignLocationTx(tx, userId, campaignId, input));
+}
+
+export async function updateCampaignLocationTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  locationId: string,
+  input: z.infer<typeof locationPatchSchema>,
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    requireStillGmSecret?: boolean;
+  },
+): Promise<GmLocation> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmLocation)
+    .where(and(eq(gmLocation.id, locationId), eq(gmLocation.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Local não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Local arquivado não pode ser editado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireStillGmSecret && existing.visibility !== "gm-secret") {
+    throw new GmCampaignError(
+      "ALREADY_VISIBLE_TO_PLAYERS: Este local já foi tornado visível aos jogadores pelo mestre e não pode ser alterado via MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError("expectedRevision é obrigatório para editar este local.", 400);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este local foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+  if (input.parentLocationId === locationId) {
+    throw new GmCampaignError("Um local não pode ser pai de si mesmo.", 400);
+  }
+  if (input.parentLocationId) {
+    await assertSameCampaignLocation(tx, campaignId, input.parentLocationId);
+  }
+  const now = new Date();
+  await tx
+    .update(gmLocation)
+    .set({
+      ...(input.parentLocationId !== undefined
+        ? { parentLocationId: input.parentLocationId }
+        : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
+      ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+      ...(input.publicDescription !== undefined
+        ? { publicDescription: input.publicDescription }
+        : {}),
+      ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
+      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
-    const [created] = await tx.select().from(gmLocation).where(eq(gmLocation.id, id));
-    return rowToLocation(created!);
-  });
+    })
+    .where(eq(gmLocation.id, locationId));
+  const [updated] = await tx.select().from(gmLocation).where(eq(gmLocation.id, locationId));
+  return rowToLocation(updated!);
 }
 
 export async function updateCampaignLocation(
@@ -1009,52 +1157,9 @@ export async function updateCampaignLocation(
   locationId: string,
   input: z.infer<typeof locationPatchSchema>,
 ): Promise<GmLocation> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmLocation)
-      .where(and(eq(gmLocation.id, locationId), eq(gmLocation.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Local não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este local foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-    if (input.parentLocationId === locationId) {
-      throw new GmCampaignError("Um local não pode ser pai de si mesmo.", 400);
-    }
-    if (input.parentLocationId) {
-      await assertSameCampaignLocation(tx, campaignId, input.parentLocationId);
-    }
-    const now = new Date();
-    await tx
-      .update(gmLocation)
-      .set({
-        ...(input.parentLocationId !== undefined
-          ? { parentLocationId: input.parentLocationId }
-          : {}),
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.kind !== undefined ? { kind: input.kind } : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
-        ...(input.publicDescription !== undefined
-          ? { publicDescription: input.publicDescription }
-          : {}),
-        ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
-        ...(input.tags !== undefined ? { tags: input.tags } : {}),
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmLocation.id, locationId));
-    const [updated] = await tx.select().from(gmLocation).where(eq(gmLocation.id, locationId));
-    return rowToLocation(updated!);
-  });
+  return withOrganizerTx((tx) =>
+    updateCampaignLocationTx(tx, userId, campaignId, locationId, input),
+  );
 }
 
 export async function archiveCampaignLocation(
@@ -1377,40 +1482,124 @@ export async function listCampaignEntries(
   );
 }
 
+export async function createCampaignEntryTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof entryCreateSchema>,
+): Promise<GmCampaignEntry> {
+  await requireGm(tx, campaignId, userId);
+  if (input.chapterId) {
+    await assertSameCampaignChapter(tx, campaignId, input.chapterId);
+  }
+  const id = randomUUID();
+  const now = new Date();
+  const contentHash = computeEntryContentHash(input.title, input.body);
+  await tx.insert(gmCampaignEntry).values({
+    id,
+    campaignId,
+    chapterId: input.chapterId ?? null,
+    kind: input.kind,
+    title: input.title,
+    approxDateLabel: input.approxDateLabel,
+    visibility: input.visibility,
+    body: input.body,
+    privateNotes: input.privateNotes ?? null,
+    sourceFormat: input.sourceFormat,
+    sourceFilename: input.sourceFilename ?? null,
+    tags: input.tags,
+    contentHash,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx.select().from(gmCampaignEntry).where(eq(gmCampaignEntry.id, id));
+  return rowToEntry(created!);
+}
+
 export async function createCampaignEntry(
   userId: string,
   campaignId: string,
   input: z.infer<typeof entryCreateSchema>,
 ): Promise<GmCampaignEntry> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    if (input.chapterId) {
-      await assertSameCampaignChapter(tx, campaignId, input.chapterId);
-    }
-    const id = randomUUID();
-    const now = new Date();
-    const contentHash = computeEntryContentHash(input.title, input.body);
-    await tx.insert(gmCampaignEntry).values({
-      id,
-      campaignId,
-      chapterId: input.chapterId ?? null,
-      kind: input.kind,
-      title: input.title,
-      approxDateLabel: input.approxDateLabel,
-      visibility: input.visibility,
-      body: input.body,
-      privateNotes: input.privateNotes ?? null,
-      sourceFormat: input.sourceFormat,
-      sourceFilename: input.sourceFilename ?? null,
-      tags: input.tags,
-      contentHash,
-      revision: 1,
-      createdAt: now,
+  return withOrganizerTx((tx) => createCampaignEntryTx(tx, userId, campaignId, input));
+}
+
+export async function updateCampaignEntryTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  entryId: string,
+  input: z.infer<typeof entryPatchSchema>,
+  options?: {
+    requireExpectedRevision?: boolean;
+    rejectArchived?: boolean;
+    requireStillGmSecret?: boolean;
+  },
+): Promise<GmCampaignEntry> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmCampaignEntry)
+    .where(and(eq(gmCampaignEntry.id, entryId), eq(gmCampaignEntry.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Registro de diário não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "Registro arquivado não pode ser editado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireStillGmSecret && existing.visibility !== "gm-secret") {
+    throw new GmCampaignError(
+      "ALREADY_VISIBLE_TO_PLAYERS: Esta anotação já foi tornada visível aos jogadores pelo mestre e não pode ser alterada via MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError("expectedRevision é obrigatório para editar este registro.", 400);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este registro foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+  if (input.chapterId) {
+    await assertSameCampaignChapter(tx, campaignId, input.chapterId);
+  }
+  const nextTitle = input.title ?? existing.title;
+  const nextBody = input.body ?? existing.body;
+  const now = new Date();
+  await tx
+    .update(gmCampaignEntry)
+    .set({
+      ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
+      title: nextTitle,
+      ...(input.approxDateLabel !== undefined
+        ? { approxDateLabel: input.approxDateLabel }
+        : {}),
+      ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+      body: nextBody,
+      ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
+      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      contentHash: computeEntryContentHash(nextTitle, nextBody),
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
-    const [created] = await tx.select().from(gmCampaignEntry).where(eq(gmCampaignEntry.id, id));
-    return rowToEntry(created!);
-  });
+    })
+    .where(eq(gmCampaignEntry.id, entryId));
+  const [updated] = await tx
+    .select()
+    .from(gmCampaignEntry)
+    .where(eq(gmCampaignEntry.id, entryId));
+  return rowToEntry(updated!);
 }
 
 export async function updateCampaignEntry(
@@ -1419,54 +1608,9 @@ export async function updateCampaignEntry(
   entryId: string,
   input: z.infer<typeof entryPatchSchema>,
 ): Promise<GmCampaignEntry> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmCampaignEntry)
-      .where(and(eq(gmCampaignEntry.id, entryId), eq(gmCampaignEntry.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Registro de diário não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este registro foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-    if (input.chapterId) {
-      await assertSameCampaignChapter(tx, campaignId, input.chapterId);
-    }
-    const nextTitle = input.title ?? existing.title;
-    const nextBody = input.body ?? existing.body;
-    const now = new Date();
-    await tx
-      .update(gmCampaignEntry)
-      .set({
-        ...(input.chapterId !== undefined ? { chapterId: input.chapterId } : {}),
-        ...(input.kind !== undefined ? { kind: input.kind } : {}),
-        title: nextTitle,
-        ...(input.approxDateLabel !== undefined
-          ? { approxDateLabel: input.approxDateLabel }
-          : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
-        body: nextBody,
-        ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
-        ...(input.tags !== undefined ? { tags: input.tags } : {}),
-        contentHash: computeEntryContentHash(nextTitle, nextBody),
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmCampaignEntry.id, entryId));
-    const [updated] = await tx
-      .select()
-      .from(gmCampaignEntry)
-      .where(eq(gmCampaignEntry.id, entryId));
-    return rowToEntry(updated!);
-  });
+  return withOrganizerTx((tx) =>
+    updateCampaignEntryTx(tx, userId, campaignId, entryId, input),
+  );
 }
 
 export async function archiveCampaignEntry(

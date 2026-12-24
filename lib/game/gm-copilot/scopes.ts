@@ -7,6 +7,8 @@ export const GM_COPILOT_SCOPES = [
   "campaign:encounter:draft",
   "campaign:world:read",
   "campaign:world:draft",
+  "campaign:narrative:read",
+  "campaign:narrative:draft",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -81,6 +83,20 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Criar e revisar rascunhos privados no Atlas",
     description:
       "Permite criar e revisar pontos, rotas, acampamentos e encontros no Atlas sempre invisíveis aos jogadores (gm-secret / draft). Nunca publica o mapa, nunca revela nada aos jogadores e nunca altera itens já visíveis.",
+    readOnly: false,
+  },
+  {
+    scope: "campaign:narrative:read",
+    label: "Ler roteiro narrativo, cenas, planos e notas privadas",
+    description:
+      "Permite consultar detalhes completos e segredos de capítulos, locais, cenas (pistas ocultas, armadilhas, notas do mestre), planos de sessão e anotações privadas da campanha autorizada. Somente leitura.",
+    readOnly: true,
+  },
+  {
+    scope: "campaign:narrative:draft",
+    label: "Criar e revisar rascunhos privados do roteiro da aventura",
+    description:
+      "Permite criar e revisar capítulos, locais, cenas, planos de sessão e notas privadas sempre em rascunho oculto (gm-secret / draft). Nunca torna conteúdo público, nunca altera itens já visíveis aos jogadores e nunca abre sessão ao vivo.",
     readOnly: false,
   },
 ];

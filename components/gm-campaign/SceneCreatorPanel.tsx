@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GmCustomMapSummary } from "@/lib/game/gm-campaign/map-draft";
 import { DEFAULT_THEATER_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import type {
@@ -24,6 +24,7 @@ import { gmFetch } from "./client-api";
 interface SceneCreatorPanelProps {
   campaignId: string;
   encounters: Array<{ id: string; title: string }>;
+  initialSceneId?: string;
   onChanged?: () => Promise<void>;
 }
 
@@ -45,8 +46,10 @@ const STATUS_LABELS: Record<GmSceneStatus, string> = {
 export function SceneCreatorPanel({
   campaignId,
   encounters,
+  initialSceneId,
   onChanged,
 }: SceneCreatorPanelProps) {
+  const lastOpenedSceneIdRef = useRef<string | null>(null);
   const [scenes, setScenes] = useState<GmScene[]>([]);
   const [chapters, setChapters] = useState<GmChapter[]>([]);
   const [locations, setLocations] = useState<GmLocation[]>([]);
@@ -134,6 +137,28 @@ export function SceneCreatorPanel({
         setNpcs(np);
         setMaps(mp);
         setError(null);
+        if (initialSceneId && lastOpenedSceneIdRef.current !== initialSceneId) {
+          const hit = sc.find((s) => s.id === initialSceneId);
+          if (hit) {
+            lastOpenedSceneIdRef.current = initialSceneId;
+            setEditing(hit);
+            setTitle(hit.title);
+            setKind(hit.kind);
+            setStatus(hit.status);
+            setVisibility(hit.visibility);
+            setChapterId(hit.chapterId ?? "");
+            setLocationId(hit.locationId ?? "");
+            setLinkedEncounterId(hit.linkedEncounterId ?? "");
+            setMapRef(structuredClone(hit.mapRef));
+            setNpcIds([...hit.npcIds]);
+            setPublicDescription(hit.publicDescription);
+            setGmNotes(hit.gmNotes ?? "");
+            setClues(structuredClone(hit.clues));
+            setTraps(structuredClone(hit.traps));
+            setCues(structuredClone(hit.cues));
+            setShowForm(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -145,7 +170,7 @@ export function SceneCreatorPanel({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived]);
+  }, [campaignId, includeArchived, initialSceneId]);
 
   function openNew() {
     setEditing(null);

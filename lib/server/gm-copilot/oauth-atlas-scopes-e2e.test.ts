@@ -528,10 +528,14 @@ describe.skipIf(!HAS_QA_DB)(
       const ctx1 = await fetchConsentContext(signed1);
       expect(ctx1.requestedCopilotScopes).toEqual([...LEGACY_SIX_SCOPES]);
       expect(ctx1.previouslyConsentedScopes).toEqual([]);
-      expect(ctx1.optionalAdditionalScopes).toEqual([
-        "campaign:world:read",
-        "campaign:world:draft",
-      ]);
+      expect(ctx1.optionalAdditionalScopes).toEqual(
+        GM_COPILOT_SCOPES.filter(
+          (s) => !(LEGACY_SIX_SCOPES as readonly string[]).includes(s),
+        ),
+      );
+      expect(ctx1.optionalAdditionalScopes).toEqual(
+        expect.arrayContaining(["campaign:world:read", "campaign:world:draft"]),
+      );
 
       // Mestre aprova Campanha A com os 6 escopos (deixa os 2 opcionais do Atlas DESMARCADOS)
       const legacyAuth = await approveConsentAndExchangeTokens({
@@ -647,7 +651,14 @@ describe.skipIf(!HAS_QA_DB)(
       expect(incCtx.hasExistingOAuthConsent).toBe(true);
       expect(incCtx.requestedCopilotScopes).toEqual(["campaign:world:read"]);
       expect(incCtx.previouslyConsentedScopes).toEqual([...LEGACY_SIX_SCOPES]);
-      expect(incCtx.optionalAdditionalScopes).toEqual(["campaign:world:draft"]);
+      expect(incCtx.optionalAdditionalScopes).toEqual(
+        GM_COPILOT_SCOPES.filter(
+          (s) =>
+            !(LEGACY_SIX_SCOPES as readonly string[]).includes(s) &&
+            s !== "campaign:world:read",
+        ),
+      );
+      expect(incCtx.optionalAdditionalScopes).toContain("campaign:world:draft");
 
       // Mestre preserva os 6 antigos + aprova campaign:world:read + marca explicitamente campaign:world:draft
       // SOMENTE na Campanha A (deixa Campanha B e C desmarcadas!)
@@ -801,10 +812,14 @@ describe.skipIf(!HAS_QA_DB)(
       const ctx = await fetchConsentContext(signed);
       expect(ctx.hasExistingOAuthConsent).toBe(false);
       expect(ctx.requestedCopilotScopes).toEqual([...LEGACY_SIX_SCOPES]);
-      expect(ctx.optionalAdditionalScopes).toEqual([
-        "campaign:world:read",
-        "campaign:world:draft",
-      ]);
+      expect(ctx.optionalAdditionalScopes).toEqual(
+        GM_COPILOT_SCOPES.filter(
+          (s) => !(LEGACY_SIX_SCOPES as readonly string[]).includes(s),
+        ),
+      );
+      expect(ctx.optionalAdditionalScopes).toEqual(
+        expect.arrayContaining(["campaign:world:read", "campaign:world:draft"]),
+      );
 
       // Mestre marca explicitamente os 2 novos escopos do Atlas + seleciona apenas Campanha A
       const freshTokens = await approveConsentAndExchangeTokens({

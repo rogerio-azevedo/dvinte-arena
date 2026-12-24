@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ImportPreviewResult,
   ImportResolution,
@@ -32,6 +32,7 @@ interface CampaignJournalPanelProps {
   campaignId: string;
   isGm: boolean;
   initialSubView?: "entries" | "attachments" | "import";
+  initialEntryId?: string;
   onOverviewChanged: () => Promise<void>;
 }
 
@@ -54,8 +55,10 @@ export function CampaignJournalPanel({
   campaignId,
   isGm,
   initialSubView = "entries",
+  initialEntryId,
   onOverviewChanged,
 }: CampaignJournalPanelProps) {
+  const lastOpenedEntryIdRef = useRef<string | null>(null);
   const [subView, setSubView] = useState<"entries" | "attachments" | "import">(
     !isGm && initialSubView === "import" ? "entries" : initialSubView,
   );
@@ -142,6 +145,21 @@ export function CampaignJournalPanel({
         ),
       );
         setError(null);
+        if (isGm && initialEntryId && lastOpenedEntryIdRef.current !== initialEntryId) {
+          const hit = list.find((item) => item.id === initialEntryId);
+          if (hit) {
+            lastOpenedEntryIdRef.current = initialEntryId;
+            setSubView("entries");
+            setEditing(hit);
+            setTitle(hit.title);
+            setKind(hit.kind);
+            setApproxDateLabel(hit.approxDateLabel);
+            setVisibility(hit.visibility);
+            setBody(hit.body);
+            setPrivateNotes(hit.privateNotes ?? "");
+            setShowForm(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -153,7 +171,7 @@ export function CampaignJournalPanel({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived]);
+  }, [campaignId, includeArchived, initialEntryId, isGm]);
 
   function openNewEntry() {
     setEditing(null);

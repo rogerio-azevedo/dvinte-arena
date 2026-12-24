@@ -14,11 +14,20 @@ import {
   verifyAccessTokenRequest,
 } from "better-auth/oauth2";
 import type { JWTPayload } from "jose";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import {
   normalizeGmCopilotScopes,
   type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
+import {
+  getCompendiumEntryInputSchema,
+  getSoundCatalogInputSchema,
+  runGetCompendiumEntry,
+  runGetSoundCatalog,
+  runSearchCompendium,
+  searchCompendiumInputSchema,
+} from "./compendium-tools";
 import {
   getMcpAllowedOriginHostnames,
   getMcpIssuerUrl,
@@ -30,6 +39,48 @@ import {
   extractPrincipalFromJwtClaims,
   type VerifiedMcpPrincipal,
 } from "./grants";
+import {
+  createChapterDraftInputSchema,
+  createLocationDraftInputSchema,
+  createNotePrivateInputSchema,
+  createSceneDraftInputSchema,
+  createSessionPlanDraftInputSchema,
+  getCampaignChapterInputSchema,
+  getCampaignEntryInputSchema,
+  getCampaignLocationInputSchema,
+  getCampaignSceneInputSchema,
+  getSessionPlanInputSchema,
+  listCampaignChaptersInputSchema,
+  listCampaignEntriesInputSchema,
+  listCampaignLocationsInputSchema,
+  listCampaignScenesInputSchema,
+  listSessionPlansInputSchema,
+  reviseChapterDraftInputSchema,
+  reviseLocationDraftInputSchema,
+  reviseNotePrivateInputSchema,
+  reviseSceneDraftInputSchema,
+  reviseSessionPlanDraftInputSchema,
+  runCreateChapterDraft,
+  runCreateLocationDraft,
+  runCreateNotePrivate,
+  runCreateSceneDraft,
+  runCreateSessionPlanDraft,
+  runGetCampaignChapter,
+  runGetCampaignEntry,
+  runGetCampaignLocation,
+  runGetCampaignScene,
+  runGetSessionPlan,
+  runListCampaignChapters,
+  runListCampaignEntries,
+  runListCampaignLocations,
+  runListCampaignScenes,
+  runListSessionPlans,
+  runReviseChapterDraft,
+  runReviseLocationDraft,
+  runReviseNotePrivate,
+  runReviseSceneDraft,
+  runReviseSessionPlanDraft,
+} from "./narrative-tools";
 import {
   attachNpcBuildDraftInputSchema,
   createCombatNpcDraftInputSchema,
@@ -162,15 +213,16 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.3.0",
+      version: "0.4.0",
     },
     {
       instructions:
         "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
-        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
+        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
+        "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
-        "Todos os mapas, NPCs, encontros, pontos, rotas e acampamentos criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
+        "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas e acampamentos criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
       maxToolInputElements: 4_000,
     },
   );
@@ -865,6 +917,623 @@ export function buildDvinteMcpServer(): McpServer {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseWorldMapJourneyDraft(principal, args));
     },
+  );
+
+  // =========================================================================
+  // Fatia 2B — Compêndio SRD 3.5, Catálogo de Sons e Roteiro Narrativo
+  // =========================================================================
+
+  server.registerTool(
+    "search_compendium",
+    {
+      title: "Buscar no Compêndio SRD 3.5 do DVinte",
+      description:
+        "Busca paginada no Compêndio D&D 3.5 (monstros, magias, talentos, perícias, classes, prestígio, itens, armas, armaduras, condições e regras) retornando IDs canônicos e o nível real de suporte no motor (automated/partial/manual/reference).",
+      inputSchema: searchCompendiumInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runSearchCompendium(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_compendium_entry",
+    {
+      title: "Consultar entrada completa do Compêndio SRD 3.5",
+      description:
+        "Retorna detalhes estruturados de uma entrada canônica do Compêndio D&D 3.5 pelo ID (e kind opcional para desambiguação), incluindo suporte real do motor e limitações.",
+      inputSchema: getCompendiumEntryInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCompendiumEntry(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_sound_catalog",
+    {
+      title: "Consultar catálogo de sons e estímulos da mesa",
+      description:
+        "Lista os IDs reais de loops de ambiente, estímulos de percepção (com CD padrão de Ouvir) e efeitos sonoros disponíveis na mesa do DVinte.",
+      inputSchema: getSoundCatalogInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetSoundCatalog(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_campaign_chapters",
+    {
+      title: "Listar capítulos da campanha",
+      description:
+        "Lista capítulos ativos da campanha autorizada em formato resumido (sem notas privadas nem ganchos secretos).",
+      inputSchema: listCampaignChaptersInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignChapters(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_campaign_chapter",
+    {
+      title: "Consultar detalhes e segredos de um capítulo",
+      description:
+        "Retorna o capítulo completo (notas privadas, ramificações, ganchos, encontros vinculados e revisão). Requer escopo campaign:narrative:read.",
+      inputSchema: getCampaignChapterInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCampaignChapter(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_campaign_locations",
+    {
+      title: "Listar locais da campanha",
+      description:
+        "Lista locais ativos da campanha autorizada com filtro por tipo e busca (sem notas privadas do mestre).",
+      inputSchema: listCampaignLocationsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignLocations(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_campaign_location",
+    {
+      title: "Consultar detalhes privados de um local",
+      description:
+        "Retorna descrição completa, notas privadas, hierarquia e tags de um local da campanha. Requer escopo campaign:narrative:read.",
+      inputSchema: getCampaignLocationInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCampaignLocation(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_campaign_scenes",
+    {
+      title: "Listar cenas da campanha",
+      description:
+        "Lista cenas ativas da campanha com filtros por capítulo, tipo e status (resumo com contadores, sem notas privadas nem textos de pistas/armadilhas).",
+      inputSchema: listCampaignScenesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignScenes(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_campaign_scene",
+    {
+      title: "Consultar cena completa (pistas, armadilhas, cues e notas)",
+      description:
+        "Retorna todos os detalhes privados de uma cena da campanha, incluindo pistas ocultas, armadilhas, textos read-aloud, NPCs, mapa e notas do mestre. Requer escopo campaign:narrative:read.",
+      inputSchema: getCampaignSceneInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCampaignScene(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_session_plans",
+    {
+      title: "Listar planos de sessão da campanha",
+      description:
+        "Lista planos de sessão da campanha em formato resumido (sem notas privadas do mestre).",
+      inputSchema: listSessionPlansInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListSessionPlans(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_session_plan",
+    {
+      title: "Consultar plano de sessão completo",
+      description:
+        "Retorna roteiro completo, cenas encadeadas, objetivos, checklist, recompensas propostas e notas privadas de um plano de sessão. Requer escopo campaign:narrative:read.",
+      inputSchema: getSessionPlanInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetSessionPlan(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_campaign_entries",
+    {
+      title: "Listar notas e registros do diário da campanha",
+      description:
+        "Lista registros ativos do diário/notas da campanha em formato resumido (sem corpo completo nem notas privadas).",
+      inputSchema: listCampaignEntriesInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignEntries(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_campaign_entry",
+    {
+      title: "Consultar nota/entrada completa do diário",
+      description:
+        "Retorna o conteúdo completo e notas privadas de um registro do diário da campanha. Requer escopo campaign:narrative:read.",
+      inputSchema: getCampaignEntryInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCampaignEntry(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_chapter_draft",
+    {
+      title: "Criar rascunho privado de capítulo",
+      description:
+        "Cria um capítulo privado do mestre (visibility: gm-secret, status: not_started, sem marcar como atual) com objetivo, ramificações, ganchos secretos e encontros vinculados. Requer idempotencyKey e escopo campaign:narrative:draft.",
+      inputSchema: createChapterDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateChapterDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_chapter_draft",
+    {
+      title: "Revisar rascunho privado de capítulo",
+      description:
+        "Atualiza um capítulo ainda estritamente privado (gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar capítulos já tornados públicos pelo mestre. Requer escopo campaign:narrative:draft.",
+      inputSchema: reviseChapterDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseChapterDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_location_draft",
+    {
+      title: "Criar rascunho privado de local",
+      description:
+        "Cria um local privado do mestre (visibility: gm-secret, invisível aos jogadores) na campanha autorizada. Requer idempotencyKey e escopo campaign:narrative:draft.",
+      inputSchema: createLocationDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateLocationDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_location_draft",
+    {
+      title: "Revisar rascunho privado de local",
+      description:
+        "Atualiza um local ainda estritamente privado (gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar locais já visíveis aos jogadores. Requer escopo campaign:narrative:draft.",
+      inputSchema: reviseLocationDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseLocationDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_scene_draft",
+    {
+      title: "Criar rascunho privado de cena",
+      description:
+        "Cria uma cena privada em rascunho (status: draft, visibility: gm-secret) pronta para revisão e futuro carregamento na mesa via scene_load_planned, com pistas ocultas, armadilhas ocultas, cues read-aloud, NPCs, mapa e encontro vinculado. Requer idempotencyKey e escopo campaign:narrative:draft.",
+      inputSchema: createSceneDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateSceneDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_scene_draft",
+    {
+      title: "Revisar rascunho privado de cena",
+      description:
+        "Atualiza uma cena ainda em rascunho privado (draft + gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar cenas já tornadas públicas ou marcadas como prontas/jogadas pelo mestre. Requer escopo campaign:narrative:draft.",
+      inputSchema: reviseSceneDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseSceneDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_session_plan_draft",
+    {
+      title: "Criar rascunho de plano de sessão",
+      description:
+        "Cria um plano de sessão em rascunho privado (status: draft, sem abrir sessão ao vivo) encadeando cenas, encontros, NPCs, objetivos, checklist e recompensas sugeridas. Requer idempotencyKey e escopo campaign:narrative:draft.",
+      inputSchema: createSessionPlanDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateSessionPlanDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_session_plan_draft",
+    {
+      title: "Revisar rascunho de plano de sessão",
+      description:
+        "Atualiza um plano de sessão ainda em rascunho (draft e não vinculado a sessão ao vivo) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Requer escopo campaign:narrative:draft.",
+      inputSchema: reviseSessionPlanDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseSessionPlanDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_note_private",
+    {
+      title: "Criar nota ou entrada privada no diário",
+      description:
+        "Cria uma anotação privada do mestre (visibility: gm-secret) no diário da campanha (lore, recap, imported_note, handout ou prologue). Requer idempotencyKey e escopo campaign:narrative:draft.",
+      inputSchema: createNotePrivateInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateNotePrivate(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_note_private",
+    {
+      title: "Revisar nota privada do diário",
+      description:
+        "Atualiza uma nota ainda estritamente privada (gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar registros já visíveis aos jogadores. Requer escopo campaign:narrative:draft.",
+      inputSchema: reviseNotePrivateInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("campaign:narrative:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseNotePrivate(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // MCP Prompts nativos — Fluxos guiados curtos e objetivos para o Mestre
+  // =========================================================================
+
+  server.registerPrompt(
+    "preparar_cena_aventura",
+    {
+      title: "Preparar cena de aventura no DVinte",
+      description:
+        "Fluxo guiado para montar uma cena completa em rascunho privado (pistas ocultas, armadilhas, cues read-aloud, NPCs, sons e mapa/encontro) ancorada nos dados reais da campanha.",
+      argsSchema: z.object({
+        campaignId: z.string().trim().optional(),
+        objetivo: z.string().trim().max(400).optional(),
+      }),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    ({ campaignId, objetivo }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text:
+              `Ajude-me a preparar uma cena de aventura no DVinte` +
+              `${campaignId ? ` (campanha ${campaignId})` : " (liste primeiro com list_authorized_campaigns)"}.\n` +
+              `${objetivo ? `Objetivo da cena: ${objetivo}\n` : ""}` +
+              `Passos obrigatórios:\n` +
+              `1. Consulte get_campaign_context, list_campaign_npcs, list_campaign_locations e list_campaign_encounters para reutilizar IDs reais.\n` +
+              `2. Se sugerir monstros, magias, armadilhas ou sons, valide IDs e suporte real com search_compendium e get_sound_catalog.\n` +
+              `3. Monte a cena em rascunho privado com create_scene_draft (pistas ocultas, armadilhas ocultas, 1–2 cues read-aloud curtos e gmNotes claros).\n` +
+              `4. Responda de forma curta e escaneável (ideal para celular), incluindo o link direto de revisão.`,
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "checar_regra_dnd35",
+    {
+      title: "Checar regra D&D 3.5 e suporte no DVinte",
+      description:
+        "Consulta rápida no Compêndio SRD 3.5 retornando a regra objetiva e o nível real de automação no motor DVinte.",
+      argsSchema: z.object({
+        duvida: z.string().trim().min(2).max(400),
+        campaignId: z.string().trim().optional(),
+      }),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    ({ duvida, campaignId }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text:
+              `Verifique a seguinte dúvida de regra D&D 3.5 usando search_compendium e get_compendium_entry` +
+              `${campaignId ? ` (campanha ${campaignId})` : " (obtenha um campaignId via list_authorized_campaigns)"}:\n` +
+              `"${duvida}"\n\n` +
+              `Responda em no máximo 5 tópicos curtos:\n` +
+              `- Regra canônica SRD 3.5 (alcance, ação, teste/CD, efeito).\n` +
+              `- Suporte real no DVinte (automated / partial / manual / reference) e limitações.\n` +
+              `- Como aplicar rapidamente na mesa sem inventar bônus fora do motor.`,
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "improvisar_na_mesa",
+    {
+      title: "Improvisar complicação ou fala na mesa",
+      description:
+        "Gera 3 opções rápidas e escaneáveis de improviso coerentes com a campanha e NPCs existentes, sem rolar dados nem alterar estado automaticamente.",
+      argsSchema: z.object({
+        situacao: z.string().trim().min(2).max(500),
+        campaignId: z.string().trim().optional(),
+      }),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    ({ situacao, campaignId }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text:
+              `Estou mestrando agora e preciso improvisar diante desta situação` +
+              `${campaignId ? ` (campanha ${campaignId})` : ""}:\n` +
+              `"${situacao}"\n\n` +
+              `Consulte o contexto necessário da campanha (e search_compendium / get_sound_catalog se útil) e responda de forma ultra objetiva (pronta para ler no celular durante a mesa):\n` +
+              `- 3 opções distintas de desdobramento (segura, tensa e surpreendente), cada uma com 1 fala curta sugerida e 1 sugestão de teste/CD D&D 3.5.\n` +
+              `- Nunca role dados por mim nem invente fatos contraditórios ao cânone da campanha.`,
+          },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "preparar_recap_pos_sessao",
+    {
+      title: "Estruturar recap pós-sessão privado",
+      description:
+        "Organiza resumo público, notas privadas do mestre, decisões do grupo e ganchos para a próxima sessão em uma nota privada (gm-secret) para revisão manual.",
+      argsSchema: z.object({
+        notas_sessao: z.string().trim().min(2).max(2000),
+        campaignId: z.string().trim().optional(),
+      }),
+      scopeChallenge: requireCumulativeScopes("campaign:read"),
+    },
+    ({ notas_sessao, campaignId }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text:
+              `Organize o pós-sessão da campanha${campaignId ? ` (${campaignId})` : ""} com base nestas anotações:\n` +
+              `${notas_sessao}\n\n` +
+              `1. Consulte list_campaign_chapters e get_campaign_context para manter consistência de nomes e capítulos.\n` +
+              `2. Separe claramente: Resumo para jogadores (sem spoilers), Notas privadas do mestre, Decisões marcantes, Mudanças no mundo e Gancho da próxima sessão.\n` +
+              `3. Se o escopo campaign:narrative:draft estiver autorizado, salve apenas como nota privada (create_note_private com kind: "recap", sempre gm-secret) e devolva o link para eu revisar e publicar manualmente.`,
+          },
+        },
+      ],
+    }),
   );
 
   return server;

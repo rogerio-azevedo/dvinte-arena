@@ -9,7 +9,13 @@ export const metadata: Metadata = {
 
 type CampaignSearchParams = {
   section?: string;
+  view?: string;
   mapId?: string;
+  sceneId?: string;
+  chapterId?: string;
+  locationId?: string;
+  planId?: string;
+  entryId?: string;
   npcId?: string;
   creatureId?: string;
   rosterId?: string;
@@ -42,7 +48,13 @@ async function CampaignLoader({
     <CampaignHubClient
       campaignId={campaignId}
       initialSection={resolvedSearch.section}
+      initialView={resolvedSearch.view}
       initialMapId={resolvedSearch.mapId}
+      initialSceneId={resolvedSearch.sceneId}
+      initialChapterId={resolvedSearch.chapterId}
+      initialLocationId={resolvedSearch.locationId}
+      initialPlanId={resolvedSearch.planId}
+      initialEntryId={resolvedSearch.entryId}
       initialNpcId={resolvedSearch.npcId}
       initialCreatureId={resolvedSearch.creatureId}
       initialRosterId={resolvedSearch.rosterId}

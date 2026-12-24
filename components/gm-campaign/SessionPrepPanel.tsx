@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { GmChapter, GmNpc } from "@/lib/game/gm-campaign/organizer";
@@ -15,6 +15,7 @@ import { gmFetch } from "./client-api";
 interface SessionPrepPanelProps {
   campaignId: string;
   encounters: Array<{ id: string; title: string; latestRevisionNumber: number }>;
+  initialPlanId?: string;
   onJumpToSection: (section: "scenes" | "encounters" | "chapters" | "sessions") => void;
   onSessionsChanged: () => Promise<void>;
 }
@@ -38,10 +39,12 @@ const PLAN_STATUS_STYLE: Record<GmSessionPlanStatus, string> = {
 export function SessionPrepPanel({
   campaignId,
   encounters,
+  initialPlanId,
   onJumpToSection,
   onSessionsChanged,
 }: SessionPrepPanelProps) {
   const router = useRouter();
+  const lastOpenedPlanIdRef = useRef<string | null>(null);
   const [plans, setPlans] = useState<GmSessionPlan[]>([]);
   const [scenes, setScenes] = useState<GmScene[]>([]);
   const [chapters, setChapters] = useState<GmChapter[]>([]);
@@ -113,6 +116,32 @@ export function SessionPrepPanel({
         setChapters(ch);
         setNpcs(np);
         setError(null);
+        if (initialPlanId && lastOpenedPlanIdRef.current !== initialPlanId) {
+          const hit = pl.find((p) => p.id === initialPlanId);
+          if (hit) {
+            lastOpenedPlanIdRef.current = initialPlanId;
+            setEditing(hit);
+            setTitle(hit.title);
+            setScheduledForLabel(hit.scheduledForLabel);
+            setChapterId(hit.chapterId ?? "");
+            setStatus(hit.status);
+            setPreviousSummary(hit.previousSummary);
+            setPlayerRecap(hit.playerRecap);
+            setStartingPoint(hit.startingPoint);
+            setSceneIds([...hit.sceneIds]);
+            setObjectivesText(hit.objectives.join("\n"));
+            setCluesText(hit.clues.join("\n"));
+            setNpcIds([...hit.npcIds]);
+            setEncounterIds([...hit.encounterIds]);
+            setXpEach(hit.proposedRewards.xpEach);
+            setGoldGpEach(hit.proposedRewards.goldGpEach);
+            setRewardItemsText(hit.proposedRewards.items.join(", "));
+            setRewardNotes(hit.proposedRewards.notes ?? "");
+            setChecklist(structuredClone(hit.checklist));
+            setGmNotes(hit.gmNotes ?? "");
+            setShowForm(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -124,7 +153,7 @@ export function SessionPrepPanel({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived]);
+  }, [campaignId, includeArchived, initialPlanId]);
 
   function openNew() {
     setEditing(null);

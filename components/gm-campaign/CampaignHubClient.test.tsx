@@ -301,4 +301,119 @@ describe("CampaignHubClient (Onda B)", () => {
       expect(screen.getByText(/Adicionar unidades ao encontro/i)).toBeTruthy(),
     );
   });
+
+  it("abre diretamente o editor da cena quando recebe initialSceneId (deep link Fatia 2B)", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const sceneId = "66666666-6666-4666-8666-666666666666";
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === `/api/mesa/${campaignId}`) {
+        return new Response(
+          JSON.stringify({
+            id: campaignId,
+            title: "Campanha Deep Link Cena",
+            description: "",
+            status: "active",
+            revision: 1,
+            settings: {
+              version: 1,
+              showEnemyHpToPlayers: false,
+              allowPlayerFreeRoll: true,
+              defaultAiDifficulty: "heroic",
+            },
+            role: "gm",
+            you: "gm-1",
+            members: [],
+            sessions: [],
+            creatures: [],
+            encounters: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `/api/mesa/${campaignId}/overview`) {
+        return new Response(
+          JSON.stringify({
+            profile: {
+              campaignId,
+              mode: "fresh",
+              worldName: "",
+              premisePrivate: "",
+              rulesVariant: "D&D 3.5 SRD",
+              progressionMethod: "milestone",
+              startingLevel: 1,
+              currentChapterId: null,
+              currentWhereWeAre: "",
+              nextSessionNote: "",
+              narrativePending: [],
+              revision: 1,
+              updatedAt: "2026-12-24T12:00:00.000Z",
+            },
+            progress: { totalChapters: 0, notStarted: 0, inProgress: 0, completed: 0 },
+            currentChapter: null,
+            counts: {
+              chapters: 0,
+              locations: 0,
+              npcs: 0,
+              entries: 0,
+              rosterHeroes: 0,
+              joinedHeroes: 0,
+              creatures: 0,
+              encounters: 0,
+              sessions: 0,
+            },
+            roster: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === `/api/mesa/${campaignId}/scenes`) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: sceneId,
+              campaignId,
+              chapterId: null,
+              locationId: null,
+              title: "Nave do Sino Rachado",
+              kind: "exploration",
+              sortOrder: 0,
+              status: "draft",
+              visibility: "gm-secret",
+              mapRef: { kind: "blank", mode: "theater", title: "Espaço livre" },
+              linkedEncounterId: null,
+              npcIds: [],
+              publicDescription: "Salão abobadado",
+              gmNotes: "Notas secretas",
+              clues: [],
+              traps: [],
+              cues: [],
+              revision: 1,
+              archivedAt: null,
+              updatedAt: "2026-12-24T12:00:00.000Z",
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    render(
+      <CampaignHubClient
+        campaignId={campaignId}
+        initialSection="maps"
+        initialView="scenes"
+        initialSceneId={sceneId}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("Nave do Sino Rachado")).toBeTruthy(),
+    );
+  });
 });
