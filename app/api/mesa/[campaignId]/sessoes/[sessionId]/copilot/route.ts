@@ -12,15 +12,21 @@ import {
   setSessionCopilotReadEnabledForGm,
 } from "@/lib/server/gm-copilot/session-config";
 
-const toggleCopilotSchema = z.object({
-  readEnabled: z.boolean(),
-  ttlHours: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_LIVE_SESSION_TTL_HOURS)
-    .default(DEFAULT_LIVE_SESSION_TTL_HOURS),
-});
+const toggleCopilotSchema = z
+  .object({
+    readEnabled: z.boolean().optional(),
+    proposeEnabled: z.boolean().optional(),
+    ttlHours: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_LIVE_SESSION_TTL_HOURS)
+      .default(DEFAULT_LIVE_SESSION_TTL_HOURS),
+  })
+  .refine(
+    (v) => v.readEnabled !== undefined || v.proposeEnabled !== undefined,
+    "Informe readEnabled e/ou proposeEnabled.",
+  );
 
 export async function GET(
   request: Request,
@@ -49,6 +55,7 @@ export async function POST(
       campaignId: cid,
       sessionId: sid,
       readEnabled: body.readEnabled,
+      proposeEnabled: body.proposeEnabled,
       ttlHours: body.ttlHours,
       origin: request.headers.get("origin"),
     });

@@ -162,6 +162,13 @@
       "when": 1798134228841,
       "tag": "0022_gm_copilot_session_config",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798135332753,
+      "tag": "0023_gm_copilot_proposals_drafts",
+      "breakpoints": true
     }
   ]
 }

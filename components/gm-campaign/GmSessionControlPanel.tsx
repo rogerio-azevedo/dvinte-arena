@@ -73,6 +73,9 @@ interface GmSessionControlPanelProps {
   onSelectVisionTool: (tool: GmVisionBoardTool) => void;
   onInspectAsHero: (heroId: string | null) => void;
   onOpenWrapUp: () => void;
+  proposalsSignal?: number;
+  onPendingProposalsChange?: (count: number) => void;
+  onProposalApproved?: () => void;
   onSend: (cmd: GmSessionCommand) => Promise<void>;
 }
 
@@ -90,6 +93,9 @@ export function GmSessionControlPanel({
   onSelectVisionTool,
   onInspectAsHero,
   onOpenWrapUp,
+  proposalsSignal,
+  onPendingProposalsChange,
+  onProposalApproved,
   onSend,
 }: GmSessionControlPanelProps) {
   const { openSearch } = useCompendium();
@@ -268,6 +274,10 @@ export function GmSessionControlPanel({
         campaignId={snapshot.campaignId}
         sessionId={snapshot.sessionId}
         phase={snapshot.phase}
+        revision={snapshot.revision}
+        proposalsSignal={proposalsSignal}
+        onPendingProposalsChange={onPendingProposalsChange}
+        onProposalApproved={onProposalApproved}
       />
       <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
         {(

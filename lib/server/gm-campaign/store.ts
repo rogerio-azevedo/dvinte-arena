@@ -13,6 +13,7 @@ import {
   gmCampaignRoster,
   gmChapter,
   gmCommand,
+  gmCopilotProposal,
   gmCreature,
   gmEncounter,
   gmEncounterRevision,
@@ -3895,8 +3896,17 @@ export async function executeGmSessionCommand(
           );
         await tx
           .update(gmSessionCopilotConfig)
-          .set({ readEnabled: false, updatedAt: now })
+          .set({ readEnabled: false, proposeEnabled: false, updatedAt: now })
           .where(eq(gmSessionCopilotConfig.sessionId, sessionId));
+        await tx
+          .update(gmCopilotProposal)
+          .set({ status: "expired", updatedAt: now })
+          .where(
+            and(
+              eq(gmCopilotProposal.sessionId, sessionId),
+              eq(gmCopilotProposal.status, "pending"),
+            ),
+          );
         await appendEvent(tx, {
           campaignId,
           sessionId,

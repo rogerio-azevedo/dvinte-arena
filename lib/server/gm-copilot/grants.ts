@@ -5,8 +5,10 @@ import { db } from "@/lib/db/client";
 import {
   gmCampaign,
   gmCopilotAuditLog,
+  gmCopilotDraft,
   gmCopilotGrant,
   gmCopilotIdempotency,
+  gmCopilotProposal,
   gmMember,
   oauthAccessToken,
   oauthClient,
@@ -1089,11 +1091,15 @@ export async function revokeEntireCopilotClient(
 export async function cleanupCopilotOperationalRows(): Promise<{
   expiredIdempotencyDeleted: number;
   oldAuditDeleted: number;
+  expiredProposalsMarked: number;
+  oldProposalsDeleted: number;
+  expiredDraftsDeleted: number;
 }> {
   const now = new Date();
   const auditCutoff = new Date(
     now.getTime() - MCP_AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
   );
+  const proposalRetentionCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const deletedIdemp = await db
     .delete(gmCopilotIdempotency)
@@ -1105,8 +1111,35 @@ export async function cleanupCopilotOperationalRows(): Promise<{
     .where(lt(gmCopilotAuditLog.createdAt, auditCutoff))
     .returning({ id: gmCopilotAuditLog.id });
 
+  const markedProposals = await db
+    .update(gmCopilotProposal)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        eq(gmCopilotProposal.status, "pending"),
+        lt(gmCopilotProposal.expiresAt, now),
+      ),
+    )
+    .returning({ id: gmCopilotProposal.id })
+    .catch(() => []);
+
+  const deletedOldProposals = await db
+    .delete(gmCopilotProposal)
+    .where(lt(gmCopilotProposal.updatedAt, proposalRetentionCutoff))
+    .returning({ id: gmCopilotProposal.id })
+    .catch(() => []);
+
+  const deletedDrafts = await db
+    .delete(gmCopilotDraft)
+    .where(lt(gmCopilotDraft.expiresAt, now))
+    .returning({ id: gmCopilotDraft.id })
+    .catch(() => []);
+
   return {
     expiredIdempotencyDeleted: deletedIdemp.length,
     oldAuditDeleted: deletedAudit.length,
+    expiredProposalsMarked: markedProposals.length,
+    oldProposalsDeleted: deletedOldProposals.length,
+    expiredDraftsDeleted: deletedDrafts.length,
   };
 }

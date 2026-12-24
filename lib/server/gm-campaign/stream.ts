@@ -1,6 +1,6 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { gmMember, gmSession, session } from "@/lib/db/schema";
+import { gmCopilotProposal, gmMember, gmSession, session } from "@/lib/db/schema";
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import { assertCampaignUuid, assertEntityUuid, gmApi } from "./api";
 import { GmCampaignError } from "./errors";
@@ -11,10 +11,21 @@ function pollDelayFor(phase: GmSessionPhase): number {
   return 5000;
 }
 
+function isMissingRelationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code =
+    (err as { code?: unknown; cause?: { code?: unknown } }).code ??
+    (err as { cause?: { code?: unknown } }).cause?.code;
+  return code === "42P01";
+}
+
 /**
  * SSE adaptativo de invalidação para a sessão de Campanha com Mestre.
  * Revalida membership ativa + sessão de login a cada tick; envia apenas o número da revisão
  * (nunca envia payload privado ou segredo do GM no stream).
+ * Para o Mestre (role === "gm"), envia também `event: proposals` com um fingerprint leve
+ * (contagem + epoch da última atualização) quando há alteração na fila privada de propostas.
+ * Jogadores NUNCA recebem `event: proposals`.
  */
 export function gmSessionStream(
   request: Request,
@@ -24,11 +35,14 @@ export function gmSessionStream(
   return gmApi(request, async ({ userId, sessionId: authSessionId }) => {
     const cid = assertCampaignUuid(campaignId);
     const sid = assertEntityUuid(sessionId, "Sessão");
-    async function readState(): Promise<{ revision: number; phase: GmSessionPhase } | undefined> {
+    async function readState(): Promise<
+      { revision: number; phase: GmSessionPhase; role: "gm" | "player" } | undefined
+    > {
       const [row] = await db
         .select({
           revision: gmSession.revision,
           phase: gmSession.phase,
+          role: gmMember.role,
         })
         .from(gmSession)
         .innerJoin(
@@ -56,21 +70,52 @@ export function gmSessionStream(
       return row;
     }
 
+    async function readProposalsFingerprint(): Promise<string> {
+      try {
+        const [row] = await db
+          .select({
+            count: sql<number>`count(*)::int`,
+            maxEpoch: sql<string>`coalesce(max(extract(epoch from ${gmCopilotProposal.updatedAt})), 0)::text`,
+          })
+          .from(gmCopilotProposal)
+          .where(
+            and(
+              eq(gmCopilotProposal.sessionId, sid),
+              eq(gmCopilotProposal.campaignId, cid),
+              eq(gmCopilotProposal.status, "pending"),
+              gt(gmCopilotProposal.expiresAt, sql`now()`),
+            ),
+          );
+        return `${row?.count ?? 0}:${row?.maxEpoch ?? "0"}`;
+      } catch (err) {
+        if (isMissingRelationError(err)) return "0:0";
+        throw err;
+      }
+    }
+
     const initial = await readState();
     if (!initial) {
       throw new GmCampaignError("Sessão indisponível.", 404);
     }
+
+    const initialProposalsFp =
+      initial.role === "gm" ? await readProposalsFingerprint() : null;
 
     const encoder = new TextEncoder();
     let stop: (cancelled?: boolean) => void;
     const stream = new ReadableStream({
       start(controller) {
         let lastRevision = initial.revision;
+        let lastProposalsFp = initialProposalsFp ?? "0:0";
         let closed = false;
         let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
         const send = (revision: number) =>
           controller.enqueue(encoder.encode(`data: ${revision}\n\n`));
+        const sendProposals = (fp: string) =>
+          controller.enqueue(
+            encoder.encode(`event: proposals\ndata: ${fp}\n\n`),
+          );
         const abort = () => stop();
         const limit = setTimeout(abort, 50_000);
         const heartbeat = setInterval(
@@ -97,6 +142,13 @@ export function gmSessionStream(
               lastRevision = current.revision;
               send(current.revision);
             }
+            if (current.role === "gm") {
+              const fp = await readProposalsFingerprint();
+              if (!closed && fp !== lastProposalsFp) {
+                lastProposalsFp = fp;
+                sendProposals(fp);
+              }
+            }
             pollTimer = setTimeout(tick, pollDelayFor(current.phase));
           } catch {
             stop();
@@ -106,6 +158,13 @@ export function gmSessionStream(
         if (request.signal.aborted) return stop();
         request.signal.addEventListener("abort", abort);
         send(initial.revision);
+        if (
+          initial.role === "gm" &&
+          initialProposalsFp &&
+          !initialProposalsFp.startsWith("0:")
+        ) {
+          sendProposals(initialProposalsFp);
+        }
         pollTimer = setTimeout(tick, pollDelayFor(initial.phase));
       },
       cancel() {

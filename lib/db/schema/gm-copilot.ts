@@ -8,6 +8,7 @@ import {
   timestamp,
   unique,
 } from "drizzle-orm/pg-core";
+import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import type { GmCopilotScope } from "@/lib/game/gm-copilot/scopes";
 import { session, user } from "./auth";
 import { gmCampaign, gmSession } from "./gm-campaigns";
@@ -314,6 +315,7 @@ export const gmSessionCopilotConfig = pgTable(
       .notNull()
       .references(() => gmCampaign.id, { onDelete: "cascade" }),
     readEnabled: boolean("read_enabled").notNull().default(false),
+    proposeEnabled: boolean("propose_enabled").notNull().default(false),
     enabledByUserId: text("enabled_by_user_id").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -323,5 +325,109 @@ export const gmSessionCopilotConfig = pgTable(
   },
   (t) => [
     index("gm_session_copilot_campaign_read_idx").on(t.campaignId, t.readEnabled),
+  ],
+);
+
+export type GmCopilotProposalKind = "engine_command" | "read_aloud_card";
+export type GmCopilotProposalInvalidationPolicy =
+  | "strict_revision"
+  | "phase_only"
+  | "soft_warn";
+export type GmCopilotProposalStatus =
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "expired"
+  | "superseded"
+  | "failed";
+
+/**
+ * Fila privada de propostas ao vivo do Copiloto (Fatia 3B).
+ * Nenhuma proposta é aplicada ou exibida aos jogadores até aprovação autenticada do Mestre via UI web.
+ */
+export const gmCopilotProposal = pgTable(
+  "gm_copilot_proposal",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    batchId: text("batch_id"),
+    batchTitle: text("batch_title"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    kind: text("kind").$type<GmCopilotProposalKind>().notNull(),
+    title: text("title").notNull(),
+    commandJson: jsonb("command_json").$type<Record<string, unknown>>().notNull(),
+    safetySummary: text("safety_summary").notNull(),
+    previewJson: jsonb("preview_json").$type<Record<string, unknown>>().notNull(),
+    baseRevision: integer("base_revision").notNull(),
+    basePhase: text("base_phase").$type<GmSessionPhase>().notNull(),
+    invalidationPolicy: text("invalidation_policy")
+      .$type<GmCopilotProposalInvalidationPolicy>()
+      .notNull(),
+    status: text("status")
+      .$type<GmCopilotProposalStatus>()
+      .notNull()
+      .default("pending"),
+    expiresAt: time("expires_at").notNull(),
+    resolvedAt: time("resolved_at"),
+    resolvedByUserId: text("resolved_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    executionResultJson: jsonb("execution_result_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_copilot_proposal_session_status_idx").on(
+      t.sessionId,
+      t.status,
+      t.createdAt,
+    ),
+    index("gm_copilot_proposal_session_batch_idx").on(t.sessionId, t.batchId),
+    index("gm_copilot_proposal_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export type GmCopilotDraftKind = "session_recap";
+export type GmCopilotDraftStatus = "draft" | "loaded" | "dismissed";
+
+/**
+ * Área de staging privada do Copiloto para rascunhos que nunca devem ser publicados diretamente
+ * (ex.: recap pós-sessão carregável no SessionWrapUpModal antes de salvar em gm_session_recap).
+ */
+export const gmCopilotDraft = pgTable(
+  "gm_copilot_draft",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<GmCopilotDraftKind>().notNull().default("session_recap"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    payloadJson: jsonb("payload_json").$type<Record<string, unknown>>().notNull(),
+    status: text("status").$type<GmCopilotDraftStatus>().notNull().default("draft"),
+    expiresAt: time("expires_at").notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_copilot_draft_session_kind_idx").on(t.sessionId, t.kind, t.status),
+    index("gm_copilot_draft_expires_idx").on(t.expiresAt),
   ],
 );

@@ -124,6 +124,16 @@ import {
   runReviseRosterHeroDraft,
 } from "./roster-tools";
 import {
+  cancelSessionProposalInputSchema,
+  createSessionRecapDraftInputSchema,
+  listPendingSessionProposalsInputSchema,
+  proposeSessionActionInputSchema,
+  runCancelSessionProposal,
+  runCreateSessionRecapDraft,
+  runListPendingSessionProposals,
+  runProposeSessionAction,
+} from "./session-propose-tools";
+import {
   getSessionStateInputSchema,
   listActiveSessionsInputSchema,
   runGetSessionState,
@@ -219,17 +229,18 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.5.0",
+      version: "0.6.0",
     },
     {
       instructions:
         "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
         "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
-        "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis; nunca role dados pelo jogador/mestre nem altere a sessão. " +
+        "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis. " +
+        "Quando copilotCapabilities.propose estiver ativo, você pode propor ações individuais ou pacotes correlacionados (batchTitle, até 5 itens) com propose_session_action, e salvar rascunhos privados de pós-sessão com create_session_recap_draft — nenhuma proposta é executada ou exibida aos jogadores antes de aprovação explícita do Mestre na UI web. Nunca role dados pelo jogador/mestre nem fabrique resultados mecânicos. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
-        "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas e acampamentos criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
+        "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas, acampamentos e rascunhos de recap criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
       maxToolInputElements: 4_000,
     },
   );
@@ -1456,6 +1467,94 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runGetSessionState(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia 3B — Condução Assistida por Propostas + Rascunho de Pós-Sessão
+  // =========================================================================
+
+  server.registerTool(
+    "propose_session_action",
+    {
+      title: "Propor ação ou pacote de cena para aprovação do Mestre",
+      description:
+        "Enfileira 1 a 5 propostas validadas por dry-run (cartão narrativo privado, áudio/trilha, visão/luz, revelar pista/armadilha/porta/unidade oculta, pedir teste sem dano automático, registro de efeito manual ou spawn oculto) na bandeja privada do Mestre para aprovação em 1 clique. Nunca executa nada diretamente nem exibe aos jogadores. Exige expectedRevision, idempotencyKey, toggle 'Permitir propostas' ligado e escopos session:read + session:propose.",
+      inputSchema: proposeSessionActionInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read", "session:propose"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runProposeSessionAction(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_pending_session_proposals",
+    {
+      title: "Listar fila privada de propostas da sessão",
+      description:
+        "Retorna as propostas pendentes (e opcionalmente resolvidas recentes) da fila privada do Mestre na sessão, com avaliação atual de staleness (fresh / soft_warn / stale_blocked / expired). Requer escopo session:read.",
+      inputSchema: listPendingSessionProposalsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListPendingSessionProposals(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "cancel_session_proposal",
+    {
+      title: "Cancelar proposta pendente antes da aprovação",
+      description:
+        "Cancela (marca como superseded) uma proposta ainda pendente criada por esta mesma conexão MCP antes que o Mestre a aprove. Nunca desfaz ações já aprovadas. Exige idempotencyKey e escopos session:read + session:propose.",
+      inputSchema: cancelSessionProposalInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read", "session:propose"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCancelSessionProposal(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_session_recap_draft",
+    {
+      title: "Salvar rascunho privado de recap pós-sessão",
+      description:
+        "Salva um rascunho privado (gm_copilot_draft, invisível aos jogadores) de resumo pós-sessão estruturado (resumo público, notas privadas do mestre, decisões, mudanças no mundo, gancho e atualização do capítulo) para o Mestre carregar, revisar e publicar manualmente no modal Pós-Sessão. Exige idempotencyKey e escopo session:propose.",
+      inputSchema: createSessionRecapDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:propose"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateSessionRecapDraft(principal, args));
     },
   );
 

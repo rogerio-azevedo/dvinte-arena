@@ -201,6 +201,8 @@ export function SessionTableClient({
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [perceptionReady, setPerceptionReady] = useState(false);
   const [freeDiceExpr, setFreeDiceExpr] = useState("1d20");
+  const [proposalsSignal, setProposalsSignal] = useState(0);
+  const [pendingProposalsBadge, setPendingProposalsBadge] = useState(0);
   const [showWrapUp, setShowWrapUp] = useState(false);
   const [showMySheetModal, setShowMySheetModal] = useState(false);
   const [activeArtifactModal, setActiveArtifactModal] = useState<{
@@ -265,6 +267,7 @@ export function SessionTableClient({
   }, [campaignId, sessionId, viewAsPlayer, viewAsHeroId]);
 
   // SSE adaptativo: recarrega snapshot sempre que a revisão no servidor avançar
+  // e sinaliza a fila privada de propostas do Mestre (evento `proposals` é GM-only no servidor).
   useEffect(() => {
     const source = new EventSource(
       `/api/mesa/${campaignId}/sessoes/${sessionId}/stream`,
@@ -275,7 +278,16 @@ export function SessionTableClient({
         void loadSnapshot(viewAsPlayer, viewAsHeroId);
       }
     };
+    const onProposals = (ev: MessageEvent) => {
+      const countPart = Number(String(ev.data ?? "").split(":")[0]);
+      if (Number.isFinite(countPart) && countPart >= 0) {
+        setPendingProposalsBadge(countPart);
+      }
+      setProposalsSignal((n) => n + 1);
+    };
+    source.addEventListener("proposals", onProposals as EventListener);
     return () => {
+      source.removeEventListener("proposals", onProposals as EventListener);
       source.close();
     };
   }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
@@ -1002,6 +1014,11 @@ export function SessionTableClient({
                 }`}
               >
                 {label}
+                {id === "gm" && pendingProposalsBadge > 0 && (
+                  <span className="ml-1 inline-flex items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-bold text-[#140f0c]">
+                    {pendingProposalsBadge}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -1455,6 +1472,9 @@ export function SessionTableClient({
                   setViewAsPlayer(true);
                 }}
                 onOpenWrapUp={() => setShowWrapUp(true)}
+                proposalsSignal={proposalsSignal}
+                onPendingProposalsChange={setPendingProposalsBadge}
+                onProposalApproved={() => void loadSnapshot(viewAsPlayer, viewAsHeroId)}
                 onSend={sendCommand}
               />
             )}

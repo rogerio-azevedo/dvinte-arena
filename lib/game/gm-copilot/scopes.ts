@@ -10,6 +10,7 @@ export const GM_COPILOT_SCOPES = [
   "campaign:narrative:read",
   "campaign:narrative:draft",
   "session:read",
+  "session:propose",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -106,6 +107,13 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     description:
       "Permite listar sessões abertas onde o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' e consultar o estado de mesa (cena, pistas/armadilhas, combate, eventos e resumo das fichas do grupo). Somente leitura; nunca altera a sessão.",
     readOnly: true,
+  },
+  {
+    scope: "session:propose",
+    label: "Propor ações ao vivo e rascunhos de recap",
+    description:
+      "Permite enviar propostas tipadas de direção de mesa (áudio, luz/fog, pistas, portas, NPCs de cena, spawn oculto, testes reais pelo motor e cartões read-aloud) para a fila privada do Mestre e criar rascunhos privados de recap pós-sessão. Nada entra em vigor sem aprovação explícita do Mestre na UI.",
+    readOnly: false,
   },
 ];
 

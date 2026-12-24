@@ -492,7 +492,7 @@ export async function runListActiveSessions(
       updatedAt: s.updatedAt,
       copilotEnabledAt: s.copilotEnabledAt,
       copilotExpiresAt: s.copilotExpiresAt,
-      copilotCapabilities: { read: true, propose: false, delegate: false },
+      copilotCapabilities: { read: true, propose: s.proposeEnabled, delegate: false },
       ...sessionTableUrl(grant.campaignId, s.sessionId),
     }));
 
@@ -570,7 +570,7 @@ export async function runGetSessionState(
       phase: snapshot.phase,
       revision: snapshot.revision,
       view: input.view,
-      copilotCapabilities: { read: true, propose: false, delegate: false },
+      copilotCapabilities: { read: true, propose: liveConfig.proposeEnabled, delegate: false },
       copilotExpiresAt: liveConfig.expiresAt,
       ...sessionTableUrl(grant.campaignId, snapshot.sessionId),
     };

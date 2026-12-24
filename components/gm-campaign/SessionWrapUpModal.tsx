@@ -7,7 +7,18 @@ import type {
   GmSessionRecapPlayerView,
   GmSettlement,
 } from "@/lib/game/gm-campaign/prep";
+import type { McpSessionRecapDraftPayload } from "@/lib/game/gm-copilot/proposals";
 import { gmFetch } from "./client-api";
+
+interface CopilotRecapDraftDto {
+  id: string;
+  campaignId: string;
+  sessionId: string;
+  status: "draft" | "loaded" | "dismissed";
+  payload: McpSessionRecapDraftPayload;
+  createdAt: string;
+  expiresAt: string;
+}
 
 interface SessionWrapUpModalProps {
   campaignId: string;
@@ -33,6 +44,7 @@ export function SessionWrapUpModal({
   const [tab, setTab] = useState<"recap" | "settlement">("recap");
   const [recaps, setRecaps] = useState<Array<GmSessionRecap | GmSessionRecapPlayerView>>([]);
   const [settlements, setSettlements] = useState<GmSettlement[]>([]);
+  const [copilotDrafts, setCopilotDrafts] = useState<CopilotRecapDraftDto[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Recap form (versionado, sem mutar a sessão fechada)
@@ -66,11 +78,17 @@ export function SessionWrapUpModal({
       gmFetch<GmSettlement[]>(
         `/api/mesa/${campaignId}/sessoes/${sessionId}/settlement`,
       ),
+      isGm
+        ? gmFetch<{ drafts: CopilotRecapDraftDto[] }>(
+            `/api/mesa/${campaignId}/sessoes/${sessionId}/recap-draft`,
+          ).catch(() => ({ drafts: [] as CopilotRecapDraftDto[] }))
+        : Promise.resolve({ drafts: [] as CopilotRecapDraftDto[] }),
     ])
-      .then(([r, s]) => {
+      .then(([r, s, d]) => {
         if (!active) return;
         setRecaps(r);
         setSettlements(s);
+        setCopilotDrafts(d.drafts ?? []);
         const latest = r[0];
         if (latest) {
           setSummaryPublic(latest.summaryPublic);
@@ -91,7 +109,47 @@ export function SessionWrapUpModal({
     return () => {
       active = false;
     };
-  }, [campaignId, sessionId]);
+  }, [campaignId, sessionId, isGm]);
+
+  async function handleLoadCopilotDraft(draft: CopilotRecapDraftDto) {
+    const p = draft.payload;
+    setSummaryPublic(p.summaryPublic);
+    setGmNotes(p.gmNotes ?? "");
+    setDecisionsText((p.decisions ?? []).join("\n"));
+    setWorldChangesText((p.worldChanges ?? []).join("\n"));
+    setNextSessionHook(p.nextSessionHook ?? "");
+    if (p.chapterId && chapters.some((c) => c.id === p.chapterId)) {
+      setChapterId(p.chapterId);
+    }
+    if (p.updateWhereWeAre) setUpdateWhereWeAre(p.updateWhereWeAre);
+    if (p.updateNextSessionNote) setUpdateNextSessionNote(p.updateNextSessionNote);
+    setFeedback(
+      "Rascunho do Copiloto carregado no formulário. Revise os campos e clique em Salvar para publicar aos jogadores.",
+    );
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/sessoes/${sessionId}/recap-draft`, {
+        method: "POST",
+        json: { draftId: draft.id, action: "mark_loaded" },
+      });
+      setCopilotDrafts((prev) =>
+        prev.map((d) => (d.id === draft.id ? { ...d, status: "loaded" } : d)),
+      );
+    } catch {
+      // Não bloqueia edição local se falhar marcação
+    }
+  }
+
+  async function handleDismissCopilotDraft(draftId: string) {
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/sessoes/${sessionId}/recap-draft`, {
+        method: "POST",
+        json: { draftId, action: "dismiss" },
+      });
+      setCopilotDrafts((prev) => prev.filter((d) => d.id !== draftId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao descartar rascunho.");
+    }
+  }
 
   async function refresh() {
     const [r, s] = await Promise.all([
@@ -261,6 +319,39 @@ export function SessionWrapUpModal({
             <p className="text-[#8f7b65]">Carregando registros...</p>
           ) : tab === "recap" ? (
             <>
+              {isGm && copilotDrafts.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-amber-700/50 bg-amber-950/20 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-amber-300">
+                        Rascunho de Pós-Sessão do Copiloto (privado do Mestre)
+                      </p>
+                      <p className="text-[11px] text-[#c9b49a]">
+                        Salvo em {new Date(copilotDrafts[0]!.createdAt).toLocaleString("pt-BR")} ·
+                        invisível aos jogadores até você revisar e salvar abaixo.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleLoadCopilotDraft(copilotDrafts[0]!)}
+                        className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-[#140f0c] hover:bg-amber-500 disabled:opacity-50"
+                      >
+                        Carregar rascunho do Copiloto
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDismissCopilotDraft(copilotDrafts[0]!.id)}
+                        className="rounded-lg border border-[#4a3623] px-2.5 py-1.5 text-[11px] text-[#b9a48a] hover:text-white disabled:opacity-50"
+                      >
+                        Descartar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               {isGm && (
                 <form onSubmit={handleSaveRecap} className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#221812] p-4">
                   <label className="flex flex-col gap-1 text-[#b9a48a]">
