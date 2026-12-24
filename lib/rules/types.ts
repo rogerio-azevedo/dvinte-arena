@@ -4,6 +4,8 @@ export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
 export type AbilityScores = Record<Ability, number>;
 
+export type PointBuyBudget = 15 | 22 | 25 | 28 | 32;
+
 export type Size =
   | "fine"
   | "diminutive"
@@ -854,6 +856,8 @@ export interface CharacterBuild {
   /** Grimório completo 0º–9º círculo (todas as 608 magias SRD 3.5). */
   grimoire?: CharacterGrimoire;
   alignment: Alignment;
+  /** Orçamento de compra de pontos por nível de campanha (15, 22, 25, 28 ou 32). Ausente nas fichas antigas (= 25). */
+  pointBuyBudget?: PointBuyBudget;
   baseScores: AbilityScores;
   skillRanks: Record<string, number>;
   feats: string[];

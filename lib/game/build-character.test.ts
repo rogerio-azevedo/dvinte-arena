@@ -29,6 +29,40 @@ describe("validateBuild", () => {
     expect(validateBuild(bad).length).toBeGreaterThan(0);
   });
 
+  test("validates all campaign point-buy tiers (15, 22, 25, 28, 32) and rejects mismatches", () => {
+    const validByTier = [
+      { pointBuyBudget: 15 as const, baseScores: { str: 13, dex: 12, con: 11, int: 10, wis: 9, cha: 8 } },
+      { pointBuyBudget: 22 as const, baseScores: { str: 15, dex: 13, con: 12, int: 11, wis: 10, cha: 8 } },
+      { pointBuyBudget: 25 as const, baseScores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 } },
+      { pointBuyBudget: 28 as const, baseScores: { str: 16, dex: 14, con: 13, int: 12, wis: 11, cha: 8 } },
+      { pointBuyBudget: 32 as const, baseScores: { str: 16, dex: 15, con: 14, int: 13, wis: 11, cha: 8 } },
+    ];
+    for (const entry of validByTier) {
+      expect(validateBuild({ ...fighter, ...entry })).toEqual([]);
+    }
+
+    // 32 points without declaring pointBuyBudget still validates against default 25
+    expect(
+      validateBuild({
+        ...fighter,
+        baseScores: { str: 16, dex: 15, con: 14, int: 13, wis: 11, cha: 8 },
+      }),
+    ).toContain("A compra de pontos deve somar exatamente 25.");
+
+    // 25 points with pointBuyBudget 32 fails against 32
+    expect(validateBuild({ ...fighter, pointBuyBudget: 32 })).toContain(
+      "A compra de pontos deve somar exatamente 32.",
+    );
+
+    // Unsupported tier value is rejected
+    expect(
+      validateBuild({
+        ...fighter,
+        pointBuyBudget: 30 as unknown as 32,
+      }),
+    ).toContain("Nível de campanha inválido para compra de pontos.");
+  });
+
   test("rejects an unknown token", () => {
     expect(validateBuild({ ...fighter, tokenId: "dragon" })).toContain("Escolha um token válido.");
   });

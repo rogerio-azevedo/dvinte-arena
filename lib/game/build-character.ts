@@ -1,12 +1,15 @@
 import { FEATS, getCatalogItem, getClass, getRace, resolveLoadout, SKILLS } from "@/lib/data/srd";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
+  DEFAULT_POINT_BUY_BUDGET,
+  POINT_BUY_TIERS,
   SIZE_ATTACK_MOD,
   abilityIncreasesAt,
   abilityModifier,
   applyLevelScores,
   applyRacialScores,
   armoredSpeed,
+  isValidPointBuyBudget,
   pointBuyTotal,
 } from "@/lib/rules/character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
@@ -36,7 +39,8 @@ import {
   totalCharacterLevel,
 } from "./multiclass";
 
-export const POINT_BUY_BUDGET = 25;
+export { POINT_BUY_TIERS, isValidPointBuyBudget };
+export const POINT_BUY_BUDGET = DEFAULT_POINT_BUY_BUDGET;
 
 /** Tabela 1-1: magias adicionais por modificador, a partir do 1º nível. */
 const BONUS_SPELLS = [
@@ -137,12 +141,17 @@ function levelScoresError(level: number, levelScores?: Partial<AbilityScores>): 
 
 export function validateBuild(build: CharacterBuild): string[] {
   const errors: string[] = [];
-  try {
-    if (pointBuyTotal(build.baseScores) !== POINT_BUY_BUDGET) {
-      errors.push(`A compra de pontos deve somar exatamente ${POINT_BUY_BUDGET}.`);
+  const pointBuyBudget = build.pointBuyBudget ?? POINT_BUY_BUDGET;
+  if (!isValidPointBuyBudget(pointBuyBudget)) {
+    errors.push("Nível de campanha inválido para compra de pontos.");
+  } else {
+    try {
+      if (pointBuyTotal(build.baseScores) !== pointBuyBudget) {
+        errors.push(`A compra de pontos deve somar exatamente ${pointBuyBudget}.`);
+      }
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "Atributos inválidos");
     }
-  } catch (error) {
-    errors.push(error instanceof Error ? error.message : "Atributos inválidos");
   }
   if (build.level >= 1 && build.level <= 20) {
     const levelError = levelScoresError(build.level, build.levelScores);

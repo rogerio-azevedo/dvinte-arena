@@ -65,6 +65,7 @@ export function equipmentForSave(
     ok: true,
     build: {
       ...incoming,
+      pointBuyBudget: existing.pointBuyBudget,
       bag: existing.bag,
       gear: existing.gear,
       weaponId: existing.weaponId,

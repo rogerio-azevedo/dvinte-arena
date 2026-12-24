@@ -3,6 +3,7 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { pointBuyTotal } from "@/lib/rules/character";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { CharacterWizard } from "./CharacterWizard";
 
@@ -169,5 +170,102 @@ describe("CharacterWizard extra level ability points", () => {
     expect(
       screen.getByText("Nível 8 concede 2 pontos extras de atributo (+1 nos níveis 4 e 8)."),
     ).toBeTruthy();
+  });
+});
+
+describe("CharacterWizard campaign point-buy tier selector", () => {
+  test("lists all 5 campaign tiers, supports 32-point Forte creation, and saves pointBuyBudget", async () => {
+    const completed: CharacterBuild[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        return new Response(JSON.stringify({ character: body }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(
+      <CharacterWizard
+        onComplete={({ build }) => {
+          completed.push(build);
+        }}
+      />,
+    );
+    goToAttributesStep({ name: "Garrick Forte" });
+
+    const tierSelect = screen.getByLabelText("Nível de campanha") as HTMLSelectElement;
+    expect(tierSelect.value).toBe("25");
+    expect(Array.from(tierSelect.options).map((option) => option.textContent)).toEqual([
+      "Fraca · 15 pts",
+      "Desafiadora · 22 pts",
+      "Média (padrão) · 25 pts",
+      "Difícil · 28 pts",
+      "Forte · 32 pts",
+    ]);
+
+    // Switch to Forte (32 pts)
+    fireEvent.change(tierSelect, { target: { value: "32" } });
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("32 de 32");
+
+    // Trying to continue before spending 32 points must report 32
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("A compra de pontos deve somar exatamente 32.")).toBeTruthy();
+
+    // Apply the 32-point preset array
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 16–8" }));
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
+
+    // Complete wizard
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "Perícias e talentos" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByText("Compra de pontos: Forte · 32 pontos")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar personagem" }));
+
+    await waitFor(() => expect(completed).toHaveLength(1));
+    expect(completed[0]!.pointBuyBudget).toBe(32);
+    expect(pointBuyTotal(completed[0]!.baseScores)).toBe(32);
+  });
+
+  test("clamps spent ability scores when lowering campaign tier and offers matching presets for all tiers", () => {
+    render(<CharacterWizard onComplete={vi.fn()} />);
+    goToAttributesStep({ name: "Kael" });
+
+    const tierSelect = screen.getByLabelText("Nível de campanha") as HTMLSelectElement;
+
+    // Spend 32 points using the Forte preset
+    fireEvent.change(tierSelect, { target: { value: "32" } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 16–8" }));
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
+
+    // Lowering to Fraca (15 pts) clamps scores so remaining is never negative
+    fireEvent.change(tierSelect, { target: { value: "15" } });
+    const summary = screen.getByText(/Compra de pontos: restam/i).textContent ?? "";
+    const match = summary.match(/restam\s+(-?\d+)\s+de\s+15/);
+    expect(match).not.toBeNull();
+    expect(Number(match![1])).toBeGreaterThanOrEqual(0);
+
+    // Every tier's preset fills its exact budget to 0 remaining
+    const expectedPresets: [string, string][] = [
+      ["15", "Usar matriz 13–8"],
+      ["22", "Usar matriz 15–8"],
+      ["25", "Usar matriz 15–8"],
+      ["28", "Usar matriz 16–8"],
+      ["32", "Usar matriz 16–8"],
+    ];
+    for (const [points, buttonLabel] of expectedPresets) {
+      fireEvent.change(tierSelect, { target: { value: points } });
+      fireEvent.click(screen.getByRole("button", { name: buttonLabel }));
+      expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain(
+        `0 de ${points}`,
+      );
+    }
   });
 });
