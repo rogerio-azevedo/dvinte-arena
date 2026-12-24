@@ -42,6 +42,7 @@ export function CampaignListClient() {
   const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>("heroic");
   const [showEnemyHp, setShowEnemyHp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [showCopilotLink, setShowCopilotLink] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -58,6 +59,13 @@ export function CampaignListClient() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    gmFetch<{ mcpEnabled: boolean; mcpAllowed: boolean }>("/api/mesa/conexoes-ia")
+      .then((res) => {
+        if (active && res.mcpEnabled && res.mcpAllowed) {
+          setShowCopilotLink(true);
+        }
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -126,12 +134,14 @@ export function CampaignListClient() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/mesa/conexoes-ia"
-            className="rounded-xl border border-[#3a2a1c] bg-[#1a130e] px-3.5 py-2.5 text-sm text-[#d4a054] hover:border-[#d4a054]/60"
-          >
-            Conexões IA (MCP)
-          </Link>
+          {showCopilotLink && (
+            <Link
+              href="/mesa/conexoes-ia"
+              className="rounded-xl border border-[#3a2a1c] bg-[#1a130e] px-3.5 py-2.5 text-sm text-[#d4a054] hover:border-[#d4a054]/60"
+            >
+              Conexões IA (MCP)
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}

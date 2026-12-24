@@ -266,7 +266,7 @@ export function CopilotConnectionsClient() {
           <li>• GmMapDraft v1 usa apenas luz ambiente global; velas são decorativas (sem luz dinâmica).</li>
         </ul>
 
-        {data?.resourceUrl && (
+        {data?.mcpEnabled && data?.mcpAllowed && data?.resourceUrl && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5">
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wider text-[#b9a48a]">
