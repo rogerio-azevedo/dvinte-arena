@@ -24,6 +24,7 @@ import { MapRefPicker } from "./MapRefPicker";
 import { NpcLocationPanel } from "./NpcLocationPanel";
 import { SceneCreatorPanel } from "./SceneCreatorPanel";
 import { SessionPrepPanel } from "./SessionPrepPanel";
+import { WorldMapHubCard } from "./WorldMapHubCard";
 import { GmApiClientError, gmFetch } from "./client-api";
 
 interface CampaignDetail {
@@ -566,7 +567,7 @@ export function CampaignHubClient({
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {visibleSubItems.map((item) => (
             <button
               key={item.id}
@@ -585,6 +586,14 @@ export function CampaignHubClient({
               {item.count !== undefined ? ` (${item.count})` : ""}
             </button>
           ))}
+          {activeGroup === "story" && (
+            <Link
+              href={`/mesa/${detail.id}/mundo`}
+              className="rounded-lg border border-[#d4a054]/55 bg-[#231912] px-3 py-1.5 text-xs font-semibold text-[#f0c36a] transition hover:bg-[#2f2117]"
+            >
+              Mapa-múndi →
+            </Link>
+          )}
         </div>
       </nav>
 
@@ -940,17 +949,20 @@ export function CampaignHubClient({
 
       {/* NPCS E LOCAIS */}
       {section === "world" && (
-        <NpcLocationPanel
-          campaignId={detail.id}
-          isGm={isGm}
-          creatures={detail.creatures ?? []}
-          initialNpcId={initialNpcId}
-          onOpenCreature={(creatureId) => {
-            setFocusedCreatureId(creatureId);
-            setSection("creatures");
-          }}
-          onOverviewChanged={loadOverview}
-        />
+        <div className="space-y-5">
+          <WorldMapHubCard campaignId={detail.id} isGm={isGm} />
+          <NpcLocationPanel
+            campaignId={detail.id}
+            isGm={isGm}
+            creatures={detail.creatures ?? []}
+            initialNpcId={initialNpcId}
+            onOpenCreature={(creatureId) => {
+              setFocusedCreatureId(creatureId);
+              setSection("creatures");
+            }}
+            onOverviewChanged={loadOverview}
+          />
+        </div>
       )}
 
       {/* DIÁRIO E ARQUIVOS */}

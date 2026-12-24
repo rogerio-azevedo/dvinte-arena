@@ -120,6 +120,13 @@
       "when": 1798078695074,
       "tag": "0016_gm_copilot_npc_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798090757689,
+      "tag": "0017_gm_world_map",
+      "breakpoints": true
     }
   ]
 }

@@ -1,14 +1,102 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import { gmAsset, gmCampaignEntry, gmMap, gmMember } from "@/lib/db/schema";
 import type { GmContentVisibility } from "@/lib/game/gm-campaign/organizer";
 import { isR2Configured, r2DeleteObject, r2GetObject, r2PutObject } from "@/lib/server/storage/r2";
 import {
+  readImageDimensions,
   validateAssetBinary,
   type GmAssetKind,
 } from "./asset-validation";
 import { GmCampaignError } from "./errors";
+
+export const PILOT_ELATHAR_STORAGE_KEY = "elathar-atlas-4k.webp";
+
+function getPilotElatharAbsolutePath(): string {
+  return path.resolve(process.cwd(), "assets", "world", "elathar", PILOT_ELATHAR_STORAGE_KEY);
+}
+
+function getLocalDevAssetRoot(): string | null {
+  if (process.env.NODE_ENV === "production") return null;
+  const dir = process.env.GM_LOCAL_ASSET_STORAGE_DIR?.trim();
+  if (!dir) return null;
+  return path.resolve(dir);
+}
+
+function resolveSafeLocalDevPath(rootDir: string, storageKey: string): string {
+  const normalized = storageKey.replace(/^\/+/, "");
+  const resolved = path.resolve(rootDir, normalized);
+  if (!resolved.startsWith(rootDir + path.sep)) {
+    throw new GmCampaignError("Chave de armazenamento local inválida.", 400);
+  }
+  return resolved;
+}
+
+export function isAssetStorageConfigured(): boolean {
+  return isR2Configured() || getLocalDevAssetRoot() !== null;
+}
+
+export async function getLocalPilotElatharMeta(): Promise<{
+  available: boolean;
+  width: number;
+  height: number;
+  filename: string;
+} | null> {
+  const absPath = getPilotElatharAbsolutePath();
+  if (!existsSync(absPath)) return null;
+  try {
+    const buf = new Uint8Array(await readFile(/*turbopackIgnore: true*/ absPath));
+    const dims = readImageDimensions(buf);
+    if (!dims) return null;
+    return {
+      available: true,
+      width: dims.width,
+      height: dims.height,
+      filename: PILOT_ELATHAR_STORAGE_KEY,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readLocalPilotElatharBinary(): Promise<{
+  bytes: Uint8Array;
+  sha256: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  filename: string;
+}> {
+  const absPath = getPilotElatharAbsolutePath();
+  if (!existsSync(absPath)) {
+    throw new GmCampaignError(
+      "Arte piloto local de Elathar não encontrada neste ambiente.",
+      404,
+    );
+  }
+  const bytes = new Uint8Array(await readFile(/*turbopackIgnore: true*/ absPath));
+  const validated = validateAssetBinary({
+    kind: "world-map",
+    filename: PILOT_ELATHAR_STORAGE_KEY,
+    bytes,
+  });
+  if (!validated.dimensions) {
+    throw new GmCampaignError("Não foi possível ler as dimensões da arte piloto.", 400);
+  }
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  return {
+    bytes,
+    sha256,
+    mimeType: validated.mimeType,
+    width: validated.dimensions.width,
+    height: validated.dimensions.height,
+    filename: validated.sanitizedFilename,
+  };
+}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -26,6 +114,7 @@ export interface GmAssetView {
   linkedEntryId: string | null;
   archivedAt: string | null;
   createdAt: string;
+  detectedDimensions?: { width: number; height: number } | null;
 }
 
 async function requireActiveMember(tx: Tx, campaignId: string, userId: string) {
@@ -95,7 +184,7 @@ export async function listCampaignAssets(
         .limit(100);
 
       return {
-        r2Configured: isR2Configured(),
+        r2Configured: isAssetStorageConfigured(),
         items: rows.map(rowToView),
       };
     },
@@ -115,7 +204,8 @@ export async function uploadCampaignAsset(
     linkedEntryId?: string | null;
   },
 ): Promise<GmAssetView> {
-  if (!isR2Configured()) {
+  const localDevRoot = getLocalDevAssetRoot();
+  if (!isR2Configured() && !localDevRoot) {
     throw new GmCampaignError(
       "Storage Cloudflare R2 não configurado no servidor. Defina R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_ACCESS_SECRET_KEY e R2_BUCKET_NAME.",
       503,
@@ -165,15 +255,23 @@ export async function uploadCampaignAsset(
 
   const id = randomUUID();
   const storageKey = `gm-campaigns/${campaignId}/${input.kind}/${id}.${validated.extension}`;
+  const storageProvider = isR2Configured() ? "r2" : "local-dev";
   let sha256: string;
-  try {
-    const uploaded = await r2PutObject(storageKey, input.bytes, validated.mimeType);
-    sha256 = uploaded.sha256;
-  } catch (err) {
-    throw new GmCampaignError(
-      err instanceof Error ? err.message : "Erro ao armazenar arquivo no Cloudflare R2.",
-      502,
-    );
+  if (storageProvider === "r2") {
+    try {
+      const uploaded = await r2PutObject(storageKey, input.bytes, validated.mimeType);
+      sha256 = uploaded.sha256;
+    } catch (err) {
+      throw new GmCampaignError(
+        err instanceof Error ? err.message : "Erro ao armazenar arquivo no Cloudflare R2.",
+        502,
+      );
+    }
+  } else {
+    const absPath = resolveSafeLocalDevPath(localDevRoot!, storageKey);
+    await mkdir(path.dirname(absPath), { recursive: true });
+    await writeFile(absPath, input.bytes);
+    sha256 = createHash("sha256").update(input.bytes).digest("hex");
   }
 
   try {
@@ -190,7 +288,7 @@ export async function uploadCampaignAsset(
         mimeType: validated.mimeType,
         sizeBytes: input.bytes.length,
         sha256,
-        storageProvider: "r2",
+        storageProvider,
         storageKey,
         extractedText: validated.extractedText,
         linkedMapId: input.linkedMapId ?? null,
@@ -199,11 +297,18 @@ export async function uploadCampaignAsset(
         updatedAt: now,
       });
       const [created] = await tx.select().from(gmAsset).where(eq(gmAsset.id, id));
-      return rowToView(created!);
+      return {
+        ...rowToView(created!),
+        detectedDimensions: validated.dimensions,
+      };
     });
   } catch (err) {
-    // Rollback do objeto no R2 caso a gravação no banco falhe
-    await r2DeleteObject(storageKey);
+    // Rollback do objeto no storage caso a gravação no banco falhe
+    if (storageProvider === "r2") {
+      await r2DeleteObject(storageKey);
+    } else if (localDevRoot) {
+      await unlink(resolveSafeLocalDevPath(localDevRoot, storageKey)).catch(() => undefined);
+    }
     throw err;
   }
 }
@@ -304,15 +409,7 @@ export async function readCampaignAssetBinary(
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 
-  let fetched;
-  try {
-    fetched = await r2GetObject(row.storageKey);
-  } catch (err) {
-    throw new GmCampaignError(
-      err instanceof Error ? err.message : "Falha ao recuperar arquivo do storage.",
-      502,
-    );
-  }
+  const bytes = await readStoredAssetBytes(row.storageProvider, row.storageKey);
 
   const inline =
     row.mimeType.startsWith("image/") ||
@@ -320,9 +417,45 @@ export async function readCampaignAssetBinary(
     row.mimeType.startsWith("text/");
 
   return {
-    bytes: fetched.body,
+    bytes,
     mimeType: row.mimeType,
     filename: row.filename,
     inline,
   };
+}
+
+export async function readStoredAssetBytes(
+  storageProvider: string,
+  storageKey: string,
+): Promise<Uint8Array> {
+  if (storageProvider === "local-pilot") {
+    if (storageKey !== PILOT_ELATHAR_STORAGE_KEY) {
+      throw new GmCampaignError("Arquivo piloto indisponível.", 404);
+    }
+    const pilot = await readLocalPilotElatharBinary();
+    return pilot.bytes;
+  }
+
+  if (storageProvider === "local-dev") {
+    const root = getLocalDevAssetRoot();
+    if (!root) {
+      throw new GmCampaignError("Storage local de desenvolvimento indisponível.", 503);
+    }
+    const absPath = resolveSafeLocalDevPath(root, storageKey);
+    try {
+      return new Uint8Array(await readFile(/*turbopackIgnore: true*/ absPath));
+    } catch {
+      throw new GmCampaignError("Arquivo indisponível no storage local.", 404);
+    }
+  }
+
+  try {
+    const fetched = await r2GetObject(storageKey);
+    return fetched.body;
+  } catch (err) {
+    throw new GmCampaignError(
+      err instanceof Error ? err.message : "Falha ao recuperar arquivo do storage.",
+      502,
+    );
+  }
 }

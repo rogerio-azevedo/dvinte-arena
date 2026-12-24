@@ -8,4 +8,5 @@ export * from "./gm-campaign-organizer";
 export * from "./gm-campaign-maps";
 export * from "./gm-campaign-assets";
 export * from "./gm-campaign-prep";
+export * from "./gm-campaign-world-map";
 export * from "./gm-copilot";

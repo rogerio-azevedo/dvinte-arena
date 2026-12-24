@@ -15,7 +15,7 @@ import { gmFetch, newIdempotencyKey } from "./client-api";
 interface GmAssetItem {
   id: string;
   campaignId: string;
-  kind: "map-background" | "document" | "handout-image";
+  kind: "map-background" | "world-map" | "document" | "handout-image";
   visibility: GmContentVisibility;
   filename: string;
   mimeType: string;
@@ -104,7 +104,11 @@ export function CampaignJournalPanel({
       ]);
       setEntries(list);
       setR2Configured(assetsRes.r2Configured);
-      setAssets(assetsRes.items.filter((a) => a.kind !== "map-background"));
+      setAssets(
+        assetsRes.items.filter(
+          (a) => a.kind !== "map-background" && a.kind !== "world-map",
+        ),
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao carregar diário.");
@@ -126,7 +130,11 @@ export function CampaignJournalPanel({
         if (!active) return;
         setEntries(list);
         setR2Configured(assetsRes.r2Configured);
-        setAssets(assetsRes.items.filter((a) => a.kind !== "map-background"));
+        setAssets(
+        assetsRes.items.filter(
+          (a) => a.kind !== "map-background" && a.kind !== "world-map",
+        ),
+      );
         setError(null);
       })
       .catch((err) => {

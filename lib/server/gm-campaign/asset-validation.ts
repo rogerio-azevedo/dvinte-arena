@@ -1,6 +1,6 @@
 import { inflateRawSync, inflateSync } from "node:zlib";
 
-export type GmAssetKind = "map-background" | "document" | "handout-image";
+export type GmAssetKind = "map-background" | "world-map" | "document" | "handout-image";
 
 export const MAX_IMAGE_ASSET_BYTES = 4 * 1024 * 1024; // 4 MB (seguro abaixo do limite de body da Vercel)
 export const MAX_DOCUMENT_ASSET_BYTES = 4 * 1024 * 1024; // 4 MB
@@ -13,6 +13,101 @@ export interface ValidatedAssetBinary {
   extension: string;
   sanitizedFilename: string;
   extractedText: string | null;
+  dimensions: { width: number; height: number } | null;
+}
+
+/**
+ * Lê dimensões intrínsecas (width × height) diretamente do cabeçalho binário de PNG, JPEG ou WebP.
+ * Sem dependências externas; retorna null se o cabeçalho estiver incompleto ou inválido.
+ */
+export function readImageDimensions(
+  buf: Uint8Array,
+): { width: number; height: number } | null {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+
+  // PNG: assinatura 8 bytes + chunk length (4) + "IHDR" (4) + width (4) + height (4)
+  if (
+    buf.length >= 24 &&
+    matchesBytes(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) &&
+    matchesBytes(buf, [0x49, 0x48, 0x44, 0x52], 12)
+  ) {
+    const width = view.getUint32(16, false);
+    const height = view.getUint32(20, false);
+    if (width > 0 && height > 0) return { width, height };
+    return null;
+  }
+
+  // WebP: RIFF....WEBP + chunk VP8 / VP8L / VP8X
+  if (
+    buf.length >= 30 &&
+    matchesBytes(buf, [0x52, 0x49, 0x46, 0x46], 0) &&
+    matchesBytes(buf, [0x57, 0x45, 0x42, 0x50], 8)
+  ) {
+    // VP8X (extended)
+    if (matchesBytes(buf, [0x56, 0x50, 0x38, 0x58], 12)) {
+      const width = 1 + (buf[24]! | (buf[25]! << 8) | (buf[26]! << 16));
+      const height = 1 + (buf[27]! | (buf[28]! << 8) | (buf[29]! << 16));
+      if (width > 0 && height > 0) return { width, height };
+      return null;
+    }
+    // VP8L (lossless)
+    if (matchesBytes(buf, [0x56, 0x50, 0x38, 0x4c], 12) && buf[20] === 0x2f) {
+      const bits = view.getUint32(21, true);
+      const width = (bits & 0x3fff) + 1;
+      const height = ((bits >> 14) & 0x3fff) + 1;
+      if (width > 0 && height > 0) return { width, height };
+      return null;
+    }
+    // VP8 (lossy)
+    if (
+      matchesBytes(buf, [0x56, 0x50, 0x38, 0x20], 12) &&
+      buf[23] === 0x9d &&
+      buf[24] === 0x01 &&
+      buf[25] === 0x2a
+    ) {
+      const width = view.getUint16(26, true) & 0x3fff;
+      const height = view.getUint16(28, true) & 0x3fff;
+      if (width > 0 && height > 0) return { width, height };
+      return null;
+    }
+    return null;
+  }
+
+  // JPEG: percorre marcadores até encontrar SOF0..SOF15 (exceto DHT/DAC/JPG)
+  if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 < buf.length) {
+      if (buf[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      while (offset < buf.length && buf[offset] === 0xff) {
+        offset += 1;
+      }
+      if (offset >= buf.length) break;
+      const marker = buf[offset]!;
+      offset += 1;
+      if (marker === 0xd9 || marker === 0xda) break; // EOI / SOS
+      if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > buf.length) break;
+      const segmentLen = view.getUint16(offset, false);
+      if (segmentLen < 2 || offset + segmentLen > buf.length) break;
+      const isSof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSof && offset + 7 <= buf.length) {
+        const height = view.getUint16(offset + 3, false);
+        const width = view.getUint16(offset + 5, false);
+        if (width > 0 && height > 0) return { width, height };
+        return null;
+      }
+      offset += segmentLen;
+    }
+  }
+
+  return null;
 }
 
 export function sanitizeFilename(raw: string): string {
@@ -250,7 +345,7 @@ export function validateAssetBinary(input: {
     throw new Error("O arquivo enviado está vazio.");
   }
 
-  if (kind === "map-background" || kind === "handout-image") {
+  if (kind === "map-background" || kind === "world-map" || kind === "handout-image") {
     if (bytes.length > MAX_IMAGE_ASSET_BYTES) {
       throw new Error("A imagem excede o limite máximo de 4 MB.");
     }
@@ -265,6 +360,7 @@ export function validateAssetBinary(input: {
       extension: img.extension,
       sanitizedFilename,
       extractedText: null,
+      dimensions: readImageDimensions(bytes),
     };
   }
 
@@ -280,6 +376,7 @@ export function validateAssetBinary(input: {
       extension: "pdf",
       sanitizedFilename,
       extractedText: extractTextFromPdf(bytes),
+      dimensions: null,
     };
   }
 
@@ -297,6 +394,7 @@ export function validateAssetBinary(input: {
       extension: "docx",
       sanitizedFilename,
       extractedText: docx.text,
+      dimensions: null,
     };
   }
 
@@ -315,6 +413,7 @@ export function validateAssetBinary(input: {
         extension: lower.endsWith(".txt") ? "txt" : "md",
         sanitizedFilename,
         extractedText: text.trim() || null,
+        dimensions: null,
       };
     } catch {
       throw new Error("Arquivo de texto deve estar codificado em UTF-8 válido.");
