@@ -13,6 +13,13 @@ import {
   parseJourneys, retryJourneyEncounter, startJourneyEncounter, updateJourneyCombat,
 } from "./journey";
 import {
+  createCampaignEncounterVision,
+  parseSessionVisionState,
+  syncCampaignCombatVision,
+  toggleCampaignHeroLight,
+  type HeroLightItemId,
+} from "./vision";
+import {
   CAMPAIGN_SAVE_VERSION,
   CAMPAIGN_STORAGE_KEY,
   type CampaignCheckpoint,
@@ -263,6 +270,9 @@ export function parseCampaignSave(
     : null;
 
   let activeCombat = isValidCombatState(data.activeCombat) ? data.activeCombat : null;
+  let activeCombatVision = activeCombat
+    ? parseSessionVisionState(data.activeCombatVision, activeCombat.map)
+    : null;
 
   const chapterAttempts: Record<string, number> = {};
   if (data.chapterAttempts && typeof data.chapterAttempts === "object") {
@@ -298,6 +308,7 @@ export function parseCampaignSave(
         activeCombat && activeCombat.combatants.some((unit) => unit.team === "monsters" && unit.id.startsWith(stage.encounter.id + "-enemy-"));
       if (!validCombat) {
         activeCombat = null;
+        activeCombatVision = null;
         checkpoint = null;
         if (phase === "combat") {
           phase = "chapter_scene";
@@ -308,6 +319,10 @@ export function parseCampaignSave(
           progress.completedStageIds = [...new Set([...progress.completedStageIds, stage.id])];
           phase = "chapter_scene";
         }
+      } else if (stage.kind === "encounter" && stage.encounter.vision?.enabled && activeCombat) {
+        activeCombatVision = activeCombatVision
+          ? syncCampaignCombatVision(activeCombatVision, activeCombat)
+          : createCampaignEncounterVision(stage.encounter, activeCombat);
       }
       if (phase === "chapter_intro") phase = "chapter_scene";
     }
@@ -360,6 +375,7 @@ export function parseCampaignSave(
       ...(data.setupStarted === true ? { setupStarted: true as const } : {}),
       checkpoint,
       activeCombat,
+      ...(activeCombat && activeCombatVision ? { activeCombatVision } : {}),
       chapterAttempts,
       lastEncounterSummary,
     },
@@ -671,6 +687,28 @@ export function restartChapterFromCheckpoint(
     },
     savedAt,
   );
+}
+
+export function toggleActiveCombatHeroLight(
+  save: CampaignSaveV1,
+  heroId: string,
+  itemId: HeroLightItemId,
+  active: boolean,
+  timestamp?: string,
+): CampaignSaveV1 {
+  if (save.phase !== "combat" || !save.activeCombat || save.activeCombat.status !== "active") {
+    throw new Error("Iluminação só pode ser alterada durante um combate ativo.");
+  }
+  const hero = save.party.find((h) => h.id === heroId);
+  if (!hero) throw new Error("Herói não encontrado no grupo.");
+  const nextVision = toggleCampaignHeroLight({
+    vision: save.activeCombatVision,
+    combat: save.activeCombat,
+    hero,
+    itemId,
+    active,
+  });
+  return bump(save, { activeCombatVision: nextVision }, timestamp);
 }
 
 export function returnToCampaignOverview(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {

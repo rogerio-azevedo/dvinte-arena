@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
+import { heroOwnedLightItems } from "@/lib/campaign/vision";
 import { getCatalogItem } from "@/lib/data/srd";
 import { campaignBattlePreset } from "@/lib/minis/campaign-battle-presets";
 import { currentActor } from "@/lib/rules/combat/engine";
@@ -316,11 +317,27 @@ export function Battle({
   const canRetry = state.party.every((h) =>
     state.session?.participants.includes(h.ownerId!),
   );
+  const myHero = state.party.find((h) => h.ownerId === state.you) ?? null;
+  const activeLightSet = new Set(state.activeLightIds ?? []);
+  const lightItems =
+    state.combatVision?.enabled && myHero
+      ? heroOwnedLightItems(myHero).map((item) => ({
+          ...item,
+          active: activeLightSet.has(item.id),
+        }))
+      : [];
   return (
     <ArenaClient
       skipInitialPlayback
       title={encounter?.title ?? chapter.title}
       combat={combat}
+      vision={state.combatVision ?? null}
+      lightItems={lightItems}
+      onToggleLight={
+        myHero
+          ? (itemId, active) => play({ type: "light", itemId, active })
+          : undefined
+      }
       builds={state.party}
       scenePreset={
         chapter.id === FIRST_CHAPTER_ID

@@ -14,9 +14,11 @@ import {
 } from "@/lib/data/srd";
 import {
   POINT_BUY_BUDGET,
+  POINT_BUY_TIERS,
   abilityScoresFor,
   assignPreparedSlots,
   defaultSpellsForClass,
+  isValidPointBuyBudget,
   knownSpellBudget,
   maxSkillRanks,
   preparedSpellsFit,
@@ -29,7 +31,7 @@ import { featBlockReason, featSlotsFor, selectableFeats } from "@/lib/game/feats
 import { FeatChoices } from "./sheet/FeatChoices";
 import { POINT_BUY_COST, abilityIncreasesAt, abilityModifier, pointBuyTotal, xpForLevel } from "@/lib/rules/character";
 import { SPELLS, getSpell } from "@/lib/rules/spells/catalog";
-import type { Ability, AbilityScores, Alignment, CharacterBuild } from "@/lib/rules/types";
+import type { Ability, AbilityScores, Alignment, CharacterBuild, PointBuyBudget } from "@/lib/rules/types";
 import { ABILITIES, ABILITY_LABEL, ALIGNMENTS, formatSigned } from "@/lib/game/labels";
 import {
   CharacterRequestError,
@@ -70,7 +72,40 @@ function alignmentsFor(classId: string) {
     return true;
   });
 }
-const STANDARD_ARRAY: AbilityScores = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
+const POINT_BUY_PRESETS: Record<PointBuyBudget, { label: string; scores: AbilityScores }> = {
+  15: {
+    label: "Usar matriz 13–8",
+    scores: { str: 13, dex: 12, con: 11, int: 10, wis: 9, cha: 8 },
+  },
+  22: {
+    label: "Usar matriz 15–8",
+    scores: { str: 15, dex: 13, con: 12, int: 11, wis: 10, cha: 8 },
+  },
+  25: {
+    label: "Usar matriz 15–8",
+    scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
+  },
+  28: {
+    label: "Usar matriz 16–8",
+    scores: { str: 16, dex: 14, con: 13, int: 12, wis: 11, cha: 8 },
+  },
+  32: {
+    label: "Usar matriz 16–8",
+    scores: { str: 16, dex: 15, con: 14, int: 13, wis: 11, cha: 8 },
+  },
+};
+
+function clampScoresToBudget(scores: AbilityScores, budget: number): AbilityScores {
+  if (pointBuyTotal(scores) <= budget) return scores;
+  const next = { ...scores };
+  for (let index = ABILITIES.length - 1; index >= 0 && pointBuyTotal(next) > budget; index -= 1) {
+    const id = ABILITIES[index]!.id;
+    while (next[id] > 8 && pointBuyTotal(next) > budget) {
+      next[id] -= 1;
+    }
+  }
+  return next;
+}
 
 const emptyScores: AbilityScores = {
   str: 8,
@@ -152,6 +187,7 @@ function clampSkills(
 
 export interface CharacterWizardProps {
   initialLevel?: number;
+  initialPointBuyBudget?: PointBuyBudget;
   lockLevel?: boolean;
   submitLabel?: string;
   contextHint?: string;
@@ -181,6 +217,7 @@ function CharacterWizardWithRouter(props: CharacterWizardProps) {
 
 function CharacterWizardInner({
   initialLevel = 1,
+  initialPointBuyBudget = POINT_BUY_BUDGET,
   lockLevel = false,
   submitLabel = "Salvar personagem",
   contextHint,
@@ -191,6 +228,9 @@ function CharacterWizardInner({
   onComplete: (result: { build: CharacterBuild; savedToAccount: boolean }) => void | Promise<void>;
 }) {
   const safeInitialLevel = Math.max(1, Math.min(20, Math.floor(initialLevel)));
+  const safeInitialPointBuy: PointBuyBudget = isValidPointBuyBudget(initialPointBuyBudget)
+    ? initialPointBuyBudget
+    : POINT_BUY_BUDGET;
   const initialGear = purchaseFromKit("fighter", safeInitialLevel);
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -198,6 +238,7 @@ function CharacterWizardInner({
   const [classId, setClassId] = useState("fighter");
   const [level, setLevel] = useState(safeInitialLevel);
   const [alignment, setAlignment] = useState<Alignment>("NB");
+  const [pointBuyBudget, setPointBuyBudget] = useState<PointBuyBudget>(safeInitialPointBuy);
   const [scores, setScores] = useState<AbilityScores>(emptyScores);
   const [levelBonuses, setLevelBonuses] = useState<AbilityScores>(emptyLevelBonuses);
   const [skillRanks, setSkillRanks] = useState<Record<string, number>>({});
@@ -221,8 +262,11 @@ function CharacterWizardInner({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const pointBuyTier =
+    POINT_BUY_TIERS.find((tier) => tier.points === pointBuyBudget) ?? POINT_BUY_TIERS[2]!;
+  const pointBuyPreset = POINT_BUY_PRESETS[pointBuyBudget];
   const spent = pointBuyTotal(scores);
-  const remaining = POINT_BUY_BUDGET - spent;
+  const remaining = pointBuyBudget - spent;
   const levelPointBudget = abilityIncreasesAt(level);
   const levelBonusSpent = levelBonusTotal(levelBonuses);
   const levelBonusRemaining = levelPointBudget - levelBonusSpent;
@@ -270,6 +314,7 @@ function CharacterWizardInner({
       classId,
       level,
       alignment,
+      pointBuyBudget,
       baseScores: scores,
       levelScores,
       skillRanks,
@@ -290,7 +335,7 @@ function CharacterWizardInner({
     } catch {
       return null;
     }
-  }, [name, raceId, classId, level, alignment, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
+  }, [name, raceId, classId, level, alignment, pointBuyBudget, scores, levelScores, skillRanks, feats, weaponId, armorId, shieldId, tokenId, spells, favoredEnemy, weaponFocusId, spellFocusSchool, skillFocusId]);
 
   function fillSpells(
     nextClassId: string,
@@ -370,11 +415,17 @@ function CharacterWizardInner({
     if (!spellsTouched) fillSpells(classId, next, raceId, level, levelBonuses);
   }
 
+  function applyPointBuyBudget(next: PointBuyBudget) {
+    if (!isValidPointBuyBudget(next)) return;
+    setPointBuyBudget(next);
+    assignScores(clampScoresToBudget(scores, next));
+  }
+
   function bump(ability: Ability, delta: number) {
     const next = scores[ability] + delta;
     if (next < 8 || next > 18) return;
     const candidate = { ...scores, [ability]: next };
-    if (pointBuyTotal(candidate) > POINT_BUY_BUDGET) return;
+    if (pointBuyTotal(candidate) > pointBuyBudget) return;
     assignScores(candidate);
   }
 
@@ -434,7 +485,7 @@ function CharacterWizardInner({
   function stepError(index: number): string | null {
     const label = steps[index];
     if (label === "Identidade" && !name.trim()) return "Dê um nome ao personagem.";
-    if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${POINT_BUY_BUDGET}.`;
+    if (label === "Atributos" && remaining !== 0) return `A compra de pontos deve somar exatamente ${pointBuyBudget}.`;
     if (label === "Atributos" && levelBonusRemaining !== 0) {
       return levelPointBudget === 1
         ? "Distribua o ponto extra de nível."
@@ -480,6 +531,7 @@ function CharacterWizardInner({
       classId,
       level,
       alignment,
+      pointBuyBudget,
       baseScores: scores,
       levelScores,
       skillRanks,
@@ -716,9 +768,26 @@ function CharacterWizardInner({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-[#b9a48a]">
                 Compra de pontos: restam <strong className="text-[#f3e6d0]">{remaining}</strong> de{" "}
-                {POINT_BUY_BUDGET}.
+                {pointBuyBudget}.
               </p>
               <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 text-xs text-[#b9a48a]">
+                  <span>Campanha</span>
+                  <select
+                    aria-label="Nível de campanha"
+                    className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-xs text-[#f3e6d0] hover:border-[#d4a054] focus:border-[#c45c26] focus:outline-none"
+                    value={pointBuyBudget}
+                    onChange={(event) =>
+                      applyPointBuyBudget(Number(event.target.value) as PointBuyBudget)
+                    }
+                  >
+                    {POINT_BUY_TIERS.map((tier) => (
+                      <option key={tier.id} value={tier.points}>
+                        {tier.label} · {tier.points} pts
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 {levelPointBudget > 0 && (
                   <span
                     className={`rounded-full border px-3 py-1 text-xs ${
@@ -736,10 +805,11 @@ function CharacterWizardInner({
                 )}
                 <button
                   type="button"
-                  className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054]"
-                  onClick={() => assignScores(STANDARD_ARRAY)}
+                  title={`Aplicar matriz ${Object.values(pointBuyPreset.scores).join(", ")}`}
+                  className="rounded-full border border-[#3a2a1c] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]"
+                  onClick={() => assignScores(pointBuyPreset.scores)}
                 >
-                  Usar matriz 15–8
+                  {pointBuyPreset.label}
                 </button>
               </div>
             </div>
@@ -749,7 +819,7 @@ function CharacterWizardInner({
                   <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
                     <div
                       className="h-full bg-[#c45c26]"
-                      style={{ width: `${Math.min(100, (spent / POINT_BUY_BUDGET) * 100)}%` }}
+                      style={{ width: `${Math.min(100, (spent / pointBuyBudget) * 100)}%` }}
                     />
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
@@ -767,7 +837,7 @@ function CharacterWizardInner({
               <div className="h-2 overflow-hidden rounded-full bg-[#140f0c]">
                 <div
                   className="h-full bg-[#c45c26]"
-                  style={{ width: `${Math.min(100, (spent / POINT_BUY_BUDGET) * 100)}%` }}
+                  style={{ width: `${Math.min(100, (spent / pointBuyBudget) * 100)}%` }}
                 />
               </div>
             )}
@@ -1278,6 +1348,9 @@ function CharacterWizardInner({
             <h2 className="text-xl text-[#efc383]">{name.trim()}</h2>
             <p>{preview.race.name} · {preview.cls.name} · Nível {level}</p>
             <p>{preview.weapon.name} · {preview.armor.name} · {selectedToken?.label}</p>
+            <p className="text-xs text-[#b9a48a]">
+              Compra de pontos: {pointBuyTier.label} · {pointBuyBudget} pontos
+            </p>
             <p className="text-sm text-[#c9af8c]">Confira a ficha e volte à etapa desejada para fazer ajustes.</p>
           </div>
         )}

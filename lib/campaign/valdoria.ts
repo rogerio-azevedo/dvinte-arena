@@ -2,6 +2,7 @@ import type { CampaignChapter, CampaignDefinition } from "./types";
 import { CHAPTER02_JOURNEY, CHAPTER02_MEDIA } from "./ch02";
 import { CHAPTER03_JOURNEY } from "./ch03";
 import { CHAPTER04_JOURNEY } from "./ch04";
+import { CHAPTER05_JOURNEY } from "./ch05";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -138,9 +139,10 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     title: "Ponte dos exilados",
     location: "Travessia do Rio Cinzento",
     recommendedLevel: 4,
-    summary: "Atravesse a ponte vigiada que liga as terras altas ao bosque proibido.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Atravesse a ponte vigiada ao cair da noite — pela passarela em penumbra ou pela galeria subterrânea no breu — e recupere o manifesto do capitão.",
+    status: "playable",
+    journey: CHAPTER05_JOURNEY,
   },
   {
     id: "ch06-floresta-esquecida",

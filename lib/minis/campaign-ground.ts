@@ -14,6 +14,9 @@ export const CAMPAIGN_GROUND:Record<CampaignGroundPreset,{asset:string;width:num
  "valdoria-ch03-guardian":{asset:"copper-stone.webp",width:16,height:11,tint:0xd6d2c8},
  "valdoria-ch04-skeletons":{asset:"crypt-slate.webp",width:16,height:11,tint:0xffffff},
  "valdoria-ch04-ghouls":{asset:"crypt-slate.webp",width:16,height:11,tint:0xd7deed},
+ "valdoria-ch05-gallery":{asset:"crypt-slate.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xb6c2d1},
+ "valdoria-ch05-blockade":{asset:"mill-ochre-stone.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xb5bfc8},
+ "valdoria-ch05-captain":{asset:"copper-stone.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xc4b8a8},
 };
 
 /** Larger than the entire permitted camera frustum on ground: play camera can
@@ -25,6 +28,7 @@ const FALLBACK:Record<CampaignGroundPreset,number>={
  "valdoria-ch02-tome":0x82714f,"valdoria-ch02-capataz":0x8c7555,
  "valdoria-ch03-patrol":0x76614e,"valdoria-ch03-ronda":0x695747,"valdoria-ch03-guardian":0x655747,
  "valdoria-ch04-skeletons":0x625e57,"valdoria-ch04-ghouls":0x5b5c61,
+ "valdoria-ch05-gallery":0x4d5662,"valdoria-ch05-blockade":0x5f6870,"valdoria-ch05-captain":0x5c5247,
 };
 /** Extends the existing image at its exact texel/world-unit scale, mirrored at
  * the texture border. Original pixel density stays unchanged; expanded outdoors

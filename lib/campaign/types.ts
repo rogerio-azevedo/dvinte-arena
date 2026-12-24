@@ -1,4 +1,5 @@
 import type { CharacterBuild, CombatState, HeroVitals, Position } from "@/lib/rules/types";
+import type { AmbientLightLevel, FogVisionMode, LightSource, SessionVisionState } from "@/lib/rules/vision";
 
 export const CAMPAIGN_SAVE_VERSION = 1 as const;
 export const CAMPAIGN_STORAGE_KEY = "dvinte.campaign.pilot.v1";
@@ -26,8 +27,20 @@ export interface CampaignMapSpec {
   width: number;
   height: number;
   walls: string[];
+  /** Obstáculos baixos que bloqueiam movimento mas não bloqueiam luz ou visão (ex.: carroça, caixas, escombros). */
+  transparentWalls?: string[];
+  /** Override explícito das células opacas à visão/luz (quando distinto de walls \ transparentWalls). */
+  visionWalls?: string[];
   background: string;
   scenarioName: string;
+}
+
+export interface CampaignEncounterVisionConfig {
+  enabled: boolean;
+  mode: FogVisionMode;
+  ambientLight: AmbientLightLevel;
+  lightSources: LightSource[];
+  enforceConcealment?: boolean;
 }
 
 export interface CampaignPilotRewards {
@@ -46,7 +59,10 @@ export type CampaignEncounterStrategy =
   | "kobolds-copper-ronda"
   | "kobolds-copper-guardian"
   | "undead-crypt-skeletons"
-  | "undead-crypt-ghouls";
+  | "undead-crypt-ghouls"
+  | "orcs-bridge-gallery"
+  | "orcs-bridge-blockade"
+  | "orcs-bridge-captain";
 
 export interface CampaignEncounterSpec {
   id: string;
@@ -54,6 +70,8 @@ export interface CampaignEncounterSpec {
   objective: string;
   recommendedLevel: number;
   map: CampaignMapSpec;
+  /** Extensão opcional de Cloud of War / iluminação por encontro (default off em Cap. 1–4 e Arena). */
+  vision?: CampaignEncounterVisionConfig;
   partySpawns: Position[];
   enemySpawns: Position[];
   rosterStrategy: CampaignEncounterStrategy;
@@ -108,7 +126,15 @@ export interface CampaignNarrativeStage extends CampaignStageBase {
 }
 export interface CampaignChoiceStage extends CampaignStageBase {
   kind: "choice";
-  options: { id: string; label: string; description?: string; nextStageId: string; event?: string }[];
+  options: {
+    id: string;
+    label: string;
+    description?: string;
+    nextStageId: string;
+    event?: string;
+    /** Item mundano emprestado (ex.: tocha de Brena) persistido na mochila somente se nenhum herói carregar luz. */
+    lendLightIfNone?: { itemId: "torch"; event?: string };
+  }[];
 }
 export interface CampaignEncounterStage extends CampaignStageBase {
   kind: "encounter";
@@ -212,6 +238,8 @@ export interface CampaignSaveV1 {
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;
   activeCombat: CombatState | null;
+  /** Estado autoritativo de visão e iluminação do encontro ativo (ausente/null quando desligado). */
+  activeCombatVision?: SessionVisionState | null;
   chapterAttempts: Record<string, number>;
   lastEncounterSummary: CampaignEncounterSummary | null;
 }

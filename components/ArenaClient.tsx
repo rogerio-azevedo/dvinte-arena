@@ -28,6 +28,8 @@ import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import type { TradeCommand } from "@/lib/client/trade";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward } from "@/lib/rules/types";
+import type { ViewerVisionProjection } from "@/lib/rules/vision";
+import type { HeroLightItemId } from "@/lib/campaign/vision";
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
 import type { ArenaBoardHandle } from "./ArenaBoard3D";
@@ -108,6 +110,10 @@ export function ArenaClient({
   topBanner,
   accessibleTargets = false,
   scenePreset,
+  vision = null,
+  lightItems = [],
+  onToggleLight,
+  turnBannerOverride,
   renderEndOverlay,
   skipInitialPlayback = false,
 }: {
@@ -139,6 +145,10 @@ export function ArenaClient({
   topBanner?: ReactNode;
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
+  vision?: ViewerVisionProjection | null;
+  lightItems?: Array<{ id: HeroLightItemId; label: string; active: boolean }>;
+  onToggleLight?: (itemId: HeroLightItemId, active: boolean) => void | Promise<void>;
+  turnBannerOverride?: string | null;
   skipInitialPlayback?: boolean;
   renderEndOverlay?: (args: {
     combat: CombatState;
@@ -251,11 +261,14 @@ export function ArenaClient({
       ? displayActor
       : (displayCombat.combatants.find((c) => canControl(c.id)) ?? null);
   const phoneHeroId = phone ? ownHero?.id : undefined;
-  const banner = actor
-    ? canControl(actor.id)
-      ? `Sua vez — ${actor.name}`
-      : `Turno de ${actor.name}`
-    : "";
+  const banner =
+    turnBannerOverride !== undefined
+      ? (turnBannerOverride ?? "")
+      : actor
+        ? canControl(actor.id)
+          ? `Sua vez — ${actor.name}`
+          : `Turno de ${actor.name}`
+        : "";
 
   const toggleSheet = useCallback(() => {
     setSheetId((current) => {
@@ -662,9 +675,11 @@ export function ArenaClient({
     : animating || view.playing
       ? "Resolvendo a ação"
         : !ownTurn
-        ? actor?.team === "monsters" && !actor.ownerId
-          ? "Os monstros estão agindo"
-          : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
+        ? turnBannerOverride
+          ? turnBannerOverride
+          : actor?.team === "monsters" && !actor.ownerId
+            ? "Os monstros estão agindo"
+            : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : busy
           ? "Sincronizando ação..."
         : actor && hasCondition(actor, "disabled")
@@ -836,6 +851,7 @@ export function ArenaClient({
               onReady={bindBoard}
               combat={displayCombat}
               scenePreset={scenePreset}
+              vision={vision}
               selectedId={actor?.id}
               currentId={actor?.id}
               highlights={highlights}
@@ -889,9 +905,42 @@ export function ArenaClient({
               </div>
             )}
             {!phone && actionBar}
-            {topBanner && (
-              <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-center px-4">
+            {(topBanner || vision?.enabled) && (
+              <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex flex-col items-center gap-1.5 px-4">
                 {topBanner}
+                {vision?.enabled && (
+                  <div
+                    data-testid="vision-hud"
+                    className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/30 bg-[#140f0c]/90 px-3 py-1 text-[11px] text-[#e6d7be] shadow-lg backdrop-blur-sm"
+                  >
+                    <span className="font-medium text-[#f0c36a]">
+                      {vision.ambientLight === "darkness"
+                        ? "Escuridão total"
+                        : vision.ambientLight === "dim"
+                          ? "Penumbra"
+                          : "Luz clara"}
+                    </span>
+                    <span className="text-[#b9a48a]">
+                      {vision.observerSummary.badges.join(" · ")}
+                    </span>
+                    {onToggleLight &&
+                      lightItems.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={Boolean(busy) || animating || view.playing || combat.status !== "active"}
+                          onClick={() => void onToggleLight(item.id, !item.active)}
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            item.active
+                              ? "border-[#d97736] bg-[#3b1f10] text-[#ffd8b0] hover:bg-[#4d2814]"
+                              : "border-[#5a432d] bg-[#241912] text-[#f0c36a] hover:border-[#d4a054]"
+                          }`}
+                        >
+                          {item.active ? `Apagar ${item.label}` : `Acender ${item.label}`}
+                        </button>
+                      ))}
+                  </div>
+                )}
               </div>
             )}
             <TurnBanner text={banner} />

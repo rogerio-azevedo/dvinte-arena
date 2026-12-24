@@ -102,4 +102,25 @@ describe("equipmentForSave", () => {
     if (!result.ok) return;
     expect(result.build.secondaryWeaponId).toBeUndefined();
   });
+
+  test("preserves pointBuyBudget on creation and locks it on existing hero updates", () => {
+    const created = equipmentForSave(null, {
+      ...hero,
+      pointBuyBudget: 32,
+      baseScores: { str: 8, dex: 15, con: 14, int: 16, wis: 13, cha: 11 },
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.build.pointBuyBudget).toBe(32);
+
+    const updated = equipmentForSave(created.build, {
+      ...created.build,
+      pointBuyBudget: 15,
+      name: "Nara Forte",
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(updated.build.pointBuyBudget).toBe(32);
+    expect(updated.build.name).toBe("Nara Forte");
+  });
 });

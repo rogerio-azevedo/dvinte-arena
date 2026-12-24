@@ -150,6 +150,11 @@ const command = z.discriminatedUnion("type", [
     type: z.literal("token"),
     tokenId: token,
   }),
+  z.strictObject({
+    type: z.literal("light"),
+    itemId: z.enum(["torch", "lantern-hooded", "lantern-bullseye", "sunrod"]),
+    active: z.boolean(),
+  }),
 ])
   .refine(
     (cmd) =>

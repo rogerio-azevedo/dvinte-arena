@@ -240,7 +240,7 @@ export function Table({ id }: { id: string }) {
           </button>
         )}
         <Battle
-          key={`${state.session?.id}:${combat.seed}:${presentationEpoch}`}
+          key={`${state.session?.id}:${state.progress.checkpoint?.encounterId ?? "ch1"}:${state.progress.checkpoint?.attempt ?? 1}:${presentationEpoch}`}
           state={state}
           play={play}
           admin={admin}

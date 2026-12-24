@@ -1,9 +1,31 @@
 import type {
   AbilityScores,
   BabProgression,
+  PointBuyBudget,
   SaveProgression,
   Size,
 } from "./types";
+
+export interface PointBuyTier {
+  id: "weak" | "challenging" | "standard" | "tough" | "high";
+  label: string;
+  points: PointBuyBudget;
+}
+
+/** Tabela SRD/DMG 3.5 de pontos disponíveis por nível de campanha. */
+export const POINT_BUY_TIERS: readonly PointBuyTier[] = [
+  { id: "weak", label: "Fraca", points: 15 },
+  { id: "challenging", label: "Desafiadora", points: 22 },
+  { id: "standard", label: "Média (padrão)", points: 25 },
+  { id: "tough", label: "Difícil", points: 28 },
+  { id: "high", label: "Forte", points: 32 },
+] as const;
+
+export const DEFAULT_POINT_BUY_BUDGET: PointBuyBudget = 25;
+
+export function isValidPointBuyBudget(value: unknown): value is PointBuyBudget {
+  return typeof value === "number" && POINT_BUY_TIERS.some((tier) => tier.points === value);
+}
 
 export const POINT_BUY_COST: Record<number, number> = {
   8: 0,

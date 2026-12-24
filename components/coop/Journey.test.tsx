@@ -4,14 +4,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
-import { advanceJourneyScene } from "@/lib/campaign/journey";
+import { advanceJourneyScene, chooseJourneyOption } from "@/lib/campaign/journey";
 import { openChapterIntro, startChapterCombat } from "@/lib/campaign/storage";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
 import { CAMPAIGN_VALDORIA, FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import {
   initialSave,
   newHero,
-  snapshot,
+  projectCoopStateForPlayer,
   transition,
 } from "@/lib/server/campaign/rules";
 import type { TableState } from "./shared";
@@ -20,15 +20,27 @@ vi.mock("@/components/ArenaClient", () => ({
   ArenaClient: ({
     title,
     scenePreset,
+    vision,
+    lightItems = [],
+    onToggleLight,
   }: {
     title: string;
     scenePreset?: string;
+    vision?: { enabled: boolean } | null;
+    lightItems?: Array<{ id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod"; label: string; active: boolean }>;
+    onToggleLight?: (id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod", active: boolean) => void;
   }) => (
     <div
       data-testid="mock-coop-arena"
       data-scene-preset={scenePreset ?? ""}
+      data-vision-enabled={vision?.enabled ? "true" : "false"}
     >
       {title}
+      {lightItems.map((item) => (
+        <button key={item.id} type="button" onClick={() => onToggleLight?.(item.id, !item.active)}>
+          {item.active ? `Apagar ${item.label}` : `Acender ${item.label}`}
+        </button>
+      ))}
     </div>
   ),
 }));
@@ -48,6 +60,7 @@ function makeBaseSave(): CampaignSaveV1 {
 }
 
 function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
+  const projected = projectCoopStateForPlayer(save, you);
   return {
     id: "camp-1",
     title: "Alecs Bora",
@@ -69,7 +82,9 @@ function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
     ],
     reward: null,
     hero: save.party[0] ?? null,
-    progress: snapshot(save).progress,
+    progress: projected.progress,
+    combatVision: projected.combatVision,
+    activeLightIds: projected.activeLightIds,
     party: save.party,
   };
 }
@@ -314,5 +329,52 @@ describe("coop Journey media and scenes", () => {
     expect(
       screen.getByTestId("mock-coop-arena").getAttribute("data-scene-preset"),
     ).toBe("valdoria-ch02-ambush");
+  });
+
+  test("passes chapter 5 Cloud of War vision and real light toggle command in coop Battle", () => {
+    const play = vi.fn().mockResolvedValue(undefined);
+    const ch1to4 = [
+      FIRST_CHAPTER_ID,
+      "ch02-moinho-abandonado",
+      "ch03-minas-de-cobre",
+      "ch04-cripta-sem-descanso",
+    ];
+    const ch4Done: CampaignSaveV1 = {
+      ...makeBaseSave(),
+      prologueCompleted: true,
+      phase: "chapter_complete",
+      activeChapterId: "ch04-cripta-sem-descanso",
+      completedChapterIds: ch1to4,
+      claimedRewards: Object.fromEntries(
+        ch1to4.map((id) => [
+          id,
+          { chapterId: id, grantedAt: NOW, storyXpEach: 0, milestoneTitle: id, clueItems: [] },
+        ]),
+      ),
+    };
+    let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW);
+    s = advanceJourneyScene(s, NOW);
+    s = chooseJourneyOption(s, "route-gallery", NOW);
+    s = startChapterCombat(s, "ch05-ponte-dos-exilados", NOW);
+
+    render(
+      <Battle
+        state={makeTableState(s)}
+        admin
+        play={play}
+        busy={false}
+        exit={() => {}}
+      />,
+    );
+
+    const arena = screen.getByTestId("mock-coop-arena");
+    expect(arena.getAttribute("data-scene-preset")).toBe("valdoria-ch05-gallery");
+    expect(arena.getAttribute("data-vision-enabled")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Acender Tocha" }));
+    expect(play).toHaveBeenCalledWith({
+      type: "light",
+      itemId: "torch",
+      active: true,
+    });
   });
 });

@@ -25,9 +25,18 @@ import {
   openChapterIntro,
   restartChapterFromCheckpoint,
   startChapterCombat,
+  toggleActiveCombatHeroLight,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
+import {
+  getHeroActiveLightIds,
+  parseSessionVisionState,
+  projectCampaignCombatForViewer,
+  resolveCampaignActionWithFogBump,
+  type HeroLightItemId,
+} from "@/lib/campaign/vision";
 import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
+import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
@@ -174,7 +183,15 @@ export function restore(
         ),
       "incompatible",
     );
-  } else requireRule(!p.activeCombat && !p.checkpoint, "incompatible");
+    if (p.activeCombatVision !== undefined && p.activeCombatVision !== null) {
+      requireRule(
+        parseSessionVisionState(p.activeCombatVision, combat.map),
+        "incompatible",
+      );
+    } else if (stage?.kind === "encounter" && stage.encounter.vision?.enabled) {
+      throw new CampaignError("incompatible");
+    }
+  } else requireRule(!p.activeCombat && !p.checkpoint && !p.activeCombatVision, "incompatible");
   return save;
 }
 
@@ -265,6 +282,7 @@ export type GameCommand =
   | { type: "choice"; optionId: string }
   | { type: "equipment"; equipment: CampaignEquipmentCommand }
   | { type: "token"; tokenId: string }
+  | { type: "light"; itemId: HeroLightItemId; active: boolean }
   | { type: "act"; action: CombatAction };
 
 function advance(save: CampaignSaveV1, now: string) {
@@ -284,6 +302,7 @@ function advance(save: CampaignSaveV1, now: string) {
         ...finishChapterScreen(save, now),
         checkpoint: null,
         activeCombat: null,
+        activeCombatVision: null,
       };
     default:
       throw new CampaignError("invalid");
@@ -315,7 +334,41 @@ export function transition(
       Boolean(combat.pendingAoo) ===
         (cmd.action.type === "aoo" || cmd.action.type === "decline-aoo"),
     );
-    next = updateActiveCombat(save, applyPlayerAction(combat, cmd.action), now);
+    if (save.activeCombatVision?.enabled) {
+      const { combat: afterPlayer } = resolveCampaignActionWithFogBump({
+        combat,
+        action: cmd.action,
+        vision: save.activeCombatVision,
+        applyOpts: { aooMode: "prompt" },
+      });
+      let updated = updateActiveCombat(save, afterPlayer, now);
+      if (
+        updated.activeCombat?.status === "active" &&
+        !updated.activeCombat.pendingAoo &&
+        currentActor(updated.activeCombat).team === "monsters"
+      ) {
+        const afterMonsters = playMonsterTurns(updated.activeCombat, 40, {
+          aooMode: "prompt",
+          vision: updated.activeCombatVision,
+        });
+        if (afterMonsters !== updated.activeCombat) {
+          updated = updateActiveCombat(updated, afterMonsters, now);
+        }
+      }
+      next = updated;
+    } else {
+      next = updateActiveCombat(save, applyPlayerAction(combat, cmd.action), now);
+    }
+  } else if (cmd.type === "light") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(
+      save.phase === "combat" &&
+        save.activeCombat?.status === "active" &&
+        save.activeCombatVision?.enabled,
+      "conflict",
+    );
+    next = toggleActiveCombatHeroLight(save, hero.id, cmd.itemId, cmd.active, now);
   } else if (cmd.type === "equipment") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -375,12 +428,61 @@ export function transition(
           ),
         ),
       );
-      const played = playMonsterTurns(start, 40, { aooMode: "prompt" });
+      const played = playMonsterTurns(start, 40, {
+        aooMode: "prompt",
+        vision: next.activeCombatVision,
+      });
       if (played !== start) next = updateActiveCombat(next, played, now);
     }
   }
   requireRule(next !== save);
   return next;
+}
+
+/**
+ * Projeta o estado autoritativo da campanha cooperativa para um jogador específico,
+ * removendo inimigos ocultos, seed/rngState e estado bruto de visão quando Cloud of War estiver ativo.
+ */
+export function projectCoopStateForPlayer(
+  save: CampaignSaveV1,
+  actorId: string,
+): {
+  progress: Progress;
+  combatVision: ViewerVisionProjection | null;
+  activeLightIds: HeroLightItemId[];
+} {
+  const baseProgress = snapshot(save).progress;
+  const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
+
+  if (
+    save.phase === "combat" &&
+    save.activeCombat &&
+    save.activeCombatVision?.enabled
+  ) {
+    const projected = projectCampaignCombatForViewer({
+      combat: save.activeCombat,
+      vision: save.activeCombatVision,
+      viewerHeroIds: myHero ? [myHero.id] : [],
+      stripSecrets: true,
+    });
+    return {
+      progress: {
+        ...baseProgress,
+        activeCombat: projected.combat,
+        activeCombatVision: null,
+      },
+      combatVision: projected.vision,
+      activeLightIds: myHero
+        ? getHeroActiveLightIds(save.activeCombatVision, myHero.id)
+        : [],
+    };
+  }
+
+  return {
+    progress: baseProgress,
+    combatVision: null,
+    activeLightIds: [],
+  };
 }
 
 export function settlements(before: CampaignSaveV1, after: CampaignSaveV1) {
