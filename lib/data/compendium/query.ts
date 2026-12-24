@@ -1,6 +1,12 @@
 import rawIndex from "./generated/index.json";
 import rawManifest from "./generated/manifest.json";
+import { listMonsterCatalog, type MonsterCatalogEntry } from "@/lib/data/srd/catalog";
+import { resolveMonsterToken } from "@/lib/minis/kaykit";
+import { sizeSpec } from "@/lib/minis/manifest";
+import { SIZE_AC_MOD } from "@/lib/rules/character";
+import type { Size } from "@/lib/rules/types";
 import {
+  LEGACY_ID_ALIASES,
   normalizeCompendiumId,
   parseLegacyComposedId,
   UnknownCompendiumEntryError,
@@ -11,6 +17,16 @@ import {
   type ComposedProtectionResult,
   type ComposedWeaponResult,
 } from "./compose";
+import {
+  MONSTER_SIZE_ORDER,
+  formatCreatureTypePt,
+  type CompendiumBestiaryMeta,
+  type CompendiumMonsterDetail,
+  type CompendiumMonsterIndexMeta,
+  type CompendiumSearchItem,
+  type MonsterCombatSupportStatus,
+  type MonsterTokenStatus,
+} from "./display";
 import { foldSearchText, normalizeSearchTokens } from "./glossary";
 import {
   CompendiumIndexEntrySchema,
@@ -38,6 +54,135 @@ const INDEX_BY_ID: ReadonlyMap<string, CompendiumIndexEntry> = new Map(
 );
 
 const shardMapCache = new Map<CompendiumKind, ReadonlyMap<string, CompendiumEntry>>();
+
+interface LiveMonsterRecord {
+  catalog: MonsterCatalogEntry;
+  indexMeta: CompendiumMonsterIndexMeta;
+  detail: CompendiumMonsterDetail;
+  extraSearchText: string;
+}
+
+let liveMonsterMapCache: ReadonlyMap<string, LiveMonsterRecord> | null = null;
+let bestiaryMetaCache: CompendiumBestiaryMeta | null = null;
+
+const LEGACY_ALIASES_BY_CANONICAL: ReadonlyMap<string, readonly string[]> = (() => {
+  const map = new Map<string, string[]>();
+  for (const [alias, canonical] of Object.entries(LEGACY_ID_ALIASES)) {
+    const list = map.get(canonical) ?? [];
+    list.push(alias);
+    map.set(canonical, list);
+  }
+  return map;
+})();
+
+function getLiveMonsterMap(): ReadonlyMap<string, LiveMonsterRecord> {
+  if (liveMonsterMapCache) return liveMonsterMapCache;
+
+  const map = new Map<string, LiveMonsterRecord>();
+  const countsByToken: Record<MonsterTokenStatus, number> = {
+    unique: 0,
+    generic: 0,
+    missing: 0,
+  };
+  const countsByCombatSupport: Record<MonsterCombatSupportStatus, number> = {
+    executable: 0,
+    partial: 0,
+    pending: 0,
+  };
+  const creatureTypesSet = new Set<string>();
+  const sizesSet = new Set<Size>();
+
+  for (const entry of listMonsterCatalog()) {
+    const spec = sizeSpec(entry.size);
+    const customToken = resolveMonsterToken(entry.id);
+    const creatureTypePt = formatCreatureTypePt(entry.typeLabel);
+
+    countsByToken[entry.token] += 1;
+    countsByCombatSupport[entry.supportStatus] += 1;
+    creatureTypesSet.add(entry.typeLabel);
+    sizesSet.add(entry.size);
+
+    const indexMeta: CompendiumMonsterIndexMeta = {
+      size: entry.size,
+      sizeLabelPt: spec.labelPt,
+      gridSquares: spec.gridSquares,
+      spaceLabel: spec.spaceLabel,
+      creatureType: entry.typeLabel,
+      creatureTypePt,
+      tokenStatus: entry.token,
+      ...(entry.tokenLabel ? { tokenLabel: entry.tokenLabel } : {}),
+      combatSupportStatus: entry.supportStatus,
+      combatSupportLabel: entry.supportLabel,
+    };
+
+    const detail: CompendiumMonsterDetail = {
+      size: entry.size,
+      sizeLabelPt: spec.labelPt,
+      gridSquares: spec.gridSquares,
+      spaceLabel: spec.spaceLabel,
+      sizeAcMod: SIZE_AC_MOD[entry.size],
+      creatureType: entry.typeLabel,
+      creatureTypePt,
+      abilities: entry.abilities,
+      ...(entry.hitDice ? { hitDice: entry.hitDice } : {}),
+      ...(entry.speedText ? { speedText: entry.speedText } : {}),
+      ...(entry.armorClassText ? { armorClassText: entry.armorClassText } : {}),
+      ...(entry.reachText ? { reachText: entry.reachText } : {}),
+      ...(entry.fullAttackText ? { fullAttackText: entry.fullAttackText } : {}),
+      attacks: entry.attacks,
+      damageReduction: entry.damageReduction,
+      ...(entry.damageReductionBypass
+        ? { damageReductionBypass: entry.damageReductionBypass }
+        : {}),
+      spellResistance: entry.spellResistance,
+      tokenStatus: entry.token,
+      ...(entry.tokenLabel ? { tokenLabel: entry.tokenLabel } : {}),
+      ...(customToken?.footprintLabel ? { tokenFootprintLabel: customToken.footprintLabel } : {}),
+      ...(customToken?.notes ? { tokenNotes: customToken.notes } : {}),
+      combatSupportStatus: entry.supportStatus,
+      combatSupportLabel: entry.supportLabel,
+      abilityBadges: entry.abilityBadges,
+    };
+
+    const legacyAliases = LEGACY_ALIASES_BY_CANONICAL.get(entry.id) ?? [];
+    const extraSearchText = foldSearchText(
+      [
+        creatureTypePt,
+        entry.typeLabel,
+        spec.labelPt,
+        entry.tokenLabel ?? "",
+        ...legacyAliases,
+      ].join(" "),
+    );
+
+    map.set(entry.id, { catalog: entry, indexMeta, detail, extraSearchText });
+  }
+
+  const creatureTypes = [...creatureTypesSet].sort((a, b) =>
+    formatCreatureTypePt(a).localeCompare(formatCreatureTypePt(b), "pt-BR"),
+  );
+  const sizes = MONSTER_SIZE_ORDER.filter((s) => sizesSet.has(s));
+
+  bestiaryMetaCache = {
+    total: map.size,
+    countsByToken,
+    countsByCombatSupport,
+    creatureTypes,
+    sizes,
+  };
+  liveMonsterMapCache = map;
+  return map;
+}
+
+export function getCompendiumBestiaryMeta(): CompendiumBestiaryMeta {
+  getLiveMonsterMap();
+  return bestiaryMetaCache!;
+}
+
+export function getCompendiumMonsterDetail(id: string): CompendiumMonsterDetail | null {
+  const canonicalId = normalizeCompendiumId(id);
+  return getLiveMonsterMap().get(canonicalId)?.detail ?? null;
+}
 
 function mapForKind(kind: CompendiumKind): ReadonlyMap<string, CompendiumEntry> {
   const cached = shardMapCache.get(kind);
@@ -168,27 +313,36 @@ export interface CompendiumSearchOptions {
   spellLevel?: number;
   minCr?: number;
   maxCr?: number;
+  creatureTypes?: string[];
+  sizes?: Size[];
+  tokenStatuses?: MonsterTokenStatus[];
+  combatSupport?: MonsterCombatSupportStatus[];
   sort?: CompendiumSortOption;
   page?: number;
   pageSize?: number;
 }
 
 export interface CompendiumSearchResult {
-  items: CompendiumIndexEntry[];
+  items: CompendiumSearchItem[];
   total: number;
   page: number;
   pageSize: number;
   rulesVersion: string;
 }
 
-function matchesQuery(entry: CompendiumIndexEntry, query: string): number {
+function matchesQuery(
+  entry: CompendiumIndexEntry,
+  query: string,
+  liveMonster?: LiveMonsterRecord,
+): number {
   const foldedQuery = foldSearchText(query);
   if (!foldedQuery) return 1;
 
   const idFolded = foldSearchText(entry.id);
   const ptFolded = foldSearchText(entry.namePt);
   const enFolded = foldSearchText(entry.nameEn);
-  const aliasFolded = entry.aliases.map(foldSearchText);
+  const legacyAliases = LEGACY_ALIASES_BY_CANONICAL.get(entry.id) ?? [];
+  const aliasFolded = [...entry.aliases, ...legacyAliases].map(foldSearchText);
 
   if (idFolded === foldedQuery || ptFolded === foldedQuery || enFolded === foldedQuery) return 100;
   if (aliasFolded.includes(foldedQuery)) return 90;
@@ -201,6 +355,7 @@ function matchesQuery(entry: CompendiumIndexEntry, query: string): number {
     ...aliasFolded,
     ...entry.tags.map(foldSearchText),
     foldSearchText(entry.summaryPt),
+    ...(liveMonster ? [liveMonster.extraSearchText] : []),
   ].join(" ");
 
   if (haystack.includes(foldedQuery)) return 60;
@@ -216,8 +371,18 @@ function matchesQuery(entry: CompendiumIndexEntry, query: string): number {
 export function searchCompendium(options: CompendiumSearchOptions = {}): CompendiumSearchResult {
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.max(1, Math.min(100, Math.floor(options.pageSize ?? 25)));
+  const monsterMap = getLiveMonsterMap();
+  const creatureTypesLower = options.creatureTypes?.length
+    ? new Set(options.creatureTypes.map((value) => value.trim().toLowerCase()))
+    : null;
+  const needsMonsterFilter = Boolean(
+    creatureTypesLower ||
+      options.sizes?.length ||
+      options.tokenStatuses?.length ||
+      options.combatSupport?.length,
+  );
 
-  const scored: { entry: CompendiumIndexEntry; score: number }[] = [];
+  const scored: { entry: CompendiumIndexEntry; monsterMeta?: CompendiumMonsterIndexMeta; score: number }[] = [];
   for (const entry of INDEX) {
     if (options.kinds?.length && !options.kinds.includes(entry.kind)) continue;
     if (options.categories?.length && (!entry.category || !options.categories.includes(entry.category))) {
@@ -250,9 +415,34 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
       if (!levels.includes(options.spellLevel)) continue;
     }
 
-    const score = options.query ? matchesQuery(entry, options.query) : 1;
+    const liveMonster = entry.kind === "monster" ? monsterMap.get(entry.id) : undefined;
+    if (needsMonsterFilter && !liveMonster) continue;
+    if (creatureTypesLower && liveMonster) {
+      const rawLower = liveMonster.indexMeta.creatureType.toLowerCase();
+      const ptLower = liveMonster.indexMeta.creatureTypePt.toLowerCase();
+      if (!creatureTypesLower.has(rawLower) && !creatureTypesLower.has(ptLower)) continue;
+    }
+    if (options.sizes?.length && liveMonster && !options.sizes.includes(liveMonster.indexMeta.size)) {
+      continue;
+    }
+    if (
+      options.tokenStatuses?.length &&
+      liveMonster &&
+      !options.tokenStatuses.includes(liveMonster.indexMeta.tokenStatus)
+    ) {
+      continue;
+    }
+    if (
+      options.combatSupport?.length &&
+      liveMonster &&
+      !options.combatSupport.includes(liveMonster.indexMeta.combatSupportStatus)
+    ) {
+      continue;
+    }
+
+    const score = options.query ? matchesQuery(entry, options.query, liveMonster) : 1;
     if (score <= 0) continue;
-    scored.push({ entry, score });
+    scored.push({ entry, monsterMeta: liveMonster?.indexMeta, score });
   }
 
   const sort = options.sort ?? "relevance";
@@ -285,7 +475,9 @@ export function searchCompendium(options: CompendiumSearchOptions = {}): Compend
   const start = (page - 1) * pageSize;
 
   return {
-    items: scored.slice(start, start + pageSize).map((row) => row.entry),
+    items: scored.slice(start, start + pageSize).map((row) =>
+      row.monsterMeta ? { ...row.entry, monsterMeta: row.monsterMeta } : row.entry,
+    ),
     total: scored.length,
     page,
     pageSize,

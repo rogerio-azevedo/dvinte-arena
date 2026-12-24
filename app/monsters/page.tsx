@@ -1,6 +1,7 @@
-import { MonsterCatalog } from "@/components/MonsterCatalog";
-import { listMonsterCatalog } from "@/lib/data/srd/catalog";
+import { redirect } from "next/navigation";
 
-export default function MonstersPage() {
-  return <MonsterCatalog entries={listMonsterCatalog()} />;
+// A biblioteca pública de monstros foi unificada na aba Bestiário do Compêndio.
+// Parâmetros de query compatíveis também são preservados em proxy.ts antes da renderização.
+export default function LegacyMonstersPage() {
+  redirect("/compendio?tab=monsters");
 }

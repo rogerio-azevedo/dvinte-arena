@@ -63,6 +63,14 @@ export const LEGACY_ID_ALIASES: Readonly<Record<string, string>> = {
   "knowledge-religion": "knowledge",
   "knowledge-planes": "knowledge",
   "knowledge-the-planes": "knowledge",
+  // Monstros legados -> IDs canônicos do Bestiário SRD 3.5
+  kobold: "kobold-1st-level-warrior",
+  goblin: "goblin-1st-level-warrior",
+  skeleton: "human-warrior-skeleton",
+  orc: "orc-1st-level-warrior",
+  zombie: "human-commoner-zombie",
+  hobgoblin: "hobgoblin-1st-level-warrior",
+  "young-adult-red-dragon": "red-dragon-young-adult",
 };
 
 export function normalizeCompendiumId(id: string): string {

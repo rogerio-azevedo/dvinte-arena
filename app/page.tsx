@@ -52,12 +52,13 @@ export default function Home() {
           </p>
         </Link>
         <Link
-          href="/monsters"
+          href="/compendio?tab=monsters"
           className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-6 hover:border-[#c45c26]"
         >
-          <h2 className="text-xl text-[#d4a054]">Monstros</h2>
+          <h2 className="text-xl text-[#d4a054]">Bestiário</h2>
           <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
-            Veja o catálogo do SRD 3.5 e quais criaturas já têm token animado.
+            Consulte todas as criaturas do SRD 3.5 no Compêndio, com ficha completa, suporte de
+            habilidades e miniaturas 3D animadas.
           </p>
         </Link>
         <Link

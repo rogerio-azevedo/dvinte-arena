@@ -3,6 +3,13 @@
  * IMPORTANTE: este módulo NÃO importa nenhum shard JSON gerado — seguro para Client Components.
  */
 
+import type {
+  AbilityScores,
+  AttackKind,
+  CatalogSupportStatus,
+  MonsterAbilityBadge,
+  Size,
+} from "@/lib/rules/types";
 import type { ComposedProtectionResult, ComposedWeaponResult } from "./compose";
 import { feetToMetersLabel, SPELL_LIST_PT } from "./glossary";
 import type {
@@ -33,6 +40,7 @@ export interface CompendiumTabDef {
 
 export const COMPENDIUM_TABS: readonly CompendiumTabDef[] = [
   { id: "all", label: "Tudo", kinds: [] },
+  { id: "monsters", label: "Bestiário", kinds: ["monster"] },
   { id: "spells", label: "Magias", kinds: ["spell"] },
   {
     id: "equipment",
@@ -59,7 +67,6 @@ export const COMPENDIUM_TABS: readonly CompendiumTabDef[] = [
     label: "Regras & Condições",
     kinds: ["rule", "condition"],
   },
-  { id: "monsters", label: "Bestiário", kinds: ["monster"] },
 ];
 
 export const KIND_LABEL_PT: Record<CompendiumKind, string> = {
@@ -190,6 +197,109 @@ export const SIZE_LABEL_PT: Record<string, string> = {
   huge: "Enorme",
   gargantuan: "Imenso",
   colossal: "Colossal",
+};
+
+export const MONSTER_SIZE_ORDER: readonly Size[] = [
+  "fine",
+  "diminutive",
+  "tiny",
+  "small",
+  "medium",
+  "large",
+  "huge",
+  "gargantuan",
+  "colossal",
+];
+
+export const MONSTER_TYPE_LABEL_PT: Record<string, string> = {
+  Aberration: "Aberração",
+  Animal: "Animal",
+  Construct: "Construto",
+  Dragon: "Dragão",
+  Elemental: "Elemental",
+  Fey: "Fada",
+  Giant: "Gigante",
+  Humanoid: "Humanoide",
+  "Magical Beast": "Besta Mágica",
+  "Monstrous Humanoid": "Humanoide Monstruoso",
+  Ooze: "Limo",
+  Outsider: "Extraplanar",
+  Plant: "Planta",
+  Undead: "Morto-vivo",
+  Vermin: "Verme",
+};
+
+export function formatCreatureTypePt(creatureType: string): string {
+  return MONSTER_TYPE_LABEL_PT[creatureType] ?? creatureType;
+}
+
+export type MonsterTokenStatus = "unique" | "generic" | "missing";
+export type MonsterCombatSupportStatus = CatalogSupportStatus;
+export type MonsterDetailViewTab = "sheet" | "token" | "abilities";
+
+export function parseMonsterDetailView(raw: string | null | undefined): MonsterDetailViewTab {
+  if (raw === "token" || raw === "abilities" || raw === "sheet") return raw;
+  return "sheet";
+}
+
+export const MONSTER_TOKEN_STATUS_PT: Record<
+  MonsterTokenStatus,
+  { label: string; shortLabel: string; description: string; style: string }
+> = {
+  unique: {
+    label: "Modelo próprio animado",
+    shortLabel: "Próprio animado",
+    description:
+      "Possui miniatura 3D dedicada com animações próprias no registro oficial do DVinte.",
+    style: "border-[#a67c37] bg-[#362414] text-[#f5cf82]",
+  },
+  generic: {
+    label: "Modelo genérico",
+    shortLabel: "Genérico",
+    description:
+      "Usa o esqueleto 3D genérico KayKit respeitando o porte e o espaço de grade da ficha.",
+    style: "border-[#4a3a2a] bg-[#221812] text-[#cbb69a]",
+  },
+  missing: {
+    label: "Sem modelo",
+    shortLabel: "Sem modelo",
+    description:
+      "Sem modelo 3D cadastrado; a ficha completa, regras e peão tático continuam disponíveis.",
+    style: "border-[#3a2a1c] bg-[#18110c] text-[#9b866e]",
+  },
+};
+
+export const MONSTER_COMBAT_SUPPORT_PT: Record<
+  MonsterCombatSupportStatus,
+  { label: string; shortLabel: string; description: string; style: string }
+> = {
+  executable: {
+    label: "Automático",
+    shortLabel: "Automático",
+    description:
+      "Ataques básicos, PV, CA, resistências e habilidades catalogadas executam automaticamente no motor.",
+    style: "border-emerald-700/70 bg-emerald-950/70 text-emerald-200",
+  },
+  partial: {
+    label: "Parcial",
+    shortLabel: "Parcial",
+    description:
+      "Combate básico e parte das habilidades executam no motor; os itens pendentes ficam sob adjudicação do Mestre.",
+    style: "border-amber-700/70 bg-amber-950/70 text-amber-200",
+  },
+  pending: {
+    label: "Manual / Mestre",
+    shortLabel: "Básico + Mestre",
+    description:
+      "PV, CA, resistências e ataques básicos funcionam na arena; habilidades especiais em texto devem ser resolvidas pelo Mestre.",
+    style: "border-sky-700/70 bg-sky-950/70 text-sky-200",
+  },
+};
+
+export const MONSTER_ABILITY_BADGE_SHORT_PT: Record<MonsterCombatSupportStatus, string> = {
+  executable: "Automático no motor",
+  partial: "Parcial no motor",
+  pending: "Manual / Mestre",
 };
 
 export const ACTIVATION_LABEL_PT: Record<string, string> = {
@@ -359,6 +469,58 @@ export interface CompendiumRelatedPreview {
   summaryPt: string;
 }
 
+export interface CompendiumMonsterIndexMeta {
+  size: Size;
+  sizeLabelPt: string;
+  gridSquares: number;
+  spaceLabel: string;
+  creatureType: string;
+  creatureTypePt: string;
+  tokenStatus: MonsterTokenStatus;
+  tokenLabel?: string;
+  combatSupportStatus: MonsterCombatSupportStatus;
+  combatSupportLabel: string;
+}
+
+export interface CompendiumMonsterDetail {
+  size: Size;
+  sizeLabelPt: string;
+  gridSquares: number;
+  spaceLabel: string;
+  sizeAcMod: number;
+  creatureType: string;
+  creatureTypePt: string;
+  abilities: AbilityScores;
+  hitDice?: string;
+  speedText?: string;
+  armorClassText?: string;
+  reachText?: string;
+  fullAttackText?: string;
+  attacks: { id: string; name: string; kind: AttackKind; damage: string }[];
+  damageReduction: number;
+  damageReductionBypass?: string;
+  spellResistance: number;
+  tokenStatus: MonsterTokenStatus;
+  tokenLabel?: string;
+  tokenFootprintLabel?: string;
+  tokenNotes?: string;
+  combatSupportStatus: MonsterCombatSupportStatus;
+  combatSupportLabel: string;
+  abilityBadges: MonsterAbilityBadge[];
+}
+
+export interface CompendiumBestiaryMeta {
+  total: number;
+  countsByToken: Record<MonsterTokenStatus, number>;
+  countsByCombatSupport: Record<MonsterCombatSupportStatus, number>;
+  creatureTypes: string[];
+  sizes: Size[];
+}
+
+export type CompendiumSearchItem = CompendiumIndexEntry & {
+  monsterMeta?: CompendiumMonsterIndexMeta;
+};
+
 export interface CompendiumMetaPayload {
   rulesVersion: string;
   slice: string;
@@ -374,10 +536,11 @@ export interface CompendiumMetaPayload {
     license: "OGL-1.0a";
   };
   explicitExclusions: { name: string; reason: string }[];
+  bestiary?: CompendiumBestiaryMeta;
 }
 
 export interface CompendiumSearchApiResponse {
-  items: CompendiumIndexEntry[];
+  items: CompendiumSearchItem[];
   total: number;
   page: number;
   pageSize: number;
@@ -388,6 +551,7 @@ export interface CompendiumSearchApiResponse {
 export interface CompendiumEntryApiResponse {
   entry: CompendiumEntry;
   composed?: ComposedWeaponResult | ComposedProtectionResult;
+  monsterDetail?: CompendiumMonsterDetail;
   related: CompendiumRelatedPreview[];
   rulesVersion: string;
   oglNoticePt: string;

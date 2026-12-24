@@ -1,6 +1,12 @@
 import type { NextRequest } from "next/server";
-import type { CompendiumMetaPayload, CompendiumSearchApiResponse } from "@/lib/data/compendium/display";
+import type {
+  CompendiumMetaPayload,
+  CompendiumSearchApiResponse,
+  MonsterCombatSupportStatus,
+  MonsterTokenStatus,
+} from "@/lib/data/compendium/display";
 import {
+  getCompendiumBestiaryMeta,
   getCompendiumManifest,
   searchCompendium,
   type CompendiumSortOption,
@@ -15,6 +21,7 @@ import {
   type SupportedMode,
   type SupportLevel,
 } from "@/lib/data/compendium/schema";
+import type { Size } from "@/lib/rules/types";
 
 const VALID_SORTS = new Set<CompendiumSortOption>([
   "relevance",
@@ -23,6 +30,25 @@ const VALID_SORTS = new Set<CompendiumSortOption>([
   "price-desc",
   "cr-asc",
   "cr-desc",
+]);
+
+const VALID_SIZES = new Set<Size>([
+  "fine",
+  "diminutive",
+  "tiny",
+  "small",
+  "medium",
+  "large",
+  "huge",
+  "gargantuan",
+  "colossal",
+]);
+
+const VALID_TOKEN_STATUSES = new Set<MonsterTokenStatus>(["unique", "generic", "missing"]);
+const VALID_COMBAT_SUPPORT = new Set<MonsterCombatSupportStatus>([
+  "executable",
+  "partial",
+  "pending",
 ]);
 
 function splitList(params: URLSearchParams, key: string): string[] {
@@ -87,6 +113,16 @@ export async function GET(request: NextRequest) {
   const minCr = parseOptionalFloat(params.get("minCr"));
   const maxCr = parseOptionalFloat(params.get("maxCr"));
 
+  const creatureTypes = splitList(params, "creatureType");
+  const sizes = splitList(params, "size").filter((v): v is Size => VALID_SIZES.has(v as Size));
+  const tokenStatuses = splitList(params, "tokenStatus").filter(
+    (v): v is MonsterTokenStatus => VALID_TOKEN_STATUSES.has(v as MonsterTokenStatus),
+  );
+  const combatSupport = splitList(params, "combatSupport").filter(
+    (v): v is MonsterCombatSupportStatus =>
+      VALID_COMBAT_SUPPORT.has(v as MonsterCombatSupportStatus),
+  );
+
   const sortRaw = params.get("sort");
   const sort: CompendiumSortOption =
     sortRaw && VALID_SORTS.has(sortRaw as CompendiumSortOption)
@@ -110,6 +146,10 @@ export async function GET(request: NextRequest) {
     spellLevel,
     minCr,
     maxCr,
+    creatureTypes: creatureTypes.length > 0 ? creatureTypes : undefined,
+    sizes: sizes.length > 0 ? sizes : undefined,
+    tokenStatuses: tokenStatuses.length > 0 ? tokenStatuses : undefined,
+    combatSupport: combatSupport.length > 0 ? combatSupport : undefined,
     sort,
     page,
     pageSize,
@@ -129,6 +169,7 @@ export async function GET(request: NextRequest) {
       countsByTranslation: manifest.countsByTranslation,
       source: manifest.source,
       explicitExclusions: manifest.explicitExclusions,
+      bestiary: getCompendiumBestiaryMeta(),
     };
     payload.meta = meta;
   }

@@ -120,4 +120,93 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const missingBody = (await missingRes.json()) as { error: string; requestedId: string };
     expect(missingBody.requestedId).toBe("item-totalmente-inexistente");
   });
+
+  test("bestiário unificado: filtros combinados antes da paginação, metadados 3D/suporte, aliases legados e isolamento", async () => {
+    // Metadados dinâmicos do Bestiário
+    const metaRes = await searchGet(makeReq("/api/compendium?kind=monster&includeMeta=1&pageSize=10"));
+    expect(metaRes.status).toBe(200);
+    const metaData = (await metaRes.json()) as CompendiumSearchApiResponse;
+    expect(metaData.meta?.bestiary?.total).toBe(682);
+    expect(metaData.meta?.bestiary?.creatureTypes.length).toBeGreaterThanOrEqual(15);
+    expect(metaData.meta?.bestiary?.sizes).toHaveLength(9);
+    const tokenCounts = metaData.meta!.bestiary!.countsByToken;
+    expect(tokenCounts.unique + tokenCounts.generic + tokenCounts.missing).toBe(682);
+    expect(tokenCounts.unique).toBeGreaterThanOrEqual(200);
+
+    // Filtros combinados em todo o catálogo antes da paginação
+    const dragonRes = await searchGet(
+      makeReq(
+        "/api/compendium?kind=monster&creatureType=Dragon&size=huge&tokenStatus=unique&combatSupport=executable&minCr=11&maxCr=20",
+      ),
+    );
+    const dragonData = (await dragonRes.json()) as CompendiumSearchApiResponse;
+    expect(dragonData.total).toBeGreaterThan(0);
+    expect(dragonData.items.some((m) => m.id === "red-dragon-adult")).toBe(true);
+    expect(
+      dragonData.items.every(
+        (m) =>
+          m.monsterMeta?.creatureType === "Dragon" &&
+          m.monsterMeta?.size === "huge" &&
+          m.monsterMeta?.tokenStatus === "unique" &&
+          m.monsterMeta?.combatSupportStatus === "executable",
+      ),
+    ).toBe(true);
+
+    // Buscas nominais PT/EN/ID essenciais + verificação de lotes em produção
+    for (const [q, expectedId, expectedToken] of [
+      ["Dragão Vermelho adulto", "red-dragon-adult", "unique"],
+      ["Cão Infernal", "hellhound", "unique"],
+      ["Vrock", "vrock", "unique"],
+      ["Gnoll", "gnoll", "generic"],
+      ["Gigante do fogo", "fire-giant", "unique"],
+      ["Elemental do fogo médio", "fire-elemental-medium", "unique"],
+    ] as const) {
+      const res = await searchGet(
+        makeReq(`/api/compendium?kind=monster&q=${encodeURIComponent(q)}`),
+      );
+      const data = (await res.json()) as CompendiumSearchApiResponse;
+      const hit = data.items.find((m) => m.id === expectedId);
+      expect(hit, `Esperava encontrar ${expectedId} buscando "${q}"`).toBeDefined();
+      expect(hit?.monsterMeta?.tokenStatus).toBe(expectedToken);
+    }
+
+    // Detalhe de monstro com monsterDetail derivado: Vrock (token próprio + habilidades pendentes)
+    const vrockRes = await callEntry("vrock", "?kind=monster");
+    expect(vrockRes.status).toBe(200);
+    const vrockData = (await vrockRes.json()) as CompendiumEntryApiResponse;
+    expect(vrockData.entry.id).toBe("vrock");
+    expect(vrockData.monsterDetail?.tokenStatus).toBe("unique");
+    expect(vrockData.monsterDetail?.combatSupportStatus).toBe("pending");
+    expect(vrockData.monsterDetail?.abilityBadges.length).toBeGreaterThan(0);
+    expect(vrockData.monsterDetail?.abilities.str).toBeGreaterThan(0);
+
+    // Aliases legados de monstros resolvem para os IDs canônicos sem duplicar o catálogo
+    for (const [legacyId, canonicalId] of [
+      ["goblin", "goblin-1st-level-warrior"],
+      ["kobold", "kobold-1st-level-warrior"],
+      ["orc", "orc-1st-level-warrior"],
+      ["skeleton", "human-warrior-skeleton"],
+      ["zombie", "human-commoner-zombie"],
+      ["hobgoblin", "hobgoblin-1st-level-warrior"],
+      ["young-adult-red-dragon", "red-dragon-young-adult"],
+    ] as const) {
+      const res = await callEntry(legacyId, "?kind=monster");
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as CompendiumEntryApiResponse;
+      expect(data.entry.id).toBe(canonicalId);
+      expect(data.monsterDetail?.tokenStatus).toBe("unique");
+    }
+
+    // Isolamento: artes privadas de campanha e heróis Elandor não entram no Compêndio público
+    for (const privateId of [
+      "sineiro-corrompido",
+      "guardiao-de-bronze",
+      "guardiao-do-abismo",
+      "valandil",
+      "elandor-valandil",
+    ]) {
+      const res = await callEntry(privateId);
+      expect(res.status).toBe(404);
+    }
+  });
 });

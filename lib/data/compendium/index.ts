@@ -158,8 +158,10 @@ export {
 
 export {
   findCompendiumEntry,
+  getCompendiumBestiaryMeta,
   getCompendiumIndex,
   getCompendiumManifest,
+  getCompendiumMonsterDetail,
   listCompendiumEntries,
   resolveCompendiumEntry,
   resolveComposedProtectionById,

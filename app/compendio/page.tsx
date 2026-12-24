@@ -3,7 +3,11 @@ import { Suspense } from "react";
 import { CompendiumExplorer } from "@/components/compendium/CompendiumExplorer";
 import type { CompendiumMetaPayload } from "@/lib/data/compendium/display";
 import { OGL_NOTICE_PT } from "@/lib/data/compendium/legal";
-import { getCompendiumManifest, searchCompendium } from "@/lib/data/compendium/query";
+import {
+  getCompendiumBestiaryMeta,
+  getCompendiumManifest,
+  searchCompendium,
+} from "@/lib/data/compendium/query";
 
 export const metadata: Metadata = {
   title: "Compêndio SRD 3.5 — DVinte Arena",
@@ -25,6 +29,7 @@ export default function CompendiumPage() {
     countsByTranslation: manifest.countsByTranslation,
     source: manifest.source,
     explicitExclusions: manifest.explicitExclusions,
+    bestiary: getCompendiumBestiaryMeta(),
   };
 
   return (

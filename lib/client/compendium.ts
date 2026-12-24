@@ -3,6 +3,8 @@
 import type {
   CompendiumEntryApiResponse,
   CompendiumSearchApiResponse,
+  MonsterCombatSupportStatus,
+  MonsterTokenStatus,
 } from "@/lib/data/compendium/display";
 import type { CompendiumSortOption } from "@/lib/data/compendium/query";
 import type {
@@ -11,6 +13,7 @@ import type {
   SupportedMode,
   SupportLevel,
 } from "@/lib/data/compendium/schema";
+import type { Size } from "@/lib/rules/types";
 
 export interface CompendiumSearchParams {
   q?: string;
@@ -26,6 +29,10 @@ export interface CompendiumSearchParams {
   spellLevel?: number;
   minCr?: number;
   maxCr?: number;
+  creatureTypes?: string[];
+  sizes?: Size[];
+  tokenStatuses?: MonsterTokenStatus[];
+  combatSupport?: MonsterCombatSupportStatus[];
   sort?: CompendiumSortOption;
   page?: number;
   pageSize?: number;
@@ -64,6 +71,10 @@ export async function fetchCompendiumSearch(
   if (params.spellLevel !== undefined) sp.set("spellLevel", String(params.spellLevel));
   if (params.minCr !== undefined) sp.set("minCr", String(params.minCr));
   if (params.maxCr !== undefined) sp.set("maxCr", String(params.maxCr));
+  if (params.creatureTypes?.length) sp.set("creatureType", params.creatureTypes.join(","));
+  if (params.sizes?.length) sp.set("size", params.sizes.join(","));
+  if (params.tokenStatuses?.length) sp.set("tokenStatus", params.tokenStatuses.join(","));
+  if (params.combatSupport?.length) sp.set("combatSupport", params.combatSupport.join(","));
   if (params.sort) sp.set("sort", params.sort);
   if (params.page) sp.set("page", String(params.page));
   if (params.pageSize) sp.set("pageSize", String(params.pageSize));

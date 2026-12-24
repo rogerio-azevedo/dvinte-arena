@@ -180,6 +180,10 @@ function inspectionPositions(token: MonsterToken): readonly [Position, Position]
   return [{ x: 4, y: 2 }, { x: 3, y: 2 }];
 }
 
+/**
+ * Ferramenta interna de QA/inspeção de lotes 3D (não montada nas rotas públicas;
+ * o Bestiário público reside em `/compendio?tab=monsters` via `MonsterTokenPreview`).
+ */
 export function MonsterTokenShowcase() {
   const [query,setQuery]=useState("");
   const [sizeFilter,setSizeFilter]=useState("");

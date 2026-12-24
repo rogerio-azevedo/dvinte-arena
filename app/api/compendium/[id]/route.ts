@@ -8,6 +8,7 @@ import {
   findCompendiumEntry,
   getCompendiumIndexEntry,
   getCompendiumManifest,
+  getCompendiumMonsterDetail,
   resolveComposedProtectionById,
   resolveComposedWeaponById,
 } from "@/lib/data/compendium/query";
@@ -76,8 +77,11 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/compendi
   const direct = findCompendiumEntry(decodedId, kind);
 
   if (direct) {
+    const monsterDetail =
+      direct.kind === "monster" ? (getCompendiumMonsterDetail(direct.id) ?? undefined) : undefined;
     const payload: CompendiumEntryApiResponse = {
       entry: direct,
+      ...(monsterDetail ? { monsterDetail } : {}),
       related: resolveRelated(direct),
       rulesVersion: manifest.rulesVersion,
       oglNoticePt: OGL_NOTICE_PT,

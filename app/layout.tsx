@@ -29,26 +29,37 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <CompendiumProvider>
-          <header className="border-b border-[#3a2a1c] bg-[#1a120e]/90 px-6 py-4">
-            <nav aria-label="Navegação principal" className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-3">
-              <Link href="/" className="shrink-0 text-lg font-semibold tracking-wide text-[#d4a054]">
+          <header className="border-b border-[#3a2a1c] bg-[#1a120e]/90 px-4 py-3 sm:px-6 sm:py-3.5">
+            <nav
+              aria-label="Navegação principal"
+              className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-6 gap-y-2 md:flex-nowrap"
+            >
+              <Link
+                href="/"
+                className="shrink-0 text-lg font-semibold tracking-wide text-[#d4a054]"
+              >
                 DVinte Arena
               </Link>
-              <div className="order-3 flex w-full flex-1 flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-[#b9a48a] md:order-none md:w-auto">
+              <div className="order-3 flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#2a1f16] pt-2 text-sm font-medium text-[#b9a48a] md:order-none md:w-auto md:flex-1 md:border-t-0 md:pt-0 md:gap-x-5">
                 {[
                   ["/lobby", "Arena"],
                   ["/campaign", "Modo História"],
                   ["/mesa", "Campanhas"],
                   ["/characters", "Personagens"],
-                  ["/monsters", "Monstros"],
                   ["/compendio", "Compêndio"],
                 ].map(([href, label]) => (
-                  <Link key={href} href={href} className="whitespace-nowrap rounded-sm py-1 transition-colors hover:text-[#f0c36a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]">
+                  <Link
+                    key={href}
+                    href={href}
+                    className="whitespace-nowrap rounded-sm py-0.5 transition-colors hover:text-[#f0c36a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+                  >
                     {label}
                   </Link>
                 ))}
               </div>
-              <div className="ml-auto shrink-0"><AuthStatus /></div>
+              <div className="shrink-0">
+                <AuthStatus />
+              </div>
             </nav>
           </header>
           <CharacterImportBanner />

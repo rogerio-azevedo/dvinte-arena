@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { buildMonstersRedirectUrl } from "@/lib/data/compendium/bestiary-links";
 
 export function proxy(request: NextRequest) {
+  // Rota legada /monsters redireciona para a aba Bestiário do Compêndio preservando parâmetros compatíveis.
+  if (request.nextUrl.pathname === "/monsters") {
+    const target = buildMonstersRedirectUrl(request.nextUrl.searchParams);
+    return NextResponse.redirect(new URL(target, request.url), 307);
+  }
   // Prévia pública da Mesa 3D (Acampamento) permanece acessível sem login.
   if (request.nextUrl.pathname === "/mesa/acampamento") {
     return NextResponse.next();
@@ -16,6 +22,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/monsters",
     "/characters",
     "/characters/:path*",
     "/lobby",

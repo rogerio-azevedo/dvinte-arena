@@ -169,21 +169,31 @@ export function MonsterTokenPreview({
   monsterId,
   name,
   size,
+  tokenStatus,
+  tokenLabel,
 }: {
   monsterId: string;
   name: string;
   size: Size;
+  tokenStatus?: "unique" | "generic" | "missing";
+  tokenLabel?: string;
 }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [clips, setClips] = useState<string[]>([]);
   const [activeClip, setActiveClip] = useState<string>("Idle_A");
   const [showReference, setShowReference] = useState(true);
   const [autoRotate, setAutoRotate] = useState(false);
+  const [loadingModel, setLoadingModel] = useState(true);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const monsterTok = resolveMonsterToken(monsterId);
+  const resolvedTokenStatus: "unique" | "generic" | "missing" =
+    tokenStatus ?? (monsterTok ? "unique" : "generic");
+  const isMissingModel = resolvedTokenStatus === "missing";
 
   const [activeBreathType, setActiveBreathType] = useState<BreathVisual>();
   const playClipRef = useRef<((clipName: string, visual?: BreathVisual) => void) | null>(null);
   const resetViewRef = useRef<(() => void) | null>(null);
+  const zoomStepRef = useRef<((factor: number) => void) | null>(null);
   const autoRotateRef = useRef(autoRotate);
 
   useEffect(() => {
@@ -191,14 +201,30 @@ export function MonsterTokenPreview({
   }, [autoRotate]);
 
   useEffect(() => {
+    if (isMissingModel) return;
     const mount = mountRef.current;
     if (!mount) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const squares = sizeGridSquares(size);
     const radius = baseRadius(size);
     const targetHeight = sizeScale(size);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      const frameId = requestAnimationFrame(() => {
+        setWebglUnavailable(true);
+        setLoadingModel(false);
+      });
+      return () => cancelAnimationFrame(frameId);
+    }
+
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
     renderer.shadowMap.enabled = true;
@@ -209,6 +235,13 @@ export function MonsterTokenPreview({
     renderer.domElement.style.cursor = "grab";
     renderer.domElement.style.touchAction = "none";
     mount.appendChild(renderer.domElement);
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      setWebglUnavailable(true);
+      setLoadingModel(false);
+    };
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
@@ -304,6 +337,15 @@ export function MonsterTokenPreview({
       applyCamera();
     };
 
+    zoomStepRef.current = (factor: number) => {
+      distance = THREE.MathUtils.clamp(
+        distance * factor,
+        Math.max(1.4, targetHeight * 0.9),
+        Math.max(18, defaultDistance * 2.4),
+      );
+      applyCamera();
+    };
+
     let dragging: { x: number; y: number } | null = null;
     const canvas = renderer.domElement;
     const onPointerDown = (event: PointerEvent) => {
@@ -358,6 +400,7 @@ export function MonsterTokenPreview({
     let disposed = false;
     let frame = 0;
     let idleAfter = 0;
+    let manualClipActive = !prefersReducedMotion;
     let activeBreath:
       | {
           elapsed: number;
@@ -404,6 +447,7 @@ export function MonsterTokenPreview({
       const motion = monsterFigure.userData.motion as FigureMotion | undefined;
       if (!motion) return;
       if (!motion.play(clipName, { timeScale: 1, restart: true })) return;
+      manualClipActive = true;
       idleAfter = 0;
       clearBreath();
       setActiveClip(clipName);
@@ -457,6 +501,7 @@ export function MonsterTokenPreview({
         const idleClips = monsterMotionClips(monsterId).idle;
         const initialIdle = idleClips.find((clip) => available.includes(clip)) ?? available[0] ?? "Idle_A";
         setActiveClip(initialIdle);
+        setLoadingModel(false);
 
         const box = new THREE.Box3().setFromObject(monsterRoot, Boolean(monsterTok?.alphaLayers));
         const dim = box.getSize(new THREE.Vector3());
@@ -486,7 +531,9 @@ export function MonsterTokenPreview({
         distance = defaultDistance;
         applyCamera();
       },
-    );
+    ).catch(() => {
+      if (!disposed) setLoadingModel(false);
+    });
 
     if (showReference) {
       void loadFigure("knight", "party", "H", sizeScale("medium"), {
@@ -511,10 +558,10 @@ export function MonsterTokenPreview({
       if (disposed) return;
       const dt = Math.max(0, Math.min(0.1, (now - lastFrame) / 1000));
       lastFrame = now;
-      if (autoRotateRef.current && !dragging) yaw += dt * 0.28;
+      if (autoRotateRef.current && !dragging && !prefersReducedMotion) yaw += dt * 0.28;
       breathFrame = THREE.MathUtils.damp(breathFrame, activeBreath ? 1 : 0, 6, dt);
       applyCamera();
-      if (monsterFigure) {
+      if (monsterFigure && (!prefersReducedMotion || manualClipActive)) {
         const motion = monsterFigure.userData.motion as FigureMotion | undefined;
         motion?.mixer.update(dt);
         if (idleAfter > 0) {
@@ -522,10 +569,14 @@ export function MonsterTokenPreview({
           if (idleAfter <= 0) {
             const played = motion?.playFirst(monsterMotionClips(monsterId).idle);
             if (played) setActiveClip(played);
+            if (prefersReducedMotion) {
+              motion?.mixer.update(0);
+              manualClipActive = false;
+            }
           }
         }
       }
-      if (refFigure) {
+      if (refFigure && !prefersReducedMotion) {
         const motion = refFigure.userData.motion as FigureMotion | undefined;
         motion?.mixer.update(dt);
       }
@@ -574,9 +625,11 @@ export function MonsterTokenPreview({
       disposed = true;
       playClipRef.current = null;
       resetViewRef.current = null;
+      zoomStepRef.current = null;
       clearBreath();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -590,7 +643,7 @@ export function MonsterTokenPreview({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [monsterId, name, size, showReference, monsterTok]);
+  }, [monsterId, name, size, showReference, monsterTok, isMissingModel]);
 
   const spec = sizeSpec(size);
   const actions = clips.flatMap((clip) => {
@@ -601,15 +654,54 @@ export function MonsterTokenPreview({
       : [primary];
   });
 
+  if (isMissingModel || webglUnavailable) {
+    return (
+      <div
+        role="status"
+        className="rounded-2xl border border-[#3a2a1c] bg-[#140f0c] p-6 text-sm text-[#cbb69a]"
+      >
+        <div className="font-semibold text-[#f3e6d0]">
+          {isMissingModel
+            ? "Sem modelo 3D cadastrado para esta criatura"
+            : "Visualização 3D indisponível neste navegador (WebGL desativado)"}
+        </div>
+        <p className="mt-1.5 text-xs leading-5 text-[#9b866e]">
+          {isMissingModel
+            ? "Esta criatura ainda não possui arquivo GLB no registro oficial. Em combate, ela usa um peão tático respeitando exatamente seu porte na grade, e toda a ficha e regras permanecem acessíveis."
+            : "Não foi possível inicializar o contexto WebGL neste dispositivo. Você pode continuar consultando normalmente a ficha completa, atributos, ataques e habilidades nas outras abas."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2 text-xs">
+          <span className="rounded-lg border border-[#4a3522] bg-[#1a120d] px-2.5 py-1 text-[#f3e6d0]">
+            Porte: {spec.labelPt} · {spec.spaceLabel}
+          </span>
+          <span className="rounded-lg border border-[#3a2a1c] bg-[#1a120d] px-2.5 py-1 text-[#b9a48a]">
+            Base Ø {(spec.baseRadius * 2).toFixed(2)} u · Altura {spec.height.toFixed(2)} u
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="w-full overflow-hidden rounded-2xl border border-[#3a2a1c] bg-gradient-to-b from-[#1a120d] via-[#140e0b] to-[#0f0a08]">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3">
-          <div className="flex flex-wrap gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span
+              className={`rounded-lg border px-2.5 py-1 font-medium ${
+                resolvedTokenStatus === "unique"
+                  ? "border-[#a67c37] bg-[#362414]/90 text-[#f5cf82]"
+                  : "border-[#4a3a2a] bg-[#221812]/90 text-[#cbb69a]"
+              }`}
+            >
+              {resolvedTokenStatus === "unique"
+                ? `Modelo próprio${monsterTok?.label || tokenLabel ? ` · ${monsterTok?.label ?? tokenLabel}` : ""}`
+                : "Modelo genérico (KayKit)"}
+            </span>
             <span className="rounded-lg border border-[#4a3522] bg-[#1a120d]/85 px-2.5 py-1 text-[#f3e6d0]">
               {spec.labelPt} · {spec.spaceLabel}
             </span>
-            <span className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/80 px-2.5 py-1 text-[#b9a48a]">
+            <span className="hidden rounded-lg border border-[#3a2a1c] bg-[#1a120d]/80 px-2.5 py-1 text-[#b9a48a] sm:inline">
               Base Ø {(spec.baseRadius * 2).toFixed(2)} u · Altura {spec.height.toFixed(2)} u
             </span>
           </div>
@@ -617,19 +709,37 @@ export function MonsterTokenPreview({
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
+              aria-pressed={showReference}
               onClick={() => setShowReference((prev) => !prev)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+              className={`rounded-lg border px-2.5 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                 showReference
                   ? "border-[#4b7da0] bg-[#1a2c3a]/90 text-[#bfe0f7]"
                   : "border-[#3a2a1c] bg-[#1a120d]/85 text-[#b9a48a] hover:text-[#f3e6d0]"
               }`}
             >
-              {showReference ? "Herói 1×1: ON" : "Herói 1×1: OFF"}
+              {showReference ? "Comparar Cavaleiro: ON" : "Comparar Cavaleiro: OFF"}
             </button>
             <button
               type="button"
+              aria-label="Aproximar câmera"
+              onClick={() => zoomStepRef.current?.(0.84)}
+              className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/85 px-2 py-1 text-xs text-[#b9a48a] transition hover:border-[#6a4c2e] hover:text-[#f3e6d0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Afastar câmera"
+              onClick={() => zoomStepRef.current?.(1.18)}
+              className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/85 px-2 py-1 text-xs text-[#b9a48a] transition hover:border-[#6a4c2e] hover:text-[#f3e6d0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-pressed={autoRotate}
               onClick={() => setAutoRotate((prev) => !prev)}
-              className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+              className={`rounded-lg border px-2.5 py-1 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                 autoRotate
                   ? "border-[#a67c37] bg-[#2a1d11]/90 text-[#f0c36a]"
                   : "border-[#3a2a1c] bg-[#1a120d]/85 text-[#b9a48a] hover:text-[#f3e6d0]"
@@ -640,27 +750,48 @@ export function MonsterTokenPreview({
             <button
               type="button"
               onClick={() => resetViewRef.current?.()}
-              className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/85 px-2.5 py-1 text-xs text-[#b9a48a] transition hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
+              className="rounded-lg border border-[#3a2a1c] bg-[#1a120d]/85 px-2.5 py-1 text-xs text-[#b9a48a] transition hover:border-[#6a4c2e] hover:text-[#f3e6d0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
             >
-              Centralizar
+              Reset
             </button>
           </div>
         </div>
 
-        <div ref={mountRef} className="aspect-[1.38] max-h-[24rem] w-full" />
-        <div className="flex flex-wrap items-center justify-between gap-1 px-3 pb-3 text-[11px] text-[#9b866e]">
-          <span>Arraste para girar · Scroll para aproximar · 1 casa = 1,5 m (5 pés)</span>
+        <div className="relative">
+          <div ref={mountRef} className="aspect-[1.45] max-h-[25rem] w-full" />
+          {loadingModel && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#140e0b]/60 text-xs text-[#cbb69a]">
+              Carregando miniatura 3D de {name}...
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[#2a1f16] px-3 py-2.5 text-[11px] text-[#9b866e]">
+          <span>Arraste para girar · Scroll ou +/− para zoom · 1 casa = 1,5 m (5 pés)</span>
           {showReference ? (
-            <span className="hidden text-[#8ec8ea] sm:inline">Ref.: Cavaleiro KayKit Médio (1×1)</span>
+            <span className="text-[#8ec8ea]">Escala real vs Cavaleiro KayKit Médio (1×1)</span>
           ) : null}
         </div>
       </div>
 
+      {resolvedTokenStatus === "generic" && (
+        <p className="rounded-xl border border-[#4a3a2a] bg-[#1a120d] px-3 py-2 text-xs leading-5 text-[#cbb69a]">
+          <strong className="text-[#f0c36a]">Modelo genérico:</strong> esta criatura ainda não possui
+          GLB próprio; a prévia usa o esqueleto KayKit preservando exatamente o tamanho{" "}
+          <strong>{spec.labelPt}</strong> ({spec.gridSquares}×{spec.gridSquares} na grade).
+        </p>
+      )}
+
       {clips.length > 0 ? (
         <div className="rounded-2xl border border-[#3a2a1c] bg-[#1a120d] p-3">
-          <div className="mb-2 flex items-center justify-between text-xs text-[#b9a48a]">
-            <span className="font-medium text-[#d4a054]">Animações do token ({actions.length})</span>
-            <span>Clipe ativo: {activeClip === "Dragon_Breath" && activeBreathType ? BREATHS[activeBreathType].label : clipLabel(activeClip)}</span>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#b9a48a]">
+            <span className="font-medium text-[#d4a054]">Animações disponíveis ({actions.length})</span>
+            <span>
+              Clipe ativo:{" "}
+              {activeClip === "Dragon_Breath" && activeBreathType
+                ? BREATHS[activeBreathType].label
+                : clipLabel(activeClip)}
+            </span>
           </div>
           {clips.includes("Inspect_Strands") && (
             <p className="mb-2 text-xs text-[#b9a48a]">
@@ -669,7 +800,7 @@ export function MonsterTokenPreview({
           )}
           {monsterTok?.inspection && (
             <p className="mb-2 text-xs text-[#b9a48a]">
-              Disfarce e revelação são só animações de inspeção. Não mudam o combate.
+              Disfarce e revelação são apenas animações de inspeção visual. Não alteram o combate.
             </p>
           )}
           <div className="flex flex-wrap gap-1.5">
@@ -682,7 +813,7 @@ export function MonsterTokenPreview({
                   aria-pressed={selected}
                   type="button"
                   onClick={() => playClipRef.current?.(clip, visual)}
-                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                     selected
                       ? isBreath
                         ? "border-[#ff7b29] bg-[#591b0c] text-[#ffe0a3]"

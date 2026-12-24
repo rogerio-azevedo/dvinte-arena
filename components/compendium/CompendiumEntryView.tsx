@@ -1,6 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useState, type KeyboardEvent } from "react";
 import { getSkillLabel } from "@/lib/data/srd/classes";
 import { FEATS } from "@/lib/data/srd/feats";
 import {
@@ -10,6 +12,9 @@ import {
   EDITION_SCOPE_PT,
   HANDEDNESS_LABEL_PT,
   KIND_LABEL_PT,
+  MONSTER_ABILITY_BADGE_SHORT_PT,
+  MONSTER_COMBAT_SUPPORT_PT,
+  MONSTER_TOKEN_STATUS_PT,
   SAVE_PROG_LABEL_PT,
   SIZE_LABEL_PT,
   SPELL_ADVANCEMENT_PT,
@@ -18,10 +23,15 @@ import {
   computeSpellContext,
   formatCategoryPt,
   formatCrPt,
+  formatCreatureTypePt,
   formatPriceCpPt,
   formatSpellListPt,
   type CompendiumCharacterContext,
   type CompendiumEntryApiResponse,
+  type CompendiumMonsterDetail,
+  type MonsterCombatSupportStatus,
+  type MonsterDetailViewTab,
+  type MonsterTokenStatus,
 } from "@/lib/data/compendium/display";
 import {
   AURA_STRENGTH_PT,
@@ -56,6 +66,21 @@ import type {
   TypedBonus,
   WeaponEntry,
 } from "@/lib/data/compendium/schema";
+import { ABILITIES, formatSigned } from "@/lib/game/labels";
+import { abilityModifier } from "@/lib/rules/character";
+import { formatDrLabel } from "@/lib/rules/conditions";
+
+const MonsterTokenPreview = dynamic(
+  () => import("@/components/MonsterTokenPreview").then((mod) => mod.MonsterTokenPreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-72 items-center justify-center rounded-2xl border border-[#3a2a1c] bg-[#140f0c] text-xs text-[#b9a48a]">
+        Carregando visualizador 3D...
+      </div>
+    ),
+  },
+);
 
 function formatMarketPrice(
   price: { kind: "priced"; amountCp: number } | { kind: "unpriced"; reasonPt: string },
@@ -791,63 +816,465 @@ function RuleDetails({ entry }: { entry: RuleEntry }) {
   );
 }
 
-function MonsterDetails({ entry }: { entry: MonsterEntry }) {
-  const tokenLabel =
-    entry.tokenStatus === "unique"
-      ? "Token 3D próprio"
-      : entry.tokenStatus === "generic"
-        ? "Token 3D genérico"
-        : "Sem modelo";
+const MONSTER_SUBTABS: readonly { id: MonsterDetailViewTab; label: string }[] = [
+  { id: "sheet", label: "Ficha e Regras" },
+  { id: "token", label: "Miniatura 3D" },
+  { id: "abilities", label: "Habilidades e Automação" },
+];
+
+function deriveCombatSupportFromEntry(entry: MonsterEntry): MonsterCombatSupportStatus {
+  if (entry.support === "automated") return "executable";
+  if (entry.support === "partial") return "partial";
+  return "pending";
+}
+
+function MonsterDetails({
+  entry,
+  monsterDetail,
+  activeView,
+  onSelectView,
+}: {
+  entry: MonsterEntry;
+  monsterDetail?: CompendiumMonsterDetail;
+  activeView: MonsterDetailViewTab;
+  onSelectView: (view: MonsterDetailViewTab) => void;
+}) {
+  const tokenStatus: MonsterTokenStatus = monsterDetail?.tokenStatus ?? entry.tokenStatus;
+  const tokenMeta = MONSTER_TOKEN_STATUS_PT[tokenStatus];
+  const combatSupportStatus: MonsterCombatSupportStatus =
+    monsterDetail?.combatSupportStatus ?? deriveCombatSupportFromEntry(entry);
+  const combatSupportMeta = MONSTER_COMBAT_SUPPORT_PT[combatSupportStatus];
+  const abilityBadges = monsterDetail?.abilityBadges ?? [];
+  const sizeLabel = monsterDetail?.sizeLabelPt ?? SIZE_LABEL_PT[entry.size] ?? entry.size;
+  const creatureTypePt =
+    monsterDetail?.creatureTypePt ?? formatCreatureTypePt(entry.creatureType);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      onSelectView(MONSTER_SUBTABS[(index + 1) % MONSTER_SUBTABS.length]!.id);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      onSelectView(
+        MONSTER_SUBTABS[(index - 1 + MONSTER_SUBTABS.length) % MONSTER_SUBTABS.length]!.id,
+      );
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      onSelectView(MONSTER_SUBTABS[0]!.id);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      onSelectView(MONSTER_SUBTABS[MONSTER_SUBTABS.length - 1]!.id);
+    }
+  }
+
   return (
-    <div className="grid gap-3">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile label="ND" value={formatCrPt(entry.cr)} />
-        <StatTile label="PV" value={String(entry.hp)} />
-        <StatTile label="CA" value={String(entry.ac)} />
-        <StatTile label="BBA" value={entry.bab >= 0 ? `+${entry.bab}` : String(entry.bab)} />
-        <StatTile label="Tamanho" value={SIZE_LABEL_PT[entry.size] ?? entry.size} />
-        <StatTile label="Tipo" value={entry.creatureType} />
-        <StatTile label="Deslocamento" value={feetToMetersLabel(entry.speedFeet)} />
-        <StatTile label="Alcance" value={feetToMetersLabel(entry.reachFeet)} />
+    <div className="grid gap-4">
+      {/* Sub-abas locais da criatura */}
+      <div
+        role="tablist"
+        aria-label="Seções da criatura"
+        className="flex flex-wrap items-center gap-1.5 border-b border-[#3a2a1c] pb-2.5"
+      >
+        {MONSTER_SUBTABS.map((sub, index) => {
+          const selected = activeView === sub.id;
+          return (
+            <button
+              key={sub.id}
+              id={`monster-subtab-${sub.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`monster-panel-${sub.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onSelectView(sub.id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
+                selected
+                  ? "border-[#c45c26] bg-[#361f14] text-[#f7dca8]"
+                  : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#6a4c2e] hover:text-[#f3e6d0]"
+              }`}
+            >
+              <span>{sub.label}</span>
+              {sub.id === "token" && (
+                <span
+                  className={`rounded-full px-1.5 py-0 text-[10px] ${
+                    tokenStatus === "unique"
+                      ? "bg-[#5a3d1a] text-[#f5cf82]"
+                      : "bg-[#261c14] text-[#9b866e]"
+                  }`}
+                >
+                  {tokenStatus === "unique"
+                    ? "Próprio"
+                    : tokenStatus === "generic"
+                      ? "Genérico"
+                      : "—"}
+                </span>
+              )}
+              {sub.id === "abilities" && abilityBadges.length > 0 && (
+                <span className="rounded-full bg-[#261c14] px-1.5 py-0 text-[10px] text-[#cbb69a]">
+                  {abilityBadges.length}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <StatTile label="Fortitude" value={entry.saves.fort >= 0 ? `+${entry.saves.fort}` : String(entry.saves.fort)} />
-        <StatTile label="Reflexos" value={entry.saves.ref >= 0 ? `+${entry.saves.ref}` : String(entry.saves.ref)} />
-        <StatTile label="Vontade" value={entry.saves.will >= 0 ? `+${entry.saves.will}` : String(entry.saves.will)} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full border border-[#4a3522] bg-[#221812] px-2.5 py-0.5 text-[#f0c36a]">
-          {tokenLabel}
-        </span>
-        {entry.hasCuratedTactics && (
-          <span className="rounded-full border border-emerald-700/70 bg-emerald-950/60 px-2.5 py-0.5 text-emerald-200">
-            IA Tática Curada{entry.tacticalProfile ? `: ${entry.tacticalProfile}` : ""}
-          </span>
-        )}
-        <Link
-          href="/monsters"
-          className="rounded-full border border-[#c45c26]/70 bg-[#2a1810] px-2.5 py-0.5 text-[#f3e6d0] hover:bg-[#3a2216]"
+
+      {/* Sub-aba 1: Ficha e Regras */}
+      {activeView === "sheet" && (
+        <div
+          id="monster-panel-sheet"
+          role="tabpanel"
+          aria-labelledby="monster-subtab-sheet"
+          className="grid gap-3.5"
         >
-          Ver token 3D no Bestiário →
-        </Link>
-      </div>
-      {entry.specialAttacksText && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs">
-          <strong className="text-[#d4a054]">Ataques Especiais:</strong>{" "}
-          <span className="text-[#f3e6d0]">{entry.specialAttacksText}</span>
+          {/* Faixa de ação rápida: abre sub-aba 3D local sem sair da criatura */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full border px-2.5 py-0.5 font-medium ${tokenMeta.style}`}>
+                {tokenMeta.label}
+              </span>
+              {monsterDetail?.tokenLabel && (
+                <span className="text-[#cbb69a]">Modelo: {monsterDetail.tokenLabel}</span>
+              )}
+              {entry.hasCuratedTactics && (
+                <span className="rounded-full border border-emerald-700/70 bg-emerald-950/60 px-2.5 py-0.5 text-emerald-200">
+                  IA Tática Curada{entry.tacticalProfile ? `: ${entry.tacticalProfile}` : ""}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectView("token")}
+              className="rounded-lg border border-[#c45c26] bg-[#c45c26]/20 px-3 py-1.5 text-xs font-medium text-[#f7dca8] transition-colors hover:bg-[#c45c26]/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+            >
+              Ver miniatura 3D
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <StatTile label="ND" value={formatCrPt(entry.cr)} />
+            <StatTile
+              label="PV"
+              value={monsterDetail?.hitDice ? `${entry.hp} (${monsterDetail.hitDice})` : String(entry.hp)}
+            />
+            <StatTile label="CA" value={String(entry.ac)} />
+            <StatTile label="BBA" value={formatSigned(entry.bab)} />
+            <StatTile
+              label="Tamanho"
+              value={
+                monsterDetail
+                  ? `${sizeLabel} (${monsterDetail.gridSquares}×${monsterDetail.gridSquares})`
+                  : sizeLabel
+              }
+            />
+            <StatTile label="Tipo" value={creatureTypePt} />
+            <StatTile
+              label="Espaço / Alcance"
+              value={
+                monsterDetail
+                  ? `${monsterDetail.spaceLabel} · ${monsterDetail.reachText ?? feetToMetersLabel(entry.reachFeet)}`
+                  : feetToMetersLabel(entry.reachFeet)
+              }
+            />
+            <StatTile
+              label="Deslocamento"
+              value={monsterDetail?.speedText ?? feetToMetersLabel(entry.speedFeet)}
+            />
+          </div>
+
+          {monsterDetail?.abilities && (
+            <div className="grid grid-cols-3 gap-2 text-xs sm:grid-cols-6">
+              {ABILITIES.map((ability) => {
+                const score = monsterDetail.abilities[ability.id];
+                const mod = abilityModifier(score);
+                return (
+                  <div
+                    key={ability.id}
+                    className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-2 py-2 text-center"
+                  >
+                    <div className="text-[10px] uppercase tracking-wider text-[#9b866e]">
+                      {ability.label.slice(0, 3)}
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold text-[#f3e6d0]">
+                      {score > 0 ? score : "—"}
+                    </div>
+                    <div className="text-[11px] text-[#d4a054]">
+                      {score > 0 ? formatSigned(mod) : "—"}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <StatTile label="Fortitude" value={formatSigned(entry.saves.fort)} />
+            <StatTile label="Reflexos" value={formatSigned(entry.saves.ref)} />
+            <StatTile label="Vontade" value={formatSigned(entry.saves.will)} />
+          </div>
+
+          {(monsterDetail?.armorClassText ||
+            (monsterDetail && monsterDetail.damageReduction > 0) ||
+            (monsterDetail && monsterDetail.spellResistance > 0) ||
+            monsterDetail?.sizeAcMod !== undefined) && (
+            <div className="flex flex-wrap gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#cbb69a]">
+              {monsterDetail?.sizeAcMod !== undefined && (
+                <span>
+                  <strong className="text-[#d4a054]">Mod. Tamanho:</strong>{" "}
+                  {formatSigned(monsterDetail.sizeAcMod)}
+                </span>
+              )}
+              {monsterDetail?.armorClassText && (
+                <span>
+                  <strong className="text-[#d4a054]">CA detalhada:</strong>{" "}
+                  {monsterDetail.armorClassText}
+                </span>
+              )}
+              {monsterDetail && monsterDetail.damageReduction > 0 && (
+                <span>
+                  <strong className="text-[#d4a054]">RD:</strong>{" "}
+                  {formatDrLabel(
+                    monsterDetail.damageReduction,
+                    monsterDetail.damageReductionBypass,
+                  )}
+                </span>
+              )}
+              {monsterDetail && monsterDetail.spellResistance > 0 && (
+                <span>
+                  <strong className="text-[#d4a054]">Resistência à Magia:</strong> RM{" "}
+                  {monsterDetail.spellResistance}
+                </span>
+              )}
+            </div>
+          )}
+
+          {(monsterDetail?.fullAttackText || (monsterDetail && monsterDetail.attacks.length > 0)) && (
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+              <strong className="text-[#d4a054]">Ataques:</strong>{" "}
+              <span className="text-[#f3e6d0]">
+                {monsterDetail.fullAttackText ??
+                  monsterDetail.attacks.map((a) => `${a.name} (${a.damage})`).join(", ")}
+              </span>
+            </div>
+          )}
+
+          {entry.specialAttacksText && (
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+              <strong className="text-[#e08a7a]">Ataques Especiais:</strong>{" "}
+              <span className="text-[#f3e6d0]">{entry.specialAttacksText}</span>
+            </div>
+          )}
+
+          {entry.specialQualitiesText && (
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2.5 text-xs leading-5">
+              <strong className="text-[#d4a054]">Qualidades Especiais:</strong>{" "}
+              <span className="text-[#f3e6d0]">{entry.specialQualitiesText}</span>
+            </div>
+          )}
         </div>
       )}
-      {entry.specialQualitiesText && (
-        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs">
-          <strong className="text-[#d4a054]">Qualidades Especiais:</strong>{" "}
-          <span className="text-[#f3e6d0]">{entry.specialQualitiesText}</span>
+
+      {/* Sub-aba 2: Miniatura 3D (montada sob demanda, um único canvas por criatura) */}
+      {activeView === "token" && (
+        <div
+          id="monster-panel-token"
+          role="tabpanel"
+          aria-labelledby="monster-subtab-token"
+          className="grid gap-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3.5 py-2.5 text-xs">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full border px-2.5 py-0.5 font-medium ${tokenMeta.style}`}>
+                  {tokenMeta.label}
+                </span>
+                {monsterDetail?.tokenLabel && (
+                  <span className="font-medium text-[#f3e6d0]">{monsterDetail.tokenLabel}</span>
+                )}
+                {monsterDetail?.tokenFootprintLabel && (
+                  <span className="text-[#9b866e]">· {monsterDetail.tokenFootprintLabel}</span>
+                )}
+              </div>
+              <p className="text-[#b9a48a]">{tokenMeta.description}</p>
+            </div>
+          </div>
+
+          <MonsterTokenPreview
+            key={entry.id}
+            monsterId={entry.id}
+            name={entry.namePt}
+            size={entry.size}
+            tokenStatus={tokenStatus}
+            tokenLabel={monsterDetail?.tokenLabel}
+          />
+
+          {monsterDetail?.tokenNotes && (
+            <p className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] px-3 py-2 text-xs text-[#9b866e]">
+              <strong className="text-[#d4a054]">Nota da miniatura:</strong>{" "}
+              {monsterDetail.tokenNotes}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Sub-aba 3: Habilidades e Automação */}
+      {activeView === "abilities" && (
+        <div
+          id="monster-panel-abilities"
+          role="tabpanel"
+          aria-labelledby="monster-subtab-abilities"
+          className="grid gap-3.5"
+        >
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="rounded-xl border border-emerald-800/50 bg-emerald-950/25 p-3 text-xs leading-5">
+              <div className="font-semibold text-emerald-200">
+                Combate básico: ativo na arena e mesa
+              </div>
+              <p className="mt-1 text-[#cbb69a]">
+                PV ({entry.hp}), CA ({entry.ac}), BBA ({formatSigned(entry.bab)}), resistências,
+                movimentação na grade ({monsterDetail?.gridSquares ?? 1}×
+                {monsterDetail?.gridSquares ?? 1}) e ataques básicos funcionam automaticamente.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-[#f3e6d0]">Habilidades especiais:</span>
+                <span
+                  data-testid="monster-combat-support-badge"
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${combatSupportMeta.style}`}
+                >
+                  {monsterDetail?.combatSupportLabel ?? combatSupportMeta.label}
+                </span>
+              </div>
+              <p className="mt-1 text-[#cbb69a]">{combatSupportMeta.description}</p>
+              {entry.hasCuratedTactics && (
+                <p className="mt-1 text-emerald-200/90">
+                  IA Tática Curada ativa{entry.tacticalProfile ? ` (${entry.tacticalProfile})` : ""}.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {tokenStatus === "unique" && combatSupportStatus !== "executable" && (
+            <div
+              role="note"
+              className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs leading-5 text-amber-200"
+            >
+              <strong>Modelo 3D ≠ automação completa:</strong> esta criatura possui{" "}
+              <strong>{tokenMeta.label.toLowerCase()}</strong>, mas suas habilidades especiais
+              listadas abaixo como <em>Manual / Mestre</em> ainda precisam ser adjudicadas na mesa.
+            </div>
+          )}
+
+          <section className="grid gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
+              Detalhamento por habilidade
+            </h4>
+            {abilityBadges.length > 0 ? (
+              <ul className="grid gap-2">
+                {abilityBadges.map((badge) => {
+                  const badgeStyle = MONSTER_COMBAT_SUPPORT_PT[badge.status].style;
+                  return (
+                    <li
+                      key={badge.id}
+                      className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#f3e6d0]">{badge.label}</span>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${badgeStyle}`}
+                        >
+                          {MONSTER_ABILITY_BADGE_SHORT_PT[badge.status]}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[#b9a48a]">{badge.detail}</p>
+                      {badge.status === "pending" && (
+                        <p className="mt-1 text-[11px] text-sky-200/90">
+                          Na mesa, o Mestre aplica este efeito manualmente; os ataques básicos da
+                          ficha continuam funcionando normalmente.
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5 text-[#cbb69a]">
+                Nenhuma habilidade especial pendente catalogada para esta criatura: PV, CA,
+                resistências e ataques da ficha rodam diretamente no motor de combate.
+              </div>
+            )}
+          </section>
+
+          {(entry.specialAttacksText || entry.specialQualitiesText) && (
+            <section className="grid gap-2 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-5">
+              <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">
+                Referência SRD para adjudicação do Mestre
+              </h4>
+              {entry.specialAttacksText && (
+                <div>
+                  <strong className="text-[#e08a7a]">Ataques Especiais:</strong>{" "}
+                  <span className="text-[#e8d9be]">{entry.specialAttacksText}</span>
+                </div>
+              )}
+              {entry.specialQualitiesText && (
+                <div>
+                  <strong className="text-[#d4a054]">Qualidades Especiais:</strong>{" "}
+                  <span className="text-[#e8d9be]">{entry.specialQualitiesText}</span>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Legenda acessível de suporte */}
+          <section className="rounded-xl border border-[#2f2217] bg-[#140f0c]/80 p-3 text-xs leading-5 text-[#9b866e]">
+            <h4 className="font-semibold uppercase tracking-wider text-[#d4a054]">
+              Como ler os selos de suporte
+            </h4>
+            <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              <div>
+                <dt className="inline font-semibold text-emerald-200">Automático:</dt>{" "}
+                <dd className="inline">
+                  efeito resolvido pelo motor (ex.: <em>Lobo</em> — Derrubar pós-mordida).
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-amber-200">Parcial:</dt>{" "}
+                <dd className="inline">
+                  parte executa e parte fica com o Mestre (ex.: <em>Mímico</em> — Adesivo ativo,
+                  solvente manual).
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-sky-200">Manual / Mestre:</dt>{" "}
+                <dd className="inline">
+                  combate básico ativo; habilidades especiais resolvidas na mesa (ex.:{" "}
+                  <em>Vrock</em>).
+                </dd>
+              </div>
+              <div>
+                <dt className="inline font-semibold text-[#cbb69a]">Consulta:</dt>{" "}
+                <dd className="inline">verbete completo do SRD 3.5 para referência de regras.</dd>
+              </div>
+            </dl>
+          </section>
         </div>
       )}
     </div>
   );
 }
 
-function renderKindBody(entry: CompendiumEntry, character?: CompendiumCharacterContext) {
+function renderKindBody(
+  entry: CompendiumEntry,
+  character?: CompendiumCharacterContext,
+  monsterProps?: {
+    monsterDetail?: CompendiumMonsterDetail;
+    activeView: MonsterDetailViewTab;
+    onSelectView: (view: MonsterDetailViewTab) => void;
+  },
+) {
   switch (entry.kind) {
     case "spell":
       return <SpellDetails entry={entry} character={character} />;
@@ -882,7 +1309,14 @@ function renderKindBody(entry: CompendiumEntry, character?: CompendiumCharacterC
     case "rule":
       return <RuleDetails entry={entry} />;
     case "monster":
-      return <MonsterDetails entry={entry} />;
+      return (
+        <MonsterDetails
+          entry={entry}
+          monsterDetail={monsterProps?.monsterDetail}
+          activeView={monsterProps?.activeView ?? "sheet"}
+          onSelectView={monsterProps?.onSelectView ?? (() => {})}
+        />
+      );
   }
 }
 
@@ -892,6 +1326,8 @@ export function CompendiumEntryView({
   isFavorite,
   onToggleFavorite,
   onNavigateEntry,
+  monsterView,
+  onChangeMonsterView,
   compact = false,
 }: {
   data: CompendiumEntryApiResponse;
@@ -899,11 +1335,35 @@ export function CompendiumEntryView({
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   onNavigateEntry?: (id: string, kind?: CompendiumKind) => void;
+  monsterView?: MonsterDetailViewTab;
+  onChangeMonsterView?: (view: MonsterDetailViewTab) => void;
   compact?: boolean;
 }) {
-  const { entry, composed, related, rulesVersion, oglNoticePt } = data;
+  const { entry, composed, monsterDetail, related, rulesVersion, oglNoticePt } = data;
+  const [localViewState, setLocalViewState] = useState<{
+    entryId: string;
+    view: MonsterDetailViewTab;
+  }>({ entryId: entry.id, view: "sheet" });
+
+  const resolvedMonsterView: MonsterDetailViewTab =
+    monsterView ?? (localViewState.entryId === entry.id ? localViewState.view : "sheet");
+  const handleSelectMonsterView = (nextView: MonsterDetailViewTab) => {
+    if (onChangeMonsterView) {
+      onChangeMonsterView(nextView);
+    } else {
+      setLocalViewState({ entryId: entry.id, view: nextView });
+    }
+  };
+
+  const isMonster = entry.kind === "monster";
   const supportMeta = SUPPORT_LEVEL_PT[entry.support];
   const scopeMeta = EDITION_SCOPE_PT[entry.editionScope];
+  const monsterTokenStatus: MonsterTokenStatus | null = isMonster
+    ? (monsterDetail?.tokenStatus ?? entry.tokenStatus)
+    : null;
+  const monsterCombatStatus: MonsterCombatSupportStatus | null = isMonster
+    ? (monsterDetail?.combatSupportStatus ?? deriveCombatSupportFromEntry(entry))
+    : null;
 
   return (
     <article className="grid gap-4 text-[#f3e6d0]" aria-label={`Verbete ${entry.namePt}`}>
@@ -916,23 +1376,58 @@ export function CompendiumEntryView({
             <span className={`rounded-full border px-2.5 py-0.5 font-medium ${scopeMeta.style}`}>
               {scopeMeta.label}
             </span>
-            <span
-              data-testid="compendium-support-badge"
-              title={supportMeta?.description}
-              className={`rounded-full border px-2.5 py-0.5 font-medium ${SUPPORT_BADGE_STYLE[entry.support]}`}
-            >
-              {supportMeta?.label ?? entry.support}
-            </span>
+            {isMonster && monsterCombatStatus ? (
+              <span
+                data-testid="compendium-support-badge"
+                title={MONSTER_COMBAT_SUPPORT_PT[monsterCombatStatus].description}
+                className={`rounded-full border px-2.5 py-0.5 font-medium ${MONSTER_COMBAT_SUPPORT_PT[monsterCombatStatus].style}`}
+              >
+                {MONSTER_COMBAT_SUPPORT_PT[monsterCombatStatus].shortLabel}
+              </span>
+            ) : (
+              <span
+                data-testid="compendium-support-badge"
+                title={supportMeta?.description}
+                className={`rounded-full border px-2.5 py-0.5 font-medium ${SUPPORT_BADGE_STYLE[entry.support]}`}
+              >
+                {supportMeta?.label ?? entry.support}
+              </span>
+            )}
+            {isMonster && monsterTokenStatus && (
+              <span
+                data-testid="monster-token-badge"
+                title={MONSTER_TOKEN_STATUS_PT[monsterTokenStatus].description}
+                className={`rounded-full border px-2.5 py-0.5 font-medium ${MONSTER_TOKEN_STATUS_PT[monsterTokenStatus].style}`}
+              >
+                {MONSTER_TOKEN_STATUS_PT[monsterTokenStatus].label}
+              </span>
+            )}
           </div>
 
           <h3 className={`mt-2 font-semibold text-[#f3e6d0] ${compact ? "text-xl" : "text-2xl"}`}>
             {composed ? composed.namePt : entry.namePt}
           </h3>
-          {entry.nameEn.toLowerCase() !== entry.namePt.toLowerCase() && (
-            <p className="mt-0.5 text-xs text-[#9b866e]">
-              Original SRD: <span className="italic">{entry.nameEn}</span> · ID{" "}
-              <code className="font-mono text-[#b9a48a]">{entry.id}</code>
+          {isMonster ? (
+            <p className="mt-0.5 text-xs text-[#b9a48a]">
+              ND {formatCrPt(entry.cr)} ·{" "}
+              {monsterDetail?.creatureTypePt ?? formatCreatureTypePt(entry.creatureType)} ·{" "}
+              {monsterDetail?.sizeLabelPt ?? SIZE_LABEL_PT[entry.size] ?? entry.size}
+              {monsterDetail ? ` (${monsterDetail.gridSquares}×${monsterDetail.gridSquares})` : ""}
+              {entry.nameEn.toLowerCase() !== entry.namePt.toLowerCase() ? (
+                <>
+                  {" "}
+                  · <span className="italic text-[#9b866e]">{entry.nameEn}</span>
+                </>
+              ) : null}{" "}
+              · <code className="font-mono text-[#9b866e]">{entry.id}</code>
             </p>
+          ) : (
+            entry.nameEn.toLowerCase() !== entry.namePt.toLowerCase() && (
+              <p className="mt-0.5 text-xs text-[#9b866e]">
+                Original SRD: <span className="italic">{entry.nameEn}</span> · ID{" "}
+                <code className="font-mono text-[#b9a48a]">{entry.id}</code>
+              </p>
+            )
           )}
         </div>
 
@@ -943,7 +1438,7 @@ export function CompendiumEntryView({
               aria-pressed={Boolean(isFavorite)}
               aria-label={isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
               onClick={onToggleFavorite}
-              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+              className={`rounded-full border px-3 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054] ${
                 isFavorite
                   ? "border-[#d4a054] bg-[#3a2814] text-[#f5cf82]"
                   : "border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]"
@@ -954,7 +1449,11 @@ export function CompendiumEntryView({
           )}
           {compact && (
             <Link
-              href={`/compendio?entry=${encodeURIComponent(entry.id)}&kind=${encodeURIComponent(entry.kind)}`}
+              href={
+                isMonster
+                  ? `/compendio?tab=monsters&kind=monster&entry=${encodeURIComponent(entry.id)}${resolvedMonsterView !== "sheet" ? `&view=${resolvedMonsterView}` : ""}`
+                  : `/compendio?entry=${encodeURIComponent(entry.id)}&kind=${encodeURIComponent(entry.kind)}`
+              }
               className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-3 py-1 text-xs text-[#d4a054] hover:border-[#d4a054]"
             >
               Abrir completo ↗
@@ -963,7 +1462,7 @@ export function CompendiumEntryView({
         </div>
       </header>
 
-      <p className="text-sm leading-6 text-[#e8d9be]">{entry.summaryPt}</p>
+      {!isMonster && <p className="text-sm leading-6 text-[#e8d9be]">{entry.summaryPt}</p>}
 
       {composed && (
         <div className="rounded-xl border border-[#a67c37]/60 bg-[#2a1d12] p-3 text-xs">
@@ -986,7 +1485,7 @@ export function CompendiumEntryView({
         </div>
       )}
 
-      {entry.limitationsPt && (
+      {!isMonster && entry.limitationsPt && (
         <div
           role="note"
           className="rounded-xl border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-xs leading-5 text-amber-200"
@@ -995,9 +1494,13 @@ export function CompendiumEntryView({
         </div>
       )}
 
-      {renderKindBody(entry, character)}
+      {renderKindBody(entry, character, {
+        monsterDetail,
+        activeView: resolvedMonsterView,
+        onSelectView: handleSelectMonsterView,
+      })}
 
-      {entry.descriptionPt && entry.descriptionPt !== entry.summaryPt && (
+      {!isMonster && entry.descriptionPt && entry.descriptionPt !== entry.summaryPt && (
         <section className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3.5">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
             Regra & Descrição (PT-BR)
