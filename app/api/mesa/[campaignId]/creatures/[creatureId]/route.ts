@@ -17,6 +17,7 @@ const patchCreatureSchema = z.object({
   monsterOverride: monsterOverrideSchema.optional(),
   build: z.record(z.string(), z.unknown()).optional(),
   privateNotes: z.string().max(4000).optional(),
+  expectedRevision: z.number().int().min(1).optional(),
 });
 
 export function PATCH(request: Request, ctx: Context) {

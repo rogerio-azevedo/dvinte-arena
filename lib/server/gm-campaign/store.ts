@@ -156,7 +156,7 @@ async function loadCreaturesMap(tx: Tx, campaignId: string): Promise<Record<stri
     .from(gmCreature)
     .where(eq(gmCreature.campaignId, campaignId));
   const map: Record<string, GmCreatureSpec> = {};
-  for (const row of rows) map[row.id] = row.spec;
+  for (const row of rows) map[row.id] = { ...row.spec, revision: row.revision };
   return map;
 }
 
@@ -548,11 +548,12 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
           revokedAt: inv.revokedAt ? inv.revokedAt.toISOString() : null,
           createdAt: inv.createdAt.toISOString(),
         })),
-        creatures: creatures.map((c) => c.spec),
+        creatures: creatures.map((c) => ({ ...c.spec, revision: c.revision })),
         encounters: encounters.map((e) => ({
           id: e.id,
           title: e.title,
           draft: e.draft,
+          draftRevision: e.draftRevision,
           latestRevisionId: e.latestRevisionId,
           latestRevisionNumber: e.latestRevisionNumber,
           updatedAt: e.updatedAt.toISOString(),
@@ -910,121 +911,184 @@ export async function acceptGmInvite(
 // Biblioteca de Vilões e Monstros da Campanha (gm_creature)
 // =========================================================================
 
+export interface CreateGmCreatureInput {
+  name: string;
+  kind: "monster-override" | "npc-class";
+  teamDefault: "monsters" | "party";
+  monsterOverride?: GmCreatureSpec["monsterOverride"];
+  classSpec?: {
+    classId: string;
+    raceId?: string;
+    level: number;
+    weaponId?: string;
+    armorId?: string | null;
+    shieldId?: string | null;
+    seed?: number;
+  };
+  build?: CharacterBuild;
+  privateNotes?: string;
+}
+
+export async function createGmCreatureTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: CreateGmCreatureInput,
+): Promise<GmCreatureSpec> {
+  await requireGm(tx, campaignId, userId);
+  const id = randomUUID();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  let build: CharacterBuild | undefined;
+  if (input.kind === "npc-class") {
+    if (input.build) {
+      build = { ...structuredClone(input.build), id, name: input.name, ownerId: undefined };
+    } else if (input.classSpec) {
+      const gen = generateCharacter({
+        classId: input.classSpec.classId,
+        raceId: input.classSpec.raceId,
+        level: input.classSpec.level,
+        name: input.name,
+        weaponId: input.classSpec.weaponId,
+        armorId: input.classSpec.armorId,
+        shieldId: input.classSpec.shieldId,
+        seed: input.classSpec.seed ?? randomInt(1, 2147483647),
+      });
+      build = {
+        ...gen,
+        id,
+        name: input.name,
+        ownerId: undefined,
+      };
+    } else {
+      throw new GmCampaignError("Informe classSpec ou build para vilão/NPC com classe.", 400);
+    }
+  } else if (!input.monsterOverride) {
+    throw new GmCampaignError("Informe monsterOverride para monstro customizado.", 400);
+  }
+
+  const spec: GmCreatureSpec = {
+    id,
+    name: input.name,
+    kind: input.kind,
+    teamDefault: input.teamDefault,
+    ...(build ? { build } : {}),
+    ...(input.monsterOverride ? { monsterOverride: input.monsterOverride } : {}),
+    ...(input.privateNotes ? { privateNotes: input.privateNotes } : {}),
+    revision: 1,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  await tx.insert(gmCreature).values({
+    id,
+    campaignId,
+    name: spec.name,
+    kind: spec.kind,
+    teamDefault: spec.teamDefault,
+    spec,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return spec;
+}
+
 export async function createGmCreature(
   userId: string,
   campaignId: string,
-  input: {
-    name: string;
-    kind: "monster-override" | "npc-class";
-    teamDefault: "monsters" | "party";
-    monsterOverride?: GmCreatureSpec["monsterOverride"];
-    classSpec?: {
-      classId: string;
-      raceId?: string;
-      level: number;
-      weaponId?: string;
-      armorId?: string | null;
-      shieldId?: string | null;
-      seed?: number;
-    };
-    build?: CharacterBuild;
-    privateNotes?: string;
-  },
+  input: CreateGmCreatureInput,
 ) {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const id = randomUUID();
-    const now = new Date();
-    const nowIso = now.toISOString();
+  return db.transaction((tx) => createGmCreatureTx(tx, userId, campaignId, input));
+}
 
-    let build: CharacterBuild | undefined;
-    if (input.kind === "npc-class") {
-      if (input.build) {
-        build = { ...structuredClone(input.build), id, name: input.name, ownerId: undefined };
-      } else if (input.classSpec) {
-        const gen = generateCharacter({
-          classId: input.classSpec.classId,
-          level: input.classSpec.level,
-          seed: input.classSpec.seed ?? randomInt(1, 2147483647),
-        });
-        build = {
-          ...gen,
-          id,
-          name: input.name,
+export type UpdateGmCreaturePatch = Partial<
+  Pick<GmCreatureSpec, "name" | "teamDefault" | "monsterOverride" | "build" | "privateNotes">
+> & {
+  expectedRevision?: number;
+};
+
+export async function updateGmCreatureTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  creatureId: string,
+  patch: UpdateGmCreaturePatch,
+  options?: { requireExpectedRevision?: boolean },
+): Promise<GmCreatureSpec> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmCreature)
+    .where(and(eq(gmCreature.id, creatureId), eq(gmCreature.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Criatura não encontrada.", 404);
+  if (options?.requireExpectedRevision && patch.expectedRevision === undefined) {
+    throw new GmCampaignError(
+      "expectedRevision é obrigatório para atualizar esta criatura.",
+      400,
+    );
+  }
+  if (
+    patch.expectedRevision !== undefined &&
+    existing.revision !== patch.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Esta criatura foi modificada em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+  const now = new Date();
+  const nextRevision = existing.revision + 1;
+  const nextName = patch.name ?? existing.spec.name;
+  const normalizedBuild =
+    patch.build !== undefined
+      ? {
+          ...structuredClone(patch.build),
+          id: existing.id,
+          name: nextName,
           ownerId: undefined,
-          ...(input.classSpec.raceId ? { raceId: input.classSpec.raceId } : {}),
-          ...(input.classSpec.weaponId ? { weaponId: input.classSpec.weaponId } : {}),
-          ...(input.classSpec.armorId !== undefined ? { armorId: input.classSpec.armorId } : {}),
-          ...(input.classSpec.shieldId !== undefined ? { shieldId: input.classSpec.shieldId } : {}),
-        };
-      } else {
-        throw new GmCampaignError("Informe classSpec ou build para vilão/NPC com classe.", 400);
-      }
-    } else if (!input.monsterOverride) {
-      throw new GmCampaignError("Informe monsterOverride para monstro customizado.", 400);
-    }
+        }
+      : existing.spec.build
+        ? {
+            ...existing.spec.build,
+            name: nextName,
+            ownerId: undefined,
+          }
+        : undefined;
 
-    const spec: GmCreatureSpec = {
-      id,
-      name: input.name,
-      kind: input.kind,
-      teamDefault: input.teamDefault,
-      ...(build ? { build } : {}),
-      ...(input.monsterOverride ? { monsterOverride: input.monsterOverride } : {}),
-      ...(input.privateNotes ? { privateNotes: input.privateNotes } : {}),
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    await tx.insert(gmCreature).values({
-      id,
-      campaignId,
-      name: spec.name,
-      kind: spec.kind,
-      teamDefault: spec.teamDefault,
-      spec,
-      createdAt: now,
+  const updatedSpec: GmCreatureSpec = {
+    ...existing.spec,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.teamDefault !== undefined ? { teamDefault: patch.teamDefault } : {}),
+    ...(patch.monsterOverride !== undefined ? { monsterOverride: patch.monsterOverride } : {}),
+    ...(normalizedBuild !== undefined ? { build: normalizedBuild } : {}),
+    ...(patch.privateNotes !== undefined ? { privateNotes: patch.privateNotes } : {}),
+    revision: nextRevision,
+    updatedAt: now.toISOString(),
+  };
+  await tx
+    .update(gmCreature)
+    .set({
+      name: updatedSpec.name,
+      teamDefault: updatedSpec.teamDefault,
+      spec: updatedSpec,
+      revision: nextRevision,
       updatedAt: now,
-    });
-    return spec;
-  });
+    })
+    .where(eq(gmCreature.id, creatureId));
+  return updatedSpec;
 }
 
 export async function updateGmCreature(
   userId: string,
   campaignId: string,
   creatureId: string,
-  patch: Partial<Pick<GmCreatureSpec, "name" | "teamDefault" | "monsterOverride" | "build" | "privateNotes">>,
+  patch: UpdateGmCreaturePatch,
 ) {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmCreature)
-      .where(and(eq(gmCreature.id, creatureId), eq(gmCreature.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Criatura não encontrada.", 404);
-    const now = new Date();
-    const updatedSpec: GmCreatureSpec = {
-      ...existing.spec,
-      ...(patch.name !== undefined ? { name: patch.name } : {}),
-      ...(patch.teamDefault !== undefined ? { teamDefault: patch.teamDefault } : {}),
-      ...(patch.monsterOverride !== undefined ? { monsterOverride: patch.monsterOverride } : {}),
-      ...(patch.build !== undefined ? { build: patch.build } : {}),
-      ...(patch.privateNotes !== undefined ? { privateNotes: patch.privateNotes } : {}),
-      updatedAt: now.toISOString(),
-    };
-    await tx
-      .update(gmCreature)
-      .set({
-        name: updatedSpec.name,
-        teamDefault: updatedSpec.teamDefault,
-        spec: updatedSpec,
-        updatedAt: now,
-      })
-      .where(eq(gmCreature.id, creatureId));
-    return updatedSpec;
-  });
+  return db.transaction((tx) => updateGmCreatureTx(tx, userId, campaignId, creatureId, patch));
 }
 
 export async function deleteGmCreature(userId: string, campaignId: string, creatureId: string) {

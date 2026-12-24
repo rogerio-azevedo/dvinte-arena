@@ -7,12 +7,21 @@ export const metadata: Metadata = {
   description: "Gerencie jogadores, vilões, encontros e sessões da sua campanha.",
 };
 
+type CampaignSearchParams = {
+  section?: string;
+  mapId?: string;
+  npcId?: string;
+  creatureId?: string;
+  rosterId?: string;
+  encounterId?: string;
+};
+
 export default function MesaCampaignPage({
   params,
   searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
-  searchParams: Promise<{ section?: string; mapId?: string }>;
+  searchParams: Promise<CampaignSearchParams>;
 }) {
   return (
     <Suspense fallback={<p className="p-8 text-[#b9a48a]">Carregando campanha...</p>}>
@@ -26,7 +35,7 @@ async function CampaignLoader({
   searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
-  searchParams: Promise<{ section?: string; mapId?: string }>;
+  searchParams: Promise<CampaignSearchParams>;
 }) {
   const [{ campaignId }, resolvedSearch] = await Promise.all([params, searchParams]);
   return (
@@ -34,6 +43,10 @@ async function CampaignLoader({
       campaignId={campaignId}
       initialSection={resolvedSearch.section}
       initialMapId={resolvedSearch.mapId}
+      initialNpcId={resolvedSearch.npcId}
+      initialCreatureId={resolvedSearch.creatureId}
+      initialRosterId={resolvedSearch.rosterId}
+      initialEncounterId={resolvedSearch.encounterId}
     />
   );
 }

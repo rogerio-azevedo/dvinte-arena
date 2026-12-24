@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   GmContentVisibility,
   GmLocation,
@@ -16,6 +16,8 @@ interface NpcLocationPanelProps {
   campaignId: string;
   isGm: boolean;
   creatures: GmCreatureSpec[];
+  initialNpcId?: string;
+  onOpenCreature?: (creatureId: string) => void;
   onOverviewChanged: () => Promise<void>;
 }
 
@@ -48,8 +50,11 @@ export function NpcLocationPanel({
   campaignId,
   isGm,
   creatures,
+  initialNpcId,
+  onOpenCreature,
   onOverviewChanged,
 }: NpcLocationPanelProps) {
+  const initialNpcOpenedRef = useRef(false);
   const [subView, setSubView] = useState<"npcs" | "locations">("npcs");
   const [npcs, setNpcs] = useState<GmNpc[]>([]);
   const [locations, setLocations] = useState<GmLocation[]>([]);
@@ -116,6 +121,27 @@ export function NpcLocationPanel({
         setNpcs(npcList);
         setLocations(locList);
         setError(null);
+        if (isGm && initialNpcId && !initialNpcOpenedRef.current) {
+          const hit = npcList.find((n) => n.id === initialNpcId);
+          if (hit) {
+            initialNpcOpenedRef.current = true;
+            setSubView("npcs");
+            setEditingNpc(hit);
+            setNpcName(hit.name);
+            setNpcRole(hit.titleRole);
+            setNpcFaction(hit.faction);
+            setNpcLocationId(hit.locationId ?? "");
+            setNpcCreatureId(hit.creatureId ?? "");
+            setNpcAttitude(hit.attitude);
+            setNpcStatus(hit.status);
+            setNpcVisibility(hit.visibility);
+            setNpcPublicDesc(hit.publicDescription);
+            setNpcSecrets(hit.secrets ?? "");
+            setNpcGoals(hit.goals ?? "");
+            setNpcInventory(hit.inventoryNotes ?? "");
+            setShowNpcForm(true);
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -127,7 +153,7 @@ export function NpcLocationPanel({
     return () => {
       active = false;
     };
-  }, [campaignId, includeArchived]);
+  }, [campaignId, includeArchived, initialNpcId, isGm]);
 
   const locationById = useMemo(
     () => new Map(locations.map((l) => [l.id, l])),
@@ -752,9 +778,20 @@ export function NpcLocationPanel({
                     <p className="text-[#d6c3a9]">{npc.publicDescription}</p>
                   )}
                   {isGm && cr && (
-                    <p className="text-[11px] text-emerald-300">
-                      Ficha tática vinculada: <strong>{cr.name}</strong>
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-900/50 bg-emerald-950/20 px-2.5 py-1.5 text-[11px] text-emerald-300">
+                      <span>
+                        Ficha combatente vinculada: <strong>{cr.name}</strong>
+                      </span>
+                      {onOpenCreature && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenCreature(cr.id)}
+                          className="rounded border border-emerald-700/60 bg-emerald-950/60 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-900/60"
+                        >
+                          Abrir ficha completa →
+                        </button>
+                      )}
+                    </div>
                   )}
                   {isGm && (npc.secrets || npc.goals || npc.inventoryNotes) && (
                     <div className="space-y-1 rounded-xl border border-purple-900/50 bg-purple-950/20 p-2.5 text-[11px] text-purple-200">

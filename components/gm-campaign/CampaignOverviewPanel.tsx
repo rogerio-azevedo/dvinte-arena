@@ -27,6 +27,7 @@ interface CampaignOverviewPanelProps {
       vitals: { currentHp: number; maxHpSnapshot?: number };
     } | null;
   }>;
+  initialRosterId?: string;
   onRefresh: () => Promise<void>;
   onNavigate: (
     section:
@@ -51,6 +52,7 @@ export function CampaignOverviewPanel({
   isGm,
   overview,
   joinedMembers,
+  initialRosterId,
   onRefresh,
   onNavigate,
 }: CampaignOverviewPanelProps) {
@@ -727,7 +729,11 @@ export function CampaignOverviewPanel({
             {roster.map((item) => (
               <div
                 key={item.id}
-                className="flex items-start justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-3 text-xs"
+                className={`flex items-start justify-between gap-2 rounded-xl border p-3 text-xs ${
+                  initialRosterId === item.id
+                    ? "border-[#d4a054] bg-[#2a1d14] ring-1 ring-[#d4a054]/50"
+                    : "border-[#3a2a1c] bg-[#18110d]"
+                }`}
               >
                 <div className="space-y-0.5">
                   <p className="font-semibold text-[#f3e6d0]">

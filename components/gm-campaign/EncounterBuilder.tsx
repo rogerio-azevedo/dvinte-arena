@@ -39,6 +39,7 @@ export interface SavedEncounterSummary {
   id: string;
   title: string;
   draft: GmEncounterDraft;
+  draftRevision?: number;
   latestRevisionId: string | null;
   latestRevisionNumber: number;
   updatedAt: string;
@@ -51,6 +52,7 @@ interface EncounterBuilderProps {
   creatures: GmCreatureSpec[];
   encounters: SavedEncounterSummary[];
   customMaps?: GmCustomMapSummary[];
+  initialEncounterId?: string;
   onChanged: () => Promise<void>;
 }
 
@@ -70,6 +72,7 @@ export function EncounterBuilder({
   creatures,
   encounters,
   customMaps = [],
+  initialEncounterId,
   onChanged,
 }: EncounterBuilderProps) {
   const catalog = useMemo(() => listMonsterCatalog(), []);
@@ -77,15 +80,34 @@ export function EncounterBuilder({
     () => Object.fromEntries(creatures.map((c) => [c.id, c])),
     [creatures],
   );
+  const initialEncounter = initialEncounterId
+    ? encounters.find((e) => e.id === initialEncounterId) ?? null
+    : null;
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [objective, setObjective] = useState("");
-  const [publicDescription, setPublicDescription] = useState("");
-  const [privateNotes, setPrivateNotes] = useState("");
-  const [mapRef, setMapRef] = useState<GmMapRef>(DEFAULT_BLANK_GRID_MAP_REF);
-  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>("heroic");
-  const [units, setUnits] = useState<GmEncounterUnitSpec[]>([]);
+  const [editingId, setEditingId] = useState<string | null>(initialEncounter?.id ?? null);
+  const [title, setTitle] = useState(initialEncounter?.draft.title ?? "");
+  const [objective, setObjective] = useState(initialEncounter?.draft.objective ?? "");
+  const [publicDescription, setPublicDescription] = useState(
+    initialEncounter?.draft.publicDescription ?? "",
+  );
+  const [privateNotes, setPrivateNotes] = useState(initialEncounter?.draft.privateNotes ?? "");
+  const [mapRef, setMapRef] = useState<GmMapRef>(() =>
+    initialEncounter
+      ? normalizeMapRef(
+          {
+            mapRef: initialEncounter.draft.mapRef,
+            mapPresetId: initialEncounter.draft.mapPresetId,
+          },
+          DEFAULT_BLANK_GRID_MAP_REF,
+        )
+      : DEFAULT_BLANK_GRID_MAP_REF,
+  );
+  const [aiDifficulty, setAiDifficulty] = useState<AiDifficulty>(
+    initialEncounter?.draft.aiDifficulty ?? "heroic",
+  );
+  const [units, setUnits] = useState<GmEncounterUnitSpec[]>(
+    initialEncounter ? structuredClone(initialEncounter.draft.units) : [],
+  );
   const unitSeqRef = useRef(1);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [srdSearch, setSrdSearch] = useState("");

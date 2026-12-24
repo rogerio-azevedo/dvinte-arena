@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db/client";
 import { gmCreature, gmLocation, gmNpc } from "@/lib/db/schema";
 import { foldSearchText } from "@/lib/data/compendium/glossary";
-import { summarizeBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
+import { buildCombatantFromUnit } from "@/lib/game/gm-campaign/creatures";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { isHeroTokenId } from "@/lib/minis/kaykit";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
@@ -11,6 +12,10 @@ import {
   createCampaignNpcTx,
   updateCampaignNpcTx,
 } from "@/lib/server/gm-campaign/organizer-store";
+import {
+  createGmCreatureTx,
+  updateGmCreatureTx,
+} from "@/lib/server/gm-campaign/store";
 import {
   characterBlueprintSchema,
   compileAndValidateCharacterBlueprint,
@@ -740,6 +745,831 @@ export async function runReviseNpcDraft(
       action: "mcp.write.revise_npc_draft",
       origin: principal.origin,
       resourceId: input.npcId,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+// =========================================================================
+// Schemas Zod — Fatia B (NPC combatente + ficha completa atômica)
+// =========================================================================
+
+export const createCombatNpcDraftInputSchema = z
+  .object({
+    campaignId: z.uuid("campaignId deve ser um UUID válido."),
+    idempotencyKey: idempotencyKeySchema,
+    npc: npcDraftInputSchema,
+    blueprint: characterBlueprintSchema,
+    seed: z.number().int().min(1).max(2_147_483_647).optional(),
+    expectedPreviewHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    teamDefault: z.enum(["monsters", "party"]).default("monsters"),
+    creaturePrivateNotes: safeOptionalTextSchema(4000, "creaturePrivateNotes"),
+  })
+  .strict();
+
+export const attachNpcBuildDraftInputSchema = z
+  .object({
+    campaignId: z.uuid("campaignId deve ser um UUID válido."),
+    npcId: z.uuid("npcId deve ser um UUID válido."),
+    expectedNpcRevision: z
+      .number()
+      .int()
+      .min(1, "expectedNpcRevision é obrigatório ao anexar ficha a um NPC existente."),
+    confirmReplaceExisting: z.boolean().default(false),
+    idempotencyKey: idempotencyKeySchema,
+    blueprint: characterBlueprintSchema,
+    seed: z.number().int().min(1).max(2_147_483_647).optional(),
+    expectedPreviewHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    teamDefault: z.enum(["monsters", "party"]).default("monsters"),
+    creaturePrivateNotes: safeOptionalTextSchema(4000, "creaturePrivateNotes"),
+  })
+  .strict();
+
+export const getCombatNpcBuildInputSchema = z
+  .object({
+    campaignId: z.uuid("campaignId deve ser um UUID válido."),
+    npcId: z.uuid("npcId deve ser um UUID válido.").optional(),
+    creatureId: z.uuid("creatureId deve ser um UUID válido.").optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.npcId || v.creatureId), {
+    message: 'Informe "npcId" ou "creatureId".',
+  });
+
+export const reviseCombatNpcDraftInputSchema = z
+  .object({
+    campaignId: z.uuid("campaignId deve ser um UUID válido."),
+    npcId: z.uuid("npcId deve ser um UUID válido.").optional(),
+    creatureId: z.uuid("creatureId deve ser um UUID válido.").optional(),
+    expectedCreatureRevision: z
+      .number()
+      .int()
+      .min(1, "expectedCreatureRevision é obrigatório para atualizar a ficha combatente."),
+    expectedNpcRevision: z.number().int().min(1).optional(),
+    idempotencyKey: idempotencyKeySchema,
+    blueprint: characterBlueprintSchema.optional(),
+    seed: z.number().int().min(1).max(2_147_483_647).optional(),
+    expectedPreviewHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    teamDefault: z.enum(["monsters", "party"]).optional(),
+    creaturePrivateNotes: safeOptionalTextSchema(4000, "creaturePrivateNotes"),
+    npcPatch: npcDraftPatchSchema.optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.npcId || v.creatureId), {
+    message: 'Informe "npcId" ou "creatureId".',
+  })
+  .refine(
+    (v) =>
+      Boolean(
+        v.blueprint ||
+          v.teamDefault !== undefined ||
+          v.creaturePrivateNotes !== undefined ||
+          v.npcPatch,
+      ),
+    {
+      message: "Informe ao menos uma alteração em blueprint, teamDefault, creaturePrivateNotes ou npcPatch.",
+    },
+  );
+
+// =========================================================================
+// Implementações — Fatia B
+// =========================================================================
+
+export async function runCreateCombatNpcDraft(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof createCombatNpcDraftInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  try {
+    const payloadHash = hashPayload({
+      campaignId: input.campaignId,
+      npc: input.npc,
+      blueprint: input.blueprint,
+      seed: input.seed,
+      expectedPreviewHash: input.expectedPreviewHash,
+      teamDefault: input.teamDefault,
+      creaturePrivateNotes: input.creaturePrivateNotes,
+    });
+
+    const txResult = await runAuthorizedIdempotentWriteTx<Record<string, unknown>>({
+      principal,
+      campaignId: input.campaignId,
+      requiredScope: "campaign:npc:draft",
+      operation: "create_combat_npc_draft",
+      auditAction: "mcp.write.create_combat_npc_draft",
+      idempotencyKey: input.idempotencyKey,
+      payloadHash,
+      execute: async (tx, grant) => {
+        if (input.npc.portraitTokenId && !isHeroTokenId(input.npc.portraitTokenId)) {
+          throw new McpDomainValidationError(
+            "INVALID_TOKEN",
+            `portraitTokenId desconhecido: "${input.npc.portraitTokenId}".`,
+          );
+        }
+
+        const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
+          seed: input.seed,
+        });
+        if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
+          throw new McpDomainValidationError(
+            "BUILD_VALIDATION_FAILED",
+            compiled.errors[0]?.message ?? "Ficha inválida segundo as regras D&D 3.5.",
+            {
+              errors: compiled.errors,
+              warnings: compiled.warnings,
+              supportBreakdown: compiled.supportBreakdown,
+            },
+          );
+        }
+        if (
+          input.expectedPreviewHash &&
+          input.expectedPreviewHash !== compiled.previewHash
+        ) {
+          throw new McpDomainValidationError(
+            "PREVIEW_HASH_MISMATCH",
+            "A ficha recalculada no servidor difere de expectedPreviewHash. Reexecute preview_character_build com o mesmo blueprint e seed.",
+            {
+              expectedPreviewHash: input.expectedPreviewHash,
+              actualPreviewHash: compiled.previewHash,
+              seed: compiled.seed,
+            },
+          );
+        }
+
+        // 1) Cria gmCreature (npc-class, sem ownerId) dentro da transação única
+        const creature = await createGmCreatureTx(tx, principal.userId, grant.campaignId, {
+          name: compiled.build.name,
+          kind: "npc-class",
+          teamDefault: input.teamDefault,
+          build: { ...compiled.build, ownerId: undefined },
+          privateNotes: input.creaturePrivateNotes,
+        });
+
+        // Smoke test de instanciação real como unidade de encontro (team/ownerId=undefined)
+        const smokeUnit = buildCombatantFromUnit(
+          {
+            unitId: "smoke-unit",
+            label: creature.name,
+            source: { kind: "creature", creatureId: creature.id },
+            team: input.teamDefault,
+            position: { x: 0, y: 0 },
+            control: "auto",
+          },
+          { [creature.id]: creature },
+        );
+        if (smokeUnit.ownerId !== undefined) {
+          throw new GmCampaignError("Falha de invariante: NPC combatente não pode ter ownerId.", 500);
+        }
+
+        // 2) Cria gmNpc privado (visibility: gm-secret) vinculado por creatureId na MESMA transação
+        const createdNpc = await createCampaignNpcTx(tx, principal.userId, grant.campaignId, {
+          name: input.npc.name,
+          titleRole: input.npc.titleRole ?? "",
+          faction: input.npc.faction ?? "",
+          attitude: input.npc.attitude,
+          status: input.npc.status,
+          visibility: "gm-secret",
+          publicDescription: input.npc.publicDescription ?? "",
+          secrets: input.npc.secrets,
+          goals: input.npc.goals,
+          inventoryNotes: input.npc.inventoryNotes,
+          locationId: input.npc.locationId ?? null,
+          creatureId: creature.id,
+          portraitTokenId: input.npc.portraitTokenId ?? compiled.build.tokenId,
+          tags: input.npc.tags,
+        });
+
+        const npcLinks = npcEditUrl(grant.campaignId, createdNpc.id);
+        const creatureLinks = creatureEditUrl(grant.campaignId, creature.id);
+
+        return {
+          resourceId: createdNpc.id,
+          payload: {
+            ok: true,
+            campaignId: grant.campaignId,
+            npcId: createdNpc.id,
+            npcRevision: createdNpc.revision,
+            creatureId: creature.id,
+            creatureRevision: creature.revision ?? 1,
+            name: createdNpc.name,
+            visibility: createdNpc.visibility,
+            teamDefault: creature.teamDefault,
+            tokenId: creature.build?.tokenId ?? null,
+            seed: compiled.seed,
+            previewHash: compiled.previewHash,
+            rulesVersion: compiled.rulesVersion,
+            status: compiled.status,
+            combatSummary: compiled.combatantSmoke,
+            budget: compiled.budget,
+            warnings: compiled.warnings,
+            supportBreakdown: compiled.supportBreakdown,
+            npcEditUrl: npcLinks.editUrl,
+            absoluteNpcEditUrl: npcLinks.absoluteEditUrl,
+            creatureEditUrl: creatureLinks.editUrl,
+            absoluteCreatureEditUrl: creatureLinks.absoluteEditUrl,
+            idempotentReplay: false,
+          },
+        };
+      },
+    });
+
+    const p = txResult.payload;
+    const cs = p.combatSummary as {
+      classSummary: string;
+      hp: number;
+      ac: number;
+      bab: number;
+    };
+    return {
+      text:
+        `NPC combatente "${String(p.name)}" (${cs.classSummary}) ${txResult.replay ? "(replay idempotente)" : "criado"} ` +
+        `[PV ${cs.hp} · CA ${cs.ac} · BBA +${cs.bab} · equipe padrão: ${String(p.teamDefault)} · privado: gm-secret].\n` +
+        `NPC (História & Mundo): ${String(p.absoluteNpcEditUrl)}\n` +
+        `Ficha combatente (Vilões & Monstros): ${String(p.absoluteCreatureEditUrl)}`,
+      structuredContent: p,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId,
+      action: "mcp.write.create_combat_npc_draft",
+      origin: principal.origin,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+export async function runAttachNpcBuildDraft(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof attachNpcBuildDraftInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  try {
+    const payloadHash = hashPayload({
+      campaignId: input.campaignId,
+      npcId: input.npcId,
+      expectedNpcRevision: input.expectedNpcRevision,
+      confirmReplaceExisting: input.confirmReplaceExisting,
+      blueprint: input.blueprint,
+      seed: input.seed,
+      expectedPreviewHash: input.expectedPreviewHash,
+      teamDefault: input.teamDefault,
+      creaturePrivateNotes: input.creaturePrivateNotes,
+    });
+
+    const txResult = await runAuthorizedIdempotentWriteTx<Record<string, unknown>>({
+      principal,
+      campaignId: input.campaignId,
+      requiredScope: "campaign:npc:draft",
+      operation: "attach_npc_build_draft",
+      auditAction: "mcp.write.attach_npc_build_draft",
+      idempotencyKey: input.idempotencyKey,
+      payloadHash,
+      execute: async (tx, grant) => {
+        const [existingNpc] = await tx
+          .select()
+          .from(gmNpc)
+          .where(and(eq(gmNpc.id, input.npcId), eq(gmNpc.campaignId, grant.campaignId)))
+          .for("update");
+        if (!existingNpc) {
+          throw new GmCampaignError("NPC não encontrado nesta campanha.", 404);
+        }
+        if (existingNpc.archivedAt !== null) {
+          throw new GmCampaignError(
+            "NPC arquivado não pode receber ficha combatente.",
+            409,
+            existingNpc.revision,
+          );
+        }
+        if (existingNpc.revision !== input.expectedNpcRevision) {
+          throw new GmCampaignError(
+            "Revisão desatualizada do NPC. Recarregue com get_campaign_npc antes de anexar a ficha.",
+            409,
+            existingNpc.revision,
+          );
+        }
+        if (existingNpc.creatureId && !input.confirmReplaceExisting) {
+          throw new McpDomainValidationError(
+            "NPC_ALREADY_HAS_BUILD",
+            "Este NPC já possui uma ficha combatente vinculada. Use revise_combat_npc_draft para atualizá-la ou defina confirmReplaceExisting=true para substituir o vínculo.",
+            {
+              existingCreatureId: existingNpc.creatureId,
+              npcRevision: existingNpc.revision,
+            },
+          );
+        }
+
+        const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
+          seed: input.seed,
+        });
+        if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
+          throw new McpDomainValidationError(
+            "BUILD_VALIDATION_FAILED",
+            compiled.errors[0]?.message ?? "Ficha inválida segundo as regras D&D 3.5.",
+            {
+              errors: compiled.errors,
+              warnings: compiled.warnings,
+              supportBreakdown: compiled.supportBreakdown,
+            },
+          );
+        }
+        if (
+          input.expectedPreviewHash &&
+          input.expectedPreviewHash !== compiled.previewHash
+        ) {
+          throw new McpDomainValidationError(
+            "PREVIEW_HASH_MISMATCH",
+            "A ficha recalculada difere de expectedPreviewHash.",
+            {
+              expectedPreviewHash: input.expectedPreviewHash,
+              actualPreviewHash: compiled.previewHash,
+              seed: compiled.seed,
+            },
+          );
+        }
+
+        const creature = await createGmCreatureTx(tx, principal.userId, grant.campaignId, {
+          name: compiled.build.name,
+          kind: "npc-class",
+          teamDefault: input.teamDefault,
+          build: { ...compiled.build, ownerId: undefined },
+          privateNotes: input.creaturePrivateNotes,
+        });
+
+        buildCombatantFromUnit(
+          {
+            unitId: "smoke-attach",
+            label: creature.name,
+            source: { kind: "creature", creatureId: creature.id },
+            team: input.teamDefault,
+            position: { x: 0, y: 0 },
+            control: "auto",
+          },
+          { [creature.id]: creature },
+        );
+
+        const updatedNpc = await updateCampaignNpcTx(
+          tx,
+          principal.userId,
+          grant.campaignId,
+          existingNpc.id,
+          {
+            creatureId: creature.id,
+            ...(!existingNpc.portraitTokenId && compiled.build.tokenId
+              ? { portraitTokenId: compiled.build.tokenId }
+              : {}),
+            expectedRevision: input.expectedNpcRevision,
+          },
+          { requireExpectedRevision: true, rejectArchived: true },
+        );
+
+        const npcLinks = npcEditUrl(grant.campaignId, updatedNpc.id);
+        const creatureLinks = creatureEditUrl(grant.campaignId, creature.id);
+
+        return {
+          resourceId: updatedNpc.id,
+          payload: {
+            ok: true,
+            campaignId: grant.campaignId,
+            npcId: updatedNpc.id,
+            previousNpcRevision: input.expectedNpcRevision,
+            npcRevision: updatedNpc.revision,
+            creatureId: creature.id,
+            creatureRevision: creature.revision ?? 1,
+            name: updatedNpc.name,
+            teamDefault: creature.teamDefault,
+            tokenId: creature.build?.tokenId ?? null,
+            seed: compiled.seed,
+            previewHash: compiled.previewHash,
+            combatSummary: compiled.combatantSmoke,
+            budget: compiled.budget,
+            warnings: compiled.warnings,
+            supportBreakdown: compiled.supportBreakdown,
+            npcEditUrl: npcLinks.editUrl,
+            absoluteNpcEditUrl: npcLinks.absoluteEditUrl,
+            creatureEditUrl: creatureLinks.editUrl,
+            absoluteCreatureEditUrl: creatureLinks.absoluteEditUrl,
+            idempotentReplay: false,
+          },
+        };
+      },
+    });
+
+    return {
+      text:
+        `Ficha combatente vinculada ao NPC "${String(txResult.payload.name)}" ` +
+        `(npcRev: ${String(txResult.payload.npcRevision)}, creatureId: ${String(txResult.payload.creatureId)}).\n` +
+        `Ficha: ${String(txResult.payload.absoluteCreatureEditUrl)}`,
+      structuredContent: txResult.payload,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId,
+      action: "mcp.write.attach_npc_build_draft",
+      origin: principal.origin,
+      resourceId: input.npcId,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+export async function runGetCombatNpcBuild(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof getCombatNpcBuildInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  try {
+    const grant = await requireAuthorizedCampaignGrant(
+      principal,
+      input.campaignId,
+      "campaign:npc:read",
+      "read",
+    );
+
+    let npcRow: typeof gmNpc.$inferSelect | undefined;
+    let targetCreatureId = input.creatureId;
+
+    if (input.npcId) {
+      const [foundNpc] = await db
+        .select()
+        .from(gmNpc)
+        .where(and(eq(gmNpc.id, input.npcId), eq(gmNpc.campaignId, grant.campaignId)));
+      if (!foundNpc) {
+        throw new GmCampaignError("NPC não encontrado nesta campanha.", 404);
+      }
+      npcRow = foundNpc;
+      if (!foundNpc.creatureId) {
+        throw new GmCampaignError("Este NPC é puramente narrativo e não possui ficha combatente.", 404);
+      }
+      if (targetCreatureId && targetCreatureId !== foundNpc.creatureId) {
+        throw new GmCampaignError("npcId e creatureId informados não correspondem ao mesmo vínculo.", 400);
+      }
+      targetCreatureId = foundNpc.creatureId;
+    }
+
+    const [creatureRow] = await db
+      .select()
+      .from(gmCreature)
+      .where(
+        and(eq(gmCreature.id, targetCreatureId!), eq(gmCreature.campaignId, grant.campaignId)),
+      );
+    if (!creatureRow) {
+      throw new GmCampaignError("Criatura combatente não encontrada nesta campanha.", 404);
+    }
+    if (creatureRow.kind !== "npc-class" || !creatureRow.spec.build) {
+      throw new GmCampaignError(
+        "Esta criatura é um monstro SRD customizado (monster-override), não uma ficha de personagem com classe.",
+        400,
+      );
+    }
+
+    if (!npcRow) {
+      const [linkedNpc] = await db
+        .select()
+        .from(gmNpc)
+        .where(
+          and(
+            eq(gmNpc.campaignId, grant.campaignId),
+            eq(gmNpc.creatureId, creatureRow.id),
+            isNull(gmNpc.archivedAt),
+          ),
+        );
+      npcRow = linkedNpc;
+    }
+
+    const build = { ...structuredClone(creatureRow.spec.build), ownerId: undefined };
+    const summary = summarizeBuild(build);
+    const combatant = combatantFromBuild(build, { x: 0, y: 0 });
+    const buildHash = computeBuildPreviewHash(build);
+    const creatureLinks = creatureEditUrl(grant.campaignId, creatureRow.id);
+    const npcLinks = npcRow ? npcEditUrl(grant.campaignId, npcRow.id) : null;
+
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: grant.campaignId,
+      action: "mcp.read.get_combat_npc_build",
+      origin: principal.origin,
+      resourceId: creatureRow.id,
+      outcome: "ok",
+    });
+
+    const structuredContent: Record<string, unknown> = {
+      ok: true,
+      untrustedDataNotice: UNTRUSTED_DATA_NOTICE,
+      campaignId: grant.campaignId,
+      creatureId: creatureRow.id,
+      creatureRevision: creatureRow.revision,
+      teamDefault: creatureRow.teamDefault,
+      privateNotes: creatureRow.spec.privateNotes ?? "",
+      npcId: npcRow?.id ?? null,
+      npcRevision: npcRow?.revision ?? null,
+      npcName: npcRow?.name ?? null,
+      buildHash,
+      combatSummary: {
+        classSummary: formatClassSummaryPt(build),
+        level: build.level,
+        hp: combatant.maxHp,
+        ac: summary.ac,
+        touchAc: summary.touchAc,
+        flatFootedAc: summary.flatFootedAc,
+        bab: summary.bab,
+        initiative: summary.initiative,
+        speed: summary.speed,
+        saves: summary.saves,
+        attack: summary.attack,
+        damage: summary.damage,
+        weaponLabel: summary.weaponLabel,
+        armorLabel: summary.armorLabel,
+        shieldLabel: summary.shieldLabel,
+        casterLevel: combatant.casterLevel,
+        executableSpellIds: combatant.spells.map((s) => s.id),
+        tokenId: build.tokenId ?? null,
+      },
+      build,
+      creatureEditUrl: creatureLinks.editUrl,
+      absoluteCreatureEditUrl: creatureLinks.absoluteEditUrl,
+      ...(npcLinks
+        ? { npcEditUrl: npcLinks.editUrl, absoluteNpcEditUrl: npcLinks.absoluteEditUrl }
+        : {}),
+    };
+
+    return {
+      text:
+        `Ficha combatente "${creatureRow.name}" (${formatClassSummaryPt(build)}) — rev ${creatureRow.revision}, ` +
+        `PV ${combatant.maxHp}, CA ${summary.ac}, BBA +${summary.bab}, equipe: ${creatureRow.teamDefault}.\n` +
+        `Editar ficha: ${creatureLinks.absoluteEditUrl}`,
+      structuredContent,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId,
+      action: "mcp.read.get_combat_npc_build",
+      origin: principal.origin,
+      resourceId: input.creatureId ?? input.npcId ?? null,
+      outcome: handled.auditOutcome,
+      errorCode: handled.errorCode,
+    });
+    return handled.outcome;
+  }
+}
+
+export async function runReviseCombatNpcDraft(
+  principal: VerifiedMcpPrincipal,
+  input: z.infer<typeof reviseCombatNpcDraftInputSchema>,
+): Promise<ToolOutcome<Record<string, unknown>>> {
+  try {
+    const payloadHash = hashPayload({
+      campaignId: input.campaignId,
+      npcId: input.npcId,
+      creatureId: input.creatureId,
+      expectedCreatureRevision: input.expectedCreatureRevision,
+      expectedNpcRevision: input.expectedNpcRevision,
+      blueprint: input.blueprint,
+      seed: input.seed,
+      expectedPreviewHash: input.expectedPreviewHash,
+      teamDefault: input.teamDefault,
+      creaturePrivateNotes: input.creaturePrivateNotes,
+      npcPatch: input.npcPatch,
+    });
+
+    const txResult = await runAuthorizedIdempotentWriteTx<Record<string, unknown>>({
+      principal,
+      campaignId: input.campaignId,
+      requiredScope: "campaign:npc:draft",
+      operation: "revise_combat_npc_draft",
+      auditAction: "mcp.write.revise_combat_npc_draft",
+      idempotencyKey: input.idempotencyKey,
+      payloadHash,
+      execute: async (tx, grant) => {
+        const targetNpcId = input.npcId;
+        let targetCreatureId = input.creatureId;
+
+        if (targetNpcId) {
+          const [npcRow] = await tx
+            .select()
+            .from(gmNpc)
+            .where(and(eq(gmNpc.id, targetNpcId), eq(gmNpc.campaignId, grant.campaignId)))
+            .for("update");
+          if (!npcRow) {
+            throw new GmCampaignError("NPC não encontrado nesta campanha.", 404);
+          }
+          if (npcRow.archivedAt !== null) {
+            throw new GmCampaignError(
+              "NPC arquivado não pode ser revisado pelo Copiloto MCP.",
+              409,
+              npcRow.revision,
+            );
+          }
+          if (!npcRow.creatureId) {
+            throw new GmCampaignError(
+              "Este NPC não possui ficha combatente vinculada. Use attach_npc_build_draft.",
+              400,
+            );
+          }
+          if (targetCreatureId && targetCreatureId !== npcRow.creatureId) {
+            throw new GmCampaignError("npcId e creatureId não pertencem ao mesmo vínculo.", 400);
+          }
+          targetCreatureId = npcRow.creatureId;
+        }
+
+        if (input.npcPatch) {
+          if (!targetNpcId) {
+            throw new GmCampaignError("Informe npcId quando enviar npcPatch.", 400);
+          }
+          if (input.expectedNpcRevision === undefined) {
+            throw new GmCampaignError(
+              "expectedNpcRevision é obrigatório quando npcPatch é informado.",
+              400,
+            );
+          }
+          if (
+            input.npcPatch.portraitTokenId &&
+            !isHeroTokenId(input.npcPatch.portraitTokenId)
+          ) {
+            throw new McpDomainValidationError(
+              "INVALID_TOKEN",
+              `portraitTokenId desconhecido: "${input.npcPatch.portraitTokenId}".`,
+            );
+          }
+        }
+
+        let compiledResult: ReturnType<typeof compileAndValidateCharacterBlueprint> | null = null;
+        if (input.blueprint) {
+          compiledResult = compileAndValidateCharacterBlueprint(input.blueprint, {
+            seed: input.seed,
+          });
+          if (!compiledResult.valid || !compiledResult.build) {
+            throw new McpDomainValidationError(
+              "BUILD_VALIDATION_FAILED",
+              compiledResult.errors[0]?.message ?? "Ficha inválida segundo as regras D&D 3.5.",
+              {
+                errors: compiledResult.errors,
+                warnings: compiledResult.warnings,
+                supportBreakdown: compiledResult.supportBreakdown,
+              },
+            );
+          }
+          if (
+            input.expectedPreviewHash &&
+            input.expectedPreviewHash !== compiledResult.previewHash
+          ) {
+            throw new McpDomainValidationError(
+              "PREVIEW_HASH_MISMATCH",
+              "A ficha recalculada difere de expectedPreviewHash.",
+              {
+                expectedPreviewHash: input.expectedPreviewHash,
+                actualPreviewHash: compiledResult.previewHash,
+                seed: compiledResult.seed,
+              },
+            );
+          }
+        }
+
+        const updatedCreature = await updateGmCreatureTx(
+          tx,
+          principal.userId,
+          grant.campaignId,
+          targetCreatureId!,
+          {
+            ...(compiledResult?.build
+              ? {
+                  name: compiledResult.build.name,
+                  build: { ...compiledResult.build, ownerId: undefined },
+                }
+              : {}),
+            ...(input.teamDefault !== undefined ? { teamDefault: input.teamDefault } : {}),
+            ...(input.creaturePrivateNotes !== undefined
+              ? { privateNotes: input.creaturePrivateNotes }
+              : {}),
+            expectedRevision: input.expectedCreatureRevision,
+          },
+          { requireExpectedRevision: true },
+        );
+
+        if (updatedCreature.kind === "npc-class" && updatedCreature.build) {
+          buildCombatantFromUnit(
+            {
+              unitId: "smoke-revise",
+              label: updatedCreature.name,
+              source: { kind: "creature", creatureId: updatedCreature.id },
+              team: updatedCreature.teamDefault,
+              position: { x: 0, y: 0 },
+              control: "auto",
+            },
+            { [updatedCreature.id]: updatedCreature },
+          );
+        }
+
+        let updatedNpc: { id: string; revision: number; name: string } | null = null;
+        if (input.npcPatch && targetNpcId && input.expectedNpcRevision !== undefined) {
+          const savedNpc = await updateCampaignNpcTx(
+            tx,
+            principal.userId,
+            grant.campaignId,
+            targetNpcId,
+            {
+              ...(input.npcPatch.name !== undefined ? { name: input.npcPatch.name } : {}),
+              ...(input.npcPatch.titleRole !== undefined
+                ? { titleRole: input.npcPatch.titleRole }
+                : {}),
+              ...(input.npcPatch.faction !== undefined ? { faction: input.npcPatch.faction } : {}),
+              ...(input.npcPatch.attitude !== undefined
+                ? { attitude: input.npcPatch.attitude }
+                : {}),
+              ...(input.npcPatch.status !== undefined ? { status: input.npcPatch.status } : {}),
+              ...(input.npcPatch.publicDescription !== undefined
+                ? { publicDescription: input.npcPatch.publicDescription }
+                : {}),
+              ...(input.npcPatch.secrets !== undefined ? { secrets: input.npcPatch.secrets } : {}),
+              ...(input.npcPatch.goals !== undefined ? { goals: input.npcPatch.goals } : {}),
+              ...(input.npcPatch.inventoryNotes !== undefined
+                ? { inventoryNotes: input.npcPatch.inventoryNotes }
+                : {}),
+              ...(input.npcPatch.locationId !== undefined
+                ? { locationId: input.npcPatch.locationId }
+                : {}),
+              ...(input.npcPatch.portraitTokenId !== undefined
+                ? { portraitTokenId: input.npcPatch.portraitTokenId ?? "" }
+                : {}),
+              ...(input.npcPatch.tags !== undefined ? { tags: input.npcPatch.tags } : {}),
+              expectedRevision: input.expectedNpcRevision,
+            },
+            { requireExpectedRevision: true, rejectArchived: true },
+          );
+          updatedNpc = { id: savedNpc.id, revision: savedNpc.revision, name: savedNpc.name };
+        }
+
+        const creatureLinks = creatureEditUrl(grant.campaignId, updatedCreature.id);
+        const npcLinks = targetNpcId ? npcEditUrl(grant.campaignId, targetNpcId) : null;
+        const finalBuild = updatedCreature.build!;
+        const finalSummary = summarizeBuild(finalBuild);
+
+        return {
+          resourceId: updatedCreature.id,
+          payload: {
+            ok: true,
+            campaignId: grant.campaignId,
+            creatureId: updatedCreature.id,
+            previousCreatureRevision: input.expectedCreatureRevision,
+            creatureRevision: updatedCreature.revision ?? input.expectedCreatureRevision + 1,
+            teamDefault: updatedCreature.teamDefault,
+            name: updatedCreature.name,
+            npcId: updatedNpc?.id ?? targetNpcId ?? null,
+            npcRevision: updatedNpc?.revision ?? null,
+            buildHash: computeBuildPreviewHash(finalBuild),
+            combatSummary: compiledResult?.combatantSmoke ?? {
+              classSummary: formatClassSummaryPt(finalBuild),
+              hp: finalSummary.hp,
+              ac: finalSummary.ac,
+              bab: finalSummary.bab,
+              tokenId: finalBuild.tokenId ?? null,
+            },
+            warnings: compiledResult?.warnings ?? [],
+            supportBreakdown: compiledResult?.supportBreakdown ?? null,
+            creatureEditUrl: creatureLinks.editUrl,
+            absoluteCreatureEditUrl: creatureLinks.absoluteEditUrl,
+            ...(npcLinks
+              ? { npcEditUrl: npcLinks.editUrl, absoluteNpcEditUrl: npcLinks.absoluteEditUrl }
+              : {}),
+            idempotentReplay: false,
+          },
+        };
+      },
+    });
+
+    return {
+      text:
+        `Ficha combatente "${String(txResult.payload.name)}" ${txResult.replay ? "(replay idempotente)" : "atualizada"} ` +
+        `para revisão ${String(txResult.payload.creatureRevision)} (snapshots de encontros publicados permanecem intactos).\n` +
+        `Editar ficha: ${String(txResult.payload.absoluteCreatureEditUrl)}`,
+      structuredContent: txResult.payload,
+    };
+  } catch (err) {
+    const handled = handleToolException(err);
+    await writeCopilotAuditLog({
+      correlationId: principal.correlationId,
+      userId: principal.userId,
+      clientId: principal.clientId,
+      campaignId: input.campaignId,
+      action: "mcp.write.revise_combat_npc_draft",
+      origin: principal.origin,
+      resourceId: input.creatureId ?? input.npcId ?? null,
       outcome: handled.auditOutcome,
       errorCode: handled.errorCode,
     });

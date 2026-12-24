@@ -28,17 +28,25 @@ import {
   type VerifiedMcpPrincipal,
 } from "./grants";
 import {
+  attachNpcBuildDraftInputSchema,
+  createCombatNpcDraftInputSchema,
   createNpcDraftInputSchema,
   getCampaignNpcInputSchema,
   getCharacterCatalogInputSchema,
+  getCombatNpcBuildInputSchema,
   listCampaignNpcsInputSchema,
   previewCharacterBuildInputSchema,
+  reviseCombatNpcDraftInputSchema,
   reviseNpcDraftInputSchema,
+  runAttachNpcBuildDraft,
+  runCreateCombatNpcDraft,
   runCreateNpcDraft,
   runGetCampaignNpc,
   runGetCharacterCatalog,
+  runGetCombatNpcBuild,
   runListCampaignNpcs,
   runPreviewCharacterBuild,
+  runReviseCombatNpcDraft,
   runReviseNpcDraft,
 } from "./npc-tools";
 import {
@@ -350,6 +358,94 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseNpcDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia B — NPC combatente com ficha D&D 3.5 completa e vínculo atômico
+  // =========================================================================
+
+  server.registerTool(
+    "create_combat_npc_draft",
+    {
+      title: "Criar NPC privado + ficha combatente completa (atômico)",
+      description:
+        "Cria em uma única transação 1 ficha combatente válida (gm_creature npc-class sem ownerId, com atributos, talentos, perícias, magias/grimório, equipamento mágico e token) e 1 NPC privado (gm-secret) vinculado por creatureId. Requer idempotencyKey e escopo campaign:npc:draft.",
+      inputSchema: createCombatNpcDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateCombatNpcDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "attach_npc_build_draft",
+    {
+      title: "Anexar ficha combatente a um NPC narrativo existente",
+      description:
+        "Cria uma ficha combatente validada e a vincula a um NPC narrativo já existente na campanha (sem duplicar o NPC), exigindo expectedNpcRevision e idempotencyKey. Requer escopo campaign:npc:draft.",
+      inputSchema: attachNpcBuildDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runAttachNpcBuildDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_combat_npc_build",
+    {
+      title: "Consultar ficha completa de NPC combatente",
+      description:
+        "Retorna a CharacterBuild normalizada, resumo de combate, buildHash, creatureRevision e links de edição de um NPC combatente da campanha. Requer escopo campaign:npc:read.",
+      inputSchema: getCombatNpcBuildInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCombatNpcBuild(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_combat_npc_draft",
+    {
+      title: "Revisar ficha combatente (e/ou dados do NPC vinculado)",
+      description:
+        "Atualiza a ficha combatente e/ou metadados do NPC vinculado atomicamente com optimistic locking obrigatório (expectedCreatureRevision e expectedNpcRevision quando aplicável). Preserva IDs e snapshots de encontros já publicados. Requer escopo campaign:npc:draft.",
+      inputSchema: reviseCombatNpcDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseCombatNpcDraft(principal, args));
     },
   );
 

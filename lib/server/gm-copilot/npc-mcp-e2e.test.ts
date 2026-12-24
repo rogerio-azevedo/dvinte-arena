@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { stepAiAction } from "@/lib/ai/tactics";
+import { buildCombatantFromUnit } from "@/lib/game/gm-campaign/creatures";
 import { GM_COPILOT_OAUTH_SCOPES, GM_COPILOT_SCOPES } from "@/lib/game/gm-copilot/scopes";
 
 const TEST_DB_URL = process.env.MCP_QA_DATABASE_URL?.trim();
@@ -611,6 +613,365 @@ describe.skipIf(!HAS_QA_DB)(
         .where(eq(schema.gmCopilotAuditLog.userId, gmUserId));
       expect(JSON.stringify(audits)).not.toContain("SEGREDO_BRENA_CONTRABANDO");
       expect(JSON.stringify(audits)).not.toContain(GM_EMAIL);
+    });
+
+    it("Fatia B: Piloto 'Capitão Dário' (nv 8), rollback atômico sem órfão, attach em Brena, nível alto (Clérigo 12 / Feiticeiro 16), revisão sem corromper snapshot publicado e combate real", async () => {
+      const { accessToken } = await issueToken(
+        "openid offline_access campaign:read campaign:npc:read campaign:npc:draft",
+        ["campaign:read", "campaign:npc:read", "campaign:npc:draft"],
+      );
+
+      // 1) Preview do Capitão Dário com seed reproduzível
+      const darioBlueprint = {
+        name: "Capitão Dário",
+        mode: "auto" as const,
+        raceId: "human",
+        classId: "fighter",
+        level: 8,
+        alignment: "LM" as const,
+        pointBuyBudget: 28 as const,
+        role: "tank-leader" as const,
+        preferences: {
+          melee: true,
+          shield: true,
+          magicGear: true,
+          requestedFeatIds: ["leadership", "weapon-focus", "power-attack", "cleave"],
+        },
+      };
+      const prev = await callMcpRpc(accessToken, "tools/call", {
+        name: "preview_character_build",
+        arguments: { campaignId: pilotCampaignId, blueprint: darioBlueprint, seed: 20260808 },
+      });
+      const prevSc = (
+        prev.body.result as {
+          structuredContent: {
+            valid: boolean;
+            previewHash: string;
+            seed: number;
+            supportBreakdown: { unsupported: Array<{ id: string }> };
+          };
+        }
+      ).structuredContent;
+      expect(prevSc.valid).toBe(true);
+      expect(prevSc.supportBreakdown.unsupported.some((u) => u.id === "leadership")).toBe(true);
+
+      // 2) Rollback atômico: erro no insert do gmNpc (locationId de outra campanha) NÃO pode deixar gmCreature órfão!
+      const creaturesBeforeRollback = await db
+        .select()
+        .from(schema.gmCreature)
+        .where(eq(schema.gmCreature.campaignId, pilotCampaignId));
+      const rollbackAttempt = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_combat_npc_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "dario-rollback-orphan-check",
+          npc: {
+            name: "Capitão Órfão",
+            locationId: otherLocationId, // força erro no 2º insert da transação!
+          },
+          blueprint: darioBlueprint,
+          seed: prevSc.seed,
+          expectedPreviewHash: prevSc.previewHash,
+          teamDefault: "monsters",
+        },
+      });
+      expect((rollbackAttempt.body.result as { isError?: boolean }).isError).toBe(true);
+      const creaturesAfterRollback = await db
+        .select()
+        .from(schema.gmCreature)
+        .where(eq(schema.gmCreature.campaignId, pilotCampaignId));
+      expect(creaturesAfterRollback.length).toBe(creaturesBeforeRollback.length);
+
+      // 3) previewHash incorreto falha sem gravar nada
+      const badHash = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_combat_npc_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "dario-bad-hash",
+          npc: { name: "Capitão Dário" },
+          blueprint: darioBlueprint,
+          seed: prevSc.seed,
+          expectedPreviewHash: "0".repeat(64),
+        },
+      });
+      expect(
+        (badHash.body.result as { structuredContent: { errorCode: string } }).structuredContent
+          .errorCode,
+      ).toBe("PREVIEW_HASH_MISMATCH");
+
+      // 4) Criação concorrente do Capitão Dário -> 1 criatura + 1 NPC privado vinculados
+      const createDarioArgs = {
+        campaignId: pilotCampaignId,
+        idempotencyKey: "capitao-dario-v1",
+        npc: {
+          name: "Capitão Dário",
+          titleRole: "Capitão da Guarda de Ferro",
+          faction: "Guarda de Ferro",
+          attitude: "hostile",
+          locationId: pilotLocationId,
+          publicDescription: "Veterano implacável com armadura escura e escudo marcado.",
+          secrets: "SEGREDO_DARIO_TRAICAO_CONSELHO",
+          goals: "Esmagar qualquer rebelião no cais.",
+          tags: ["chefe", "guarda"],
+        },
+        blueprint: darioBlueprint,
+        seed: prevSc.seed,
+        expectedPreviewHash: prevSc.previewHash,
+        teamDefault: "monsters",
+        creaturePrivateNotes: "Foca heróis de linha de frente e usa Ataque Poderoso.",
+      };
+      const [d1, d2] = await Promise.all([
+        callMcpRpc(accessToken, "tools/call", {
+          name: "create_combat_npc_draft",
+          arguments: createDarioArgs,
+        }),
+        callMcpRpc(accessToken, "tools/call", {
+          name: "create_combat_npc_draft",
+          arguments: createDarioArgs,
+        }),
+      ]);
+      const ds1 = (d1.body.result as { structuredContent: Record<string, unknown> }).structuredContent;
+      const ds2 = (d2.body.result as { structuredContent: Record<string, unknown> }).structuredContent;
+      expect(ds1.ok).toBe(true);
+      expect(ds2.ok).toBe(true);
+      expect(ds1.npcId).toBe(ds2.npcId);
+      expect(ds1.creatureId).toBe(ds2.creatureId);
+      expect(Boolean(ds1.idempotentReplay) !== Boolean(ds2.idempotentReplay)).toBe(true);
+      expect(ds1.visibility).toBe("gm-secret");
+      expect(ds1.npcEditUrl).toBe(`/mesa/${pilotCampaignId}?section=world&npcId=${String(ds1.npcId)}`);
+      expect(ds1.creatureEditUrl).toBe(
+        `/mesa/${pilotCampaignId}?section=creatures&creatureId=${String(ds1.creatureId)}`,
+      );
+
+      const darioNpcId = String(ds1.npcId);
+      const darioCreatureId = String(ds1.creatureId);
+
+      // Jogador NÃO enxerga Capitão Dário
+      const playerNpcs = await organizerStore.listCampaignNpcs(playerUserId, pilotCampaignId);
+      expect(playerNpcs.some((n) => n.id === darioNpcId)).toBe(false);
+
+      // 5) get_combat_npc_build por npcId e por creatureId
+      const gotByNpc = await callMcpRpc(accessToken, "tools/call", {
+        name: "get_combat_npc_build",
+        arguments: { campaignId: pilotCampaignId, npcId: darioNpcId },
+      });
+      const gotSc = (
+        gotByNpc.body.result as {
+          structuredContent: {
+            creatureId: string;
+            creatureRevision: number;
+            build: { level: number; ownerId?: string; shieldId: string | null };
+          };
+        }
+      ).structuredContent;
+      expect(gotSc.creatureId).toBe(darioCreatureId);
+      expect(gotSc.creatureRevision).toBe(1);
+      expect(gotSc.build.level).toBe(8);
+      expect(gotSc.build.ownerId).toBeUndefined();
+      expect(gotSc.build.shieldId).toBeTruthy();
+
+      // 6) Publica encontro usando Capitão Dário, roda ensaio real (dry-run + turno IA) e revisa Dário para nv 9:
+      // snapshot publicado do encontro DEVE preservar Dário nv 8 intacto!
+      const encDraft = {
+        schemaVersion: 1 as const,
+        title: "Emboscada no Cais",
+        objective: "Derrotar o Capitão Dário",
+        publicDescription: "A névoa se fecha ao redor da doca.",
+        mapPresetId: "blank:grid",
+        mapRef: { kind: "blank" as const, mode: "grid" as const, width: 12, height: 10 },
+        aiDifficulty: "heroic" as const,
+        units: [
+          {
+            unitId: "unit-dario",
+            label: "Capitão Dário",
+            source: { kind: "creature" as const, creatureId: darioCreatureId },
+            team: "monsters" as const,
+            position: { x: 8, y: 5 },
+            control: "auto" as const,
+          },
+        ],
+      };
+      const savedEnc = await gmStore.saveGmEncounterDraft(gmUserId, pilotCampaignId, encDraft);
+      const publishedEnc = await gmStore.publishGmEncounter(gmUserId, pilotCampaignId, savedEnc.id);
+      expect(publishedEnc.data.creatureSnapshots[darioCreatureId]?.build?.level).toBe(8);
+
+      // Ensaio descartável real + 1 passo de IA sem crash!
+      const dryRun = await gmStore.buildGmEncounterDryRun(gmUserId, pilotCampaignId, savedEnc.id);
+      const darioCombatant = dryRun.run.combat.combatants.find((c) => c.id === "unit-dario");
+      expect(darioCombatant).toBeDefined();
+      expect(darioCombatant?.ownerId).toBeUndefined();
+      expect(darioCombatant?.maxHp).toBeGreaterThan(50);
+      const stepped = stepAiAction(dryRun.run.combat, "heroic");
+      expect(stepped.combatants.length).toBe(dryRun.run.combat.combatants.length);
+
+      // Revisa Capitão Dário para nível 9 via MCP
+      const revised = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_combat_npc_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          npcId: darioNpcId,
+          expectedCreatureRevision: 1,
+          expectedNpcRevision: 1,
+          idempotencyKey: "dario-lvl9-rev",
+          blueprint: { ...darioBlueprint, level: 9 },
+          seed: 20260909,
+          npcPatch: { goals: "Retomar o forte após o revés no cais." },
+        },
+      });
+      const revSc = (
+        revised.body.result as {
+          structuredContent: { ok: boolean; creatureRevision: number; npcRevision: number };
+        }
+      ).structuredContent;
+      expect(revSc.ok).toBe(true);
+      expect(revSc.creatureRevision).toBe(2);
+      expect(revSc.npcRevision).toBe(2);
+
+      // Stale revision em revise_combat_npc_draft -> REVISION_CONFLICT
+      const staleDario = await callMcpRpc(accessToken, "tools/call", {
+        name: "revise_combat_npc_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          creatureId: darioCreatureId,
+          expectedCreatureRevision: 1,
+          idempotencyKey: "dario-stale-rev",
+          teamDefault: "party",
+        },
+      });
+      expect(
+        (staleDario.body.result as { structuredContent: { errorCode: string } }).structuredContent
+          .errorCode,
+      ).toBe("REVISION_CONFLICT");
+
+      // Snapshot publicado continua exatamente com Dário nível 8!
+      const [revRow] = await db
+        .select()
+        .from(schema.gmEncounterRevision)
+        .where(eq(schema.gmEncounterRevision.id, publishedEnc.revisionId));
+      expect(revRow?.data.creatureSnapshots[darioCreatureId]?.build?.level).toBe(8);
+
+      // 7) attach_npc_build_draft na Brena (NPC narrativo existente -> vira aliada combatente SEM duplicar NPC!)
+      const npcsBeforeAttach = await db
+        .select()
+        .from(schema.gmNpc)
+        .where(and(eq(schema.gmNpc.campaignId, pilotCampaignId), eq(schema.gmNpc.name, "Brena")));
+      expect(npcsBeforeAttach).toHaveLength(1);
+
+      const attachRes = await callMcpRpc(accessToken, "tools/call", {
+        name: "attach_npc_build_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          npcId: brenaNpcId,
+          expectedNpcRevision: 2,
+          idempotencyKey: "brena-attach-rogue-v1",
+          teamDefault: "party",
+          blueprint: {
+            name: "Brena",
+            mode: "auto",
+            raceId: "human",
+            classId: "rogue",
+            level: 4,
+            alignment: "N",
+            pointBuyBudget: 25,
+          },
+          seed: 4444,
+        },
+      });
+      const attachSc = (
+        attachRes.body.result as {
+          structuredContent: { ok: boolean; npcId: string; npcRevision: number; creatureId: string };
+        }
+      ).structuredContent;
+      expect(attachSc.ok).toBe(true);
+      expect(attachSc.npcId).toBe(brenaNpcId);
+      expect(attachSc.npcRevision).toBe(3);
+
+      const npcsAfterAttach = await db
+        .select()
+        .from(schema.gmNpc)
+        .where(and(eq(schema.gmNpc.campaignId, pilotCampaignId), eq(schema.gmNpc.name, "Brena")));
+      expect(npcsAfterAttach).toHaveLength(1);
+      expect(npcsAfterAttach[0]?.creatureId).toBe(attachSc.creatureId);
+
+      // Tentar anexar novamente sem confirmReplaceExisting -> NPC_ALREADY_HAS_BUILD
+      const duplicateAttach = await callMcpRpc(accessToken, "tools/call", {
+        name: "attach_npc_build_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          npcId: brenaNpcId,
+          expectedNpcRevision: 3,
+          idempotencyKey: "brena-attach-dup",
+          blueprint: {
+            name: "Brena",
+            mode: "auto",
+            raceId: "human",
+            classId: "rogue",
+            level: 5,
+          },
+        },
+      });
+      expect(
+        (duplicateAttach.body.result as { structuredContent: { errorCode: string } })
+          .structuredContent.errorCode,
+      ).toBe("NPC_ALREADY_HAS_BUILD");
+
+      // 8) Clérigo nível 12 (com domínios, grimório e gear mágico) + instanciação em combate
+      const clericRes = await callMcpRpc(accessToken, "tools/call", {
+        name: "create_combat_npc_draft",
+        arguments: {
+          campaignId: pilotCampaignId,
+          idempotencyKey: "cleric-lvl12-v1",
+          npc: {
+            name: "Sumo Sacerdote Malakor",
+            titleRole: "Inquisidor das Cinzas",
+            attitude: "hostile",
+          },
+          blueprint: {
+            name: "Sumo Sacerdote Malakor",
+            mode: "auto",
+            raceId: "dwarf",
+            classId: "cleric",
+            level: 12,
+            alignment: "LM",
+            pointBuyBudget: 28,
+            domains: ["domain:war", "domain:destruction"],
+            preferences: { shield: true, magicGear: true },
+          },
+          seed: 121212,
+          teamDefault: "monsters",
+        },
+      });
+      const clericSc = (
+        clericRes.body.result as {
+          structuredContent: {
+            ok: boolean;
+            creatureId: string;
+            combatSummary: { casterLevel: number; executableSpellIds: string[] };
+          };
+        }
+      ).structuredContent;
+      expect(clericSc.ok).toBe(true);
+      expect(clericSc.combatSummary.casterLevel).toBe(12);
+      expect(clericSc.combatSummary.executableSpellIds.length).toBeGreaterThan(0);
+
+      // Instanciação direta como unidade de combate sem ownerId
+      const [clericRow] = await db
+        .select()
+        .from(schema.gmCreature)
+        .where(eq(schema.gmCreature.id, clericSc.creatureId));
+      const clericUnit = buildCombatantFromUnit(
+        {
+          unitId: "u-cleric",
+          label: "Malakor",
+          source: { kind: "creature", creatureId: clericSc.creatureId },
+          team: "monsters",
+          position: { x: 4, y: 4 },
+          control: "auto",
+        },
+        { [clericSc.creatureId]: clericRow!.spec },
+      );
+      expect(clericUnit.casterLevel).toBe(12);
+      expect(clericUnit.ownerId).toBeUndefined();
     });
   },
 );

@@ -109,14 +109,25 @@ const VALID_HUB_SECTIONS = new Set<HubSection>([
   "session-prep",
 ]);
 
-function resolveInitialSection(
-  initialSection?: string,
-  initialMapId?: string,
-): HubSection {
-  if (initialSection && VALID_HUB_SECTIONS.has(initialSection as HubSection)) {
-    return initialSection as HubSection;
+function resolveInitialSection(params: {
+  initialSection?: string;
+  initialMapId?: string;
+  initialNpcId?: string;
+  initialCreatureId?: string;
+  initialRosterId?: string;
+  initialEncounterId?: string;
+}): HubSection {
+  if (
+    params.initialSection &&
+    VALID_HUB_SECTIONS.has(params.initialSection as HubSection)
+  ) {
+    return params.initialSection as HubSection;
   }
-  if (initialMapId) return "maps";
+  if (params.initialMapId) return "maps";
+  if (params.initialNpcId) return "world";
+  if (params.initialCreatureId) return "creatures";
+  if (params.initialEncounterId) return "encounters";
+  if (params.initialRosterId) return "overview";
   return "overview";
 }
 
@@ -124,10 +135,18 @@ export function CampaignHubClient({
   campaignId,
   initialSection,
   initialMapId,
+  initialNpcId,
+  initialCreatureId,
+  initialRosterId,
+  initialEncounterId,
 }: {
   campaignId: string;
   initialSection?: string;
   initialMapId?: string;
+  initialNpcId?: string;
+  initialCreatureId?: string;
+  initialRosterId?: string;
+  initialEncounterId?: string;
 }) {
   const router = useRouter();
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
@@ -137,7 +156,17 @@ export function CampaignHubClient({
   const [error, setError] = useState<string | null>(null);
 
   const [section, setSection] = useState<HubSection>(() =>
-    resolveInitialSection(initialSection, initialMapId),
+    resolveInitialSection({
+      initialSection,
+      initialMapId,
+      initialNpcId,
+      initialCreatureId,
+      initialRosterId,
+      initialEncounterId,
+    }),
+  );
+  const [focusedCreatureId, setFocusedCreatureId] = useState<string | undefined>(
+    initialCreatureId,
   );
   const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
   const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}`;
@@ -547,6 +576,7 @@ export function CampaignHubClient({
           isGm={isGm}
           overview={overview}
           joinedMembers={detail.members}
+          initialRosterId={initialRosterId}
           onRefresh={load}
           onNavigate={handleNavigateFromOverview}
         />
@@ -895,6 +925,11 @@ export function CampaignHubClient({
           campaignId={detail.id}
           isGm={isGm}
           creatures={detail.creatures ?? []}
+          initialNpcId={initialNpcId}
+          onOpenCreature={(creatureId) => {
+            setFocusedCreatureId(creatureId);
+            setSection("creatures");
+          }}
           onOverviewChanged={loadOverview}
         />
       )}
@@ -909,11 +944,12 @@ export function CampaignHubClient({
         />
       )}
 
-      {/* VILÕES & MONSTROS (preservada) */}
+      {/* VILÕES & MONSTROS (preservada + visualização/edição de ficha completa) */}
       {section === "creatures" && isGm && (
         <CreatureBuilder
           campaignId={detail.id}
           creatures={detail.creatures ?? []}
+          initialCreatureId={focusedCreatureId}
           onChanged={load}
         />
       )}
@@ -927,6 +963,7 @@ export function CampaignHubClient({
           creatures={detail.creatures ?? []}
           encounters={detail.encounters ?? []}
           customMaps={customMaps}
+          initialEncounterId={initialEncounterId}
           onChanged={load}
         />
       )}
