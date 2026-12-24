@@ -264,4 +264,41 @@ describe("CharacterSheet", () => {
     expect(screen.getByText("Conhecimento (Planos)")).toBeTruthy();
     expect(screen.queryByText("Conhecimento (Geografia)")).toBeNull();
   });
+
+  test("displays Radiant Servant greater turnings, searches Complete Divine prestige classes, and lets Clerics pick domains", () => {
+    const radiantCleric: CharacterBuild = {
+      ...hero,
+      id: "cleric-pelor",
+      name: "Solarius",
+      classId: "cleric",
+      level: 9,
+      alignment: "NB",
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 16, cha: 16 },
+      skillRanks: { heal: 5, "knowledge-religion": 9 },
+      feats: ["extra-turning", "extend-spell", "persistent-spell", "divine-metamagic"],
+      domains: ["domain:sun", "domain:healing"],
+      weaponId: "mace",
+      classes: [
+        { classId: "cleric", level: 6 },
+        { classId: "radiant-servant-of-pelor", level: 3 },
+      ],
+    };
+
+    render(<CharacterSheet build={radiantCleric} editable perform={vi.fn()} />);
+
+    expect(screen.getByText("Expulsões Maiores/dia")).toBeTruthy();
+    expect(screen.getByText("6")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Classes" }));
+    fireEvent.change(screen.getByLabelText("Buscar classe de prestígio"), {
+      target: { value: "Inquisidor" },
+    });
+    expect(screen.getByText("Inquisidor da Igreja")).toBeTruthy();
+    expect(screen.queryByText("Arqueiro Arcano")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Magias" }));
+    expect(screen.getByText(/Domínio do Sol · Domínio da Cura/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Escolher domínios/i }));
+    expect(screen.getByRole("button", { name: "Salvar domínios" })).toBeTruthy();
+  });
 });

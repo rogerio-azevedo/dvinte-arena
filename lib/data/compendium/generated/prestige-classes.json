@@ -747,6 +747,161 @@
     ]
   },
   {
+    "id": "church-inquisitor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Inquisidor da Igreja",
+    "nameEn": "Church Inquisitor",
+    "aliases": [
+      "church inquisitor",
+      "inquisidor da igreja"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Variante DVinte (Complete Divine, p. 26)",
+      "file": "lib/data/srd/prestige-classes.ts",
+      "anchor": "church-inquisitor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Inquisidor divino (Complete Divine) com +10/10 de conjuração divina, Domínio da Inquisição (+4 em dissipação), Perfurar Ilusão/Disfarce, Forçar Metamorfose e imunidade a encantamentos, compulsões e possessão.",
+    "descriptionPt": "Inquisidor da Igreja (Complete Divine, p. 26–28 · 10 níveis · d8 PV · BBA médio · Vontade boa · 4 + Int perícias/nível · sem novas proficiências). Avança +1 nível de conjurador divino em todos os 10 níveis. No 1º nível recebe Detectar o Mal à vontade (SM) e o Domínio da Inquisição (+4 em testes de dissipação e acesso às magias do domínio). Aos níveis seguintes ganha Imunidade a Encantamentos/Charms (2º), Perfurar Ilusão (3º — teste de Vontade automático ao ver ilusões), Perfurar Disfarce (4º — +4 competência em Observar contra Disfarce), Imunidade a Compulsões (5º), Forçar Metamorfose (6º — toque corporal com teste de dissipação que reverte metamorfose por 1d6 rodadas), Imunidade a Possessão (8º), Discernir Mentiras 3/dia (9º) e Descobrir a Verdade (10º).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "limitationsPt": "Pré-requisitos, BBA, resistências, PV, perícias, progressão divina 10/10 e acesso automático ao Domínio da Inquisição no grimório ativos na ficha; habilidades ativas/imunidades em combate ficam para mesa.",
+    "relatedIds": [
+      "cleric",
+      "zone-of-truth"
+    ],
+    "kind": "prestige-class",
+    "maxLevels": 10,
+    "hitDie": 8,
+    "bab": "three-quarter",
+    "saves": {
+      "fort": "poor",
+      "ref": "poor",
+      "will": "good"
+    },
+    "skillPointsPerLevel": 4,
+    "classSkills": [
+      "bluff",
+      "concentration",
+      "decipher-script",
+      "diplomacy",
+      "gather-information",
+      "intimidate",
+      "knowledge-arcana",
+      "knowledge-local",
+      "knowledge-planes",
+      "knowledge-religion",
+      "search",
+      "sense-motive",
+      "spellcraft"
+    ],
+    "requirements": {
+      "alignmentPt": "Leal e Bom (LB) ou Leal e Neutro (LN).",
+      "skills": [
+        {
+          "skillId": "knowledge-arcana",
+          "ranks": 4
+        },
+        {
+          "skillId": "knowledge-religion",
+          "ranks": 4
+        },
+        {
+          "skillId": "spellcraft",
+          "ranks": 4
+        }
+      ],
+      "feats": [],
+      "spellcastingPt": "Capaz de conjurar Zona da Verdade como magia divina (2º círculo).",
+      "otherPt": [
+        "Resistência base: Vontade +3.",
+        "Especial: Membro de igreja ou ordem religiosa Leal e Boa que já tenha descoberto corrupção interna."
+      ]
+    },
+    "spellcastingAdvancement": "full-divine",
+    "featuresByLevel": [
+      {
+        "level": 1,
+        "features": [
+          "Detectar o Mal (SM)",
+          "Domínio da Inquisição (+4 dissipação)"
+        ]
+      },
+      {
+        "level": 2,
+        "features": [
+          "Imune a Encantamentos (Charms) (Ext)"
+        ]
+      },
+      {
+        "level": 3,
+        "features": [
+          "Perfurar Ilusão (Sob)"
+        ]
+      },
+      {
+        "level": 4,
+        "features": [
+          "Perfurar Disfarce (+4 Observar vs. Disfarce) (Ext)"
+        ]
+      },
+      {
+        "level": 5,
+        "features": [
+          "Imune a Compulsões (Ext)"
+        ]
+      },
+      {
+        "level": 6,
+        "features": [
+          "Forçar Metamorfose (Sob)"
+        ]
+      },
+      {
+        "level": 7,
+        "features": []
+      },
+      {
+        "level": 8,
+        "features": [
+          "Imune a Possessão (Ext)"
+        ]
+      },
+      {
+        "level": 9,
+        "features": [
+          "Discernir Mentiras 3/dia (SM)"
+        ]
+      },
+      {
+        "level": 10,
+        "features": [
+          "Descobrir a Verdade (Sob)"
+        ]
+      }
+    ]
+  },
+  {
     "id": "dragon-disciple",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -1839,6 +1994,154 @@
         "level": 10,
         "features": [
           "+1 level of existing arcane spellcasting class/ +1 level of existing divine spellcasting class"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "radiant-servant-of-pelor",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Servo Radiante de Pelor",
+    "nameEn": "Radiant Servant of Pelor",
+    "aliases": [
+      "radiant servant of pelor",
+      "servo radiante de pelor",
+      "rsop"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Variante DVinte (Complete Divine, p. 52)",
+      "file": "lib/data/srd/prestige-classes.ts",
+      "anchor": "radiant-servant-of-pelor",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Campeão solar (Complete Divine) com +10/10 de conjuração divina, Expulsão Maior Adicional (3 + Car/dia), Radiância, Aura de Proteção (+2 moral em Vontade), Domínio Adicional (nv 5) e Cura Potencializada/Maximizada/Suprema.",
+    "descriptionPt": "Servo Radiante de Pelor (Complete Divine, p. 52–54 · 10 níveis · d6 PV · BBA médio · Fortitude e Vontade boas · 2 + Int perícias/nível · proficiente em todas as armas simples/marciais, todas as armaduras e escudos). Avança +1 nível de conjurador divino em todos os 10 níveis e soma níveis a Clérigo para Expulsar Mortos-Vivos. No 1º nível recebe Expulsão Maior Adicional (3 + mod. Car vezes/dia) e Radiância (dobra o raio de magias com descritor [Luz] e +1 nível efetivo). Ganha Saúde Divina e Potencializar Cura (2º), Aura de Proteção (3º — +2 moral em Vontade para si e aliados a até 3 m), Domínio Adicional (5º — outro domínio de Pelor ou Glória/Purificação), Maximizar Cura (6º), Explosão de Energia Positiva (8º — gasta 2 expulsões; 1d6/nível em mortos-vivos a 30 m, Ref CD 10 + nv + Car metade) e Cura Suprema (10º — magias do domínio Cura são maximizadas e potencializadas).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "limitationsPt": "Pré-requisitos, BBA, resistências, PV, proficiências marciais/pesadas, progressão divina 10/10, Expulsão Maior Adicional (3 + Car/dia), Aura de Proteção (+2 Vontade) e 3º domínio bônus (nv 5) ativos na ficha; cura potencializada/maximizada/suprema e explosão positiva em combate ficam para mesa.",
+    "relatedIds": [
+      "cleric",
+      "extra-turning"
+    ],
+    "kind": "prestige-class",
+    "maxLevels": 10,
+    "hitDie": 6,
+    "bab": "three-quarter",
+    "saves": {
+      "fort": "good",
+      "ref": "poor",
+      "will": "good"
+    },
+    "skillPointsPerLevel": 2,
+    "classSkills": [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "heal",
+      "knowledge-arcana",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft"
+    ],
+    "requirements": {
+      "alignmentPt": "Neutro e Bom (NB).",
+      "skills": [
+        {
+          "skillId": "heal",
+          "ranks": 5
+        },
+        {
+          "skillId": "knowledge-religion",
+          "ranks": 9
+        }
+      ],
+      "feats": [
+        "extra-turning"
+      ],
+      "spellcastingPt": "Capaz de conjurar magias divinas de 1º círculo e acesso ao Domínio do Sol.",
+      "otherPt": [
+        "Resistência base: Vontade +5.",
+        "Especial: Divindade patrona Pelor (ou divindade solar equivalente em campanha)."
+      ]
+    },
+    "spellcastingAdvancement": "full-divine",
+    "featuresByLevel": [
+      {
+        "level": 1,
+        "features": [
+          "Expulsão Maior Adicional (3 + Car/dia)",
+          "Radiância (Sob)",
+          "Expulsar Mortos-Vivos (acumula)"
+        ]
+      },
+      {
+        "level": 2,
+        "features": [
+          "Saúde Divina (Ext)",
+          "Potencializar Cura (Ext)"
+        ]
+      },
+      {
+        "level": 3,
+        "features": [
+          "Aura de Proteção (+2 moral Vontade, 3 m) (Sob)"
+        ]
+      },
+      {
+        "level": 4,
+        "features": []
+      },
+      {
+        "level": 5,
+        "features": [
+          "Domínio Adicional (Pelor, Glória ou Purificação)"
+        ]
+      },
+      {
+        "level": 6,
+        "features": [
+          "Maximizar Cura (Ext)"
+        ]
+      },
+      {
+        "level": 7,
+        "features": []
+      },
+      {
+        "level": 8,
+        "features": [
+          "Explosão de Energia Positiva (Sob)"
+        ]
+      },
+      {
+        "level": 9,
+        "features": []
+      },
+      {
+        "level": 10,
+        "features": [
+          "Cura Suprema (Sob)"
         ]
       }
     ]

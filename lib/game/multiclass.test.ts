@@ -5,7 +5,9 @@ import { equipItem } from "@/lib/game/inventory";
 import {
   checkPrestigeRequirements,
   effectiveCasterProgressions,
+  effectiveDomains,
   formatClassSummaryPt,
+  maxSelectableDomains,
   multiclassBab,
   multiclassBaseSaves,
   multiclassBonusFeatCount,
@@ -32,9 +34,9 @@ const baseHero: CharacterBuild = {
   xp: 3000,
 };
 
-describe("Fase 4B — Multiclasse e todas as 15 Classes de Prestígio abertas SRD 3.5", () => {
-  test("registra todas as 15 Classes de Prestígio abertas do SRD 3.5", () => {
-    expect(PRESTIGE_CLASSES).toHaveLength(15);
+describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Complete Divine)", () => {
+  test("registra as 15 Classes de Prestígio do SRD 3.5 + Inquisidor da Igreja e Servo Radiante de Pelor", () => {
+    expect(PRESTIGE_CLASSES).toHaveLength(17);
     const ids = PRESTIGE_CLASSES.map((p) => p.id).sort();
     expect(ids).toEqual([
       "arcane-archer",
@@ -42,6 +44,7 @@ describe("Fase 4B — Multiclasse e todas as 15 Classes de Prestígio abertas SR
       "archmage",
       "assassin",
       "blackguard",
+      "church-inquisitor",
       "dragon-disciple",
       "duelist",
       "dwarven-defender",
@@ -50,6 +53,7 @@ describe("Fase 4B — Multiclasse e todas as 15 Classes de Prestígio abertas SR
       "horizon-walker",
       "loremaster",
       "mystic-theurge",
+      "radiant-servant-of-pelor",
       "shadowdancer",
       "thaumaturgist",
     ]);
@@ -428,5 +432,218 @@ describe("Fase 4B — Multiclasse e todas as 15 Classes de Prestígio abertas SR
         "horizon-walker",
       ).eligible,
     ).toBe(true);
+  });
+
+  test("Inquisidor da Igreja (Complete Divine): requisitos, +10/10 divino e Domínio da Inquisição automático", () => {
+    const cleric3Lg: CharacterBuild = {
+      ...baseHero,
+      classId: "cleric",
+      level: 3,
+      alignment: "LB",
+      baseScores: { str: 12, dex: 10, con: 14, int: 14, wis: 18, cha: 14 },
+      skillRanks: {
+        "knowledge-arcana": 4,
+        "knowledge-religion": 4,
+        spellcraft: 4,
+      },
+      feats: ["extend-spell", "persistent-spell", "divine-metamagic"],
+      weaponId: "mace",
+      classes: [{ classId: "cleric", level: 3 }],
+    };
+
+    // Clérigo 3 LB com Arcano 4, Religião 4, Identificar Magia 4, Vontade base +3 e 2º círculo divino -> elegível!
+    expect(checkPrestigeRequirements(cleric3Lg, "church-inquisitor").eligible).toBe(true);
+    // LN também é permitido; NB é bloqueado
+    expect(
+      checkPrestigeRequirements({ ...cleric3Lg, alignment: "LN" }, "church-inquisitor").eligible,
+    ).toBe(true);
+    expect(
+      checkPrestigeRequirements({ ...cleric3Lg, alignment: "NB" }, "church-inquisitor").eligible,
+    ).toBe(false);
+    // Clérigo 2 só tem 1º círculo divino -> bloqueado
+    expect(
+      checkPrestigeRequirements(
+        { ...cleric3Lg, level: 2, classes: [{ classId: "cleric", level: 2 }] },
+        "church-inquisitor",
+      ).eligible,
+    ).toBe(false);
+    // Faltar Conhecimento (Arcano) bloqueia
+    expect(
+      checkPrestigeRequirements(
+        { ...cleric3Lg, skillRanks: { "knowledge-religion": 4, spellcraft: 4 } },
+        "church-inquisitor",
+      ).eligible,
+    ).toBe(false);
+
+    // Adiciona 1º nível via comando de servidor
+    const step1 = applyClassLevelCommand(cleric3Lg, {
+      action: "add-level",
+      classId: "church-inquisitor",
+    });
+    expect(step1.ok).toBe(true);
+    if (!step1.ok) return;
+    expect(formatClassSummaryPt(step1.build)).toBe("Clérigo 3 / Inquisidor da Igreja 1");
+    expect(effectiveDomains(step1.build)).toContain("domain:inquisition");
+
+    // Não permite remover nível de Clérigo se quebrar requisito de 2º círculo divino
+    expect(
+      applyClassLevelCommand(step1.build, { action: "remove-level", classId: "cleric" }).ok,
+    ).toBe(false);
+
+    // Clérigo 3 / Inquisidor da Igreja 10: BBA +9, Fort +6, Ref +4, Von +10, NC divino 13 (7º círculo)
+    const inquisitor13: CharacterBuild = {
+      ...cleric3Lg,
+      level: 13,
+      classes: [
+        { classId: "cleric", level: 3 },
+        { classId: "church-inquisitor", level: 10 },
+      ],
+    };
+    expect(multiclassBab(inquisitor13)).toBe(2 + 7);
+    expect(multiclassBaseSaves(inquisitor13)).toEqual({ fort: 6, ref: 4, will: 10 });
+    const clrProg = effectiveCasterProgressions(inquisitor13).find((p) => p.listId === "cleric")!;
+    expect(clrProg.effectiveTableLevel).toBe(13);
+    expect(clrProg.casterLevel).toBe(13);
+    expect(clrProg.maxUnlockedCircle).toBe(7);
+
+    // Domínio da Inquisição automático permite preparar Detect Thoughts (3º círculo via domain:inquisition)
+    const prepInq = applyGrimoireCommand(inquisitor13, {
+      action: "prepare",
+      spellId: "detect-thoughts",
+      listId: "cleric",
+    });
+    expect(prepInq.ok).toBe(true);
+    expect(dailyGrimoireSlots(inquisitor13, "cleric")[3]).toBeGreaterThanOrEqual(4);
+  });
+
+  test("Servo Radiante de Pelor (Complete Divine): requisitos, +10/10 divino, Expulsão Maior, Aura de Proteção e 3º domínio", () => {
+    const cleric6Ng: CharacterBuild = {
+      ...baseHero,
+      classId: "cleric",
+      level: 6,
+      alignment: "NB",
+      baseScores: { str: 12, dex: 10, con: 14, int: 10, wis: 18, cha: 16 },
+      skillRanks: { heal: 5, "knowledge-religion": 9 },
+      feats: ["extra-turning", "extend-spell", "persistent-spell", "divine-metamagic"],
+      domains: ["domain:sun", "domain:healing"],
+      weaponId: "mace",
+      bag: ["greatsword"],
+      classes: [{ classId: "cleric", level: 6 }],
+    };
+
+    // Clérigo 6 NB com Domínio do Sol, Expulsão Adicional, Cura 5, Religião 9, Vontade base +5 -> elegível!
+    expect(checkPrestigeRequirements(cleric6Ng, "radiant-servant-of-pelor").eligible).toBe(true);
+
+    // Sem Domínio do Sol -> bloqueado!
+    const noSun = checkPrestigeRequirements(
+      { ...cleric6Ng, domains: ["domain:healing", "domain:good"] },
+      "radiant-servant-of-pelor",
+    );
+    expect(noSun.eligible).toBe(false);
+    expect(noSun.missing).toContain("Acesso ao Domínio do Sol");
+
+    // Tendência diferente de NB -> bloqueado!
+    expect(
+      checkPrestigeRequirements({ ...cleric6Ng, alignment: "LB" }, "radiant-servant-of-pelor")
+        .eligible,
+    ).toBe(false);
+
+    // Sem Expulsão Adicional -> bloqueado!
+    expect(
+      checkPrestigeRequirements(
+        { ...cleric6Ng, feats: ["extend-spell"] },
+        "radiant-servant-of-pelor",
+      ).eligible,
+    ).toBe(false);
+
+    // Clérigo 5 tem Vontade base +4 (< +5) -> bloqueado!
+    expect(
+      checkPrestigeRequirements(
+        { ...cleric6Ng, level: 5, classes: [{ classId: "cleric", level: 5 }] },
+        "radiant-servant-of-pelor",
+      ).eligible,
+    ).toBe(false);
+
+    // Adiciona 1º nível -> ganha Expulsão Maior Adicional (3 + Car +3 = 6/dia) e armas marciais
+    const step1 = applyClassLevelCommand(cleric6Ng, {
+      action: "add-level",
+      classId: "radiant-servant-of-pelor",
+    });
+    expect(step1.ok).toBe(true);
+    if (!step1.ok) return;
+    expect(formatClassSummaryPt(step1.build)).toBe("Clérigo 6 / Servo Radiante de Pelor 1");
+    expect(summarizeBuild(step1.build).greaterTurningPerDay).toBe(6); // 3 + Car (+3)
+    expect(equipItem(step1.build, "greatsword").ok).toBe(true); // Proficiência marcial do Servo Radiante
+
+    // Não permite remover Domínio do Sol enquanto possui níveis em Servo Radiante de Pelor
+    const dropSun = applyGrimoireCommand(step1.build, {
+      action: "set-domains",
+      domains: ["domain:healing", "domain:good"],
+    });
+    expect(dropSun.ok).toBe(false);
+
+    // Nível 3 de Servo Radiante -> Aura de Proteção (+2 moral em Vontade)
+    const rsop3: CharacterBuild = {
+      ...cleric6Ng,
+      level: 9,
+      classes: [
+        { classId: "cleric", level: 6 },
+        { classId: "radiant-servant-of-pelor", level: 3 },
+      ],
+    };
+    const rsop3Summary = summarizeBuild(rsop3);
+    // Will base: Cleric 6 (+5) + RSoP 3 (+3) = 8; Wis +4; Aura de Proteção +2 => 14
+    expect(rsop3Summary.saves.will).toBe(14);
+    expect(rsop3Summary.saveParts.will).toContainEqual({ label: "Aura de Proteção", value: 2 });
+    expect(combatantFromBuild(rsop3, { x: 1, y: 1 }).saves.will).toBe(14);
+    expect(maxSelectableDomains(rsop3)).toBe(2);
+
+    // Nível 5 de Servo Radiante -> Domínio Adicional (permite 3º domínio, incluindo Glória ou Purificação)
+    const rsop5: CharacterBuild = {
+      ...cleric6Ng,
+      level: 11,
+      classes: [
+        { classId: "cleric", level: 6 },
+        { classId: "radiant-servant-of-pelor", level: 5 },
+      ],
+    };
+    expect(maxSelectableDomains(rsop5)).toBe(3);
+    const withGlory = applyGrimoireCommand(rsop5, {
+      action: "set-domains",
+      domains: ["domain:sun", "domain:healing", "domain:glory"],
+    });
+    expect(withGlory.ok).toBe(true);
+    if (!withGlory.ok) return;
+
+    // Pode preparar magia do Domínio da Glória (ex.: bless-weapon no 2º círculo)
+    const prepGlory = applyGrimoireCommand(withGlory.build, {
+      action: "prepare",
+      spellId: "bless-weapon",
+      listId: "cleric",
+    });
+    expect(prepGlory.ok).toBe(true);
+
+    // Não permite remover o 5º nível de Servo Radiante antes de reduzir o 3º domínio / Domínio da Glória
+    const drop5th = applyClassLevelCommand(withGlory.build, {
+      action: "remove-level",
+      classId: "radiant-servant-of-pelor",
+    });
+    expect(drop5th.ok).toBe(false);
+
+    // Nível 10 de Servo Radiante (Clérigo 6 / Servo Radiante 10): NC divino 16 (8º círculo), BBA +11, Fort +12, Ref +5, Von +12
+    const rsop10: CharacterBuild = {
+      ...cleric6Ng,
+      level: 16,
+      classes: [
+        { classId: "cleric", level: 6 },
+        { classId: "radiant-servant-of-pelor", level: 10 },
+      ],
+    };
+    expect(multiclassBab(rsop10)).toBe(4 + 7);
+    expect(multiclassBaseSaves(rsop10)).toEqual({ fort: 12, ref: 5, will: 12 });
+    const rsopProg = effectiveCasterProgressions(rsop10).find((p) => p.listId === "cleric")!;
+    expect(rsopProg.effectiveTableLevel).toBe(16);
+    expect(rsopProg.casterLevel).toBe(16);
+    expect(rsopProg.maxUnlockedCircle).toBe(8);
   });
 });

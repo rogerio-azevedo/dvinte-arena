@@ -22,9 +22,9 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2586);
+    expect(data.meta?.totalEntries).toBe(2588);
     expect(data.meta?.countsByKind.spell).toBe(608);
-    expect(data.meta?.countsByKind["prestige-class"]).toBe(15);
+    expect(data.meta?.countsByKind["prestige-class"]).toBe(17);
     expect(data.meta?.countsByKind.monster).toBe(682);
 
     // Filtro por lista + círculo de magia (Assassino 4º círculo)
@@ -100,6 +100,19 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const dmmData = (await dmmRes.json()) as CompendiumEntryApiResponse;
     expect(dmmData.entry.namePt).toBe("Metamagia Divina");
     expect(dmmData.related.some((r) => r.id === "extra-turning")).toBe(true);
+
+    // Classes de Prestígio variante DVinte (Complete Divine)
+    const ciRes = await callEntry("church-inquisitor", "?kind=prestige-class");
+    expect(ciRes.status).toBe(200);
+    const ciData = (await ciRes.json()) as CompendiumEntryApiResponse;
+    expect(ciData.entry.namePt).toBe("Inquisidor da Igreja");
+    expect(ciData.related.some((r) => r.id === "zone-of-truth")).toBe(true);
+
+    const rsopRes = await callEntry("radiant-servant-of-pelor", "?kind=prestige-class");
+    expect(rsopRes.status).toBe(200);
+    const rsopData = (await rsopRes.json()) as CompendiumEntryApiResponse;
+    expect(rsopData.entry.namePt).toBe("Servo Radiante de Pelor");
+    expect(rsopData.related.some((r) => r.id === "extra-turning")).toBe(true);
 
     // 404 estrito sem fallback silencioso
     const missingRes = await callEntry("item-totalmente-inexistente");

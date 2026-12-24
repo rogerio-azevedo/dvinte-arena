@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { getSkillLabel } from "@/lib/data/srd/classes";
+import { FEATS } from "@/lib/data/srd/feats";
 import {
   ABILITY_NAME_PT,
   ACTIVATION_LABEL_PT,
@@ -589,6 +590,13 @@ function ClassDetails({ entry }: { entry: ClassEntry }) {
           {entry.classSkills.map(getSkillLabel).join(", ")}
         </div>
       </div>
+      {entry.classSkills.length > 0 && (
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs text-[#b9a48a]">
+          <strong className="text-[#d4a054]">Perícias de Classe ({entry.classSkills.length}):</strong>{" "}
+          {entry.classSkills.map(getSkillLabel).join(", ")}
+        </div>
+      )}
+
       {entry.featuresByLevel.length > 0 && (
         <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs" open>
           <summary className="cursor-pointer font-semibold uppercase tracking-wider text-[#d4a054]">
@@ -662,7 +670,9 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
           {entry.requirements.feats.length > 0 && (
             <li>
               <strong className="text-[#d4a054]">Talentos:</strong>{" "}
-              {entry.requirements.feats.join(", ")}
+              {entry.requirements.feats
+                .map((id) => FEATS.find((f) => f.id === id)?.name ?? id)
+                .join(", ")}
             </li>
           )}
           {entry.requirements.spellcastingPt && (
@@ -678,6 +688,13 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
           ))}
         </ul>
       </div>
+
+      {entry.classSkills.length > 0 && (
+        <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs text-[#b9a48a]">
+          <strong className="text-[#d4a054]">Perícias de Classe ({entry.classSkills.length}):</strong>{" "}
+          {entry.classSkills.map(getSkillLabel).join(", ")}
+        </div>
+      )}
 
       {entry.featuresByLevel.length > 0 && (
         <details className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs" open>

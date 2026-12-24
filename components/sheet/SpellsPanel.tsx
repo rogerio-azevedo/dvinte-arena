@@ -13,14 +13,26 @@ import {
   formatSpellListPt,
   type CompendiumCharacterContext,
 } from "@/lib/data/compendium/display";
-import { SCHOOL_PT, SUPPORT_LEVEL_PT } from "@/lib/data/compendium/glossary";
+import {
+  CLERIC_CORE_DOMAINS,
+  RADIANT_BONUS_DOMAINS,
+  SCHOOL_PT,
+  SUPPORT_LEVEL_PT,
+} from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry } from "@/lib/data/compendium/schema";
 import { SPELLS, getClass } from "@/lib/data/srd";
 import {
+  applyAbilityBonusSlots,
   casterLevelForClass,
   spellSlotsFor,
   spellsKnownFor,
 } from "@/lib/game/build-character";
+import {
+  classLevelOf,
+  effectiveCasterProgressions,
+  effectiveDomains,
+  maxSelectableDomains,
+} from "@/lib/game/multiclass";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 export function SpellsPanel({
@@ -42,6 +54,8 @@ export function SpellsPanel({
 }) {
   const { openEntry } = useCompendium();
   const [browsing, setBrowsing] = useState(false);
+  const [editingDomains, setEditingDomains] = useState(false);
+  const [draftDomains, setDraftDomains] = useState<string[]>(() => build?.domains ?? []);
   const [browseCircle, setBrowseCircle] = useState<string>("all");
   const [browseQuery, setBrowseQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -54,26 +68,56 @@ export function SpellsPanel({
   }>({ key: "", items: [], total: 0 });
 
   const cls = build ? getClass(build.classId) : null;
-  const isCaster = Boolean(cls && cls.caster !== "none" && cls.casting && cls.spellAbility);
-  const casterLevel = build && cls ? casterLevelForClass(cls.id, build.level) : 0;
+  const progressions = useMemo(
+    () => (build ? effectiveCasterProgressions(build) : []),
+    [build],
+  );
+  const primaryProgression =
+    progressions.find((p) => p.listId === build?.classId) ?? progressions[0] ?? null;
+  const isCaster = Boolean(
+    primaryProgression || (cls && cls.caster !== "none" && cls.casting && cls.spellAbility),
+  );
+  const casterLevel = primaryProgression
+    ? primaryProgression.casterLevel
+    : build && cls
+      ? casterLevelForClass(cls.id, build.level)
+      : 0;
   const spellAbilityMod = character?.spellAbilityMod ?? 0;
   const spellAbilityScore = 10 + spellAbilityMod * 2;
+  const activeDomains = useMemo(() => (build ? effectiveDomains(build) : []), [build]);
+  const selectableDomainLimit = build ? maxSelectableDomains(build) : 0;
+  const hasRadiantBonusDomain = build
+    ? classLevelOf(build, "radiant-servant-of-pelor") >= 5
+    : false;
+  const domainChoices = useMemo(
+    () => [
+      ...CLERIC_CORE_DOMAINS,
+      ...(hasRadiantBonusDomain ? RADIANT_BONUS_DOMAINS : []),
+    ],
+    [hasRadiantBonusDomain],
+  );
 
   const dailySlots = useMemo(() => {
     if (!build || !cls || !isCaster) return [];
-    const base = spellSlotsFor(cls.id, build.level, spellAbilityScore);
-    if (cls.id === "cleric" && (build.domains?.length ?? 0) > 0) {
+    const base = primaryProgression
+      ? applyAbilityBonusSlots(primaryProgression.baseSlotsPerDay, spellAbilityScore)
+      : spellSlotsFor(cls.id, build.level, spellAbilityScore);
+    if (
+      (primaryProgression?.listId === "cleric" || cls.id === "cleric") &&
+      activeDomains.length > 0
+    ) {
       return base.map((count, circle) =>
         circle >= 1 && spellAbilityScore >= 10 + circle ? count + 1 : count,
       );
     }
     return base;
-  }, [build, cls, isCaster, spellAbilityScore]);
+  }, [build, cls, isCaster, primaryProgression, spellAbilityScore, activeDomains]);
 
   const knownBudget = useMemo(() => {
     if (!build || !cls || cls.casting !== "spontaneous") return [];
+    if (primaryProgression?.spellsKnown) return primaryProgression.spellsKnown;
     return spellsKnownFor(cls.id, build.level);
-  }, [build, cls]);
+  }, [build, cls, primaryProgression]);
 
   useEffect(() => {
     if (!browsing) return;
@@ -111,19 +155,21 @@ export function SpellsPanel({
     return () => controller.abort();
   }, [browsing, build, isCaster, browseCircle, debouncedQuery, browseKey, catalogState.key]);
 
-  async function runGrimoire(command: GrimoireCommandInput, okText: string) {
-    if (!build || !editable || busy) return;
+  async function runGrimoire(command: GrimoireCommandInput, okText: string): Promise<boolean> {
+    if (!build || !editable || busy) return false;
     setBusy(true);
     setFeedback(null);
     try {
       const next = await performGrimoire(build.id, command);
       onChanged?.(next);
       setFeedback({ kind: "ok", text: okText });
+      return true;
     } catch (err) {
       setFeedback({
         kind: "error",
         text: err instanceof Error ? err.message : "Erro ao atualizar grimório.",
       });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -193,11 +239,101 @@ export function SpellsPanel({
             </div>
           )}
 
-          {build.domains && build.domains.length > 0 && (
-            <p className="mt-2 text-[11px] text-[#b9a48a]">
-              <strong className="text-[#d4a054]">Domínios:</strong>{" "}
-              {build.domains.map(formatSpellListPt).join(" · ")}
-            </p>
+          {(activeDomains.length > 0 || selectableDomainLimit > 0) && (
+            <div className="mt-2 border-t border-[#2a1f16] pt-2 text-[11px] text-[#b9a48a]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <strong className="text-[#d4a054]">Domínios:</strong>{" "}
+                  {activeDomains.length > 0
+                    ? activeDomains.map(formatSpellListPt).join(" · ")
+                    : "Nenhum selecionado"}
+                </div>
+                {editable && selectableDomainLimit > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!editingDomains) {
+                        setDraftDomains(build.domains ?? []);
+                      }
+                      setEditingDomains((v) => !v);
+                    }}
+                    className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#d4a054] hover:border-[#d4a054]"
+                  >
+                    {editingDomains
+                      ? "Fechar domínios"
+                      : `Escolher domínios (${(build.domains ?? []).length}/${selectableDomainLimit})`}
+                  </button>
+                )}
+              </div>
+
+              {editingDomains && editable && selectableDomainLimit > 0 && (
+                <div className="mt-2 grid gap-2 rounded-lg border border-[#3a2a1c] bg-[#18110c] p-2.5">
+                  <p className="text-[10px] text-[#9b866e]">
+                    Selecione até {selectableDomainLimit} domínios de Clérigo
+                    {hasRadiantBonusDomain ? " (inclui 3º domínio bônus de Servo Radiante nv 5)" : ""}.
+                    {classLevelOf(build, "church-inquisitor") >= 1
+                      ? " O Domínio da Inquisição já é concedido automaticamente."
+                      : ""}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {domainChoices.map((dom) => {
+                      const selected = draftDomains.includes(dom);
+                      const atLimit = !selected && draftDomains.length >= selectableDomainLimit;
+                      return (
+                        <button
+                          key={dom}
+                          type="button"
+                          disabled={busy || atLimit}
+                          onClick={() =>
+                            setDraftDomains((prev) =>
+                              prev.includes(dom)
+                                ? prev.filter((item) => item !== dom)
+                                : prev.length < selectableDomainLimit
+                                  ? [...prev, dom]
+                                  : prev,
+                            )
+                          }
+                          className={`rounded-full border px-2.5 py-0.5 text-[10px] disabled:opacity-40 ${
+                            selected
+                              ? "border-[#c45c26] bg-[#c45c26] text-white"
+                              : "border-[#3a2a1c] bg-[#140f0c] text-[#f3e6d0] hover:border-[#d4a054]"
+                          }`}
+                        >
+                          {formatSpellListPt(dom).replace(/^Domínio (?:do |da |das |dos )?/i, "")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setDraftDomains(build.domains ?? []);
+                        setEditingDomains(false);
+                      }}
+                      className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#b9a48a]"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        const saved = await runGrimoire(
+                          { action: "set-domains", domains: draftDomains },
+                          "Domínios atualizados",
+                        );
+                        if (saved) setEditingDomains(false);
+                      }}
+                      className="rounded-full bg-[#c45c26] px-3 py-0.5 text-[10px] text-white disabled:opacity-40"
+                    >
+                      Salvar domínios
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -7,6 +7,7 @@ import {
   type ClassLevelCommandInput,
 } from "@/lib/client/classes";
 import { BAB_LABEL_PT, SAVE_PROG_LABEL_PT } from "@/lib/data/compendium/display";
+import { foldSearchText } from "@/lib/data/compendium/glossary";
 import { CLASSES, PRESTIGE_CLASSES } from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
@@ -31,6 +32,7 @@ export function ClassesPanel({
   const { openEntry } = useCompendium();
   const [view, setView] = useState<"prestige" | "base">("prestige");
   const [eligibleOnly, setEligibleOnly] = useState(false);
+  const [prestigeQuery, setPrestigeQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -145,7 +147,7 @@ export function ClassesPanel({
         </div>
       )}
 
-      {/* Switcher: 15 Prestige Classes vs 11 Base Classes */}
+      {/* Switcher: Prestige Classes vs Base Classes */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1.5">
           <button
@@ -184,10 +186,26 @@ export function ClassesPanel({
         )}
       </div>
 
-      {/* Prestige Classes List (15 open SRD 3.5) */}
+      {view === "prestige" && (
+        <input
+          type="search"
+          aria-label="Buscar classe de prestígio"
+          placeholder="Buscar classe de prestígio (PT ou EN, ex.: Inquisidor, Pelor)..."
+          value={prestigeQuery}
+          onChange={(e) => setPrestigeQuery(e.target.value)}
+          className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0] placeholder:text-[#8f7b65]"
+        />
+      )}
+
+      {/* Prestige Classes List (SRD 3.5 + Complete Divine) */}
       {view === "prestige" ? (
         <ul className="grid max-h-[26rem] gap-2 overflow-auto pr-1">
-          {PRESTIGE_CLASSES.map((p) => {
+          {PRESTIGE_CLASSES.filter((p) => {
+            const q = foldSearchText(prestigeQuery);
+            if (!q) return true;
+            const hay = [p.name, p.id, ...(p.aliases ?? [])].map(foldSearchText);
+            return hay.some((item) => item.includes(q));
+          }).map((p) => {
             const req = checkPrestigeRequirements(build, p.id);
             if (eligibleOnly && !req.eligible) return null;
             return (
@@ -197,8 +215,13 @@ export function ClassesPanel({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium text-[#f0e2c0]">{p.name}</span>
+                      {p.editionScope === "dvinte-variant" && (
+                        <span className="rounded-full border border-orange-700/60 bg-orange-950/60 px-2 py-0 text-[10px] text-orange-200">
+                          Complete Divine
+                        </span>
+                      )}
                       <span className="text-[10px] text-[#9b866e]">
                         d{p.hitDie} · {p.maxLevels} níveis · BBA {BAB_LABEL_PT[p.bab]}
                       </span>
@@ -248,6 +271,9 @@ export function ClassesPanel({
                     </span>
                   ))}
                 </div>
+                {p.requirements.specialNotePt && (
+                  <p className="mt-1.5 text-[10px] text-[#9b866e]">{p.requirements.specialNotePt}</p>
+                )}
               </li>
             );
           })}

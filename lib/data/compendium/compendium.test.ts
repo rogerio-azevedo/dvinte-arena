@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2586);
+    expect(entries.length).toBe(2588);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -97,7 +97,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(11);
-    expect(getPrestigeClassShard()).toHaveLength(15);
+    expect(getPrestigeClassShard()).toHaveLength(17);
     expect(getRaceShard()).toHaveLength(7);
     expect(getConditionShard()).toHaveLength(37);
     expect(getRuleShard()).toHaveLength(41);
@@ -316,7 +316,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(findCompendiumEntry("bard", "class")?.kind).toBe("class");
     expect(findCompendiumEntry("monk", "class")?.kind).toBe("class");
 
-    // Todas as 15 classes de prestígio abertas do SRD 3.5
+    // Todas as 15 classes de prestígio abertas do SRD 3.5 + 2 variantes do Complete Divine
     const prestigeIds = getPrestigeClassShard().map((p) => p.id);
     for (const expectedId of [
       "arcane-archer",
@@ -324,6 +324,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "archmage",
       "assassin",
       "blackguard",
+      "church-inquisitor",
       "dragon-disciple",
       "duelist",
       "dwarven-defender",
@@ -332,6 +333,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "horizon-walker",
       "loremaster",
       "mystic-theurge",
+      "radiant-servant-of-pelor",
       "shadowdancer",
       "thaumaturgist",
     ]) {
@@ -342,6 +344,28 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(mysticTheurge.spellcastingAdvancement).toBe("dual-arcane-divine");
       expect(mysticTheurge.maxLevels).toBe(10);
     }
+
+    const churchInquisitor = resolveCompendiumEntry("church-inquisitor", "prestige-class");
+    expect(churchInquisitor.editionScope).toBe("dvinte-variant");
+    if (churchInquisitor.kind === "prestige-class") {
+      expect(churchInquisitor.spellcastingAdvancement).toBe("full-divine");
+      expect(churchInquisitor.hitDie).toBe(8);
+    }
+    const radiantServant = resolveCompendiumEntry("radiant-servant-of-pelor", "prestige-class");
+    expect(radiantServant.editionScope).toBe("dvinte-variant");
+    if (radiantServant.kind === "prestige-class") {
+      expect(radiantServant.spellcastingAdvancement).toBe("full-divine");
+      expect(radiantServant.hitDie).toBe(6);
+    }
+    expect(searchCompendium({ query: "church inquisitor", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "church-inquisitor",
+    );
+    expect(searchCompendium({ query: "pelor", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "radiant-servant-of-pelor",
+    );
+    expect(searchCompendium({ query: "rsop", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "radiant-servant-of-pelor",
+    );
 
     // Todas as 7 raças base
     for (const race of RACES) {

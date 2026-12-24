@@ -70,6 +70,25 @@ describe("Compêndio UI — cálculos contextuais, verbete e painel lateral", ()
     expect(screen.getByText(/Pré-requisitos da Classe de Prestígio/i)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Teurgo Místico" })).toBeTruthy();
     expect(screen.getByText(/\+1 nível arcano e \+1 nível divino/i)).toBeTruthy();
+
+    cleanup();
+
+    const radiant = resolveCompendiumEntry("radiant-servant-of-pelor", "prestige-class");
+    render(
+      <CompendiumEntryView
+        data={{
+          entry: radiant,
+          related: [],
+          rulesVersion: "3.5-srd-v1",
+          oglNoticePt: OGL_NOTICE_PT,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Servo Radiante de Pelor" })).toBeTruthy();
+    expect(screen.getByText("Variante DVinte")).toBeTruthy();
+    expect(screen.getByText(/\+1 nível de conjurador divino existente/i)).toBeTruthy();
+    expect(screen.getByText(/Expulsão Adicional/i)).toBeTruthy();
+    expect(screen.getByText(/Perícias de Classe/i)).toBeTruthy();
   });
 
   test("painel lateral abre a partir da ficha de magias com CD calculada, favoritos, links cruzados e fecha com Escape", async () => {

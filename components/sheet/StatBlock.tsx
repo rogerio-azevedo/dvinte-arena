@@ -47,6 +47,13 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint={detail(summary.turnUndeadParts)}
           />
         )}
+        {summary.greaterTurningPerDay !== undefined && summary.greaterTurningParts && (
+          <Stat
+            label="Expulsões Maiores/dia"
+            value={summary.greaterTurningPerDay}
+            hint={detail(summary.greaterTurningParts)}
+          />
+        )}
       </div>
     </div>
   );

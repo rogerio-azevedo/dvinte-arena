@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
 import { CLASSES, isPrestigeClassId } from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
+  classLevelOf,
+  maxSelectableDomains,
   normalizedClasses,
   totalCharacterLevel,
 } from "@/lib/game/multiclass";
@@ -136,6 +139,22 @@ export function applyClassLevelCommand(
       return {
         ok: false,
         error: `Remover este nível quebraria pré-requisitos de ${entry.classId}: ${recheck.missing[0]}.`,
+        status: 400,
+      };
+    }
+  }
+
+  if (candidate.domains && candidate.domains.length > 0) {
+    const maxDomains = maxSelectableDomains(candidate);
+    const hasRadiantBonus = classLevelOf(candidate, "radiant-servant-of-pelor") >= 5;
+    const hasRadiantOnlyDomain = candidate.domains.some((dom) =>
+      (RADIANT_BONUS_DOMAINS as readonly string[]).includes(dom),
+    );
+    if (candidate.domains.length > maxDomains || (!hasRadiantBonus && hasRadiantOnlyDomain)) {
+      return {
+        ok: false,
+        error:
+          "Ajuste ou remova o domínio bônus antes de remover este nível (limite de domínios reduzido).",
         status: 400,
       };
     }

@@ -81,6 +81,33 @@ export const AURA_STRENGTH_PT: Record<string, string> = {
   overwhelming: "Avassaladora",
 };
 
+export const CLERIC_CORE_DOMAINS = [
+  "domain:air",
+  "domain:animal",
+  "domain:chaos",
+  "domain:death",
+  "domain:destruction",
+  "domain:earth",
+  "domain:evil",
+  "domain:fire",
+  "domain:good",
+  "domain:healing",
+  "domain:knowledge",
+  "domain:law",
+  "domain:luck",
+  "domain:magic",
+  "domain:plant",
+  "domain:protection",
+  "domain:strength",
+  "domain:sun",
+  "domain:travel",
+  "domain:trickery",
+  "domain:war",
+  "domain:water",
+] as const;
+
+export const RADIANT_BONUS_DOMAINS = ["domain:glory", "domain:purification"] as const;
+
 export const SPELL_LIST_PT: Record<string, string> = {
   wizard: "Mago",
   sorcerer: "Feiticeiro",
@@ -114,6 +141,10 @@ export const SPELL_LIST_PT: Record<string, string> = {
   "domain:trickery": "Domínio da Enganação",
   "domain:war": "Domínio da Guerra",
   "domain:water": "Domínio da Água",
+  // Domínios variantes (Complete Divine)
+  "domain:glory": "Domínio da Glória",
+  "domain:inquisition": "Domínio da Inquisição",
+  "domain:purification": "Domínio da Purificação",
 };
 
 export const BODY_SLOT_PT: Record<string, string> = {

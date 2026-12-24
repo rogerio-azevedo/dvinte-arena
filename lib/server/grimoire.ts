@@ -1,10 +1,19 @@
 import { z } from "zod";
+import {
+  CLERIC_CORE_DOMAINS,
+  RADIANT_BONUS_DOMAINS,
+} from "@/lib/data/compendium/glossary";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import type { SpellEntry } from "@/lib/data/compendium/schema";
 import { summarizeBuild } from "@/lib/game/build-character";
+import { isPrestigeClassId } from "@/lib/data/srd";
 import {
+  checkPrestigeRequirements,
   classLevelOf,
   effectiveCasterProgressions,
+  effectiveDomains,
+  maxSelectableDomains,
+  normalizedClasses,
   type ActiveCasterProgression,
 } from "@/lib/game/multiclass";
 import { abilityModifier } from "@/lib/rules/character";
@@ -15,32 +24,37 @@ import type {
 } from "@/lib/rules/types";
 import { updateOwnedBuild, type OwnedBuildResult } from "./owned-build";
 
-export const CLERIC_DOMAINS = [
-  "domain:air",
-  "domain:animal",
-  "domain:chaos",
-  "domain:death",
-  "domain:destruction",
-  "domain:earth",
-  "domain:evil",
-  "domain:fire",
-  "domain:good",
-  "domain:healing",
-  "domain:knowledge",
-  "domain:law",
-  "domain:luck",
-  "domain:magic",
-  "domain:plant",
-  "domain:protection",
-  "domain:strength",
-  "domain:sun",
-  "domain:travel",
-  "domain:trickery",
-  "domain:war",
-  "domain:water",
-] as const;
+export const CLERIC_DOMAINS = CLERIC_CORE_DOMAINS;
+export { RADIANT_BONUS_DOMAINS };
+
+export const VARIANT_DOMAIN_SPELLS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  "domain:inquisition": {
+    "detect-chaos": 1,
+    "zone-of-truth": 2,
+    "detect-thoughts": 3,
+    "discern-lies": 4,
+    "true-seeing": 5,
+    "geas-quest": 6,
+    dictum: 7,
+    "shield-of-law": 8,
+    imprisonment: 9,
+  },
+  "domain:glory": {
+    "disrupt-undead": 1,
+    "bless-weapon": 2,
+    "searing-light": 3,
+    "holy-smite": 4,
+    "holy-sword": 5,
+    sunbeam: 7,
+    gate: 9,
+  },
+  "domain:purification": {
+    sunburst: 8,
+  },
+};
 
 const VALID_DOMAINS = new Set<string>(CLERIC_DOMAINS);
+const VALID_RADIANT_BONUS_DOMAINS = new Set<string>(RADIANT_BONUS_DOMAINS);
 
 const BONUS_SPELLS = [
   [],
@@ -83,7 +97,7 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("set-domains"),
-    domains: z.array(z.string().min(1)).max(2),
+    domains: z.array(z.string().min(1)).max(3),
   }),
   z.object({
     action: z.literal("rest"),
@@ -143,7 +157,7 @@ export function dailyGrimoireSlots(build: CharacterBuild, listId?: string): numb
   if (!prog) return [];
   const summary = summarizeBuild(build);
   const score = summary.scores[prog.spellAbility];
-  return slotsForProgression(prog, score, (build.domains?.length ?? 0) > 0);
+  return slotsForProgression(prog, score, effectiveDomains(build).length > 0);
 }
 
 function resolveSpellForProgression(
@@ -154,10 +168,15 @@ function resolveSpellForProgression(
   if (spell.levelsByList[prog.listId] !== undefined) {
     return { circle: spell.levelsByList[prog.listId]!, viaDomain: false };
   }
-  if (prog.listId === "cleric" && build.domains?.length) {
-    for (const dom of build.domains) {
+  const domains = effectiveDomains(build);
+  if (prog.listId === "cleric" && domains.length > 0) {
+    for (const dom of domains) {
       if (spell.levelsByList[dom] !== undefined) {
         return { circle: spell.levelsByList[dom]!, viaDomain: true };
+      }
+      const variantCircle = VARIANT_DOMAIN_SPELLS[dom]?.[spell.id];
+      if (variantCircle !== undefined) {
+        return { circle: variantCircle, viaDomain: true };
       }
     }
   }
@@ -192,16 +211,42 @@ export function applyGrimoireCommand(
   command: GrimoireCommand,
 ): GrimoireResult {
   if (command.action === "set-domains") {
-    if (classLevelOf(current, "cleric") <= 0) {
+    const maxDomains = maxSelectableDomains(current);
+    if (maxDomains <= 0) {
       return { ok: false, error: "Apenas Clérigos escolhem domínios divinos.", status: 400 };
     }
     const unique = [...new Set(command.domains)];
+    if (unique.length > maxDomains) {
+      return {
+        ok: false,
+        error: `Você pode escolher no máximo ${maxDomains} domínios divinos.`,
+        status: 400,
+      };
+    }
+    const hasRadiantBonus = classLevelOf(current, "radiant-servant-of-pelor") >= 5;
     for (const dom of unique) {
-      if (!VALID_DOMAINS.has(dom)) {
+      const allowed = VALID_DOMAINS.has(dom) || (hasRadiantBonus && VALID_RADIANT_BONUS_DOMAINS.has(dom));
+      if (!allowed) {
         return { ok: false, error: `Domínio inválido: ${dom}`, status: 400 };
       }
     }
-    return { ok: true, build: { ...current, domains: unique } };
+    const candidate: CharacterBuild = { ...current, domains: unique };
+    for (const entry of normalizedClasses(candidate)) {
+      if (!isPrestigeClassId(entry.classId)) continue;
+      const withoutThisPrestige: CharacterBuild = {
+        ...candidate,
+        classes: normalizedClasses(candidate).filter((e) => e.classId !== entry.classId),
+      };
+      const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId);
+      if (!recheck.eligible) {
+        return {
+          ok: false,
+          error: `Alterar domínios quebraria pré-requisitos de ${entry.classId}: ${recheck.missing[0]}.`,
+          status: 400,
+        };
+      }
+    }
+    return { ok: true, build: candidate };
   }
 
   const progressions = effectiveCasterProgressions(current);
@@ -341,7 +386,7 @@ export function applyGrimoireCommand(
     if (!circleHit) {
       return {
         ok: false,
-        error: `${spellEntry.namePt} não pertence à lista de ${prog.labelPt}${current.domains?.length ? " nem aos seus domínios" : ""}.`,
+        error: `${spellEntry.namePt} não pertence à lista de ${prog.labelPt}${effectiveDomains(current).length > 0 ? " nem aos seus domínios" : ""}.`,
         status: 400,
       };
     }
@@ -376,7 +421,7 @@ export function applyGrimoireCommand(
       };
     }
 
-    const slots = slotsForProgression(prog, score, (current.domains?.length ?? 0) > 0);
+    const slots = slotsForProgression(prog, score, effectiveDomains(current).length > 0);
     const maxSlots = slots[targetCircle] ?? 0;
     if (maxSlots <= 0) {
       return {

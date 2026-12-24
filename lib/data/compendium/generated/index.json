@@ -13359,6 +13359,36 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "church-inquisitor",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Inquisidor da Igreja",
+    "nameEn": "Church Inquisitor",
+    "aliases": [
+      "church inquisitor",
+      "inquisidor da igreja"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Inquisidor divino (Complete Divine) com +10/10 de conjuração divina, Domínio da Inquisição (+4 em dissipação), Perfurar Ilusão/Disfarce, Forçar Metamorfose e imunidade a encantamentos, compulsões e possessão.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "chuul",
     "kind": "monster",
     "category": "Aberration",
@@ -53147,6 +53177,37 @@
     ],
     "summaryPt": "Conjura a magia como ação livre.",
     "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "radiant-servant-of-pelor",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Servo Radiante de Pelor",
+    "nameEn": "Radiant Servant of Pelor",
+    "aliases": [
+      "radiant servant of pelor",
+      "servo radiante de pelor",
+      "rsop"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Campeão solar (Complete Divine) com +10/10 de conjuração divina, Expulsão Maior Adicional (3 + Car/dia), Radiância, Aura de Proteção (+2 moral em Vontade), Domínio Adicional (nv 5) e Cura Potencializada/Maximizada/Suprema.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
