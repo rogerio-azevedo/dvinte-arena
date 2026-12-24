@@ -7,12 +7,15 @@ import { fireSceneCue } from "@/lib/tabletop/scene";
 import { evaluateEncounterDifficulty } from "./difficulty";
 import {
   applyGmIntervention,
+  applyHeroVitalsToCombatant,
   applyVisionCommandToState,
   buildPublishedRevision,
   buildSessionSceneState,
   combatConcealmentForAttack,
+  extractHeroVitals,
   initialHeroVitals,
   pauseRunClock,
+  reconcileCombatConsumablesOnBuild,
   resolveAdHocCheck,
   resolveCombatActionWithFogBump,
   resumeRunClock,
@@ -1427,5 +1430,154 @@ describe("Domínio puro · Campanha com Mestre", () => {
     });
     expect(openSkill.outcome.dc).toBeUndefined();
     expect(openSkill.summary).not.toContain("vs CD");
+  });
+
+  it("Fatia 4: persiste slots espontâneos, recursos diários de classe e consumíveis sem dupla dedução entre encontros", () => {
+    const paladinBuild = {
+      ...generateCharacter({ classId: "paladin", level: 4, seed: 44 }),
+      id: "hero-pal",
+      name: "Serina",
+      bag: ["potion-cure-light-wounds", "wand-magic-missile"],
+      inventoryInstances: [
+        {
+          instanceId: "inst-pot-1",
+          itemId: "potion-cure-light-wounds",
+          quantity: 1,
+          charges: 1,
+          identified: true,
+          origin: "loot" as const,
+          rulesVersion: "compendium-v1",
+        },
+        {
+          instanceId: "inst-wand-1",
+          itemId: "wand-magic-missile",
+          quantity: 1,
+          charges: 10,
+          identified: true,
+          origin: "loot" as const,
+          rulesVersion: "compendium-v1",
+        },
+      ],
+    };
+
+    const sorcererBuild = {
+      ...generateCharacter({ classId: "sorcerer", level: 3, seed: 55 }),
+      id: "hero-sorc",
+      name: "Vael",
+    };
+
+    const nowIso = "2026-12-24T12:00:00Z";
+    const palInitVitals = initialHeroVitals(paladinBuild, nowIso);
+    const rev = buildPublishedRevision({
+      encounterId: "enc-f4",
+      revisionNumber: 1,
+      draft: {
+        schemaVersion: 1,
+        title: "Teste Recursos",
+        objective: "",
+        publicDescription: "",
+        privateNotes: "",
+        mapPresetId: "camp-night",
+        aiDifficulty: "adventurer",
+        units: [
+          {
+            unitId: "u-wolf",
+            label: "Lobo",
+            source: { kind: "srd", templateId: "wolf" },
+            team: "monsters",
+            position: { x: 8, y: 2 },
+            control: "auto",
+          },
+        ],
+      },
+      creatures: {},
+      publishedAt: nowIso,
+    });
+
+    const run = startEncounterFromRevision({
+      revisionId: "rev-f4",
+      revision: rev,
+      heroes: [
+        { heroId: "hero-pal", userId: "u1", alias: "J1", build: paladinBuild, vitals: palInitVitals },
+        {
+          heroId: "hero-sorc",
+          userId: "u2",
+          alias: "J2",
+          build: sorcererBuild,
+          vitals: initialHeroVitals(sorcererBuild, nowIso),
+        },
+      ],
+      seed: 777,
+    });
+
+    const palC = run.combat.combatants.find((c) => c.id === "hero-pal")!;
+    const sorcC = run.combat.combatants.find((c) => c.id === "hero-sorc")!;
+    const initialLayOnHands = palC.layOnHands;
+    const lvl1Slot = sorcC.spellSlots.find((s) => s.level === 1)!;
+    const initialLvl1Max = lvl1Slot.max;
+
+    // Simula gasto em combate: Smite, Lay on Hands, 1 slot espontâneo, 1 poção e 1 carga de varinha
+    palC.smiteRemaining = 0;
+    palC.layOnHands = Math.max(0, initialLayOnHands - 2);
+    palC.usedItemInstances = [
+      { instanceId: "inst-pot-1", itemId: "potion-cure-light-wounds", chargesSpent: 1 },
+      { instanceId: "inst-wand-1", itemId: "wand-magic-missile", chargesSpent: 1 },
+    ];
+    palC.usedItems = ["potion-cure-light-wounds"];
+    lvl1Slot.remaining = Math.max(0, lvl1Slot.remaining - 1);
+
+    const runKey = "enc-f4:rev-f4:777";
+    const step1 = reconcileCombatConsumablesOnBuild(paladinBuild, palC, palInitVitals, runKey);
+    expect(step1.changed).toBe(true);
+    expect(step1.build.bag).not.toContain("potion-cure-light-wounds");
+    expect(step1.build.inventoryInstances?.find((i) => i.instanceId === "inst-pot-1")).toBeUndefined();
+    expect(step1.build.inventoryInstances?.find((i) => i.instanceId === "inst-wand-1")?.charges).toBe(9);
+
+    // Chamar novamente no mesmo encontro (mesmo usedItemInstances) NÃO reduz a varinha duas vezes!
+    const palVitalsAfter1 = extractHeroVitals(palC, nowIso, palInitVitals);
+    palVitalsAfter1.consumableSyncCursor = step1.nextCursor;
+    const step2 = reconcileCombatConsumablesOnBuild(step1.build, palC, palVitalsAfter1, runKey);
+    expect(step2.changed).toBe(false);
+    expect(step2.build.inventoryInstances?.find((i) => i.instanceId === "inst-wand-1")?.charges).toBe(9);
+
+    // 2ª carga da varinha no mesmo encontro decrementa 9 -> 8
+    palC.usedItemInstances.push({
+      instanceId: "inst-wand-1",
+      itemId: "wand-magic-missile",
+      chargesSpent: 1,
+    });
+    const step3 = reconcileCombatConsumablesOnBuild(step2.build, palC, palVitalsAfter1, runKey);
+    expect(step3.changed).toBe(true);
+    expect(step3.build.inventoryInstances?.find((i) => i.instanceId === "inst-wand-1")?.charges).toBe(8);
+
+    // Encontro 2 no mesmo dia (sem descanso): recursos diários e slots espontâneos permanecem gastos
+    const sorcVitalsAfter = extractHeroVitals(sorcC, nowIso);
+    expect(sorcVitalsAfter.spentSpontaneousSlots?.["1"]).toBe(1);
+    expect(palVitalsAfter1.dailyClassResources?.smiteRemaining).toBe(0);
+
+    const run2 = startEncounterFromRevision({
+      revisionId: "rev-f4",
+      revision: rev,
+      heroes: [
+        { heroId: "hero-pal", userId: "u1", alias: "J1", build: step3.build, vitals: palVitalsAfter1 },
+        { heroId: "hero-sorc", userId: "u2", alias: "J2", build: sorcererBuild, vitals: sorcVitalsAfter },
+      ],
+      seed: 888,
+    });
+    const pal2 = run2.combat.combatants.find((c) => c.id === "hero-pal")!;
+    const sorc2 = run2.combat.combatants.find((c) => c.id === "hero-sorc")!;
+    expect(pal2.smiteRemaining).toBe(0);
+    expect(pal2.layOnHands).toBe(Math.max(0, initialLayOnHands - 2));
+    expect(sorc2.spellSlots.find((s) => s.level === 1)!.remaining).toBe(initialLvl1Max - 1);
+
+    // Após descanso (sem spentSpontaneousSlots/dailyClassResources), aplica-se normalmente com máximo
+    const freshSorc = structuredClone(sorc2);
+    freshSorc.spellSlots.find((s) => s.level === 1)!.remaining = initialLvl1Max;
+    applyHeroVitalsToCombatant(freshSorc, {
+      ...sorcVitalsAfter,
+      spentSpontaneousSlots: undefined,
+      dailyClassResources: undefined,
+    });
+    expect(freshSorc.spellSlots.find((s) => s.level === 1)!.remaining).toBe(initialLvl1Max);
   });
 });

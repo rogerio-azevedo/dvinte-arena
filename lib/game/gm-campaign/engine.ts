@@ -116,6 +116,29 @@ export function extractHeroVitals(
   const mergedSpent = Array.from(
     new Set([...(previousVitals?.spentPreparedEntryIds ?? []), ...spentFromCombat]),
   );
+
+  let spentSpontaneousSlots: Record<string, number> | undefined = previousVitals?.spentSpontaneousSlots
+    ? { ...previousVitals.spentSpontaneousSlots }
+    : undefined;
+  if (combatant.spellcasting === "spontaneous" && combatant.spellSlots.length > 0) {
+    const nextSlots: Record<string, number> = { ...(spentSpontaneousSlots ?? {}) };
+    for (const slot of combatant.spellSlots) {
+      if (slot.max <= 0) continue;
+      const spentNow = Math.max(0, slot.max - slot.remaining);
+      const prev = nextSlots[String(slot.level)] ?? 0;
+      const merged = Math.max(prev, spentNow);
+      if (merged > 0) nextSlots[String(slot.level)] = merged;
+    }
+    spentSpontaneousSlots = Object.keys(nextSlots).length > 0 ? nextSlots : undefined;
+  }
+
+  const dailyClassResources: NonNullable<HeroVitals["dailyClassResources"]> = {
+    ...(previousVitals?.dailyClassResources ?? {}),
+    rageRemaining: Math.max(0, Math.floor(combatant.rageRemaining ?? 0)),
+    smiteRemaining: Math.max(0, Math.floor(combatant.smiteRemaining ?? 0)),
+    layOnHands: Math.max(0, Math.floor(combatant.layOnHands ?? 0)),
+  };
+
   return {
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
@@ -123,9 +146,105 @@ export function extractHeroVitals(
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
     activeEffects: structuredClone(combatant.activeEffects ?? []),
     spentPreparedEntryIds: mergedSpent,
+    ...(spentSpontaneousSlots ? { spentSpontaneousSlots } : {}),
+    dailyClassResources,
+    ...(previousVitals?.consumableSyncCursor
+      ? { consumableSyncCursor: { ...previousVitals.consumableSyncCursor } }
+      : {}),
     spellRestEpoch: previousVitals?.spellRestEpoch ?? 1,
     updatedAt: nowIso,
   };
+}
+
+/**
+ * Concilia de forma idempotente os consumíveis (`use-item`: poções, pergaminhos, cargas de varinha)
+ * gastos em combate de volta para `gmHero.build` (isolado de `character`).
+ */
+export function reconcileCombatConsumablesOnBuild(
+  build: CharacterBuild,
+  combatant: Combatant,
+  previousVitals: HeroVitals | null | undefined,
+  runKey: string,
+): {
+  build: CharacterBuild;
+  changed: boolean;
+  nextCursor: { runKey: string; instances: number; legacy: number };
+} {
+  const prevCursor =
+    previousVitals?.consumableSyncCursor?.runKey === runKey
+      ? previousVitals.consumableSyncCursor
+      : { runKey, instances: 0, legacy: 0 };
+
+  const usedInstances = combatant.usedItemInstances ?? [];
+  const usedLegacy = combatant.usedItems ?? [];
+
+  const newInstanceUses = usedInstances.slice(prevCursor.instances);
+  const newLegacyUses = usedLegacy.slice(prevCursor.legacy);
+
+  const nextCursor = {
+    runKey,
+    instances: usedInstances.length,
+    legacy: usedLegacy.length,
+  };
+
+  if (newInstanceUses.length === 0 && newLegacyUses.length === 0) {
+    return { build, changed: false, nextCursor };
+  }
+
+  const nextBuild = structuredClone(build);
+  const bag = [...(nextBuild.bag ?? [])];
+  const instances = [...(nextBuild.inventoryInstances ?? [])];
+  let changed = false;
+
+  const removeOneFromBag = (itemId: string) => {
+    const idx = bag.indexOf(itemId);
+    if (idx >= 0) {
+      bag.splice(idx, 1);
+      changed = true;
+    }
+  };
+
+  // Track which legacy itemIds were already removed via depleted instance uses in this delta
+  const depletedInstanceItemIds: string[] = [];
+
+  for (const spent of newInstanceUses) {
+    const chargesSpent = Math.max(1, Math.floor(spent.chargesSpent ?? 1));
+    const idx = spent.instanceId
+      ? instances.findIndex((i) => i.instanceId === spent.instanceId)
+      : instances.findIndex((i) => i.itemId === spent.itemId);
+    if (idx >= 0) {
+      const inst = instances[idx]!;
+      const currentCharges = typeof inst.charges === "number" ? inst.charges : 1;
+      const remaining = Math.max(0, currentCharges - chargesSpent);
+      changed = true;
+      if (remaining <= 0) {
+        instances.splice(idx, 1);
+        removeOneFromBag(inst.itemId);
+        depletedInstanceItemIds.push(inst.itemId);
+      } else {
+        instances[idx] = { ...inst, charges: remaining };
+      }
+    } else {
+      removeOneFromBag(spent.itemId);
+      depletedInstanceItemIds.push(spent.itemId);
+    }
+  }
+
+  for (const legacyItemId of newLegacyUses) {
+    const dupIdx = depletedInstanceItemIds.indexOf(legacyItemId);
+    if (dupIdx >= 0) {
+      depletedInstanceItemIds.splice(dupIdx, 1);
+      continue;
+    }
+    removeOneFromBag(legacyItemId);
+  }
+
+  if (changed) {
+    nextBuild.bag = bag;
+    nextBuild.inventoryInstances = instances;
+  }
+
+  return { build: changed ? nextBuild : build, changed, nextCursor };
 }
 
 export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVitals | null): void {
@@ -156,6 +275,38 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
       ).length;
       const legacy = combatant.spells.find((s) => s.id === spellId);
       if (legacy) legacy.remaining = Math.min(legacy.remaining, unspent);
+    }
+  }
+  if (
+    combatant.spellcasting === "spontaneous" &&
+    vitals.spentSpontaneousSlots &&
+    combatant.spellSlots.length > 0
+  ) {
+    for (const slot of combatant.spellSlots) {
+      const spent = vitals.spentSpontaneousSlots[String(slot.level)] ?? 0;
+      if (spent > 0) {
+        slot.remaining = Math.max(0, slot.max - spent);
+      }
+    }
+  }
+  if (vitals.dailyClassResources) {
+    if (typeof vitals.dailyClassResources.rageRemaining === "number") {
+      combatant.rageRemaining = Math.min(
+        combatant.rageRemaining,
+        Math.max(0, vitals.dailyClassResources.rageRemaining),
+      );
+    }
+    if (typeof vitals.dailyClassResources.smiteRemaining === "number") {
+      combatant.smiteRemaining = Math.min(
+        combatant.smiteRemaining,
+        Math.max(0, vitals.dailyClassResources.smiteRemaining),
+      );
+    }
+    if (typeof vitals.dailyClassResources.layOnHands === "number") {
+      combatant.layOnHands = Math.min(
+        combatant.layOnHands,
+        Math.max(0, vitals.dailyClassResources.layOnHands),
+      );
     }
   }
   syncHpConditions(combatant);

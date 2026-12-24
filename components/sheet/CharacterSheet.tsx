@@ -3,9 +3,16 @@
 import { useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { changeAlignment } from "@/lib/client/alignment";
+import { runCharacterClassCommand, type ClassLevelCommandInput } from "@/lib/client/classes";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
+import { runCharacterGrimoireCommand, type GrimoireCommandInput } from "@/lib/client/grimoire";
 import { changeProfile } from "@/lib/client/profile";
+import {
+  runCharacterShopCommand,
+  type ShopCommandInput,
+  type ShopTransactionResponse,
+} from "@/lib/client/shop";
 import { changeToken } from "@/lib/client/token";
 import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
 import { DEITY_CAUSE_ID, getClericDomain, getDeity } from "@/lib/data/srd";
@@ -67,6 +74,9 @@ export function CharacterSheet({
   onSelectHero,
   onChanged,
   perform = changeEquipment,
+  performShop = runCharacterShopCommand,
+  performClass = runCharacterClassCommand,
+  performGrimoire = runCharacterGrimoireCommand,
   performFeats = changeFeats,
   performAlignment = changeAlignment,
   performToken = changeToken,
@@ -91,6 +101,9 @@ export function CharacterSheet({
   onSelectHero?: (id: string) => void;
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
+  performShop?: (id: string, command: ShopCommandInput) => Promise<ShopTransactionResponse>;
+  performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
+  performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
   performFeats?: (id: string, selection: FeatSelection) => Promise<CharacterBuild>;
   performAlignment?: (id: string, alignment: Alignment) => Promise<CharacterBuild>;
   performToken?: (id: string, tokenId: string) => Promise<CharacterBuild>;
@@ -529,6 +542,7 @@ export function CharacterSheet({
           <UniversalShopPanel
             build={build}
             editable={permanentEditable}
+            performShop={performShop}
             onChanged={onChanged}
             onEquipItem={(itemId) => void run({ action: "equip", itemId })}
           />
@@ -537,6 +551,7 @@ export function CharacterSheet({
           <ClassesPanel
             build={build}
             editable={permanentEditable}
+            performClass={performClass}
             onChanged={onChanged}
             onEditDomains={permanentEditable && selectableDomainLimit > 0 ? openDomainsEditor : undefined}
           />
@@ -560,6 +575,7 @@ export function CharacterSheet({
             character={characterContext}
             build={build}
             editable={permanentEditable}
+            performGrimoire={performGrimoire}
             openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
           />

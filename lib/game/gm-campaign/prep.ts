@@ -305,6 +305,7 @@ export const sessionSettlementCreateSchema = z.object({
   xpEach: z.number().int().min(0).max(100_000).default(0),
   goldGpEach: z.number().int().min(0).max(1_000_000).default(0),
   items: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  canonicalItemIds: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   notes: z.string().max(1000).default(""),
   heroIds: z.array(z.uuid()).max(20).optional(),
 });

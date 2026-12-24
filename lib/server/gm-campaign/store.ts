@@ -37,7 +37,6 @@ import {
   buildCombatantArtifactPowers,
   projectOwnedArtifactForPlayer,
   projectRevelationForPlayer,
-  stripCampaignArtifactsFromBuild,
   syncPowerChargesWithDefinition,
   type PlayerArtifactRevelationView,
   type PlayerOwnedArtifactView,
@@ -53,6 +52,7 @@ import {
   extractHeroVitals,
   initialHeroVitals,
   pauseRunClock,
+  reconcileCombatConsumablesOnBuild,
   resolveAdHocCheck,
   resolveCombatActionWithFogBump,
   resumeRunClock,
@@ -134,7 +134,6 @@ import {
 } from "./artifacts-store";
 import { isGmArtifactsEnabled, isGmPcTemporaryControlEnabled } from "./flag";
 import { ownsCharacter } from "@/lib/server/character-owner";
-import { writeBuildAndSnapshot } from "@/lib/server/owned-build";
 import {
   alertCampParty,
   buildPerceptionQuizChoices,
@@ -2312,17 +2311,67 @@ async function syncCombatHeroVitals(
   run: GmEncounterRunData,
   nowIso: string,
 ) {
+  const runKey = `${run.encounterId}:${run.revisionId}:${run.combat.seed}`;
+  const updatedBuilds = new Map<string, CharacterBuild>();
+
   for (const c of run.combat.combatants) {
     if (c.team !== "party" || !c.ownerId) continue;
     const [existingHero] = await tx
-      .select({ vitals: gmHero.vitals })
+      .select({ vitals: gmHero.vitals, build: gmHero.build })
       .from(gmHero)
       .where(and(eq(gmHero.id, c.id), eq(gmHero.campaignId, campaignId)));
-    const vitals = extractHeroVitals(c, nowIso, existingHero?.vitals);
+    if (!existingHero) continue;
+
+    const reconciled = reconcileCombatConsumablesOnBuild(
+      existingHero.build,
+      c,
+      existingHero.vitals,
+      runKey,
+    );
+    const vitals = extractHeroVitals(c, nowIso, existingHero.vitals);
+    vitals.consumableSyncCursor = reconciled.nextCursor;
+
     await tx
       .update(gmHero)
-      .set({ vitals, updatedAt: new Date(nowIso) })
+      .set({
+        vitals,
+        ...(reconciled.changed ? { build: reconciled.build } : {}),
+        updatedAt: new Date(nowIso),
+      })
       .where(and(eq(gmHero.id, c.id), eq(gmHero.campaignId, campaignId)));
+
+    if (reconciled.changed) {
+      updatedBuilds.set(c.id, reconciled.build);
+    }
+  }
+
+  // Mantém a cópia de `scene.sceneState.party` na sessão aberta alinhada com consumíveis gastos
+  if (updatedBuilds.size > 0) {
+    const openSessions = await tx
+      .select({ id: gmSession.id, scene: gmSession.scene })
+      .from(gmSession)
+      .where(
+        and(
+          eq(gmSession.campaignId, campaignId),
+          inArray(gmSession.phase, ["scene", "combat", "paused"]),
+        ),
+      );
+    for (const s of openSessions) {
+      const nextParty = s.scene.sceneState.party.map((h) => updatedBuilds.get(h.id) ?? h);
+      await tx
+        .update(gmSession)
+        .set({
+          scene: {
+            ...s.scene,
+            sceneState: {
+              ...s.scene.sceneState,
+              party: nextParty,
+            },
+          },
+          updatedAt: new Date(nowIso),
+        })
+        .where(eq(gmSession.id, s.id));
+    }
   }
 }
 
@@ -3932,6 +3981,8 @@ export async function executeGmSessionCommand(
               : {}),
             ...(cmd.clearConditions ? { conditions: [], activeEffects: [] } : {}),
             spentPreparedEntryIds: [],
+            spentSpontaneousSlots: undefined,
+            dailyClassResources: undefined,
             spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
             updatedAt: nowIso,
           };
@@ -4093,20 +4144,7 @@ export async function executeGmSessionCommand(
           .set({ build: granted.build, updatedAt: now })
           .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
 
-        if (heroRow.sourceCharacterId) {
-          const [sourceChar] = await tx
-            .select()
-            .from(character)
-            .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
-          if (sourceChar) {
-            const cleanGlobalBuild = stripCampaignArtifactsFromBuild({
-              ...granted.build,
-              id: sourceChar.id,
-              ownerId: sourceChar.ownerId,
-            });
-            await writeBuildAndSnapshot(tx, cleanGlobalBuild);
-          }
-        }
+        // Isolamento 100% da ficha da campanha (gm_hero): nunca espelha saque para character global.
 
         nextScene = {
           ...nextScene,
@@ -4167,20 +4205,7 @@ export async function executeGmSessionCommand(
           .set({ build: identified.build, updatedAt: now })
           .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
 
-        if (heroRow.sourceCharacterId) {
-          const [sourceChar] = await tx
-            .select()
-            .from(character)
-            .where(and(eq(character.id, heroRow.sourceCharacterId), isNull(character.deletedAt)));
-          if (sourceChar) {
-            const cleanGlobalBuild = stripCampaignArtifactsFromBuild({
-              ...identified.build,
-              id: sourceChar.id,
-              ownerId: sourceChar.ownerId,
-            });
-            await writeBuildAndSnapshot(tx, cleanGlobalBuild);
-          }
-        }
+        // Isolamento 100% da ficha da campanha (gm_hero): nunca espelha identificação para character global.
 
         nextScene = {
           ...nextScene,

@@ -1400,6 +1400,17 @@ export async function changeCampaignHeroEquipment(
     const member = await requireActiveMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
 
+    const [combatSession] = await tx
+      .select({ id: gmSession.id })
+      .from(gmSession)
+      .where(and(eq(gmSession.campaignId, campaignId), eq(gmSession.phase, "combat")));
+    if (combatSession) {
+      throw new GmCampaignError(
+        "Não é possível trocar equipamento pela ficha durante combate ativo. Use Trocar arma no tabuleiro.",
+        409,
+      );
+    }
+
     const [hero] =
       isGm && command.heroId
         ? await tx

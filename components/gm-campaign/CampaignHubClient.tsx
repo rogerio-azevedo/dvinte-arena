@@ -28,6 +28,7 @@ import {
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
+import { createCampaignHeroSheetCallbacks } from "@/lib/client/gm-hero-sheet";
 import { CampaignArtifactsPanel } from "./CampaignArtifactsPanel";
 import { CampaignJournalPanel } from "./CampaignJournalPanel";
 import { CampaignOverviewPanel } from "./CampaignOverviewPanel";
@@ -1610,32 +1611,40 @@ export function CampaignHubClient({
                   {showMySheet ? "Ocultar ficha" : "Abrir minha ficha"}
                 </button>
               </div>
-              {showMySheet && (
-                <CharacterSheet
-                  build={detail.myHero.build}
-                  editable
-                  featsEditable={false}
-                  alignmentEditable={false}
-                  tokenEditable={false}
-                  campaignArtifacts={playerArtifacts?.ownedArtifacts}
-                  campaignRevelations={playerArtifacts?.revelations}
-                  perform={async (_id, command) => {
-                    const res = await gmFetch<{ build: CharacterBuild }>(
-                      `/api/mesa/${detail.id}/hero/equipment`,
-                      { method: "POST", json: command },
-                    );
+              {showMySheet && (() => {
+                const heroCallbacks = createCampaignHeroSheetCallbacks(detail.id, {
+                  onSynced: async () => {
                     await loadPlayerArtifacts();
-                    return res.build;
-                  }}
-                  onChanged={(nextBuild) => {
-                    setDetail((prev) =>
-                      prev && prev.myHero
-                        ? { ...prev, myHero: { ...prev.myHero, build: nextBuild } }
-                        : prev,
-                    );
-                  }}
-                />
-              )}
+                  },
+                });
+                return (
+                  <CharacterSheet
+                    build={detail.myHero.build}
+                    editable
+                    featsEditable
+                    alignmentEditable
+                    tokenEditable
+                    campaignArtifacts={playerArtifacts?.ownedArtifacts}
+                    campaignRevelations={playerArtifacts?.revelations}
+                    {...heroCallbacks}
+                    onChanged={(nextBuild) => {
+                      setDetail((prev) =>
+                        prev && prev.myHero
+                          ? {
+                              ...prev,
+                              myHero: {
+                                ...prev.myHero,
+                                name: nextBuild.name,
+                                level: nextBuild.level,
+                                build: nextBuild,
+                              },
+                            }
+                          : prev,
+                      );
+                    }}
+                  />
+                );
+              })()}
             </section>
           )}
         </div>

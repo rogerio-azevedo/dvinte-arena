@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
+import { applyGmGrantLootToBuild } from "@/lib/game/gm-campaign/loot";
 import {
   gmCampaignProfile,
   gmChapter,
@@ -924,14 +926,37 @@ export async function applySessionSettlement(
     }
 
     const now = new Date();
+    const nowIso = now.toISOString();
+    const canonicalEntries = (input.canonicalItemIds ?? [])
+      .map((itemId) => findCompendiumEntry(itemId))
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+    const itemLabels = [
+      ...input.items,
+      ...canonicalEntries.map((entry) => entry.namePt),
+    ];
+
     const appliedHeroIds: string[] = [];
     for (const hero of heroRows) {
-      const nextBuild = structuredClone(hero.build);
+      let nextBuild = structuredClone(hero.build);
       if (input.xpEach > 0) {
         nextBuild.xp = (nextBuild.xp ?? 0) + input.xpEach;
       }
       if (input.goldGpEach > 0) {
         nextBuild.goldCp = (nextBuild.goldCp ?? 0) + input.goldGpEach * 100;
+      }
+      for (const entry of canonicalEntries) {
+        try {
+          nextBuild = applyGmGrantLootToBuild(nextBuild, {
+            campaignId,
+            entry,
+            quantity: 1,
+            identified: true,
+            note: `Recompensa da sessão (${input.settlementKey})`,
+            nowIso,
+          }).build;
+        } catch {
+          // Ignora item incompatível sem abortar a recompensa de XP/PO
+        }
       }
       await tx
         .update(gmHero)
@@ -948,7 +973,7 @@ export async function applySessionSettlement(
       settlementKey: input.settlementKey,
       xpEach: input.xpEach,
       goldGpEach: input.goldGpEach,
-      items: input.items,
+      items: itemLabels,
       notes: input.notes,
       appliedToHeroIds: appliedHeroIds,
       confirmedBy: userId,

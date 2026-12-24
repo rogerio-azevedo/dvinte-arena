@@ -63,6 +63,7 @@ export function SessionWrapUpModal({
   const [xpEach, setXpEach] = useState(proposedRewards?.xpEach ?? 0);
   const [goldGpEach, setGoldGpEach] = useState(proposedRewards?.goldGpEach ?? 0);
   const [itemsText, setItemsText] = useState((proposedRewards?.items ?? []).join(", "));
+  const [canonicalItemsText, setCanonicalItemsText] = useState("");
   const [settlementNotes, setSettlementNotes] = useState(proposedRewards?.notes ?? "");
 
   const [busy, setBusy] = useState(false);
@@ -217,6 +218,10 @@ export function SessionWrapUpModal({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+      const canonicalItemIds = canonicalItemsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       const res = await gmFetch<{ settlement: GmSettlement; alreadyApplied: boolean }>(
         `/api/mesa/${campaignId}/sessoes/${sessionId}/settlement`,
         {
@@ -226,6 +231,7 @@ export function SessionWrapUpModal({
             xpEach: Math.max(0, Math.round(xpEach)),
             goldGpEach: Math.max(0, Math.round(goldGpEach)),
             items,
+            ...(canonicalItemIds.length > 0 ? { canonicalItemIds } : {}),
             notes: settlementNotes.trim(),
           },
         },
@@ -546,10 +552,19 @@ export function SessionWrapUpModal({
                     </label>
                   </div>
                   <label className="flex flex-col gap-1 text-[#b9a48a]">
-                    Itens / tesouros registrados (separados por vírgula)
+                    Itens / tesouros registrados (texto livre, separados por vírgula)
                     <input
                       value={itemsText}
                       onChange={(e) => setItemsText(e.target.value)}
+                      className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[#b9a48a]">
+                    IDs canônicos do compêndio para adicionar à mochila de cada herói (opcional)
+                    <input
+                      value={canonicalItemsText}
+                      onChange={(e) => setCanonicalItemsText(e.target.value)}
+                      placeholder="Ex.: potion-cure-light, sunrod"
                       className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-[#f3e6d0]"
                     />
                   </label>

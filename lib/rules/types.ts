@@ -231,6 +231,20 @@ export interface HeroVitals {
   activeEffects?: ActiveEffect[];
   /** Identidades das preparações de magia já gastas desde o último descanso longo (aditivo). */
   spentPreparedEntryIds?: string[];
+  /** Slots gastos por círculo para conjuradores espontâneos desde o último descanso longo (aditivo). */
+  spentSpontaneousSlots?: Record<string, number>;
+  /** Recursos diários de classe restantes desde o último descanso longo (aditivo). */
+  dailyClassResources?: {
+    rageRemaining?: number;
+    smiteRemaining?: number;
+    layOnHands?: number;
+  };
+  /** Cursor idempotente interno para conciliar consumíveis gastos sem duplicar entre ações do mesmo encontro. */
+  consumableSyncCursor?: {
+    runKey: string;
+    instances: number;
+    legacy: number;
+  };
   /** Época monotônica de descanso longo do herói para controle de recursos diários. */
   spellRestEpoch?: number;
   updatedAt: string;

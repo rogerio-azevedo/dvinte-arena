@@ -27,9 +27,11 @@ import {
   stopAmbientLoop,
   unlockSceneAudio,
 } from "@/lib/audio/scene-cues";
+import { createCampaignHeroSheetCallbacks } from "@/lib/client/gm-hero-sheet";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { CampaignPresentationCursor } from "@/lib/game/campaign-presentation";
 import { tallyDamage } from "@/lib/game/damage-meter";
+import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { parseCellString } from "@/lib/game/gm-campaign/event-dice";
 import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import {
@@ -55,7 +57,7 @@ import type {
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
 import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
-import { currentActor } from "@/lib/rules/combat/engine";
+import { currentActor, publicAc } from "@/lib/rules/combat/engine";
 import type {
   CharacterBuild,
   CombatAction,
@@ -843,6 +845,13 @@ function SessionTableLive({
     isPendingAoo?: boolean;
   } | null>(null);
   const [dismissedReclaimIds, setDismissedReclaimIds] = useState<Record<string, boolean>>({});
+  const [gmInspectedId, setGmInspectedId] = useState<string | null>(null);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferTargetHeroId, setTransferTargetHeroId] = useState("");
+  const [transferGoldGp, setTransferGoldGp] = useState("");
+  const [transferItemKey, setTransferItemKey] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferFeedback, setTransferFeedback] = useState<string | null>(null);
   const [activeArtifactModal, setActiveArtifactModal] = useState<{
     actor: Combatant;
     power: CombatantArtifactPowerSnapshot;
@@ -1017,6 +1026,63 @@ function SessionTableLive({
     setSceneMuted(presentation.muted);
   }, [presentation.muted]);
 
+  const playerSheetCallbacks = useMemo(
+    () =>
+      createCampaignHeroSheetCallbacks(campaignId, {
+        onSynced: () => {
+          onReload();
+        },
+      }),
+    [campaignId, onReload],
+  );
+
+  const gmInspectedSheetCallbacks = useMemo(
+    () =>
+      gmInspectedId
+        ? createCampaignHeroSheetCallbacks(campaignId, {
+            heroId: gmInspectedId,
+            onSynced: () => {
+              onReload();
+            },
+          })
+        : null,
+    [campaignId, gmInspectedId, onReload],
+  );
+
+  // Atalho "C" para abrir/fechar a ficha do jogador (igual à Arena) e Escape para fechar modais
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "Escape") {
+        setShowMySheetModal(false);
+        setGmInspectedId(null);
+        setShowTransferModal(false);
+        return;
+      }
+      if (
+        event.key.toLowerCase() === "c" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        snapshot.viewerRole === "player" &&
+        myHeroId
+      ) {
+        event.preventDefault();
+        setShowMySheetModal((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [snapshot.viewerRole, myHeroId]);
+
   const sendCombatAction = useCallback(
     (action: CombatAction) => {
       void sendCommand({ type: "combat_action", action });
@@ -1071,10 +1137,12 @@ function SessionTableLive({
     canResolvePendingAoo &&
     aooInstanceKey &&
     closedForAoo !== aooInstanceKey &&
-    (showMySheetModal || activeArtifactModal || mobileSheet)
+    (showMySheetModal || gmInspectedId || showTransferModal || activeArtifactModal || mobileSheet)
   ) {
     setClosedForAoo(aooInstanceKey);
     if (showMySheetModal) setShowMySheetModal(false);
+    if (gmInspectedId) setGmInspectedId(null);
+    if (showTransferModal) setShowTransferModal(false);
     if (activeArtifactModal) setActiveArtifactModal(null);
     if (mobileSheet) setMobileSheet(null);
   }
@@ -1491,7 +1559,13 @@ function SessionTableLive({
       }
       disabled={!canActInCombat || presentation.presenting}
       hotkeysEnabled={
-        !showMySheetModal && !activeArtifactModal && !showWrapUp && !mobileSheet && !leaseModalTarget
+        !showMySheetModal &&
+        !gmInspectedId &&
+        !showTransferModal &&
+        !activeArtifactModal &&
+        !showWrapUp &&
+        !mobileSheet &&
+        !leaseModalTarget
       }
       phone={phone}
       targets={tactical.targets}
@@ -2904,11 +2978,28 @@ function SessionTableLive({
                       onClick={() => setShowMySheetModal(true)}
                       className="w-full rounded-xl border border-[#d4a054]/55 bg-[#221812] py-2 text-xs font-semibold text-[#f0c36a] hover:border-[#f0c36a]"
                     >
-                      Minha Ficha & Equipamentos
+                      Minha Ficha & Equipamentos (C)
                       {snapshot.ownedArtifacts && snapshot.ownedArtifacts.length > 0
                         ? ` (${snapshot.ownedArtifacts.length} artefato${snapshot.ownedArtifacts.length > 1 ? "s" : ""})`
                         : ""}
                     </button>
+                    {!encounter && snapshot.scene.party.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={busy || paused}
+                        onClick={() => {
+                          const firstAlly = snapshot.scene.party.find((h) => h.id !== myHeroId);
+                          setTransferTargetHeroId(firstAlly?.id ?? "");
+                          setTransferGoldGp("");
+                          setTransferItemKey("");
+                          setTransferFeedback(null);
+                          setShowTransferModal(true);
+                        }}
+                        className="w-full rounded-xl border border-[#3a2a1c] bg-[#1b140e] py-1.5 text-xs font-medium text-[#e6d7be] hover:border-[#d4a054]/60 hover:text-[#f0c36a] disabled:opacity-50"
+                      >
+                        Trocar ouro / itens com aliado
+                      </button>
+                    )}
                     {snapshot.artifactRevelations && snapshot.artifactRevelations.length > 0 && (
                       <div className="space-y-1.5 rounded-xl border border-amber-700/50 bg-amber-950/25 p-2.5">
                         <p className="text-[11px] font-semibold text-amber-300">
@@ -3080,46 +3171,61 @@ function SessionTableLive({
                                 {c.conditions.length > 0 && ` · ${formatConditionsPt(c.conditions)}`}
                               </p>
                             </div>
-                            {isGmUi && c.team === "party" && c.ownerId && unitLease && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "revoke")}
-                                className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200 hover:bg-red-950/70"
-                              >
-                                Devolver
-                              </button>
-                            )}
-                            {!isGmUi && c.ownerId === snapshot.you && unitLease && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "reclaim")}
-                                className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
-                              >
-                                Retomar
-                              </button>
-                            )}
-                            {isGmUi && !(c.team === "party" && c.ownerId) && (
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  void sendCommand({
-                                    type: "set_unit_control",
-                                    combatantId: c.id,
-                                    control: mode === "manual" ? "auto" : "manual",
-                                  })
-                                }
-                                className={`rounded px-2 py-1 text-[10px] font-medium ${
-                                  mode === "manual"
-                                    ? "bg-[#c45c26] text-white"
-                                    : "bg-sky-900/60 text-sky-200"
-                                }`}
-                              >
-                                {mode === "manual" ? "Manual" : "IA"}
-                              </button>
-                            )}
+                            <div className="flex shrink-0 items-center gap-1">
+                              {isGmUi && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGmInspectedId(c.id)}
+                                  className="rounded border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                                >
+                                  Ficha
+                                </button>
+                              )}
+                              {isGmUi && c.team === "party" && c.ownerId && unitLease && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRevokeOrReclaimLease(unitLease.id, "revoke")
+                                  }
+                                  className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200 hover:bg-red-950/70"
+                                >
+                                  Devolver
+                                </button>
+                              )}
+                              {!isGmUi && c.ownerId === snapshot.you && unitLease && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleRevokeOrReclaimLease(unitLease.id, "reclaim")
+                                  }
+                                  className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
+                                >
+                                  Retomar
+                                </button>
+                              )}
+                              {isGmUi && !(c.team === "party" && c.ownerId) && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void sendCommand({
+                                      type: "set_unit_control",
+                                      combatantId: c.id,
+                                      control: mode === "manual" ? "auto" : "manual",
+                                    })
+                                  }
+                                  className={`rounded px-2 py-1 text-[10px] font-medium ${
+                                    mode === "manual"
+                                      ? "bg-[#c45c26] text-white"
+                                      : "bg-sky-900/60 text-sky-200"
+                                  }`}
+                                >
+                                  {mode === "manual" ? "Manual" : "IA"}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         );
                       })}
@@ -3160,15 +3266,29 @@ function SessionTableLive({
                           </div>
                         </div>
                         {m.heroName && (
-                          <p className="text-[11px] text-[#b9a48a]">
-                            {m.heroName} · Nv {m.heroLevel} · PV{" "}
-                            <strong>
-                              {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
-                            </strong>
-                            {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
-                              <span className="text-sky-300"> · Contusão {m.vitals?.nonlethalDamage}</span>
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <p className="text-[11px] text-[#b9a48a]">
+                              {m.heroName} · Nv {m.heroLevel} · PV{" "}
+                              <strong>
+                                {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
+                              </strong>
+                              {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
+                                <span className="text-sky-300">
+                                  {" "}
+                                  · Contusão {m.vitals?.nonlethalDamage}
+                                </span>
+                              )}
+                            </p>
+                            {isGmUi && m.heroId && (
+                              <button
+                                type="button"
+                                onClick={() => setGmInspectedId(m.heroId!)}
+                                className="shrink-0 rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:border-[#d4a054]"
+                              >
+                                Ficha
+                              </button>
                             )}
-                          </p>
+                          </div>
                         )}
                       </div>
                     );
@@ -3915,12 +4035,22 @@ function SessionTableLive({
               <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 <CharacterSheet
                   build={mySheetBuild}
-                  editable={!snapshot.encounter}
-                  featsEditable={false}
-                  alignmentEditable={false}
-                  tokenEditable={false}
+                  editable={!encounter}
+                  featsEditable={!encounter}
+                  alignmentEditable={!encounter}
+                  tokenEditable={!encounter}
+                  combat={
+                    encounter
+                      ? {
+                          hp: mySheetCombatant.hp,
+                          maxHp: mySheetCombatant.maxHp,
+                          spells: mySheetCombatant.spells,
+                        }
+                      : null
+                  }
                   campaignArtifacts={snapshot.ownedArtifacts}
                   campaignRevelations={snapshot.artifactRevelations}
+                  {...playerSheetCallbacks}
                   perform={performCampaignHeroEquipment}
                   onActivateArtifactPower={(art, p) => {
                     setShowMySheetModal(false);
@@ -3971,6 +4101,275 @@ function SessionTableLive({
           onConfirm={handleGrantPcLease}
           onClose={() => setLeaseModalTarget(null)}
         />
+      )}
+      {/* Modal de Inspeção de Ficha pelo Mestre (Herói da campanha ou Statblock de criatura) */}
+      {isGmUi && gmInspectedId && (() => {
+        const heroBuild = snapshot.scene.party.find((h) => h.id === gmInspectedId) ?? null;
+        const liveCombatant =
+          encounter?.combat.combatants.find((c) => c.id === gmInspectedId) ?? null;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Inspeção de ficha pelo Mestre"
+            data-testid="gm-inspect-sheet-modal"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3"
+          >
+            <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#d4a054]/50 bg-[#16100c] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#3a2a1c] bg-[#221812] px-4 py-3">
+                <h2 className="text-sm font-semibold text-[#f0c36a]">
+                  Inspeção do Mestre — {heroBuild?.name ?? liveCombatant?.name ?? "Unidade"}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setGmInspectedId(null)}
+                  className="rounded-lg border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#b9a48a] hover:text-white"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                {heroBuild && gmInspectedSheetCallbacks ? (
+                  <CharacterSheet
+                    build={heroBuild}
+                    editable={!encounter}
+                    featsEditable={!encounter}
+                    alignmentEditable={!encounter}
+                    tokenEditable={!encounter}
+                    combat={
+                      liveCombatant
+                        ? {
+                            hp: liveCombatant.hp,
+                            maxHp: liveCombatant.maxHp,
+                            spells: liveCombatant.spells,
+                          }
+                        : null
+                    }
+                    {...gmInspectedSheetCallbacks}
+                  />
+                ) : liveCombatant ? (
+                  <div className="space-y-3 text-xs text-[#e6d7be]">
+                    <div className="grid gap-2 sm:grid-cols-4">
+                      <div className="rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] text-[#8f7b65]">Pontos de Vida</p>
+                        <p className="text-base font-semibold text-emerald-300">
+                          {liveCombatant.hp}/{liveCombatant.maxHp}
+                        </p>
+                        {(liveCombatant.nonlethalDamage ?? 0) > 0 && (
+                          <p className="text-[10px] text-sky-300">
+                            Contusão {liveCombatant.nonlethalDamage}
+                          </p>
+                        )}
+                      </div>
+                      <div className="rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] text-[#8f7b65]">Classe de Armadura</p>
+                        <p className="text-base font-semibold text-[#f0c36a]">
+                          CA {publicAc(liveCombatant, encounter?.combat)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] text-[#8f7b65]">BBA · ND</p>
+                        <p className="text-base font-semibold text-[#f3e6d0]">
+                          +{liveCombatant.bab} · ND {liveCombatant.cr}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] text-[#8f7b65]">Resistências</p>
+                        <p className="text-xs font-semibold text-[#f3e6d0]">
+                          Fort {signedMod(liveCombatant.saves.fort)} · Ref{" "}
+                          {signedMod(liveCombatant.saves.ref)} · Vont{" "}
+                          {signedMod(liveCombatant.saves.will)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                        Atributos
+                      </p>
+                      <p>
+                        FOR {liveCombatant.abilities.str} · DES {liveCombatant.abilities.dex} · CON{" "}
+                        {liveCombatant.abilities.con} · INT {liveCombatant.abilities.int} · SAB{" "}
+                        {liveCombatant.abilities.wis} · CAR {liveCombatant.abilities.cha}
+                      </p>
+                    </div>
+                    {liveCombatant.attacks.length > 0 && (
+                      <div className="space-y-1 rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                          Ataques
+                        </p>
+                        {liveCombatant.attacks.map((atk) => (
+                          <p key={atk.id}>
+                            <strong>{atk.name}</strong> ({atk.kind}) · Dano {atk.damage}
+                            {atk.damageBonus ? signedMod(atk.damageBonus) : ""} ({atk.damageType}) ·
+                            Crít {atk.critRange}–20/×{atk.critMultiplier}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {(liveCombatant.abilitiesSpec?.length ?? 0) > 0 && (
+                      <div className="space-y-1 rounded-xl border border-[#3a2a1c] bg-[#1e1510] p-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                          Habilidades Especiais
+                        </p>
+                        {liveCombatant.abilitiesSpec!.map((ab) => (
+                          <p key={ab.id}>
+                            <strong>{ab.name}</strong> ({ab.trigger} · {ab.cost})
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {liveCombatant.conditions.length > 0 && (
+                      <p className="text-amber-300">
+                        <strong>Condições:</strong> {formatConditionsPt(liveCombatant.conditions)}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#8f7b65]">Unidade não encontrada na mesa.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {/* Modal de transferência fora de combate entre heróis da campanha (gm_hero) */}
+      {showTransferModal && !encounter && !isGmUi && myHeroBuild && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Trocar ouro ou itens com aliado"
+          data-testid="party-transfer-modal"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-[#d4a054]/60 bg-[#1a120e] p-4 text-xs shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#f0c36a]">
+                Trocar com aliado da campanha
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="rounded px-2 py-0.5 text-[#8f7b65] hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[11px] text-[#b9a48a]">
+              Seu saldo atual:{" "}
+              <strong className="text-[#f0c36a]">
+                {Math.floor((myHeroBuild.goldCp ?? 0) / 100)} PO
+              </strong>
+              . A transferência altera apenas as fichas desta campanha.
+            </p>
+            <label className="flex flex-col gap-1 text-[#b9a48a]">
+              Aliado destinatário
+              <select
+                value={transferTargetHeroId}
+                onChange={(e) => setTransferTargetHeroId(e.target.value)}
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                {snapshot.scene.party
+                  .filter((h) => h.id !== myHeroId)
+                  .map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name} (Nv {h.level})
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[#b9a48a]">
+              Ouro a transferir (PO, opcional)
+              <input
+                type="number"
+                min={0}
+                value={transferGoldGp}
+                onChange={(e) => setTransferGoldGp(e.target.value)}
+                placeholder="0"
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[#b9a48a]">
+              Item da mochila (opcional)
+              <select
+                value={transferItemKey}
+                onChange={(e) => setTransferItemKey(e.target.value)}
+                className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                <option value="">Nenhum item</option>
+                {(myHeroBuild.inventoryInstances ?? [])
+                  .filter((inst) => !isCampaignArtifactInstance(inst))
+                  .map((inst) => (
+                    <option key={inst.instanceId} value={`inst:${inst.instanceId}`}>
+                      {inst.resolved?.namePt ?? inst.itemId}
+                      {inst.charges ? ` (${inst.charges} cargas)` : ""}
+                    </option>
+                  ))}
+                {(myHeroBuild.bag ?? [])
+                  .filter(
+                    (id) =>
+                      !(myHeroBuild.inventoryInstances ?? []).some((inst) => inst.itemId === id),
+                  )
+                  .map((id, idx) => (
+                    <option key={`${id}-${idx}`} value={`bag:${id}`}>
+                      {id}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            {transferFeedback && <p className="text-[11px] text-amber-300">{transferFeedback}</p>}
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={
+                  transferBusy ||
+                  !transferTargetHeroId ||
+                  (!(Number(transferGoldGp) > 0) && !transferItemKey)
+                }
+                onClick={async () => {
+                  setTransferBusy(true);
+                  setTransferFeedback(null);
+                  try {
+                    const gold = Number(transferGoldGp) || 0;
+                    const res = await gmFetch<{ summary: string }>(
+                      `/api/mesa/${campaignId}/hero/transfer`,
+                      {
+                        method: "POST",
+                        json: {
+                          targetHeroId: transferTargetHeroId,
+                          ...(gold > 0 ? { goldGp: gold } : {}),
+                          ...(transferItemKey.startsWith("inst:")
+                            ? { instanceId: transferItemKey.slice(5) }
+                            : transferItemKey.startsWith("bag:")
+                              ? { itemId: transferItemKey.slice(4) }
+                              : {}),
+                        },
+                      },
+                    );
+                    setTransferFeedback(res.summary);
+                    onReload();
+                    setShowTransferModal(false);
+                  } catch (err) {
+                    setTransferFeedback(
+                      err instanceof Error ? err.message : "Falha ao transferir.",
+                    );
+                  } finally {
+                    setTransferBusy(false);
+                  }
+                }}
+                className="flex-1 rounded-lg bg-[#c45c26] py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+              >
+                {transferBusy ? "Transferindo..." : "Confirmar envio"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {activeArtifactModal && (
         <ArtifactPowerModal
