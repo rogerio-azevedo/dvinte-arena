@@ -1,3 +1,4 @@
+import { cleanupCopilotOperationalRows } from "@/lib/server/gm-copilot/grants";
 import { closeStaleLobbies } from "@/lib/server/lobbies";
 
 export async function GET(request: Request) {
@@ -6,6 +7,12 @@ export async function GET(request: Request) {
   if (!secret || header !== `Bearer ${secret}`) {
     return Response.json({ error: "Não autorizado" }, { status: 401 });
   }
-  const closed = await closeStaleLobbies();
-  return Response.json({ closed });
+  const [closed, copilot] = await Promise.all([
+    closeStaleLobbies(),
+    cleanupCopilotOperationalRows().catch(() => ({
+      expiredIdempotencyDeleted: 0,
+      oldAuditDeleted: 0,
+    })),
+  ]);
+  return Response.json({ closed, copilot });
 }

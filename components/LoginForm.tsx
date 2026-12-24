@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+
+function extractSignedOAuthQuery(searchParams: URLSearchParams): string | null {
+  if (!searchParams.has("sig")) return null;
+  const paramNames = searchParams.getAll("ba_param");
+  if (paramNames.length === 0) return null;
+  const allowed = new Set(paramNames);
+  const signed = new URLSearchParams();
+  for (const [key, value] of searchParams.entries()) {
+    if (key === "sig" || key === "ba_param" || allowed.has(key)) {
+      signed.append(key, value);
+    }
+  }
+  return signed.toString();
+}
 
 export function sanitizeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
@@ -28,8 +42,13 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = sanitizeNextPath(searchParams.get("next"));
+  const signedOAuthQuery = useMemo(
+    () => extractSignedOAuthQuery(new URLSearchParams(searchParams.toString())),
+    [searchParams],
+  );
   const urlError = oauthErrorMessage(searchParams.get("error"));
   const { data: session } = authClient.useSession();
+  const oauthContinueTriggeredRef = useRef(false);
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -38,10 +57,27 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (session?.user) {
-      router.replace(next);
+    if (!session?.user) return;
+    if (signedOAuthQuery) {
+      if (oauthContinueTriggeredRef.current) return;
+      oauthContinueTriggeredRef.current = true;
+      void authClient.oauth2
+        .continue({ postLogin: true, oauth_query: signedOAuthQuery })
+        .then((res) => {
+          const targetUrl = (res.data as { url?: string } | null)?.url;
+          if (targetUrl) {
+            window.location.assign(targetUrl);
+          } else {
+            router.replace(next);
+          }
+        })
+        .catch(() => {
+          oauthContinueTriggeredRef.current = false;
+        });
+      return;
     }
-  }, [next, router, session?.user]);
+    router.replace(next);
+  }, [next, router, session?.user, signedOAuthQuery]);
 
   async function submit() {
     if (busy) return;
@@ -57,6 +93,22 @@ export function LoginForm() {
         setError(result.error.message ?? "Não foi possível entrar.");
         return;
       }
+      const redirectUrl = (result.data as { url?: string } | null)?.url;
+      if (redirectUrl) {
+        window.location.assign(redirectUrl);
+        return;
+      }
+      if (signedOAuthQuery) {
+        const cont = await authClient.oauth2.continue({
+          postLogin: true,
+          oauth_query: signedOAuthQuery,
+        });
+        const contUrl = (cont.data as { url?: string } | null)?.url;
+        if (contUrl) {
+          window.location.assign(contUrl);
+          return;
+        }
+      }
       window.location.assign(next);
     } catch {
       setBusy(false);
@@ -68,12 +120,16 @@ export function LoginForm() {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const errorCallbackURL =
-      next !== "/" ? `/entrar?next=${encodeURIComponent(next)}` : "/entrar";
+    const callbackURL = signedOAuthQuery ? `/entrar?${signedOAuthQuery}` : next;
+    const errorCallbackURL = signedOAuthQuery
+      ? `/entrar?${signedOAuthQuery}`
+      : next !== "/"
+        ? `/entrar?next=${encodeURIComponent(next)}`
+        : "/entrar";
     try {
       const result = await authClient.signIn.social({
         provider: "google",
-        callbackURL: next,
+        callbackURL,
         errorCallbackURL,
       });
       if (result.error) {

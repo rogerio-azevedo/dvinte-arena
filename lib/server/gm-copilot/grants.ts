@@ -1,0 +1,830 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import type { JWTPayload } from "jose";
+import { db } from "@/lib/db/client";
+import {
+  gmCampaign,
+  gmCopilotAuditLog,
+  gmCopilotGrant,
+  gmCopilotIdempotency,
+  gmMember,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  oauthRefreshToken,
+  user,
+  type GmCopilotAuditOutcome,
+} from "@/lib/db/schema";
+import {
+  normalizeGmCopilotScopes,
+  parseSpaceDelimitedScopes,
+  type GmCopilotScope,
+} from "@/lib/game/gm-copilot/scopes";
+import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
+import {
+  getMcpReadRateLimitPerMin,
+  getMcpResourceUrl,
+  getMcpWriteRateLimitPerMin,
+  isMcpAllowedForUser,
+  isMcpEnabled,
+  MCP_AUDIT_RETENTION_DAYS,
+} from "./config";
+
+export class McpAuthzError extends Error {
+  constructor(
+    message: string,
+    readonly code:
+      | "MCP_DISABLED"
+      | "USER_NOT_ALLOWED"
+      | "INVALID_TOKEN"
+      | "INSUFFICIENT_SCOPE"
+      | "GRANT_NOT_FOUND"
+      | "ROLE_REVOKED"
+      | "RATE_LIMITED",
+    readonly status: number,
+    readonly missingScopes?: readonly string[],
+  ) {
+    super(message);
+    this.name = "McpAuthzError";
+  }
+}
+
+export interface VerifiedMcpPrincipal {
+  userId: string;
+  clientId: string;
+  tokenScopes: ReadonlySet<string>;
+  resource: string;
+  correlationId: string;
+  origin: string | null;
+}
+
+export interface AuthorizedCampaignGrant {
+  grantId: string;
+  campaignId: string;
+  campaignTitle: string;
+  campaignDescription: string;
+  campaignStatus: "draft" | "active" | "archived";
+  scopes: GmCopilotScope[];
+  expiresAt: string;
+  lastUsedAt: string | null;
+}
+
+export function sanitizeOriginForAudit(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin.slice(0, 120);
+  } catch {
+    return "invalid-origin";
+  }
+}
+
+export function extractPrincipalFromJwtClaims(
+  claims: JWTPayload,
+  origin?: string | null,
+): VerifiedMcpPrincipal {
+  const sub = typeof claims.sub === "string" && claims.sub.trim() ? claims.sub.trim() : null;
+  const azp =
+    typeof claims.azp === "string" && claims.azp.trim()
+      ? claims.azp.trim()
+      : typeof (claims as Record<string, unknown>).client_id === "string" &&
+          String((claims as Record<string, unknown>).client_id).trim()
+        ? String((claims as Record<string, unknown>).client_id).trim()
+        : null;
+
+  if (!sub || !azp) {
+    throw new McpAuthzError(
+      "Token de acesso inválido: subject ou cliente ausente.",
+      "INVALID_TOKEN",
+      401,
+    );
+  }
+
+  const expectedResource = getMcpResourceUrl();
+  const aud = claims.aud;
+  const audMatches =
+    typeof aud === "string"
+      ? aud === expectedResource
+      : Array.isArray(aud) && aud.includes(expectedResource);
+  if (!audMatches) {
+    throw new McpAuthzError(
+      "Token não vinculado ao recurso MCP do DVinte.",
+      "INVALID_TOKEN",
+      401,
+    );
+  }
+
+  const rawScope =
+    typeof claims.scope === "string"
+      ? claims.scope
+      : Array.isArray((claims as Record<string, unknown>).scp)
+        ? ((claims as Record<string, unknown>).scp as string[]).join(" ")
+        : "";
+  const tokenScopes = new Set(parseSpaceDelimitedScopes(rawScope));
+
+  return {
+    userId: sub,
+    clientId: azp,
+    tokenScopes,
+    resource: expectedResource,
+    correlationId: randomUUID(),
+    origin: sanitizeOriginForAudit(origin),
+  };
+}
+
+export async function writeCopilotAuditLog(entry: {
+  correlationId: string;
+  userId: string;
+  clientId: string;
+  campaignId?: string | null;
+  action: string;
+  origin?: string | null;
+  resourceId?: string | null;
+  outcome: GmCopilotAuditOutcome;
+  errorCode?: string | null;
+}): Promise<void> {
+  try {
+    await db.insert(gmCopilotAuditLog).values({
+      id: randomUUID(),
+      correlationId: entry.correlationId,
+      userId: entry.userId,
+      clientId: entry.clientId,
+      campaignId: entry.campaignId ?? null,
+      action: entry.action,
+      origin: sanitizeOriginForAudit(entry.origin),
+      resourceId: entry.resourceId ?? null,
+      outcome: entry.outcome,
+      errorCode: entry.errorCode ?? null,
+    });
+  } catch {
+    // Auditoria não deve expor detalhes internos nem derrubar respostas de erro sanitizadas.
+  }
+}
+
+async function enforceServerlessRateLimit(
+  userId: string,
+  clientId: string,
+  kind: "read" | "write",
+): Promise<void> {
+  const limit =
+    kind === "write" ? getMcpWriteRateLimitPerMin() : getMcpReadRateLimitPerMin();
+  const windowStart = new Date(Date.now() - 60_000);
+  const actionPrefix = kind === "write" ? "mcp.write." : "mcp.read.";
+
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(gmCopilotAuditLog)
+    .where(
+      and(
+        eq(gmCopilotAuditLog.userId, userId),
+        eq(gmCopilotAuditLog.clientId, clientId),
+        gte(gmCopilotAuditLog.createdAt, windowStart),
+        sql`${gmCopilotAuditLog.action} LIKE ${`${actionPrefix}%`}`,
+      ),
+    );
+
+  if ((row?.count ?? 0) >= limit) {
+    throw new McpAuthzError(
+      "Limite de solicitações por minuto excedido para esta conexão MCP. Aguarde alguns segundos.",
+      "RATE_LIMITED",
+      429,
+    );
+  }
+}
+
+async function verifyUserAndPilotAccess(principal: VerifiedMcpPrincipal): Promise<void> {
+  if (!isMcpEnabled()) {
+    throw new McpAuthzError("Servidor MCP indisponível.", "MCP_DISABLED", 503);
+  }
+
+  const [userRow] = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(eq(user.id, principal.userId));
+
+  if (!userRow || !isMcpAllowedForUser(userRow.id, userRow.email)) {
+    throw new McpAuthzError(
+      "Acesso ao Copiloto MCP não habilitado para esta conta.",
+      "USER_NOT_ALLOWED",
+      403,
+    );
+  }
+
+  // Confirma que o cliente OAuth ainda existe, não está desabilitado e mantém consentimento ativo.
+  const [clientRow] = await db
+    .select({ clientId: oauthClient.clientId, disabled: oauthClient.disabled })
+    .from(oauthClient)
+    .where(eq(oauthClient.clientId, principal.clientId));
+  if (!clientRow || clientRow.disabled) {
+    throw new McpAuthzError(
+      "Conexão de cliente MCP revogada ou desabilitada.",
+      "GRANT_NOT_FOUND",
+      401,
+    );
+  }
+
+  const [consentRow] = await db
+    .select({ id: oauthConsent.id })
+    .from(oauthConsent)
+    .where(
+      and(
+        eq(oauthConsent.userId, principal.userId),
+        eq(oauthConsent.clientId, principal.clientId),
+      ),
+    );
+  if (!consentRow) {
+    throw new McpAuthzError(
+      "Consentimento OAuth revogado. Reautorize a conexão no DVinte.",
+      "GRANT_NOT_FOUND",
+      401,
+    );
+  }
+}
+
+/**
+ * Valida acesso MCP para listar campanhas autorizadas (sem campaignId fixo).
+ * Retorna apenas campanhas com grant ativo, não revogado, não expirado, com escopo e role GM vigente.
+ */
+export async function listAuthorizedCampaignsForPrincipal(
+  principal: VerifiedMcpPrincipal,
+  requiredScope: GmCopilotScope = "campaign:read",
+): Promise<AuthorizedCampaignGrant[]> {
+  await verifyUserAndPilotAccess(principal);
+  if (!principal.tokenScopes.has(requiredScope)) {
+    throw new McpAuthzError(
+      `Escopo insuficiente: requer "${requiredScope}".`,
+      "INSUFFICIENT_SCOPE",
+      403,
+      [requiredScope],
+    );
+  }
+  await enforceServerlessRateLimit(principal.userId, principal.clientId, "read");
+
+  const now = new Date();
+  const rows = await db
+    .select({
+      grantId: gmCopilotGrant.id,
+      campaignId: gmCampaign.id,
+      campaignTitle: gmCampaign.title,
+      campaignDescription: gmCampaign.description,
+      campaignStatus: gmCampaign.status,
+      scopes: gmCopilotGrant.scopes,
+      expiresAt: gmCopilotGrant.expiresAt,
+      lastUsedAt: gmCopilotGrant.lastUsedAt,
+    })
+    .from(gmCopilotGrant)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmCopilotGrant.campaignId))
+    .innerJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmCopilotGrant.campaignId),
+        eq(gmMember.userId, gmCopilotGrant.userId),
+        eq(gmMember.role, "gm"),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .where(
+      and(
+        eq(gmCopilotGrant.userId, principal.userId),
+        eq(gmCopilotGrant.clientId, principal.clientId),
+        eq(gmCopilotGrant.resource, principal.resource),
+        isNull(gmCopilotGrant.revokedAt),
+        gt(gmCopilotGrant.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(gmCampaign.updatedAt));
+
+  return rows
+    .filter((row) => {
+      const effective = row.scopes.filter((s) => principal.tokenScopes.has(s));
+      return effective.includes(requiredScope);
+    })
+    .map((row) => ({
+      grantId: row.grantId,
+      campaignId: row.campaignId,
+      campaignTitle: row.campaignTitle,
+      campaignDescription: row.campaignDescription,
+      campaignStatus: row.campaignStatus,
+      scopes: row.scopes.filter((s) => principal.tokenScopes.has(s)),
+      expiresAt: row.expiresAt.toISOString(),
+      lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+    }));
+}
+
+/**
+ * Valida acesso MCP para uma campanha específica.
+ * Garante revogação imediata (mesmo com JWT não expirado), escopo (token ∩ grant) e role GM vigente.
+ */
+export async function requireAuthorizedCampaignGrant(
+  principal: VerifiedMcpPrincipal,
+  campaignId: string,
+  requiredScope: GmCopilotScope,
+  kind: "read" | "write",
+): Promise<AuthorizedCampaignGrant> {
+  await verifyUserAndPilotAccess(principal);
+
+  if (!principal.tokenScopes.has(requiredScope)) {
+    throw new McpAuthzError(
+      `Escopo insuficiente no token: requer "${requiredScope}".`,
+      "INSUFFICIENT_SCOPE",
+      403,
+      [requiredScope],
+    );
+  }
+
+  await enforceServerlessRateLimit(principal.userId, principal.clientId, kind);
+
+  const now = new Date();
+  const rows = await db
+    .select({
+      grantId: gmCopilotGrant.id,
+      campaignId: gmCampaign.id,
+      campaignTitle: gmCampaign.title,
+      campaignDescription: gmCampaign.description,
+      campaignStatus: gmCampaign.status,
+      scopes: gmCopilotGrant.scopes,
+      expiresAt: gmCopilotGrant.expiresAt,
+      lastUsedAt: gmCopilotGrant.lastUsedAt,
+      memberRole: gmMember.role,
+      memberStatus: gmMember.status,
+    })
+    .from(gmCopilotGrant)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmCopilotGrant.campaignId))
+    .leftJoin(
+      gmMember,
+      and(
+        eq(gmMember.campaignId, gmCopilotGrant.campaignId),
+        eq(gmMember.userId, gmCopilotGrant.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(gmCopilotGrant.userId, principal.userId),
+        eq(gmCopilotGrant.clientId, principal.clientId),
+        eq(gmCopilotGrant.campaignId, campaignId),
+        eq(gmCopilotGrant.resource, principal.resource),
+        isNull(gmCopilotGrant.revokedAt),
+        gt(gmCopilotGrant.expiresAt, now),
+      ),
+    )
+    .orderBy(desc(gmCopilotGrant.createdAt))
+    .limit(1);
+
+  const row = rows[0];
+  if (!row) {
+    throw new McpAuthzError(
+      "Campanha não autorizada para esta conexão MCP ou autorização revogada/expirada.",
+      "GRANT_NOT_FOUND",
+      403,
+    );
+  }
+
+  if (row.memberRole !== "gm" || row.memberStatus !== "active") {
+    throw new McpAuthzError(
+      "Você não possui papel ativo de Mestre nesta campanha.",
+      "ROLE_REVOKED",
+      403,
+    );
+  }
+
+  const effectiveScopes = row.scopes.filter((s) => principal.tokenScopes.has(s));
+  if (!effectiveScopes.includes(requiredScope)) {
+    throw new McpAuthzError(
+      `A autorização desta campanha não inclui o escopo "${requiredScope}".`,
+      "INSUFFICIENT_SCOPE",
+      403,
+      [requiredScope],
+    );
+  }
+
+  await db
+    .update(gmCopilotGrant)
+    .set({ lastUsedAt: now, updatedAt: now })
+    .where(eq(gmCopilotGrant.id, row.grantId));
+
+  return {
+    grantId: row.grantId,
+    campaignId: row.campaignId,
+    campaignTitle: row.campaignTitle,
+    campaignDescription: row.campaignDescription,
+    campaignStatus: row.campaignStatus,
+    scopes: effectiveScopes,
+    expiresAt: row.expiresAt.toISOString(),
+    lastUsedAt: now.toISOString(),
+  };
+}
+
+// =========================================================================
+// Gestão de conexões e grants pela UI web autenticada (/mesa/conexoes-ia)
+// =========================================================================
+
+export interface CopilotGrantView {
+  id: string;
+  clientId: string;
+  clientName: string;
+  campaignId: string;
+  campaignTitle: string;
+  scopes: GmCopilotScope[];
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface CopilotConnectionSummary {
+  clientId: string;
+  clientName: string;
+  clientUri: string | null;
+  hasActiveOAuthConsent: boolean;
+  oauthConsentScopes: string[];
+  grants: CopilotGrantView[];
+}
+
+export async function listUserCopilotOverview(userId: string, email?: string | null) {
+  const mcpEnabled = isMcpEnabled();
+  const mcpAllowed = isMcpAllowedForUser(userId, email);
+  const resourceUrl = getMcpResourceUrl();
+  const now = new Date();
+
+  const gmCampaignRows = await db
+    .select({
+      id: gmCampaign.id,
+      title: gmCampaign.title,
+      status: gmCampaign.status,
+      updatedAt: gmCampaign.updatedAt,
+    })
+    .from(gmMember)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmMember.campaignId))
+    .where(
+      and(
+        eq(gmMember.userId, userId),
+        eq(gmMember.role, "gm"),
+        eq(gmMember.status, "active"),
+      ),
+    )
+    .orderBy(desc(gmCampaign.updatedAt));
+
+  const grantRows = await db
+    .select({
+      id: gmCopilotGrant.id,
+      clientId: gmCopilotGrant.clientId,
+      clientName: gmCopilotGrant.clientName,
+      campaignId: gmCopilotGrant.campaignId,
+      campaignTitle: gmCampaign.title,
+      scopes: gmCopilotGrant.scopes,
+      expiresAt: gmCopilotGrant.expiresAt,
+      revokedAt: gmCopilotGrant.revokedAt,
+      lastUsedAt: gmCopilotGrant.lastUsedAt,
+      createdAt: gmCopilotGrant.createdAt,
+    })
+    .from(gmCopilotGrant)
+    .innerJoin(gmCampaign, eq(gmCampaign.id, gmCopilotGrant.campaignId))
+    .where(
+      and(
+        eq(gmCopilotGrant.userId, userId),
+        eq(gmCopilotGrant.resource, resourceUrl),
+      ),
+    )
+    .orderBy(desc(gmCopilotGrant.createdAt));
+
+  const consentRows = await db
+    .select({
+      clientId: oauthConsent.clientId,
+      scopes: oauthConsent.scopes,
+      clientName: oauthClient.name,
+      clientUri: oauthClient.uri,
+    })
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .where(eq(oauthConsent.userId, userId));
+
+  const connectionMap = new Map<string, CopilotConnectionSummary>();
+
+  for (const consent of consentRows) {
+    connectionMap.set(consent.clientId, {
+      clientId: consent.clientId,
+      clientName: consent.clientName || consent.clientId,
+      clientUri: consent.clientUri ?? null,
+      hasActiveOAuthConsent: true,
+      oauthConsentScopes: consent.scopes ?? [],
+      grants: [],
+    });
+  }
+
+  for (const g of grantRows) {
+    let conn = connectionMap.get(g.clientId);
+    if (!conn) {
+      conn = {
+        clientId: g.clientId,
+        clientName: g.clientName,
+        clientUri: null,
+        hasActiveOAuthConsent: false,
+        oauthConsentScopes: [],
+        grants: [],
+      };
+      connectionMap.set(g.clientId, conn);
+    }
+    const active = g.revokedAt === null && g.expiresAt.getTime() > now.getTime();
+    conn.grants.push({
+      id: g.id,
+      clientId: g.clientId,
+      clientName: g.clientName,
+      campaignId: g.campaignId,
+      campaignTitle: g.campaignTitle,
+      scopes: g.scopes,
+      expiresAt: g.expiresAt.toISOString(),
+      revokedAt: g.revokedAt ? g.revokedAt.toISOString() : null,
+      lastUsedAt: g.lastUsedAt ? g.lastUsedAt.toISOString() : null,
+      createdAt: g.createdAt.toISOString(),
+      active,
+    });
+  }
+
+  return {
+    mcpEnabled,
+    mcpAllowed,
+    resourceUrl,
+    connections: Array.from(connectionMap.values()),
+    gmCampaigns: gmCampaignRows.map((c) => ({
+      id: c.id,
+      title: c.title,
+      status: c.status,
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+  };
+}
+
+/**
+ * Cria ou atualiza grants explícitos por campanha após confirmação do usuário na UI web.
+ * Nunca cria grants automaticamente; verifica papel GM ativo para cada campanha informada.
+ */
+export async function saveUserCampaignGrants(input: {
+  userId: string;
+  email?: string | null;
+  clientId: string;
+  campaignIds: string[];
+  scopes: string[];
+  ttlDays?: number;
+  origin?: string | null;
+}): Promise<{ grants: Array<{ id: string; campaignId: string; scopes: GmCopilotScope[]; expiresAt: string }> }> {
+  if (!isMcpAllowedForUser(input.userId, input.email)) {
+    throw new GmCampaignError("Copiloto MCP indisponível para esta conta.", 403);
+  }
+
+  const normalizedScopes = normalizeGmCopilotScopes(input.scopes);
+  if (normalizedScopes.length === 0) {
+    throw new GmCampaignError("Selecione ao menos um escopo válido do Copiloto.", 400);
+  }
+  const uniqueCampaignIds = Array.from(new Set(input.campaignIds));
+  if (uniqueCampaignIds.length === 0) {
+    throw new GmCampaignError("Selecione ao menos uma campanha para autorizar.", 400);
+  }
+
+  const ttlDays = Math.max(1, Math.min(90, Math.floor(input.ttlDays ?? 30)));
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000);
+  const resource = getMcpResourceUrl();
+  const correlationId = randomUUID();
+
+  return db.transaction(async (tx) => {
+    const [clientRow] = await tx
+      .select({
+        clientId: oauthClient.clientId,
+        name: oauthClient.name,
+        disabled: oauthClient.disabled,
+      })
+      .from(oauthClient)
+      .where(eq(oauthClient.clientId, input.clientId));
+
+    if (!clientRow || clientRow.disabled) {
+      throw new GmCampaignError("Cliente OAuth não encontrado ou desabilitado.", 404);
+    }
+
+    const gmRows = await tx
+      .select({ campaignId: gmMember.campaignId })
+      .from(gmMember)
+      .where(
+        and(
+          eq(gmMember.userId, input.userId),
+          eq(gmMember.role, "gm"),
+          eq(gmMember.status, "active"),
+          inArray(gmMember.campaignId, uniqueCampaignIds),
+        ),
+      );
+
+    if (gmRows.length !== uniqueCampaignIds.length) {
+      throw new GmCampaignError(
+        "Uma ou mais campanhas selecionadas não pertencem a você como Mestre ativo.",
+        403,
+      );
+    }
+
+    const clientName = clientRow.name?.trim() || clientRow.clientId;
+    const saved: Array<{
+      id: string;
+      campaignId: string;
+      scopes: GmCopilotScope[];
+      expiresAt: string;
+    }> = [];
+
+    for (const campaignId of uniqueCampaignIds) {
+      // Revoga grants ativos anteriores para a mesma tupla antes de emitir o novo grant explícito.
+      await tx
+        .update(gmCopilotGrant)
+        .set({ revokedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(gmCopilotGrant.userId, input.userId),
+            eq(gmCopilotGrant.clientId, input.clientId),
+            eq(gmCopilotGrant.campaignId, campaignId),
+            eq(gmCopilotGrant.resource, resource),
+            isNull(gmCopilotGrant.revokedAt),
+          ),
+        );
+
+      const id = randomUUID();
+      await tx.insert(gmCopilotGrant).values({
+        id,
+        userId: input.userId,
+        clientId: input.clientId,
+        clientName,
+        campaignId,
+        resource,
+        scopes: normalizedScopes,
+        expiresAt,
+        revokedAt: null,
+        lastUsedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await tx.insert(gmCopilotAuditLog).values({
+        id: randomUUID(),
+        correlationId,
+        userId: input.userId,
+        clientId: input.clientId,
+        campaignId,
+        action: "grant.authorized",
+        origin: sanitizeOriginForAudit(input.origin),
+        resourceId: id,
+        outcome: "ok",
+        errorCode: null,
+      });
+
+      saved.push({
+        id,
+        campaignId,
+        scopes: normalizedScopes,
+        expiresAt: expiresAt.toISOString(),
+      });
+    }
+
+    return { grants: saved };
+  });
+}
+
+/**
+ * Revoga um único grant de campanha (efeito imediato mesmo para JWTs ainda não vencidos).
+ */
+export async function revokeSingleCopilotGrant(
+  userId: string,
+  grantId: string,
+  origin?: string | null,
+): Promise<{ ok: true; grantId: string; revokedAt: string }> {
+  const now = new Date();
+  const correlationId = randomUUID();
+
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(gmCopilotGrant)
+      .where(and(eq(gmCopilotGrant.id, grantId), eq(gmCopilotGrant.userId, userId)))
+      .for("update");
+
+    if (!existing) {
+      throw new GmCampaignError("Autorização não encontrada.", 404);
+    }
+
+    if (!existing.revokedAt) {
+      await tx
+        .update(gmCopilotGrant)
+        .set({ revokedAt: now, updatedAt: now })
+        .where(eq(gmCopilotGrant.id, grantId));
+
+      await tx.insert(gmCopilotAuditLog).values({
+        id: randomUUID(),
+        correlationId,
+        userId,
+        clientId: existing.clientId,
+        campaignId: existing.campaignId,
+        action: "grant.revoked",
+        origin: sanitizeOriginForAudit(origin),
+        resourceId: grantId,
+        outcome: "ok",
+        errorCode: null,
+      });
+    }
+
+    return {
+      ok: true as const,
+      grantId,
+      revokedAt: (existing.revokedAt ?? now).toISOString(),
+    };
+  });
+}
+
+/**
+ * Revoga completamente uma conexão OAuth de cliente para o usuário:
+ * - Marca todos os gm_copilot_grant ativos como revogados
+ * - Remove oauth_consent do usuário para este clientId
+ * - Revoga todos os oauth_access_token e oauth_refresh_token do usuário para este clientId
+ */
+export async function revokeEntireCopilotClient(
+  userId: string,
+  clientId: string,
+  origin?: string | null,
+): Promise<{ ok: true; clientId: string; revokedAt: string }> {
+  const now = new Date();
+  const correlationId = randomUUID();
+
+  return db.transaction(async (tx) => {
+    await tx
+      .update(gmCopilotGrant)
+      .set({ revokedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(gmCopilotGrant.userId, userId),
+          eq(gmCopilotGrant.clientId, clientId),
+          isNull(gmCopilotGrant.revokedAt),
+        ),
+      );
+
+    await tx
+      .delete(oauthConsent)
+      .where(
+        and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
+      );
+
+    await tx
+      .update(oauthAccessToken)
+      .set({ revoked: now })
+      .where(
+        and(
+          eq(oauthAccessToken.userId, userId),
+          eq(oauthAccessToken.clientId, clientId),
+          isNull(oauthAccessToken.revoked),
+        ),
+      );
+
+    await tx
+      .update(oauthRefreshToken)
+      .set({ revoked: now })
+      .where(
+        and(
+          eq(oauthRefreshToken.userId, userId),
+          eq(oauthRefreshToken.clientId, clientId),
+          isNull(oauthRefreshToken.revoked),
+        ),
+      );
+
+    await tx.insert(gmCopilotAuditLog).values({
+      id: randomUUID(),
+      correlationId,
+      userId,
+      clientId,
+      campaignId: null,
+      action: "connection.revoked",
+      origin: sanitizeOriginForAudit(origin),
+      resourceId: clientId,
+      outcome: "ok",
+      errorCode: null,
+    });
+
+    return { ok: true as const, clientId, revokedAt: now.toISOString() };
+  });
+}
+
+export async function cleanupCopilotOperationalRows(): Promise<{
+  expiredIdempotencyDeleted: number;
+  oldAuditDeleted: number;
+}> {
+  const now = new Date();
+  const auditCutoff = new Date(
+    now.getTime() - MCP_AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+  );
+
+  const deletedIdemp = await db
+    .delete(gmCopilotIdempotency)
+    .where(lt(gmCopilotIdempotency.expiresAt, now))
+    .returning({ id: gmCopilotIdempotency.id });
+
+  const deletedAudit = await db
+    .delete(gmCopilotAuditLog)
+    .where(lt(gmCopilotAuditLog.createdAt, auditCutoff))
+    .returning({ id: gmCopilotAuditLog.id });
+
+  return {
+    expiredIdempotencyDeleted: deletedIdemp.length,
+    oldAuditDeleted: deletedAudit.length,
+  };
+}
