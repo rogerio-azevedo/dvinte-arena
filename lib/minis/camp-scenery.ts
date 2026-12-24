@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { ArenaMap } from "@/lib/rules/types";
 import { CARAVAN_ASSET_ROOT, fitSceneryAsset, type SceneryProp } from "./caravan-scenery";
 import { disposeObject } from "./figure";
+import { groundUvTransform } from "./campaign-ground";
 
 export const CAMP_NIGHT_PRESET = "camp-night" as const;
 
@@ -307,6 +308,7 @@ export function buildCampNightScenery(
   group: THREE.Group,
   alive: () => boolean,
   load: LoadProp = async (url) => (await new GLTFLoader().loadAsync(url)).scene,
+  loadGround: (url: string) => Promise<THREE.Texture> = (url) => new THREE.TextureLoader().loadAsync(url),
 ): { flicker: CampFireFlickerHandle; ready: Promise<void> } {
   // Deep moonlit forest floor surrounding the board
   const outerMat = new THREE.MeshStandardMaterial({ color: 0x161f18, roughness: 0.98 });
@@ -315,6 +317,7 @@ export function buildCampNightScenery(
   outerFloor.position.y = -0.02;
   outerFloor.receiveShadow = true;
   outerFloor.raycast = () => {};
+  outerFloor.name = "camp-ground-texture";
   group.add(outerFloor);
 
   // Tile clearing with subtle earth clearing around the fire fading to dark forest grass
@@ -346,6 +349,32 @@ export function buildCampNightScenery(
   tiles.raycast = () => {};
   group.add(tiles);
 
+  // Same photoreal top-down clearing as the Arena. Scale it beyond the 16×11
+  // playable board so the forest/rock border sits beneath the perimeter props.
+  // Keep the procedural floor until the image is loaded; lighting and fog are
+  // unchanged because the texture uses a shadow-receiving standard material.
+  const groundReady = Promise.resolve().then(() => loadGround("/maps/clareira.jpg")).then((texture) => {
+    if (!alive()) {
+      texture.dispose();
+      return;
+    }
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+    const uv = groundUvTransform(24, 18);
+    texture.repeat.set(uv.repeatX, uv.repeatY);
+    texture.offset.set(uv.offsetX, uv.offsetY);
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    outerMat.map = texture;
+    outerMat.color.set(0xffffff);
+    outerMat.needsUpdate = true;
+    outerFloor.position.y = 0.001;
+    group.remove(tiles);
+    disposeObject(tiles);
+  }).catch(() => {
+    // Preserve the old playable clearing if the texture fails to load.
+  });
+
   // Campfire + bedrolls + rustic sitting logs
   const { group: fireGroup, handle: flicker } = buildProceduralCampfire();
   group.add(fireGroup, buildCampBedrolls(), buildCampSeatingLogs());
@@ -358,7 +387,7 @@ export function buildCampNightScenery(
   for (const entry of entries) group.add(entry.fallback);
 
   const urls = [...new Set(entries.map((e) => e.spec.asset))];
-  const ready = Promise.all(
+  const propsReady = Promise.all(
     urls.map(async (asset) => {
       try {
         const source = await load(`${CARAVAN_ASSET_ROOT}/${asset}`);
@@ -380,5 +409,5 @@ export function buildCampNightScenery(
     }),
   ).then(() => undefined);
 
-  return { flicker, ready };
+  return { flicker, ready: Promise.all([propsReady, groundReady]).then(() => undefined) };
 }

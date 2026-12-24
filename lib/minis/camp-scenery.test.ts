@@ -20,13 +20,30 @@ describe("Camp night 3D scenery and low-opacity silhouette FX", () => {
       group,
       () => true,
       async () => new THREE.Group(),
+      async (url) => {
+        expect(url).toBe("/maps/clareira.jpg");
+        return new THREE.Texture();
+      },
     );
     await ready;
+    const floor = group.getObjectByName("camp-ground-texture") as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+    expect(floor.material.map).toBeInstanceOf(THREE.Texture);
+    expect(floor.receiveShadow).toBe(true);
+    expect(floor.position.y).toBe(0.001);
     expect(flicker.light).toBeInstanceOf(THREE.PointLight);
     expect(flicker.flames.length).toBe(3);
 
     updateCampFireFlicker(flicker, 1.25, false);
     expect(flicker.light.intensity).toBeGreaterThan(0);
+  });
+
+  test("keeps procedural terrain if the clearing texture fails", async () => {
+    const group = new THREE.Group();
+    const { ready } = buildCampNightScenery(group, () => true, async () => new THREE.Group(), async () => { throw new Error("missing texture"); });
+    await ready;
+    const floor = group.getObjectByName("camp-ground-texture") as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+    expect(floor.material.map).toBeNull();
+    expect(group.children.some((child) => child instanceof THREE.InstancedMesh)).toBe(true);
   });
 
   test("low-opacity silhouette cue animates smoothly, is non-raycastable, and disposes cleanly at end", () => {
