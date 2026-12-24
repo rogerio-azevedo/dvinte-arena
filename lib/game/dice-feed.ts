@@ -44,6 +44,7 @@ export interface DiceStage {
   /** Dano efetivo após Redução de Dano, quando menor que o dano rolado. */
   dealt?: number;
   drLabel?: string;
+  nonlethal?: boolean;
 }
 
 export interface DiceBatch {
@@ -138,8 +139,13 @@ function opposedKindLabel(kind: OpposedCheckSummary["kind"], eventType: string):
   if (kind === "trip") return "Derrubar";
   if (kind === "escape-artist") return "Arte da Fuga";
   if (kind === "adhesive-break") return "Romper adesivo (Força)";
+  if (kind === "pin") return "Imobilizar";
+  if (kind === "hog-tie") return "Algemar";
+  if (kind === "restraint-break") return "Escapar das amarras";
   if (eventType === "grapple-escape") return "Soltar-se (Agarrar)";
   if (eventType === "grapple-damage") return "Dano no agarrar";
+  if (eventType === "grapple-pin") return "Imobilizar";
+  if (eventType === "grapple-hog-tie") return "Algemar";
   return "Agarrar";
 }
 
@@ -333,7 +339,9 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         event.type === "grapple-hold" ||
         event.type === "grapple-fail" ||
         event.type === "grapple-escape" ||
-        event.type === "grapple-damage") &&
+        event.type === "grapple-damage" ||
+        event.type === "grapple-pin" ||
+        event.type === "grapple-hog-tie") &&
       event.opposed
     ) {
       const batch = startBatch(event);
@@ -451,22 +459,27 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if (event.type === "sneak" && event.dice && event.dice.length > 0) {
+    if ((event.type === "sneak" || event.type === "nonlethal-strike") && event.dice && event.dice.length > 0) {
       if (!open) startBatch(event);
       open!.stages.push({
         kind: "sneak",
         dice: event.dice,
         bonus: event.bonus ?? 0,
         total: event.total ?? sumDice(event.dice),
-        label: "Ataque furtivo",
+        label: event.type === "nonlethal-strike" ? "Exaurir (não letal)" : "Ataque furtivo",
+        ...(event.nonlethal ? { nonlethal: true } : {}),
       });
       continue;
     }
 
     if ((event.type === "damage" || event.type === "constrict") && event.dice && event.dice.length > 0) {
       if (!open) startBatch(event);
-      const sneak = open!.stages.find((stage) => stage.kind === "sneak");
-      const sneakTotal = event.type === "constrict" ? 0 : (sneak?.total ?? 0);
+      const sneakTotal =
+        event.type === "constrict"
+          ? 0
+          : open!.stages
+              .filter((stage) => stage.kind === "sneak")
+              .reduce((sum, stage) => sum + stage.total, 0);
       const total = (event.total ?? 0) - sneakTotal;
       const drReduced =
         event.dealt !== undefined &&
@@ -477,7 +490,13 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         dice: event.dice,
         bonus: (event.bonus ?? 0) - sneakTotal,
         total,
-        label: event.type === "constrict" ? "Constrição" : "Dano",
+        label:
+          event.type === "constrict"
+            ? "Constrição"
+            : event.nonlethal
+              ? "Dano não letal"
+              : "Dano",
+        ...(event.nonlethal ? { nonlethal: true } : {}),
         ...(drReduced ? { dealt: event.dealt, drLabel: event.drLabel } : {}),
       });
       const fxEvents: CombatEvent[] = [];
@@ -503,6 +522,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         total: event.total,
         dealt: event.dealt,
         drLabel: event.drLabel,
+        ...(event.nonlethal ? { nonlethal: true } : {}),
         message: "",
       });
       const next = events[index + 1];

@@ -283,7 +283,7 @@ function livingEnemies(
 ): Combatant[] {
   const canSee = (c: Combatant) => !visibleEnemyIds || visibleEnemyIds.has(c.id);
   const fighting = state.combatants.filter(
-    (c) => c.team !== actor.team && canSee(c) && !isOutOfFight(c) && c.hp >= 0,
+    (c) => c.team !== actor.team && canSee(c) && !isOutOfFight(c) && !c.restraint && c.hp >= 0,
   );
   if (fighting.length > 0) return fighting;
   return state.combatants.filter(
@@ -350,6 +350,8 @@ function actionTieBreakKey(action: CombatAction): string {
     action.holdId ?? "",
     action.escapeMethod ?? "",
     action.grabIntent ?? "",
+    action.damageMode ?? "",
+    action.restraintKind ?? "",
     action.style ?? "",
     action.edgeId ?? "",
     action.accelerated ? "accel" : "",
@@ -553,16 +555,47 @@ function scoreAttackHitValue(
   difficulty: AiDifficulty,
   level: Cunning,
   profile: TacticalProfile,
-  opts: { charge?: boolean; grabIntent?: CombatAction["grabIntent"] },
+  opts: { charge?: boolean; grabIntent?: CombatAction["grabIntent"]; damageMode?: "lethal" | "nonlethal" },
 ): { value: number; reasons: string[] } {
   const weights = difficultyWeights(difficulty);
   const reasons: string[] = [];
+  const effectiveMode: "lethal" | "nonlethal" =
+    opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
+  const isNonlethal = effectiveMode === "nonlethal";
+  const sobCustodia = isNonlethal && attack.kind === "melee" && (actor.justiciarLevel ?? 0) >= 1;
+  const modePenalty =
+    isNonlethal && !attack.defaultNonlethal && !sobCustodia
+      ? -4
+      : !isNonlethal && Boolean(attack.defaultNonlethal)
+        ? -4
+        : 0;
   const hitProb = estimateHitProbability(state, actor, attack, target, {
     charge: opts.charge,
-    penalty: isGloballyGrappled(state, actor.id) ? -4 : 0,
+    penalty: (isGloballyGrappled(state, actor.id) ? -4 : 0) + modePenalty,
   });
   const avgDmg = expectedAttackDamage(actor, attack);
   let value = avgDmg * (0.4 + hitProb * 0.6);
+  if (isNonlethal && !attack.defaultNonlethal && !sobCustodia) {
+    // Criaturas/NPCs sem Sob Custódia não preferem golpe não letal com -4 por padrão.
+    value -= 12;
+    reasons.push("naoLetalPenalidade");
+  } else if (sobCustodia && !target.undead && !target.construct && !target.nonlethalImmune) {
+    const jLvl = actor.justiciarLevel ?? 0;
+    const exaurirDice = jLvl >= 10 ? 4 : jLvl >= 7 ? 3 : jLvl >= 4 ? 2 : 1;
+    const exposed =
+      wouldFlank(state, actor, actor.position, target) ||
+      target.flatFooted ||
+      hasCondition(target, "flat-footed") ||
+      hasCondition(target, "pinned");
+    if (exposed) {
+      const exaurirAvg = exaurirDice * 3.5;
+      value += exaurirAvg * (0.4 + hitProb * 0.6) + (jLvl >= 2 ? 3 : 0);
+      reasons.push(`exaurir+${exaurirDice}d6`);
+    }
+  } else if (isNonlethal && (target.undead || target.construct || target.nonlethalImmune)) {
+    value = -20;
+    reasons.push("imuneNaoLetal");
+  }
   reasons.push(`danoEsperado=${avgDmg.toFixed(1)} pAcerto=${hitProb.toFixed(2)}`);
 
   // Onda M2: Bote (Pounce) e Investida Poderosa valorizam MUITO a investida!
@@ -704,8 +737,20 @@ function scoreAction(
     return scoreClimbAction(state, actor, action, enemies, focus, reach, difficulty, guides);
   }
 
-  // Priorizar escape quando o próprio monstro está preso como vítima.
+  // Priorizar escape quando o próprio monstro está preso como vítima (ou algemado).
   if (action.type === "grapple-escape") {
+    if (action.holdId === "restraint" && actor.restraint) {
+      let prob = 0.2;
+      if (action.escapeMethod === "escape-artist") {
+        const ea = escapeArtistModifier(actor);
+        if (ea === null) return { action, score: 0, reasons: ["semArteDaFuga"] };
+        prob = Math.max(0.05, Math.min(0.95, (21 - (actor.restraint.useRopeDc - ea)) / 20));
+      } else {
+        const strMod = abilityModifier(effectiveAbilityScore(actor, "str"));
+        prob = Math.max(0.05, Math.min(0.95, (21 - (actor.restraint.strengthDc - strMod)) / 20));
+      }
+      return { action, score: 44 + prob * 20, reasons: [`escaparAmarras(${action.escapeMethod}) p=${prob.toFixed(2)}`] };
+    }
     const hold = holdsOnTarget(state, actor.id).find((h) => h.id === action.holdId);
     if (!hold) return { action, score: 0, reasons: ["holdInvalido"] };
     const grappler = state.combatants.find((c) => c.id === hold.grapplerId);
@@ -730,6 +775,26 @@ function scoreAction(
     const base = profile === "caster" ? 46 : 38;
     const score = base + prob * 18;
     return { action, score, reasons: [`escapar(${action.escapeMethod}) p=${prob.toFixed(2)}`] };
+  }
+
+  if (action.type === "grapple-pin") {
+    const hold = (state.holds ?? []).find((h) => h.id === action.holdId);
+    const target = enemies.find((e) => e.id === action.targetId);
+    if (!hold || !target) return { action, score: 0, reasons: ["semAlvo"] };
+    const winProb = opposedWinProbability(grappleModifier(actor), grappleModifier(target));
+    const wantsHogTie =
+      (actor.justiciarLevel ?? 0) >= 5 &&
+      (actor.justiciarLevel ?? 0) < 8 &&
+      (actor.restraints?.some((r) => r.count > 0) ?? false);
+    const score = wantsHogTie ? 44 + winProb * 18 : 18 + winProb * 10;
+    return { action, score, reasons: [`imobilizar p=${winProb.toFixed(2)}`] };
+  }
+
+  if (action.type === "grapple-hog-tie") {
+    const target = enemies.find((e) => e.id === action.targetId);
+    if (!target) return { action, score: 0, reasons: ["semAlvo"] };
+    const winProb = opposedWinProbability(grappleModifier(actor), grappleModifier(target));
+    return { action, score: 56 + winProb * 20, reasons: [`algemar p=${winProb.toFixed(2)}`] };
   }
 
   if (action.type === "grapple-damage") {
@@ -985,6 +1050,7 @@ function scoreAction(
     if (!target || !attack) return { action, score: 0, reasons: ["semAlvo"] };
     const evalAtk = scoreAttackHitValue(state, actor, attack, target, difficulty, level, profile, {
       grabIntent: action.grabIntent,
+      damageMode: action.damageMode,
     });
     let score = 34 + evalAtk.value * 1.45;
     if (level === "smart" && weakest && target.id === weakest.id) score += 10 * weights.focus;
@@ -1002,6 +1068,7 @@ function scoreAction(
     const evalAtk = scoreAttackHitValue(state, actor, attack, target, difficulty, level, profile, {
       charge: action.type === "charge",
       grabIntent: action.grabIntent,
+      damageMode: action.damageMode,
     });
     let score = 30 + evalAtk.value;
     if (level === "smart" && weakest && target.id === weakest.id) score += 10 * weights.focus;

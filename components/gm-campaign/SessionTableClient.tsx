@@ -134,16 +134,23 @@ function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
 }
 
 function actionLabel(action: CombatAction, combat: CombatState): string {
+  const actor = combat.combatants.find((c) => c.id === action.actorId);
   const target = action.targetId
     ? combat.combatants.find((c) => c.id === action.targetId)?.name
     : undefined;
+  const nonlethalSuffix =
+    action.damageMode === "nonlethal"
+      ? (actor?.justiciarLevel ?? 0) >= 1
+        ? " [Sob Custódia · não letal]"
+        : " [Não letal −4]"
+      : "";
   switch (action.type) {
     case "attack":
-      return `Atacar ${target ?? ""}`;
+      return `Atacar ${target ?? ""}${nonlethalSuffix}`;
     case "full-attack":
-      return `Ataque total ${target ?? ""}`;
+      return `Ataque total ${target ?? ""}${nonlethalSuffix}`;
     case "charge":
-      return `Investida em ${target ?? ""}`;
+      return `Investida em ${target ?? ""}${nonlethalSuffix}`;
     case "cast":
       return `Magia ${action.spellId ?? ""}${target ? ` → ${target}` : ""}`;
     case "stand-up":
@@ -163,9 +170,26 @@ function actionLabel(action: CombatAction, combat: CombatState): string {
     case "grapple-start":
       return `Agarrar ${target ?? ""}`;
     case "grapple-escape":
-      return "Soltar-se";
+      if (action.holdId === "restraint" && actor?.restraint) {
+        return action.escapeMethod === "escape-artist"
+          ? `Escapar das amarras (Arte da Fuga CD ${actor.restraint.useRopeDc})`
+          : `Escapar das amarras (Força CD ${actor.restraint.strengthDc})`;
+      }
+      return action.escapeMethod === "escape-artist"
+        ? "Soltar-se (Arte da Fuga)"
+        : action.escapeMethod === "strength"
+          ? "Soltar-se (Força)"
+          : "Soltar-se (Agarrar)";
     case "grapple-damage":
       return "Dano no agarrar";
+    case "grapple-pin":
+      return `Imobilizar ${target ?? ""}`;
+    case "grapple-hog-tie": {
+      const restLabel =
+        actor?.restraints?.find((r) => r.kind === action.restraintKind)?.label ??
+        action.restraintKind;
+      return `Algemar ${target ?? ""}${restLabel ? ` (${restLabel})` : ""}`;
+    }
     case "grapple-release":
       return "Soltar alvo";
     case "end-turn":
@@ -193,6 +217,7 @@ export function SessionTableClient({
   const [toast, setToast] = useState<string | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
   const [sideTab, setSideTab] = useState<"actions" | "party" | "gm" | "log">("actions");
+  const [attackDamageMode, setAttackDamageMode] = useState<"lethal" | "nonlethal">("lethal");
 
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [pickingMoveTargetId, setPickingMoveTargetId] = useState<string | null>(null);
@@ -589,7 +614,7 @@ export function SessionTableClient({
       snapshot.encounter &&
       snapshot.encounter.legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
   );
-  const nonMoveActions = (snapshot.encounter?.legalActions ?? []).filter(
+  const allNonMoveActions = (snapshot.encounter?.legalActions ?? []).filter(
     (a) =>
       a.type !== "move" &&
       a.type !== "five-foot-step" &&
@@ -597,6 +622,27 @@ export function SessionTableClient({
       a.type !== "aoo" &&
       a.type !== "decline-aoo",
   );
+  const hasNonlethalOption = allNonMoveActions.some((a) => a.damageMode === "nonlethal");
+  const effectiveDamageMode: "lethal" | "nonlethal" = hasNonlethalOption
+    ? attackDamageMode
+    : "lethal";
+  const nonMoveActions = allNonMoveActions.filter((a) => {
+    if (a.type !== "attack" && a.type !== "full-attack" && a.type !== "charge") return true;
+    const isWanted = (a.damageMode ?? "lethal") === effectiveDamageMode;
+    if (isWanted) return true;
+    // Se escolheu não letal, ainda permite ataques que só existem em modo letal (ex.: arco).
+    if (effectiveDamageMode === "nonlethal") {
+      return !allNonMoveActions.some(
+        (other) =>
+          other.type === a.type &&
+          other.targetId === a.targetId &&
+          other.attackId === a.attackId &&
+          other.style === a.style &&
+          other.damageMode === "nonlethal",
+      );
+    }
+    return false;
+  });
   const isActorNonPlayer = Boolean(
     activeActor && !(activeActor.team === "party" && activeActor.ownerId),
   );
@@ -1236,20 +1282,58 @@ export function SessionTableClient({
                     {/* Ações legais do motor */}
                     {nonMoveActions.length > 0 ? (
                       <div className="space-y-1.5">
+                        {hasNonlethalOption && (
+                          <div
+                            role="group"
+                            aria-label="Modo de dano do ataque"
+                            className="grid grid-cols-2 gap-1 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={effectiveDamageMode === "lethal"}
+                              onClick={() => setAttackDamageMode("lethal")}
+                              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                                effectiveDamageMode === "lethal"
+                                  ? "bg-[#c45c26] text-white"
+                                  : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                              }`}
+                            >
+                              Letal
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={effectiveDamageMode === "nonlethal"}
+                              onClick={() => setAttackDamageMode("nonlethal")}
+                              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                                effectiveDamageMode === "nonlethal"
+                                  ? "bg-sky-700 text-white"
+                                  : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                              }`}
+                            >
+                              {(activeActor?.justiciarLevel ?? 0) >= 1
+                                ? "Sob Custódia (não letal)"
+                                : "Não letal (−4)"}
+                            </button>
+                          </div>
+                        )}
                         <p className="text-[11px] text-[#b9a48a]">
                           Toque num quadrado verde/azul no tabuleiro para mover ou escolha uma ação:
                         </p>
                         <div className="grid grid-cols-1 gap-1.5">
                           {nonMoveActions.slice(0, 18).map((act, idx) => (
                             <button
-                              key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${idx}`}
+                              key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${act.damageMode ?? "lethal"}-${act.restraintKind ?? ""}-${idx}`}
                               type="button"
                               disabled={busy || snapshot.encounter?.paused}
                               onClick={() => void sendCommand({ type: "combat_action", action: act })}
                               className={`rounded-xl px-3 py-2.5 text-left text-xs font-medium transition ${
                                 act.type === "end-turn"
                                   ? "border border-[#3a2a1c] bg-[#221812] text-[#b9a48a]"
-                                  : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
+                                  : act.damageMode === "nonlethal"
+                                    ? "bg-sky-800 text-white hover:bg-sky-700"
+                                    : act.type === "grapple-hog-tie" || act.type === "grapple-pin"
+                                      ? "bg-teal-800 text-white hover:bg-teal-700"
+                                      : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
                               }`}
                             >
                               {actionLabel(act, snapshot.encounter!.combat)}
@@ -1394,8 +1478,9 @@ export function SessionTableClient({
                           </p>
                           <p className="text-[11px] text-[#b9a48a]">
                             {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
-                              ? `${c.hp}/${c.maxHp} PV`
+                              ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
                               : (playerVitality?.label ?? "Ativo")}
+                            {c.restraint && ` · Algemado (${c.restraint.label})`}
                             {c.conditions.length > 0 && ` · ${c.conditions.join(", ")}`}
                           </p>
                         </div>
@@ -1440,6 +1525,9 @@ export function SessionTableClient({
                           <strong>
                             {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
                           </strong>
+                          {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
+                            <span className="text-sky-300"> · Contusão {m.vitals?.nonlethalDamage}</span>
+                          )}
                         </p>
                       )}
                     </div>

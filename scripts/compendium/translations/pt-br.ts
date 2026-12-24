@@ -174,6 +174,8 @@ export const GOODS_NAMES_PT: Readonly<Record<string, string>> = {
   caltrops: "Estrepes",
   candle: "Vela",
   "chain-10-ft": "Corrente (3 m)",
+  manacles: "Algemas",
+  "manacles-masterwork": "Algemas obra-prima",
   "chalk-1-piece": "Giz",
   crowbar: "Pé de cabra",
   "flint-and-steel": "Pederneira e isqueiro",

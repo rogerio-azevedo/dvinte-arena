@@ -54,6 +54,24 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint={detail(summary.greaterTurningParts)}
           />
         )}
+        {(summary.justiciarLevel ?? 0) >= 1 && (
+          <Stat
+            label="Sob Custódia / Exaurir"
+            value={`+${summary.nonlethalStrikeDice ?? 1}d6 não letal`}
+            hint={
+              (summary.justiciarLevel ?? 0) >= 2
+                ? "Sem −4 com arma branca · +1 dano FOR (Incapacitante) · Agarrar Aprimorado"
+                : "Sem −4 com arma branca · Exaurir com alvo exposto"
+            }
+          />
+        )}
+        {(summary.streetSavvyBonus ?? 0) > 0 && (
+          <Stat
+            label="Manha Urbana (manual)"
+            value={`+${summary.streetSavvyBonus}`}
+            hint="Obter Informação para localizar criminosos (bônus situacional)"
+          />
+        )}
       </div>
     </div>
   );

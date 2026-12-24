@@ -8,14 +8,17 @@ import {
   addCondition,
   applyActiveEffect,
   applyDamage,
+  applyNonlethalDamage,
   bypassesDamageReduction,
   canAct,
   formatDrLabel,
   hasCondition,
   heal,
   isHelpless,
+  isImmuneToNonlethal,
   isOutOfFight,
   removeCondition,
+  syncVitalConditions,
   tickActiveEffects,
   type DamageOptions,
 } from "../conditions";
@@ -144,7 +147,10 @@ import {
 import { MONSTER_CATALOG_REVISION } from "@/lib/data/srd/monster-abilities";
 import {
   availableNaturalSlots,
+  availableRestraints,
   canCastInGrappleState,
+  canHogTieInGrapple,
+  canPinInGrapple,
   canStartBasicGrapple,
   canTripTarget,
   canUseAttackInGrappleState,
@@ -166,11 +172,14 @@ import {
   isGloballyGrappled,
   isGrapplingWith,
   isMemberOccupied,
+  isOoze,
   isTacticsV2,
   occupiedMemberIds,
   releaseHold,
   resolveOpposedCheck,
   resolveTripCheck,
+  RESTRAINT_SPECS,
+  ropeSkillModifier,
   syncGrappledConditions,
   unarmedGrappleDamageDice,
 } from "./maneuvers";
@@ -268,6 +277,52 @@ function abilityScore(combatant: Combatant, ability: Ability): number {
   return effectiveAbilityScore(combatant, ability);
 }
 
+function nonlethalStrikeDiceForLevel(justiciarLevel: number): number {
+  if (justiciarLevel <= 0) return 0;
+  return Math.min(4, 1 + Math.floor((justiciarLevel - 1) / 3));
+}
+
+function isTargetDeniedDex(
+  target: Combatant,
+  attacker: Combatant | null,
+  state?: CombatState,
+  kind: "normal" | "touch" | "flat" = "normal",
+): boolean {
+  const helpless = isHelpless(target);
+  const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
+  const blinded = hasCondition(target, "blinded");
+  const pinned = hasCondition(target, "pinned");
+  const grappledVsThirdParty = Boolean(
+    state &&
+      isGloballyGrappled(state, target.id) &&
+      (!attacker || !isGrapplingWith(state, target.id, attacker.id)),
+  );
+  return helpless || blinded || pinned || (flat && !target.uncannyDodge) || grappledVsThirdParty;
+}
+
+function exaurirImmunityReason(target: Combatant): string | null {
+  if (target.undead || (target.creatureType ?? "").toLowerCase().includes("undead")) {
+    return "morto-vivo (imune a dano não letal e sem áreas vitais)";
+  }
+  if (target.construct || (target.creatureType ?? "").toLowerCase().includes("construct")) {
+    return "constructo (imune a dano não letal e sem áreas vitais)";
+  }
+  if (isImmuneToNonlethal(target)) {
+    return "imune a dano não letal";
+  }
+  if (target.incorporeal) {
+    return "criatura incorpórea (sem anatomia compreensível)";
+  }
+  if (isOoze(target)) {
+    return "limo (sem anatomia compreensível)";
+  }
+  const type = (target.creatureType ?? "").toLowerCase();
+  if (type.includes("plant")) return "planta (sem anatomia compreensível)";
+  if (type.includes("elemental")) return "elemental (sem anatomia compreensível)";
+  if (type.includes("swarm")) return "enxame (sem anatomia compreensível)";
+  return null;
+}
+
 function combatantAc(
   target: Combatant,
   attacker: Combatant | null,
@@ -276,14 +331,7 @@ function combatantAc(
   opts: { movementAoo?: boolean; state?: CombatState; attackRange?: "melee" | "ranged" } = {},
 ): number {
   const dexMod = abilityModifier(abilityScore(target, "dex"));
-  const helpless = isHelpless(target);
-  const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
-  const grappledVsThirdParty = Boolean(
-    opts.state &&
-      isGloballyGrappled(opts.state, target.id) &&
-      (!attacker || !isGrapplingWith(opts.state, target.id, attacker.id)),
-  );
-  const denyDex = helpless || (flat && !target.uncannyDodge) || grappledVsThirdParty;
+  const denyDex = isTargetDeniedDex(target, attacker, opts.state, kind);
   const effDelta = activeEffectAcDelta(target);
   const mobility = opts.movementAoo && hasFeat(target, "mobility") ? 4 : 0;
   const dodge =
@@ -294,6 +342,7 @@ function combatantAc(
     (hasCondition(target, "total-defense") ? 4 : 0);
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
+  const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -309,6 +358,7 @@ function combatantAc(
       dodge +
       chargingPenalty +
       proneMod +
+      pinnedPenalty +
       ragePenalty +
       effDelta.penalty
     );
@@ -323,7 +373,7 @@ function combatantAc(
     dodge,
     maxDex: denyDex ? 0 : target.maxDex,
   });
-  return ac + chargingPenalty + proneMod + ragePenalty + effDelta.penalty + (cover >= 99 ? 0 : cover);
+  return ac + chargingPenalty + proneMod + pinnedPenalty + ragePenalty + effDelta.penalty + (cover >= 99 ? 0 : cover);
 }
 
 function normalizeFacing(value: number): number {
@@ -361,6 +411,7 @@ function assignInitialFacing(combatants: Combatant[]): void {
 }
 
 function canSpendMoveAction(actor: Combatant): boolean {
+  if (hasCondition(actor, "staggered") && actor.usedStandard) return false;
   return (
     !actor.usedMove &&
     !actor.usedFullRound &&
@@ -371,12 +422,15 @@ function canSpendMoveAction(actor: Combatant): boolean {
 }
 
 function hasStandardAction(actor: Combatant): boolean {
+  if (hasCondition(actor, "staggered") && (actor.usedMove || actor.movedThisTurn || (actor.movedFeet ?? 0) > 0)) {
+    return false;
+  }
   if (!actor.usedStandard && !actor.usedFullRound) return true;
   return (actor.extraStandardRemaining ?? 0) > 0;
 }
 
 function spendStandardAction(actor: Combatant): void {
-  if (isSlowed(actor)) {
+  if (isSlowed(actor) || hasCondition(actor, "staggered")) {
     actor.moveLockedAfterStandard = true;
     actor.usedMove = true;
   }
@@ -437,16 +491,26 @@ function cleanupAndLogHolds(state: CombatState): void {
   }
 }
 
+function isCombatantActiveInFight(c: Combatant): boolean {
+  if (hasCondition(c, "dead") || c.hp <= 0) return false;
+  if (hasCondition(c, "unconscious") && !hasCondition(c, "sleeping")) return false;
+  if (c.restraint) return false;
+  return true;
+}
+
 function checkEnd(state: CombatState): void {
-  const partyUp = living(state, "party").some((c) => c.hp > 0 || hasCondition(c, "stable") || hasCondition(c, "disabled"));
-  const monstersUp = living(state, "monsters").some(
-    (c) => !isOutOfFight(c) || hasCondition(c, "disabled"),
-  );
   const partyConscious = state.combatants.some(
-    (c) => c.team === "party" && c.hp > 0 && !hasCondition(c, "dead"),
+    (c) => c.team === "party" && isCombatantActiveInFight(c),
   );
   const monstersConscious = state.combatants.some(
-    (c) => c.team === "monsters" && c.hp > 0 && !hasCondition(c, "dead"),
+    (c) => c.team === "monsters" && isCombatantActiveInFight(c),
+  );
+  const subduedMonsters = state.combatants.filter(
+    (c) =>
+      c.team === "monsters" &&
+      !hasCondition(c, "dead") &&
+      c.hp > 0 &&
+      (Boolean(c.restraint) || (hasCondition(c, "unconscious") && !hasCondition(c, "sleeping"))),
   );
   if (state.endPolicy === "manual-gm") {
     cleanupAndLogHolds(state);
@@ -454,7 +518,10 @@ function checkEnd(state: CombatState): void {
     if (!monstersConscious && lastType !== "end-advisory") {
       log(state, {
         type: "end-advisory",
-        message: "Nenhum adversário ativo no tabuleiro. O mestre pode encerrar o encontro ou revelar reforços.",
+        message:
+          subduedMonsters.length > 0
+            ? `Nenhum adversário ativo no tabuleiro (${subduedMonsters.length} rendido(s)/inconsciente(s) vivo(s) por captura ou dano não letal). O mestre decide o desfecho, custódia, saque e XP.`
+            : "Nenhum adversário ativo no tabuleiro. O mestre pode encerrar o encontro ou revelar reforços.",
       });
     } else if (!partyConscious && lastType !== "end-advisory") {
       log(state, {
@@ -462,14 +529,18 @@ function checkEnd(state: CombatState): void {
         message: "Nenhum herói consciente no tabuleiro. O mestre pode encerrar o encontro ou intervir.",
       });
     }
-    void partyUp;
-    void monstersUp;
     return;
   }
   if (!monstersConscious) {
     state.status = "party_won";
     cleanupAndLogHolds(state);
-    log(state, { type: "end", message: "O grupo venceu o encontro." });
+    log(state, {
+      type: "end",
+      message:
+        subduedMonsters.length > 0
+          ? `O grupo venceu o encontro (${subduedMonsters.length} adversário(s) vivo(s) e neutralizado(s)).`
+          : "O grupo venceu o encontro.",
+    });
   } else if (!partyConscious) {
     state.status = "party_lost";
     cleanupAndLogHolds(state);
@@ -477,8 +548,6 @@ function checkEnd(state: CombatState): void {
   } else {
     cleanupAndLogHolds(state);
   }
-  void partyUp;
-  void monstersUp;
 }
 
 function rollInitiative(state: CombatState, rng: Rng): void {
@@ -538,6 +607,9 @@ export function startCombat(input: {
   for (const c of state.combatants) {
     c.flatFooted = true;
     resetTurnFlags(c);
+    if ((c.nonlethalDamage ?? 0) > 0) {
+      syncVitalConditions(c);
+    }
   }
   assignInitialFacing(state.combatants);
   rollInitiative(state, rng);
@@ -717,21 +789,23 @@ function skipInactive(state: CombatState, rng: Rng): void {
       );
     }
     // Regeneração e Cura Acelerada no início do turno do monstro (Onda M3).
-    if (!hasCondition(actor, "dead") && actor.hp > 0 && actor.hp < actor.maxHp) {
+    if (!hasCondition(actor, "dead") && actor.hp > 0 && (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)) {
       const fastHeal = findFastHealingAbility(actor);
       const regen = findRegenerationAbility(actor);
       if (fastHeal?.effect.healAmount) {
         const before = actor.hp;
+        const beforeNl = actor.nonlethalDamage ?? 0;
         heal(actor, fastHeal.effect.healAmount);
         const gained = actor.hp - before;
-        if (gained > 0) {
+        const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+        if (gained > 0 || nlHealed > 0) {
           log(state, {
             type: "heal",
             actorId: actor.id,
             targetId: actor.id,
             sourceAbilityId: fastHeal.id,
-            total: gained,
-            message: `${actor.name} recupera ${gained} PV por Cura Acelerada (${listedHp(actor)}).`,
+            total: Math.max(gained, nlHealed),
+            message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Acelerada (${listedHp(actor)}).`,
           });
         }
       } else if (regen?.effect.healAmount) {
@@ -746,16 +820,18 @@ function skipInactive(state: CombatState, rng: Rng): void {
           });
         } else {
           const before = actor.hp;
+          const beforeNl = actor.nonlethalDamage ?? 0;
           heal(actor, regen.effect.healAmount);
           const gained = actor.hp - before;
-          if (gained > 0) {
+          const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+          if (gained > 0 || nlHealed > 0) {
             log(state, {
               type: "heal",
               actorId: actor.id,
               targetId: actor.id,
               sourceAbilityId: regen.id,
-              total: gained,
-              message: `${actor.name} regenera ${gained} PV (${listedHp(actor)}).`,
+              total: Math.max(gained, nlHealed),
+              message: `${actor.name} regenera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} (${listedHp(actor)}).`,
             });
           }
         }
@@ -934,11 +1010,13 @@ function meleeAttack(c: Combatant, state?: CombatState): AttackProfile | undefin
 
 function canThreaten(c: Combatant, state?: CombatState): boolean {
   if (state && isGloballyGrappled(state, c.id)) return false;
+  if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state)) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
   if (state && isGloballyGrappled(state, c.id)) return false;
+  if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   if (!canAct(c) || c.aooRemaining <= 0 || !meleeAttack(c, state)) return false;
   const flat = c.flatFooted || hasCondition(c, "flat-footed");
   if (flat && !c.feats.includes("combat-reflexes")) return false;
@@ -950,6 +1028,41 @@ function listedHp(target: Combatant): number | undefined {
     return activeActionOptions.revealHpInLog(target) ? target.hp : undefined;
   }
   return (target.team === "party" || target.ownerId) ? target.hp : undefined;
+}
+
+function listedNonlethal(target: Combatant): number | undefined {
+  if (activeActionOptions?.revealHpInLog) {
+    return activeActionOptions.revealHpInLog(target) ? (target.nonlethalDamage ?? 0) : undefined;
+  }
+  return (target.team === "party" || target.ownerId) ? (target.nonlethalDamage ?? 0) : undefined;
+}
+
+function noteNonlethalTransitions(
+  state: CombatState,
+  target: Combatant,
+  wasStaggered: boolean,
+  wasUnconscious: boolean,
+): void {
+  if (hasCondition(target, "dead") || target.hp <= 0) return;
+  if (!wasUnconscious && hasCondition(target, "unconscious") && !hasCondition(target, "sleeping")) {
+    log(state, {
+      type: "unconscious",
+      targetId: target.id,
+      nonlethal: true,
+      nonlethalTotal: target.nonlethalDamage ?? 0,
+      message: `${target.name} cai inconsciente e indefeso por dano não letal (vivo, não morto).`,
+    });
+    return;
+  }
+  if (!wasStaggered && hasCondition(target, "staggered")) {
+    log(state, {
+      type: "staggered",
+      targetId: target.id,
+      nonlethal: true,
+      nonlethalTotal: target.nonlethalDamage ?? 0,
+      message: `${target.name} fica cambaleante (dano não letal igual aos PV atuais — apenas 1 ação padrão ou de movimento por rodada).`,
+    });
+  }
 }
 
 function noteDown(state: CombatState, target: Combatant, hpBefore: number): void {
@@ -1010,6 +1123,8 @@ function hurt(
   optionsOrType?: DamageOptions | DamageType,
 ): number {
   const hpBefore = target.hp;
+  const wasStaggered = hasCondition(target, "staggered");
+  const wasUnconscious = hasCondition(target, "unconscious");
   const options: DamageOptions | undefined =
     typeof optionsOrType === "string"
       ? { damageType: optionsOrType, ignoreDr: ENERGY_DAMAGE_TYPES.has(optionsOrType) }
@@ -1041,7 +1156,24 @@ function hurt(
     }
   }
   noteDown(state, target, hpBefore);
+  noteNonlethalTransitions(state, target, wasStaggered, wasUnconscious);
   return dealt;
+}
+
+function hurtNonlethal(
+  state: CombatState,
+  target: Combatant,
+  amount: number,
+  options?: DamageOptions,
+): { dealt: number; immune: boolean } {
+  const wasStaggered = hasCondition(target, "staggered");
+  const wasUnconscious = hasCondition(target, "unconscious");
+  const res = applyNonlethalDamage(target, amount, options);
+  if (res.immune) {
+    return res;
+  }
+  noteNonlethalTransitions(state, target, wasStaggered, wasUnconscious);
+  return res;
 }
 
 function alreadyTookMovementAoo(reactor: Combatant, moverId: string): boolean {
@@ -1695,10 +1827,23 @@ function resolveAttack(
     attackPenalty?: number;
     cleave?: boolean;
     grabIntent?: GrappleIntent;
+    damageMode?: "lethal" | "nonlethal";
   } = {},
 ): void {
   if (!isTargetableEnemy(target)) return;
   const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
+  const effectiveDamageMode: "lethal" | "nonlethal" =
+    opts.damageMode ?? (attack.defaultNonlethal ? "nonlethal" : "lethal");
+  const nonlethal =
+    effectiveDamageMode === "nonlethal" && !ranged && attack.kind !== "touch";
+  const sobCustodia =
+    nonlethal && attack.kind === "melee" && (attacker.justiciarLevel ?? 0) >= 1;
+  const nonlethalPenalty =
+    nonlethal && !attack.defaultNonlethal && !sobCustodia
+      ? -4
+      : !nonlethal && Boolean(attack.defaultNonlethal)
+        ? -4
+        : 0;
   const cover = combatCoverBonus(state, attacker, target, { melee: !ranged });
   if (cover >= 99) {
     log(state, {
@@ -1794,7 +1939,8 @@ function resolveAttack(
     intoMelee +
     pronePenalty +
     stylePenalty +
-    grapplePenalty;
+    grapplePenalty +
+    nonlethalPenalty;
   const modifiers = attackModifiers({
     bab: attacker.bab,
     abilityName: chosen.name,
@@ -1815,6 +1961,7 @@ function resolveAttack(
   if (pronePenalty) modifiers.push({ label: "caído", value: pronePenalty });
   if (stylePenalty) modifiers.push({ label: "estilo", value: stylePenalty });
   if (grapplePenalty) modifiers.push({ label: "agarrado", value: grapplePenalty });
+  if (nonlethalPenalty) modifiers.push({ label: "não letal", value: nonlethalPenalty });
   const d20 = rollD20(rng);
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
@@ -1830,18 +1977,24 @@ function resolveAttack(
   const autoMiss = d20 === 1;
   const hits = !autoMiss && (autoHit || total >= ac);
 
+  const modeNote = sobCustodia
+    ? " [Sob Custódia · não letal]"
+    : nonlethal
+      ? " [não letal]"
+      : "";
   log(state, {
     type: hits ? "hit" : "miss",
     actorId: attacker.id,
     targetId: target.id,
     attackKind: attack.kind,
+    ...(nonlethal ? { nonlethal: true } : {}),
     dice: [{ sides: 20, value: d20 }],
     bonus: attackBonus,
     dc: ac,
     total,
     modifiers: modifiers.filter((mod) => mod.value !== 0),
     cover: appliedCover,
-    message: `${attacker.name} ataca ${target.name} com ${attack.name}: ${formatAttackRoll({
+    message: `${attacker.name} ataca ${target.name} com ${attack.name}${modeNote}: ${formatAttackRoll({
       d20,
       total,
       ac,
@@ -1943,21 +2096,24 @@ function resolveAttack(
     );
   }
 
-  const exposed = target.flatFooted || flank > 0 || hasCondition(target, "sleeping");
+  const deniedDex = isTargetDeniedDex(target, attacker, state);
+  const exposed = flank > 0 || deniedDex;
+  const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
   const sneakBlock = target.undead ? "undead" : target.construct ? "construct" : exposed ? null : "position";
-  if (attacker.sneakAttackDice > 0 && !sneakBlock) {
+  if (attacker.sneakAttackDice > 0 && sneakAllowedInMode && !sneakBlock) {
     const sneak = rollDice(rng, `${attacker.sneakAttackDice}d6`);
     damage += sneak.total;
     log(state, {
       type: "sneak",
       actorId: attacker.id,
       targetId: target.id,
+      ...(nonlethal ? { nonlethal: true } : {}),
       dice: diceFromRolls(6, sneak.rolls),
       bonus: 0,
       total: sneak.total,
-      message: `Ataque furtivo +${sneak.total}.`,
+      message: `Ataque furtivo +${sneak.total}${nonlethal ? " (não letal)" : ""}.`,
     });
-  } else if (attacker.sneakAttackDice > 0 && sneakBlock) {
+  } else if (attacker.sneakAttackDice > 0 && sneakAllowedInMode && sneakBlock) {
     log(state, {
       type: "sneak-denied",
       actorId: attacker.id,
@@ -1966,26 +2122,145 @@ function resolveAttack(
     });
   }
 
+  // Exaurir (Nonlethal Strike — Complete Warrior, p. 60):
+  // Apenas usando Sob Custódia (arma branca em modo não letal), alvo vivo de anatomia compreensível,
+  // sem camuflagem, flanqueado ou sem bônus de Destreza na CA; dados extras NUNCA multiplicam em crítico
+  // e NUNCA impõem fadiga/exaustão.
+  const exaurirDice = sobCustodia ? nonlethalStrikeDiceForLevel(attacker.justiciarLevel ?? 0) : 0;
+  let exaurirTriggered = false;
+  if (exaurirDice > 0) {
+    const immuneReason = exaurirImmunityReason(target);
+    if (concealment > 0) {
+      log(state, {
+        type: "exaurir-denied",
+        tag: "exaurir",
+        actorId: attacker.id,
+        targetId: target.id,
+        message: `Sem Exaurir: ${target.name} possui camuflagem.`,
+      });
+    } else if (immuneReason) {
+      log(state, {
+        type: "exaurir-denied",
+        tag: "exaurir",
+        actorId: attacker.id,
+        targetId: target.id,
+        message: `Sem Exaurir: ${target.name} é imune (${immuneReason}).`,
+      });
+    } else if (!exposed) {
+      log(state, {
+        type: "exaurir-denied",
+        tag: "exaurir",
+        actorId: attacker.id,
+        targetId: target.id,
+        message: `Sem Exaurir: ${target.name} não está flanqueado nem sem bônus de Destreza na CA.`,
+      });
+    } else {
+      const exaurirRoll = rollDice(rng, `${exaurirDice}d6`);
+      damage += exaurirRoll.total;
+      exaurirTriggered = true;
+      log(state, {
+        type: "nonlethal-strike",
+        tag: "exaurir",
+        actorId: attacker.id,
+        targetId: target.id,
+        nonlethal: true,
+        dice: diceFromRolls(6, exaurirRoll.rolls),
+        bonus: 0,
+        total: exaurirRoll.total,
+        message: `Exaurir (+${exaurirDice}d6): +${exaurirRoll.total} de dano não letal.`,
+      });
+    }
+  }
+
   const attackDamageOpts: DamageOptions = {
     damageType: attack.damageType,
     magical: Boolean(attack.magical) || (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
   };
-  const dealt = hurt(state, target, damage, attackDamageOpts);
-  const drLabel = appliedDrLabel(target, damage, dealt, attackDamageOpts);
-  log(state, {
-    type: "damage",
-    actorId: attacker.id,
-    targetId: target.id,
-    dice: damageDice,
-    bonus: damage - sumDice(damageDice),
-    total: damage,
-    dealt,
-    ...(drLabel ? { drLabel } : {}),
-    message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
-  });
+  let dealt = 0;
+  if (nonlethal) {
+    const nlRes = hurtNonlethal(state, target, damage, attackDamageOpts);
+    dealt = nlRes.dealt;
+    if (nlRes.immune) {
+      log(state, {
+        type: "info",
+        tag: "nonlethal",
+        actorId: attacker.id,
+        targetId: target.id,
+        nonlethal: true,
+        message: `${target.name} é imune a dano não letal (0 de dano não letal).`,
+      });
+    } else {
+      const drLabel = appliedDrLabel(target, damage, dealt, attackDamageOpts);
+      log(state, {
+        type: "damage",
+        tag: "nonlethal",
+        actorId: attacker.id,
+        targetId: target.id,
+        nonlethal: true,
+        nonlethalTotal: target.nonlethalDamage ?? 0,
+        dice: damageDice,
+        bonus: damage - sumDice(damageDice),
+        total: damage,
+        dealt,
+        ...(drLabel ? { drLabel } : {}),
+        message: damageText({
+          name: target.name,
+          amount: damage,
+          dealt,
+          drLabel,
+          nonlethal: true,
+          nonlethalTotal: listedNonlethal(target),
+          hp: listedHp(target),
+        }),
+      });
+    }
 
-  // Dano elemental adicional da ficha (ex.: ácido da Gelatina Ocre, fogo do Cão Infernal, frio do Lobo Invernal), não multiplicado em crítico.
-  if (isTacticsV2(state) && attack.extraDamage && target.hp > -10 && !hasCondition(target, "dead")) {
+    // Ataque Incapacitante (Justiciar 2º+ — Complete Warrior, p. 60):
+    // 1 ponto de dano real de Força (applyAbilityDamage) quando Exaurir acerta e causa dano.
+    if (exaurirTriggered && (attacker.justiciarLevel ?? 0) >= 2 && dealt > 0) {
+      const strRes = applyAbilityDamage(target, "str", 1);
+      log(state, {
+        type: "ability-damage",
+        tag: "crippling-strike",
+        actorId: attacker.id,
+        targetId: target.id,
+        total: 1,
+        message: `Ataque Incapacitante: ${target.name} sofre 1 ponto de dano de Força (Força efetiva ${strRes.remainingScore}).`,
+      });
+      if (strRes.paralyzed) {
+        log(state, {
+          type: "condition",
+          actorId: attacker.id,
+          targetId: target.id,
+          tag: "paralyzed",
+          message: `${target.name} chegou a Força 0 e fica paralisado!`,
+        });
+      }
+    }
+  } else {
+    dealt = hurt(state, target, damage, attackDamageOpts);
+    const drLabel = appliedDrLabel(target, damage, dealt, attackDamageOpts);
+    log(state, {
+      type: "damage",
+      actorId: attacker.id,
+      targetId: target.id,
+      dice: damageDice,
+      bonus: damage - sumDice(damageDice),
+      total: damage,
+      dealt,
+      ...(drLabel ? { drLabel } : {}),
+      message: damageText({ name: target.name, amount: damage, dealt, drLabel, hp: listedHp(target) }),
+    });
+  }
+
+  // Dano elemental adicional da ficha/encantamento (ex.: Flamejante +1d6 fogo, ácido da Gelatina Ocre):
+  // não multiplica em crítico e NUNCA é convertido automaticamente em dano não letal.
+  if (
+    (isTacticsV2(state) || Boolean(attack.elementalCommandWord)) &&
+    attack.extraDamage &&
+    target.hp > -10 &&
+    !hasCondition(target, "dead")
+  ) {
     const extra = attack.extraDamage;
     const extraSides = parseDice(extra.dice).sides;
     const extraRolled = rollDice(rng, extra.dice);
@@ -2079,9 +2354,9 @@ function resolveAttack(
     }
   }
 
-  if (hasCondition(target, "sleeping") && damage > 0) {
+  if (hasCondition(target, "sleeping") && dealt > 0) {
     removeCondition(target, "sleeping");
-    removeCondition(target, "unconscious");
+    syncVitalConditions(target);
   }
 
   // Improved Grab / Adesivo pós-acerto (tactics-v2+). Não dispara em AoO durante deslocamento.
@@ -2097,7 +2372,7 @@ function resolveAttack(
   }
 
   if (!opts.aoo && !ranged && foeDown(target)) {
-    tryCleave(state, attacker, target, attack, rng);
+    tryCleave(state, attacker, target, attack, rng, opts.damageMode);
   }
   if (!opts.aoo && canSpringAttack(attacker, ranged)) {
     attacker.springTargetId = target.id;
@@ -2107,7 +2382,12 @@ function resolveAttack(
 }
 
 function foeDown(target: Combatant): boolean {
-  return hasCondition(target, "dead") || target.hp <= 0 || (target.kind === "monster" && target.hp <= 0);
+  return (
+    hasCondition(target, "dead") ||
+    target.hp <= 0 ||
+    (hasCondition(target, "unconscious") && !hasCondition(target, "sleeping")) ||
+    Boolean(target.restraint)
+  );
 }
 
 function engagedInMelee(state: CombatState, attacker: Combatant, target: Combatant): boolean {
@@ -2128,6 +2408,7 @@ function tryCleave(
   fallen: Combatant,
   attack: AttackProfile,
   rng: Rng,
+  damageMode?: "lethal" | "nonlethal",
 ): void {
   if (!hasFeat(attacker, "cleave") && !hasFeat(attacker, "great-cleave")) return;
   const used = attacker.cleavesUsed ?? 0;
@@ -2139,6 +2420,7 @@ function tryCleave(
         enemy.id !== fallen.id &&
         !hasCondition(enemy, "dead") &&
         enemy.hp > 0 &&
+        !foeDown(enemy) &&
         canMeleeReach(state, attacker.position, attacker.size, attack.reachFeet, enemy.position, enemy.size),
     )
     .sort((a, b) => a.hp - b.hp)[0];
@@ -2150,7 +2432,11 @@ function tryCleave(
     targetId: next.id,
     message: `${attacker.name} trespassa e ataca ${next.name}.`,
   });
-  resolveAttack(state, attacker, next, attack, rng, { skipProvoke: true, cleave: true });
+  resolveAttack(state, attacker, next, attack, rng, {
+    skipProvoke: true,
+    cleave: true,
+    damageMode,
+  });
 }
 
 function resolveNaturalFullAttack(
@@ -2339,7 +2625,10 @@ function resolveFullAttack(
         (!isTacticsV2(state) || canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed),
     );
     for (const foe of foes) {
-      resolveAttack(state, actor, foe, attack, rng, { skipProvoke: true });
+      resolveAttack(state, actor, foe, attack, rng, {
+        skipProvoke: true,
+        damageMode: action?.damageMode,
+      });
     }
     return;
   }
@@ -2355,6 +2644,7 @@ function resolveFullAttack(
     resolveAttack(state, actor, target, { ...attack, attackBonus: attack.attackBonus + penalty }, rng, {
       skipProvoke: true,
       attackPenalty: stylePenalty,
+      damageMode: action?.damageMode,
     });
   }
 }
@@ -2505,6 +2795,50 @@ function resolveGrappleEscape(
   action: CombatAction,
   rng: Rng,
 ): void {
+  // Escape de amarras/algemas (Algemar do Justiciar — Complete Warrior, p. 60).
+  if (actor.restraint && (!action.holdId || action.holdId === "restraint")) {
+    const restraint = actor.restraint;
+    const useEa = action.escapeMethod === "escape-artist";
+    const ea = useEa ? escapeArtistModifier(actor) : null;
+    if (useEa && ea === null) {
+      throw new Error("Arte da Fuga indisponível para esta ficha");
+    }
+    const dc = useEa ? restraint.useRopeDc : restraint.strengthDc;
+    const bonus = useEa ? ea! : abilityModifier(abilityScore(actor, "str"));
+    const roll = rollD20(rng);
+    const total = roll + bonus;
+    const ok = total >= dc;
+    if (ok) {
+      actor.restraint = undefined;
+      removeCondition(actor, "helpless");
+      syncVitalConditions(actor);
+    }
+    const label = useEa ? "Arte da Fuga" : "Força";
+    log(state, {
+      type: "grapple-escape",
+      tag: "restraint-escape",
+      actorId: actor.id,
+      targetId: restraint.binderId,
+      holdId: "restraint",
+      dice: [{ sides: 20, value: roll }],
+      bonus,
+      dc,
+      total,
+      opposed: {
+        kind: "restraint-break",
+        actorRoll: roll,
+        actorBonus: bonus,
+        actorTotal: total,
+        dc,
+        winner: ok ? "actor" : "target",
+      },
+      message: ok
+        ? `${actor.name} liberta-se de ${restraint.label} (${label} d20 ${roll} ${bonus >= 0 ? `+ ${bonus}` : `− ${Math.abs(bonus)}`} = ${total} vs CD ${dc}). Livre!`
+        : `${actor.name} tenta se soltar de ${restraint.label} (${label} ${total} vs CD ${dc}), mas continua algemado/amarrado.`,
+    });
+    return;
+  }
+
   // Escape de Engolfamento (ex.: Cubo Gelatinoso).
   if (hasCondition(actor, "engulfed") && actor.engulfedById && (!action.holdId || action.holdId === `engulf:${actor.engulfedById}`)) {
     const engulfer = state.combatants.find((c) => c.id === actor.engulfedById);
@@ -2608,18 +2942,34 @@ function resolveGrappleEscape(
   const methodLabel = useEscapeArtist ? "Arte da Fuga" : "Agarrar";
 
   if (check.winner === "actor") {
-    releaseHold(state, hold.id);
-    log(state, {
-      type: "grapple-escape",
-      actorId: actor.id,
-      targetId: grappler.id,
-      holdId: hold.id,
-      dice: [{ sides: 20, value: check.actorRoll }],
-      bonus: check.actorBonus,
-      total: check.actorTotal,
-      opposed: check,
-      message: `${actor.name} tenta libertar-se com ${methodLabel} (${check.actorTotal} × ${check.targetTotal}). Livre. ${summary}.`,
-    });
+    if (hold.pinned) {
+      hold.pinned = false;
+      syncGrappledConditions(state);
+      log(state, {
+        type: "grapple-escape",
+        actorId: actor.id,
+        targetId: grappler.id,
+        holdId: hold.id,
+        dice: [{ sides: 20, value: check.actorRoll }],
+        bonus: check.actorBonus,
+        total: check.actorTotal,
+        opposed: check,
+        message: `${actor.name} livra-se da imobilização com ${methodLabel} (${check.actorTotal} × ${check.targetTotal}), mas ainda está agarrado. ${summary}.`,
+      });
+    } else {
+      releaseHold(state, hold.id);
+      log(state, {
+        type: "grapple-escape",
+        actorId: actor.id,
+        targetId: grappler.id,
+        holdId: hold.id,
+        dice: [{ sides: 20, value: check.actorRoll }],
+        bonus: check.actorBonus,
+        total: check.actorTotal,
+        opposed: check,
+        message: `${actor.name} tenta libertar-se com ${methodLabel} (${check.actorTotal} × ${check.targetTotal}). Livre. ${summary}.`,
+      });
+    }
   } else {
     log(state, {
       type: "grapple-escape",
@@ -2756,6 +3106,189 @@ function resolveGrappleRelease(
     holdId: hold.id,
     message: `${actor.name} larga ${target?.name ?? hold.targetId}.`,
   });
+}
+
+function resolveGrapplePin(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const hold = (state.holds ?? []).find(
+    (h) => h.id === action.holdId && canPinInGrapple(actor, h),
+  );
+  if (!hold) throw new Error("Vínculo inválido para imobilizar no Agarrar");
+  const opponentId = hold.grapplerId === actor.id ? hold.targetId : hold.grapplerId;
+  const opponent = state.combatants.find((c) => c.id === opponentId);
+  if (!opponent || !isTargetableEnemy(opponent)) throw new Error("Alvo inválido");
+
+  const actorPenalty = hold.grapplerId === actor.id && hold.mode === "member" ? -20 : 0;
+  const oppPenalty = hold.grapplerId === opponent.id && hold.mode === "member" ? -20 : 0;
+  const actorBonus = grappleModifier(actor, { memberPenalty: actorPenalty });
+  const oppBonus = grappleModifier(opponent, { memberPenalty: oppPenalty });
+  const check = resolveOpposedCheck(rng, "pin", actorBonus, oppBonus);
+  const summary = formatOpposedCheck({
+    actorName: actor.name,
+    targetName: opponent.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+
+  if (check.winner === "actor") {
+    if (hold.targetId === actor.id) {
+      hold.grapplerId = actor.id;
+      hold.targetId = opponent.id;
+    }
+    hold.pinned = true;
+    syncGrappledConditions(state);
+    log(state, {
+      type: "grapple-pin",
+      tag: "pinned",
+      actorId: actor.id,
+      targetId: opponent.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} imobiliza ${opponent.name} no Agarrar (${check.actorTotal} × ${check.targetTotal}). ${summary}.`,
+    });
+  } else {
+    log(state, {
+      type: "grapple-fail",
+      tag: "pinned",
+      actorId: actor.id,
+      targetId: opponent.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} tenta imobilizar ${opponent.name} (${check.actorTotal} × ${check.targetTotal}) e falha. ${summary}.`,
+    });
+  }
+}
+
+function resolveGrappleHogTie(
+  state: CombatState,
+  actor: Combatant,
+  action: CombatAction,
+  rng: Rng,
+): void {
+  const hold = (state.holds ?? []).find(
+    (h) => h.id === action.holdId && h.grapplerId === actor.id,
+  );
+  if (!hold) throw new Error("Vínculo de agarrar inválido para Algemar");
+  const target = state.combatants.find((c) => c.id === hold.targetId);
+  if (!target) throw new Error("Alvo inválido");
+
+  const eligibility = canHogTieInGrapple(actor, target, hold, {
+    canSpendMoveToDraw: canSpendMoveAction(actor),
+  });
+  if (!eligibility.allowed) {
+    throw new Error(eligibility.reason ?? "Algemar indisponível");
+  }
+
+  const avail = availableRestraints(actor);
+  const restraint =
+    (action.restraintKind ? avail.find((r) => r.kind === action.restraintKind) : undefined) ??
+    avail[0];
+  if (!restraint) throw new Error("Sem corda, corrente ou algemas disponíveis");
+
+  const freeDraw = eligibility.improved && hasFeat(actor, "quick-draw");
+  if (!freeDraw && !actor.drawnRestraint) {
+    actor.drawnRestraint = restraint.kind;
+    actor.usedMove = true;
+    actor.movedFeet = Math.max(actor.movedFeet ?? 0, effectiveSpeedFeet(actor));
+    actor.movedThisTurn = true;
+  }
+
+  const grappleMod = grappleModifier(actor);
+  const ropeMod = ropeSkillModifier(actor, restraint.kind);
+  const useRopeChosen =
+    action.useRope !== undefined ? action.useRope : ropeMod > grappleMod;
+  const actorBonus = useRopeChosen ? ropeMod : grappleMod;
+
+  const targetGrapple = grappleModifier(target);
+  const targetEa = escapeArtistModifier(target);
+  const targetUsesEa = targetEa !== null && targetEa > targetGrapple;
+  const targetBonus = targetUsesEa ? targetEa! : targetGrapple;
+
+  const check = resolveOpposedCheck(rng, "hog-tie", actorBonus, targetBonus);
+  const summary = formatOpposedCheck({
+    actorName: actor.name,
+    targetName: target.name,
+    actorRoll: check.actorRoll,
+    actorBonus: check.actorBonus,
+    actorTotal: check.actorTotal,
+    targetRoll: check.targetRoll!,
+    targetBonus: check.targetBonus!,
+    targetTotal: check.targetTotal!,
+    rerolls: check.rerolls,
+  });
+  const actorSkillLabel = useRopeChosen ? "Usar Cordas" : "Agarrar";
+  const targetSkillLabel = targetUsesEa ? "Arte da Fuga" : "Agarrar";
+
+  if (check.winner !== "actor") {
+    log(state, {
+      type: "grapple-fail",
+      tag: "hog-tie",
+      actorId: actor.id,
+      targetId: target.id,
+      holdId: hold.id,
+      dice: [{ sides: 20, value: check.actorRoll }],
+      bonus: check.actorBonus,
+      total: check.actorTotal,
+      opposed: check,
+      message: `${actor.name} tenta algemar ${target.name} com ${restraint.label} (${actorSkillLabel} ${check.actorTotal} × ${targetSkillLabel} ${check.targetTotal}) e falha. ${summary}.`,
+    });
+    return;
+  }
+
+  const spec = RESTRAINT_SPECS[restraint.itemId];
+  const strengthDc = restraint.strengthDc || spec?.strengthDc || 23;
+  const knotUseRopeTotal = useRopeChosen ? check.actorTotal : rollD20(rng) + ropeMod;
+  const minManacleDc =
+    restraint.kind === "manacles-masterwork"
+      ? 35
+      : restraint.kind === "manacles"
+        ? 30
+        : 0;
+  const useRopeDc = Math.max(minManacleDc, knotUseRopeTotal + 10);
+
+  restraint.count = Math.max(0, restraint.count - 1);
+  actor.drawnRestraint = undefined;
+  target.restraint = {
+    kind: restraint.kind,
+    itemId: restraint.itemId,
+    label: restraint.label,
+    binderId: actor.id,
+    useRopeDc,
+    strengthDc,
+    roundApplied: state.round,
+  };
+  releaseHold(state, hold.id);
+  syncGrappledConditions(state);
+
+  log(state, {
+    type: "grapple-hog-tie",
+    tag: "hog-tie",
+    actorId: actor.id,
+    targetId: target.id,
+    holdId: hold.id,
+    dice: [{ sides: 20, value: check.actorRoll }],
+    bonus: check.actorBonus,
+    total: check.actorTotal,
+    dc: strengthDc,
+    opposed: check,
+    message: `${actor.name} algema ${target.name} com ${restraint.label} (${actorSkillLabel} ${check.actorTotal} × ${targetSkillLabel} ${check.targetTotal}) — ${target.name} fica indefeso (Arte da Fuga CD ${useRopeDc} ou Força CD ${strengthDc}). ${summary}.`,
+  });
+  checkEnd(state);
 }
 
 function resolveManyshot(
@@ -3419,7 +3952,9 @@ function resolveSpellEffect(
       healDice = diceFromRolls(parsed.sides, rolled.rolls);
       amount = rolled.total + Math.min(effect.maxCasterBonus, cl);
     }
+    const beforeNl = target.nonlethalDamage ?? 0;
     heal(target, amount);
+    const nlHealed = Math.max(0, beforeNl - (target.nonlethalDamage ?? 0));
     if (effect.clearsConditions?.length) {
       for (const cond of effect.clearsConditions) removeCondition(target, cond);
       target.activeEffects = (target.activeEffects ?? []).filter(
@@ -3436,7 +3971,13 @@ function resolveSpellEffect(
       dice: healDice,
       bonus: amount - sumDice(healDice),
       total: amount,
-      message: healText({ name: target.name, amount, hp: listedHp(target) }),
+      message: healText({
+        name: target.name,
+        amount,
+        hp: listedHp(target),
+        nonlethalHealed: nlHealed > 0 ? nlHealed : undefined,
+        nonlethalRemaining: nlHealed > 0 ? listedNonlethal(target) : undefined,
+      }),
     });
     return;
   }
@@ -4319,10 +4860,10 @@ function overlayActor(state: CombatState, actorId: string): Combatant | null {
 
 export function remainingMoveFeet(actor: Combatant): number {
   if (actor.usedFullRound || actor.fiveFootStepUsed || actor.swapSpentMove) return 0;
-  if (hasCondition(actor, "engulfed")) return 0;
+  if (hasCondition(actor, "engulfed") || hasCondition(actor, "pinned") || Boolean(actor.restraint)) return 0;
   const speed = effectiveSpeedFeet(actor);
   const moved = actor.movedFeet ?? 0;
-  if (isSlowed(actor)) {
+  if (isSlowed(actor) || hasCondition(actor, "staggered")) {
     if (actor.usedStandard || moved > 0) return 0;
     return speed;
   }
@@ -4377,7 +4918,7 @@ function spendWalk(state: CombatState, actor: Combatant, path: Position[] | unde
     actor.diagonalsMoved = (actor.diagonalsMoved ?? 0) + countPathDiagonals(path);
   }
   actor.movedThisTurn = true;
-  if (isSlowed(actor)) {
+  if (isSlowed(actor) || hasCondition(actor, "staggered")) {
     actor.usedStandard = true;
     actor.moveLockedAfterStandard = true;
   } else if (!actor.usedStandard && actor.movedFeet > speed) {
@@ -4395,7 +4936,11 @@ function canAffordClimbMove(actor: Combatant, costFeet: number): boolean {
 function spendClimbMoveAction(actor: Combatant, costFeet: number): void {
   const prevMoved = actor.movedFeet ?? 0;
   const nextMoved = prevMoved + costFeet;
-  if (!actor.usedStandard && prevMoved < actor.speed && nextMoved <= actor.speed) {
+  if (hasCondition(actor, "staggered") || isSlowed(actor)) {
+    actor.movedFeet = actor.speed;
+    actor.usedStandard = true;
+    actor.moveLockedAfterStandard = true;
+  } else if (!actor.usedStandard && prevMoved < actor.speed && nextMoved <= actor.speed) {
     actor.movedFeet = actor.speed;
   } else if (!actor.usedStandard) {
     actor.usedStandard = true;
@@ -5542,6 +6087,56 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const actions: CombatAction[] = [{ type: "end-turn", actorId: actor.id }];
+
+  // Algemado/amarrado (indefeso): só pode tentar escapar das amarras (Força ou Arte da Fuga) ou passar turno.
+  if (actor.restraint) {
+    if (hasStandardAction(actor)) {
+      actions.push({
+        type: "grapple-escape",
+        actorId: actor.id,
+        holdId: "restraint",
+        targetId: actor.restraint.binderId,
+        escapeMethod: "strength",
+      });
+      if (escapeArtistModifier(actor) !== null) {
+        actions.push({
+          type: "grapple-escape",
+          actorId: actor.id,
+          holdId: "restraint",
+          targetId: actor.restraint.binderId,
+          escapeMethod: "escape-artist",
+        });
+      }
+    }
+    return actions;
+  }
+
+  // Imobilizado no Agarrar (pinned): só pode tentar escapar da imobilização (Agarrar ou Arte da Fuga) ou passar turno.
+  if (hasCondition(actor, "pinned")) {
+    if (hasStandardAction(actor)) {
+      for (const hold of holdsOnTarget(state, actor.id)) {
+        if (!hold.pinned) continue;
+        actions.push({
+          type: "grapple-escape",
+          actorId: actor.id,
+          holdId: hold.id,
+          targetId: hold.grapplerId,
+          escapeMethod: "grapple",
+        });
+        if (escapeArtistModifier(actor) !== null) {
+          actions.push({
+            type: "grapple-escape",
+            actorId: actor.id,
+            holdId: hold.id,
+            targetId: hold.grapplerId,
+            escapeMethod: "escape-artist",
+          });
+        }
+      }
+    }
+    return actions;
+  }
+
   const enemies = state.combatants.filter(
     (c) => c.team !== actor.team && isTargetableEnemy(c),
   );
@@ -5549,6 +6144,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     (c) => c.team === actor.team && !hasCondition(c, "dead") && c.hp > -10,
   );
   const disabledOnly = hasCondition(actor, "disabled");
+  const staggered = hasCondition(actor, "staggered");
 
   const movedFeet = actor.movedFeet ?? 0;
   const prone = hasCondition(actor, "prone");
@@ -5581,7 +6177,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   if (!hasActiveHold && !prone && remaining >= 5 && !actor.usedFullRound && !disabledOnly) {
     const effSpeed = effectiveSpeedFeet(actor);
     actions.push(...reachableMoves(state, actor, Math.min(remaining, effSpeed)));
-    if (!actor.usedStandard && movedFeet === 0 && !isSlowed(actor)) {
+    if (!actor.usedStandard && movedFeet === 0 && !isSlowed(actor) && !staggered) {
       const withdrawPath = reachableMoves(state, actor, effSpeed * 2, 0, {
         avoidAoo: true,
         firstStepSafe: true,
@@ -5647,7 +6243,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   const canStandard = hasStandardAction(actor);
   if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
     for (const ally of allies) {
-      if (ally.hp >= ally.maxHp) continue;
+      if (ally.hp >= ally.maxHp && (ally.nonlethalDamage ?? 0) <= 0) continue;
       if (combatDistanceFeet(state, actor, ally) > 5) continue;
       actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
     }
@@ -5742,6 +6338,34 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           holdId: hold.id,
           targetId: opponentId,
         });
+
+        // Imobilizar (Pin — SRD 3.5)
+        if (canPinInGrapple(actor, hold)) {
+          actions.push({
+            type: "grapple-pin",
+            actorId: actor.id,
+            holdId: hold.id,
+            targetId: opponentId,
+          });
+        }
+
+        // Algemar (Justiciar 5º+ / Algemar Aprimorado 8º+ — Complete Warrior, p. 60)
+        if (hold.grapplerId === actor.id) {
+          const hogTieCheck = canHogTieInGrapple(actor, opponent, hold, {
+            canSpendMoveToDraw: canSpendMoveAction(actor),
+          });
+          if (hogTieCheck.allowed) {
+            for (const restraint of availableRestraints(actor)) {
+              actions.push({
+                type: "grapple-hog-tie",
+                actorId: actor.id,
+                holdId: hold.id,
+                targetId: opponentId,
+                restraintKind: restraint.kind,
+              });
+            }
+          }
+        }
       }
 
       // Iniciar agarrar básico (manobra padrão 3.5)
@@ -5844,12 +6468,38 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         if (tacticsV2 && !canUseAttackInGrappleState(state, actor, attack, enemy.id).allowed) {
           continue;
         }
-        actions.push({
-          type: "attack",
-          actorId: actor.id,
-          targetId: enemy.id,
-          attackId: attack.id,
-        });
+        if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "nonlethal",
+          });
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+            damageMode: "lethal",
+          });
+        } else {
+          actions.push({
+            type: "attack",
+            actorId: actor.id,
+            targetId: enemy.id,
+            attackId: attack.id,
+          });
+          if (!ranged && attack.kind !== "touch") {
+            actions.push({
+              type: "attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              damageMode: "nonlethal",
+            });
+          }
+        }
         if (tacticsV2 && !globallyGrappled && attack.slotId) {
           const grab = findImprovedGrabAbility(actor, attack.id, enemy);
           if (grab?.effect.memberHoldAllowed) {
@@ -5929,6 +6579,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (
       !hasActiveHold &&
       !prone &&
+      !staggered &&
       !actor.movedThisTurn &&
       !actor.usedMove &&
       !actor.fiveFootStepUsed &&
@@ -5937,7 +6588,15 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       for (const attack of actor.attacks.filter((a) => a.kind === "melee" || a.kind === "natural")) {
         for (const enemy of enemies) {
           const charge = chargeAction(state, actor, enemy, attack);
-          if (charge) actions.push(charge);
+          if (charge) {
+            if (attack.defaultNonlethal) {
+              actions.push({ ...charge, damageMode: "nonlethal" });
+              actions.push({ ...charge, damageMode: "lethal" });
+            } else {
+              actions.push(charge);
+              actions.push({ ...charge, damageMode: "nonlethal" });
+            }
+          }
         }
       }
     }
@@ -5975,6 +6634,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     !actor.usedStandard &&
     !actor.usedFullRound &&
     !isSlowed(actor) &&
+    !staggered &&
     (actor.movedFeet ?? 0) === 0 &&
     (!actor.usedMove || actor.fiveFootStepUsed) &&
     (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
@@ -6116,12 +6776,38 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
           hasHasteExtraAttack(actor) ||
           (ranged && hasFeat(actor, "rapid-shot"))
         ) {
-          actions.push({
-            type: "full-attack",
-            actorId: actor.id,
-            targetId: enemy.id,
-            attackId: attack.id,
-          });
+          if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              damageMode: "nonlethal",
+            });
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+              damageMode: "lethal",
+            });
+          } else {
+            actions.push({
+              type: "full-attack",
+              actorId: actor.id,
+              targetId: enemy.id,
+              attackId: attack.id,
+            });
+            if (!ranged && attack.kind !== "touch") {
+              actions.push({
+                type: "full-attack",
+                actorId: actor.id,
+                targetId: enemy.id,
+                attackId: attack.id,
+                damageMode: "nonlethal",
+              });
+            }
+          }
         }
         if (!globallyGrappled && ranged && hasFeat(actor, "rapid-shot")) {
           actions.push({
@@ -6230,7 +6916,9 @@ export function getAttackOverlay(
 ): { melee: Position[]; ranged: Position[]; charge: Position[] } {
   const empty = { melee: [] as Position[], ranged: [] as Position[], charge: [] as Position[] };
   const actor = overlayActor(state, actorId);
-  if (!actor || !hasStandardAction(actor)) return empty;
+  if (!actor || !hasStandardAction(actor) || actor.restraint || hasCondition(actor, "pinned")) {
+    return empty;
+  }
   const meleeKeys = new Set<string>();
   const rangedKeys = new Set<string>();
   const melee: Position[] = [];
@@ -6435,6 +7123,10 @@ function spendStandUp(actor: Combatant): void {
   actor.movedFeet = (actor.movedFeet ?? 0) + actor.speed;
   actor.movedThisTurn = true;
   actor.usedMove = true;
+  if (hasCondition(actor, "staggered") || isSlowed(actor)) {
+    actor.usedStandard = true;
+    actor.moveLockedAfterStandard = true;
+  }
 }
 
 function spendInterruptedMove(state: CombatState, actor: Combatant, action: CombatAction, traversed?: Position[]): void {
@@ -6508,7 +7200,12 @@ function finishInterruptedAction(
     const attack = actor.attacks.find((a) => a.id === action.attackId) ?? actor.attacks[0];
     if (!target) throw new Error("Alvo inválido");
     if (action.style === "manyshot") resolveManyshot(state, actor, target, attack, rng);
-    else resolveAttack(state, actor, target, attack, rng, { skipProvoke: true, grabIntent: action.grabIntent });
+    else
+      resolveAttack(state, actor, target, attack, rng, {
+        skipProvoke: true,
+        grabIntent: action.grabIntent,
+        damageMode: action.damageMode,
+      });
     spendStandardAction(actor);
   } else if (action.type === "full-attack") {
     const target = state.combatants.find((c) => c.id === action.targetId);
@@ -6568,6 +7265,7 @@ function finishInterruptedAction(
           charge: true,
           skipProvoke: true,
           grabIntent: action.grabIntent,
+          damageMode: action.damageMode,
         });
       }
     }
@@ -6858,7 +7556,12 @@ function applyActionImpl(
     const ranged = attack.kind === "ranged" || attack.kind === "ranged-touch";
     const finishAttack = () => {
       if (action.style === "manyshot") resolveManyshot(next, actor, target, attack, rng);
-      else resolveAttack(next, actor, target, attack, rng, { skipProvoke: true, grabIntent: chosen.grabIntent });
+      else
+        resolveAttack(next, actor, target, attack, rng, {
+          skipProvoke: true,
+          grabIntent: chosen.grabIntent,
+          damageMode: chosen.damageMode ?? action.damageMode,
+        });
       spendStandardAction(actor);
     };
     if (ranged && threatenedByEnemy(next, actor)) {
@@ -6936,6 +7639,17 @@ function applyActionImpl(
   } else if (action.type === "grapple-damage") {
     resolveGrappleDamage(next, actor, chosen, rng);
     spendStandardAction(actor);
+  } else if (action.type === "grapple-pin") {
+    resolveGrapplePin(next, actor, chosen, rng);
+    spendStandardAction(actor);
+  } else if (action.type === "grapple-hog-tie") {
+    resolveGrappleHogTie(
+      next,
+      actor,
+      { ...chosen, ...(action.useRope !== undefined ? { useRope: action.useRope } : {}) },
+      rng,
+    );
+    spendStandardAction(actor);
   } else if (action.type === "grapple-release") {
     resolveGrappleRelease(next, actor, chosen);
   } else if (action.type === "monster-ability") {
@@ -6990,10 +7704,13 @@ function applyActionImpl(
   } else if (action.type === "lay-on-hands") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target && actor.layOnHands > 0) {
-      const amount = Math.min(actor.layOnHands, Math.max(0, target.maxHp - target.hp));
+      const need = Math.max(Math.max(0, target.maxHp - target.hp), target.nonlethalDamage ?? 0);
+      const amount = Math.min(actor.layOnHands, need);
       if (amount > 0) {
         actor.layOnHands -= amount;
+        const beforeNl = target.nonlethalDamage ?? 0;
         heal(target, amount);
+        const nlHealed = Math.max(0, beforeNl - (target.nonlethalDamage ?? 0));
         log(next, {
           type: "heal",
           actorId: actor.id,
@@ -7001,7 +7718,13 @@ function applyActionImpl(
           dice: [{ sides: 1, value: 1 }],
           bonus: amount - 1,
           total: amount,
-          message: healText({ name: target.name, amount, hp: listedHp(target) }),
+          message: healText({
+            name: target.name,
+            amount,
+            hp: listedHp(target),
+            nonlethalHealed: nlHealed > 0 ? nlHealed : undefined,
+            nonlethalRemaining: nlHealed > 0 ? listedNonlethal(target) : undefined,
+          }),
         });
       }
     }
@@ -7156,7 +7879,9 @@ function applyActionImpl(
     action.type === "stabilize" ||
     action.type === "grapple-start" ||
     action.type === "grapple-escape" ||
-    action.type === "grapple-damage";
+    action.type === "grapple-damage" ||
+    action.type === "grapple-pin" ||
+    action.type === "grapple-hog-tie";
   if (!paused && hasCondition(actor, "disabled") && strenuous) {
     const hpBefore = actor.hp;
     actor.hp -= 1;
@@ -7199,6 +7924,8 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.holdId ?? "") !== (b.holdId ?? "")) return false;
   if ((a.escapeMethod ?? "") !== (b.escapeMethod ?? "")) return false;
   if ((a.grabIntent ?? "") !== (b.grabIntent ?? "")) return false;
+  if ((a.damageMode ?? "lethal") !== (b.damageMode ?? "lethal")) return false;
+  if ((a.restraintKind ?? "") !== (b.restraintKind ?? "")) return false;
   if ((a.edgeId ?? "") !== (b.edgeId ?? "")) return false;
   if (Boolean(a.accelerated) !== Boolean(b.accelerated)) return false;
   if ((a.expectedRevision ?? "") !== (b.expectedRevision ?? "")) return false;

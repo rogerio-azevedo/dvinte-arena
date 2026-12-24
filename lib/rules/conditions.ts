@@ -1,4 +1,4 @@
-import type { ActiveEffect, AttackProfile, Combatant, Condition } from "./types";
+import type { ActiveEffect, AttackProfile, Combatant, Condition, HeroVitals } from "./types";
 
 export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
@@ -14,11 +14,79 @@ export function removeCondition(c: Combatant, condition: Condition): void {
 
 export function isHelpless(c: Pick<Combatant, "conditions">): boolean {
   return (
+    c.conditions.includes("helpless") ||
     c.conditions.includes("sleeping") ||
     c.conditions.includes("unconscious") ||
     c.conditions.includes("paralyzed") ||
     c.conditions.includes("petrified")
   );
+}
+
+export function isImmuneToNonlethal(
+  c: Pick<Combatant, "nonlethalImmune" | "undead" | "construct" | "creatureType">,
+): boolean {
+  if (c.nonlethalImmune || c.undead || c.construct) return true;
+  const type = (c.creatureType ?? "").toLowerCase();
+  return type.includes("undead") || type.includes("construct");
+}
+
+/**
+ * Recalcula condições oficiais de PV e dano não letal (SRD 3.5 Injury and Death):
+ * - Dano não letal NUNCA reduz PV nem converte para dano letal.
+ * - `nonlethalDamage === hp` (com `hp > 0`): `staggered` (cambaleante).
+ * - `nonlethalDamage > hp` (com `hp >= 0`): `unconscious` (inconsciente e indefeso, vivo — NÃO morto/morrendo).
+ */
+export function syncVitalConditions(c: Combatant): void {
+  const nl = Math.max(0, Math.floor(c.nonlethalDamage ?? 0));
+  c.nonlethalDamage = nl;
+
+  if (hasCondition(c, "dead") || c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
+    c.conditions = ["dead"];
+    c.activeEffects = [];
+    c.engulfedById = undefined;
+    c.restraint = undefined;
+    return;
+  }
+
+  if (c.hp < 0) {
+    removeCondition(c, "disabled");
+    removeCondition(c, "staggered");
+    addCondition(c, "unconscious");
+    if (!hasCondition(c, "stable")) {
+      addCondition(c, "dying");
+    }
+    return;
+  }
+
+  removeCondition(c, "dying");
+  removeCondition(c, "stable");
+
+  if (c.hp === 0) {
+    addCondition(c, "disabled");
+    removeCondition(c, "staggered");
+    if (nl > 0) {
+      addCondition(c, "unconscious");
+    } else if (!hasCondition(c, "sleeping")) {
+      removeCondition(c, "unconscious");
+    }
+    return;
+  }
+
+  removeCondition(c, "disabled");
+  if (nl > c.hp) {
+    removeCondition(c, "staggered");
+    addCondition(c, "unconscious");
+  } else if (nl === c.hp && nl > 0) {
+    addCondition(c, "staggered");
+    if (!hasCondition(c, "sleeping")) {
+      removeCondition(c, "unconscious");
+    }
+  } else {
+    removeCondition(c, "staggered");
+    if (!hasCondition(c, "sleeping")) {
+      removeCondition(c, "unconscious");
+    }
+  }
 }
 
 export function isOutOfFight(c: Combatant): boolean {
@@ -186,37 +254,82 @@ export function applyDamage(c: Combatant, amount: number, options?: DamageOption
     remaining -= absorbed;
   }
   c.hp -= remaining;
-  if (c.hp <= -10 || (c.kind === "monster" && c.hp <= 0)) {
-    c.conditions = ["dead"];
-    c.activeEffects = [];
-    c.engulfedById = undefined;
-    return afterDr;
-  }
-  if (c.hp < 0) {
-    removeCondition(c, "disabled");
-    removeCondition(c, "stable");
-    addCondition(c, "dying");
-    addCondition(c, "unconscious");
-    return afterDr;
-  }
-  if (c.hp === 0) {
-    removeCondition(c, "dying");
-    addCondition(c, "disabled");
-  }
+  syncVitalConditions(c);
   return afterDr;
 }
 
+/**
+ * Aplica dano não letal (contusão) na reserva separada de `hp` (SRD 3.5).
+ * Nunca subtrai PV e nunca converte para dano letal; respeita imunidades e RD.
+ */
+export function applyNonlethalDamage(
+  c: Combatant,
+  amount: number,
+  options?: DamageOptions,
+): { dealt: number; immune: boolean } {
+  if (hasCondition(c, "dead")) return { dealt: 0, immune: false };
+  if (isImmuneToNonlethal(c)) return { dealt: 0, immune: true };
+  const dr =
+    c.damageReduction > 0 && !bypassesDamageReduction(c.damageReductionBypass, options)
+      ? c.damageReduction
+      : 0;
+  const afterDr = Math.max(0, amount - dr);
+  c.nonlethalDamage = Math.max(0, c.nonlethalDamage ?? 0) + afterDr;
+  syncVitalConditions(c);
+  return { dealt: afterDr, immune: false };
+}
+
+/**
+ * Cura mágica / restauração de PV (SRD 3.5):
+ * além de recuperar PV (até `maxHp`), remove valor IGUAL de dano não letal acumulado.
+ */
 export function heal(c: Combatant, amount: number): void {
-  if (hasCondition(c, "dead")) return;
+  if (hasCondition(c, "dead") || amount <= 0) return;
   c.hp = Math.min(c.maxHp, c.hp + amount);
-  if (c.hp > 0) {
-    removeCondition(c, "dying");
-    removeCondition(c, "stable");
-    removeCondition(c, "disabled");
-    removeCondition(c, "unconscious");
-  } else if (c.hp === 0 && c.kind !== "monster") {
-    removeCondition(c, "dying");
-    addCondition(c, "disabled");
-    removeCondition(c, "unconscious");
+  if ((c.nonlethalDamage ?? 0) > 0) {
+    c.nonlethalDamage = Math.max(0, (c.nonlethalDamage ?? 0) - amount);
   }
+  syncVitalConditions(c);
+}
+
+/**
+ * Recuperação natural de dano não letal (SRD 3.5): 1 ponto por nível de personagem por hora.
+ * Retorna a quantidade efetivamente recuperada.
+ */
+export function recoverNonlethalHourly(c: Combatant, hours: number): number {
+  if (hasCondition(c, "dead") || hours <= 0) return 0;
+  const current = Math.max(0, c.nonlethalDamage ?? 0);
+  if (current === 0) return 0;
+  const perHour = Math.max(1, Math.floor(c.level || 1));
+  const recovered = Math.min(current, Math.floor(perHour * hours));
+  c.nonlethalDamage = current - recovered;
+  syncVitalConditions(c);
+  return recovered;
+}
+
+/** Recuperação natural horária sobre `HeroVitals` fora de combate (1 por nível por hora). */
+export function recoverVitalsNonlethalHourly(
+  vitals: HeroVitals,
+  level: number,
+  hours: number,
+  nowIso: string,
+): HeroVitals {
+  const current = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
+  if (current === 0 || hours <= 0) return vitals;
+  const recovered = Math.min(current, Math.floor(Math.max(1, level) * hours));
+  const nextNl = current - recovered;
+  const nextConditions = vitals.conditions.filter((cond) => {
+    if (cond === "staggered" && nextNl !== vitals.currentHp) return false;
+    if (cond === "unconscious" && vitals.currentHp > 0 && nextNl <= vitals.currentHp) return false;
+    return true;
+  });
+  if (vitals.currentHp > 0 && nextNl === vitals.currentHp && nextNl > 0 && !nextConditions.includes("staggered")) {
+    nextConditions.push("staggered");
+  }
+  return {
+    ...vitals,
+    nonlethalDamage: nextNl,
+    conditions: nextConditions,
+    updatedAt: nowIso,
+  };
 }

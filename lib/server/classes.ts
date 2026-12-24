@@ -117,12 +117,17 @@ export function applyClassLevelCommand(
     classes: nextStack,
   };
 
-  // Garante que nenhuma Classe de Prestígio restante fique sem seus pré-requisitos
-  for (const entry of nextStack) {
+  // Garante que nenhuma Classe de Prestígio restante fique sem seus pré-requisitos de entrada
+  for (let i = 0; i < nextStack.length; i += 1) {
+    const entry = nextStack[i]!;
     if (!isPrestigeClassId(entry.classId)) continue;
+    const prior = nextStack.slice(0, i);
+    const priorLevel = prior.reduce((sum, item) => sum + item.level, 0);
     const withoutThisPrestige: CharacterBuild = {
       ...candidate,
-      classes: nextStack.filter((e) => e.classId !== entry.classId),
+      classId: prior[0]?.classId ?? candidate.classId,
+      level: priorLevel,
+      classes: prior,
     };
     const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId);
     if (!recheck.eligible) {

@@ -44,8 +44,14 @@ export function attackChoiceAvailable(legal: CombatAction[], choice: AttackChoic
   return legal.some((action) => action.type === "full-attack" && action.style === choice);
 }
 
-export function matchesAttackChoice(action: CombatAction, choice: AttackChoice, targetId?: string): boolean {
+export function matchesAttackChoice(
+  action: CombatAction,
+  choice: AttackChoice,
+  targetId?: string,
+  damageMode?: "lethal" | "nonlethal",
+): boolean {
   if (targetId && action.targetId !== targetId) return false;
+  if (damageMode && (action.damageMode ?? "lethal") !== damageMode) return false;
   if (choice === "normal") return (action.type === "attack" && !action.style) || action.type === "charge";
   if (choice === "manyshot") return action.type === "attack" && action.style === "manyshot";
   if (choice === "full") return action.type === "full-attack" && !action.style;
@@ -252,6 +258,7 @@ export function ActionBar({
   accessibleTargets = false,
   combatantNames,
   attackChoice = "normal",
+  damageMode = "lethal",
   defensiveCast = false,
   climbLabel,
   onOpenClimb,
@@ -261,6 +268,7 @@ export function ActionBar({
   onAction,
   onPreviewFacing,
   onAttackChoice,
+  onDamageMode,
   onDefensiveCast,
   movePreview = null,
 }: {
@@ -280,6 +288,7 @@ export function ActionBar({
   /** Mapa opcional id -> nome para rotular alvos de Agarrar/Itens fora dos modos de ataque/magia. */
   combatantNames?: Record<string, string>;
   attackChoice?: AttackChoice;
+  damageMode?: "lethal" | "nonlethal";
   defensiveCast?: boolean;
   climbLabel?: string;
   onOpenClimb?: () => void;
@@ -289,6 +298,7 @@ export function ActionBar({
   onAction: (action: CombatAction) => void;
   onPreviewFacing?: (facing: number | null) => void;
   onAttackChoice?: (choice: AttackChoice) => void;
+  onDamageMode?: (mode: "lethal" | "nonlethal") => void;
   onDefensiveCast?: (value: boolean) => void;
   movePreview?: MoveSquarePreview | null;
 }) {
@@ -325,8 +335,13 @@ export function ActionBar({
     (action) => action.type === "grapple-escape" && action.escapeMethod === "strength",
   );
   const grappleDamages = legal.filter((action) => action.type === "grapple-damage");
+  const grapplePins = legal.filter((action) => action.type === "grapple-pin");
+  const grappleHogTies = legal.filter((action) => action.type === "grapple-hog-tie");
   const grappleReleases = legal.filter((action) => action.type === "grapple-release");
   const grappleStarts = legal.filter((action) => action.type === "grapple-start");
+  const hasNonlethalToggle =
+    Boolean(onDamageMode) && legal.some((action) => action.damageMode === "nonlethal");
+  const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
   const isActorGrappled = Boolean(actor?.conditions.includes("grappled"));
   const isActorProne = Boolean(actor?.conditions.includes("prone"));
   const canWalkLegal = legal.some((a) => a.type === "move" || a.type === "climb");
@@ -552,8 +567,16 @@ export function ActionBar({
             key="escape-artist"
             phone={phone}
             disabled={disabled}
-            label="Arte da Fuga"
-            title="Ação padrão · Teste oposto de Arte da Fuga (com bônus e penalidade de armadura reais)"
+            label={
+              actor.restraint
+                ? `Arte da Fuga (CD ${actor.restraint.useRopeDc})`
+                : "Arte da Fuga"
+            }
+            title={
+              actor.restraint
+                ? `Ação padrão · Teste de Arte da Fuga CD ${actor.restraint.useRopeDc} para escapar de ${actor.restraint.label}`
+                : "Ação padrão · Teste oposto de Arte da Fuga (com bônus e penalidade de armadura reais)"
+            }
             onClick={() => onAction(escapeArtist)}
           />
         ),
@@ -562,9 +585,17 @@ export function ActionBar({
             key="escape-strength"
             phone={phone}
             disabled={disabled}
-            label="Soltar-se (Força CD 16)"
+            label={
+              actor.restraint
+                ? `Escapar (Força CD ${actor.restraint.strengthDc})`
+                : "Soltar-se (Força CD 16)"
+            }
             hotkey="S"
-            title="Ação padrão · Teste de Força CD 16 para romper o adesivo"
+            title={
+              actor.restraint
+                ? `Ação padrão · Teste de Força CD ${actor.restraint.strengthDc} para arrebentar ${actor.restraint.label}`
+                : "Ação padrão · Teste de Força CD 16 para romper o adesivo"
+            }
             onClick={() => onAction(escapeStrength)}
           />
         ),
@@ -578,6 +609,34 @@ export function ActionBar({
             onClick={() => onAction(grappleDamages[0]!)}
           />
         ),
+        grapplePins.length > 0 && (
+          <UrgentButton
+            key="grapple-pin"
+            phone={phone}
+            disabled={disabled}
+            accent="amber"
+            label={`Imobilizar ${nameFor(grapplePins[0]!.targetId)}`}
+            title="Ação padrão · Teste oposto de Agarrar para imobilizar o oponente (condição Imobilizado)"
+            onClick={() => onAction(grapplePins[0]!)}
+          />
+        ),
+        ...grappleHogTies.map((hogTie) => {
+          const restLabel =
+            actor.restraints?.find((r) => r.kind === hogTie.restraintKind)?.label ??
+            hogTie.restraintKind ??
+            "amarras";
+          return (
+            <UrgentButton
+              key={`hog-tie-${hogTie.holdId}-${hogTie.restraintKind ?? "default"}`}
+              phone={phone}
+              disabled={disabled}
+              accent="amber"
+              label={`Algemar (${restLabel})`}
+              title={`Ação padrão · Algemar ${nameFor(hogTie.targetId)} com ${restLabel} (teste oposto de Agarrar/Usar Cordas vs Agarrar/Arte da Fuga)`}
+              onClick={() => onAction(hogTie)}
+            />
+          );
+        }),
         grappleReleases.length > 0 && (
           <UrgentButton
             key="grapple-release"
@@ -1096,6 +1155,47 @@ export function ActionBar({
     </button>
   );
 
+  const damageModeToggle =
+    mode === "attack" && hasNonlethalToggle && onDamageMode ? (
+      <div
+        role="group"
+        aria-label="Modo de dano do ataque"
+        className="inline-flex shrink-0 overflow-hidden rounded-full border border-[#d4a054]/30 bg-[#221812]/95 shadow-lg"
+      >
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={damageMode === "lethal"}
+          onClick={() => onDamageMode("lethal")}
+          className={`px-3 text-xs font-medium transition-colors ${phone ? "h-9" : "py-1.5"} ${
+            damageMode === "lethal"
+              ? "bg-[#c45c26] text-white"
+              : "text-[#e6d7be] hover:bg-[#3a2a1c]"
+          }`}
+        >
+          Letal
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={damageMode === "nonlethal"}
+          title={
+            isJusticiar
+              ? "Sob Custódia: dano não letal com arma branca sem penalidade de −4; habilita Exaurir contra alvo exposto"
+              : "Golpe não letal com arma letal: penalidade de −4 na jogada de ataque"
+          }
+          onClick={() => onDamageMode("nonlethal")}
+          className={`px-3 text-xs font-medium transition-colors ${phone ? "h-9" : "py-1.5"} ${
+            damageMode === "nonlethal"
+              ? "bg-sky-700 text-white"
+              : "text-[#e6d7be] hover:bg-[#3a2a1c]"
+          }`}
+        >
+          {isJusticiar ? "Sob Custódia (não letal)" : "Não letal (−4)"}
+        </button>
+      </div>
+    ) : null;
+
   const styleButtons =
     mode === "attack" && attackChoices.length > 1
       ? attackChoices.map((choice) => (
@@ -1179,7 +1279,7 @@ export function ActionBar({
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
     const hasContextualRow = Boolean(
-      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || styleButtons,
+      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || damageModeToggle || styleButtons,
     );
     const hasUtilityRow = Boolean(actor);
 
@@ -1207,6 +1307,7 @@ export function ActionBar({
             >
               {urgentItems}
               {activeSpellChip}
+              {damageModeToggle}
               {showPhoneTargets &&
                 targets.map((target) => (
                   <button
@@ -1300,7 +1401,7 @@ export function ActionBar({
     targets.length > 0;
 
   const hasDesktopContextStrip = Boolean(
-    urgentItems.length > 0 || activeSpellChip || styleButtons || showDesktopTargets,
+    urgentItems.length > 0 || activeSpellChip || damageModeToggle || styleButtons || showDesktopTargets,
   );
 
   return (
@@ -1341,6 +1442,7 @@ export function ActionBar({
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
           {activeSpellChip}
+          {damageModeToggle}
           {styleButtons}
           {showDesktopTargets && (
             <div aria-label="Alvos ao alcance" className="flex flex-wrap items-center justify-center gap-1.5">

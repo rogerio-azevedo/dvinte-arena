@@ -33,6 +33,8 @@ const FEAT_LIMITATIONS_PT: Readonly<Record<string, string>> = {
     "Talento disponível na ficha; aplicação de metamagia em combate na arena fica para mesa.",
   "extra-turning":
     "Tentativas diárias de expulsar calculadas automaticamente na ficha; uso ativo de expulsão fica para mesa.",
+  track:
+    "Registrado na ficha para validação de pré-requisitos (ex.: Justiciar); o rastreamento por Sobrevivência não é automatizado no motor e fica para mesa.",
 };
 
 export function getDvinteVariantFeats(): FeatEntry[] {
@@ -408,7 +410,7 @@ const CONDITION_PT_MAP: Readonly<
   "flat-footed": { namePt: "Surpreso", engineId: "flat-footed", summaryPt: "Perde bônus de Destreza na CA e não realiza ataques de oportunidade.", effectsPt: ["Sem bônus de Destreza na CA", "Sem ataques de oportunidade (exceto Reflexos em Combate)"] },
   frightened: { namePt: "Amedrontado", engineId: "frightened", summaryPt: "Foge da fonte do medo e sofre −2 em ataques, resistências e perícias.", effectsPt: ["Deve fugir da fonte do medo", "−2 em ataques, resistências e testes"] },
   grappling: { namePt: "Agarrando", engineId: "grappled", summaryPt: "Engajado em agarrar: sem ameaça, perde Destreza contra terceiros e ações limitadas.", effectsPt: ["Sem área de ameaça", "−4 em ataques com arma leve/natural", "Concentração CD 20 + círculo para conjurar"] },
-  helpless: { namePt: "Indefeso", summaryPt: "Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia.", effectsPt: ["Des 0 (−5 mod.)", "Vulnerável a Golpe de Misericórdia"] },
+  helpless: { namePt: "Indefeso", engineId: "helpless", summaryPt: "Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia.", effectsPt: ["Des 0 (−5 mod.)", "Vulnerável a Golpe de Misericórdia"] },
   incorporeal: { namePt: "Incorpóreo", summaryPt: "Sem corpo físico; imune a ataques não mágicos e 50% de chance contra magia/armas mágicas.", effectsPt: ["Imune a ataques mundanos e manobras físicas de agarrar/derrubar."] },
   invisible: { namePt: "Invisível", summaryPt: "+2 em ataques, ignora Destreza do alvo na CA e 50% de camuflagem total.", effectsPt: ["+2 no ataque contra criaturas que não podem vê-lo", "Alvo perde bônus de Destreza na CA"] },
   "knocked-down": { namePt: "Derrubado pelo Vento", summaryPt: "Lançado ao chão (Caído) ou empurrado no ar.", effectsPt: ["Fica Caído no solo."] },
@@ -416,12 +418,12 @@ const CONDITION_PT_MAP: Readonly<
   panicked: { namePt: "Em Pânico", engineId: "panicked", summaryPt: "Larga itens nas mãos, foge em velocidade máxima e sofre −2 em testes.", effectsPt: ["Larga objetos segurados e foge", "−2 em resistências e perícias"] },
   paralyzed: { namePt: "Paralisado", engineId: "paralyzed", summaryPt: "Força e Destreza efetivas 0; indefeso e incapaz de ações físicas.", effectsPt: ["Indefeso (For 0, Des 0)", "Não realiza ações físicas"] },
   petrified: { namePt: "Petrificado", summaryPt: "Transformado em pedra; inconsciente e considerado objeto com dureza 8.", effectsPt: ["Inconsciente; peso multiplicado por 10."] },
-  pinned: { namePt: "Imobilizado", summaryPt: "Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza.", effectsPt: ["Imóvel, −4 na CA e sem Destreza contra terceiros."] },
+  pinned: { namePt: "Imobilizado", engineId: "pinned", summaryPt: "Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza.", effectsPt: ["Imóvel, −4 na CA e sem Destreza contra terceiros."] },
   prone: { namePt: "Caído", engineId: "prone", summaryPt: "−4 em ataques corpo a corpo, −4 na CA corpo a corpo, +4 na CA contra distância.", effectsPt: ["−4 em ataque corpo a corpo (bestas funcionam à distância)", "−4 CA vs. corpo a corpo; +4 CA vs. distância", "Levantar-se é ação de movimento que provoca AoO"] },
   shaken: { namePt: "Abalado", engineId: "shaken", summaryPt: "−2 nas jogadas de ataque, resistências, perícias e testes de atributo.", effectsPt: ["−2 em ataques, resistências, perícias e testes de atributo."] },
   sickened: { namePt: "Adoentado", summaryPt: "−2 nas jogadas de ataque, dano de arma, resistências e perícias.", effectsPt: ["−2 em ataques, dano, resistências e perícias."] },
   stable: { namePt: "Estável", engineId: "stable", summaryPt: "PV negativos mas sem sangramento ativo; ainda inconsciente.", effectsPt: ["Não perde 1 PV/rodada automaticamente."] },
-  staggered: { namePt: "Cambaleante", summaryPt: "Limitado a 1 ação de movimento ou 1 ação padrão por turno.", effectsPt: ["Não pode realizar ações de rodada completa."] },
+  staggered: { namePt: "Cambaleante", engineId: "staggered", summaryPt: "Limitado a 1 ação de movimento ou 1 ação padrão por turno.", effectsPt: ["Não pode realizar ações de rodada completa."] },
   stunned: { namePt: "Atordoado", summaryPt: "Larga itens segurados, não age, −2 na CA e perde bônus de Destreza na CA.", effectsPt: ["Larga objetos e perde ações", "−2 na CA e perde Destreza na CA"] },
   turned: { namePt: "Expulso", summaryPt: "Morto-vivo foge do clérigo que o expulsou ou fica encolhido se encurralado.", effectsPt: ["Foge do conjurador por 10 rodadas."] },
   unconscious: { namePt: "Inconsciente", engineId: "unconscious", summaryPt: "Nocauteado e indefeso; não pode agir.", effectsPt: ["Indefeso e sem ações."] },

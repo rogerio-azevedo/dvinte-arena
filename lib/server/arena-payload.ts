@@ -1,7 +1,7 @@
 import type { CombatState, Team } from "@/lib/rules/types";
 import type { ArenaRecord } from "./models";
 
-const HP_ANNOTATION = /\s*\((?:PV|agora)\s*-?\d+\)/g;
+const HP_ANNOTATION = /\s*\((?:PV|agora)\s*-?\d+\)|\s*\(Contusão\s+\d+[^)]*\)/g;
 
 function maskEnemyHp(hp: number): number {
   if (hp > 0) return 1;
@@ -34,6 +34,7 @@ function projectPvpCombatForViewer(
             ...c,
             hp: maskEnemyHp(c.hp),
             maxHp: 1,
+            nonlethalDamage: 0,
           },
     ),
     log: (combat.log ?? []).map((entry) => {
@@ -41,7 +42,10 @@ function projectPvpCombatForViewer(
       const hidesActor = !entry.targetId && entry.actorId && enemyIds.has(entry.actorId);
       if (!hidesTarget && !hidesActor) return entry;
       const cleaned = entry.message.replace(HP_ANNOTATION, "");
-      return cleaned === entry.message ? entry : { ...entry, message: cleaned };
+      if (cleaned === entry.message && entry.nonlethalTotal === undefined) return entry;
+      const nextEntry = { ...entry, message: cleaned };
+      delete nextEntry.nonlethalTotal;
+      return nextEntry;
     }),
   };
 }

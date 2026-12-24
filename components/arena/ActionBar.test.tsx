@@ -641,4 +641,83 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     fireEvent.keyDown(window, { key: "a" });
     expect(onMode).not.toHaveBeenCalledWith("attack");
   });
+
+  test("Justiciar exibe alternância Letal / Sob Custódia com mesma arma, além de Imobilizar e Algemar somente quando legais", () => {
+    const onDamageMode = vi.fn<(mode: "lethal" | "nonlethal") => void>();
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const justiciar = makeCombatant({
+      id: "pc-just",
+      name: "Kael",
+      team: "party",
+      position: { x: 5, y: 5 },
+      abilities: { str: 17, dex: 14, con: 16, int: 14, wis: 10, cha: 8 },
+      hp: 90,
+      bab: 13,
+      justiciarLevel: 7,
+      restraints: [{ kind: "manacles", itemId: "manacles", label: "Algemas", strengthDc: 26, count: 1 }],
+      attacks: [greatsword],
+    });
+    const bandit = makeGoblin("m-bandit", "Bandido", 6, 5);
+    const combat = startCombat({ seed: 13, party: [justiciar], monsters: [bandit], map: openMap });
+    const actor = combat.combatants.find((c) => c.id === "pc-just")!;
+    const legal = getLegalActions(combat, actor.id);
+
+    const { rerender } = render(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={legal}
+        hint="Escolha o alvo"
+        disabled={false}
+        damageMode="lethal"
+        onDamageMode={onDamageMode}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    const nonlethalBtn = screen.getByRole("button", { name: /Sob Custódia \(não letal\)/i });
+    expect(nonlethalBtn).toBeTruthy();
+    fireEvent.click(nonlethalBtn);
+    expect(onDamageMode).toHaveBeenCalledWith("nonlethal");
+    // Fora de Agarrar, Imobilizar e Algemar não aparecem
+    expect(screen.queryByRole("button", { name: /Imobilizar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Algemar/i })).toBeNull();
+
+    // Com alvo imobilizado no Agarrar, botão Algemar (Algemas) aparece e dispara grapple-hog-tie
+    const hogTieAction: CombatAction = {
+      type: "grapple-hog-tie",
+      actorId: actor.id,
+      targetId: "m-bandit",
+      holdId: "hold-1",
+      restraintKind: "manacles",
+    };
+    const pinAction: CombatAction = {
+      type: "grapple-pin",
+      actorId: actor.id,
+      targetId: "m-bandit",
+      holdId: "hold-1",
+    };
+    rerender(
+      <ActionBar
+        actor={actor}
+        mode="attack"
+        spellId={null}
+        legal={[pinAction, hogTieAction, { type: "end-turn", actorId: actor.id }]}
+        combatantNames={{ "m-bandit": "Bandido" }}
+        hint="No agarrar"
+        disabled={false}
+        onMode={() => {}}
+        onSpell={() => {}}
+        onAction={onAction}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Imobilizar Bandido/i }));
+    expect(onAction).toHaveBeenCalledWith(pinAction);
+    fireEvent.click(screen.getByRole("button", { name: /Algemar \(Algemas\)/i }));
+    expect(onAction).toHaveBeenCalledWith(hogTieAction);
+  });
 });

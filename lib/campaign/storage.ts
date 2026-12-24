@@ -110,6 +110,8 @@ function isValidRewardEntry(candidate: unknown): candidate is CampaignRewardLedg
 
 const ALLOWED_OUT_OF_COMBAT_CONDITIONS: ReadonlySet<Condition> = new Set([
   "disabled",
+  "staggered",
+  "helpless",
   "dying",
   "stable",
   "unconscious",
@@ -147,9 +149,14 @@ function parsePartyVitals(
           ),
         ]
       : [];
+    const nonlethalDamage =
+      typeof candidate.nonlethalDamage === "number" && Number.isFinite(candidate.nonlethalDamage)
+        ? Math.max(0, Math.floor(candidate.nonlethalDamage))
+        : 0;
     output[heroId] = {
       currentHp,
       maxHpSnapshot: maxHp,
+      ...(nonlethalDamage > 0 ? { nonlethalDamage } : {}),
       conditions,
       updatedAt: typeof candidate.updatedAt === "string" ? candidate.updatedAt : nowIso(),
     };

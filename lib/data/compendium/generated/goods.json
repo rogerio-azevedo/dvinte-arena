@@ -4067,10 +4067,11 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Manacles",
+    "namePt": "Algemas",
     "nameEn": "Manacles",
     "aliases": [
-      "manacles"
+      "manacles",
+      "algemas"
     ],
     "tags": [
       "bens",
@@ -4086,10 +4087,10 @@
     },
     "translation": {
       "status": "structured-pt",
-      "wave": 2
+      "wave": 1
     },
     "summaryPt": "Equipamento de aventura · 15 gp · 2 lb.",
-    "descriptionPt": "Manacles (Equipamento de aventura). Preço de referência: 15 gp; peso 2 lb.",
+    "descriptionPt": "Algemas (Equipamento de aventura). Preço de referência: 15 gp; peso 2 lb.",
     "descriptionEn": "Manacles (adventuring-gear): Cost 15 gp; Weight 2 lb..",
     "support": "reference",
     "supportedModes": [
@@ -4114,10 +4115,11 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Manacles, masterwork",
+    "namePt": "Algemas obra-prima",
     "nameEn": "Manacles, masterwork",
     "aliases": [
       "manacles, masterwork",
+      "algemas obra-prima",
       "manacles-masterwork"
     ],
     "tags": [
@@ -4134,10 +4136,10 @@
     },
     "translation": {
       "status": "structured-pt",
-      "wave": 2
+      "wave": 1
     },
     "summaryPt": "Equipamento de aventura · 50 gp · 2 lb.",
-    "descriptionPt": "Manacles, masterwork (Equipamento de aventura). Preço de referência: 50 gp; peso 2 lb.",
+    "descriptionPt": "Algemas obra-prima (Equipamento de aventura). Preço de referência: 50 gp; peso 2 lb.",
     "descriptionEn": "Manacles, masterwork (adventuring-gear): Cost 50 gp; Weight 2 lb..",
     "support": "reference",
     "supportedModes": [

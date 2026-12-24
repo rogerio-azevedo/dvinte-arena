@@ -181,21 +181,47 @@ export function damageText(input: {
   drLabel?: string;
   source?: string;
   hp?: number;
+  nonlethal?: boolean;
+  nonlethalTotal?: number;
 }): string {
-  const source = input.source ? ` de ${input.source}` : " de dano";
+  const kindSuffix = input.nonlethal ? " de dano não letal" : "";
+  const source = input.source ? ` de ${input.source}` : input.nonlethal ? kindSuffix : " de dano";
+  const suffix = input.nonlethal
+    ? input.nonlethalTotal !== undefined
+      ? input.hp !== undefined
+        ? ` (Contusão ${input.nonlethalTotal} / PV ${input.hp})`
+        : ` (Contusão ${input.nonlethalTotal})`
+      : input.hp !== undefined
+        ? ` (PV ${input.hp})`
+        : ""
+    : input.hp === undefined
+      ? ""
+      : ` (PV ${input.hp})`;
   if (input.dealt !== undefined && input.dealt < input.amount) {
     const dr = input.drLabel ?? "RD";
     if (input.dealt === 0) {
-      return `${withHp(`${input.name} não sofre dano (${input.amount} absorvido por ${dr})`, input.hp)}.`;
+      return `${input.name} não sofre dano${input.nonlethal ? " não letal" : ""} (${input.amount} absorvido por ${dr})${suffix}.`;
     }
-    return `${withHp(`${input.name} sofre ${input.dealt}${source} (${input.amount} − ${dr})`, input.hp)}.`;
+    return `${input.name} sofre ${input.dealt}${source} (${input.amount} − ${dr})${suffix}.`;
   }
-  return `${withHp(`${input.name} sofre ${input.amount}${source}`, input.hp)}.`;
+  return `${input.name} sofre ${input.amount}${source}${suffix}.`;
 }
 
-export function healText(input: { name: string; amount: number; hp?: number }): string {
+export function healText(input: {
+  name: string;
+  amount: number;
+  hp?: number;
+  nonlethalHealed?: number;
+  nonlethalRemaining?: number;
+}): string {
   const now = input.hp === undefined ? "" : ` (agora ${input.hp})`;
-  return `${input.name} recupera ${input.amount} PV${now}.`;
+  const nlPart =
+    input.nonlethalHealed && input.nonlethalHealed > 0
+      ? ` e remove ${input.nonlethalHealed} de dano não letal${
+          input.nonlethalRemaining !== undefined ? ` (contusão ${input.nonlethalRemaining})` : ""
+        }`
+      : "";
+  return `${input.name} recupera ${input.amount} PV${now}${nlPart}.`;
 }
 
 export function bleedText(input: { name: string; hp?: number }): string {
@@ -226,6 +252,14 @@ export function logTag(type: string): string | null {
   if (type === "aoo" || type === "aoo-denied" || type === "aoo-window") return "Oportunidade";
   if (type === "down") return "Queda";
   if (type === "sneak-denied") return "Furtivo";
+  if (type === "nonlethal" || type === "nonlethal-damage") return "Não letal";
+  if (type === "nonlethal-strike" || type === "exaurir" || type === "exaurir-denied") return "Exaurir";
+  if (type === "crippling-strike" || type === "ability-damage") return "Incapacitante";
+  if (type === "grapple-pin" || type === "pin") return "Imobilizar";
+  if (type === "grapple-hog-tie" || type === "hog-tie") return "Algemar";
+  if (type === "restraint-escape") return "Escape";
+  if (type === "staggered") return "Cambaleante";
+  if (type === "unconscious") return "Inconsciente";
   if (type === "save") return "Resistência";
   if (type === "spell-resistance") return "RM";
   if (type === "concentration") return "Concentração";

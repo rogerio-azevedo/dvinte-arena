@@ -319,6 +319,8 @@ function matchesLegalAction(candidate: CombatAction, legal: CombatAction): boole
   if (candidate.edgeId !== legal.edgeId) return false;
   if (candidate.holdId !== legal.holdId) return false;
   if (candidate.escapeMethod !== legal.escapeMethod) return false;
+  if ((candidate.damageMode ?? "lethal") !== (legal.damageMode ?? "lethal")) return false;
+  if ((candidate.restraintKind ?? "") !== (legal.restraintKind ?? "")) return false;
   if (candidate.style !== legal.style) return false;
   if (candidate.amount !== legal.amount) return false;
   if (Boolean(candidate.defensive) !== Boolean(legal.defensive)) return false;
@@ -522,7 +524,9 @@ export function executeDryRunAction(
       matched.type === "full-attack" ||
       matched.type === "charge" ||
       matched.type === "cast" ||
-      matched.type === "grapple-start")
+      matched.type === "grapple-start" ||
+      matched.type === "grapple-pin" ||
+      matched.type === "grapple-hog-tie")
   ) {
     delete nextRun.vision.stealthedUnits[matched.actorId];
   }

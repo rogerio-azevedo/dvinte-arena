@@ -1337,6 +1337,7 @@ export function compileAndValidateCharacterBlueprint(
   const prestigeEntries = classStack.filter((e) => isPrestigeClassId(e.classId));
   const autoRequiredSkills: Array<{ skillId: string; ranks: number }> = [];
   const autoRequiredFeats: string[] = [];
+  const autoRequiredSkillFocusIds: string[] = [];
   const autoRequiredDomains: string[] = [];
   let autoAnyKnowledgeReq: { count: number; ranks: number } | undefined;
 
@@ -1345,6 +1346,9 @@ export function compileAndValidateCharacterBlueprint(
     if (!pDef) continue;
     if (pDef.requirements.skills) autoRequiredSkills.push(...pDef.requirements.skills);
     if (pDef.requirements.feats) autoRequiredFeats.push(...pDef.requirements.feats);
+    if (pDef.requirements.requiredSkillFocusIds) {
+      autoRequiredSkillFocusIds.push(...pDef.requirements.requiredSkillFocusIds);
+    }
     if (pDef.requirements.requiredDomains) {
       autoRequiredDomains.push(...pDef.requirements.requiredDomains);
     }
@@ -1931,7 +1935,9 @@ export function compileAndValidateCharacterBlueprint(
   if (feats.includes("skill-focus")) {
     if (!skillFocusId && blueprint.mode === "auto") {
       skillFocusId =
-        Object.entries(skillRanks).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "spot";
+        autoRequiredSkillFocusIds[0] ??
+        Object.entries(skillRanks).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+        "spot";
     }
     if (!skillFocusId || !VALID_SKILLS.has(skillFocusId)) {
       errors.push({
@@ -1999,6 +2005,11 @@ export function compileAndValidateCharacterBlueprint(
         const preLevel = prefixClasses.reduce((s, c) => s + c.level, 0);
         const preBuild: CharacterBuild = {
           ...featCheckDraft,
+          ...(weaponFocusId ? { weaponFocusId } : {}),
+          ...(spellFocusSchool ? { spellFocusSchool } : {}),
+          ...(skillFocusId ? { skillFocusId } : {}),
+          ...(divineMetamagicFeatId ? { divineMetamagicFeatId } : {}),
+          ...(favoredEnemy ? { favoredEnemy } : {}),
           classId: prefixClasses[0]!.classId,
           level: preLevel,
           classes: prefixClasses,
@@ -2358,7 +2369,10 @@ export function compileAndValidateCharacterBlueprint(
         kind: "feat",
         id: f.id,
         name: f.name,
-        note: `Bônus passivo na ficha (${f.summary}).`,
+        note:
+          f.id === "track"
+            ? "Registrado na ficha para validação de pré-requisitos; rastreamento por Sobrevivência não é automatizado no motor (resolução manual em mesa)."
+            : `Bônus passivo na ficha (${f.summary}).`,
       });
     }
   }
@@ -2370,9 +2384,31 @@ export function compileAndValidateCharacterBlueprint(
         kind: "class",
         id: pDef.id,
         name: `${pDef.name} ${pEntry.level}`,
-        note: "BBA, resistências, PV, perícias, conjuração e passivos oficiais aplicados no motor.",
+        note:
+          pDef.id === "justiciar"
+            ? "Sob Custódia, Exaurir, Agarrar Aprimorado (nv 2+), Ataque Incapacitante (nv 2+), Algemar (nv 5+, com Imobilizar) e Algemar Aprimorado (nv 8+) executáveis no motor de combate."
+            : "BBA, resistências, PV, perícias, conjuração e passivos oficiais aplicados no motor.",
       });
-      if (pDef.requirements.specialNotePt) {
+      if (pDef.id === "justiciar") {
+        const manualParts: string[] = [];
+        if (pEntry.level >= 3) {
+          manualParts.push(
+            `Manha Urbana +${Math.min(6, Math.floor(pEntry.level / 3) * 2)} (Obter Informação p/ localizar criminosos — ficha/mesa)`,
+            "Usar Arma Exótica (algemas na mão inábil — manual em mesa)",
+          );
+        }
+        if (pEntry.level >= 10) {
+          manualParts.push("Intuição (Sobrevivência secreta CD 15 + DV, 1×/dia/alvo — manual pelo Mestre)");
+        }
+        if (manualParts.length > 0) {
+          supportBreakdown.sheetOnly.push({
+            kind: "class",
+            id: pDef.id,
+            name: `${pDef.name} (manual/ficha)`,
+            note: manualParts.join("; ") + ".",
+          });
+        }
+      } else if (pDef.requirements.specialNotePt) {
         supportBreakdown.sheetOnly.push({
           kind: "class",
           id: pDef.id,

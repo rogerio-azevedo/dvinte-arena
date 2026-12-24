@@ -57,6 +57,9 @@ export function HeroCard({
   const slots = actor.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(actor, combat);
   const isProne = actor.conditions.includes("prone");
+  const isStaggered = actor.conditions.includes("staggered");
+  const isPinned = actor.conditions.includes("pinned");
+  const nonlethal = actor.nonlethalDamage ?? 0;
   const rangedAc = isProne ? publicAc(actor, combat, "ranged") : null;
   const elevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
 
@@ -71,6 +74,7 @@ export function HeroCard({
       collapsed={
         <p className="max-w-44 truncate text-xs text-[#f3e6d0]">
           <span className="font-semibold text-[#d4a054]">{actor.name}</span> · PV {actor.hp}/{actor.maxHp}
+          {nonlethal > 0 ? ` · Cont. ${nonlethal}` : ""}
         </p>
       }
     >
@@ -91,6 +95,11 @@ export function HeroCard({
             <p className="text-xs text-[#b9a48a]">
               PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
             </p>
+            {nonlethal > 0 && (
+              <p className="text-[11px] font-medium text-sky-300">
+                Contusão {nonlethal} (não letal)
+              </p>
+            )}
             {attack && (
               <p className="mt-0.5 truncate text-xs text-[#f3e6d0]">
                 {attack.name} · {attack.damage}
@@ -99,6 +108,30 @@ export function HeroCard({
             )}
           </div>
         </div>
+        {actor.restraint && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-teal-500/60 bg-teal-950/85 px-2 py-1 text-[11px] font-medium text-teal-100"
+          >
+            ⛓ Algemado ({actor.restraint.label}) · Indefeso (Força CD {actor.restraint.strengthDc} / Fuga CD {actor.restraint.useRopeDc})
+          </p>
+        )}
+        {isPinned && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-orange-500/60 bg-orange-950/85 px-2 py-1 text-[11px] font-medium text-orange-100"
+          >
+            ⛓ Imobilizado · sem DES na CA · escape com Agarrar ou Arte da Fuga
+          </p>
+        )}
+        {isStaggered && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-amber-500/60 bg-amber-950/85 px-2 py-1 text-[11px] font-medium text-amber-100"
+          >
+            ⚠ Cambaleante · apenas 1 ação padrão ou de movimento
+          </p>
+        )}
         {elevationFeet > 0 && (
           <p
             role="status"
@@ -147,6 +180,8 @@ export function HeroLine({
   const slots = hero.spellSlots.filter((slot) => slot.max > 0);
   const holdBadge = describeHoldForActor(hero, combat);
   const isProne = hero.conditions.includes("prone");
+  const isStaggered = hero.conditions.includes("staggered");
+  const nonlethal = hero.nonlethalDamage ?? 0;
   const rangedAc = isProne ? publicAc(hero, combat, "ranged") : null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
@@ -154,7 +189,26 @@ export function HeroLine({
       <p className="shrink-0 text-sm text-[#f3e6d0]">
         PV {hero.hp}/{hero.maxHp}
       </p>
+      {nonlethal > 0 && (
+        <p className="shrink-0 text-xs font-medium text-sky-300">Cont. {nonlethal}</p>
+      )}
       <p className="shrink-0">CA {publicAc(hero, combat)}</p>
+      {hero.restraint && (
+        <span
+          role="status"
+          className="rounded border border-teal-500/60 bg-teal-950 px-1.5 py-0.5 text-[10px] font-medium text-teal-100"
+        >
+          ⛓ Algemado
+        </span>
+      )}
+      {isStaggered && (
+        <span
+          role="status"
+          className="rounded border border-amber-500/60 bg-amber-950 px-1.5 py-0.5 text-[10px] font-medium text-amber-100"
+        >
+          ⚠ Cambaleante
+        </span>
+      )}
       {holdBadge && (
         <span
           role="status"

@@ -128,7 +128,7 @@ export const ENGINE_CHARACTER_LIMITATIONS = [
   "Talentos marcados como 'unsupported' (effect='none', ex.: Liderança) não possuem efeito no motor e não são aceitos na ficha mecânica; registre o conceito nas notas/papel narrativo do NPC.",
   "Talentos 'sheet-only' aplicam bônus numéricos reais na ficha (CA/perícias/testes/expulsão), mas efeitos narrativos especiais não automatizam sozinhos.",
   "Magias do Grimório 0º–9º (608 magias SRD) podem ser preparadas/conhecidas na ficha com validação real de lista e espaços; apenas magias marcadas como 'executable' executam efeitos automáticos no motor tático de combate (as demais são 'sheet-only' para resolução manual do Mestre).",
-  "Classes de Prestígio calculam BBA, resistências, PV, perícias, progressão de conjuração, ataque furtivo e bônus passivos oficiais (Discípulo do Dragão, Defensor Anão, Duelista, Algoz, Dançarino das Sombras); habilidades narrativas específicas ficam registradas na ficha.",
+  "Classes de Prestígio calculam BBA, resistências, PV, perícias, progressão de conjuração, ataque furtivo e passivos oficiais; Justiciar executa Sob Custódia, Exaurir, Agarrar Aprimorado, Ataque Incapacitante, Algemar e Algemar Aprimorado no motor de combate (Manha Urbana, Usar Arma Exótica com algemas e Intuição ficam em registro de ficha/mesa).",
   "Orçamento de equipamento de criação segue a Tabela de Riqueza por Nível SRD 3.5 (wealthForLevel); itens fora do orçamento ou sem proficiência são rejeitados.",
 ] as const;
 
@@ -274,6 +274,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           id: p.id,
           name: p.name,
           editionScope: p.editionScope ?? "core",
+          ...(p.sourceLabelPt ? { sourceLabelPt: p.sourceLabelPt } : {}),
           maxLevels: p.maxLevels,
           hitDie: p.hitDie,
           bab: p.bab,

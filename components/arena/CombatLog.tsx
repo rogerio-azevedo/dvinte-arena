@@ -24,6 +24,14 @@ const TAG_CLASS: Record<string, string> = {
   Agarrar: "bg-[#6b2d1b] text-[#fed7aa]",
   Constrição: "bg-[#7c2d12] text-[#ffedd5]",
   Escalar: "bg-[#365314] text-[#d9f99d]",
+  "Não letal": "bg-[#1d4ed8] text-[#dbeafe]",
+  Exaurir: "bg-[#1e40af] text-[#bfdbfe]",
+  Incapacitante: "bg-[#6d28d9] text-[#ede9fe]",
+  Imobilizar: "bg-[#9a3412] text-[#ffedd5]",
+  Algemar: "bg-[#0f766e] text-[#ccfbf1]",
+  Escape: "bg-[#3f6212] text-[#ecfccb]",
+  Cambaleante: "bg-[#92400e] text-[#fef3c7]",
+  Inconsciente: "bg-[#334155] text-[#e2e8f0]",
 };
 
 export function visibleLog(log: CombatEvent[]): CombatEvent[] {

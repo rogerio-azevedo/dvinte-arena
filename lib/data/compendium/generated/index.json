@@ -2407,7 +2407,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 76 · CA 16 · BBA +6.",
     "support": "reference",
@@ -7081,7 +7082,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Outsider · PV 33 · CA 18 · BBA +6.",
     "support": "reference",
@@ -9458,7 +9460,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Undead · PV 58 · CA 20 · BBA +4.",
     "support": "reference",
@@ -12592,7 +12595,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 52 · CA 20 · BBA +8.",
     "support": "reference",
@@ -13403,7 +13407,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 93 · CA 22 · BBA +8.",
     "support": "partial",
@@ -15561,12 +15566,16 @@
       "indefeso"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "summaryPt": "Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -15762,12 +15771,16 @@
       "imobilizado"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "summaryPt": "Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -15894,12 +15907,16 @@
       "cambaleante"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "summaryPt": "Limitado a 1 ação de movimento ou 1 ação padrão por turno.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
@@ -26454,7 +26471,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Giant · PV 142 · CA 23 · BBA +11.",
     "support": "reference",
@@ -28263,7 +28281,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Giant · PV 133 · CA 21 · BBA +10.",
     "support": "reference",
@@ -31310,7 +31329,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 67 · CA 20 · BBA +9.",
     "support": "reference",
@@ -33560,7 +33580,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 22 · CA 16 · BBA +4.",
     "support": "automated",
@@ -34110,7 +34131,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Giant · PV 102 · CA 20 · BBA +9.",
     "support": "reference",
@@ -38193,6 +38215,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "justiciar",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Justiciar",
+    "nameEn": "Justiciar",
+    "aliases": [
+      "justiciar",
+      "o justiciar"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "marcial",
+      "captura",
+      "nao-letal",
+      "complete-warrior",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Caçador da lei (Complete Warrior, pp. 59–61) especializado em captura não letal: Sob Custódia (sem −4 não letal com arma branca), Exaurir (+1d6 a +4d6 não letal), Agarrar Aprimorado, Ataque Incapacitante (−1 Força), Manha Urbana (+2/+4/+6), Algemar/Algemar Aprimorado e Intuição.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "juvenile-arrowhawk",
     "kind": "monster",
     "category": "Outsider",
@@ -41153,10 +41207,11 @@
     "kind": "goods",
     "category": "adventuring-gear",
     "editionScope": "core",
-    "namePt": "Manacles",
+    "namePt": "Algemas",
     "nameEn": "Manacles",
     "aliases": [
-      "manacles"
+      "manacles",
+      "algemas"
     ],
     "tags": [
       "bens",
@@ -41181,10 +41236,11 @@
     "kind": "goods",
     "category": "adventuring-gear",
     "editionScope": "core",
-    "namePt": "Manacles, masterwork",
+    "namePt": "Algemas obra-prima",
     "nameEn": "Manacles, masterwork",
     "aliases": [
       "manacles, masterwork",
+      "algemas obra-prima",
       "manacles-masterwork"
     ],
     "tags": [
@@ -43432,7 +43488,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Undead · PV 91 · CA 23 · BBA +7.",
     "support": "reference",
@@ -44739,7 +44796,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Undead · PV 55 · CA 20 · BBA +4.",
     "support": "partial",
@@ -46930,7 +46988,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Aberration · PV 36 · CA 17 · BBA +4.",
     "support": "partial",
@@ -58287,7 +58346,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Magical Beast · PV 85 · CA 24 · BBA +10.",
     "support": "reference",
@@ -68068,7 +68128,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Giant · PV 119 · CA 25 · BBA +10.",
     "support": "reference",
@@ -71694,8 +71755,8 @@
       "talento",
       "general"
     ],
-    "summaryPt": "Usa Sobrevivência para rastrear.",
-    "support": "reference",
+    "summaryPt": "Usa Sobrevivência para encontrar e seguir rastros (resolução manual em mesa/exploração; pré-requisito do Justiciar).",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
@@ -73921,7 +73982,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 115 · CA 22 · BBA +10.",
     "support": "reference",
@@ -78863,7 +78925,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 26 · CA 15 · BBA +2.",
     "support": "reference",

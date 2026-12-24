@@ -12,6 +12,7 @@ import { CLASSES, PRESTIGE_CLASSES } from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
   effectiveCasterProgressions,
+  justiciarUnlockedFeatures,
   multiclassBab,
   resolveClassStack,
   totalCharacterLevel,
@@ -42,6 +43,8 @@ export function ClassesPanel({
   const totalLvl = totalCharacterLevel(build);
   const bab = multiclassBab(build);
   const progressions = effectiveCasterProgressions(build);
+  const justiciarLvl = stack.find((entry) => entry.classId === "justiciar")?.level ?? 0;
+  const justiciarFeatures = justiciarUnlockedFeatures(justiciarLvl);
 
   async function run(command: ClassLevelCommandInput, okText: string) {
     if (!editable || busy) return;
@@ -134,6 +137,44 @@ export function ClassesPanel({
             ))}
           </div>
         )}
+
+        {justiciarFeatures.length > 0 && (
+          <div className="mt-2.5 space-y-1.5 border-t border-[#2a1f16] pt-2">
+            <p className="text-[11px] font-semibold text-[#d4a054]">
+              Capacidades do Justiciar (nv {justiciarLvl})
+            </p>
+            <ul className="grid gap-1">
+              {justiciarFeatures.map((feat) => (
+                <li
+                  key={feat.id}
+                  className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                >
+                  <div>
+                    <span className="font-medium text-[#f0e2c0]">
+                      Nv {feat.level} · {feat.name}
+                    </span>
+                    <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                      feat.status === "executable"
+                        ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                        : feat.status === "sheet-only"
+                          ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                          : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                    }`}
+                  >
+                    {feat.status === "executable"
+                      ? "Executável"
+                      : feat.status === "sheet-only"
+                        ? "Ficha"
+                        : "Manual"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {feedback && (
@@ -221,7 +262,7 @@ export function ClassesPanel({
                       <span className="text-sm font-medium text-[#f0e2c0]">{p.name}</span>
                       {p.editionScope === "dvinte-variant" && (
                         <span className="rounded-full border border-orange-700/60 bg-orange-950/60 px-2 py-0 text-[10px] text-orange-200">
-                          Complete Divine
+                          {p.sourceLabelPt ?? "Complete Divine"}
                         </span>
                       )}
                       <span className="text-[10px] text-[#9b866e]">

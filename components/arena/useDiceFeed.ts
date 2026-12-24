@@ -534,7 +534,7 @@ export function useDiceFeed(
       const fx = current.fx[0];
       const nextFx = current.fx.slice(1);
       let hpShown = { ...hpShownRef.current };
-      if (fx?.damage !== undefined && hpShown[fx.targetId] !== undefined) {
+      if (fx?.damage !== undefined && !fx.nonlethal && hpShown[fx.targetId] !== undefined) {
         hpShown[fx.targetId] = hpShown[fx.targetId]! - fx.damage;
       }
       if (!playing.current && nextFx.length === 0) hpShown = {};

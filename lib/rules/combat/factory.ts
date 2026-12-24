@@ -16,6 +16,12 @@ export function makeCombatant(input: {
   position: Position;
   abilities: AbilityScores;
   hp: number;
+  nonlethalDamage?: number;
+  nonlethalImmune?: boolean;
+  justiciarLevel?: number;
+  useRope?: number;
+  restraints?: Combatant["restraints"];
+  restraint?: Combatant["restraint"];
   bab: number;
   attacks: AttackProfile[];
   kind?: "pc" | "monster";
@@ -96,6 +102,12 @@ export function makeCombatant(input: {
     abilities: input.abilities,
     hp: input.hp,
     maxHp: input.hp,
+    nonlethalDamage: Math.max(0, input.nonlethalDamage ?? 0),
+    ...(input.nonlethalImmune ? { nonlethalImmune: true } : {}),
+    ...(input.justiciarLevel ? { justiciarLevel: input.justiciarLevel } : {}),
+    ...(input.useRope !== undefined ? { useRope: input.useRope } : {}),
+    ...(input.restraints?.length ? { restraints: input.restraints.map((r) => ({ ...r })) } : {}),
+    ...(input.restraint ? { restraint: { ...input.restraint } } : {}),
     armorBonus: input.armorBonus ?? 0,
     shieldBonus: input.shieldBonus ?? 0,
     naturalArmor: input.naturalArmor ?? 0,

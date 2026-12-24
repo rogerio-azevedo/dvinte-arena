@@ -614,7 +614,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -655,7 +656,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Enslave, psionics, slime",
     "specialQualitiesText": "Aquatic subtype, darkvision 60 ft., mucus cloud"
   },
@@ -3450,7 +3451,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3491,7 +3493,7 @@
       "will": 7
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, feed",
     "specialQualitiesText": "Change shape, damage reduction 5/magic, darkvision 60 ft., scent"
   },
@@ -6020,7 +6022,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -6061,7 +6064,7 @@
       "will": 7
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Death gaze",
     "specialQualitiesText": "Damage reduction 10/cold iron, darkvision 60 ft., immunity to electricity, acid resistance 10, fire resistance 10, undead traits, vulnerability to sunlight"
   },
@@ -8461,7 +8464,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8502,7 +8506,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Dancing chains, unnerving gaze",
     "specialQualitiesText": "Damage reduction 5/silver or good, darkvision 60 ft., immunity to cold, regeneration 2, spell resistance 18"
   },
@@ -8881,7 +8885,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8923,7 +8928,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "controller",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 3d6+5, improved grab, paralytic tentacles",
     "specialQualitiesText": "Amphibious, darkvision 60 ft., immunity to poison"
   },
@@ -15068,7 +15073,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -15109,7 +15115,7 @@
       "will": 9
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rock throwing",
     "specialQualitiesText": "Immunity to fire, low-light vision, rock catching, vulnerability to cold"
   },
@@ -16529,7 +16535,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -16570,7 +16577,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rock throwing",
     "specialQualitiesText": "Immunity to cold, low-light vision, rock catching, vulnerability to fire"
   },
@@ -19271,7 +19278,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -19312,7 +19320,7 @@
       "will": 10
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, feed",
     "specialQualitiesText": "Change shape, damage reduction 10/magic, darkvision 60 ft., scent"
   },
@@ -21156,7 +21164,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21197,7 +21206,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "pack",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon, fiery bite",
     "specialQualitiesText": "Darkvision 60 ft., immunity to fire, scent, vulnerability to cold"
   },
@@ -21397,7 +21406,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21438,7 +21448,7 @@
       "will": 4
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rock throwing",
     "specialQualitiesText": "Low-light vision, rock catching"
   },
@@ -25476,7 +25486,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25517,7 +25528,7 @@
       "will": 9
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, paralyzing touch, create spawn",
     "specialQualitiesText": "Darkvision 60 ft., undead traits"
   },
@@ -27000,7 +27011,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27042,7 +27054,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "brute",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Despair, mummy rot",
     "specialQualitiesText": "Damage reduction 5/-, darkvision 60 ft., undead traits, vulnerability to fire"
   },
@@ -28566,7 +28578,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -28608,7 +28621,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "controller",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 1d6, disease, improved grab",
     "specialQualitiesText": "Darkvision 60 ft., scent"
   },
@@ -32123,7 +32136,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -32164,7 +32178,7 @@
       "will": 8
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Drag, strands, weakness",
     "specialQualitiesText": "Darkvision 60 ft., immunity to electricity, low-light vision, cold resistance 10, spell resistance 30, vulnerability to fire"
   },
@@ -35109,7 +35123,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -35150,7 +35165,7 @@
       "will": 7
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rock throwing",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision, rock catching"
   },
@@ -37571,7 +37586,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37612,7 +37628,7 @@
       "will": 10
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Dance of ruin, spell-like abilities, spores, stunning screech, summon demon",
     "specialQualitiesText": "Damage reduction 10/good, darkvision 60 ft., immunity to electricity and poison, acid resistance 10, cold resistance 10, fire resistance 10, spell resistance 17, telepathy 100 ft."
   },
@@ -40195,7 +40211,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -40236,7 +40253,7 @@
       "will": 5
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Create spawn, energy drain",
     "specialQualitiesText": "Darkvision 60 ft., undead traits"
   },

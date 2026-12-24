@@ -36,6 +36,7 @@ import {
   pointBuyTotal,
 } from "@/lib/rules/character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { extractRestraintsFromBuild } from "@/lib/rules/combat/maneuvers";
 import type { RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
@@ -57,6 +58,9 @@ import {
   classLevelOf,
   effectiveCasterProgressions,
   effectiveDomains,
+  justiciarNonlethalStrikeDice,
+  justiciarStreetSavvyBonus,
+  justiciarUnlockedFeatures,
   maxSelectableDomains,
   multiclassBab,
   multiclassBaseSaves,
@@ -65,6 +69,7 @@ import {
   multiclassSneakDice,
   prestigePassiveBonuses,
   totalCharacterLevel,
+  type JusticiarFeatureStatus,
 } from "./multiclass";
 
 export { POINT_BUY_TIERS, isValidPointBuyBudget };
@@ -380,6 +385,10 @@ export interface BuildSummary {
   turnUndeadParts?: RollModifier[];
   greaterTurningPerDay?: number;
   greaterTurningParts?: RollModifier[];
+  justiciarLevel?: number;
+  nonlethalStrikeDice?: number;
+  streetSavvyBonus?: number;
+  justiciarFeatures?: JusticiarFeatureStatus[];
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -634,6 +643,10 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const greaterTurningPerDay = greaterTurningParts
     ? Math.max(0, totalOf(greaterTurningParts))
     : undefined;
+  const justiciarLevel = classLevelOf(build, "justiciar");
+  const nonlethalStrikeDice = justiciarNonlethalStrikeDice(justiciarLevel);
+  const streetSavvyBonus = justiciarStreetSavvyBonus(justiciarLevel);
+  const justiciarFeatures = justiciarUnlockedFeatures(justiciarLevel);
   return {
     race,
     cls,
@@ -680,6 +693,9 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     weaponDamage: loadout.weaponDamage,
     ...(turnUndeadPerDay !== undefined ? { turnUndeadPerDay, turnUndeadParts } : {}),
     ...(greaterTurningPerDay !== undefined ? { greaterTurningPerDay, greaterTurningParts } : {}),
+    ...(justiciarLevel > 0
+      ? { justiciarLevel, nonlethalStrikeDice, streetSavvyBonus, justiciarFeatures }
+      : {}),
   };
 }
 
@@ -696,6 +712,40 @@ function lockedFocusBuild(build: CharacterBuild): CharacterBuild {
   return { ...build, weaponFocusId: focusedWeaponId(build) ?? build.weaponId };
 }
 
+function weaponSpecialAbilitiesForItem(
+  build: CharacterBuild,
+  itemId: string,
+): {
+  keen: boolean;
+  extraDamage?: AttackProfile["extraDamage"];
+  elementalCommandWord?: boolean;
+  magicalFromInstance: boolean;
+} {
+  const inst = build.inventoryInstances?.find(
+    (entry) => entry.itemId === itemId || entry.instanceId === itemId,
+  );
+  const abilities = inst?.composition?.specialAbilityIds ?? [];
+  const keen = abilities.includes("ability-weap-keen");
+  let extraDamage: AttackProfile["extraDamage"];
+  let elementalCommandWord = false;
+  if (abilities.includes("ability-weap-flaming") || abilities.includes("ability-weap-flaming-burst")) {
+    extraDamage = { dice: "1d6", type: "fire", label: "fogo (Flamejante)" };
+    elementalCommandWord = true;
+  } else if (abilities.includes("ability-weap-frost") || abilities.includes("ability-weap-icy-burst")) {
+    extraDamage = { dice: "1d6", type: "cold", label: "frio (Congelante)" };
+    elementalCommandWord = true;
+  } else if (abilities.includes("ability-weap-shock") || abilities.includes("ability-weap-shocking-burst")) {
+    extraDamage = { dice: "1d6", type: "electricity", label: "eletricidade (Elétrica)" };
+    elementalCommandWord = true;
+  }
+  return {
+    keen,
+    extraDamage,
+    elementalCommandWord,
+    magicalFromInstance: Boolean(inst?.resolved?.magical || (inst?.composition?.enhancement ?? 0) > 0),
+  };
+}
+
 function attackFromItem(build: CharacterBuild, itemId: string): {
   itemId: string;
   attack: AttackProfile;
@@ -705,6 +755,12 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const summary = summarizeBuild({ ...focused, weaponId: itemId, shieldId: null });
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
+  const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  // SRD 3.5: Afiada (Keen) e Sucesso Decisivo Aprimorado NÃO acumulam.
+  const critRange =
+    special.keen
+      ? 2 * weapon.critRange - 21
+      : weaponCritRange(focused, weapon.id, weapon.critRange);
   return {
     itemId,
     twoHanded: weapon.twoHanded,
@@ -714,7 +770,7 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       kind: weapon.kind,
       damage,
       damageType: weapon.damageType,
-      critRange: weaponCritRange(focused, weapon.id, weapon.critRange),
+      critRange,
       critMultiplier: weapon.critMultiplier,
       rangeIncrement: weapon.rangeIncrement,
       reachFeet: race.size === "large" ? 10 : 5,
@@ -724,7 +780,9 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       light: weapon.light,
       twoHanded: weapon.twoHanded,
       crossbow: weapon.crossbow,
-      magical: Boolean(getCatalogItem(itemId)?.magical) || undefined,
+      ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
+      ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
+      magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
     },
   };
 }
@@ -860,6 +918,10 @@ export function combatantFromBuild(
   if (rangerLevel >= 2 && !feats.includes("point-blank-shot")) {
     feats.push("point-blank-shot");
   }
+  const justiciarLevel = classLevelOf(build, "justiciar");
+  if (justiciarLevel >= 2 && !feats.includes("improved-grapple")) {
+    feats.push("improved-grapple");
+  }
   const progressions = effectiveCasterProgressions(build);
   const primaryProgression =
     progressions.find((p) => p.listId === cls.id) ?? progressions[0] ?? null;
@@ -916,6 +978,8 @@ export function combatantFromBuild(
   const escapeArtistSkill = summary.skills.find((s) => s.id === "escape-artist");
   const climbSkill = summary.skills.find((s) => s.id === "climb");
   const healSkill = summary.skills.find((s) => s.id === "heal");
+  const useRopeSkill = summary.skills.find((s) => s.id === "use-rope");
+  const restraints = extractRestraintsFromBuild(build);
   const armorCategory =
     !build.armorId || armor.id === "none" || armor.kind === "shield" ? "none" : armor.kind;
   const loadout = resolveLoadout(build);
@@ -938,6 +1002,10 @@ export function combatantFromBuild(
     position,
     abilities: scores,
     hp,
+    justiciarLevel,
+    useRope: useRopeSkill?.total,
+    restraints,
+    creatureType: "Humanoid",
     bab,
     attacks: [attack],
     size: race.size,

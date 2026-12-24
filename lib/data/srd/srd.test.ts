@@ -42,9 +42,10 @@ describe("SRD subset", () => {
     expect(FEATS.find((feat) => feat.id === "improved-trip")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "agile")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "improved-unarmed-strike")?.effect).toBe("arena");
+    expect(FEATS.find((feat) => feat.id === "track")?.effect).toBe("sheet");
     expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(36);
-    expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(16);
-    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(59);
+    expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(17);
+    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(58);
   });
 
   test("has all eleven SRD 3.5 base classes", () => {

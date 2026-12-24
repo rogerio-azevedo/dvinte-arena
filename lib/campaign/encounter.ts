@@ -2,6 +2,7 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
+import { syncVitalConditions } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
@@ -442,19 +443,14 @@ export function buildCampaignChapterCombat(input: {
     const vitals = input.partyVitals?.[build.id];
     if (vitals && Number.isFinite(vitals.currentHp)) {
       hero.hp = Math.min(hero.maxHp, Math.max(-9, Math.floor(vitals.currentHp)));
+      hero.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
       for (const cond of vitals.conditions) {
         if (!hero.conditions.includes(cond)) hero.conditions.push(cond);
       }
-      if (hero.hp === 0 && !hero.conditions.includes("disabled")) {
-        hero.conditions.push("disabled");
-      } else if (hero.hp < 0) {
-        if (!hero.conditions.includes("stable") && !hero.conditions.includes("dying")) {
-          hero.conditions.push("stable");
-        }
-        if (!hero.conditions.includes("unconscious")) {
-          hero.conditions.push("unconscious");
-        }
+      if (hero.hp < 0 && !hero.conditions.includes("stable") && !hero.conditions.includes("dying")) {
+        hero.conditions.push("stable");
       }
+      syncVitalConditions(hero);
     }
     return hero;
   });

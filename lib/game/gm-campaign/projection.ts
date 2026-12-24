@@ -57,8 +57,16 @@ export function vitalityBandOf(
   hp: number,
   maxHp: number,
   conditions: readonly Combatant["conditions"][number][],
+  restraint?: Combatant["restraint"],
 ): PublicEnemyVitality["band"] {
-  if (conditions.includes("dead") || hp <= 0) return "down";
+  if (
+    conditions.includes("dead") ||
+    hp <= 0 ||
+    (conditions.includes("unconscious") && !conditions.includes("sleeping")) ||
+    Boolean(restraint)
+  ) {
+    return "down";
+  }
   const ratio = maxHp > 0 ? hp / maxHp : 0;
   if (ratio >= 0.99) return "unhurt";
   if (ratio > 0.5) return "scratched";
@@ -70,11 +78,16 @@ function redactEnemyCombatant(
   c: Combatant,
   showExactHp: boolean,
 ): { combatant: Combatant; vitality: PublicEnemyVitality } {
-  const band = vitalityBandOf(c.hp, c.maxHp, c.conditions);
+  const band = vitalityBandOf(c.hp, c.maxHp, c.conditions, c.restraint);
+  const label = c.restraint
+    ? "Algemado"
+    : c.conditions.includes("unconscious") && !c.conditions.includes("sleeping") && c.hp > 0
+      ? "Inconsciente (vivo)"
+      : VITALITY_LABELS[band];
   const vitality: PublicEnemyVitality = {
     combatantId: c.id,
     band,
-    label: VITALITY_LABELS[band],
+    label,
   };
 
   if (showExactHp) {
@@ -90,7 +103,12 @@ function redactEnemyCombatant(
     };
   }
 
-  const proxyHp = isOutOfFight(c) || band === "down" ? Math.min(0, c.hp) : BAND_PROXY_HP[band];
+  const proxyHp =
+    isOutOfFight(c) || band === "down"
+      ? c.hp > 0 && (Boolean(c.restraint) || (c.conditions.includes("unconscious") && !c.conditions.includes("sleeping")))
+        ? 1
+        : Math.min(0, c.hp)
+      : BAND_PROXY_HP[band];
   const redacted: Combatant = {
     id: c.id,
     name: c.name,
@@ -148,6 +166,7 @@ function redactEnemyCombatant(
     movedThisTurn: c.movedThisTurn,
     movedFeet: c.movedFeet,
     flatFooted: c.flatFooted,
+    ...(c.restraint ? { restraint: { ...c.restraint } } : {}),
   };
 
   return { combatant: redacted, vitality };
@@ -208,12 +227,21 @@ export function projectCombatForPlayer(
       if (event.type === "end-advisory") return false;
       return true;
     })
-    .map((event) => ({
-      ...structuredClone(event),
-      message: settings.showEnemyHpToPlayers
-        ? event.message
-        : event.message.replace(/\s*\(PV:\s*-?\d+\)/g, ""),
-    }));
+    .map((event) => {
+      const cloned = structuredClone(event);
+      if (!settings.showEnemyHpToPlayers) {
+        cloned.message = cloned.message
+          .replace(/\s*\(PV:\s*-?\d+\)/g, "")
+          .replace(/\s*\(Contusão\s+\d+[^)]*\)/g, "");
+        const targetIsEnemy =
+          cloned.targetId &&
+          visibleCombatants.some((c) => c.id === cloned.targetId && c.team !== "party");
+        if (targetIsEnemy) {
+          delete cloned.nonlethalTotal;
+        }
+      }
+      return cloned;
+    });
 
   const safePendingAoo =
     combat.pendingAoo &&

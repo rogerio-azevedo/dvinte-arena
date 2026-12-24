@@ -152,8 +152,8 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
       classId: "fighter",
       level: 10,
       classes: [
-        { classId: "fighter", level: 6 },
-        { classId: "duelist", level: 4 },
+        { classId: "fighter", level: 7 },
+        { classId: "duelist", level: 3 },
       ],
       alignment: "CN",
       pointBuyBudget: 28,
@@ -164,7 +164,7 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     });
     const duelistRes = compileAndValidateCharacterBlueprint(duelist, { seed: 779 });
     expect(duelistRes.valid).toBe(true);
-    expect(duelistRes.combatantSmoke!.classSummary).toContain("Duelista 4");
+    expect(duelistRes.combatantSmoke!.classSummary).toContain("Duelista 3");
     const summary = summarizeBuild(duelistRes.build!);
     expect(summary.acParts.some((p) => p.label === "Defesa Astuta")).toBe(true);
 
@@ -253,5 +253,70 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     expect(humanFtr.feats).toHaveLength(9);
     expect(pointBuyTotal(humanFtr.baseScores)).toBe(28);
     expect(computeBuildPreviewHash(humanFtr)).toHaveLength(64);
+  });
+
+  it("Justiciar (Complete Warrior): aceita entrada legal (ex.: Guerreiro 7 / Justiciar 6) e sinaliza pendências do caso legado Guerreiro 6 / Justiciar 7 sem inventar progressão", () => {
+    // 1. Entrada legal: Guerreiro 7 / Justiciar 6 (nível 13) no modo auto
+    const legalJusticiar = characterBlueprintSchema.parse({
+      name: "Kael Validado",
+      mode: "auto",
+      raceId: "human",
+      classId: "fighter",
+      level: 13,
+      classes: [
+        { classId: "fighter", level: 7 },
+        { classId: "justiciar", level: 6 },
+      ],
+      alignment: "LB",
+      pointBuyBudget: 32,
+      preferences: { preferredWeaponId: "greatsword", magicGear: true },
+    });
+    const legalRes = compileAndValidateCharacterBlueprint(legalJusticiar, { seed: 707 });
+    expect(legalRes.valid).toBe(true);
+    expect(legalRes.build?.skillFocusId).toBe("gather-information");
+    expect(legalRes.build?.feats).toContain("track");
+    expect(legalRes.build?.feats).toContain("skill-focus");
+    expect(legalRes.combatantSmoke?.classSummary).toContain("Justiciar 6");
+    expect(legalRes.supportBreakdown.sheetOnly.some((s) => s.id === "track")).toBe(true);
+    expect(
+      legalRes.supportBreakdown.sheetOnly.some(
+        (s) => s.id === "justiciar" && s.note.includes("Manha Urbana +4") && s.note.includes("algemas"),
+      ),
+    ).toBe(true);
+
+    // 2. Caso legado (Guerreiro 6 / Justiciar 7 — sem alterar composição nem inventar progressão):
+    // deve reprovar honestamente a entrada pelo limite cruzado de Guerreiro 6 (4 < 5) e talentos faltantes.
+    const legacyKaelFixture = characterBlueprintSchema.parse({
+      name: "Kael Legado",
+      mode: "custom",
+      raceId: "human",
+      classId: "fighter",
+      level: 13,
+      classes: [
+        { classId: "fighter", level: 6 },
+        { classId: "justiciar", level: 7 },
+      ],
+      alignment: "LB",
+      pointBuyBudget: 32,
+      baseScores: { str: 16, dex: 12, con: 16, int: 14, wis: 10, cha: 8 },
+      levelScores: { str: 1, dex: 2 },
+      feats: ["power-attack", "weapon-focus", "weapon-specialization"],
+      weaponFocusId: "greatsword",
+      skillRanks: {
+        "gather-information": 5,
+        search: 5,
+        survival: 5,
+      },
+      weaponId: "greatsword",
+      armorId: "full-plate",
+      shieldId: null,
+    });
+    const legacyRes = compileAndValidateCharacterBlueprint(legacyKaelFixture, { seed: 708 });
+    expect(legacyRes.valid).toBe(false);
+    const prereqError = legacyRes.errors.find((e) => e.code === "PRESTIGE_PREREQUISITE_FAILED");
+    expect(prereqError).toBeDefined();
+    expect(prereqError!.message).toContain("máx. cruzada no nv 6: 4");
+    expect(prereqError!.message).toContain("Rastrear");
+    expect(prereqError!.message).toContain("Obter Informação");
   });
 });

@@ -257,6 +257,113 @@ export function multiclassSneakDice(
   return dice;
 }
 
+export interface JusticiarFeatureStatus {
+  level: number;
+  id: string;
+  name: string;
+  status: "executable" | "sheet-only" | "manual";
+  summaryPt: string;
+}
+
+/** Dados extras de Exaurir (Nonlethal Strike) do Justiciar: +1d6 (1º), +2d6 (4º), +3d6 (7º), +4d6 (10º). */
+export function justiciarNonlethalStrikeDice(justiciarLevel: number): number {
+  if (justiciarLevel <= 0) return 0;
+  return Math.min(4, 1 + Math.floor((justiciarLevel - 1) / 3));
+}
+
+/** Bônus de circunstância de Manha Urbana (Street Savvy) em Obter Informação para localizar criminosos: +2 (3º), +4 (6º), +6 (9º). */
+export function justiciarStreetSavvyBonus(justiciarLevel: number): number {
+  if (justiciarLevel < 3) return 0;
+  return Math.min(6, Math.floor(justiciarLevel / 3) * 2);
+}
+
+/** Capacidades oficiais do Justiciar (Complete Warrior, pp. 59–61) desbloqueadas até `justiciarLevel`, com status explícito. */
+export function justiciarUnlockedFeatures(justiciarLevel: number): JusticiarFeatureStatus[] {
+  if (justiciarLevel <= 0) return [];
+  const exaurirDice = justiciarNonlethalStrikeDice(justiciarLevel);
+  const streetSavvy = justiciarStreetSavvyBonus(justiciarLevel);
+  const features: JusticiarFeatureStatus[] = [
+    {
+      level: 1,
+      id: "bring-em-back-alive",
+      name: "Sob Custódia (Ext)",
+      status: "executable",
+      summaryPt: "Causa dano não letal com arma branca sem a penalidade padrão de −4 no ataque.",
+    },
+    {
+      level: 1,
+      id: "nonlethal-strike",
+      name: `Exaurir +${exaurirDice}d6 (Ext)`,
+      status: "executable",
+      summaryPt: `+${exaurirDice}d6 de dano não letal extra usando Sob Custódia contra alvo vivo flanqueado ou sem Destreza na CA (sem camuflagem; não multiplica em crítico; não impõe fadiga).`,
+    },
+  ];
+  if (justiciarLevel >= 2) {
+    features.push(
+      {
+        level: 2,
+        id: "improved-grapple",
+        name: "Agarrar Aprimorado (Ext)",
+        status: "executable",
+        summaryPt: "Recebe os benefícios de Agarrar Aprimorado (+4 em Agarrar, sem AoO) mesmo sem atender aos pré-requisitos.",
+      },
+      {
+        level: 2,
+        id: "crippling-strike",
+        name: "Ataque Incapacitante (Ext)",
+        status: "executable",
+        summaryPt: "Cada acerto de Exaurir também causa 1 ponto de dano real de Força.",
+      },
+    );
+  }
+  if (justiciarLevel >= 3) {
+    features.push(
+      {
+        level: 3,
+        id: "exotic-weapon-proficiency-manacles",
+        name: "Usar Arma Exótica (algemas)",
+        status: "manual",
+        summaryPt: "Brande algemas na mão inábil como bastão sem penalidade de arma improvisada; algemas obra-prima contam como mangual leve obra-prima (uso ofensivo em mão inábil arbitrado em mesa).",
+      },
+      {
+        level: 3,
+        id: "street-savvy",
+        name: `Manha Urbana +${streetSavvy} (Ext)`,
+        status: "sheet-only",
+        summaryPt: `+${streetSavvy} de circunstância em Obter Informação especificamente para localizar um criminoso.`,
+      },
+    );
+  }
+  if (justiciarLevel >= 5) {
+    features.push({
+      level: 5,
+      id: "hog-tie",
+      name: "Algemar (Ext)",
+      status: "executable",
+      summaryPt: "Ao imobilizar um alvo humanoide (até 1 categoria maior) no Agarrar portando corda, corrente ou algemas, pode algemá-lo (Agarrar/Usar Cordas × Agarrar/Arte da Fuga), deixando-o preso e indefeso.",
+    });
+  }
+  if (justiciarLevel >= 8) {
+    features.push({
+      level: 8,
+      id: "improved-hog-tie",
+      name: "Algemar Aprimorado (Ext)",
+      status: "executable",
+      summaryPt: "Pode algemar no Agarrar sem precisar imobilizar antes (e sem empunhar previamente a amarra se possuir Saque Rápido).",
+    });
+  }
+  if (justiciarLevel >= 10) {
+    features.push({
+      level: 10,
+      id: "intuition",
+      name: "Intuição (Sob)",
+      status: "manual",
+      summaryPt: "Teste secreto de Sobrevivência (CD 15 + DV, 1×/dia/alvo) para estimar direção de criminoso perseguido ou já enfrentado em combate num raio de 1,5 km (arbitrado pelo Mestre).",
+    });
+  }
+  return features;
+}
+
 export function multiclassBonusFeatCount(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
 ): number {
@@ -526,8 +633,37 @@ function effectiveSkillRanks(build: CharacterBuild, skillId: string): number {
   return 0;
 }
 
+function preEntryBuildForPrestige(
+  build: CharacterBuild,
+  prestigeId: string,
+): { entryBuild: CharacterBuild; hasEntryClasses: boolean } {
+  const stack = normalizedClasses(build);
+  const firstIdx = stack.findIndex((entry) => entry.classId === prestigeId);
+  if (firstIdx < 0) {
+    return { entryBuild: build, hasEntryClasses: stack.length > 0 };
+  }
+  const prior = stack.slice(0, firstIdx);
+  if (prior.length === 0) {
+    return {
+      entryBuild: { ...build, level: 0, classes: [] },
+      hasEntryClasses: false,
+    };
+  }
+  const priorLevel = prior.reduce((sum, entry) => sum + entry.level, 0);
+  return {
+    entryBuild: {
+      ...build,
+      classId: prior[0]!.classId,
+      level: priorLevel,
+      classes: prior,
+    },
+    hasEntryClasses: true,
+  };
+}
+
 /**
- * Valida formalmente todos os pré-requisitos de qualquer Classe de Prestígio (SRD 3.5 + Complete Divine).
+ * Valida formalmente todos os pré-requisitos de qualquer Classe de Prestígio (SRD 3.5 + Complete Divine / Complete Warrior),
+ * avaliando BBA, resistências base, conjuração e limites de graduações no nível de entrada da classe.
  */
 export function checkPrestigeRequirements(
   build: CharacterBuild,
@@ -546,6 +682,9 @@ export function checkPrestigeRequirements(
   const req = def.requirements;
   const totalLvl = totalCharacterLevel(build);
   const currentPrestigeLvl = classLevelOf(build, prestigeId);
+  const { entryBuild, hasEntryClasses } = preEntryBuildForPrestige(build, prestigeId);
+  const entryLevel = hasEntryClasses ? totalCharacterLevel(entryBuild) : 0;
+  const entryClassSkills = hasEntryClasses ? multiclassClassSkills(entryBuild) : new Set<string>();
 
   if (currentPrestigeLvl >= def.maxLevels) {
     checks.push({
@@ -581,17 +720,17 @@ export function checkPrestigeRequirements(
   }
 
   if (req.minBab !== undefined) {
-    const bab = multiclassBab(build);
+    const bab = hasEntryClasses ? multiclassBab(entryBuild) : 0;
     checks.push({
-      labelPt: `BBA +${req.minBab} (atual: +${bab})`,
+      labelPt: `BBA +${req.minBab} (na entrada: +${bab})`,
       met: bab >= req.minBab,
     });
   }
 
   if (req.minBaseWill !== undefined) {
-    const baseWill = multiclassBaseSaves(build).will;
+    const baseWill = hasEntryClasses ? multiclassBaseSaves(entryBuild).will : 0;
     checks.push({
-      labelPt: `Vontade base +${req.minBaseWill} (atual: +${baseWill})`,
+      labelPt: `Vontade base +${req.minBaseWill} (na entrada: +${baseWill})`,
       met: baseWill >= req.minBaseWill,
     });
   }
@@ -599,21 +738,46 @@ export function checkPrestigeRequirements(
   if (req.skills) {
     for (const sk of req.skills) {
       const ranks = effectiveSkillRanks(build, sk.skillId);
+      const isEntryClassSkill = entryClassSkills.has(sk.skillId);
+      const maxAtEntry =
+        entryLevel > 0
+          ? isEntryClassSkill
+            ? entryLevel + 3
+            : Math.floor((entryLevel + 3) / 2)
+          : 0;
+      const crossClassBlocked = !isEntryClassSkill && sk.ranks > maxAtEntry;
+      const met = !crossClassBlocked && ranks >= sk.ranks;
       checks.push({
-        labelPt: `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. (atual: ${ranks})`,
-        met: ranks >= sk.ranks,
+        labelPt: crossClassBlocked
+          ? `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. na entrada (máx. cruzada no nv ${entryLevel}: ${maxAtEntry}; perícia não é de classe antes de ${def.name})`
+          : `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. (atual: ${ranks})`,
+        met,
       });
     }
   }
 
   if (req.anyKnowledgeSkills) {
     const { count, ranks } = req.anyKnowledgeSkills;
-    const qualified = KNOWLEDGE_SKILL_IDS.filter(
-      (id) => (build.skillRanks[id] ?? 0) >= ranks,
-    ).length;
+    const qualified = KNOWLEDGE_SKILL_IDS.filter((id) => {
+      const maxAtEntry =
+        entryLevel > 0
+          ? entryClassSkills.has(id)
+            ? entryLevel + 3
+            : Math.floor((entryLevel + 3) / 2)
+          : 0;
+      return (build.skillRanks[id] ?? 0) >= ranks && ranks <= maxAtEntry;
+    }).length;
+    const anyKnowledgeClassSkill = KNOWLEDGE_SKILL_IDS.some((id) => entryClassSkills.has(id));
+    const legacyMaxAtEntry =
+      entryLevel > 0
+        ? anyKnowledgeClassSkill
+          ? entryLevel + 3
+          : Math.floor((entryLevel + 3) / 2)
+        : 0;
     const legacySatisfied =
       !hasSpecificKnowledgeRanks(build.skillRanks) &&
-      (build.skillRanks.knowledge ?? 0) >= ranks;
+      (build.skillRanks.knowledge ?? 0) >= ranks &&
+      ranks <= legacyMaxAtEntry;
     const effectiveCount = legacySatisfied ? count : qualified;
     checks.push({
       labelPt: `${count} perícias de Conhecimento com ${ranks} grad. cada (atual: ${effectiveCount}/${count})`,
@@ -621,16 +785,33 @@ export function checkPrestigeRequirements(
     });
   }
 
+  const requiredSkillFocusSet = new Set(req.requiredSkillFocusIds ?? []);
   if (req.feats) {
     for (const featId of req.feats) {
+      if (featId === "skill-focus" && requiredSkillFocusSet.size > 0) continue;
       const met = build.feats.includes(featId);
       const featName = FEATS.find((item) => item.id === featId)?.name ?? featId;
       checks.push({ labelPt: `Talento: ${featName}`, met });
     }
   }
 
+  if (req.requiredSkillFocusIds && req.requiredSkillFocusIds.length > 0) {
+    const hasSkillFocus = build.feats.includes("skill-focus");
+    for (const focusSkillId of req.requiredSkillFocusIds) {
+      const met = hasSkillFocus && build.skillFocusId === focusSkillId;
+      const currentFocusNote =
+        hasSkillFocus && build.skillFocusId && build.skillFocusId !== focusSkillId
+          ? ` (atual: ${getSkillLabel(build.skillFocusId)})`
+          : "";
+      checks.push({
+        labelPt: `Talento: Foco em Perícia (${getSkillLabel(focusSkillId)})${currentFocusNote}`,
+        met,
+      });
+    }
+  }
+
   if (req.requiredDomains && req.requiredDomains.length > 0) {
-    const activeDomains = effectiveDomains(build);
+    const activeDomains = effectiveDomains(entryBuild);
     for (const dom of req.requiredDomains) {
       const label = SPELL_LIST_PT[dom] ?? dom;
       checks.push({
@@ -641,7 +822,9 @@ export function checkPrestigeRequirements(
   }
 
   if (req.requiresMartialWeaponProficiency) {
-    const prof = multiclassProficiencies(build);
+    const prof = hasEntryClasses
+      ? multiclassProficiencies(entryBuild)
+      : { weaponProficiency: "simple" as const };
     checks.push({
       labelPt: "Proficiência em todas as armas marciais",
       met: prof.weaponProficiency === "martial",
@@ -649,14 +832,14 @@ export function checkPrestigeRequirements(
   }
 
   if (req.minSneakDice !== undefined) {
-    const sneak = multiclassSneakDice(build);
+    const sneak = hasEntryClasses ? multiclassSneakDice(entryBuild) : 0;
     checks.push({
-      labelPt: `Ataque Furtivo +${req.minSneakDice}d6 (atual: +${sneak}d6)`,
+      labelPt: `Ataque Furtivo +${req.minSneakDice}d6 (na entrada: +${sneak}d6)`,
       met: sneak >= req.minSneakDice,
     });
   }
 
-  const progressions = effectiveCasterProgressions(build);
+  const progressions = hasEntryClasses ? effectiveCasterProgressions(entryBuild) : [];
   const maxArcane = progressions
     .filter((p) => p.caster === "arcane")
     .reduce((m, p) => Math.max(m, p.maxUnlockedCircle), -1);

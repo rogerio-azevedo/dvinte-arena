@@ -20,6 +20,7 @@ import type {
   Ability,
   AbilitySpec,
   AttackProfile,
+  CharacterBuild,
   CombatRuleVersion,
   CombatState,
   Combatant,
@@ -27,6 +28,8 @@ import type {
   NaturalSlot,
   OpposedCheckSummary,
   Position,
+  RestraintInventoryEntry,
+  RestraintKind,
   Size,
 } from "../types";
 import { hasFeat } from "./feats";
@@ -294,15 +297,224 @@ export function hasNormalHold(state: Pick<CombatState, "holds">, combatantId: st
   );
 }
 
-/** Sincroniza a condição "grappled" de todos os combatentes a partir de state.holds (fonte única da verdade). */
+/** Catálogo oficial SRD 3.5 / Complete Warrior p. 60 de amarras utilizáveis com Algemar. */
+export const RESTRAINT_SPECS: Readonly<
+  Record<
+    string,
+    { kind: RestraintKind; itemId: string; label: string; strengthDc: number; useRopeBonus: number }
+  >
+> = {
+  rope: {
+    kind: "rope",
+    itemId: "rope",
+    label: "Corda de cânhamo",
+    strengthDc: 23,
+    useRopeBonus: 0,
+  },
+  "rope-hempen-50-ft": {
+    kind: "rope",
+    itemId: "rope",
+    label: "Corda de cânhamo",
+    strengthDc: 23,
+    useRopeBonus: 0,
+  },
+  "rope-silk-50-ft": {
+    kind: "silk-rope",
+    itemId: "rope-silk-50-ft",
+    label: "Corda de seda",
+    strengthDc: 24,
+    useRopeBonus: 2,
+  },
+  "chain-10-ft": {
+    kind: "chain",
+    itemId: "chain-10-ft",
+    label: "Corrente",
+    strengthDc: 26,
+    useRopeBonus: 0,
+  },
+  manacles: {
+    kind: "manacles",
+    itemId: "manacles",
+    label: "Algemas",
+    strengthDc: 26,
+    useRopeBonus: 0,
+  },
+  "manacles-masterwork": {
+    kind: "manacles-masterwork",
+    itemId: "manacles-masterwork",
+    label: "Algemas obra-prima",
+    strengthDc: 28,
+    useRopeBonus: 0,
+  },
+};
+
+export function extractRestraintsFromBuild(
+  build: Pick<CharacterBuild, "bag" | "inventoryInstances">,
+): RestraintInventoryEntry[] {
+  const counts = new Map<RestraintKind, RestraintInventoryEntry>();
+  const addId = (itemId: string, qty = 1) => {
+    const spec = RESTRAINT_SPECS[itemId];
+    if (!spec || qty <= 0) return;
+    const prev = counts.get(spec.kind);
+    if (prev) {
+      prev.count += qty;
+    } else {
+      counts.set(spec.kind, {
+        kind: spec.kind,
+        itemId: spec.itemId,
+        label: spec.label,
+        strengthDc: spec.strengthDc,
+        count: qty,
+        ...(spec.useRopeBonus > 0 ? { useRopeBonus: spec.useRopeBonus } : {}),
+      });
+    }
+  };
+  const countedFromInstances = new Set<string>();
+  for (const inst of build.inventoryInstances ?? []) {
+    if (RESTRAINT_SPECS[inst.itemId]) {
+      countedFromInstances.add(inst.itemId);
+      addId(inst.itemId, inst.quantity);
+    }
+  }
+  for (const id of build.bag ?? []) {
+    if (countedFromInstances.has(id)) continue;
+    addId(id, 1);
+  }
+  return Array.from(counts.values());
+}
+
+/** Modificador de Usar Cordas (com bônus de +2 da corda de seda quando aplicável). */
+export function ropeSkillModifier(combatant: Combatant, restraintKind?: RestraintKind): number {
+  const base =
+    typeof combatant.useRope === "number" && Number.isFinite(combatant.useRope)
+      ? combatant.useRope
+      : abilityModifier(effectiveAbilityScore(combatant, "dex"));
+  return base + (restraintKind === "silk-rope" ? 2 : 0);
+}
+
+/**
+ * Restrição de tipo de criatura de Algemar (Complete Warrior, p. 60):
+ * somente criaturas de anatomia humanoide (humanoides, extraplanares, humanoides monstruosos e gigantes).
+ */
+export function isHogTieEligibleType(target: Combatant): boolean {
+  if (target.incorporeal || target.undead || target.construct) return false;
+  const type = (target.creatureType ?? "").toLowerCase();
+  if (!type) return target.kind === "pc";
+  if (
+    type.includes("undead") ||
+    type.includes("construct") ||
+    type.includes("ooze") ||
+    type.includes("plant") ||
+    type.includes("elemental") ||
+    type.includes("animal") ||
+    type.includes("beast") ||
+    type.includes("dragon") ||
+    type.includes("aberration") ||
+    type.includes("vermin") ||
+    type.includes("fey") ||
+    type.includes("swarm")
+  ) {
+    return false;
+  }
+  return (
+    type.includes("humanoid") ||
+    type.includes("outsider") ||
+    type.includes("giant")
+  );
+}
+
+export function availableRestraints(combatant: Combatant): RestraintInventoryEntry[] {
+  return (combatant.restraints ?? []).filter((r) => r.count > 0);
+}
+
+export function canPinInGrapple(actor: Combatant, hold: Hold): boolean {
+  if (hold.pinned) return false;
+  if (hold.mode === "adhesive") return false;
+  return hold.grapplerId === actor.id || (hold.targetId === actor.id && hold.mode === "normal");
+}
+
+/**
+ * Verifica se o Justiciar pode executar Algemar (nv 5, exige alvo imobilizado) ou
+ * Algemar Aprimorado (nv 8+, sem precisar imobilizar; Saque Rápido dispensa empunhar antes).
+ */
+export function canHogTieInGrapple(
+  actor: Combatant,
+  target: Combatant,
+  hold: Hold,
+  opts: { canSpendMoveToDraw: boolean },
+): { allowed: boolean; improved: boolean; reason?: string } {
+  const jLvl = actor.justiciarLevel ?? 0;
+  if (jLvl < 5) {
+    return { allowed: false, improved: false, reason: "Requer Justiciar 5º nível (Algemar)." };
+  }
+  const improved = jLvl >= 8;
+  if (hold.grapplerId !== actor.id || hold.targetId !== target.id) {
+    return { allowed: false, improved, reason: "É preciso estar segurando o alvo no Agarrar." };
+  }
+  if (!improved && !hold.pinned) {
+    return {
+      allowed: false,
+      improved,
+      reason: "Algemar (nv 5–7) exige imobilizar o alvo no Agarrar antes.",
+    };
+  }
+  if (hasCondition(target, "dead") || target.restraint) {
+    return { allowed: false, improved, reason: "Alvo morto ou já algemado." };
+  }
+  if (sizeDifference(target.size, actor.size) > 1) {
+    return {
+      allowed: false,
+      improved,
+      reason: "Alvo grande demais (máximo 1 categoria de tamanho acima do Justiciar).",
+    };
+  }
+  if (!isHogTieEligibleType(target)) {
+    return {
+      allowed: false,
+      improved,
+      reason: "Algemar afeta apenas humanoides, humanoides monstruosos, extraplanares e gigantes.",
+    };
+  }
+  if (availableRestraints(actor).length === 0) {
+    return {
+      allowed: false,
+      improved,
+      reason: "Requer posse de corda, corrente ou algemas.",
+    };
+  }
+  const freeDraw = improved && hasFeat(actor, "quick-draw");
+  if (!freeDraw && !actor.drawnRestraint && !opts.canSpendMoveToDraw) {
+    return {
+      allowed: false,
+      improved,
+      reason: "Sem ação de movimento disponível para empunhar corda/corrente/algemas (ou Saque Rápido no nv 8+).",
+    };
+  }
+  return { allowed: true, improved };
+}
+
+/** Sincroniza as condições "grappled" e "pinned" de todos os combatentes a partir de state.holds (fonte única da verdade). */
 export function syncGrappledConditions(state: CombatState): void {
+  const holds = getHolds(state);
   for (const combatant of state.combatants) {
     const shouldBeGrappled = isGloballyGrappled(state, combatant.id);
-    const has = combatant.conditions.includes("grappled");
-    if (shouldBeGrappled && !has) {
+    const hasGrappled = combatant.conditions.includes("grappled");
+    if (shouldBeGrappled && !hasGrappled) {
       combatant.conditions.push("grappled");
-    } else if (!shouldBeGrappled && has) {
+    } else if (!shouldBeGrappled && hasGrappled) {
       combatant.conditions = combatant.conditions.filter((cond) => cond !== "grappled");
+    }
+
+    const shouldBePinned = holds.some((h) => h.targetId === combatant.id && Boolean(h.pinned));
+    const hasPinned = combatant.conditions.includes("pinned");
+    if (shouldBePinned && !hasPinned) {
+      combatant.conditions.push("pinned");
+    } else if (!shouldBePinned && hasPinned) {
+      combatant.conditions = combatant.conditions.filter((cond) => cond !== "pinned");
+    }
+
+    if (combatant.restraint && !combatant.conditions.includes("helpless") && !hasCondition(combatant, "dead")) {
+      combatant.conditions.push("helpless");
     }
   }
 }

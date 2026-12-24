@@ -8,6 +8,8 @@ export interface AttackFx {
   attackKind?: AttackKind;
   outcome: AttackOutcome;
   damage?: number;
+  /** Verdadeiro quando o dano foi não letal (contusão separada dos PV). */
+  nonlethal?: boolean;
   /** Verdadeiro quando Redução de Dano absorveu parte ou todo o golpe. */
   drReduced?: boolean;
   drLabel?: string;
@@ -63,6 +65,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
         event.dealt !== undefined && event.total !== undefined && event.dealt < event.total;
       if (open && open.targetId === event.targetId) {
         open.damage = effectiveDamage;
+        if (event.nonlethal) open.nonlethal = true;
         if (drReduced) {
           open.drReduced = true;
           if (event.drLabel) open.drLabel = event.drLabel;
@@ -77,6 +80,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
         attackKind: event.attackKind,
         outcome: "hit",
         damage: effectiveDamage,
+        ...(event.nonlethal ? { nonlethal: true } : {}),
         ...(drReduced ? { drReduced: true, ...(event.drLabel ? { drLabel: event.drLabel } : {}) } : {}),
         killed: false,
       };

@@ -24,6 +24,8 @@ export interface PrestigeClassRequirements {
   /** Exige `count` especialidades distintas de Conhecimento com ao menos `ranks` graduações cada (ex.: Mestre do Conhecimento). */
   anyKnowledgeSkills?: { count: number; ranks: number };
   feats?: string[];
+  /** Exige Foco em Perícia vinculado especificamente a cada perícia listada (ex.: Justiciar -> Obter Informação). */
+  requiredSkillFocusIds?: string[];
   requiredDomains?: string[];
   minArcaneCircle?: number;
   minDivineCircle?: number;
@@ -39,6 +41,7 @@ export interface PrestigeClassDef {
   name: string;
   aliases?: string[];
   editionScope?: "core" | "dvinte-variant";
+  sourceLabelPt?: string;
   maxLevels: 5 | 10;
   hitDie: number;
   bab: BabProgression;
@@ -97,7 +100,7 @@ const ASSASSIN_KNOWN = table([
   [0, 4, 4, 4, 4],
 ]);
 
-/** Todas as 15 Classes de Prestígio abertas do Revised SRD 3.5 (OGL 1.0a) + variantes DVinte (Complete Divine). */
+/** Todas as 15 Classes de Prestígio abertas do Revised SRD 3.5 (OGL 1.0a) + variantes DVinte (Complete Divine / Complete Warrior). */
 export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
   {
     id: "arcane-archer",
@@ -310,6 +313,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     name: "Inquisidor da Igreja",
     aliases: ["Church Inquisitor", "Inquisidor da Igreja"],
     editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Divine",
     maxLevels: 10,
     hitDie: 8,
     bab: "three-quarter",
@@ -540,6 +544,59 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     summaryPt: "Explorador marcial com BBA cheio e domínio de terrenos mundanos e planares (incluindo Porta Dimensional).",
   },
   {
+    id: "justiciar",
+    name: "Justiciar",
+    aliases: ["Justiciar", "O Justiciar"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Warrior",
+    maxLevels: 10,
+    hitDie: 10,
+    bab: "full",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "open-lock",
+      "bluff",
+      "ride",
+      ...KNOWLEDGE_SKILL_IDS,
+      "heal",
+      "disguise",
+      "climb",
+      "hide",
+      "move-silently",
+      "intimidate",
+      "swim",
+      "spot",
+      "gather-information",
+      "listen",
+      "search",
+      "jump",
+      "sense-motive",
+      "survival",
+      "use-rope",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "none",
+    requirements: {
+      alignment: "lawful",
+      minBab: 6,
+      skills: [
+        { skillId: "gather-information", ranks: 5 },
+        { skillId: "search", ranks: 5 },
+        { skillId: "survival", ranks: 5 },
+      ],
+      feats: ["track", "skill-focus"],
+      requiredSkillFocusIds: ["gather-information"],
+      specialNotePt:
+        "Observação de Multiclasse: um paladino que se tornar justiciar poderá continuar adquirindo níveis como paladino. Sem proficiências adicionais em armas, armaduras ou escudos.",
+    },
+    summaryPt:
+      "Caçador da lei (Complete Warrior, pp. 59–61) especializado em captura não letal: Sob Custódia (sem −4 não letal com arma branca), Exaurir (+1d6 a +4d6 não letal), Agarrar Aprimorado, Ataque Incapacitante (−1 Força), Manha Urbana (+2/+4/+6), Algemar/Algemar Aprimorado e Intuição.",
+  },
+  {
     id: "loremaster",
     name: "Mestre do Conhecimento",
     maxLevels: 10,
@@ -612,6 +669,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     name: "Servo Radiante de Pelor",
     aliases: ["Radiant Servant of Pelor", "Servo Radiante de Pelor", "RSoP"],
     editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Divine",
     maxLevels: 10,
     hitDie: 6,
     bab: "three-quarter",

@@ -214,7 +214,7 @@ export function replaceFeats(
     return { ok: false, error: "Talento desconhecido." };
   }
   if (!duplicateAllowed(feats)) return { ok: false, error: "Não repita talentos." };
-  const slots = featSlotsFor(build.raceId, build.classId, build.level);
+  const slots = featSlotsForBuild(build);
   if (feats.length !== slots) {
     return { ok: false, error: `Escolha ${slots} talento${slots > 1 ? "s" : ""}.` };
   }
@@ -227,7 +227,7 @@ export function replaceFeats(
     if (reason) return { ok: false, error: reason };
   }
   const focused = feats.includes("weapon-focus");
-  if (focused && !focusWeaponsFor(build.classId).some((weapon) => weapon.id === weaponFocusId)) {
+  if (focused && !focusWeaponsForBuild(build).some((weapon) => weapon.id === weaponFocusId)) {
     return { ok: false, error: "Escolha uma arma que a classe usa para o Foco em Arma." };
   }
   const spellFocused = feats.includes("spell-focus");

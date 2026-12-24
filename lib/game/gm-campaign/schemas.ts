@@ -230,6 +230,9 @@ const conditionEnum = z.enum([
   "flat-footed",
   "prone",
   "grappled",
+  "pinned",
+  "helpless",
+  "staggered",
   "dying",
   "stable",
   "dead",
@@ -258,6 +261,8 @@ const gmInterventionSchema = z.discriminatedUnion("kind", [
     combatantId: z.string().min(1).max(80),
     delta: z.number().int().min(-500).max(500).optional(),
     setHp: z.number().int().min(-50).max(2000).optional(),
+    nonlethalDelta: z.number().int().min(-500).max(500).optional(),
+    setNonlethal: z.number().int().min(0).max(2000).optional(),
     reason: z.string().trim().min(2).max(240),
   }),
   z.object({

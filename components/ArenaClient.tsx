@@ -189,6 +189,7 @@ export function ArenaClient({
   const [mode, setMode] = useState<ActionMode>("move");
   const [spellId, setSpellId] = useState<string | null>(null);
   const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
+  const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [defensiveCast, setDefensiveCast] = useState(false);
   const hasMagic = actorHasMagic(actor);
   const isActorProne = Boolean(actor && hasCondition(actor, "prone"));
@@ -222,6 +223,10 @@ export function ArenaClient({
   const effectiveSpellId =
     spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
   const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
+  const activeDamageMode: "lethal" | "nonlethal" =
+    damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
+      ? "nonlethal"
+      : "lethal";
   const activeDefensiveCast =
     defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
   const combatantNames = useMemo(
@@ -634,10 +639,25 @@ export function ArenaClient({
       if (cast) onAction(cast);
       return;
     }
-    const chosen = legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
+    const chosen =
+      legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id, activeDamageMode)) ??
+      legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
     const fallback =
       activeAttackChoice === "normal"
-        ? legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
+        ? legal.find(
+            (a) =>
+              a.type === "attack" &&
+              a.targetId === id &&
+              !a.style &&
+              (a.damageMode ?? "lethal") === activeDamageMode,
+          ) ??
+          legal.find(
+            (a) =>
+              a.type === "charge" &&
+              a.targetId === id &&
+              (a.damageMode ?? "lethal") === activeDamageMode,
+          ) ??
+          legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
           legal.find((a) => a.type === "charge" && a.targetId === id)
         : null;
     if (chosen) onAction(chosen);
@@ -701,6 +721,12 @@ export function ArenaClient({
             : `Aguardando a vez de ${actor?.name ?? "outro jogador"}`
         : busy
           ? "Sincronizando ação..."
+        : actor && actor.restraint
+          ? `Algemado (${actor.restraint.label}) · Indefeso: tente escapar com Força CD ${actor.restraint.strengthDc} ou Arte da Fuga CD ${actor.restraint.useRopeDc}`
+        : actor && hasCondition(actor, "pinned")
+          ? `Imobilizado por ${heldByName ?? "oponente"}: use Soltar-se ou Arte da Fuga para sair da imobilização`
+        : actor && hasCondition(actor, "staggered")
+          ? "Cambaleante (contusão = PV atuais): apenas 1 ação padrão ou 1 ação de movimento por rodada"
         : actor && hasCondition(actor, "disabled")
           ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
         : actor && heldBy && heldByName
@@ -803,6 +829,7 @@ export function ArenaClient({
       accessibleTargets={accessibleTargets && !presenting}
       combatantNames={combatantNames}
       attackChoice={activeAttackChoice}
+      damageMode={activeDamageMode}
       defensiveCast={activeDefensiveCast}
       climbLabel={climbButtonLabel}
       onOpenClimb={
@@ -813,6 +840,7 @@ export function ArenaClient({
       onTarget={handleToken}
       onMode={setMode}
       onAttackChoice={setAttackChoice}
+      onDamageMode={setDamageMode}
       onDefensiveCast={setDefensiveCast}
       onSpell={(id) => {
         setSpellId(id);

@@ -2838,7 +2838,9 @@ export async function executeGmSessionCommand(
               action.type === "full-attack" ||
               action.type === "charge" ||
               action.type === "cast" ||
-              action.type === "grapple-start")
+              action.type === "grapple-start" ||
+              action.type === "grapple-pin" ||
+              action.type === "grapple-hog-tie")
           ) {
             delete run.vision.stealthedUnits[action.actorId];
           }
@@ -3167,7 +3169,9 @@ export async function executeGmSessionCommand(
           const fresh = initialHeroVitals(hero.build, nowIso);
           const updated = {
             ...hero.vitals,
-            ...(cmd.fullHeal ? { currentHp: fresh.currentHp, maxHpSnapshot: fresh.maxHpSnapshot } : {}),
+            ...(cmd.fullHeal
+              ? { currentHp: fresh.currentHp, maxHpSnapshot: fresh.maxHpSnapshot, nonlethalDamage: 0 }
+              : {}),
             ...(cmd.clearConditions ? { conditions: [], activeEffects: [] } : {}),
             spentPreparedEntryIds: [],
             spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,

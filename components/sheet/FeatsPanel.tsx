@@ -4,8 +4,8 @@ import { FEATS, WEAPONS, getCatalogItem, getSkillLabel } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
 import {
   featBlockReason,
-  featSlotsFor,
-  focusWeaponsFor,
+  featSlotsForBuild,
+  focusWeaponsForBuild,
   isStackableFeat,
   matchesFeatQuery,
   metamagicFeatsIn,
@@ -36,7 +36,7 @@ export function FeatsPanel({
 }) {
   const { openEntry } = useCompendium();
   const [editing, setEditing] = useState(false);
-  const slots = featSlotsFor(build.raceId, build.classId, build.level);
+  const slots = featSlotsForBuild(build);
   const open = slots - build.feats.length;
   const focusName = WEAPONS.find((weapon) => weapon.id === focusedWeaponId(build))?.name;
   const schoolName = spellSchoolsInGame().find((school) => school.id === build.spellFocusSchool)?.name;
@@ -126,7 +126,7 @@ function FeatsEditor({
   onCancel: () => void;
   onSave: (selection: FeatSelection) => void;
 }) {
-  const weapons = focusWeaponsFor(build.classId);
+  const weapons = focusWeaponsForBuild(build);
   const [feats, setFeats] = useState(build.feats);
   const [query, setQuery] = useState("");
   const [weaponFocusId, setWeaponFocusId] = useState(() => {

@@ -79,11 +79,14 @@ export type Condition =
   | "flat-footed"
   | "prone"
   | "grappled"
+  | "pinned"
   | "dying"
   | "stable"
   | "dead"
   | "disabled"
+  | "staggered"
   | "unconscious"
+  | "helpless"
   | "sleeping"
   | "blinded"
   | "dazed"
@@ -222,6 +225,8 @@ export interface CombatZone {
 export interface HeroVitals {
   currentHp: number;
   maxHpSnapshot?: number;
+  /** Reserva separada de dano não letal / contusão (SRD 3.5 — nunca retira PV). */
+  nonlethalDamage?: number;
   conditions: Condition[];
   activeEffects?: ActiveEffect[];
   /** Identidades das preparações de magia já gastas desde o último descanso longo (aditivo). */
@@ -341,6 +346,34 @@ export interface AbilitySpec {
 
 export type HoldMode = "normal" | "member" | "adhesive";
 
+export type RestraintKind =
+  | "rope"
+  | "silk-rope"
+  | "chain"
+  | "manacles"
+  | "manacles-masterwork";
+
+export interface RestraintInventoryEntry {
+  kind: RestraintKind;
+  itemId: string;
+  label: string;
+  strengthDc: number;
+  count: number;
+  useRopeBonus?: number;
+}
+
+export interface ActiveRestraint {
+  kind: RestraintKind;
+  itemId: string;
+  label: string;
+  binderId: string;
+  /** CD de Arte da Fuga definida pelo teste de Usar Cordas do captor (+10). */
+  useRopeDc: number;
+  /** CD de Força oficial (23 corda, 24 corda de seda, 26 corrente/algemas, 28 algemas obra-prima). */
+  strengthDc: number;
+  roundApplied: number;
+}
+
 export interface Hold {
   id: string;
   grapplerId: string;
@@ -352,6 +385,8 @@ export interface Hold {
   anchor: Position;
   escapeSquare?: Position;
   roundStarted: number;
+  /** Verdadeiro quando o agarrador imobilizou o oponente no agarrar (condição oficial `pinned`). */
+  pinned?: boolean;
 }
 
 export type GrappleIntent = "normal" | "member" | "off";
@@ -422,6 +457,10 @@ export interface AttackProfile {
   unarmed?: boolean;
   /** Ataque mágico (+1 ou superior) que supera RD/mágico. */
   magical?: boolean;
+  /** Arma cujo dano padrão é não letal (ex.: porrete, chicote). */
+  defaultNonlethal?: boolean;
+  /** Propriedade elemental ativada por palavra de comando (ex.: Flamejante): dano elemental permanece letal salvo regra explícita. */
+  elementalCommandWord?: boolean;
 }
 
 export interface SpellSlotState {
@@ -507,6 +546,8 @@ export type CombatActionType =
   | "swap-weapon"
   | "use-item"
   | "grapple-start"
+  | "grapple-pin"
+  | "grapple-hog-tie"
   | "grapple-escape"
   | "grapple-damage"
   | "grapple-release"
@@ -539,6 +580,12 @@ export interface CombatAction {
   /** Valor da postura (Ataque Poderoso ou Especialização em Combate). */
   amount?: number;
   style?: AttackStyle;
+  /** Seleção explícita de modo de dano na mesma arma: letal (padrão) ou não letal / Sob Custódia. */
+  damageMode?: "lethal" | "nonlethal";
+  /** Tipo de amarra usada na ação `grapple-hog-tie` (corda, corrente ou algemas possuídas). */
+  restraintKind?: RestraintKind;
+  /** Em `grapple-hog-tie`: força uso de Usar Cordas (true) ou Agarrar (false); omitido usa o maior modificador legal. */
+  useRope?: boolean;
   /** Conjuração na defensiva: teste de Concentração para não provocar. */
   defensive?: boolean;
   /** Vínculo alvo em ações de agarrar/soltar/constrição. */
@@ -578,7 +625,7 @@ export interface HighlightSquare extends Position {
 }
 
 export interface OpposedCheckSummary {
-  kind: "trip" | "grapple" | "escape-artist" | "adhesive-break";
+  kind: "trip" | "grapple" | "pin" | "hog-tie" | "escape-artist" | "adhesive-break" | "restraint-break";
   actorRoll: number;
   actorBonus: number;
   actorTotal: number;
@@ -607,6 +654,10 @@ export interface CombatEvent {
   modifiers?: RollModifier[];
   cover?: number;
   dealt?: number;
+  /** Indica dano não letal (contusão) acumulado na reserva separada sem reduzir PV. */
+  nonlethal?: boolean;
+  /** Total acumulado de dano não letal do alvo após o evento. */
+  nonlethalTotal?: number;
   /** Rótulo da Redução de Dano aplicada (ex.: "RD 10/mágico"). */
   drLabel?: string;
   holdId?: string;
@@ -689,6 +740,20 @@ export interface Combatant {
   abilities: AbilityScores;
   hp: number;
   maxHp: number;
+  /** Reserva de dano não letal / contusão (SRD 3.5 — separada dos PV; >= 0). */
+  nonlethalDamage?: number;
+  /** Imunidade explícita a dano não letal (além de mortos-vivos e constructos). */
+  nonlethalImmune?: boolean;
+  /** Nível na classe de prestígio Justiciar (Complete Warrior) para Sob Custódia, Exaurir, Ataque Incapacitante e Algemar. */
+  justiciarLevel?: number;
+  /** Modificador real de Usar Cordas da ficha (para Algemar e CD de Arte da Fuga +10). */
+  useRope?: number;
+  /** Amarras possuídas em inventário para Algemar (corda, corrente, algemas). */
+  restraints?: RestraintInventoryEntry[];
+  /** Estado ativo quando a criatura foi algemada/amarrada (presa e indefesa). */
+  restraint?: ActiveRestraint;
+  /** Amarra já empunhada pelo combatente. */
+  drawnRestraint?: RestraintKind;
   armorBonus: number;
   shieldBonus: number;
   naturalArmor: number;

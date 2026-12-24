@@ -883,7 +883,8 @@
       "indefeso"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -900,13 +901,18 @@
     "summaryPt": "Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia.",
     "descriptionPt": "Indefeso: Destreza efetiva 0 (−5), −4 na CA corpo a corpo e vulnerável a golpe de misericórdia. Des 0 (−5 mod.) Vulnerável a Golpe de Misericórdia",
     "descriptionEn": "A helpless character is paralyzed, _held_, bound, sleeping, unconscious, or otherwise completely at an opponent’s mercy. A helpless target is treated as having a Dexterity of 0 (–5 modifier). Melee attacks against a helpless target get a +4 bonus (equivalent to attacking a prone target). Ranged attacks gets no special bonus against helpless targets. Rogues can sneak attack helpless targets. As a full-round action, an enemy can use a melee weapon to deliver a coup de grace to a helpless foe. An enemy can also use a bow or crossbow, provided he is adjacent to the target. The attacker automatically hits and scores a critical hit. (A rogue also gets her sneak attack damage bonus against a helpless foe when delivering a coup de grace.) If the defender survives, he must make a Fortitude save (DC 10 + damage dealt) or die. Delivering a coup de grace provokes attacks of opportunity. Creatures that are immune to critical hits do not take critical damage, nor do they need to make Fortitude saves to avoid being killed by a coup de grace.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "effectRef": "condition.helpless",
     "relatedIds": [],
     "kind": "condition",
+    "engineConditionId": "helpless",
     "mechanicalEffectsPt": [
       "Des 0 (−5 mod.)",
       "Vulnerável a Golpe de Misericórdia"
@@ -1220,7 +1226,8 @@
       "imobilizado"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -1237,13 +1244,18 @@
     "summaryPt": "Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza.",
     "descriptionPt": "Imobilizado: Preso no agarrar: imóvel, −4 na CA e perde bônus de Destreza. Imóvel, −4 na CA e sem Destreza contra terceiros.",
     "descriptionEn": "Held immobile (but not helpless) in a grapple.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "effectRef": "condition.pinned",
     "relatedIds": [],
     "kind": "condition",
+    "engineConditionId": "pinned",
     "mechanicalEffectsPt": [
       "Imóvel, −4 na CA e sem Destreza contra terceiros."
     ]
@@ -1440,7 +1452,8 @@
       "cambaleante"
     ],
     "tags": [
-      "condicao"
+      "condicao",
+      "motor-ativo"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -1457,13 +1470,18 @@
     "summaryPt": "Limitado a 1 ação de movimento ou 1 ação padrão por turno.",
     "descriptionPt": "Cambaleante: Limitado a 1 ação de movimento ou 1 ação padrão por turno. Não pode realizar ações de rodada completa.",
     "descriptionEn": "A character whose nonlethal damage exactly equals his current hit points is staggered. A staggered character may take a single move action or standard action each round (but not both, nor can she take full-round actions). A character whose current hit points exceed his nonlethal damage is no longer staggered; a character whose nonlethal damage exceeds his hit points becomes unconscious.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
+      "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "effectRef": "condition.staggered",
     "relatedIds": [],
     "kind": "condition",
+    "engineConditionId": "staggered",
     "mechanicalEffectsPt": [
       "Não pode realizar ações de rodada completa."
     ]

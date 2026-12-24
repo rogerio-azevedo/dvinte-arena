@@ -501,7 +501,15 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
 }
 
 export type GmIntervention =
-  | { kind: "adjust_hp"; combatantId: string; delta?: number; setHp?: number; reason: string }
+  | {
+      kind: "adjust_hp";
+      combatantId: string;
+      delta?: number;
+      setHp?: number;
+      nonlethalDelta?: number;
+      setNonlethal?: number;
+      reason: string;
+    }
   | {
       kind: "add_condition";
       combatantId: string;

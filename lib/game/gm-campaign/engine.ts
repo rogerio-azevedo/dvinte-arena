@@ -3,7 +3,7 @@ import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/bu
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
-import { addCondition, hasCondition, isOutOfFight, removeCondition } from "@/lib/rules/conditions";
+import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import {
   footprintCells,
@@ -81,6 +81,8 @@ const PERSISTENT_OUT_OF_COMBAT_CONDITIONS = new Set<Condition>([
   "stable",
   "dead",
   "disabled",
+  "staggered",
+  "helpless",
   "unconscious",
   "blinded",
   "fatigued",
@@ -94,6 +96,7 @@ export function initialHeroVitals(build: CharacterBuild, nowIso: string): HeroVi
   return {
     currentHp: c.maxHp,
     maxHpSnapshot: c.maxHp,
+    nonlethalDamage: 0,
     conditions: [],
     activeEffects: [],
     spentPreparedEntryIds: [],
@@ -116,6 +119,7 @@ export function extractHeroVitals(
   return {
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
+    nonlethalDamage: Math.max(0, Math.floor(combatant.nonlethalDamage ?? 0)),
     conditions: combatant.conditions.filter((c) => PERSISTENT_OUT_OF_COMBAT_CONDITIONS.has(c)),
     activeEffects: structuredClone(combatant.activeEffects ?? []),
     spentPreparedEntryIds: mergedSpent,
@@ -127,6 +131,7 @@ export function extractHeroVitals(
 export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVitals | null): void {
   if (!vitals) return;
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
+  combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
     addCondition(combatant, cond);
   }
@@ -157,28 +162,10 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
 }
 
 export function syncHpConditions(combatant: Combatant): void {
-  if (combatant.hp <= -10) {
-    combatant.conditions = ["dead"];
-    combatant.activeEffects = [];
-    return;
+  if (combatant.hp > -10 && !(combatant.kind === "monster" && combatant.hp <= 0)) {
+    removeCondition(combatant, "dead");
   }
-  removeCondition(combatant, "dead");
-  if (combatant.hp < 0) {
-    removeCondition(combatant, "disabled");
-    addCondition(combatant, "unconscious");
-    if (!hasCondition(combatant, "stable")) {
-      addCondition(combatant, "dying");
-    }
-    return;
-  }
-  removeCondition(combatant, "dying");
-  removeCondition(combatant, "stable");
-  removeCondition(combatant, "unconscious");
-  if (combatant.hp === 0) {
-    addCondition(combatant, "disabled");
-  } else {
-    removeCondition(combatant, "disabled");
-  }
+  syncVitalConditions(combatant);
 }
 
 function cellKeysFor(map: ArenaMap, anchor: Position, size: Combatant["size"]): string[] {
@@ -610,17 +597,31 @@ export function applyGmIntervention(
       const target = combat.combatants.find((c) => c.id === intervention.combatantId);
       if (!target) throw new Error("Combatente não encontrado.");
       const beforeHp = target.hp;
+      const beforeNl = target.nonlethalDamage ?? 0;
       const beforeConds = [...target.conditions];
+      const hasHpChange = intervention.setHp !== undefined || intervention.delta !== undefined;
+      const hasNlChange =
+        intervention.setNonlethal !== undefined || intervention.nonlethalDelta !== undefined;
+      if (!hasHpChange && !hasNlChange) {
+        throw new Error("Informe delta, setHp, nonlethalDelta ou setNonlethal.");
+      }
       if (intervention.setHp !== undefined) {
         target.hp = Math.max(-20, Math.min(target.maxHp, intervention.setHp));
       } else if (intervention.delta !== undefined) {
         target.hp = Math.max(-20, Math.min(target.maxHp, target.hp + intervention.delta));
-      } else {
-        throw new Error("Informe delta ou setHp.");
+      }
+      if (intervention.setNonlethal !== undefined) {
+        target.nonlethalDamage = Math.max(0, Math.floor(intervention.setNonlethal));
+      } else if (intervention.nonlethalDelta !== undefined) {
+        target.nonlethalDamage = Math.max(
+          0,
+          Math.floor((target.nonlethalDamage ?? 0) + intervention.nonlethalDelta),
+        );
       }
       syncHpConditions(target);
       cleanupInvalidHolds(combat);
-      const summary = `[Mestre] PV de ${target.name}: ${beforeHp} → ${target.hp} (${intervention.reason})`;
+      const nlPart = hasNlChange ? ` · Contusão: ${beforeNl} → ${target.nonlethalDamage ?? 0}` : "";
+      const summary = `[Mestre] PV de ${target.name}: ${beforeHp} → ${target.hp}${nlPart} (${intervention.reason})`;
       combat.log.push({
         type: "gm-intervention",
         targetId: target.id,
@@ -632,8 +633,8 @@ export function applyGmIntervention(
       return {
         run: next,
         summary,
-        before: { hp: beforeHp, conditions: beforeConds },
-        after: { hp: target.hp, conditions: [...target.conditions] },
+        before: { hp: beforeHp, nonlethalDamage: beforeNl, conditions: beforeConds },
+        after: { hp: target.hp, nonlethalDamage: target.nonlethalDamage ?? 0, conditions: [...target.conditions] },
       };
     }
 

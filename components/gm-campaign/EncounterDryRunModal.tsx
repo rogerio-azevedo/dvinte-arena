@@ -96,13 +96,20 @@ function actionLabel(action: CombatAction, combat: CombatState): string {
           ? " (Ataque Giratório)"
           : "";
 
+  const nonlethalSuffix =
+    action.damageMode === "nonlethal"
+      ? (actor?.justiciarLevel ?? 0) >= 1
+        ? " [Sob Custódia · não letal]"
+        : " [Não letal −4]"
+      : "";
+
   switch (action.type) {
     case "attack":
-      return `Atacar ${target ?? ""}${attackName ? ` · ${attackName}` : ""}${styleSuffix}`;
+      return `Atacar ${target ?? ""}${attackName ? ` · ${attackName}` : ""}${styleSuffix}${nonlethalSuffix}`;
     case "full-attack":
-      return `Ataque total ${target ?? ""}${styleSuffix}`;
+      return `Ataque total ${target ?? ""}${styleSuffix}${nonlethalSuffix}`;
     case "charge":
-      return `Investida em ${target ?? ""}${styleSuffix}`;
+      return `Investida em ${target ?? ""}${styleSuffix}${nonlethalSuffix}`;
     case "cast": {
       let spellName = action.spellId ?? "Magia";
       if (action.spellId) {
@@ -145,9 +152,22 @@ function actionLabel(action: CombatAction, combat: CombatState): string {
     case "grapple-start":
       return `Agarrar ${target ?? ""}`;
     case "grapple-escape":
-      return `Soltar-se (${action.escapeMethod === "escape-artist" ? "Arte da Fuga" : "Agarrar"})`;
+      if (action.holdId === "restraint" && actor?.restraint) {
+        return action.escapeMethod === "escape-artist"
+          ? `Escapar das amarras (Arte da Fuga CD ${actor.restraint.useRopeDc})`
+          : `Escapar das amarras (Força CD ${actor.restraint.strengthDc})`;
+      }
+      return `Soltar-se (${action.escapeMethod === "escape-artist" ? "Arte da Fuga" : action.escapeMethod === "strength" ? "Força" : "Agarrar"})`;
     case "grapple-damage":
       return "Causar dano no agarrar";
+    case "grapple-pin":
+      return `Imobilizar ${target ?? ""}`;
+    case "grapple-hog-tie": {
+      const restLabel =
+        actor?.restraints?.find((r) => r.kind === action.restraintKind)?.label ??
+        action.restraintKind;
+      return `Algemar ${target ?? ""}${restLabel ? ` (${restLabel})` : ""}`;
+    }
     case "grapple-release":
       return "Soltar alvo";
     case "use-item":
@@ -168,6 +188,7 @@ export function EncounterDryRunModal({
   const [fx, setFx] = useState<AttackFx[]>([]);
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
   const [moveSubMode, setMoveSubMode] = useState<"move" | "step">("move");
+  const [attackDamageMode, setAttackDamageMode] = useState<"lethal" | "nonlethal">("lethal");
   const [sideTab, setSideTab] = useState<"actions" | "initiative" | "log">("actions");
   const [actionError, setActionError] = useState<string | null>(null);
   const [dryRunArtifactPower, setDryRunArtifactPower] =
@@ -249,7 +270,7 @@ export function EncounterDryRunModal({
     };
   }, [state.mode, projected, hoveredSquare, effectiveMoveMode]);
 
-  const nonMoveActions = useMemo(() => {
+  const allNonMoveActions = useMemo(() => {
     const seen = new Set<string>();
     const list: CombatAction[] = [];
     for (const act of projected.legalActions) {
@@ -262,13 +283,37 @@ export function EncounterDryRunModal({
       ) {
         continue;
       }
-      const key = `${act.type}|${act.targetId ?? ""}|${act.attackId ?? ""}|${act.spellId ?? ""}|${act.style ?? ""}|${act.amount ?? ""}|${act.edgeId ?? ""}|${act.defensive ? 1 : 0}`;
+      const key = `${act.type}|${act.targetId ?? ""}|${act.attackId ?? ""}|${act.spellId ?? ""}|${act.style ?? ""}|${act.amount ?? ""}|${act.edgeId ?? ""}|${act.defensive ? 1 : 0}|${act.damageMode ?? "lethal"}|${act.restraintKind ?? ""}|${act.escapeMethod ?? ""}|${act.holdId ?? ""}`;
       if (seen.has(key)) continue;
       seen.add(key);
       list.push(act);
     }
     return list;
   }, [projected.legalActions]);
+
+  const hasNonlethalOption = allNonMoveActions.some((a) => a.damageMode === "nonlethal");
+  const effectiveDamageMode: "lethal" | "nonlethal" = hasNonlethalOption
+    ? attackDamageMode
+    : "lethal";
+  const nonMoveActions = useMemo(
+    () =>
+      allNonMoveActions.filter((a) => {
+        if (a.type !== "attack" && a.type !== "full-attack" && a.type !== "charge") return true;
+        if ((a.damageMode ?? "lethal") === effectiveDamageMode) return true;
+        if (effectiveDamageMode === "nonlethal") {
+          return !allNonMoveActions.some(
+            (other) =>
+              other.type === a.type &&
+              other.targetId === a.targetId &&
+              other.attackId === a.attackId &&
+              other.style === a.style &&
+              other.damageMode === "nonlethal",
+          );
+        }
+        return false;
+      }),
+    [allNonMoveActions, effectiveDamageMode],
+  );
 
   function applyPlayerAction(action: CombatAction) {
     setActionError(null);
@@ -925,16 +970,54 @@ export function EncounterDryRunModal({
                             )}
 
                           {/* Ações legais D&D 3.5 */}
+                          {hasNonlethalOption && (
+                            <div
+                              role="group"
+                              aria-label="Modo de dano do ataque"
+                              className="grid grid-cols-2 gap-1 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1"
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={effectiveDamageMode === "lethal"}
+                                onClick={() => setAttackDamageMode("lethal")}
+                                className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                                  effectiveDamageMode === "lethal"
+                                    ? "bg-[#c45c26] text-white"
+                                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                                }`}
+                              >
+                                Letal
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={effectiveDamageMode === "nonlethal"}
+                                onClick={() => setAttackDamageMode("nonlethal")}
+                                className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
+                                  effectiveDamageMode === "nonlethal"
+                                    ? "bg-sky-700 text-white"
+                                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
+                                }`}
+                              >
+                                {(projected.activeActor?.justiciarLevel ?? 0) >= 1
+                                  ? "Sob Custódia (não letal)"
+                                  : "Não letal (−4)"}
+                              </button>
+                            </div>
+                          )}
                           <div className="grid grid-cols-1 gap-1.5">
                             {nonMoveActions.slice(0, 20).map((act, idx) => (
                               <button
-                                key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${act.spellId ?? ""}-${idx}`}
+                                key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${act.spellId ?? ""}-${act.damageMode ?? "lethal"}-${act.restraintKind ?? ""}-${idx}`}
                                 type="button"
                                 onClick={() => applyPlayerAction(act)}
                                 className={`rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
                                   act.type === "end-turn"
                                     ? "border border-[#3a2a1c] bg-[#221812] text-[#b9a48a] hover:text-white"
-                                    : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
+                                    : act.damageMode === "nonlethal"
+                                      ? "bg-sky-800 text-white hover:bg-sky-700"
+                                      : act.type === "grapple-hog-tie" || act.type === "grapple-pin"
+                                        ? "bg-teal-800 text-white hover:bg-teal-700"
+                                        : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
                                 }`}
                               >
                                 {actionLabel(act, projected.combat)}

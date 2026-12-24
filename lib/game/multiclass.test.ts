@@ -34,9 +34,9 @@ const baseHero: CharacterBuild = {
   xp: 3000,
 };
 
-describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Complete Divine)", () => {
-  test("registra as 15 Classes de Prestígio do SRD 3.5 + Inquisidor da Igreja e Servo Radiante de Pelor", () => {
-    expect(PRESTIGE_CLASSES).toHaveLength(17);
+describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Complete Divine + 1 Complete Warrior)", () => {
+  test("registra as 15 Classes de Prestígio do SRD 3.5 + Inquisidor da Igreja, Servo Radiante de Pelor e Justiciar", () => {
+    expect(PRESTIGE_CLASSES).toHaveLength(18);
     const ids = PRESTIGE_CLASSES.map((p) => p.id).sort();
     expect(ids).toEqual([
       "arcane-archer",
@@ -51,6 +51,7 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Comple
       "eldritch-knight",
       "hierophant",
       "horizon-walker",
+      "justiciar",
       "loremaster",
       "mystic-theurge",
       "radiant-servant-of-pelor",
@@ -392,14 +393,14 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Comple
       ).eligible,
     ).toBe(true);
 
-    // Algoz exige Conhecimento (Religião) 2 — Conhecimento (Arcano) 2 não satisfaz
+    // Algoz exige Conhecimento (Religião) 2 e Furtividade 5 (Guerreiro 7 atinge limite cruzado 5)
     const bgBase: CharacterBuild = {
       ...baseHero,
       classId: "fighter",
-      level: 6,
+      level: 7,
       alignment: "LM",
       feats: ["power-attack", "cleave", "improved-sunder"],
-      classes: [{ classId: "fighter", level: 6 }],
+      classes: [{ classId: "fighter", level: 7 }],
     };
     expect(
       checkPrestigeRequirements(

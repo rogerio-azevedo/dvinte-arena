@@ -9,6 +9,10 @@ import type { CombatState, Combatant, Team } from "@/lib/rules/types";
 const CONDITION_LABEL: Record<string, string> = {
   dying: "Morrendo",
   disabled: "Debilitado",
+  staggered: "Cambaleante",
+  unconscious: "Inconsciente",
+  helpless: "Indefeso",
+  pinned: "Imobilizado",
   prone: "Caído",
   grappled: "Agarrado",
   sleeping: "Dormindo",
@@ -119,6 +123,22 @@ export function InitiativeTracker({
                   </div>
                 )}
                 <div className="mt-1 flex flex-wrap gap-1">
+                  {showsHpBar(unit.team, viewerTeam) && (unit.nonlethalDamage ?? 0) > 0 && (
+                    <span
+                      title={`Dano não letal acumulado: ${unit.nonlethalDamage} (reserva separada de PV)`}
+                      className="rounded border border-sky-700/60 bg-sky-950/70 px-1 text-[10px] text-sky-200"
+                    >
+                      Cont. {unit.nonlethalDamage}
+                    </span>
+                  )}
+                  {unit.restraint && (
+                    <span
+                      title={`Algemado/amarrado (${unit.restraint.label}) — Força CD ${unit.restraint.strengthDc} / Arte da Fuga CD ${unit.restraint.useRopeDc}`}
+                      className="rounded border border-teal-600/60 bg-teal-950/80 px-1 text-[10px] text-teal-100"
+                    >
+                      ⛓ Algemado
+                    </span>
+                  )}
                   {unit.conditions
                     .filter((condition) => CONDITION_LABEL[condition])
                     .map((condition) => {
