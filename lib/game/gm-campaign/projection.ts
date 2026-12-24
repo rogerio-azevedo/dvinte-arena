@@ -22,6 +22,7 @@ import { buildCombatVisionObservers, buildSceneVisionObservers } from "./engine"
 import { redactBuildForPlayer } from "./loot";
 import { filterCustomVisualForPlayer } from "./map-draft";
 import { DEFAULT_BLANK_GRID_MAP_REF, normalizeMapRef } from "./map-ref";
+import type { GmSessionPresenceState } from "./presence";
 import type {
   GmCampaignSettings,
   GmEncounterRunData,
@@ -778,6 +779,7 @@ export function projectSessionSnapshot(input: {
     heroLevel: number | null;
     vitals: HeroVitals | null;
     online: boolean;
+    presenceState?: GmSessionPresenceState;
   }>;
   scene: GmSessionSceneState;
   run: GmEncounterRunData | null;

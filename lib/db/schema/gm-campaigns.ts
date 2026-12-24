@@ -245,3 +245,41 @@ export const gmEvent = pgTable(
     index("gm_event_session_idx").on(t.sessionId),
   ],
 );
+
+/**
+ * Presença autenticada por sessão e por aba/dispositivo na Mesa da Campanha.
+ * Armazena apenas o mínimo necessário para distinguir Online / Ausente / Indeterminado
+ * e agregar múltiplas abas do mesmo jogador (sem IP, e-mail ou telemetria extra).
+ */
+export const gmSessionPresence = pgTable(
+  "gm_session_presence",
+  {
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    clientTabId: text("client_tab_id").notNull(),
+    authSessionId: text("auth_session_id").notNull(),
+    visibilityState: text("visibility_state")
+      .$type<"visible" | "hidden">()
+      .notNull()
+      .default("visible"),
+    lastHeartbeatAt: time("last_heartbeat_at").defaultNow().notNull(),
+    disconnectedAt: time("disconnected_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.userId, t.clientTabId] }),
+    index("gm_session_presence_session_user_idx").on(
+      t.sessionId,
+      t.userId,
+      t.lastHeartbeatAt,
+    ),
+    index("gm_session_presence_heartbeat_idx").on(t.lastHeartbeatAt),
+  ],
+);

@@ -10,9 +10,12 @@ import {
   executeDryRunAction,
   executeDryRunAiStep,
   executeDryRunArtifactCast,
+  getDryRunUnitControl,
   projectDryRunView,
   resetDryRunFogMemory,
   resetDryRunSession,
+  setDryRunControlPreset,
+  setDryRunUnitControl,
   setDryRunVisionConfig,
   toggleDryRunHeroLight,
   type DryRunHeroLightItemId,
@@ -408,11 +411,14 @@ export function EncounterDryRunModal({
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#3a2a1c] bg-[#1e1510] px-4 py-2.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md border border-amber-500/80 bg-amber-950/75 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                SIMULAÇÃO
+              </span>
               <h3 className="truncate text-sm font-semibold text-[#f0c36a]">
-                Ensaio (Dry-run) · {state.run.title}
+                Ensaio isolado · {state.run.title}
               </h3>
               <span className="rounded-full border border-emerald-700/60 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
-                Memória local · sem salvar na campanha
+                Snapshots descartáveis · sem salvar na campanha
               </span>
               {state.run.customVisual && (
                 <span className="rounded-full border border-[#d4a054]/40 bg-[#2a1d14] px-2 py-0.5 text-[10px] text-[#f0c36a]">
@@ -423,8 +429,8 @@ export function EncounterDryRunModal({
             </div>
             <p className="text-[11px] text-[#b9a48a]">
               {state.simulatedParty
-                ? "Grupo sintético Nv 3 (nenhum jogador vinculado na campanha)."
-                : "Cópia descartável do grupo atual da campanha (PV, XP, inventário e saves preservados)."}
+                ? "Grupo sintético (sem jogadores vinculados). Retornar à campanha não aplica nenhum resultado."
+                : "Snapshots descartáveis do elenco/grupo. Dano, gastos, XP e saque nunca alteram as fichas oficiais."}
             </p>
           </div>
 
@@ -859,36 +865,54 @@ export function EncounterDryRunModal({
                             ))}
                           </select>
                         </label>
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="text-[#8f7b65]">Demais heróis:</span>
-                          <div className="inline-flex rounded border border-[#3a2a1c] bg-[#140f0c] p-0.5">
+                        <div className="space-y-1.5 border-t border-[#3a2a1c] pt-2 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#8f7b65]">Controle dos snapshots:</span>
+                            <span className="text-[10px] text-[#b9a48a]">
+                              ({projected.controllableActorIds.size} manual)
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
                             <button
                               type="button"
                               onClick={() =>
-                                onChangeState({ ...state, otherHeroesControl: "ai" })
+                                onChangeState(setDryRunControlPreset(state, "single_hero"))
                               }
-                              className={`rounded px-2 py-0.5 ${
-                                state.otherHeroesControl === "ai"
-                                  ? "bg-sky-800 text-white"
-                                  : "text-[#b9a48a]"
-                              }`}
+                              className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[10px] text-[#e6d7be] hover:border-[#d4a054]"
                             >
-                              IA
+                              1 Herói manual
                             </button>
                             <button
                               type="button"
                               onClick={() =>
-                                onChangeState({ ...state, otherHeroesControl: "manual" })
+                                onChangeState(setDryRunControlPreset(state, "all_heroes"))
                               }
-                              className={`rounded px-2 py-0.5 ${
-                                state.otherHeroesControl === "manual"
-                                  ? "bg-[#c45c26] text-white"
-                                  : "text-[#b9a48a]"
-                              }`}
+                              className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[10px] text-[#e6d7be] hover:border-[#d4a054]"
                             >
-                              Todos manuais
+                              Todos heróis
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChangeState(setDryRunControlPreset(state, "all_units"))
+                              }
+                              className="rounded border border-amber-700/60 bg-amber-950/35 px-2 py-1 text-[10px] font-medium text-amber-200 hover:border-amber-500"
+                            >
+                              Heróis + Monstros
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChangeState(setDryRunControlPreset(state, "all_ai"))
+                              }
+                              className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-[10px] text-[#b9a48a] hover:border-sky-600"
+                            >
+                              Tudo IA
                             </button>
                           </div>
+                          <p className="text-[10px] text-[#8f7b65]">
+                            Ajuste cada herói ou monstro individualmente na aba Iniciativa.
+                          </p>
                         </div>
                       </div>
 
@@ -1118,6 +1142,7 @@ export function EncounterDryRunModal({
                       idx === projected.combat.turnIndex;
                     const vitality =
                       state.viewRole === "player" ? projected.enemyVitality[c.id] : null;
+                    const unitMode = getDryRunUnitControl(state, c.id);
                     return (
                       <div
                         key={c.id}
@@ -1143,11 +1168,34 @@ export function EncounterDryRunModal({
                             {c.conditions.length > 0 ? ` · ${c.conditions.join(", ")}` : ""}
                           </p>
                         </div>
-                        <span className="shrink-0 text-[11px] text-[#b9a48a]">
-                          {c.team === "party" || projected.showEnemyHpNumbers
-                            ? `${c.hp}/${c.maxHp} PV`
-                            : (vitality?.label ?? "Ativo")}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="text-[11px] text-[#b9a48a]">
+                            {c.team === "party" || projected.showEnemyHpNumbers
+                              ? `${c.hp}/${c.maxHp} PV`
+                              : (vitality?.label ?? "Ativo")}
+                          </span>
+                          {state.viewRole === "gm" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onChangeState(
+                                  setDryRunUnitControl(
+                                    state,
+                                    c.id,
+                                    unitMode === "manual" ? "ai" : "manual",
+                                  ),
+                                )
+                              }
+                              className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                                unitMode === "manual"
+                                  ? "bg-[#c45c26] text-white"
+                                  : "bg-sky-900/60 text-sky-200"
+                              }`}
+                            >
+                              {unitMode === "manual" ? "Manual" : "IA"}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

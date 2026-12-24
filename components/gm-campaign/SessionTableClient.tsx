@@ -16,6 +16,11 @@ import {
 } from "@/lib/audio/scene-cues";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
+import {
+  SESSION_PRESENCE_HEARTBEAT_INTERVAL_MS,
+  SESSION_PRESENCE_LABELS,
+  type GmSessionPresenceState,
+} from "@/lib/game/gm-campaign/presence";
 import type {
   GmSessionCommand,
   GmSessionSnapshot,
@@ -50,6 +55,38 @@ const STANCE_LABELS: Record<HeroSceneStance, string> = {
   seated: "Sentado",
   sleeping: "Dormindo",
 };
+
+function presenceBadgeClasses(state: GmSessionPresenceState): string {
+  if (state === "online") {
+    return "border-emerald-700/60 bg-emerald-950/50 text-emerald-300";
+  }
+  if (state === "absent") {
+    return "border-amber-700/60 bg-amber-950/45 text-amber-200";
+  }
+  return "border-stone-600/60 bg-stone-900/70 text-stone-300";
+}
+
+function resolveMemberPresenceState(member: {
+  online: boolean;
+  presenceState?: GmSessionPresenceState;
+}): GmSessionPresenceState {
+  if (member.presenceState) return member.presenceState;
+  return member.online ? "online" : "indeterminate";
+}
+
+function getOrCreateTabId(sessionId: string): string {
+  if (typeof window === "undefined") return "tab-ssr-fallback";
+  const storageKey = `dvinte:session-tab:${sessionId}`;
+  try {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing && /^[a-zA-Z0-9_-]{8,64}$/.test(existing)) return existing;
+    const created = `tab_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+    window.sessionStorage.setItem(storageKey, created);
+    return created;
+  } catch {
+    return `tab_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`;
+  }
+}
 
 function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
   const heroCombatants = scene.party.map((hero) => {
@@ -315,12 +352,89 @@ export function SessionTableClient({
     const onDelegation = () => {
       setDelegationSignal((n) => n + 1);
     };
+    const onPresence = () => {
+      void loadSnapshot(viewAsPlayer, viewAsHeroId);
+    };
     source.addEventListener("proposals", onProposals as EventListener);
     source.addEventListener("delegation", onDelegation as EventListener);
+    source.addEventListener("presence", onPresence as EventListener);
     return () => {
       source.removeEventListener("proposals", onProposals as EventListener);
       source.removeEventListener("delegation", onDelegation as EventListener);
+      source.removeEventListener("presence", onPresence as EventListener);
       source.close();
+    };
+  }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
+
+  // Heartbeat de presença autenticada da aba na sessão (nunca confunde falta de ação com ausência)
+  useEffect(() => {
+    const tabId = getOrCreateTabId(sessionId);
+    let stopped = false;
+
+    const sendHeartbeat = async (status: "active" | "leave", useKeepalive = false) => {
+      if (stopped && status === "active") return;
+      const visibilityState =
+        typeof document !== "undefined" && document.visibilityState === "hidden"
+          ? "hidden"
+          : "visible";
+      const url = `/api/mesa/${campaignId}/sessoes/${sessionId}/presence`;
+      try {
+        if (useKeepalive) {
+          await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            keepalive: true,
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ clientTabId: tabId, status, visibilityState }),
+          });
+          return;
+        }
+        const res = await gmFetch<{
+          reclaimedLeases?: Array<{ heroName: string; controller: string }>;
+        }>(url, {
+          method: "POST",
+          json: { clientTabId: tabId, status, visibilityState },
+        });
+        if (!stopped && res.reclaimedLeases && res.reclaimedLeases.length > 0) {
+          const names = res.reclaimedLeases.map((r) => r.heroName).join(", ");
+          setToast(
+            `Você retornou à mesa e retomou o controle de ${names}. Ações anteriores resolvidas foram mantidas.`,
+          );
+          void loadSnapshot(viewAsPlayer, viewAsHeroId);
+        }
+      } catch {
+        // Silencia erro transitório de rede; próximo tick revalida.
+      }
+    };
+
+    void sendHeartbeat("active");
+    const timer = window.setInterval(() => {
+      void sendHeartbeat("active");
+    }, SESSION_PRESENCE_HEARTBEAT_INTERVAL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void sendHeartbeat("active");
+      }
+    };
+    const onFocus = () => {
+      void sendHeartbeat("active");
+    };
+    const onPageHide = () => {
+      void sendHeartbeat("leave", true);
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pagehide", onPageHide);
+      void sendHeartbeat("leave", true);
     };
   }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
 
@@ -902,9 +1016,17 @@ export function SessionTableClient({
                                 <p className="font-semibold text-emerald-300">
                                   {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"} PV
                                 </p>
-                                <p className="text-[10px] text-[#8f7b65]">
-                                  {m.online ? "● Online" : "Offline"}
-                                </p>
+                                {(() => {
+                                  const pState = resolveMemberPresenceState(m);
+                                  return (
+                                    <span
+                                      className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                                    >
+                                      {pState === "online" ? "● " : ""}
+                                      {SESSION_PRESENCE_LABELS[pState]}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                             </div>
                           );
@@ -1469,6 +1591,13 @@ export function SessionTableClient({
                         ? snapshot.encounter!.enemyVitality[c.id]
                         : null;
                     const mode = isGmUi ? snapshot.encounter!.unitControl[c.id] : undefined;
+                    const ownerMember =
+                      c.team === "party" && c.ownerId
+                        ? snapshot.members.find((m) => m.userId === c.ownerId)
+                        : undefined;
+                    const ownerPresence = ownerMember
+                      ? resolveMemberPresenceState(ownerMember)
+                      : null;
                     return (
                       <div
                         key={c.id}
@@ -1479,10 +1608,29 @@ export function SessionTableClient({
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-[#f3e6d0]">
-                            <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
-                            {c.name}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate font-semibold text-[#f3e6d0]">
+                              <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
+                              {c.name}
+                            </p>
+                            {ownerPresence && (
+                              <span
+                                title={
+                                  ownerPresence === "indeterminate"
+                                    ? "Presença indeterminada — não libera controle temporário"
+                                    : undefined
+                                }
+                                className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${presenceBadgeClasses(ownerPresence)}`}
+                              >
+                                {SESSION_PRESENCE_LABELS[ownerPresence]}
+                              </span>
+                            )}
+                            {c.team === "party" && c.ownerId && (
+                              <span className="rounded-full border border-[#3a2a1c] bg-[#221812] px-1.5 py-0.2 text-[9px] text-[#d6c3a9]">
+                                Jogador
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-[#b9a48a]">
                             {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
                               ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
@@ -1515,30 +1663,41 @@ export function SessionTableClient({
                     );
                   })
                 ) : (
-                  snapshot.members.map((m) => (
-                    <div
-                      key={m.userId}
-                      className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
-                        <span className="text-[10px] text-[#8f7b65]">
-                          {m.role === "gm" ? "Mestre" : m.online ? "● Online" : "Offline"}
-                        </span>
+                  snapshot.members.map((m) => {
+                    const pState = resolveMemberPresenceState(m);
+                    return (
+                      <div
+                        key={m.userId}
+                        className="rounded-xl border border-[#3a2a1c] bg-[#17110d] p-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#f3e6d0]">{m.alias}</span>
+                          <div className="flex items-center gap-1.5">
+                            {m.role === "gm" && (
+                              <span className="text-[10px] text-[#d4a054]">Mestre</span>
+                            )}
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pState)}`}
+                            >
+                              {pState === "online" ? "● " : ""}
+                              {SESSION_PRESENCE_LABELS[pState]}
+                            </span>
+                          </div>
+                        </div>
+                        {m.heroName && (
+                          <p className="text-[11px] text-[#b9a48a]">
+                            {m.heroName} · Nv {m.heroLevel} · PV{" "}
+                            <strong>
+                              {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
+                            </strong>
+                            {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
+                              <span className="text-sky-300"> · Contusão {m.vitals?.nonlethalDamage}</span>
+                            )}
+                          </p>
+                        )}
                       </div>
-                      {m.heroName && (
-                        <p className="text-[11px] text-[#b9a48a]">
-                          {m.heroName} · Nv {m.heroLevel} · PV{" "}
-                          <strong>
-                            {m.vitals?.currentHp ?? "?"}/{m.vitals?.maxHpSnapshot ?? "?"}
-                          </strong>
-                          {(m.vitals?.nonlethalDamage ?? 0) > 0 && (
-                            <span className="text-sky-300"> · Contusão {m.vitals?.nonlethalDamage}</span>
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}

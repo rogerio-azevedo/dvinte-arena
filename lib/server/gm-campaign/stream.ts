@@ -5,8 +5,13 @@ import {
   gmCopilotProposal,
   gmMember,
   gmSession,
+  gmSessionPresence,
   session,
 } from "@/lib/db/schema";
+import {
+  evaluateMemberSessionPresence,
+  type SessionPresenceTabSample,
+} from "@/lib/game/gm-campaign/presence";
 import type { GmSessionPhase } from "@/lib/game/gm-campaign/types";
 import { assertCampaignUuid, assertEntityUuid, gmApi } from "./api";
 import { GmCampaignError } from "./errors";
@@ -42,12 +47,13 @@ export function gmSessionStream(
     const cid = assertCampaignUuid(campaignId);
     const sid = assertEntityUuid(sessionId, "Sessão");
     async function readState(): Promise<
-      { revision: number; phase: GmSessionPhase; role: "gm" | "player" } | undefined
+      { revision: number; phase: GmSessionPhase; openedAt: Date; role: "gm" | "player" } | undefined
     > {
       const [row] = await db
         .select({
           revision: gmSession.revision,
           phase: gmSession.phase,
+          openedAt: gmSession.openedAt,
           role: gmMember.role,
         })
         .from(gmSession)
@@ -123,11 +129,73 @@ export function gmSessionStream(
       }
     }
 
+    async function readPresenceFingerprint(sessionOpenedAt: Date): Promise<string> {
+      try {
+        const [members, rows] = await Promise.all([
+          db
+            .select({ userId: gmMember.userId })
+            .from(gmMember)
+            .where(and(eq(gmMember.campaignId, cid), eq(gmMember.status, "active"))),
+          db
+            .select({
+              userId: gmSessionPresence.userId,
+              clientTabId: gmSessionPresence.clientTabId,
+              visibilityState: gmSessionPresence.visibilityState,
+              lastHeartbeatAt: gmSessionPresence.lastHeartbeatAt,
+              disconnectedAt: gmSessionPresence.disconnectedAt,
+            })
+            .from(gmSessionPresence)
+            .where(
+              and(
+                eq(gmSessionPresence.sessionId, sid),
+                eq(gmSessionPresence.campaignId, cid),
+              ),
+            ),
+        ]);
+        const tabsByUser = new Map<string, SessionPresenceTabSample[]>();
+        for (const r of rows) {
+          const list = tabsByUser.get(r.userId) ?? [];
+          list.push({
+            clientTabId: r.clientTabId,
+            visibilityState: r.visibilityState,
+            lastHeartbeatAtMs: r.lastHeartbeatAt.getTime(),
+            disconnectedAtMs: r.disconnectedAt ? r.disconnectedAt.getTime() : null,
+          });
+          tabsByUser.set(r.userId, list);
+        }
+        const nowMs = Date.now();
+        const openedAtMs = sessionOpenedAt.getTime();
+        // Fingerprint opaco sem expor userIds nem dados pessoais no stream
+        let onlineCount = 0;
+        let absentCount = 0;
+        let indeterminateCount = 0;
+        const states: string[] = [];
+        const sortedIds = members.map((m) => m.userId).sort();
+        for (const uid of sortedIds) {
+          const st = evaluateMemberSessionPresence({
+            tabs: tabsByUser.get(uid) ?? [],
+            sessionOpenedAtMs: openedAtMs,
+            nowMs,
+            presenceTrackingAvailable: true,
+          });
+          if (st === "online") onlineCount += 1;
+          else if (st === "absent") absentCount += 1;
+          else indeterminateCount += 1;
+          states.push(st[0]!);
+        }
+        return `${onlineCount}:${absentCount}:${indeterminateCount}:${states.join("")}`;
+      } catch (err) {
+        if (isMissingRelationError(err)) return "0:0:0:";
+        throw err;
+      }
+    }
+
     const initial = await readState();
     if (!initial) {
       throw new GmCampaignError("Sessão indisponível.", 404);
     }
 
+    const initialPresenceFp = await readPresenceFingerprint(initial.openedAt);
     const initialProposalsFp =
       initial.role === "gm" ? await readProposalsFingerprint() : null;
     const initialDelegationFp =
@@ -138,6 +206,7 @@ export function gmSessionStream(
     const stream = new ReadableStream({
       start(controller) {
         let lastRevision = initial.revision;
+        let lastPresenceFp = initialPresenceFp;
         let lastProposalsFp = initialProposalsFp ?? "0:0";
         let lastDelegationFp = initialDelegationFp ?? "none:0:0";
         let closed = false;
@@ -145,6 +214,8 @@ export function gmSessionStream(
 
         const send = (revision: number) =>
           controller.enqueue(encoder.encode(`data: ${revision}\n\n`));
+        const sendPresence = (fp: string) =>
+          controller.enqueue(encoder.encode(`event: presence\ndata: ${fp}\n\n`));
         const sendProposals = (fp: string) =>
           controller.enqueue(
             encoder.encode(`event: proposals\ndata: ${fp}\n\n`),
@@ -178,6 +249,11 @@ export function gmSessionStream(
             if (current.revision !== lastRevision) {
               lastRevision = current.revision;
               send(current.revision);
+            }
+            const nextPresenceFp = await readPresenceFingerprint(current.openedAt);
+            if (!closed && nextPresenceFp !== lastPresenceFp) {
+              lastPresenceFp = nextPresenceFp;
+              sendPresence(nextPresenceFp);
             }
             if (current.role === "gm") {
               const [fp, delFp] = await Promise.all([

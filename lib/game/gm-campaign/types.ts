@@ -39,6 +39,7 @@ import type {
   GmSceneCue,
   GmSceneTrap,
 } from "./prep";
+import type { GmSessionPresenceState } from "./presence";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
 
@@ -388,6 +389,7 @@ export interface GmSessionSnapshotBase {
     heroLevel: number | null;
     vitals: HeroVitals | null;
     online: boolean;
+    presenceState?: GmSessionPresenceState;
   }>;
   scene: ProjectedSceneView;
   events: GmEventEntry[];

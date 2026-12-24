@@ -5,8 +5,11 @@ import {
   createDryRunSession,
   executeDryRunAction,
   executeDryRunAiStep,
+  getDryRunUnitControl,
   projectDryRunView,
   resetDryRunSession,
+  setDryRunControlPreset,
+  setDryRunUnitControl,
   setDryRunVisionConfig,
   toggleDryRunHeroLight,
 } from "./dry-run";
@@ -559,5 +562,48 @@ describe("Ensaio fiel à Mesa 3D — Fatia 1 (mapa próprio, fog, projeção) e 
     expect(blankRun.combat.map.width).toBe(12);
     expect(blankRun.customVisual).toBeUndefined();
     expect(blankRun.scenePreset).toBeUndefined();
+  });
+
+  it("Fatia A — Ensaio isolado: SIMULAÇÃO permite escolher controle Manual/IA de todos os heróis e monstros sem mutar fixtures originais", () => {
+    const { session, heroes } = buildCustomDryRunFixture({
+      ambientLight: "bright",
+      fogDefault: "off",
+    });
+    const heroesBeforeJson = JSON.stringify(heroes);
+
+    expect(session.isSimulation).toBe(true);
+    // Party builds na simulação nunca carregam ownerId real
+    expect(session.partyBuilds.every((b) => b.ownerId === undefined)).toBe(true);
+
+    // Preset "all_units": Mestre controla manualmente TODOS os heróis e TODOS os monstros
+    const allManual = setDryRunControlPreset(session, "all_units");
+    expect(allManual.mode).toBe("play");
+    expect(getDryRunUnitControl(allManual, "sim-human")).toBe("manual");
+    expect(getDryRunUnitControl(allManual, "orc-near")).toBe("manual");
+
+    // Força turno do monstro orc-near e executa uma ação manual do monstro na visão Mestre
+    const runMonsterTurn = structuredClone(allManual.run);
+    const monsterIdx = runMonsterTurn.combat.initiative.findIndex((i) => i.id === "orc-near");
+    runMonsterTurn.combat.turnIndex = monsterIdx;
+    const monsterPlayState = { ...allManual, run: runMonsterTurn, viewRole: "gm" as const };
+    const monsterView = projectDryRunView(monsterPlayState);
+    expect(monsterView.isControlledTurn).toBe(true);
+    expect(monsterView.activeActor?.id).toBe("orc-near");
+    expect(monsterView.legalActions.length).toBeGreaterThan(0);
+
+    const endTurnAct = monsterView.legalActions.find((a) => a.type === "end-turn");
+    expect(endTurnAct).toBeDefined();
+    const afterMonsterAct = executeDryRunAction(monsterPlayState, endTurnAct!);
+    expect(afterMonsterAct.state.run.combat.turnIndex).not.toBe(monsterIdx);
+
+    // Alternar unidade individual de volta para IA bloqueia ação manual sobre ela
+    const backToAi = setDryRunUnitControl(monsterPlayState, "orc-near", "ai");
+    expect(getDryRunUnitControl(backToAi, "orc-near")).toBe("ai");
+    expect(() =>
+      executeDryRunAction(backToAi, { type: "end-turn", actorId: "orc-near" }),
+    ).toThrow(/Manual/i);
+
+    // Fixtures de entrada permanecem 100% intactas (hash idêntico)
+    expect(JSON.stringify(heroes)).toBe(heroesBeforeJson);
   });
 });

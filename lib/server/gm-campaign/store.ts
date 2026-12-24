@@ -129,6 +129,7 @@ import {
 } from "@/lib/tabletop/scene";
 import { GmCampaignError } from "./errors";
 import { resolveCampaignCustomMapTx } from "./map-store";
+import { loadSessionPresenceMapTx } from "./presence-store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -1436,10 +1437,16 @@ function buildDryRunResponse(input: {
       ? { artifactPowersByHeroId: input.artifactPowersByHeroId }
       : {}),
   });
+  // Snapshots de ensaio nunca vinculam posse real de ficha nem concedem controle sobre o PC oficial.
+  for (const c of run.combat.combatants) {
+    if (c.team === "party") {
+      delete c.ownerId;
+    }
+  }
   const partyBuilds: CharacterBuild[] = fallbackHeroes.map((h) => ({
     ...structuredClone(h.build),
     id: h.heroId,
-    ownerId: h.userId,
+    ownerId: undefined,
   }));
   const difficulty = evaluateEncounterDifficulty(
     revData.draft,
@@ -1448,6 +1455,7 @@ function buildDryRunResponse(input: {
     resolved.map,
   );
   return {
+    isSimulation: true as const,
     simulatedParty: input.heroes.length === 0,
     settings: structuredClone(input.settings),
     partyBuilds,
@@ -1935,6 +1943,13 @@ export async function readGmSessionSnapshot(
       }
 
       const nowMs = Date.now();
+      const presenceByUser = await loadSessionPresenceMapTx(tx, {
+        campaignId: camp.id,
+        sessionId: sess.id,
+        sessionOpenedAt: sess.openedAt,
+        memberUserIds: members.map((m) => m.userId),
+        nowMs,
+      });
       const artifactsEnabled = isGmArtifactsEnabled();
       let ownedArtifacts: PlayerOwnedArtifactView[] | undefined;
       let artifactRevelations: PlayerArtifactRevelationView[] | undefined;
@@ -2101,6 +2116,7 @@ export async function readGmSessionSnapshot(
         ...(hiddenOwnArtifactInstanceIds ? { hiddenOwnArtifactInstanceIds } : {}),
         members: members.map((m) => {
           const h = heroByUser.get(m.userId);
+          const presenceState = presenceByUser.get(m.userId) ?? "indeterminate";
           return {
             userId: m.userId,
             role: m.role,
@@ -2109,7 +2125,8 @@ export async function readGmSessionSnapshot(
             heroName: h?.name ?? null,
             heroLevel: h?.level ?? null,
             vitals: h?.vitals ?? null,
-            online: Boolean(m.lastSeenAt && nowMs - m.lastSeenAt.getTime() < 120_000),
+            online: presenceState === "online",
+            presenceState,
           };
         }),
         scene: sess.scene,

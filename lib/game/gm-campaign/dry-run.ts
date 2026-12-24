@@ -35,6 +35,8 @@ import {
 export type DryRunMode = "ai" | "play";
 export type DryRunViewRole = "gm" | "player";
 export type DryRunOtherHeroesControl = "ai" | "manual";
+export type DryRunUnitControlMode = "manual" | "ai";
+export type DryRunControlPreset = "single_hero" | "all_heroes" | "all_units" | "all_ai";
 export type DryRunHeroLightItemId =
   | "torch"
   | "lantern-hooded"
@@ -42,6 +44,7 @@ export type DryRunHeroLightItemId =
   | "sunrod";
 
 export interface DryRunResponsePayload {
+  isSimulation?: true;
   simulatedParty: boolean;
   settings?: GmCampaignSettings;
   partyBuilds?: CharacterBuild[];
@@ -50,6 +53,8 @@ export interface DryRunResponsePayload {
 }
 
 export interface DryRunSessionState {
+  /** Sempre true: sinaliza que este estado é uma simulação isolada sem write-back em campanha. */
+  isSimulation: true;
   initialRun: GmEncounterRunData;
   run: GmEncounterRunData;
   simulatedParty: boolean;
@@ -60,6 +65,8 @@ export interface DryRunSessionState {
   viewAsHeroId: string | null;
   controlledHeroId: string | null;
   otherHeroesControl: DryRunOtherHeroesControl;
+  /** Controle individual por unidade (heróis e monstros/NPCs) no modo de simulação. */
+  unitControls?: Record<string, DryRunUnitControlMode>;
   gmFogContour: boolean;
   localFogOverridden: boolean;
   lastNotice: string | null;
@@ -127,16 +134,21 @@ export function createDryRunSession(payload: DryRunResponsePayload): DryRunSessi
   const firstHeroId = party[0]?.id ?? null;
 
   return {
+    isSimulation: true,
     initialRun: structuredClone(syncedRun),
     run: syncedRun,
     simulatedParty: payload.simulatedParty,
     campaignSettings,
-    partyBuilds: (payload.partyBuilds ?? []).map((b) => structuredClone(b)),
+    partyBuilds: (payload.partyBuilds ?? []).map((b) => ({
+      ...structuredClone(b),
+      ownerId: undefined,
+    })),
     mode: "ai",
     viewRole: "gm",
     viewAsHeroId: firstHeroId,
     controlledHeroId: firstHeroId,
     otherHeroesControl: "ai",
+    unitControls: {},
     gmFogContour: true,
     localFogOverridden: false,
     lastNotice: null,
@@ -251,16 +263,92 @@ export function toggleDryRunHeroLight(
   };
 }
 
+export function setDryRunUnitControl(
+  state: DryRunSessionState,
+  combatantId: string,
+  control: DryRunUnitControlMode,
+): DryRunSessionState {
+  const combatant = state.run.combat.combatants.find((c) => c.id === combatantId);
+  if (!combatant) return state;
+  const nextControls: Record<string, DryRunUnitControlMode> = {
+    ...(state.unitControls ?? {}),
+    [combatantId]: control,
+  };
+  return {
+    ...state,
+    mode: control === "manual" ? "play" : state.mode,
+    unitControls: nextControls,
+    lastNotice: `${combatant.name} configurado para ${control === "manual" ? "Manual (Simulação)" : "IA local (Simulação)"}.`,
+  };
+}
+
+export function setDryRunControlPreset(
+  state: DryRunSessionState,
+  preset: DryRunControlPreset,
+): DryRunSessionState {
+  if (preset === "all_ai") {
+    return {
+      ...state,
+      mode: "ai",
+      otherHeroesControl: "ai",
+      unitControls: {},
+      lastNotice: "Simulação configurada: todas as unidades em IA local.",
+    };
+  }
+  const nextControls: Record<string, DryRunUnitControlMode> = {};
+  const party = partyCombatantsOf(state.run.combat);
+  const focusHeroId = state.controlledHeroId ?? party[0]?.id ?? null;
+
+  for (const c of state.run.combat.combatants) {
+    if (preset === "all_units") {
+      nextControls[c.id] = "manual";
+    } else if (preset === "all_heroes") {
+      nextControls[c.id] = c.team === "party" ? "manual" : "ai";
+    } else {
+      nextControls[c.id] = c.id === focusHeroId ? "manual" : "ai";
+    }
+  }
+  return {
+    ...state,
+    mode: "play",
+    otherHeroesControl: preset === "single_hero" ? "ai" : "manual",
+    unitControls: nextControls,
+    lastNotice:
+      preset === "all_units"
+        ? "Simulação configurada: controle manual de todos os heróis e monstros."
+        : preset === "all_heroes"
+          ? "Simulação configurada: todos os heróis manuais e monstros na IA."
+          : "Simulação configurada: 1 herói manual e demais unidades na IA.",
+  };
+}
+
+export function getDryRunUnitControl(
+  state: DryRunSessionState,
+  combatantId: string,
+): DryRunUnitControlMode {
+  if (state.mode !== "play") return "ai";
+  const explicit = state.unitControls?.[combatantId];
+  if (explicit) return explicit;
+  const combatant = state.run.combat.combatants.find((c) => c.id === combatantId);
+  if (!combatant || combatant.team !== "party") return "ai";
+  if (state.otherHeroesControl === "manual") return "manual";
+  const party = partyCombatantsOf(state.run.combat);
+  const fallbackHeroId =
+    state.controlledHeroId && party.some((c) => c.id === state.controlledHeroId)
+      ? state.controlledHeroId
+      : (party[0]?.id ?? null);
+  return combatant.id === fallbackHeroId ? "manual" : "ai";
+}
+
 export function getDryRunControllableIds(state: DryRunSessionState): ReadonlySet<string> {
   if (state.mode !== "play") return new Set();
-  const party = partyCombatantsOf(state.run.combat);
-  if (state.otherHeroesControl === "manual") {
-    return new Set(party.map((c) => c.id));
+  const ids = new Set<string>();
+  for (const c of state.run.combat.combatants) {
+    if (getDryRunUnitControl(state, c.id) === "manual") {
+      ids.add(c.id);
+    }
   }
-  if (state.controlledHeroId && party.some((c) => c.id === state.controlledHeroId)) {
-    return new Set([state.controlledHeroId]);
-  }
-  return party[0] ? new Set([party[0].id]) : new Set();
+  return ids;
 }
 
 function resolveEffectiveViewerHeroIds(
@@ -426,14 +514,23 @@ export function projectDryRunView(state: DryRunSessionState): DryRunProjectedVie
     };
   }
 
-  // Visão Mestre: vê mapa inteiro, props/portas secretos e todos os inimigos, mas em modo "play"
-  // as ações legais do herói ainda respeitam estritamente a visão do herói (sem atalho contra invisíveis).
+  // Visão Mestre: vê mapa inteiro, props/portas secretos e todos os inimigos.
+  // Quando um herói está atuando em modo "play", as ações legais respeitam estritamente a visão do herói;
+  // quando um monstro/NPC está atuando sob controle manual do Mestre na simulação, libera as ações legais do monstro.
+  const actingCombatantId = state.run.combat.pendingAoo
+    ? state.run.combat.pendingAoo.reactorId
+    : activeActor?.id;
+  const actingCombatant = actingCombatantId
+    ? state.run.combat.combatants.find((c) => c.id === actingCombatantId)
+    : undefined;
+  const isActingMonster = Boolean(actingCombatant && actingCombatant.team !== "party");
+
   const gmEncounter = projectEncounterRunForGm({
     run: state.run,
     viewerUserId: "dry-run-gm",
     paused: false,
     controllableActorIds: state.mode === "play" ? controllableActorIds : new Set(),
-    hiddenIdsForLegalActions: actingHeroProjection.hiddenIds,
+    hiddenIdsForLegalActions: isActingMonster ? new Set() : actingHeroProjection.hiddenIds,
   });
 
   const rawVision = gmEncounter.vision ?? null;
@@ -485,25 +582,43 @@ export function executeDryRunAction(
   }
 
   const controllableIds = getDryRunControllableIds(state);
-  const actingHeroIds = resolveEffectiveViewerHeroIds(state, action.actorId);
-  const actingProj = projectEncounterRunForPlayer({
-    run: state.run,
-    viewerUserId: "dry-run-player",
-    viewerHeroIds: actingHeroIds,
-    partyBuilds: state.partyBuilds,
-    settings: state.campaignSettings,
-    paused: false,
-    yourHeroId: actingHeroIds[0] ?? null,
-    controllableActorIds: controllableIds,
-  });
-
-  if (action.targetId && actingProj.hiddenIds.has(action.targetId)) {
-    throw new Error("Alvo fora do campo de visão — não é possível atacar inimigos ocultos pela névoa.");
+  if (!controllableIds.has(action.actorId)) {
+    throw new Error("Esta unidade não está em modo Manual nesta simulação.");
   }
 
-  const matched = actingProj.encounter.legalActions.find((legal) =>
-    matchesLegalAction(action, legal),
-  );
+  const actingCombatant = state.run.combat.combatants.find((c) => c.id === action.actorId);
+  const isMonsterActor = Boolean(actingCombatant && actingCombatant.team !== "party");
+
+  let allowedActions: CombatAction[];
+  if (isMonsterActor && state.viewRole === "gm") {
+    const gmProj = projectEncounterRunForGm({
+      run: state.run,
+      viewerUserId: "dry-run-gm",
+      paused: false,
+      controllableActorIds: controllableIds,
+      hiddenIdsForLegalActions: new Set(),
+    });
+    allowedActions = gmProj.legalActions;
+  } else {
+    const actingHeroIds = resolveEffectiveViewerHeroIds(state, action.actorId);
+    const actingProj = projectEncounterRunForPlayer({
+      run: state.run,
+      viewerUserId: "dry-run-player",
+      viewerHeroIds: actingHeroIds,
+      partyBuilds: state.partyBuilds,
+      settings: state.campaignSettings,
+      paused: false,
+      yourHeroId: actingHeroIds[0] ?? null,
+      controllableActorIds: controllableIds,
+    });
+
+    if (action.targetId && actingProj.hiddenIds.has(action.targetId)) {
+      throw new Error("Alvo fora do campo de visão — não é possível atacar inimigos ocultos pela névoa.");
+    }
+    allowedActions = actingProj.encounter.legalActions;
+  }
+
+  const matched = allowedActions.find((legal) => matchesLegalAction(action, legal));
   if (!matched) {
     throw new Error("Ação ilegal para o estado atual ou bloqueada pelas regras de visão/terreno.");
   }

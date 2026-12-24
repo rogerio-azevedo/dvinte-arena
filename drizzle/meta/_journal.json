@@ -183,6 +183,13 @@
       "when": 1798147632845,
       "tag": "0025_arena_campaign_sandbox",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798151017012,
+      "tag": "0026_gm_session_presence",
+      "breakpoints": true
     }
   ]
 }
