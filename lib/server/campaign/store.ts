@@ -20,6 +20,7 @@ import {
   cloneHeroForCoop,
   initialSave,
   newHero,
+  projectCoopStateForPlayer,
   requireRule,
   restore,
   selectRoster,
@@ -254,6 +255,7 @@ export async function readCampaign(actorId: string, id: string) {
       requireRule(!session || session.participants.includes(actorId), "denied");
       const members = await accepted(tx, id);
       const save = restore(row.snapshot, row.revision, members);
+      const projected = projectCoopStateForPlayer(save, actorId);
       return {
         id,
         title: row.title,
@@ -288,7 +290,9 @@ export async function readCampaign(actorId: string, id: string) {
               )[0] ?? null)
             : null,
         hero: members.find((m) => m.userId === actorId)!.hero,
-        progress: snapshot(save).progress,
+        progress: projected.progress,
+        combatVision: projected.combatVision,
+        activeLightIds: projected.activeLightIds,
         party: save.party,
       };
     },
@@ -541,7 +545,8 @@ export async function executeCampaign(
             error instanceof CampaignError ||
             (cmd.type !== "act" &&
               cmd.type !== "equipment" &&
-              cmd.type !== "token")
+              cmd.type !== "token" &&
+              cmd.type !== "light")
           )
             throw error;
           throw new CampaignError("invalid");

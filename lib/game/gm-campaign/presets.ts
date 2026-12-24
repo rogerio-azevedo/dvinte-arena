@@ -64,6 +64,18 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Corredor da Cripta",
     desc: "Passagem estreita com paredes partidas e colunas.",
   },
+  "valdoria-ch05-gallery": {
+    name: "Galeria das Correntes (Sob a Ponte)",
+    desc: "Corredor subterrâneo 20×14 com curvas em L opacas, pilares e duas câmaras em breu real.",
+  },
+  "valdoria-ch05-blockade": {
+    name: "Ponte dos Exilados (Posto de Passagem)",
+    desc: "Passarela de pedra 18×12 sob penumbra, com pilares e carroça de cobertura.",
+  },
+  "valdoria-ch05-captain": {
+    name: "Arquivo do Capitão (Casa de Pedágio)",
+    desc: "Interior 18×12 parcialmente escuro com corredores paralelos e flancos acessíveis.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -111,7 +123,12 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
 ).map(([id, spec]) => {
   const walls = spec.walls.map((w) => w.blockedCell).filter((cell): cell is string => Boolean(cell));
   const meta = VALDORIA_LABELS[id];
-  const isUnderground = id.startsWith("valdoria-ch03-") || id.startsWith("valdoria-ch04-");
+  const isUnderground =
+    id.startsWith("valdoria-ch03-") ||
+    id.startsWith("valdoria-ch04-") ||
+    id === "valdoria-ch05-gallery" ||
+    id === "valdoria-ch05-captain";
+  const isDusk = id === "valdoria-ch05-blockade";
   return {
     id,
     name: meta.name,
@@ -119,7 +136,7 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     description: meta.desc,
     hasVerticality: false,
     scenePreset: id,
-    defaultAmbientLight: isUnderground ? "darkness" : "bright",
+    defaultAmbientLight: isUnderground ? "darkness" : isDusk ? "dim" : "bright",
     defaultLightSources: [],
     map: {
       width: spec.width,

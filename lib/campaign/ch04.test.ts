@@ -14,7 +14,7 @@ import { advanceJourneyEncounter, advanceJourneyScene, chooseJourneyOption, jour
 import { createInitialCampaignSave, configureCampaign, finishChapterScreen, openChapterIntro, parseCampaignSave, restartChapterFromCheckpoint, resumeCampaignProgress, returnToCampaignOverview, startChapterCombat, updateActiveCombat } from "./storage";
 import type { CampaignSaveV1 } from "./types";
 
-const CH2="ch02-moinho-abandonado",CH3="ch03-minas-de-cobre",CH4="ch04-cripta-sem-descanso",CH5="ch05-ponte-dos-exilados";
+const CH2="ch02-moinho-abandonado",CH3="ch03-minas-de-cobre",CH4="ch04-cripta-sem-descanso",CH5="ch05-ponte-dos-exilados",CH6="ch06-floresta-esquecida";
 const chapter=getCampaignChapter(CH4)!;
 const reload=(s:CampaignSaveV1)=>parseCampaignSave(JSON.stringify(s)).save;
 function win(s:CampaignSaveV1){return updateActiveCombat(s,{...s.activeCombat!,status:"party_won",combatants:s.activeCombat!.combatants.map(c=>c.team==="monsters"?{...c,hp:0,conditions:["dead"]}:c)});}
@@ -69,7 +69,8 @@ describe("Cripta sem descanso",()=>{
    s=finishChapterScreen(advanceJourneyScene(s));expect(s.completedChapterIds).toEqual([FIRST_CHAPTER_ID,CH2,CH3,CH4]);
    expect(s.journeys![CH2]).toEqual(ledger![CH2]);expect(s.journeys![CH3]).toEqual(ledger![CH3]);
    expect(Object.keys(journeyProgress(s)!.rewards)).toHaveLength(2);
-   expect(finishChapterScreen(s)).toBe(s);expect(openChapterIntro(s,CH5)).toBe(s);
+   expect(finishChapterScreen(s)).toBe(s);expect(openChapterIntro(s,CH6)).toBe(s);
+   expect(openChapterIntro(s,CH5).activeChapterId).toBe(CH5);
    expect(resumeCampaignProgress(reload(s)).phase).toBe("chapter_complete");
  });
  test.each(["thirteen","empty","read"])("wrong or bypassed riddle (%s) and declined side quest never dead-end or reward fictitious XP",(option)=>{

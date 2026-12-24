@@ -3,13 +3,40 @@
 import type { ArenaMap } from "@/lib/rules/types";
 import type { SceneryProp } from "./caravan-scenery";
 
-export type CampaignBattlePreset = "valdoria-ch02-ambush" | "valdoria-ch02-tome" | "valdoria-ch02-capataz" | "valdoria-ch03-patrol" | "valdoria-ch03-ronda" | "valdoria-ch03-guardian" | "valdoria-ch04-skeletons" | "valdoria-ch04-ghouls";
-export type BattleSceneryProp = SceneryProp & { fallbackColor: number; fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" };
+export type CampaignBattlePreset =
+  | "valdoria-ch02-ambush"
+  | "valdoria-ch02-tome"
+  | "valdoria-ch02-capataz"
+  | "valdoria-ch03-patrol"
+  | "valdoria-ch03-ronda"
+  | "valdoria-ch03-guardian"
+  | "valdoria-ch04-skeletons"
+  | "valdoria-ch04-ghouls"
+  | "valdoria-ch05-gallery"
+  | "valdoria-ch05-blockade"
+  | "valdoria-ch05-captain";
+export type BattleSceneryProp = SceneryProp & {
+  fallbackColor: number;
+  fallbackKind?: "tree" | "building" | "rock" | "fence" | "box" | "urn" | "rails" | "wagon";
+};
 export interface BattleScenerySpec {
   width: number; height: number; walls: readonly BattleSceneryProp[];
-  decor: readonly BattleSceneryProp[]; floor: "road" | "yard" | "planks" | "mine" | "mineWorks" | "vault" | "crypt" | "cryptCorridor";
+  decor: readonly BattleSceneryProp[];
+  floor:
+    | "road"
+    | "yard"
+    | "planks"
+    | "mine"
+    | "mineWorks"
+    | "vault"
+    | "crypt"
+    | "cryptCorridor"
+    | "galleryStone"
+    | "bridgeDeck"
+    | "archiveStone";
 }
-const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x-7.5,z:y-5,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
+const blockedAt=(w:number,h:number,asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>({asset,x:x+.5-w/2,z:y+.5-h/2,width:.88,depth:.88,maxHeight,yaw,blockedCell:`${x},${y}`,fallbackColor:color,fallbackKind:kind});
+const blocked=(asset:string,x:number,y:number,color:number,kind:BattleSceneryProp["fallbackKind"]="box",yaw=0,maxHeight=.65):BattleSceneryProp=>blockedAt(16,11,asset,x,y,color,kind,yaw,maxHeight);
 const decor=(asset:string,x:number,z:number,width:number,depth:number,maxHeight:number,color:number,kind:BattleSceneryProp["fallbackKind"],yaw=0):BattleSceneryProp=>({asset,x,z,width,depth,maxHeight,yaw,fallbackColor:color,fallbackKind:kind});
 const rock=(x:number,y:number)=>blocked("rock_single_B.gltf",x,y,0x767769,"rock",.2);
 const stone=(x:number,y:number)=>blocked("fence_stone_straight.gltf",x,y,0x7c7763,"fence",Math.PI/2,.64);
@@ -71,6 +98,142 @@ export const CAMPAIGN_BATTLE_SCENERY: Record<CampaignBattlePreset,BattleSceneryS
    decor("shelf_small_candles.gltf.glb",9.2,-2.2,1.05,1.7,.95,0x846b4d,"box",Math.PI/2),
    decor("chest.glb",9.2,2.5,1.2,1.1,.83,0x7e6242,"box",Math.PI/2),
  ]},
+ "valdoria-ch05-gallery":{
+   width:20,height:14,floor:"galleryStone",
+   walls:[
+     // Moldura oeste da entrada e corredor estreito até x=7 (paredes opacas altas)
+     blockedAt(20,14,"wall_broken.gltf.glb",1,4,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",2,4,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",3,4,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",4,4,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",4,5,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",5,5,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",1,9,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",2,9,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",3,9,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",4,9,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",4,8,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",5,8,0x6e737b,"fence",0,1.2),
+     // Curvas em L norte/sul em x=6
+     blockedAt(20,14,"pillar.gltf.glb",6,2,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,3,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,4,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",6,5,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"pillar.gltf.glb",6,8,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,9,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",6,10,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",6,11,0x757b84,"box",0,1.28),
+     // Paredão central opaco em x=8
+     blockedAt(20,14,"pillar.gltf.glb",8,4,0x757b84,"box",0,1.3),
+     blockedAt(20,14,"wall_arched.gltf.glb",8,5,0x6e737b,"fence",Math.PI/2,1.24),
+     blockedAt(20,14,"wall_broken.gltf.glb",8,6,0x6e737b,"fence",Math.PI/2,1.24),
+     blockedAt(20,14,"wall_broken.gltf.glb",8,7,0x6e737b,"fence",Math.PI/2,1.24),
+     blockedAt(20,14,"wall_arched.gltf.glb",8,8,0x6e737b,"fence",Math.PI/2,1.24),
+     blockedAt(20,14,"pillar.gltf.glb",8,9,0x757b84,"box",0,1.3),
+     // Pilares internos da câmara central (x=9..13)
+     blockedAt(20,14,"column.gltf.glb",10,5,0x7e838b,"box",0,1.28),
+     blockedAt(20,14,"column.gltf.glb",10,8,0x7e838b,"box",0,1.28),
+     // Divisória em arcos entre câmara central e câmara leste (x=14)
+     blockedAt(20,14,"pillar.gltf.glb",14,2,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",14,3,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",14,4,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",14,5,0x7e838b,"box",0,1.3),
+     blockedAt(20,14,"pillar_decorated.gltf.glb",14,8,0x7e838b,"box",0,1.3),
+     blockedAt(20,14,"wall_broken.gltf.glb",14,9,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",14,10,0x6e737b,"fence",Math.PI/2,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",14,11,0x757b84,"box",0,1.28),
+     // Paredes da segunda câmara rumo à saída leste
+     blockedAt(20,14,"wall_broken.gltf.glb",15,4,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",16,4,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",17,4,0x757b84,"box",0,1.28),
+     blockedAt(20,14,"wall_broken.gltf.glb",15,9,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"wall_broken.gltf.glb",16,9,0x6e737b,"fence",0,1.2),
+     blockedAt(20,14,"pillar.gltf.glb",17,9,0x757b84,"box",0,1.28),
+     // Obstáculos baixos (transparentes à visão e luz)
+     blockedAt(20,14,"rubble_half.gltf.glb",11,4,0x727479,"rock",.25,.5),
+     blockedAt(20,14,"crates_stacked.gltf.glb",12,6,0x7c5d41,"box",.15,.58),
+     blockedAt(20,14,"barrel_small_stack.gltf.glb",11,9,0x6c4f36,"box",.3,.56),
+   ],
+   decor:[
+     ...[-8,-5,-2,1,4,7].map(x=>decor("wall_arched.gltf.glb",x,-8.1,2.2,.85,1.3,0x696e77,"fence")),
+     ...[-8,-5,-2,1,4,7].map(x=>decor("wall_arched.gltf.glb",x,8.1,2.2,.85,1.3,0x696e77,"fence")),
+     decor("mountain_A.gltf",-11.8,-4.5,2.4,2.4,1.9,0x585d66,"rock",.4),
+     decor("mountain_A.gltf",-11.8,4.5,2.4,2.4,1.9,0x585d66,"rock",1.1),
+     decor("rubble_large.gltf.glb",11.4,-4.2,1.6,1.6,1.1,0x676b73,"rock",.2),
+     decor("rubble_large.gltf.glb",11.4,4.2,1.6,1.6,1.1,0x676b73,"rock",.8),
+     decor("barrel.gltf",-11.1,-1.5,1.0,1.0,.9,0x6d5036,"box"),
+     decor("candle_triple.gltf.glb",11.1,1.6,.65,.65,.6,0xc9b37a,"box"),
+   ],
+ },
+ "valdoria-ch05-blockade":{
+   width:18,height:12,floor:"bridgeDeck",
+   walls:[
+     // Pilares de pedra e guaritas da passarela da ponte (opacos)
+     blockedAt(18,12,"pillar_decorated.gltf.glb",6,2,0x7f8288,"box",0,1.26),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",6,9,0x7f8288,"box",0,1.26),
+     blockedAt(18,12,"wall_broken.gltf.glb",8,2,0x777b82,"fence",Math.PI/2,1.22),
+     blockedAt(18,12,"pillar.gltf.glb",8,3,0x7f8288,"box",0,1.26),
+     blockedAt(18,12,"pillar.gltf.glb",8,8,0x7f8288,"box",0,1.26),
+     blockedAt(18,12,"wall_broken.gltf.glb",8,9,0x777b82,"fence",Math.PI/2,1.22),
+     blockedAt(18,12,"column.gltf.glb",13,2,0x82868c,"box",0,1.26),
+     blockedAt(18,12,"column.gltf.glb",13,9,0x82868c,"box",0,1.26),
+     // Carroça parada com cobertura baixa e suprimentos (transparentWalls)
+     blockedAt(18,12,"procedural-wagon-north",10,5,0x7a573a,"wagon",0,.72),
+     blockedAt(18,12,"procedural-wagon-south",10,6,0x7a573a,"wagon",Math.PI,.72),
+     blockedAt(18,12,"crates_stacked.gltf.glb",10,4,0x846243,"box",.15,.58),
+     blockedAt(18,12,"barrel_small_stack.gltf.glb",11,7,0x6e4f34,"box",.25,.56),
+     blockedAt(18,12,"wheelbarrow.gltf",5,8,0x805d3f,"box",.5,.58),
+   ],
+   decor:[
+     // Parapeitos de pedra da ponte ao longo do Rio Cinzento (fora da grade 18x12)
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("fence_stone_straight.gltf",x,-6.85,2.4,.7,.95,0x7b7e84,"fence",0)),
+     ...[-7.5,-4.5,-1.5,1.5,4.5,7.5].map(x=>decor("fence_stone_straight.gltf",x,6.85,2.4,.7,.95,0x7b7e84,"fence",0)),
+     decor("wall_arched.gltf.glb",-10.3,-3.6,2.1,.85,1.25,0x767a80,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",-10.3,3.6,2.1,.85,1.25,0x767a80,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",10.3,-3.6,2.1,.85,1.25,0x767a80,"fence",Math.PI/2),
+     decor("wall_arched.gltf.glb",10.3,3.6,2.1,.85,1.25,0x767a80,"fence",Math.PI/2),
+     decor("rock_single_A.gltf",-10.6,-6.2,1.6,1.6,1.15,0x686e75,"rock",.3),
+     decor("rock_single_B.gltf",10.6,6.2,1.6,1.6,1.15,0x686e75,"rock",.7),
+     decor("tree_single_A.gltf",11.4,-4.8,1.5,1.5,2.1,0x3c5244,"tree",.2),
+     decor("tree_single_B.gltf",11.4,4.8,1.5,1.5,2.1,0x3c5244,"tree",.9),
+   ],
+ },
+ "valdoria-ch05-captain":{
+   width:18,height:12,floor:"archiveStone",
+   walls:[
+     // Colunas do vestíbulo
+     blockedAt(18,12,"column.gltf.glb",4,2,0x807970,"box",0,1.28),
+     blockedAt(18,12,"column.gltf.glb",4,9,0x807970,"box",0,1.28),
+     // Parede maciça central separando corredores norte e sul
+     blockedAt(18,12,"pillar.gltf.glb",6,5,0x777067,"box",0,1.3),
+     blockedAt(18,12,"pillar.gltf.glb",6,6,0x777067,"box",0,1.3),
+     blockedAt(18,12,"wall_broken.gltf.glb",7,5,0x726b62,"fence",0,1.25),
+     blockedAt(18,12,"wall_broken.gltf.glb",7,6,0x726b62,"fence",0,1.25),
+     blockedAt(18,12,"wall_broken.gltf.glb",8,5,0x726b62,"fence",0,1.25),
+     blockedAt(18,12,"wall_broken.gltf.glb",8,6,0x726b62,"fence",0,1.25),
+     blockedAt(18,12,"pillar.gltf.glb",9,5,0x777067,"box",0,1.3),
+     blockedAt(18,12,"pillar.gltf.glb",9,6,0x777067,"box",0,1.3),
+     // Divisória da sala do arquivo com entrada central e flancos abertos
+     blockedAt(18,12,"pillar_decorated.gltf.glb",11,3,0x82796e,"box",0,1.3),
+     blockedAt(18,12,"wall_arched.gltf.glb",11,4,0x756e65,"fence",Math.PI/2,1.25),
+     blockedAt(18,12,"wall_arched.gltf.glb",11,7,0x756e65,"fence",Math.PI/2,1.25),
+     blockedAt(18,12,"pillar_decorated.gltf.glb",11,8,0x82796e,"box",0,1.3),
+     // Mobiliário baixo e caixotes do arquivo (transparentWalls)
+     blockedAt(18,12,"table_medium_broken.gltf.glb",13,4,0x78563a,"box",.15,.58),
+     blockedAt(18,12,"crates_stacked.gltf.glb",13,7,0x826042,"box",.2,.58),
+     blockedAt(18,12,"barrel_small_stack.gltf.glb",15,3,0x6e4f34,"box",.35,.56),
+     blockedAt(18,12,"crate_A_big.gltf",15,8,0x7f5d3e,"box",.1,.6),
+   ],
+   decor:[
+     ...[-6,-3,0,3,6].map(x=>decor("wall_arched.gltf.glb",x,-7.05,2.25,.85,1.28,0x746d64,"fence")),
+     ...[-6,-3,0,3,6].map(x=>decor("wall_broken.gltf.glb",x,7.05,2.2,.8,1.1,0x746d64,"fence")),
+     decor("shelf_small_candles.gltf.glb",10.1,-2.6,1.05,1.75,1.05,0x7c6345,"box",Math.PI/2),
+     decor("shelf_small_candles.gltf.glb",10.1,2.6,1.05,1.75,1.05,0x7c6345,"box",Math.PI/2),
+     decor("chest.glb",10.1,0,1.2,1.1,.85,0x8a6b43,"box",Math.PI/2),
+     decor("candle_triple.gltf.glb",-10.0,-2.4,.65,.65,.6,0xc9b37a,"box"),
+     decor("sack.gltf",-10.0,2.5,.9,.9,.65,0x918061,"box",.3),
+   ],
+ },
 };
 export function campaignBattlePreset(encounterId?:string):CampaignBattlePreset|undefined {
  return encounterId&&Object.hasOwn(CAMPAIGN_BATTLE_SCENERY,encounterId)?encounterId as CampaignBattlePreset:undefined;

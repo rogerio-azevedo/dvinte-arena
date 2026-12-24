@@ -5,23 +5,24 @@ import { join } from "node:path";
 import { CHAPTER02_JOURNEY } from "@/lib/campaign/ch02";
 import { CHAPTER03_JOURNEY } from "@/lib/campaign/ch03";
 import { CHAPTER04_JOURNEY } from "@/lib/campaign/ch04";
+import { CHAPTER05_JOURNEY } from "@/lib/campaign/ch05";
 import { CAMPAIGN_BATTLE_SCENERY,campaignBattlePreset } from "./campaign-battle-presets";
 import { resolveBoardScenePreset } from "./caravan-scenery";
 import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
-const encounters=[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
+const encounters=[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
 const root=join(process.cwd(),"public/campaign/valedoria/scenery");
 describe("Scenery 3D for each Valdória journey battle",()=>{
- test("registry covers all 8 distinct fights, exact current walls without spawn or playable-cell overlap",()=>{
-  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY)).toHaveLength(8);
+ test("registry covers all 11 distinct fights, exact current walls without spawn or playable-cell overlap",()=>{
+  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY)).toHaveLength(11);
   for(const encounter of encounters){
    const id=campaignBattlePreset(encounter.id)!;expect(id).toBe(encounter.id);
    const spec=CAMPAIGN_BATTLE_SCENERY[id];expect(resolveBoardScenePreset(encounter.map,id)).toBe(id);
    expect(resolveBoardScenePreset(encounter.map)).toBeUndefined();
    expect(resolveBoardScenePreset({...encounter.map,walls:[...encounter.map.walls,"0,0"]},id)).toBeUndefined();
-   expect(resolveBoardScenePreset({...encounter.map,height:12},id)).toBeUndefined();
+   expect(resolveBoardScenePreset({...encounter.map,height:spec.height+1},id)).toBeUndefined();
    expect(spec.walls.map(p=>p.blockedCell).sort()).toEqual([...encounter.map.walls].sort());
-   for(const p of spec.walls){const [x,y]=p.blockedCell!.split(",").map(Number);expect(p.x).toBe(x!-7.5);expect(p.z).toBe(y!-5);expect(p.width).toBeLessThan(1);expect(p.depth).toBeLessThan(1);expect([...encounter.partySpawns,...encounter.enemySpawns].some(s=>s.x===x&&s.y===y)).toBe(false);}
-   for(const p of spec.decor){expect(p.blockedCell).toBeUndefined();expect(Math.abs(p.x)-p.width/2>=8||Math.abs(p.z)-p.depth/2>=5.5).toBe(true);}
+   for(const p of spec.walls){const [x,y]=p.blockedCell!.split(",").map(Number);expect(p.x).toBe(x!+.5-spec.width/2);expect(p.z).toBe(y!+.5-spec.height/2);expect(p.width).toBeLessThan(1);expect(p.depth).toBeLessThan(1);expect([...encounter.partySpawns,...encounter.enemySpawns].some(s=>s.x===x&&s.y===y)).toBe(false);}
+   for(const p of spec.decor){expect(p.blockedCell).toBeUndefined();expect(Math.abs(p.x)-p.width/2>=spec.width/2||Math.abs(p.z)-p.depth/2>=spec.height/2).toBe(true);}
   }
  });
  test("all referenced assets ship locally; glTF dependency paths exist",()=>{

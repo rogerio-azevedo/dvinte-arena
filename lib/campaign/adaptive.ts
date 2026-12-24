@@ -19,11 +19,13 @@ export function parseCampaignSettings(raw: unknown): CampaignSettings | undefine
 }
 
 const TIERS = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-const FAMILIES = ["wolf", "goblin-1st-level-warrior", "kobold-1st-level-warrior", "hobgoblin-1st-level-warrior", "human-warrior-skeleton", "ghoul"] as const;
+const FAMILIES = ["wolf", "goblin-1st-level-warrior", "kobold-1st-level-warrior", "hobgoblin-1st-level-warrior", "human-warrior-skeleton", "ghoul", "orc-1st-level-warrior"] as const;
 const CRYPT_TIERS = [0.25, 1/3, ...TIERS] as const;
+const ORC_TIERS = [0.25, ...TIERS] as const;
 const isCryptFamily = (id:string) => id === "human-warrior-skeleton" || id === "ghoul";
+const isOrcFamily = (id:string) => id === "orc-1st-level-warrior";
 type Family = typeof FAMILIES[number];
-const labels: Record<Family, string> = { wolf: "Lobo", "goblin-1st-level-warrior": "Goblin", "kobold-1st-level-warrior": "Kobold", "hobgoblin-1st-level-warrior": "Hobgoblin Capataz", "human-warrior-skeleton": "Esqueleto da vigília", ghoul: "Carniçal da cripta" };
+const labels: Record<Family, string> = { wolf: "Lobo", "goblin-1st-level-warrior": "Goblin", "kobold-1st-level-warrior": "Kobold", "hobgoblin-1st-level-warrior": "Hobgoblin Capataz", "human-warrior-skeleton": "Esqueleto da vigília", ghoul: "Carniçal da cripta", "orc-1st-level-warrior": "Orc Guerreiro" };
 
 /** Variantes autorais da cripta: ossos rachados, carniçal com garras. Sem DR plana
  * que inviabilize grupos de nível baixo e sem paralisia/ghoul fever não suportadas.
@@ -42,9 +44,82 @@ function cryptMonster(base:MonsterDef,cr:number):MonsterDef {
     saves:{fort:Math.floor(level/3),ref:Math.floor(level/3)+Math.floor((dex-10)/2),will:2+Math.floor(level/2)},
     attacks:[attack],naturalSlots:undefined,abilitiesSpec:undefined,damageReduction:0,spellResistance:0,specialAttacksText:undefined,specialQualitiesText:undefined};
 }
+/** Variantes autorais da Ponte dos Exilados: Orc guerreiro/batedor e Capitão Orc com machado.
+ * Mantém Darkvision 60 ft. real da ficha SRD e evita arqueiro/ataques especiais fictícios. */
+function orcMonster(base: MonsterDef, cr: number, isCaptain: boolean): MonsterDef {
+  if (!ORC_TIERS.includes(cr)) throw new Error("Variante de orc inválida.");
+  const level = Math.max(1, cr);
+  const weak = cr < 0.5;
+  const strength = weak
+    ? 14
+    : Math.min(34, Math.max(base.abilities.str, (isCaptain ? 15 : 13) + Math.floor(level * 0.85)));
+  const constitution = weak
+    ? 10
+    : Math.min(30, Math.max(base.abilities.con, (isCaptain ? 13 : 11) + Math.floor(level * 0.7)));
+  const dex = weak ? 10 : Math.min(22, Math.max(base.abilities.dex, 11 + Math.floor(level / 4)));
+  const conMod = Math.floor((constitution - 10) / 2);
+  const wisMod = Math.floor((base.abilities.wis - 10) / 2);
+  const hd = weak ? 1 : Math.max(1, level + (isCaptain ? 1 : 0));
+  const hp = weak
+    ? (isCaptain ? 5 : 4)
+    : cr === 0.5 && !isCaptain
+      ? base.hp
+      : Math.max(base.hp + (isCaptain ? 3 : 0), Math.round(hd * (5.5 + conMod)));
+  const bab = weak ? 0 : Math.max(base.bab, Math.floor(level));
+  const armorBonus = weak
+    ? (isCaptain ? 3 : 2)
+    : Math.max(base.armorBonus + (isCaptain ? 1 : 0), Math.min(10, (isCaptain ? 4 : 3) + Math.floor(level / 3)));
+  const naturalArmor = weak ? 0 : Math.min(8, Math.floor(level / 4) + (isCaptain && level >= 2 ? 1 : 0));
+  const axeDamage = weak ? "1d6" : level >= 14 ? "3d6" : level >= 6 ? "2d6" : "1d8";
+  const falchionDamage = weak ? "1d6" : level >= 14 ? "3d6" : level >= 6 ? "2d6" : "2d4";
+  const attack = isCaptain
+    ? {
+        id: "battleaxe",
+        name: "Machado de Batalha",
+        kind: "melee" as const,
+        damage: axeDamage,
+        damageType: "slashing" as const,
+        critRange: 20,
+        critMultiplier: 3,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: weak ? 0 : Math.floor(level / 5),
+        damageBonus: weak ? 0 : Math.floor(level / 4),
+      }
+    : {
+        ...base.attacks[0]!,
+        id: "falchion",
+        name: "Machado de Guerra",
+        kind: "melee" as const,
+        damage: falchionDamage,
+        damageType: "slashing" as const,
+        attackBonus: weak ? 0 : base.attacks[0]!.attackBonus + Math.floor(level / 5),
+        damageBonus: weak ? 0 : base.attacks[0]!.damageBonus + Math.floor(level / 4),
+      };
+  return {
+    ...base,
+    cr,
+    abilities: { ...base.abilities, str: strength, con: constitution, dex },
+    hp,
+    bab,
+    armorBonus,
+    shieldBonus: 0,
+    naturalArmor,
+    saves: {
+      fort: 2 + Math.floor(hd / 2) + conMod,
+      ref: Math.floor(hd / 3) + Math.floor((dex - 10) / 2),
+      will: Math.floor(hd / 3) + wisMod,
+    },
+    attacks: [attack],
+    specialQualitiesText: base.specialQualitiesText,
+  };
+}
 /** Fichas locais autorais, ND estimado v1 (não SRD). Sem poderes que o motor não possui. */
 export function adaptiveMonster(unit: PlannedEncounterUnit): MonsterDef {
   const base = getMonster(unit.templateId);
+  if (isOrcFamily(unit.templateId) && (unit.variantCr !== undefined || unit.miniId === "capitao-orc")) {
+    return orcMonster(base, unit.variantCr ?? base.cr, unit.miniId === "capitao-orc");
+  }
   if (unit.variantCr === undefined) return base;
   const cr = unit.variantCr;
   if(isCryptFamily(unit.templateId)) return cryptMonster(base,cr);
@@ -75,6 +150,9 @@ function options(family: Family, maxCr: number): PlannedEncounterUnit[] {
   const base = getMonster(family);
   if(isCryptFamily(family)){
     return CRYPT_TIERS.filter(cr=>cr<=maxCr).map(cr=>({templateId:family,variantCr:cr,name:labels[family]+(cr<1?" Enfraquecido":cr>=13?" Ancestral":cr>=7?" Veterano":cr>=3?" de Elite":"")}));
+  }
+  if(isOrcFamily(family)){
+    return ORC_TIERS.filter(cr=>cr<=maxCr).map(cr=>({templateId:family,variantCr:cr,name:labels[family]+(cr<0.5?" Batedor":cr>=13?" Ancestral":cr>=7?" Veterano":cr>=3?" de Elite":"")}));
   }
   const levels = [base.cr, ...TIERS.filter(cr => cr !== base.cr && cr >= (family === "wolf" ? .5 : Math.max(1,base.cr)) && cr <= maxCr)].sort((a,b)=>a-b);
   return levels.map(cr => ({ templateId: family, ...(cr === base.cr ? {} : { variantCr: cr }),
@@ -137,19 +215,42 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   // Calibrate to the published level-one lineup, then grow using summed SRD CR power (not average level).
   const copper = spec.rosterStrategy.startsWith("kobolds-copper-");
   const crypt=spec.rosterStrategy.startsWith("undead-crypt-");
+  const bridge=spec.rosterStrategy.startsWith("orcs-bridge-");
+  const bridgeCaptain=spec.rosterStrategy === "orcs-bridge-captain";
+  const bridgeGallery=spec.rosterStrategy === "orcs-bridge-gallery";
   const ghoulLeader=spec.rosterStrategy === "undead-crypt-ghouls";
   const guardian = spec.rosterStrategy === "kobolds-copper-guardian";
   const ronda = spec.rosterStrategy === "kobolds-copper-ronda";
-  const factor = ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
+  const factor = bridgeCaptain ? 0.65 : bridge ? 0.45 : ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
   const allLevelOne = party.every(hero=>hero.level===1);
-  const budget = (allLevelOne && !crypt ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
-  if (allLevelOne && !crypt && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
-  const leader: Family = crypt ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton") : copper ? "kobold-1st-level-warrior" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
-  const helpers: Family = crypt ? "human-warrior-skeleton" : copper ? "kobold-1st-level-warrior" : "goblin-1st-level-warrior";
+  const budget = (allLevelOne && !crypt && !bridge ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
+  if (allLevelOne && !crypt && !bridge && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
+  const leader: Family = bridge ? "orc-1st-level-warrior" : crypt ? (ghoulLeader ? "ghoul" : "human-warrior-skeleton") : copper ? "kobold-1st-level-warrior" : spec.rosterStrategy === "goblins-mill-rescue" ? "kobold-1st-level-warrior" : spec.rosterStrategy === "hobgoblin-mill-boss" ? "hobgoblin-1st-level-warrior" : "goblin-1st-level-warrior";
+  const helpers: Family = bridge ? "orc-1st-level-warrior" : crypt ? "human-warrior-skeleton" : copper ? "kobold-1st-level-warrior" : "goblin-1st-level-warrior";
   const cap = Math.min(spec.enemySpawns.length, count * 2, 6);
   const maxCr = Math.min(20, Math.max(...party.map(h=>h.level),1) + (d.id === "nightmare" ? 2 : 1));
-  const leaders = options(leader,maxCr).filter(unit=>(!(guardian||ronda) || adaptiveMonster(unit).cr>=1) && (!ghoulLeader || budget<1 || adaptiveMonster(unit).cr>=1)).map(unit=>({unit:guardian ? {...unit,miniId:"guardiao-kobold" as const,name:"Guardião Kobold"+(unit.variantCr!>=7?" Veterano":"")} : ronda ? {...unit,name:"Contramestre Kobold"} : unit,power:power(unit)}));
-  const pool = options(helpers,maxCr).map(unit=>({unit,power:power(unit)}));
+  const leaders = options(leader,maxCr)
+    .filter(unit=>(!(guardian||ronda) || adaptiveMonster(unit).cr>=1) && (!ghoulLeader || budget<1 || adaptiveMonster(unit).cr>=1) && (!bridgeCaptain || budget<1 || adaptiveMonster(unit).cr>=1))
+    .map(unit=>{
+      const shaped: PlannedEncounterUnit = bridgeCaptain
+        ? { ...unit, miniId: "capitao-orc" as const, name: "Capitão Orc" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+        : bridgeGallery
+          ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+          : guardian
+            ? { ...unit, miniId: "guardiao-kobold" as const, name: "Guardião Kobold" + (unit.variantCr! >= 7 ? " Veterano" : "") }
+            : ronda
+              ? { ...unit, name: "Contramestre Kobold" }
+              : unit;
+      return { unit: shaped, power: power(shaped) };
+    });
+  const pool = options(helpers,maxCr).map(unit=>{
+    const shaped: PlannedEncounterUnit = bridgeGallery
+      ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+      : bridgeCaptain
+        ? { ...unit, name: "Orc da Guarda" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
+        : unit;
+    return { unit: shaped, power: power(shaped) };
+  });
   let best = [leaders[0]!.unit], spent = leaders[0]!.power;
   let bestFit = spent <= budget ? spent : -1;
   const desired = Math.min(cap,Math.max(1,Math.round(count*.75)));
@@ -163,11 +264,14 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
     if (units.length >= cap) return;
     for(let i=from;i<pool.length;i++) {
       const next = pool[i]!;
-      if(total+next.power>budget+1e-8 || (ghoulLeader && next.power>power(units[0]!)+1e-8)) break;
+      if(total+next.power>budget+1e-8 || ((ghoulLeader || bridgeCaptain) && next.power>power(units[0]!)+1e-8)) break;
       units.push(next.unit);search(units,total+next.power,i);units.pop();
     }
   }
   for(const first of leaders) search([first.unit],first.power,0);
-  const units = best.map((unit,index)=>({...unit,name:unit.name+(best.length>1 ? " "+(index+1) : "")}));
+  const units = best.map((unit,index)=>({
+    ...unit,
+    name: index === 0 && bridgeCaptain ? unit.name : unit.name+(best.length>1 ? " "+(index+1) : ""),
+  }));
   return { units, budget, spent, el: combinedEl(units.map(unit=>adaptiveMonster(unit).cr)) };
 }

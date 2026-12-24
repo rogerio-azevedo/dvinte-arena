@@ -1,0 +1,653 @@
+import { getMonster } from "@/lib/data/srd";
+import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
+import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
+import { keyOf } from "@/lib/rules/grid";
+import { footprintCells } from "@/lib/rules/terrain";
+import type {
+  ArenaMap,
+  CharacterBuild,
+  CombatAction,
+  CombatState,
+  Combatant,
+  Position,
+} from "@/lib/rules/types";
+import {
+  CELL_VISION_CODE,
+  LIGHT_SOURCE_PRESETS,
+  accumulateExplored,
+  buildViewerVisionProjection,
+  collectSpellLightSources,
+  computeLightField,
+  computeObserverVision,
+  createInitialSessionVisionState,
+  decodeExploredBitset,
+  encodeExploredBitset,
+  getVisionOpaqueWalls,
+  isPositionVisibleInProjection,
+  mergeVisionGrids,
+  resolveVisionProfile,
+  type AmbientLightLevel,
+  type FogVisionMode,
+  type LightSource,
+  type LightSourceKind,
+  type SessionVisionState,
+  type ViewerVisionProjection,
+  type VisionObserver,
+} from "@/lib/rules/vision";
+import type { CampaignEncounterSpec } from "./types";
+
+export const HERO_LIGHT_ITEM_IDS = [
+  "torch",
+  "lantern-hooded",
+  "lantern-bullseye",
+  "sunrod",
+] as const;
+
+export type HeroLightItemId = (typeof HERO_LIGHT_ITEM_IDS)[number];
+
+const HERO_LIGHT_SET: ReadonlySet<string> = new Set(HERO_LIGHT_ITEM_IDS);
+
+const VALID_LIGHT_KINDS: ReadonlySet<LightSourceKind> = new Set([
+  "campfire",
+  "bonfire",
+  "torch",
+  "lantern-hooded",
+  "lantern-bullseye",
+  "sunrod",
+  "brazier",
+  "spell-light",
+  "spell-daylight",
+  "custom",
+]);
+
+const VALID_MODES: ReadonlySet<FogVisionMode> = new Set(["off", "party", "individual"]);
+const VALID_AMBIENT: ReadonlySet<AmbientLightLevel> = new Set(["bright", "dim", "darkness"]);
+
+export function isHeroLightItemId(value: string): value is HeroLightItemId {
+  return HERO_LIGHT_SET.has(value);
+}
+
+export function heroLightSourceId(heroId: string, itemId: HeroLightItemId): string {
+  return `hero-light:${heroId}:${itemId}`;
+}
+
+export function heroOwnedLightItems(
+  build: Pick<CharacterBuild, "bag" | "inventoryInstances">,
+): Array<{ id: HeroLightItemId; label: string }> {
+  const owned = new Set<HeroLightItemId>();
+  for (const id of build.bag ?? []) {
+    if (isHeroLightItemId(id)) owned.add(id);
+  }
+  for (const inst of build.inventoryInstances ?? []) {
+    if (isHeroLightItemId(inst.itemId)) owned.add(inst.itemId);
+  }
+  return HERO_LIGHT_ITEM_IDS.filter((id) => owned.has(id)).map((id) => ({
+    id,
+    label: LIGHT_SOURCE_PRESETS[id].label,
+  }));
+}
+
+export function partyHasAnyLightItem(party: readonly CharacterBuild[]): boolean {
+  return party.some((hero) => heroOwnedLightItems(hero).length > 0);
+}
+
+export function buildPartyCombatVisionObservers(combat: CombatState): VisionObserver[] {
+  return combat.combatants
+    .filter((c) => c.team === "party")
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      position: { ...c.position },
+      size: c.size,
+      prone: c.conditions.includes("prone"),
+      profile: resolveVisionProfile({
+        raceId: c.raceId,
+        conditions: c.conditions,
+        activeEffects: c.activeEffects,
+      }),
+    }));
+}
+
+function collectActorMaps(combat: CombatState): {
+  actorPositions: Map<string, Position>;
+  actorFacings: Map<string, number>;
+} {
+  const actorPositions = new Map<string, Position>();
+  const actorFacings = new Map<string, number>();
+  for (const c of combat.combatants) {
+    actorPositions.set(c.id, c.position);
+    if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+  }
+  return { actorPositions, actorFacings };
+}
+
+export function syncCampaignCombatVision(
+  vision: SessionVisionState | null | undefined,
+  combat: CombatState,
+): SessionVisionState | null {
+  if (!vision) return null;
+  if (!vision.enabled || vision.mode === "off") return vision;
+
+  const observers = buildPartyCombatVisionObservers(combat);
+  const { actorPositions, actorFacings } = collectActorMaps(combat);
+  const spellLights = collectSpellLightSources(combat.combatants);
+  const allSources = spellLights.length
+    ? [...vision.lightSources, ...spellLights]
+    : vision.lightSources;
+  const opaqueWalls = getVisionOpaqueWalls(combat.map);
+  const maxMult = observers.reduce(
+    (best, obs) => Math.max(best, obs.profile.lowLightMultiplier),
+    1,
+  );
+  const lightField = computeLightField(combat.map, allSources, {
+    actorPositions,
+    actorFacings,
+    opaqueWalls,
+    maxMultiplier: Math.max(2, maxMult),
+  });
+
+  const cellCount = combat.map.width * combat.map.height;
+  const nextExplored: Record<string, string> = { ...vision.exploredByKey };
+  const allGrids: Uint8Array[] = [];
+
+  for (const observer of observers) {
+    const prev = decodeExploredBitset(nextExplored[observer.id], cellCount);
+    const live = computeObserverVision(combat.map, observer, {
+      ambientLight: vision.ambientLight,
+      lightField,
+      explored: prev,
+      gmOverride: vision.gmOverride,
+      opaqueWalls,
+    });
+    allGrids.push(live);
+    nextExplored[observer.id] = encodeExploredBitset(accumulateExplored(prev, live));
+  }
+
+  if (allGrids.length > 0) {
+    const prevParty = decodeExploredBitset(nextExplored.party, cellCount);
+    const mergedParty = mergeVisionGrids(allGrids, cellCount);
+    nextExplored.party = encodeExploredBitset(accumulateExplored(prevParty, mergedParty));
+  }
+
+  return {
+    ...vision,
+    exploredByKey: nextExplored,
+  };
+}
+
+export function createCampaignEncounterVision(
+  encounter: CampaignEncounterSpec,
+  combat: CombatState,
+): SessionVisionState | null {
+  const cfg = encounter.vision;
+  if (!cfg || !cfg.enabled || cfg.mode === "off") return null;
+  const initial = createInitialSessionVisionState({
+    enabled: true,
+    mode: cfg.mode,
+    ambientLight: cfg.ambientLight,
+    lightSources: cfg.lightSources,
+  });
+  if (cfg.enforceConcealment) {
+    initial.enforceConcealment = true;
+  }
+  return syncCampaignCombatVision(initial, combat);
+}
+
+export function toggleCampaignHeroLight(input: {
+  vision: SessionVisionState | null | undefined;
+  combat: CombatState;
+  hero: CharacterBuild;
+  itemId: HeroLightItemId;
+  active: boolean;
+}): SessionVisionState {
+  const { vision, combat, hero, itemId, active } = input;
+  if (!vision?.enabled) {
+    throw new Error("Iluminação tática não está ativa neste encontro.");
+  }
+  if (!heroOwnedLightItems(hero).some((item) => item.id === itemId)) {
+    throw new Error("Herói não possui esta fonte de luz na mochila.");
+  }
+  const combatant = combat.combatants.find((c) => c.id === hero.id && c.team === "party");
+  if (!combatant || isOutOfFight(combatant) || hasCondition(combatant, "unconscious")) {
+    throw new Error("Herói incapacitado não pode acender ou apagar luz.");
+  }
+
+  const nextVision: SessionVisionState = structuredClone(vision);
+  const sourceId = heroLightSourceId(hero.id, itemId);
+  const preset = LIGHT_SOURCE_PRESETS[itemId];
+  const existingIdx = nextVision.lightSources.findIndex((s) => s.id === sourceId);
+
+  if (active) {
+    const source: LightSource = {
+      id: sourceId,
+      label: `${preset.label} (${hero.name})`,
+      kind: itemId,
+      anchor: { kind: "actor", actorId: hero.id },
+      brightFeet: preset.brightFeet,
+      dimFeet: preset.dimFeet,
+      active: true,
+      colorHex: preset.colorHex,
+    };
+    if (existingIdx >= 0) nextVision.lightSources[existingIdx] = source;
+    else nextVision.lightSources.push(source);
+  } else if (existingIdx >= 0) {
+    nextVision.lightSources.splice(existingIdx, 1);
+  }
+
+  return syncCampaignCombatVision(nextVision, combat) ?? nextVision;
+}
+
+export interface CampaignCombatProjection {
+  combat: CombatState;
+  vision: ViewerVisionProjection | null;
+  hiddenEnemyIds: string[];
+  currentActorHidden: boolean;
+}
+
+/**
+ * Projeta o combate do Modo História para o espectador (solo ou co-op),
+ * ocultando inimigos fora da visão em todas as superfícies: tokens, lista de
+ * iniciativa, log/timeline, seleção de alvo, lastMove, replay (actionLog) e payload online.
+ */
+export function projectCampaignCombatForViewer(input: {
+  combat: CombatState;
+  vision: SessionVisionState | null | undefined;
+  viewerHeroIds?: readonly string[];
+  stripSecrets?: boolean;
+}): CampaignCombatProjection {
+  const { combat, vision, viewerHeroIds, stripSecrets = false } = input;
+  if (!vision?.enabled || vision.mode === "off") {
+    return {
+      combat,
+      vision: null,
+      hiddenEnemyIds: [],
+      currentActorHidden: false,
+    };
+  }
+
+  const allObservers = buildPartyCombatVisionObservers(combat);
+  const { actorPositions, actorFacings } = collectActorMaps(combat);
+  const spellLights = collectSpellLightSources(combat.combatants);
+  const viewerSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
+  const observers =
+    vision.mode === "individual" && viewerSet
+      ? allObservers.filter((o) => viewerSet.has(o.id))
+      : allObservers;
+  const primary = observers[0];
+
+  const projection = buildViewerVisionProjection({
+    map: combat.map,
+    vision,
+    observers,
+    actorPositions,
+    actorFacings,
+    extraLightSources: spellLights,
+    exploredKey: vision.mode === "individual" ? (viewerHeroIds?.[0] ?? "party") : "party",
+    heroSummary:
+      vision.mode === "individual" && primary
+        ? { heroId: primary.id, heroName: primary.name ?? null }
+        : { heroId: null, heroName: null },
+  });
+
+  const hiddenIds = new Set<string>();
+  for (const c of combat.combatants) {
+    if (c.team === "party") continue;
+    if (!isPositionVisibleInProjection(projection, c.position, c.size)) {
+      hiddenIds.add(c.id);
+    }
+  }
+
+  const visibleCombatants = combat.combatants
+    .filter((c) => !hiddenIds.has(c.id))
+    .map((c) => structuredClone(c));
+  const visibleIdSet = new Set(visibleCombatants.map((c) => c.id));
+
+  const initiative = combat.initiative
+    .filter((entry) => visibleIdSet.has(entry.id))
+    .map((entry) => ({ id: entry.id, total: entry.total, dex: entry.dex }));
+
+  const realCurrentId =
+    combat.status === "active" ? combat.initiative[combat.turnIndex]?.id : undefined;
+  const currentActorHidden = Boolean(realCurrentId && hiddenIds.has(realCurrentId));
+  const projectedTurnIndex = Math.max(
+    0,
+    initiative.findIndex((entry) => entry.id === realCurrentId),
+  );
+
+  const safeLog = combat.log
+    .filter((event) => {
+      if (event.actorId && hiddenIds.has(event.actorId)) return false;
+      if (event.targetId && hiddenIds.has(event.targetId)) return false;
+      return true;
+    })
+    .map((event) => structuredClone(event));
+
+  const safePendingAoo =
+    combat.pendingAoo &&
+    visibleIdSet.has(combat.pendingAoo.reactorId) &&
+    visibleIdSet.has(combat.pendingAoo.moverId)
+      ? structuredClone(combat.pendingAoo)
+      : undefined;
+
+  const safeLastMove =
+    combat.lastMove && visibleIdSet.has(combat.lastMove.actorId)
+      ? structuredClone(combat.lastMove)
+      : undefined;
+
+  const safeHolds = combat.holds
+    ?.filter((h) => visibleIdSet.has(h.grapplerId) && visibleIdSet.has(h.targetId))
+    .map((h) => structuredClone(h));
+
+  const projectedCombat: CombatState = {
+    ...combat,
+    ...(stripSecrets ? { seed: 0, rngState: 0 } : {}),
+    turnIndex: projectedTurnIndex,
+    initiative,
+    combatants: visibleCombatants,
+    map: structuredClone(combat.map),
+    log: safeLog,
+    // Nunca vaza histórico de ações de monstros ocultos em replay/payload
+    actionLog: [],
+    pendingAoo: safePendingAoo,
+    lastMove: safeLastMove,
+    ...(safeHolds ? { holds: safeHolds } : {}),
+  };
+
+  return {
+    combat: projectedCombat,
+    vision: projection,
+    hiddenEnemyIds: [...hiddenIds],
+    currentActorHidden,
+  };
+}
+
+/**
+ * Resolve uma ação de movimento/investida do jogador com detecção de esbarrão em
+ * inimigo oculto sob Cloud of War, evitando erro opaco ou vazamento prévio.
+ */
+export function resolveCampaignActionWithFogBump(input: {
+  combat: CombatState;
+  action: CombatAction;
+  vision?: SessionVisionState | null;
+  applyOpts?: ApplyActionOptions;
+}): { combat: CombatState; bumped: boolean } {
+  const { combat, action, vision, applyOpts = {} } = input;
+  const isMoveKind =
+    action.type === "move" || action.type === "five-foot-step" || action.type === "charge";
+
+  if (!vision?.enabled || !isMoveKind) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const actor = combat.combatants.find((c) => c.id === action.actorId);
+  if (!actor || actor.team !== "party") {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const path: Position[] | null =
+    action.path && action.path.length >= 2
+      ? action.path
+      : action.destination
+        ? [actor.position, action.destination]
+        : null;
+
+  if (!path) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const enemyCellMap = new Map<string, Combatant>();
+  for (const c of combat.combatants) {
+    if (c.team === actor.team || isOutOfFight(c)) continue;
+    for (const cell of footprintCells(c.position, c.size)) {
+      enemyCellMap.set(keyOf(cell), c);
+    }
+  }
+
+  let collisionIndex = -1;
+  let collidedEnemy: Combatant | null = null;
+  for (let i = 1; i < path.length; i += 1) {
+    const stepPos = path[i]!;
+    for (const cell of footprintCells(stepPos, actor.size)) {
+      const hit = enemyCellMap.get(keyOf(cell));
+      if (hit) {
+        collisionIndex = i;
+        collidedEnemy = hit;
+        break;
+      }
+    }
+    if (collidedEnemy) break;
+  }
+
+  if (!collidedEnemy || collisionIndex < 1) {
+    return { combat: applyAction(combat, action, applyOpts), bumped: false };
+  }
+
+  const truncated = path.slice(0, collisionIndex);
+  let nextCombat: CombatState;
+  if (truncated.length >= 2) {
+    const truncatedAction: CombatAction = {
+      type: action.type === "five-foot-step" ? "five-foot-step" : "move",
+      actorId: actor.id,
+      path: truncated,
+      destination: truncated[truncated.length - 1],
+    };
+    nextCombat = applyAction(combat, truncatedAction, applyOpts);
+  } else {
+    nextCombat = structuredClone(combat);
+    const nextActor = nextCombat.combatants.find((c) => c.id === actor.id);
+    if (nextActor) {
+      if (action.type === "five-foot-step") nextActor.fiveFootStepUsed = true;
+      else nextActor.usedMove = true;
+    }
+  }
+
+  nextCombat.log.push({
+    type: "move",
+    actorId: actor.id,
+    targetId: collidedEnemy.id,
+    message: `${actor.name} avança na escuridão e esbarra subitamente em ${collidedEnemy.name}!`,
+  });
+
+  return { combat: nextCombat, bumped: true };
+}
+
+function monsterSpecialQualities(combatant: Combatant): string | undefined {
+  if (!combatant.templateId) return undefined;
+  try {
+    return getMonster(combatant.templateId).specialQualitiesText;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Calcula quais oponentes o ator de IA consegue realmente enxergar sob o perfil de visão
+ * D&D 3.5 da criatura (ex.: Visão no Escuro 18 m do orc, paredes opacas e fontes de luz ativas).
+ * Impede onisciência da IA contra heróis ocultos atrás de curvas ou no breu fora do alcance.
+ */
+export function computeAiVisibleEnemyIds(
+  combat: CombatState,
+  actor: Combatant,
+  vision: SessionVisionState | null | undefined,
+): Set<string> | null {
+  if (!vision?.enabled || vision.mode === "off") return null;
+
+  const { actorPositions, actorFacings } = collectActorMaps(combat);
+  const spellLights = collectSpellLightSources(combat.combatants);
+  const allSources = spellLights.length
+    ? [...vision.lightSources, ...spellLights]
+    : vision.lightSources;
+  const opaqueWalls = getVisionOpaqueWalls(combat.map);
+
+  const observer: VisionObserver = {
+    id: actor.id,
+    name: actor.name,
+    position: { ...actor.position },
+    size: actor.size,
+    prone: actor.conditions.includes("prone"),
+    profile: resolveVisionProfile({
+      raceId: actor.raceId,
+      specialQualities: monsterSpecialQualities(actor),
+      conditions: actor.conditions,
+      activeEffects: actor.activeEffects,
+    }),
+  };
+
+  const lightField = computeLightField(combat.map, allSources, {
+    actorPositions,
+    actorFacings,
+    opaqueWalls,
+    maxMultiplier: Math.max(2, observer.profile.lowLightMultiplier),
+  });
+
+  const grid = computeObserverVision(combat.map, observer, {
+    ambientLight: vision.ambientLight,
+    lightField,
+    opaqueWalls,
+  });
+
+  const visible = new Set<string>();
+  for (const target of combat.combatants) {
+    if (target.team === actor.team) continue;
+    const cells = footprintCells(target.position, target.size);
+    for (const cell of cells) {
+      if (
+        cell.x < 0 ||
+        cell.y < 0 ||
+        cell.x >= combat.map.width ||
+        cell.y >= combat.map.height
+      ) {
+        continue;
+      }
+      const code = grid[cell.y * combat.map.width + cell.x] ?? 0;
+      if (code >= CELL_VISION_CODE["visible-darkvision"]) {
+        visible.add(target.id);
+        break;
+      }
+    }
+  }
+  return visible;
+}
+
+function isValidPosition(raw: unknown, map?: Pick<ArenaMap, "width" | "height">): raw is Position {
+  if (!raw || typeof raw !== "object") return false;
+  const p = raw as Partial<Position>;
+  if (!Number.isInteger(p.x) || !Number.isInteger(p.y)) return false;
+  if (p.x! < 0 || p.y! < 0) return false;
+  if (map && (p.x! >= map.width || p.y! >= map.height)) return false;
+  return true;
+}
+
+function isValidLightSource(
+  raw: unknown,
+  map?: Pick<ArenaMap, "width" | "height">,
+): raw is LightSource {
+  if (!raw || typeof raw !== "object") return false;
+  const s = raw as Partial<LightSource>;
+  if (
+    typeof s.id !== "string" ||
+    !s.id.trim() ||
+    typeof s.label !== "string" ||
+    !VALID_LIGHT_KINDS.has(s.kind as LightSourceKind) ||
+    typeof s.brightFeet !== "number" ||
+    !Number.isFinite(s.brightFeet) ||
+    s.brightFeet < 0 ||
+    typeof s.dimFeet !== "number" ||
+    !Number.isFinite(s.dimFeet) ||
+    s.dimFeet < 0 ||
+    typeof s.active !== "boolean" ||
+    !s.anchor ||
+    typeof s.anchor !== "object"
+  ) {
+    return false;
+  }
+  if (s.polarity !== undefined && s.polarity !== "light" && s.polarity !== "darkness") {
+    return false;
+  }
+  if (s.colorHex !== undefined && (typeof s.colorHex !== "number" || !Number.isFinite(s.colorHex))) {
+    return false;
+  }
+  if (s.anchor.kind === "cell") {
+    return isValidPosition(s.anchor.position, map);
+  }
+  if (s.anchor.kind === "actor") {
+    return typeof s.anchor.actorId === "string" && s.anchor.actorId.length > 0;
+  }
+  return false;
+}
+
+/**
+ * Valida estritamente um SessionVisionState persistido (local ou online).
+ * Retorna null se inválido (o caller decide entre rejeitar no online ou recomputar no local).
+ */
+export function parseSessionVisionState(
+  raw: unknown,
+  map?: Pick<ArenaMap, "width" | "height">,
+): SessionVisionState | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const v = raw as Partial<SessionVisionState>;
+  if (
+    v.schemaVersion !== 1 ||
+    typeof v.enabled !== "boolean" ||
+    !VALID_MODES.has(v.mode as FogVisionMode) ||
+    !VALID_AMBIENT.has(v.ambientLight as AmbientLightLevel) ||
+    !Array.isArray(v.lightSources) ||
+    !v.exploredByKey ||
+    typeof v.exploredByKey !== "object" ||
+    Array.isArray(v.exploredByKey) ||
+    !v.gmOverride ||
+    typeof v.gmOverride !== "object" ||
+    !Array.isArray(v.gmOverride.forcedVisible) ||
+    !Array.isArray(v.gmOverride.forcedHidden)
+  ) {
+    return null;
+  }
+
+  if (!v.lightSources.every((src) => isValidLightSource(src, map))) return null;
+
+  const exploredByKey: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v.exploredByKey)) {
+    if (typeof k !== "string" || !k || typeof val !== "string") return null;
+    exploredByKey[k] = val;
+  }
+
+  const forcedVisible = v.gmOverride.forcedVisible.filter(
+    (entry): entry is string => typeof entry === "string",
+  );
+  const forcedHidden = v.gmOverride.forcedHidden.filter(
+    (entry): entry is string => typeof entry === "string",
+  );
+
+  return {
+    schemaVersion: 1,
+    enabled: v.enabled,
+    mode: v.mode!,
+    ambientLight: v.ambientLight!,
+    lightSources: v.lightSources.map((src) => structuredClone(src)),
+    exploredByKey,
+    gmOverride: { forcedVisible, forcedHidden },
+    ...(typeof v.enforceConcealment === "boolean"
+      ? { enforceConcealment: v.enforceConcealment }
+      : {}),
+  };
+}
+
+export function getHeroActiveLightIds(
+  vision: SessionVisionState | null | undefined,
+  heroId: string,
+): HeroLightItemId[] {
+  if (!vision?.enabled) return [];
+  return HERO_LIGHT_ITEM_IDS.filter((itemId) =>
+    vision.lightSources.some((s) => s.active && s.id === heroLightSourceId(heroId, itemId)),
+  );
+}
+
+/** Garante que nunca retorne o nome de um monstro oculto em solo hotseat. */
+export function currentActorIsHiddenMonster(
+  combat: CombatState | null,
+  projection: CampaignCombatProjection | null,
+): boolean {
+  if (!combat || combat.status !== "active" || !projection) return false;
+  const actor = currentActor(combat);
+  return actor.team === "monsters" && projection.currentActorHidden;
+}

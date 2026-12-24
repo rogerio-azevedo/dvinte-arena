@@ -31,12 +31,18 @@ vi.mock("@/components/ArenaClient", () => ({
   ArenaClient: ({
     combat,
     scenePreset,
+    vision,
+    lightItems = [],
+    onToggleLight,
     shell,
     topBanner,
     renderEndOverlay,
   }: {
     combat: CombatState;
     scenePreset?: string;
+    vision?: { enabled: boolean; ambientLight: string } | null;
+    lightItems?: Array<{ id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod"; label: string; active: boolean }>;
+    onToggleLight?: (id: "torch" | "lantern-hooded" | "lantern-bullseye" | "sunrod", active: boolean) => void;
     shell?: { onExit?: () => void; exitLabel?: string; stageLabel?: string; badge?: string };
     topBanner?: ReactNode;
     renderEndOverlay?: (args: {
@@ -46,10 +52,20 @@ vi.mock("@/components/ArenaClient", () => ({
       accumulatedDamage: Record<string, number>;
     }) => ReactNode;
   }) => (
-    <div data-testid="mock-campaign-arena" data-scene-preset={scenePreset}>
+    <div
+      data-testid="mock-campaign-arena"
+      data-scene-preset={scenePreset}
+      data-vision-enabled={vision?.enabled ? "true" : "false"}
+      data-visible-monsters={String(combat.combatants.filter((c) => c.team === "monsters").length)}
+    >
       <p>{shell?.stageLabel}</p>
       <p>{shell?.badge}</p>
       {topBanner}
+      {lightItems.map((item) => (
+        <button key={item.id} type="button" onClick={() => onToggleLight?.(item.id, !item.active)}>
+          {item.active ? `Apagar ${item.label}` : `Acender ${item.label}`}
+        </button>
+      ))}
       <button type="button" onClick={shell?.onExit}>
         {shell?.exitLabel ?? "Sair"}
       </button>
@@ -192,10 +208,22 @@ describe("CampaignClient vertical slice flow", () => {
     const skeletons=startChapterCombat(advanceJourneyScene(openChapterIntro(s,"ch04-cripta-sem-descanso")));
     const names=advanceJourneyScene(advanceJourneyEncounter(win(skeletons)));
     const ghouls=startChapterCombat(chooseJourneyOption(names,"leave-names"));
-    const presets=["valdoria-caravan","valdoria-ch02-ambush","valdoria-ch02-tome","valdoria-ch02-capataz","valdoria-ch03-patrol","valdoria-ch03-ronda","valdoria-ch03-guardian","valdoria-ch04-skeletons","valdoria-ch04-ghouls"];
-    [caravan,ambush,rescue,boss,patrol,ronda,guardian,skeletons,ghouls].forEach((save,i)=>{
+    s=finishChapterScreen(advanceJourneyScene(chooseJourneyOption(advanceJourneyEncounter(win(ghouls)),"twelve")));
+    const ch5Choice=advanceJourneyScene(openChapterIntro(s,"ch05-ponte-dos-exilados"));
+    const gallery=startChapterCombat(chooseJourneyOption(ch5Choice,"route-gallery"));
+    const blockade=startChapterCombat(chooseJourneyOption(ch5Choice,"route-blockade"));
+    const captain=startChapterCombat(chooseJourneyOption(advanceJourneyEncounter(win(blockade)),"prioritize-trail"));
+    const presets=["valdoria-caravan","valdoria-ch02-ambush","valdoria-ch02-tome","valdoria-ch02-capataz","valdoria-ch03-patrol","valdoria-ch03-ronda","valdoria-ch03-guardian","valdoria-ch04-skeletons","valdoria-ch04-ghouls","valdoria-ch05-gallery","valdoria-ch05-blockade","valdoria-ch05-captain"];
+    [caravan,ambush,rescue,boss,patrol,ronda,guardian,skeletons,ghouls,gallery,blockade,captain].forEach((save,i)=>{
       commitCampaignSave(save);const view=render(<CampaignClient />);
-      expect(screen.getByTestId("mock-campaign-arena").getAttribute("data-scene-preset")).toBe(presets[i]);
+      const arena = screen.getByTestId("mock-campaign-arena");
+      expect(arena.getAttribute("data-scene-preset")).toBe(presets[i]);
+      expect(arena.getAttribute("data-vision-enabled")).toBe(i >= 9 ? "true" : "false");
+      if (i === 9) {
+        // Galeria oculta todos os monstros atrás da curva em L e não vaza contagem no banner
+        expect(arena.getAttribute("data-visible-monsters")).toBe("0");
+        expect(screen.getByText(/Área sob neblina/i)).toBeTruthy();
+      }
       const persisted = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY)!;
       view.unmount();resetCampaignStore();window.localStorage.setItem(CAMPAIGN_STORAGE_KEY,persisted);
       const reloaded=render(<CampaignClient />);

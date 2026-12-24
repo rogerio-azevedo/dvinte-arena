@@ -1,3 +1,4 @@
+import { getMonster } from "@/lib/data/srd";
 import { abilityModifier, SIZE_ATTACK_MOD } from "@/lib/rules/character";
 import { canAct, hasCondition, isOutOfFight } from "@/lib/rules/conditions";
 import { parseDice } from "@/lib/rules/dice";
@@ -53,17 +54,32 @@ import {
   terrainPathCostFeet,
 } from "@/lib/rules/terrain";
 import { getSpell } from "@/lib/rules/spells/catalog";
+import { footprintCells } from "@/lib/rules/terrain";
+import {
+  CELL_VISION_CODE,
+  collectSpellLightSources,
+  computeLightField,
+  computeObserverVision,
+  getVisionOpaqueWalls,
+  resolveVisionProfile,
+  type SessionVisionState,
+  type VisionObserver,
+} from "@/lib/rules/vision";
 import type {
   AiDifficulty,
   AttackProfile,
   CombatAction,
   CombatState,
   Combatant,
+  Position,
   TacticalProfile,
 } from "@/lib/rules/types";
 
 export interface TacticalOptions {
   difficulty?: AiDifficulty;
+  /** Quando definido com Cloud of War ativo, limita a percepção da IA somente aos inimigos realmente visíveis. */
+  vision?: SessionVisionState | null;
+  visibleEnemyIds?: ReadonlySet<string> | null;
 }
 
 export interface ScoredAction {
@@ -178,14 +194,102 @@ export function opposedWinProbability(actorBonus: number, targetBonus: number): 
   return wins / 400;
 }
 
-function livingEnemies(state: CombatState, actor: Combatant): Combatant[] {
+function monsterVisionQualities(actor: Combatant): string | undefined {
+  if (!actor.templateId) return undefined;
+  try {
+    return getMonster(actor.templateId).specialQualitiesText;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Calcula quais oponentes o ator de IA realmente enxerga sob seu perfil de visão 3.5
+ * (ex.: Visão no Escuro de 18 m do orc, paredes opacas e fontes de luz).
+ * Impede onisciência contra heróis atrás de curvas ou no breu fora de alcance.
+ */
+export function resolveAiVisibleEnemyIds(
+  state: CombatState,
+  actor: Combatant,
+  vision: SessionVisionState | null | undefined,
+): Set<string> | null {
+  if (!vision?.enabled || vision.mode === "off") return null;
+
+  const actorPositions = new Map<string, Position>();
+  const actorFacings = new Map<string, number>();
+  for (const c of state.combatants) {
+    actorPositions.set(c.id, c.position);
+    if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
+  }
+  const spellLights = collectSpellLightSources(state.combatants);
+  const allSources = spellLights.length
+    ? [...vision.lightSources, ...spellLights]
+    : vision.lightSources;
+  const opaqueWalls = getVisionOpaqueWalls(state.map);
+
+  const observer: VisionObserver = {
+    id: actor.id,
+    name: actor.name,
+    position: { ...actor.position },
+    size: actor.size,
+    prone: actor.conditions.includes("prone"),
+    profile: resolveVisionProfile({
+      raceId: actor.raceId,
+      specialQualities: monsterVisionQualities(actor),
+      conditions: actor.conditions,
+      activeEffects: actor.activeEffects,
+    }),
+  };
+
+  const lightField = computeLightField(state.map, allSources, {
+    actorPositions,
+    actorFacings,
+    opaqueWalls,
+    maxMultiplier: Math.max(2, observer.profile.lowLightMultiplier),
+  });
+
+  const grid = computeObserverVision(state.map, observer, {
+    ambientLight: vision.ambientLight,
+    lightField,
+    opaqueWalls,
+  });
+
+  const visible = new Set<string>();
+  for (const target of state.combatants) {
+    if (target.team === actor.team) continue;
+    for (const cell of footprintCells(target.position, target.size)) {
+      if (
+        cell.x < 0 ||
+        cell.y < 0 ||
+        cell.x >= state.map.width ||
+        cell.y >= state.map.height
+      ) {
+        continue;
+      }
+      const code = grid[cell.y * state.map.width + cell.x] ?? 0;
+      if (code >= CELL_VISION_CODE["visible-darkvision"]) {
+        visible.add(target.id);
+        break;
+      }
+    }
+  }
+  return visible;
+}
+
+function livingEnemies(
+  state: CombatState,
+  actor: Combatant,
+  visibleEnemyIds?: ReadonlySet<string> | null,
+): Combatant[] {
+  const canSee = (c: Combatant) => !visibleEnemyIds || visibleEnemyIds.has(c.id);
   const fighting = state.combatants.filter(
-    (c) => c.team !== actor.team && !isOutOfFight(c) && c.hp >= 0,
+    (c) => c.team !== actor.team && canSee(c) && !isOutOfFight(c) && c.hp >= 0,
   );
   if (fighting.length > 0) return fighting;
   return state.combatants.filter(
     (c) =>
       c.team !== actor.team &&
+      canSee(c) &&
       c.hp > 0 &&
       !hasCondition(c, "dead") &&
       !hasCondition(c, "dying") &&
@@ -552,11 +656,12 @@ function scoreAction(
   action: CombatAction,
   difficulty: AiDifficulty,
   guides: Map<string, TerrainApproachGuide>,
+  visibleEnemyIds?: ReadonlySet<string> | null,
 ): ScoredAction {
   const level = cunning(actor);
   const profile = resolveProfile(actor);
   const weights = difficultyWeights(difficulty);
-  const enemies = livingEnemies(state, actor);
+  const enemies = livingEnemies(state, actor, visibleEnemyIds);
   const reach = effectiveReach(actor);
   const reasons: string[] = [];
   const terrain = hasTerrain(state.map);
@@ -1046,7 +1151,34 @@ export function evaluateMonsterActions(
   options: TacticalOptions = {},
 ): { chosen: CombatAction; candidates: ScoredAction[] } {
   const actor = currentActor(state);
-  const legal = getLegalActions(state, actor.id);
+  const visibleEnemyIds =
+    options.visibleEnemyIds !== undefined
+      ? options.visibleEnemyIds
+      : resolveAiVisibleEnemyIds(state, actor, options.vision);
+  const allLegal = getLegalActions(state, actor.id);
+  const enemies = livingEnemies(state, actor, visibleEnemyIds);
+
+  // Sem inimigos visíveis sob Cloud of War: mantém guarda sem atacar às cegas nem perseguir com onisciência.
+  if (visibleEnemyIds && enemies.length === 0) {
+    const endAction: CombatAction =
+      allLegal.find((a) => a.type === "end-turn") ?? { type: "end-turn", actorId: actor.id };
+    return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["semAlvoVisivel"] }] };
+  }
+
+  const legal = visibleEnemyIds
+    ? allLegal.filter((a) => {
+        if (a.targetId) {
+          const target = state.combatants.find((c) => c.id === a.targetId);
+          if (target && target.team !== actor.team && !visibleEnemyIds.has(target.id)) {
+            return false;
+          }
+        }
+        if (a.sequence?.some((step) => !visibleEnemyIds.has(step.targetId))) {
+          return false;
+        }
+        return true;
+      })
+    : allLegal;
   if (legal.length === 0) {
     const fallback: CombatAction = { type: "end-turn", actorId: actor.id };
     return { chosen: fallback, candidates: [{ action: fallback, score: 1, reasons: ["vazio"] }] };
@@ -1055,12 +1187,12 @@ export function evaluateMonsterActions(
   const guides = new Map<string, TerrainApproachGuide>();
   if (hasTerrain(state.map)) {
     const reach = effectiveReach(actor);
-    for (const enemy of livingEnemies(state, actor)) {
+    for (const enemy of enemies) {
       guides.set(enemy.id, buildTerrainApproachGuide(state, actor, enemy, reach));
     }
   }
   const scored = legal
-    .map((action) => scoreAction(state, actor, action, difficulty, guides))
+    .map((action) => scoreAction(state, actor, action, difficulty, guides, visibleEnemyIds))
     .sort(
       (a, b) =>
         b.score - a.score ||
@@ -1103,6 +1235,7 @@ export function chooseMonsterAction(
 
 export interface StepAiActionOptions extends ApplyActionOptions {
   difficulty?: AiDifficulty;
+  vision?: SessionVisionState | null;
   /** Quando true, executa somente 1 ação do motor sem encerrar o turno automaticamente em seguida. */
   singleAction?: boolean;
 }
@@ -1127,7 +1260,7 @@ export function stepAiAction(
     ...(options.revealHpInLog ? { revealHpInLog: options.revealHpInLog } : {}),
   };
   try {
-    const action = chooseMonsterAction(state, { difficulty: options.difficulty });
+    const action = chooseMonsterAction(state, { difficulty: options.difficulty, vision: options.vision });
     let next = applyAction(state, action, applyOpts);
     if (next.pendingAoo || next.status !== "active") return next;
     if (action.type === "end-turn" || options.singleAction) return next;
@@ -1197,7 +1330,7 @@ export function playAiUnitTurn(
 
 export function stepMonsterAction(
   state: CombatState,
-  options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty } = {},
+  options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty; vision?: SessionVisionState | null } = {},
 ): CombatState {
   if (state.status !== "active") return state;
   if (state.pendingAoo) return state;
@@ -1209,7 +1342,7 @@ export function stepMonsterAction(
 export function playMonsterTurns(
   state: CombatState,
   limit = 40,
-  options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty } = {},
+  options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty; vision?: SessionVisionState | null } = {},
 ): CombatState {
   let next = state;
   let steps = 0;

@@ -13,6 +13,14 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("bridge-refugees-helped")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados guiados por Brena até a passagem segura. Sem XP ou saque adicionais.</p>;
+  if (progress.events.includes("bridge-trail-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Trilha priorizada; o acesso ao arquivo do capitão permanece aberto.</p>;
+  if (progress.events.includes("bridge-gallery-cleared")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Galeria das correntes vencida. O grupo emergiu atrás do bloqueio da ponte.</p>;
+  if (progress.events.includes("bridge-gallery-retreated")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Retirada da galeria subterrânea sem recompensa. A abordagem segue pelo posto da ponte.</p>;
+  if (progress.events.includes("bridge-blockade-cleared")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Posto da ponte rompido. Caminho aberto para a casa do arquivo.</p>;
+  if (progress.events.includes("bridge-brena-torch-lent")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Rota subterrânea escolhida. Brena emprestou uma tocha na mochila do líder do grupo.</p>;
+  if (progress.events.includes("bridge-route-gallery")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota escolhida: Galeria das Correntes (subterrâneo sem luz).</p>;
+  if (progress.events.includes("bridge-route-blockade")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota escolhida: Posto da Ponte (passarela sob penumbra).</p>;
   if (progress.events.includes("crypt-names-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Livro dos nomes preservado para Celina. Sem XP de combate.</p>;
   if (progress.events.includes("crypt-names-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Pedido opcional recusado; a pista do rio permanece disponível.</p>;
   if (progress.events.includes("copper-ronda-won")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda derrotada. O caminho está livre.</p>;
@@ -49,7 +57,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
         onSkip={onAdvance}
         onBack={onOverview}
         metaSlot={<>
-          <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} etapas concluídas · Progresso local salvo neste navegador</p>
+          <p className="text-xs text-[#d4a054]">{progress.completedStageIds.length} {progress.completedStageIds.length === 1 ? "etapa concluída" : "etapas concluídas"} · Progresso local salvo neste navegador</p>
           {error && <p role="alert" className="rounded-xl bg-[#5c2017] px-4 py-3 text-sm text-[#f9d5c8]">{error}</p>}
           <QuestBadge progress={progress} />
           {onExploreCommit && onApplyExplorationOutcome && (
@@ -63,7 +71,7 @@ export function CampaignJourneyPanel({ chapter, stage, progress, save, error, on
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#d4a054]">
-        <span>Capítulo {chapter.number} · {chapter.title} · {progress.completedStageIds.length} etapas concluídas</span>
+        <span>Capítulo {chapter.number} · {chapter.title} · {progress.completedStageIds.length} {progress.completedStageIds.length === 1 ? "etapa concluída" : "etapas concluídas"}</span>
         <span>{(save.settings || chapter.number >= 3) ? DIFFICULTIES.find(d=>d.id===(save.settings?.difficulty ?? "adventurer"))?.label+" · " : ""}Progresso local salvo neste navegador</span>
       </div>
       <article className="overflow-hidden rounded-3xl border border-[#d4a054]/35 bg-[#221812] shadow-xl">

@@ -40,8 +40,17 @@ import {
   returnToCampaignOverview,
   setCampaignParty,
   startChapterCombat,
+  toggleActiveCombatHeroLight,
   updateActiveCombat,
 } from "@/lib/campaign/storage";
+import {
+  currentActorIsHiddenMonster,
+  getHeroActiveLightIds,
+  heroOwnedLightItems,
+  projectCampaignCombatForViewer,
+  resolveCampaignActionWithFogBump,
+  type HeroLightItemId,
+} from "@/lib/campaign/vision";
 import { CAMPAIGN_SAVE_VERSION } from "@/lib/campaign/types";
 import {
   CAMPAIGN_VALDORIA,
@@ -187,19 +196,34 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
 
   const activeCombat = save.phase === "combat" ? save.activeCombat : null;
   const busy = monstersActing(activeCombat);
+  const combatProjection = useMemo(
+    () =>
+      activeCombat
+        ? projectCampaignCombatForViewer({
+            combat: activeCombat,
+            vision: save.activeCombatVision,
+          })
+        : null,
+    [activeCombat, save.activeCombatVision],
+  );
+  const hiddenMonsterActing = currentActorIsHiddenMonster(activeCombat, combatProjection);
 
   useEffect(() => {
     if (!activeCombat || !monstersActing(activeCombat) || presenting) return;
+    const delayMs = hiddenMonsterActing ? 180 : 700;
     const timer = window.setTimeout(() => {
       const latest = getClientCampaignSnapshot().save;
       if (latest.phase !== "combat" || !latest.activeCombat || !monstersActing(latest.activeCombat)) {
         return;
       }
-      const nextCombat = stepMonsterAction(latest.activeCombat, { aooMode: "prompt" });
+      const nextCombat = stepMonsterAction(latest.activeCombat, {
+        aooMode: "prompt",
+        vision: latest.activeCombatVision,
+      });
       commitCampaignSave(updateActiveCombat(latest, nextCombat));
-    }, 700);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [activeCombat, presenting, getClientCampaignSnapshot, commitCampaignSave]);
+  }, [activeCombat, hiddenMonsterActing, presenting, getClientCampaignSnapshot, commitCampaignSave]);
 
   function handleAction(action: CombatAction) {
     const latest = getClientCampaignSnapshot().save;
@@ -208,11 +232,28 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const reacting = action.type === "aoo" || action.type === "decline-aoo";
     if (monstersActing(combat) && !reacting) return;
     try {
-      const nextCombat = applyPlayerAction(combat, action, { autoMonsters: false });
+      const nextCombat = latest.activeCombatVision?.enabled
+        ? resolveCampaignActionWithFogBump({
+            combat,
+            action,
+            vision: latest.activeCombatVision,
+            applyOpts: { aooMode: "prompt" },
+          }).combat
+        : applyPlayerAction(combat, action, { autoMonsters: false });
       commitCampaignSave(updateActiveCombat(latest, nextCombat));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ação ilegal");
+    }
+  }
+
+  function handleToggleLight(heroId: string, itemId: HeroLightItemId, active: boolean) {
+    try {
+      const latest = getClientCampaignSnapshot().save;
+      commitCampaignSave(toggleActiveCombatHeroLight(latest, heroId, itemId, active));
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível alterar a luz.");
     }
   }
 
@@ -460,10 +501,34 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     );
   }
 
-  // Fase: Combate Tático do Capítulo 1
+  // Fase: Combate Tático
   if (save.phase === "combat" && activeCombat) {
-    const monsters = activeCombat.combatants.filter((c) => c.team === "monsters");
+    const displayedCombat = combatProjection?.combat ?? activeCombat;
+    const combatVision = combatProjection?.vision ?? null;
+    const fogActive = Boolean(combatVision?.enabled);
+    const monsters = displayedCombat.combatants.filter((c) => c.team === "monsters");
     const aliveMonsters = monsters.filter((m) => !isOutOfFight(m)).length;
+    const activePartyHero = (() => {
+      if (activeCombat.status !== "active") return null;
+      const cur = currentActor(activeCombat);
+      if (cur.team === "party") {
+        return save.party.find((h) => h.id === cur.id) ?? null;
+      }
+      return save.party.find((h) => {
+        const unit = activeCombat.combatants.find((c) => c.id === h.id);
+        return unit && !isOutOfFight(unit);
+      }) ?? null;
+    })();
+    const activeLightIds = activePartyHero
+      ? new Set(getHeroActiveLightIds(save.activeCombatVision, activePartyHero.id))
+      : new Set<HeroLightItemId>();
+    const lightItems =
+      fogActive && activePartyHero
+        ? heroOwnedLightItems(activePartyHero).map((item) => ({
+            ...item,
+            active: activeLightIds.has(item.id),
+          }))
+        : [];
 
     return (
       <>
@@ -474,11 +539,19 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         )}
         <ArenaClient
           title={stage?.kind === "encounter" ? stage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
-          combat={activeCombat}
+          combat={displayedCombat}
+          vision={combatVision}
+          lightItems={lightItems}
+          onToggleLight={
+            activePartyHero
+              ? (itemId, active) => handleToggleLight(activePartyHero.id, itemId, active)
+              : undefined
+          }
+          turnBannerOverride={hiddenMonsterActing ? "Movimento nas sombras..." : undefined}
           scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : campaignBattlePreset(stage?.kind === "encounter" ? stage.encounter.id : undefined)}
           builds={save.party}
           stage={activeChapter.number}
-          canControl={() => true}
+          canControl={(id) => !busy && save.party.some((h) => h.id === id)}
           busy={busy}
           onAction={handleAction}
           canEditBuild={() => false}
@@ -494,7 +567,11 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
             <div className="rounded-full border border-[#d4a054]/30 bg-[#1a120e]/85 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-lg backdrop-blur-sm">
               <span className="font-semibold text-[#d4a054]">Objetivo:</span> {stage?.kind === "encounter" ? stage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
               <span className="text-[#e6d7be]">
-                {aliveMonsters}/{monsters.length} restantes
+                {fogActive
+                  ? aliveMonsters > 0
+                    ? `${aliveMonsters} ${aliveMonsters === 1 ? "inimigo à vista" : "inimigos à vista"}`
+                    : "Área sob neblina"
+                  : `${aliveMonsters}/${monsters.length} restantes`}
               </span>
             </div>
           }

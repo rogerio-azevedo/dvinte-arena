@@ -26,16 +26,28 @@ function fallback(spec:BattleSceneryProp){
    const roof=new THREE.Mesh(new THREE.ConeGeometry(Math.min(w,d)*.48,h*.42,4),material(0x584635));roof.rotation.y=Math.PI/4;roof.position.y=h*.79;roof.castShadow=true;group.add(roof);
  }else if(spec.fallbackKind==="rock"){
    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5,0),material(spec.fallbackColor));rock.scale.set(w,h,d);rock.position.y=h*.45;rock.castShadow=true;group.add(rock);
+ }else if(spec.fallbackKind==="wagon"){
+   // Carroça de carga parada na ponte (cobertura baixa transparente à visão)
+   box(group,w*.78,h*.36,d*.88,spec.fallbackColor,0,h*.36,0);
+   box(group,w*.74,h*.28,d*.82,0x9b8e78,0,h*.66,0);
+   for(const sx of [-.38,.38]){
+     const wheel=new THREE.Mesh(new THREE.TorusGeometry(Math.min(w,d)*.24,.035,6,12),material(0x433b35));
+     wheel.rotation.y=Math.PI/2;wheel.position.set(sx*w,h*.25,0);wheel.castShadow=true;group.add(wheel);
+   }
  }else if(spec.fallbackKind==="fence"){
    box(group,w*.86,h*.65,d*.43,spec.fallbackColor,0,h*.45,0);for(const x of [-.32,.32])box(group,w*.15,h,d*.42,spec.fallbackColor,x*w,h*.5,0);
  }else box(group,w*.87,h*.83,d*.87,spec.fallbackColor,0,h*.415,0);
  // Fit the primitive too, so a rotated fallback never exceeds its authored footprint.
- return fitSceneryAsset(group,spec)??group;
+ const fitted=fitSceneryAsset(group,spec)??group;
+ fitted.userData.fogWorldPos={x:spec.x,z:spec.z};
+ fitted.userData.fogPerimeter=!spec.blockedCell;
+ return fitted;
 }
-const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44],mine:[0x77614e,0x806957,0x715b48,0x80624c],mineWorks:[0x645548,0x715e4a,0x7a6652],vault:[0x6b6254,0x74695a,0x645849],crypt:[0x655f58,0x7b7164,0x6c645b],cryptCorridor:[0x575960,0x666169,0x605b60]};
+const palettes={road:[0x78805a,0x707a51,0x7b8057],yard:[0x88734f,0x907c56,0x7d6948],planks:[0x6f5239,0x785a3f,0x634b38,0x795d44],mine:[0x77614e,0x806957,0x715b48,0x80624c],mineWorks:[0x645548,0x715e4a,0x7a6652],vault:[0x6b6254,0x74695a,0x645849],crypt:[0x655f58,0x7b7164,0x6c645b],cryptCorridor:[0x575960,0x666169,0x605b60],galleryStone:[0x4e5662,0x57606d,0x49515c],bridgeDeck:[0x646b73,0x6e757d,0x5c636b],archiveStone:[0x5f574e,0x685f55,0x575047]};
 export function buildCampaignBattleScenery(group:THREE.Group,preset:CampaignBattlePreset,alive:()=>boolean,load:(url:string)=>Promise<THREE.Object3D>=async(url)=>(await new GLTFLoader().loadAsync(url)).scene):Promise<void>{
  const spec=CAMPAIGN_BATTLE_SCENERY[preset];const {width,height}=spec;
- box(group,width+9,.4,height+9,spec.floor==="road"?0x667452:spec.floor==="yard"?0x75684d:0x4f493f,0,-.25,0);
+ const surroundColor=spec.floor==="road"?0x667452:spec.floor==="yard"?0x75684d:spec.floor==="bridgeDeck"?0x22303c:spec.floor==="galleryStone"?0x2c323b:0x4f493f;
+ box(group,width+9,.4,height+9,surroundColor,0,-.25,0);
  const base=box(group,width,.06,height,0x544739,0,-.04,0);base.castShadow=false;
  const cell=new THREE.PlaneGeometry(.998,.998);cell.rotateX(-Math.PI/2);
  const floor=new THREE.InstancedMesh(cell,material(0xffffff),width*height);
@@ -56,6 +68,9 @@ export function buildCampaignBattleScenery(group:THREE.Group,preset:CampaignBatt
    try{const model=await load(CARAVAN_ASSET_ROOT+"/"+asset);if(!alive()){disposeObject(model);return;}
      for(const e of entries.filter(e=>e.prop.asset===asset)){
        const fitted=fitSceneryAsset(model.clone(true),e.prop);if(!fitted)continue;
+       fitted.userData.fogWorldPos={x:e.prop.x,z:e.prop.z};
+       fitted.userData.fogPerimeter=!e.prop.blockedCell;
+       fitted.visible=e.fallback.visible;
        group.remove(e.fallback);disposeObject(e.fallback);group.add(fitted);
      }
    }catch{/* Keep fitted primitives; independent of logical walls, no blocking loader. */}

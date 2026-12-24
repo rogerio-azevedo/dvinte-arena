@@ -6,11 +6,12 @@ import { getCampaignChapter,FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { CHAPTER02_JOURNEY } from "@/lib/campaign/ch02";
 import { CHAPTER03_JOURNEY } from "@/lib/campaign/ch03";
 import { CHAPTER04_JOURNEY } from "@/lib/campaign/ch04";
+import { CHAPTER05_JOURNEY } from "@/lib/campaign/ch05";
 import { campaignBattlePreset } from "./campaign-battle-presets";
 import { addCampaignGround,CAMPAIGN_GROUND,GROUND_ASSET_ROOT,GROUND_EXTENT,groundUvTransform,type CampaignGroundPreset } from "./campaign-ground";
-const maps=[{preset:"valdoria-caravan" as CampaignGroundPreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)! as CampaignGroundPreset,map:s.encounter.map}]:[])];
-test("all nine boards have an unscaled matching ground-only WebP and shared compact assets",async()=>{
- expect(maps).toHaveLength(9);expect(Object.keys(CAMPAIGN_GROUND)).toHaveLength(9);const files=new Set<string>();
+const maps=[{preset:"valdoria-caravan" as CampaignGroundPreset,map:getCampaignChapter(FIRST_CHAPTER_ID)!.encounter!.map},...[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[{preset:campaignBattlePreset(s.encounter.id)! as CampaignGroundPreset,map:s.encounter.map}]:[])];
+test("all twelve boards have an unscaled matching ground-only WebP and shared compact assets",async()=>{
+ expect(maps).toHaveLength(12);expect(Object.keys(CAMPAIGN_GROUND)).toHaveLength(12);const files=new Set<string>();
  for(const {preset,map} of maps){const spec=CAMPAIGN_GROUND[preset];expect(spec.width).toBe(map.width);expect(spec.height).toBe(map.height);
   const file=`public${GROUND_ASSET_ROOT}/${spec.asset}`;files.add(file);const img=await sharp(readFileSync(file)).metadata();expect(img.format).toBe("webp");expect(img.width! * (spec.textureHeight??map.height)).toBe(img.height! * (spec.textureWidth??map.width));expect(img.width!/(spec.textureWidth??map.width)).toBe(64);expect(img.height!/(spec.textureHeight??map.height)).toBe(64);}
  expect(files.size).toBe(6);expect([...files].reduce((n,path)=>n+readFileSync(path).length,0)).toBeLessThan(1500000);

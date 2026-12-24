@@ -16,7 +16,7 @@ export interface PlannedWolfUnit {
 export interface PlannedEncounterUnit {
   templateId: string;
   variantCr?: number;
-  miniId?: "guardiao-kobold" | "lobo-alfa";
+  miniId?: "guardiao-kobold" | "lobo-alfa" | "capitao-orc";
   name: string;
   hpOverride?: number;
   naturalArmorOverride?: number;
@@ -44,14 +44,16 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
       typeof p.difficultyLabel !== "string" || !Number.isSafeInteger(p.seed) || !Array.isArray(p.units) ||
       p.units.length < 1 || p.units.length > 6) return false;
   if (!cryptRosterAllowed(p.encounterId, p.units)) return false;
+  if (!bridgeRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
-      (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves")
+      (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
+      (u.miniId === "capitao-orc" && u.templateId === "orc-1st-level-warrior" && p.encounterId === "valdoria-ch05-captain")
     )) return false;
     if (u.hpOverride !== undefined && (!Number.isFinite(u.hpOverride) || u.hpOverride <= 0)) return false;
     if (u.naturalArmorOverride !== undefined && (!Number.isFinite(u.naturalArmorOverride) || u.naturalArmorOverride < 0)) return false;
@@ -66,6 +68,17 @@ function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):bo
   if(encounterId==="valdoria-ch04-skeletons") return units.every(skeleton);
   if(encounterId==="valdoria-ch04-ghouls") return ghoul(units[0]!) && units.slice(1).every(skeleton);
   return units.every(u=>u?.templateId!=="human-warrior-skeleton"&&u?.templateId!=="ghoul");
+}
+
+function bridgeRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):boolean {
+  const orc = (u:PlannedEncounterUnit)=>u?.templateId==="orc-1st-level-warrior" && u.variantCr!==undefined;
+  if(encounterId==="valdoria-ch05-gallery" || encounterId==="valdoria-ch05-blockade") {
+    return units.every(u => orc(u) && u.miniId === undefined);
+  }
+  if(encounterId==="valdoria-ch05-captain") {
+    return orc(units[0]!) && units[0]!.miniId === "capitao-orc" && units.slice(1).every(u => orc(u) && u.miniId === undefined);
+  }
+  return units.every(u=>u?.templateId!=="orc-1st-level-warrior" && u?.miniId!=="capitao-orc");
 }
 
 export interface LayoutValidationResult {
@@ -256,6 +269,19 @@ export function deterministicEncounterSeed(
 export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"], party: CharacterBuild[]): PlannedEncounterUnit[] {
   const count = Math.min(MAX_PARTY_SIZE, Math.max(1, party.length));
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
+  if (strategy.startsWith("orcs-bridge-")) {
+    const captain = strategy === "orcs-bridge-captain";
+    const gallery = strategy === "orcs-bridge-gallery";
+    const units: PlannedEncounterUnit[] = captain
+      ? [{ templateId: "orc-1st-level-warrior", variantCr: 1, miniId: "capitao-orc", name: "Capitão Orc" }]
+      : [];
+    const n = Math.min(6, Math.max(1, count));
+    const role = gallery ? "Orc Batedor" : captain ? "Orc da Guarda" : "Orc Guerreiro";
+    for (let i = units.length; i < n; i++) {
+      units.push({ templateId: "orc-1st-level-warrior", variantCr: 0.5, name: `${role} ${i + 1}` });
+    }
+    return units;
+  }
   if(strategy.startsWith("undead-crypt-")) {
     const ghoul = strategy === "undead-crypt-ghouls";
     const units:PlannedEncounterUnit[] = ghoul?[{templateId:"ghoul",variantCr:0.5,name:"Carniçal da cripta"}]:[];
@@ -296,7 +322,7 @@ export function planCampaignEncounter(
   }
   const wolves = spec.rosterStrategy === "wolves-caravan-ch01";
   const legacy = (wolves ? planChapter01Wolves(party) : planMillUnits(spec.rosterStrategy, party)).slice(0, spec.enemySpawns.length);
-  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
+  const effectiveSettings = settings ?? (spec.rosterStrategy.startsWith("undead-crypt-") || spec.rosterStrategy.startsWith("orcs-bridge-") ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
   const adaptive = effectiveSettings ? adaptiveRoster(spec, party, effectiveSettings, legacy) : undefined;
   const units = adaptive?.units ?? legacy;
   const count = units.length;
@@ -331,7 +357,9 @@ function buildEncounterCombatant(
 ): Combatant {
   const def = adaptiveMonster(unit);
   const attacks = (
-    unit.miniId === "guardiao-kobold" ? def.attacks.filter((a) => a.kind === "melee") : def.attacks
+    unit.miniId === "guardiao-kobold" || unit.miniId === "capitao-orc"
+      ? def.attacks.filter((a) => a.kind === "melee")
+      : def.attacks
   ).map((attack) => ({
     ...attack,
     name: attack.name === "Bite" ? "Mordida" : attack.name,
@@ -406,7 +434,7 @@ export function buildCampaignChapterCombat(input: {
 
   const chosenParty = input.party.slice(0, Math.min(MAX_PARTY_SIZE, spec.partySpawns.length));
   const plan = input.planOverride ?? planCampaignEncounter(input.chapter, chosenParty, input.attempt ?? 1, spec, input.settings);
-  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length || !cryptRosterAllowed(spec.id, plan.units)) throw new Error("Plano de encontro inválido.");
+  if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length || !cryptRosterAllowed(spec.id, plan.units) || !bridgeRosterAllowed(spec.id, plan.units)) throw new Error("Plano de encontro inválido.");
 
   const partyCombatants = chosenParty.map((build, index) => {
     const hero = combatantFromBuild(build, spec.partySpawns[index]!);
@@ -452,6 +480,8 @@ export function buildCampaignChapterCombat(input: {
       width: spec.map.width,
       height: spec.map.height,
       walls: [...spec.map.walls],
+      ...(spec.map.transparentWalls?.length ? { transparentWalls: [...spec.map.transparentWalls] } : {}),
+      ...(spec.map.visionWalls?.length ? { visionWalls: [...spec.map.visionWalls] } : {}),
       background: spec.map.background,
       scenarioName: spec.map.scenarioName,
     },
