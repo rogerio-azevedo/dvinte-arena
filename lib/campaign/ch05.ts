@@ -1,6 +1,25 @@
 import type { CampaignEncounterSpec, CampaignJourneyDefinition } from "./types";
 import type { Position } from "@/lib/rules/types";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
+import { CAMPFIRE_CELL, CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
+
+const campPartySpawns: Position[] = [
+  { x: 6, y: 4 },
+  { x: 8, y: 4 },
+  { x: 5, y: 5 },
+  { x: 9, y: 5 },
+  { x: 6, y: 6 },
+  { x: 8, y: 6 },
+];
+
+const campEnemySpawns: Position[] = [
+  { x: 5, y: 0 },
+  { x: 9, y: 0 },
+  { x: 12, y: 1 },
+  { x: 3, y: 1 },
+  { x: 14, y: 4 },
+  { x: 1, y: 4 },
+];
 
 const galleryPartySpawns: Position[] = [
   { x: 3, y: 6 },
@@ -106,6 +125,48 @@ const archiveWalls: string[] = [...archiveOpaqueWalls, ...archiveTransparentWall
 
 const torchPreset = LIGHT_SOURCE_PRESETS.torch;
 const brazierPreset = LIGHT_SOURCE_PRESETS.brazier;
+const campfirePreset = LIGHT_SOURCE_PRESETS.campfire;
+
+export const BRIDGE_CAMP_ENCOUNTER: CampaignEncounterSpec = {
+  id: "valdoria-ch05-camp",
+  title: "Noite antes da travessia",
+  objective: "Derrote os orcs batedores que cercaram a clareira antes da Ponte dos Exilados.",
+  recommendedLevel: 4,
+  map: {
+    width: CAMPFIRE_CLEARING_MAP.width,
+    height: CAMPFIRE_CLEARING_MAP.height,
+    walls: [...CAMPFIRE_CLEARING_MAP.walls],
+    transparentWalls: [...(CAMPFIRE_CLEARING_MAP.transparentWalls ?? [])],
+    background: "/maps/clareira.jpg",
+    scenarioName: "Acampamento antes da Ponte",
+  },
+  vision: {
+    enabled: true,
+    mode: "party",
+    ambientLight: "darkness",
+    lightSources: [
+      {
+        id: "ch05-camp-campfire",
+        label: campfirePreset.label,
+        kind: "campfire",
+        anchor: { kind: "cell", position: { ...CAMPFIRE_CELL } },
+        brightFeet: campfirePreset.brightFeet,
+        dimFeet: campfirePreset.dimFeet,
+        active: true,
+        colorHex: campfirePreset.colorHex,
+      },
+    ],
+  },
+  partySpawns: campPartySpawns,
+  enemySpawns: campEnemySpawns,
+  rosterStrategy: "orcs-bridge-camp",
+  baseSeed: 5300,
+  pilotRewards: {
+    storyXpEach: 0,
+    milestoneTitle: "Vigília antes da ponte",
+    clueItems: ["Orcs batedores patrulhavam a clareira na estrada que leva à Ponte dos Exilados."],
+  },
+};
 
 export const BRIDGE_GALLERY_ENCOUNTER: CampaignEncounterSpec = {
   id: "valdoria-ch05-gallery",
@@ -261,9 +322,30 @@ export const BRIDGE_CAPTAIN_ENCOUNTER: CampaignEncounterSpec = {
 };
 
 export const CHAPTER05_JOURNEY: CampaignJourneyDefinition = {
-  firstStageId: "bridge-arrival",
+  firstStageId: "bridge-camp",
   requiredEncounterIds: [BRIDGE_CAPTAIN_ENCOUNTER.id],
   stages: [
+    {
+      id: "bridge-camp",
+      kind: "camp",
+      title: "Acampamento: a noite antes da travessia",
+      posterUrl: "/campaign/valedoria/scenes/ch05-poster.webp",
+      prose: [
+        "Antes de alcançar o Rio Cinzento, a noite fecha a estrada entre os pinheiros. Vocês erguem um pequeno acampamento numa clareira com fogueira, sacos de dormir e troncos derrubados — o último descanso antes da Ponte dos Exilados.",
+        "Cada aventureiro decide sua posição e postura: sentar junto ao fogo, deitar nos sacos de dormir, levantar ou assumir a vigília voltado à mata escura. Quem dorme tem a visão limitada pelo sono; quem vigia pode captar ruídos reais na orla e alertar o grupo a tempo.",
+      ],
+      encounter: BRIDGE_CAMP_ENCOUNTER,
+      nextStageId: "bridge-arrival",
+      lootStage: 4,
+      victoryEvent: "bridge-camp-cleared",
+      avoidEvent: "bridge-camp-evaded",
+      alertedEvent: "bridge-camp-alerted",
+      ambushedEvent: "bridge-camp-ambushed",
+      victoryText:
+        "Os batedores orcs recuam ou tombam sob a luz da fogueira. Com o perímetro seguro, o grupo reúne o equipamento e parte rumo à Ponte dos Exilados.",
+      defeatText:
+        "Os invasores dominaram a clareira no escuro. Reorganizem a resposta e retomem o combate a partir do checkpoint do acampamento.",
+    },
     {
       id: "bridge-arrival",
       kind: "scene",

@@ -1,5 +1,20 @@
 import { playMonsterTurns } from "@/lib/ai/tactics";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
+import {
+  createCampaignCampState,
+  evadeCampEncounter,
+  ignoreCampCueToAmbush,
+  moveHeroInCamp,
+  parseCampaignCampState,
+  parseCampPlacements,
+  projectCampCueForViewer,
+  projectCampVisionForViewer,
+  reconcileCampParty,
+  resolveCampPerception,
+  setHeroStanceInCamp,
+  startCampNightWatch,
+  toggleHeroLightInCamp,
+} from "@/lib/campaign/camp";
 import { isSavedAdaptivePlan } from "@/lib/campaign/encounter";
 import {
   advanceJourneyEncounter,
@@ -44,6 +59,7 @@ import {
   type PostCombatSense,
 } from "@/lib/campaign/post-combat";
 import type { CampaignSaveV1, CampaignSettings } from "@/lib/campaign/types";
+import type { EphemeralCueBroadcast, HeroSceneStance } from "@/lib/tabletop/scene";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import { canAccessChapter, getCampaignChapter } from "@/lib/campaign/valdoria";
 import { applyPlayerAction } from "@/lib/game/arena-session";
@@ -164,7 +180,7 @@ export function restore(
         cp.chapterId === p.activeChapterId &&
         isSavedAdaptivePlan(cp.plan) &&
         cp.plan.encounterId ===
-          (stage?.kind === "encounter"
+          (stage?.kind === "encounter" || stage?.kind === "camp"
             ? stage.encounter.id
             : chapter?.encounter?.id) &&
         (!stage ||
@@ -191,15 +207,36 @@ export function restore(
         ),
       "incompatible",
     );
+    if (stage?.kind === "camp" && cp.campSnapshot) {
+      requireRule(
+        parseCampPlacements(cp.campSnapshot.placements, party, stage.encounter.map) &&
+          typeof cp.campSnapshot.partyAlerted === "boolean",
+        "incompatible",
+      );
+    }
     if (p.activeCombatVision !== undefined && p.activeCombatVision !== null) {
       requireRule(
         parseSessionVisionState(p.activeCombatVision, combat.map),
         "incompatible",
       );
-    } else if (stage?.kind === "encounter" && stage.encounter.vision?.enabled) {
+    } else if (
+      (stage?.kind === "encounter" || stage?.kind === "camp") &&
+      stage.encounter.vision?.enabled
+    ) {
       throw new CampaignError("incompatible");
     }
-  } else requireRule(!p.activeCombat && !p.checkpoint && !p.activeCombatVision, "incompatible");
+    requireRule(!p.activeCamp, "incompatible");
+  } else {
+    requireRule(!p.activeCombat && !p.checkpoint && !p.activeCombatVision, "incompatible");
+    if (p.phase === "chapter_scene" && stage?.kind === "camp") {
+      requireRule(
+        p.activeCamp && parseCampaignCampState(p.activeCamp, stage, party),
+        "incompatible",
+      );
+    } else {
+      requireRule(!p.activeCamp, "incompatible");
+    }
+  }
   return save;
 }
 
@@ -278,19 +315,48 @@ export function selectRoster(
   const level = staying.length
     ? Math.min(...staying.map((h) => h.level))
     : save.settings!.startingLevel;
+  const nextParty = selected.map((person) => person.hero ?? generate(person, level));
+  const stage = journeyStage(save);
+  const nextCamp =
+    save.phase === "chapter_scene" && stage?.kind === "camp"
+      ? save.activeCamp
+        ? reconcileCampParty(stage, save.activeCamp, nextParty)
+        : createCampaignCampState(stage, nextParty)
+      : save.activeCamp;
   return {
     ...save,
-    party: selected.map((person) => person.hero ?? generate(person, level)),
+    party: nextParty,
+    ...(nextCamp !== undefined ? { activeCamp: nextCamp } : {}),
   };
 }
 
 export type GameCommand =
-  | { type: "advance" | "start" | "retry" | "skip" | "explore-start" | "explore-search" }
+  | {
+      type:
+        | "advance"
+        | "start"
+        | "retry"
+        | "skip"
+        | "explore-start"
+        | "explore-search"
+        | "camp-watch"
+        | "camp-ignore-cue"
+        | "camp-evade";
+    }
   | { type: "chapter"; chapterId: string }
   | { type: "choice"; optionId: string }
   | { type: "equipment"; equipment: CampaignEquipmentCommand }
   | { type: "token"; tokenId: string }
   | { type: "light"; itemId: HeroLightItemId; active: boolean }
+  | { type: "camp-move"; destination: Position }
+  | { type: "camp-stance"; stance: HeroSceneStance }
+  | { type: "camp-light"; itemId: HeroLightItemId; active: boolean }
+  | {
+      type: "camp-perceive";
+      skillId: "listen" | "spot";
+      stimulusChoiceId?: string;
+      accessibleBypass?: boolean;
+    }
   | { type: "explore-move"; destination: Position }
   | { type: "explore-sense"; sense: PostCombatSense; choiceId?: string }
   | { type: "explore-interact"; targetId: string }
@@ -428,6 +494,48 @@ export function transition(
       "conflict",
     );
     next = interactInPostCombat(save, hero.id, cmd.targetId, now);
+  } else if (cmd.type === "camp-move") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase === "chapter_scene" && Boolean(save.activeCamp), "conflict");
+    next = moveHeroInCamp(save, hero.id, cmd.destination, now);
+  } else if (cmd.type === "camp-stance") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase === "chapter_scene" && Boolean(save.activeCamp), "conflict");
+    next = setHeroStanceInCamp(save, hero.id, cmd.stance, now);
+  } else if (cmd.type === "camp-light") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(save.phase === "chapter_scene" && Boolean(save.activeCamp), "conflict");
+    next = toggleHeroLightInCamp(save, hero.id, cmd.itemId, cmd.active, now);
+  } else if (cmd.type === "camp-perceive") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    requireRule(hero, "denied");
+    requireRule(
+      save.phase === "chapter_scene" && save.activeCamp?.phase === "watch_cue",
+      "conflict",
+    );
+    requireRule(save.activeCamp!.placements[hero.id]?.stance === "watch", "denied");
+    next = resolveCampPerception(
+      save,
+      {
+        heroId: hero.id,
+        skillId: cmd.skillId,
+        ...(cmd.stimulusChoiceId ? { stimulusChoiceId: cmd.stimulusChoiceId } : {}),
+        ...(cmd.accessibleBypass ? { accessibleBypass: true } : {}),
+      },
+      now,
+    );
+  } else if (cmd.type === "camp-ignore-cue") {
+    const hero = save.party.find((h) => h.ownerId === actor);
+    const isWatch = Boolean(hero && save.activeCamp?.placements[hero.id]?.stance === "watch");
+    requireRule(host || isWatch, "denied");
+    requireRule(
+      save.phase === "chapter_scene" && save.activeCamp?.phase === "watch_cue",
+      "conflict",
+    );
+    next = ignoreCampCueToAmbush(save, now);
   } else if (cmd.type === "equipment") {
     const hero = save.party.find((h) => h.ownerId === actor);
     requireRule(hero, "denied");
@@ -478,6 +586,22 @@ export function transition(
         );
         next = beginPostCombatExploration(save, now);
         break;
+      case "camp-watch":
+        requireRule(
+          save.phase === "chapter_scene" && save.activeCamp?.phase === "setup",
+          "conflict",
+        );
+        next = startCampNightWatch(save, now);
+        break;
+      case "camp-evade":
+        requireRule(
+          save.phase === "chapter_scene" &&
+            save.activeCamp?.phase === "alerted" &&
+            save.activeCamp.partyAlerted,
+          "conflict",
+        );
+        next = evadeCampEncounter(save, now);
+        break;
       default:
         throw new CampaignError("invalid");
     }
@@ -516,6 +640,8 @@ export function projectCoopStateForPlayer(
   progress: Progress;
   combatVision: ViewerVisionProjection | null;
   activeLightIds: HeroLightItemId[];
+  campVision: ViewerVisionProjection | null;
+  campCue: EphemeralCueBroadcast | null;
 } {
   const baseProgress = snapshot(save).progress;
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
@@ -541,6 +667,48 @@ export function projectCoopStateForPlayer(
       activeLightIds: myHero
         ? getHeroActiveLightIds(save.activeCombatVision, myHero.id)
         : [],
+      campVision: null,
+      campCue: null,
+    };
+  }
+
+  const stage = journeyStage(save);
+  if (save.phase === "chapter_scene" && stage?.kind === "camp" && save.activeCamp) {
+    const camp = save.activeCamp;
+    const campVision = projectCampVisionForViewer(stage, camp, save.party, {
+      mode: "individual",
+      viewerHeroId: myHero?.id ?? null,
+    });
+    const campCue = projectCampCueForViewer(camp, myHero ? [myHero.id] : [], false);
+    const activeLightIds = myHero
+      ? getHeroActiveLightIds(camp.vision, myHero.id)
+      : [];
+    const viewerEligibleForCue = Boolean(
+      myHero && camp.activeCue?.eligibleHeroIds.includes(myHero.id),
+    );
+    const safeCamp = {
+      ...camp,
+      seed: 0,
+      // Hide cue details from sleeping/non-watch players; strip raw vision state & secret enemies
+      activeCue: viewerEligibleForCue ? camp.activeCue : null,
+      revealedEnemies:
+        camp.phase === "alerted" || camp.phase === "ambush_ready"
+          ? camp.revealedEnemies
+          : [],
+      vision: {
+        ...camp.vision,
+        exploredByKey: {},
+      },
+    };
+    return {
+      progress: {
+        ...baseProgress,
+        activeCamp: safeCamp,
+      },
+      combatVision: null,
+      activeLightIds,
+      campVision,
+      campCue,
     };
   }
 
@@ -548,6 +716,8 @@ export function projectCoopStateForPlayer(
     progress: baseProgress,
     combatVision: null,
     activeLightIds: [],
+    campVision: null,
+    campCue: null,
   };
 }
 

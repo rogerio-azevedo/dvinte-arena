@@ -2,7 +2,7 @@
 
 import { DamageMeter } from "@/components/arena/DamageMeter";
 import { shouldShowEncounterEnd } from "@/components/arena/EncounterEndOverlay";
-import type { CampaignChapter, CampaignEncounterStage, CampaignSaveV1 } from "@/lib/campaign/types";
+import type { CampaignCampStage, CampaignChapter, CampaignEncounterStage, CampaignSaveV1 } from "@/lib/campaign/types";
 import { getCatalogItem } from "@/lib/data/srd";
 import { journeyProgress } from "@/lib/campaign/journey";
 import type { DamageTally } from "@/lib/game/damage-meter";
@@ -30,7 +30,7 @@ export function CampaignEndOverlay({
   currentDamage: DamageTally;
   accumulatedDamage: DamageTally;
   presenting: boolean;
-  encounterStage?: CampaignEncounterStage;
+  encounterStage?: CampaignEncounterStage | CampaignCampStage;
   onExploreDungeon?: () => void;
   onSkipOptional?: () => void;
   onCompleteChapter: () => void;
@@ -198,7 +198,7 @@ export function CampaignEndOverlay({
               Recomeçar do checkpoint
             </button>
           )}
-          {!won && encounterStage?.optional && onSkipOptional && (
+          {!won && encounterStage && "optional" in encounterStage && encounterStage.optional && onSkipOptional && (
             <button type="button" onClick={onSkipOptional} className="rounded-full border border-[#d4a054]/40 px-4 py-2 text-sm text-[#d4a054]">Abandonar missão opcional</button>
           )}
           <button

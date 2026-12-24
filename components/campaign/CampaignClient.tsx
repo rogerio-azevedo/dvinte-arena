@@ -13,6 +13,15 @@ import {
   subscribeCharacters,
 } from "@/lib/client/characters";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "@/lib/campaign/adaptive";
+import {
+  evadeCampEncounter,
+  ignoreCampCueToAmbush,
+  moveHeroInCamp,
+  resolveCampPerception,
+  setHeroStanceInCamp,
+  startCampNightWatch,
+  toggleHeroLightInCamp,
+} from "@/lib/campaign/camp";
 import { planCampaignEncounter } from "@/lib/campaign/encounter";
 import {
   advanceJourneyEncounter, advanceJourneyScene, changeJourneyEquipment, changeJourneyToken, chooseJourneyOption,
@@ -76,6 +85,7 @@ import {
 } from "@/lib/campaign/post-combat";
 import { chebyshevSquares } from "@/lib/rules/grid";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
+import { CampaignCampScene } from "./CampaignCampScene";
 import { CampaignExploration } from "./CampaignExploration";
 import { CampaignInventory } from "./CampaignInventory";
 import { CampaignEndOverlay } from "./CampaignEndOverlay";
@@ -420,6 +430,37 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     return next.party.find((item) => item.id === heroId);
   }
 
+  if (save.phase === "chapter_scene" && stage?.kind === "camp" && save.activeCamp) {
+    return (
+      <CampaignCampScene
+        mode="solo"
+        chapter={activeChapter}
+        stage={stage}
+        camp={save.activeCamp}
+        party={save.party}
+        error={error}
+        exitLabel={onSelectSave ? "Partidas" : "Campanha"}
+        onExit={onSelectSave ?? (() => commitCampaignSave(returnToCampaignOverview(save)))}
+        onMoveHero={(heroId, destination) =>
+          handleJourneyAction((current) => moveHeroInCamp(current, heroId, destination))
+        }
+        onSetStance={(heroId, stance) =>
+          handleJourneyAction((current) => setHeroStanceInCamp(current, heroId, stance))
+        }
+        onToggleLight={(heroId, itemId, active) =>
+          handleJourneyAction((current) => toggleHeroLightInCamp(current, heroId, itemId, active))
+        }
+        onStartNightWatch={() => handleJourneyAction(startCampNightWatch)}
+        onPerceive={(input) =>
+          handleJourneyAction((current) => resolveCampPerception(current, input))
+        }
+        onIgnoreCue={() => handleJourneyAction(ignoreCampCueToAmbush)}
+        onStartCombat={() => handleStartCombat(activeChapter.id)}
+        onEvade={() => handleJourneyAction(evadeCampEncounter)}
+      />
+    );
+  }
+
   if (save.phase === "chapter_scene" && stage && progress) {
     return <CampaignJourneyPanel
       chapter={activeChapter} stage={stage} progress={progress} save={save} error={error}
@@ -606,8 +647,10 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
         handlePostCombatMove(activeExploreHeroId, item.position);
       }
     };
+    const activeEncounterStage =
+      stage?.kind === "encounter" || stage?.kind === "camp" ? stage : undefined;
     const finishEncounter = () =>
-      stage?.kind === "encounter"
+      activeEncounterStage
         ? handleJourneyAction(advanceJourneyEncounter)
         : commitCampaignSave(finishChapterScreen(save));
 
@@ -619,7 +662,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           </div>
         )}
         <ArenaClient
-          title={stage?.kind === "encounter" ? stage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
+          title={activeEncounterStage ? activeEncounterStage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
           combat={displayedCombat}
           vision={combatVision}
           lightItems={lightItems}
@@ -661,7 +704,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 }
               : null
           }
-          scenePreset={activeChapter.id === FIRST_CHAPTER_ID ? "valdoria-caravan" : campaignBattlePreset(stage?.kind === "encounter" ? stage.encounter.id : undefined)}
+          scenePreset={
+            activeChapter.id === FIRST_CHAPTER_ID
+              ? "valdoria-caravan"
+              : stage?.kind === "camp"
+                ? "camp-night"
+                : campaignBattlePreset(activeEncounterStage?.encounter.id)
+          }
           builds={save.party}
           stage={activeChapter.number}
           canControl={(id) => !busy && save.party.some((h) => h.id === id)}
@@ -688,12 +737,12 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                   onClick={finishEncounter}
                   className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#d46b2c]"
                 >
-                  {stage?.kind === "encounter" ? "Avançar jornada →" : `Concluir Cap. ${activeChapter.number} →`}
+                  {activeEncounterStage ? "Avançar jornada →" : `Concluir Cap. ${activeChapter.number} →`}
                 </button>
               </div>
             ) : (
               <div className="rounded-full border border-[#d4a054]/30 bg-[#1a120e]/85 px-4 py-1.5 text-xs text-[#f3e6d0] shadow-lg backdrop-blur-sm">
-                <span className="font-semibold text-[#d4a054]">Objetivo:</span> {stage?.kind === "encounter" ? stage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
+                <span className="font-semibold text-[#d4a054]">Objetivo:</span> {activeEncounterStage ? activeEncounterStage.encounter.objective : "Derrote os lobos e resgate o sobrevivente"} ·{" "}
                 <span className="text-[#e6d7be]">
                   {fogActive
                     ? aliveMonsters > 0
@@ -714,7 +763,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
                 currentDamage={currentDamage}
                 accumulatedDamage={accumulatedDamage}
                 presenting={isPresenting}
-                encounterStage={stage?.kind === "encounter" ? stage : undefined}
+                encounterStage={activeEncounterStage}
                 onExploreDungeon={() => handleJourneyAction(beginPostCombatExploration)}
                 onSkipOptional={() => handleJourneyAction(skipOptionalEncounter)}
                 onCompleteChapter={finishEncounter}

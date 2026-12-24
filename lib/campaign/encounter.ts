@@ -2,7 +2,7 @@ import { combatantFromBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
-import { syncVitalConditions } from "@/lib/rules/conditions";
+import { addCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import type { CharacterBuild, CombatState, Combatant, HeroVitals, Position } from "@/lib/rules/types";
 import { adaptiveMonster, adaptiveRoster, DEFAULT_CAMPAIGN_SETTINGS, DIFFICULTIES } from "./adaptive";
 import type { CampaignChapter, CampaignEncounterSpec, CampaignSettings } from "./types";
@@ -73,7 +73,7 @@ function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):bo
 
 function bridgeRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):boolean {
   const orc = (u:PlannedEncounterUnit)=>u?.templateId==="orc-1st-level-warrior" && u.variantCr!==undefined;
-  if(encounterId==="valdoria-ch05-gallery" || encounterId==="valdoria-ch05-blockade") {
+  if(encounterId==="valdoria-ch05-camp" || encounterId==="valdoria-ch05-gallery" || encounterId==="valdoria-ch05-blockade") {
     return units.every(u => orc(u) && u.miniId === undefined);
   }
   if(encounterId==="valdoria-ch05-captain") {
@@ -272,12 +272,12 @@ export function planMillUnits(strategy: CampaignEncounterSpec["rosterStrategy"],
   const avg = Math.max(1, Math.round(party.reduce((sum, hero) => sum + hero.level, 0) / count));
   if (strategy.startsWith("orcs-bridge-")) {
     const captain = strategy === "orcs-bridge-captain";
-    const gallery = strategy === "orcs-bridge-gallery";
+    const scout = strategy === "orcs-bridge-gallery" || strategy === "orcs-bridge-camp";
     const units: PlannedEncounterUnit[] = captain
       ? [{ templateId: "orc-1st-level-warrior", variantCr: 1, miniId: "capitao-orc", name: "Capitão Orc" }]
       : [];
     const n = Math.min(6, Math.max(1, count));
-    const role = gallery ? "Orc Batedor" : captain ? "Orc da Guarda" : "Orc Guerreiro";
+    const role = scout ? "Orc Batedor" : captain ? "Orc da Guarda" : "Orc Guerreiro";
     for (let i = units.length; i < n; i++) {
       units.push({ templateId: "orc-1st-level-warrior", variantCr: 0.5, name: `${role} ${i + 1}` });
     }
@@ -420,6 +420,8 @@ export function buildCampaignChapterCombat(input: {
   encounter?: CampaignEncounterSpec;
   settings?: CampaignSettings;
   planOverride?: CampaignEncounterPlan;
+  partyPositionsOverride?: Record<string, { position: Position; facing: number; prone?: boolean }>;
+  enemyPositionsOverride?: Position[];
 }): { combat: CombatState; plan: CampaignEncounterPlan } {
   const spec = input.encounter ?? input.chapter.encounter;
   if (!spec) {
@@ -438,8 +440,9 @@ export function buildCampaignChapterCombat(input: {
   if (plan.encounterId !== spec.id || plan.units.length < 1 || plan.units.length > spec.enemySpawns.length || !cryptRosterAllowed(spec.id, plan.units) || !bridgeRosterAllowed(spec.id, plan.units)) throw new Error("Plano de encontro inválido.");
 
   const partyCombatants = chosenParty.map((build, index) => {
-    const hero = combatantFromBuild(build, spec.partySpawns[index]!);
-    hero.facing = 90;
+    const override = input.partyPositionsOverride?.[build.id];
+    const hero = combatantFromBuild(build, override ? { ...override.position } : spec.partySpawns[index]!);
+    hero.facing = override ? override.facing : 90;
     const vitals = input.partyVitals?.[build.id];
     if (vitals && Number.isFinite(vitals.currentHp)) {
       hero.hp = Math.min(hero.maxHp, Math.max(-9, Math.floor(vitals.currentHp)));
@@ -452,6 +455,9 @@ export function buildCampaignChapterCombat(input: {
       }
       syncVitalConditions(hero);
     }
+    if (override?.prone) {
+      addCondition(hero, "prone");
+    }
     return hero;
   });
   // Garante ao menos um herói consciente ao iniciar combate mesmo após armadilha severa fora de combate.
@@ -463,9 +469,33 @@ export function buildCampaignChapterCombat(input: {
     );
   }
 
-  const monsters = plan.units.map((unit, index) =>
-    buildEncounterCombatant(unit, index, spec.enemySpawns[index]!, spec.id),
-  );
+  const occupied = new Set<string>([
+    ...spec.map.walls,
+    ...partyCombatants.map((c) => `${c.position.x},${c.position.y}`),
+  ]);
+  const enemyPool = input.enemyPositionsOverride?.length
+    ? [...input.enemyPositionsOverride, ...spec.enemySpawns]
+    : spec.enemySpawns;
+  const monsters = plan.units.map((unit, index) => {
+    let pos = enemyPool[index] ?? spec.enemySpawns[index]!;
+    if (occupied.has(`${pos.x},${pos.y}`)) {
+      const alt = enemyPool.find((cand) => !occupied.has(`${cand.x},${cand.y}`));
+      if (alt) {
+        pos = alt;
+      } else {
+        outer: for (let y = 0; y < spec.map.height; y += 1) {
+          for (let x = 0; x < spec.map.width; x += 1) {
+            if (!occupied.has(`${x},${y}`)) {
+              pos = { x, y };
+              break outer;
+            }
+          }
+        }
+      }
+    }
+    occupied.add(`${pos.x},${pos.y}`);
+    return buildEncounterCombatant(unit, index, { ...pos }, spec.id);
+  });
 
   const combat = startCombat({
     seed: plan.seed,
@@ -482,6 +512,15 @@ export function buildCampaignChapterCombat(input: {
       scenarioName: spec.map.scenarioName,
     },
   });
+
+  // Preserve custom formation facing after startCombat initializes default orientation
+  if (input.partyPositionsOverride) {
+    for (const c of combat.combatants) {
+      if (c.team !== "party") continue;
+      const override = input.partyPositionsOverride[c.id];
+      if (override) c.facing = override.facing;
+    }
+  }
 
   return { combat, plan };
 }

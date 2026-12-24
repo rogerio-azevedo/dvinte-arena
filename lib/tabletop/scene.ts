@@ -13,7 +13,7 @@ import type {
   Position,
 } from "@/lib/rules/types";
 
-export type HeroSceneStance = "watch" | "awake" | "sleeping";
+export type HeroSceneStance = "watch" | "awake" | "seated" | "sleeping";
 
 export type CueKind = "sound" | "silhouette_pass" | "prop_twitch" | "glint" | "mixed";
 
@@ -375,32 +375,59 @@ function pickInitialWatchIndex(party: readonly CharacterBuild[]): number {
   return bestIdx;
 }
 
+const STORY_CAMP_SLOTS: Array<{ pos: Position; facing: number }> = [
+  { pos: { x: 6, y: 4 }, facing: 135 },
+  { pos: { x: 8, y: 4 }, facing: 225 },
+  { pos: { x: 5, y: 5 }, facing: 90 },
+  { pos: { x: 9, y: 5 }, facing: 270 },
+  { pos: { x: 6, y: 6 }, facing: 45 },
+  { pos: { x: 8, y: 6 }, facing: 315 },
+];
+
 export function createCampSceneState(
   party: readonly CharacterBuild[],
   seed = 7701,
+  options?: { initialMode?: "gm-demo" | "story-camp" },
 ): TableSceneState {
   const heroes = party.slice(0, 6);
-  const watchIdx = pickInitialWatchIndex(heroes);
-  // Put the watch hero in slot 0 (north of the campfire), others in sleeping slots around the fire.
-  const ordered = [
-    ...(heroes[watchIdx] ? [heroes[watchIdx]!] : []),
-    ...heroes.filter((_, index) => index !== watchIdx),
-  ];
-
   const placements: Record<string, TableHeroPlacement> = {};
-  ordered.forEach((hero, index) => {
-    const slot = DEFAULT_CAMP_SLOTS[index] ?? {
-      pos: { x: 5 + index, y: 8 },
-      stance: "awake" as const,
-      facing: 180,
-    };
-    placements[hero.id] = {
-      heroId: hero.id,
-      position: { ...slot.pos },
-      facing: slot.facing,
-      stance: slot.stance,
-    };
-  });
+
+  if (options?.initialMode === "story-camp") {
+    // Story camp never auto-converts heroes into sleeping: players choose who sits, sleeps, or keeps watch.
+    heroes.forEach((hero, index) => {
+      const slot = STORY_CAMP_SLOTS[index] ?? {
+        pos: { x: 5 + index, y: 8 },
+        facing: 180,
+      };
+      placements[hero.id] = {
+        heroId: hero.id,
+        position: { ...slot.pos },
+        facing: slot.facing,
+        stance: "awake",
+      };
+    });
+  } else {
+    const watchIdx = pickInitialWatchIndex(heroes);
+    // Put the watch hero in slot 0 (north of the campfire), others in sleeping slots around the fire.
+    const ordered = [
+      ...(heroes[watchIdx] ? [heroes[watchIdx]!] : []),
+      ...heroes.filter((_, index) => index !== watchIdx),
+    ];
+
+    ordered.forEach((hero, index) => {
+      const slot = DEFAULT_CAMP_SLOTS[index] ?? {
+        pos: { x: 5 + index, y: 8 },
+        facing: 180,
+        stance: "awake" as const,
+      };
+      placements[hero.id] = {
+        heroId: hero.id,
+        position: { ...slot.pos },
+        facing: slot.facing,
+        stance: slot.stance,
+      };
+    });
+  }
 
   return {
     sceneId: "camp-night-clearing",
@@ -454,8 +481,11 @@ export function moveSceneHero(
         ...current,
         position: { x: pos.x, y: pos.y },
         facing,
-        // Moving a sleeping hero wakes them naturally into awake posture
-        stance: current.stance === "sleeping" ? "awake" : current.stance,
+        // Moving a sleeping or seated hero naturally stands them up into awake posture
+        stance:
+          current.stance === "sleeping" || current.stance === "seated"
+            ? "awake"
+            : current.stance,
       },
     },
   };
@@ -472,7 +502,7 @@ export function setHeroStance(
   const facing =
     stance === "watch"
       ? facingBetween(CAMPFIRE_CELL, current.position)
-      : stance === "sleeping"
+      : stance === "sleeping" || stance === "seated"
         ? facingBetween(current.position, CAMPFIRE_CELL)
         : current.facing;
 
@@ -508,7 +538,11 @@ export function getCueEligibleHeroIds(
         case "watch_only":
           return placement.stance === "watch";
         case "awake_only":
-          return placement.stance === "watch" || placement.stance === "awake";
+          return (
+            placement.stance === "watch" ||
+            placement.stance === "awake" ||
+            placement.stance === "seated"
+          );
         case "all":
           return true;
         case "specific_heroes":
@@ -781,7 +815,7 @@ export function alertCampParty(state: TableSceneState): TableSceneState {
   const nextPlacements: Record<string, TableHeroPlacement> = {};
   for (const [heroId, placement] of Object.entries(state.placements)) {
     nextPlacements[heroId] =
-      placement.stance === "sleeping"
+      placement.stance === "sleeping" || placement.stance === "seated"
         ? {
             ...placement,
             stance: "awake",

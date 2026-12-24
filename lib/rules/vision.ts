@@ -35,7 +35,7 @@ export const CODE_TO_CELL_VISION: readonly CellVisionState[] = [
   "visible-bright",
 ];
 
-export type VisionStance = "watch" | "awake" | "sleeping";
+export type VisionStance = "watch" | "awake" | "seated" | "sleeping";
 
 export interface VisionProfile {
   /** Multiplicador de alcance de fontes de luz (1 = normal, 2 = Visão na penumbra 3.5). */

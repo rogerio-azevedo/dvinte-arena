@@ -7,7 +7,14 @@ import {socket, poseArrow, arrowPoint, arrowMs, SOLAR_DRAW_MS} from "./solar-pro
 import * as THREE from "three";
 import { moveStepMs } from "@/lib/game/move-animation";
 import type { AttackFx } from "@/lib/game/attack-fx";
-import { attackFxPending, nextProneVisual, shouldAnimateMove, targetReactionClip } from "@/lib/game/board-anim";
+import {
+  attackFxPending,
+  nextProneVisual,
+  resolveVoluntaryPosturePlan,
+  shouldAnimateMove,
+  targetReactionClip,
+  type VoluntaryPosture,
+} from "@/lib/game/board-anim";
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
@@ -205,6 +212,9 @@ interface Mini {
   statusKey: string;
   fallen: boolean;
   prone: boolean;
+  voluntaryPosture: VoluntaryPosture;
+  legacyRigidLie: boolean;
+  postureToken: number;
   flash: number;
   flashMaterials: THREE.MeshStandardMaterial[];
   motion?: FigureMotion;
@@ -475,7 +485,7 @@ export class BoardScene {
       shouldAnimateMove(previous.combat.lastMove, combat.lastMove)
         ? combat.lastMove!
         : null;
-    this.syncMinis(incomingMove?.actorId);
+    this.syncMinis(incomingMove?.actorId, !wasPrimed || epochChanged);
     if (incomingMove) {
       this.startMove(incomingMove.actorId, incomingMove.path, incomingMove.tag);
     }
@@ -1050,7 +1060,7 @@ export class BoardScene {
     }
   }
 
-  private syncMinis(skipId?: string): void {
+  private syncMinis(skipId?: string, snapPosture = false): void {
     const { combat, currentId, selectedId } = this.props;
     const visible = combat.combatants;
     const visibleIds = new Set(visible.map((c) => c.id));
@@ -1101,7 +1111,13 @@ export class BoardScene {
         mini.loadoutKey = loadoutKey;
         this.reloadFigure(mini, combatant);
       }
-      this.refreshMini(mini, combatant, currentId === combatant.id, selectedId === combatant.id);
+      this.refreshMini(
+        mini,
+        combatant,
+        currentId === combatant.id,
+        selectedId === combatant.id,
+        snapPosture,
+      );
     }
     this.syncHoldLinks();
     this.primed = true;
@@ -1255,6 +1271,9 @@ export class BoardScene {
       statusKey: "",
       fallen: false,
       prone: false,
+      voluntaryPosture: "standing",
+      legacyRigidLie: false,
+      postureToken: 0,
       flash: 0,
       flashMaterials: [],
       posedDeath: false,
@@ -1293,6 +1312,7 @@ export class BoardScene {
       mini.motion = loaded.userData.motion as FigureMotion | undefined;
       mini.elevation = loaded.userData.placeholder ? 0 : ((loaded.userData.elevation as number) ?? 0);
       if (!mini.fallen) {
+        this.syncVoluntaryPosture(mini, mini.voluntaryPosture, true);
         this.applyRestingPose(mini);
       } else if (mini.motion) {
         const deathClip = this.snapDeath(mini);
@@ -1338,7 +1358,13 @@ export class BoardScene {
     });
   }
 
-  private refreshMini(mini: Mini, combatant: Combatant, isCurrent: boolean, isSelected: boolean): void {
+  private refreshMini(
+    mini: Mini,
+    combatant: Combatant,
+    isCurrent: boolean,
+    isSelected: boolean,
+    snapPosture = false,
+  ): void {
     const pending = this.props.combat.pendingAoo;
     const aoo = pending?.moverId === combatant.id || pending?.reactorId === combatant.id;
     const hovered = this.props.hoverId === combatant.id;
@@ -1353,9 +1379,11 @@ export class BoardScene {
       this.props.sceneMode === "exploration"
         ? stance === "watch"
           ? "VIGIA"
-          : stance === "sleeping"
-            ? "DORMINDO"
-            : ""
+          : stance === "seated"
+            ? "SENTADO"
+            : stance === "sleeping"
+              ? "DORMINDO"
+              : ""
         : "";
     const label = conditionLabel(combatant) || stanceLabel;
     const raging = isRaging(combatant.conditions);
@@ -1413,13 +1441,32 @@ export class BoardScene {
     if (hideCorpseChrome) {
       mini.turnRing.visible = false;
     }
-    const wantsProne =
-      combatant.conditions.includes("prone") ||
-      (this.props.sceneMode === "exploration" && stance === "sleeping");
+    const wantsProne = combatant.conditions.includes("prone");
+    const wasProne = mini.prone;
     if (!this.primed) {
       mini.prone = wantsProne && !mini.fallen;
     } else {
       mini.prone = nextProneVisual(mini.prone, wantsProne, mini.fallen, holdFalls);
+    }
+    const targetPosture: VoluntaryPosture =
+      !mini.fallen && !mini.prone && this.props.sceneMode === "exploration"
+        ? stance === "seated"
+          ? "seated"
+          : stance === "sleeping"
+            ? "sleeping"
+            : "standing"
+        : "standing";
+    const stoodUpFromCombatProne =
+      wasProne && !mini.prone && !mini.fallen && !snapPosture && this.primed && !this.fxRunning;
+    if (stoodUpFromCombatProne && !this.reducedMotion && mini.motion?.clips.includes("Lie_StandUp")) {
+      mini.voluntaryPosture = "standing";
+      mini.legacyRigidLie = false;
+      this.playOneShotPosture(mini, "Lie_StandUp", "Idle_A", 1.5);
+    } else if (
+      targetPosture !== mini.voluntaryPosture ||
+      (snapPosture && targetPosture !== "standing")
+    ) {
+      this.syncVoluntaryPosture(mini, targetPosture, snapPosture || !this.primed);
     }
     if (!this.fxRunning) {
       if (mini.fallen && !mini.posedDeath) {
@@ -1433,10 +1480,69 @@ export class BoardScene {
     }
   }
 
+  private playOneShotPosture(
+    mini: Mini,
+    clipName: string,
+    thenClip: string | undefined,
+    timeScale = 1.25,
+  ): void {
+    const token = ++mini.postureToken;
+    const played = mini.motion?.play(clipName, { restart: true, timeScale });
+    if (!played) {
+      if (thenClip === "Idle_A") this.playIdle(mini);
+      else if (thenClip) mini.motion?.play(thenClip);
+      return;
+    }
+    if (!thenClip) return;
+    const durationMs = Math.max(120, ((mini.motion?.duration(clipName) ?? 0.8) * 1000) / timeScale);
+    void this.wait(durationMs).then(() => {
+      if (this.disposed || mini.postureToken !== token || mini.fallen) return;
+      if (thenClip === "Idle_A") this.playIdle(mini);
+      else mini.motion?.play(thenClip);
+    });
+  }
+
+  private syncVoluntaryPosture(mini: Mini, next: VoluntaryPosture, snap: boolean): void {
+    const previous = mini.voluntaryPosture;
+    mini.voluntaryPosture = next;
+    mini.postureToken += 1;
+    if (mini.fallen || mini.prone) {
+      mini.legacyRigidLie = false;
+      return;
+    }
+    const plan = resolveVoluntaryPosturePlan({
+      previous,
+      next,
+      availableClips: mini.motion?.clips ?? [],
+      snap,
+      reducedMotion: this.reducedMotion,
+    });
+    mini.legacyRigidLie = plan.legacyRigidLie;
+    if (!mini.motion) return;
+    if (!plan.clip) {
+      if (next === "standing" || plan.legacyRigidLie || next === "seated") {
+        this.playIdle(mini);
+      }
+      return;
+    }
+    if (plan.thenClip && !plan.immediate) {
+      const speed = plan.clip.startsWith("Lie_") ? 1.45 : 1.15;
+      this.playOneShotPosture(mini, plan.clip, plan.thenClip, speed);
+      return;
+    }
+    if (plan.clip === "Idle_A") {
+      const clips = monsterMotionClips(mini.miniId);
+      mini.motion.playFirst(clips.idle, { immediate: plan.immediate });
+    } else {
+      mini.motion.play(plan.clip, { immediate: plan.immediate });
+    }
+  }
+
   private applyRestingPose(mini: Mini): void {
-    mini.figure.rotation.x = mini.prone ? -Math.PI / 2.4 : 0;
-    mini.figure.position.y = BASE_HEIGHT + (mini.prone ? 0 : mini.elevation);
-    mini.figure.position.z = mini.prone ? mini.radius * 0.4 : 0;
+    const rigidTilted = mini.prone || mini.legacyRigidLie;
+    mini.figure.rotation.x = rigidTilted ? -Math.PI / 2.4 : 0;
+    mini.figure.position.y = BASE_HEIGHT + (rigidTilted ? 0 : mini.elevation);
+    mini.figure.position.z = rigidTilted ? mini.radius * 0.4 : 0;
   }
 
   private syncRageLook(mini: Mini, raging: boolean): void {
@@ -1880,6 +1986,10 @@ export class BoardScene {
   private startMove(id: string, path: Position[], tag?: string): void {
     const mini = this.minis.get(id);
     if (!mini || path.length < 2) return;
+    mini.postureToken += 1;
+    mini.voluntaryPosture = "standing";
+    mini.legacyRigidLie = false;
+    this.applyRestingPose(mini);
     if (this.reducedMotion) {
       mini.root.position.copy(this.cellToWorld(path[path.length - 1]));
       return;
@@ -2128,6 +2238,9 @@ export class BoardScene {
   private standUp(mini: Mini): void {
     mini.fallen = false;
     mini.prone = false;
+    mini.voluntaryPosture = "standing";
+    mini.legacyRigidLie = false;
+    mini.postureToken += 1;
     mini.posedDeath = false;
     mini.base.visible = true;
     mini.ring.visible = true;
@@ -2463,6 +2576,9 @@ export class BoardScene {
     const wasProne = mini.prone;
     mini.fallen = true;
     mini.prone = false;
+    mini.voluntaryPosture = "standing";
+    mini.legacyRigidLie = false;
+    mini.postureToken += 1;
     mini.turnRing.visible = false;
     const hideChrome = () => {
       if (!permanentDeath) return;

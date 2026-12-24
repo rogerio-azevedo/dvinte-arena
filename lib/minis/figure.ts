@@ -18,8 +18,8 @@ import { miniSpec } from "./manifest";
 export interface FigureMotion {
   mixer: THREE.AnimationMixer;
   clips: string[];
-  play(name: string, options?: { timeScale?: number; restart?: boolean }): boolean;
-  playFirst(names: readonly string[], options?: { timeScale?: number; restart?: boolean }): string | null;
+  play(name: string, options?: { timeScale?: number; restart?: boolean; immediate?: boolean }): boolean;
+  playFirst(names: readonly string[], options?: { timeScale?: number; restart?: boolean; immediate?: boolean }): string | null;
   snapToEnd(name: string): boolean;
   snapFirstToEnd(names: readonly string[]): string | null;
   duration(name: string): number;
@@ -69,7 +69,14 @@ function loadKaykitClips(): Promise<Map<string, THREE.AnimationClip>> {
 }
 
 function isLoopingClip(name: string): boolean {
-  return name.startsWith("Idle") || name.startsWith("Walk") || name.startsWith("Running");
+  return (
+    name.startsWith("Idle") ||
+    name.startsWith("Walk") ||
+    name.startsWith("Running") ||
+    name === "Sit_Floor_Idle" ||
+    name === "Sit_Chair_Idle" ||
+    name === "Lie_Idle"
+  );
 }
 
 function attachMotion(
@@ -97,14 +104,24 @@ function attachMotion(
       if (!next) return false;
       if (active === next && next.isRunning() && !options?.restart) return true;
       if (alternate) strikeIndex = (strikeIndex + 1) % strikes.length;
-      active?.fadeOut(0.08);
+      const immediate = Boolean(options?.immediate);
+      if (immediate) {
+        mixer.stopAllAction();
+      } else {
+        active?.fadeOut(0.08);
+      }
       next.reset().setEffectiveWeight(1);
       const once = !isLoopingClip(name);
       next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
       next.clampWhenFinished = once;
       const defaultScale = name.startsWith("Walking") ? 1.6 : 1;
       next.setEffectiveTimeScale(options?.timeScale ?? defaultScale);
-      next.fadeIn(0.08).play();
+      if (immediate) {
+        next.play();
+        mixer.update(0);
+      } else {
+        next.fadeIn(0.08).play();
+      }
       active = next;
       figure.userData.clip = name;
       return true;

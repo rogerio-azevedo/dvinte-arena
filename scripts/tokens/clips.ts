@@ -10,6 +10,7 @@ const FILES = [
   `${ROOT}/Rig_Medium_MovementAdvanced.glb`,
   `${ROOT}/Rig_Medium_CombatMelee.glb`,
   `${ROOT}/Rig_Medium_CombatRanged.glb`,
+  `${ROOT}/Rig_Medium_Simulation.glb`,
 ];
 
 let cache: Promise<Map<string, THREE.AnimationClip>> | null = null;

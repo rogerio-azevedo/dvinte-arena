@@ -164,19 +164,26 @@ function buildCampBedrolls(): THREE.Group {
   const group = new THREE.Group();
   const matRoll = new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.95 });
   const matBlanket = new THREE.MeshStandardMaterial({ color: 0x7a4f34, roughness: 0.94 });
+  const matBlanketAlt = new THREE.MeshStandardMaterial({ color: 0x5f4632, roughness: 0.94 });
   const spots = [
     { x: 5, y: 5, yaw: 0.12 },
     { x: 9, y: 5, yaw: -0.1 },
     { x: 7, y: 7, yaw: Math.PI / 2 },
+    { x: 6, y: 7, yaw: Math.PI / 2 + 0.15 },
+    { x: 8, y: 7, yaw: Math.PI / 2 - 0.14 },
+    { x: 5, y: 6, yaw: 0.25 },
   ];
-  for (const spot of spots) {
+  spots.forEach((spot, index) => {
     const p = world(spot.x, spot.y);
     const roll = new THREE.Group();
-    const mat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.035, 0.44), matBlanket);
+    const mat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.78, 0.035, 0.46),
+      index % 2 === 0 ? matBlanket : matBlanketAlt,
+    );
     mat.position.y = 0.02;
     mat.receiveShadow = true;
     mat.raycast = () => {};
-    const pillow = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.42, 7), matRoll);
+    const pillow = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.44, 7), matRoll);
     pillow.rotation.x = Math.PI / 2;
     pillow.position.set(-0.33, 0.065, 0);
     pillow.raycast = () => {};
@@ -185,6 +192,42 @@ function buildCampBedrolls(): THREE.Group {
     roll.rotation.y = spot.yaw;
     roll.userData.fogWorldPos = { x: p.x, z: p.z };
     group.add(roll);
+  });
+  return group;
+}
+
+function buildCampSeatingLogs(): THREE.Group {
+  const group = new THREE.Group();
+  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4c3422, roughness: 0.96 });
+  const cutMat = new THREE.MeshStandardMaterial({ color: 0x8f6b47, roughness: 0.9 });
+  // Rustic sitting logs placed just behind the inner campfire ring spots (non-blocking, non-raycastable)
+  const logs = [
+    { x: 6, y: 4, offsetX: -0.22, offsetZ: -0.22, yaw: Math.PI / 4, len: 0.86 },
+    { x: 8, y: 4, offsetX: 0.22, offsetZ: -0.22, yaw: -Math.PI / 4, len: 0.86 },
+    { x: 6, y: 6, offsetX: -0.22, offsetZ: 0.22, yaw: -Math.PI / 4, len: 0.86 },
+    { x: 8, y: 6, offsetX: 0.22, offsetZ: 0.22, yaw: Math.PI / 4, len: 0.86 },
+  ];
+  for (const spec of logs) {
+    const p = world(spec.x, spec.y);
+    const logGroup = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.125, spec.len, 8), barkMat);
+    trunk.rotation.z = Math.PI / 2;
+    trunk.position.y = 0.11;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    trunk.raycast = () => {};
+    for (const side of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.CircleGeometry(0.11, 8), cutMat);
+      cap.position.set((side * spec.len) / 2, 0.11, 0);
+      cap.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      cap.raycast = () => {};
+      logGroup.add(cap);
+    }
+    logGroup.add(trunk);
+    logGroup.position.set(p.x + spec.offsetX, 0, p.z + spec.offsetZ);
+    logGroup.rotation.y = spec.yaw;
+    logGroup.userData.fogWorldPos = { x: p.x, z: p.z };
+    group.add(logGroup);
   }
   return group;
 }
@@ -303,9 +346,9 @@ export function buildCampNightScenery(
   tiles.raycast = () => {};
   group.add(tiles);
 
-  // Campfire + bedrolls
+  // Campfire + bedrolls + rustic sitting logs
   const { group: fireGroup, handle: flicker } = buildProceduralCampfire();
-  group.add(fireGroup, buildCampBedrolls());
+  group.add(fireGroup, buildCampBedrolls(), buildCampSeatingLogs());
 
   // Props + forest ring
   const entries = [...CAMP_WALL_PROPS, ...campNightFoliage()].map((spec) => ({

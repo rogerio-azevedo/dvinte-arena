@@ -19,7 +19,9 @@ import {
 import { roomMessage, RoomRequestError } from "@/lib/client/lobby";
 import { isValidCampaignHero, PILOT_CLASS_OPTIONS } from "@/lib/campaign/party";
 import { DIFFICULTIES } from "@/lib/campaign/adaptive";
+import { getCampaignChapter } from "@/lib/campaign/valdoria";
 import { OnlinePresentationCursor } from "@/lib/game/online-presentation";
+import { CampaignCampScene } from "@/components/campaign/CampaignCampScene";
 import { CampaignInventory } from "@/components/campaign/CampaignInventory";
 import {
   api,
@@ -280,6 +282,22 @@ export function Table({ id }: { id: string }) {
     ? "Sincronização interrompida. Tentando reconectar…"
     : error;
   const combat = state?.session && state.progress.activeCombat;
+  const activeChapter = state ? getCampaignChapter(state.progress.activeChapterId) : undefined;
+  const activeStage =
+    state && activeChapter?.journey
+      ? activeChapter.journey.stages.find(
+          (st) => st.id === state.progress.journeys?.[activeChapter.id]?.stageId,
+        )
+      : undefined;
+  const activeCampStage =
+    state?.session &&
+    !combat &&
+    state.progress.phase === "chapter_scene" &&
+    activeStage?.kind === "camp" &&
+    state.progress.activeCamp
+      ? activeStage
+      : null;
+  const myHero = state?.party.find((h) => h.ownerId === state.you) ?? null;
   if (wizardOpen && !state && entry?.inviteId)
     return (
       <main className={s.page}>
@@ -333,6 +351,43 @@ export function Table({ id }: { id: string }) {
           exit={() => show(true)}
         />
       </>
+    );
+  if (state && activeCampStage && activeChapter && state.progress.activeCamp && !group)
+    return (
+      <CampaignCampScene
+        mode="coop"
+        chapter={activeChapter}
+        stage={activeCampStage}
+        camp={state.progress.activeCamp}
+        party={state.party}
+        controlledHeroId={myHero?.id ?? null}
+        canLead={admin}
+        externalVision={state.campVision ?? null}
+        externalCue={state.campCue ?? null}
+        externalLightIds={state.activeLightIds}
+        presentationEpoch={presentationEpoch}
+        busy={busy || offline}
+        error={message || null}
+        exitLabel="Grupo"
+        onExit={() => show(true)}
+        onMoveHero={(_heroId, destination) => void play({ type: "camp-move", destination })}
+        onSetStance={(_heroId, stance) => void play({ type: "camp-stance", stance })}
+        onToggleLight={(_heroId, itemId, active) =>
+          void play({ type: "camp-light", itemId, active })
+        }
+        onStartNightWatch={() => void play({ type: "camp-watch" })}
+        onPerceive={({ skillId, stimulusChoiceId, accessibleBypass }) =>
+          void play({
+            type: "camp-perceive",
+            skillId,
+            ...(stimulusChoiceId ? { stimulusChoiceId } : {}),
+            ...(accessibleBypass ? { accessibleBypass } : {}),
+          })
+        }
+        onIgnoreCue={() => void play({ type: "camp-ignore-cue" })}
+        onStartCombat={() => void play({ type: "start" })}
+        onEvade={() => void play({ type: "camp-evade" })}
+      />
     );
   return (
     <main className={s.page}>
@@ -480,6 +535,12 @@ export function Table({ id }: { id: string }) {
                     </button>
                   </>
                 )}
+              </>
+            ) : activeCampStage ? (
+              <>
+                <h2>Acampamento antes da ponte</h2>
+                <p>O grupo está reunido na clareira da fogueira. Volte ao tabuleiro 3D para ajustar postura, posição e vigília.</p>
+                <button onClick={() => show(false)}>Voltar ao acampamento</button>
               </>
             ) : (
               <Journey

@@ -258,6 +258,16 @@ async function create(role: Role, f: boolean) {
         );
     }
   }
+  const POSTURE_CLIP_NAMES = [
+    "Sit_Floor_Down",
+    "Sit_Floor_Idle",
+    "Sit_Floor_StandUp",
+    "Lie_Down",
+    "Lie_Idle",
+    "Lie_StandUp",
+  ] as const;
+  const POSTURE_SET = new Set<string>(POSTURE_CLIP_NAMES);
+
   const clips = pickClips(await loadKaykitClipLibrary(), [
     "Idle_A",
     "Walking_A",
@@ -271,9 +281,13 @@ async function create(role: Role, f: boolean) {
     "Melee_1H_Attack_Stab",
     "Melee_2H_Attack_Chop",
     "Ranged_2H_Shoot",
+    ...POSTURE_CLIP_NAMES,
   ]);
   for (const clip of clips) {
     clip.tracks = clip.tracks.filter((t) => !t.name.startsWith("root."));
+    if (POSTURE_SET.has(clip.name)) {
+      retargetPostureClip(rig, clip, role, weapon);
+    }
     if ((clip.name.includes("Attack") || clip.name.includes("Ranged")) && role !== "ranger" && weapon.rotation.z) {
       const t = clip.duration,
         a = weapon.rotation.z;
@@ -345,6 +359,234 @@ async function create(role: Role, f: boolean) {
   });
   await exportGlb(rig, clips, "public/minis/solar/" + role + "-" + (f ? "f" : "m") + ".glb");
 }
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function isConstantVec3(values: ArrayLike<number>, target: T.Vector3, eps = 1e-4): boolean {
+  for (let i = 0; i < values.length; i += 3) {
+    if (
+      Math.abs(values[i]! - target.x) > eps ||
+      Math.abs(values[i + 1]! - target.y) > eps ||
+      Math.abs(values[i + 2]! - target.z) > eps
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function retargetPostureClip(rig: T.Group, clip: T.AnimationClip, role: Role, weapon: T.Group) {
+  const restUnit = new T.Vector3(1, 1, 1);
+  // Prune redundant constant scale and constant rest-position tracks to keep GLBs compact.
+  clip.tracks = clip.tracks.filter((track) => {
+    const dot = track.name.indexOf(".");
+    if (dot < 0) return true;
+    const nodeName = track.name.slice(0, dot);
+    const prop = track.name.slice(dot + 1);
+    if (prop === "scale") {
+      return !isConstantVec3(track.values, restUnit, 1e-3);
+    }
+    if (prop === "position" && nodeName !== "hips") {
+      const node = rig.getObjectByName(nodeName);
+      if (node && isConstantVec3(track.values, node.position, 1e-3)) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const hipsPos = clip.tracks.find((t) => t.name === "hips.position");
+  const hipsRot = clip.tracks.find((t) => t.name === "hips.quaternion");
+  if (!hipsPos || !hipsRot) return;
+
+  const isLie = clip.name.startsWith("Lie_");
+  const times = Array.from(hipsPos.times);
+  const up = new T.Vector3();
+  const qTmp = new T.Quaternion();
+
+  // Compute continuous sitWeight (0=standing, 1=sitting low) & lieWeight (0=upright, 1=lying horizontal)
+  // directly from hips kinematics so Down end === Idle === StandUp start with zero pop.
+  const sitWeights: number[] = [];
+  const lieWeights: number[] = [];
+  for (let i = 0; i < times.length; i += 1) {
+    const y = hipsPos.values[i * 3 + 1]!;
+    // Sample hips quaternion at matching time (closest index)
+    const qi = Math.min(
+      Math.floor(hipsRot.values.length / 4) - 1,
+      Math.round((i / Math.max(1, times.length - 1)) * (hipsRot.times.length - 1)),
+    );
+    qTmp.fromArray(hipsRot.values, qi * 4);
+    up.set(0, 1, 0).applyQuaternion(qTmp);
+    const lieW = isLie ? clamp01((0.68 - Math.abs(up.y)) / 0.52) : 0;
+    const sitW = clamp01((0.36 - y) / (0.36 - 0.085)) * (1 - lieW * 0.6);
+    lieWeights.push(lieW);
+    sitWeights.push(sitW);
+    if (lieW > 0) {
+      // Lift lying torso slightly so chunky Solar pauldrons, sleeves, hats, and robes rest flush on the bedroll/ground.
+      const lift = role === "wizard" || role === "druid" || role === "barbarian" ? 0.14 : 0.11;
+      hipsPos.values[i * 3 + 1] = y + lift * lieW;
+    }
+  }
+
+  // Smoothly compress/drape floor-length robes and tabards when sitting on the floor.
+  const skirt = rig.getObjectByName("RobeSkirt");
+  if (skirt) {
+    const minScaleY =
+      role === "wizard"
+        ? 0.35
+        : role === "cleric"
+          ? 0.48
+          : role === "druid"
+            ? 0.54
+            : role === "paladin"
+              ? 0.64
+              : 0.74;
+    const scaleVals: number[] = [];
+    for (let i = 0; i < times.length; i += 1) {
+      const s = sitWeights[i]!;
+      scaleVals.push(1 + 0.08 * s, 1 - (1 - minScaleY) * s, 1 + 0.14 * s);
+    }
+    clip.tracks.push(new T.VectorKeyframeTrack("RobeSkirt.scale", times, scaleVals));
+  }
+
+  // Drape back capes/mantles so they rest behind the hero instead of piercing the ground.
+  const mantleNode = rig.getObjectByName("Mantle");
+  if (mantleNode) {
+    const scaleVals: number[] = [];
+    const rotVals: number[] = [];
+    const restQ = mantleNode.quaternion.clone();
+    const targetQ = new T.Quaternion();
+    for (let i = 0; i < times.length; i += 1) {
+      const s = sitWeights[i]!;
+      const l = lieWeights[i]!;
+      const compress = Math.max(s * 0.34, l * 0.25);
+      scaleVals.push(1, 1 - compress, 1);
+      targetQ.copy(restQ).multiply(new T.Quaternion().setFromEuler(new T.Euler(-0.32 * s + 0.18 * l, 0, 0)));
+      rotVals.push(targetQ.x, targetQ.y, targetQ.z, targetQ.w);
+    }
+    clip.tracks.push(new T.VectorKeyframeTrack("Mantle.scale", times, scaleVals));
+    clip.tracks.push(new T.QuaternionKeyframeTrack("Mantle.quaternion", times, rotVals));
+  }
+
+  // Sorcerer split coat tails
+  for (const side of [-1, 1]) {
+    const tail = rig.getObjectByName(`Casaca${side}`);
+    if (!tail) continue;
+    const scaleVals: number[] = [];
+    for (let i = 0; i < times.length; i += 1) {
+      const w = Math.max(sitWeights[i]! * 0.5, lieWeights[i]! * 0.44);
+      scaleVals.push(1, 1 - w, 1);
+    }
+    clip.tracks.push(new T.VectorKeyframeTrack(`${tail.name}.scale`, times, scaleVals));
+  }
+
+  // Rogue trailing scarf
+  const scarf = rig.getObjectByName("Scarf");
+  if (scarf && isLie) {
+    const restQ = scarf.quaternion.clone();
+    const scaleVals: number[] = [];
+    const rotVals: number[] = [];
+    const q = new T.Quaternion();
+    for (let i = 0; i < times.length; i += 1) {
+      const l = lieWeights[i]!;
+      q.copy(restQ).multiply(new T.Quaternion().setFromEuler(new T.Euler(0, -1.45 * l, 0.65 * l)));
+      rotVals.push(q.x, q.y, q.z, q.w);
+      scaleVals.push(1 - 0.58 * l, 1, 1);
+    }
+    clip.tracks.push(new T.QuaternionKeyframeTrack("Scarf.quaternion", times, rotVals));
+    clip.tracks.push(new T.VectorKeyframeTrack("Scarf.scale", times, scaleVals));
+  }
+
+  // Bard lute slung across torso: tuck neatly along chest while lying down
+  const lute = rig.getObjectByName("Alaude");
+  if (lute && isLie) {
+    const restPos = lute.position.clone();
+    const restQ = lute.quaternion.clone();
+    const posVals: number[] = [];
+    const rotVals: number[] = [];
+    const q = new T.Quaternion();
+    for (let i = 0; i < times.length; i += 1) {
+      const l = lieWeights[i]!;
+      posVals.push(restPos.x + 0.08 * l, restPos.y + 0.18 * l, restPos.z - 0.34 * l);
+      q.copy(restQ).multiply(new T.Quaternion().setFromEuler(new T.Euler(0.35 * l, 0, 0.65 * l)));
+      rotVals.push(q.x, q.y, q.z, q.w);
+    }
+    clip.tracks.push(new T.VectorKeyframeTrack("Alaude.position", times, posVals));
+    clip.tracks.push(new T.QuaternionKeyframeTrack("Alaude.quaternion", times, rotVals));
+  }
+
+  // Shield on left arm: rotate flat parallel to the floor and rest on top of the forearm while lying down.
+  const shield = rig.getObjectByName("Escudo");
+  if (shield && isLie) {
+    const restQ = shield.quaternion.clone();
+    const restPos = shield.position.clone();
+    const rotVals: number[] = [];
+    const posVals: number[] = [];
+    const q = new T.Quaternion();
+    for (let i = 0; i < times.length; i += 1) {
+      const l = lieWeights[i]!;
+      q.copy(restQ).multiply(new T.Quaternion().setFromEuler(new T.Euler(-0.35 * l, 1.35 * l, 0)));
+      rotVals.push(q.x, q.y, q.z, q.w);
+      posVals.push(restPos.x - 0.18 * l, restPos.y + 0.04 * l, restPos.z + 0.06 * l);
+    }
+    clip.tracks.push(new T.QuaternionKeyframeTrack("Escudo.quaternion", times, rotVals));
+    clip.tracks.push(new T.VectorKeyframeTrack("Escudo.position", times, posVals));
+  }
+
+  // Weapons (bow / long staff): angle gently parallel to the ground while lying down
+  if (isLie && (role === "ranger" || role === "wizard" || role === "sorcerer" || role === "druid" || role === "monk")) {
+    const restQ = weapon.quaternion.clone();
+    const restPos = weapon.position.clone();
+    const rotVals: number[] = [];
+    const posVals: number[] = [];
+    const q = new T.Quaternion();
+    const delta = role === "ranger" ? new T.Euler(-0.75, -0.7, -0.5) : new T.Euler(0, 0, -0.65);
+    for (let i = 0; i < times.length; i += 1) {
+      const l = lieWeights[i]!;
+      q.copy(restQ).multiply(new T.Quaternion().setFromEuler(new T.Euler(delta.x * l, delta.y * l, delta.z * l)));
+      rotVals.push(q.x, q.y, q.z, q.w);
+      if (role === "ranger") {
+        posVals.push(restPos.x - 0.18 * l, restPos.y + 0.08 * l, restPos.z + 0.05 * l);
+      }
+    }
+    clip.tracks.push(new T.QuaternionKeyframeTrack("Weapon.quaternion", times, rotVals));
+    if (role === "ranger") {
+      clip.tracks.push(new T.VectorKeyframeTrack("Weapon.position", times, posVals));
+    }
+  }
+
+  // Keep posture clips lightweight by removing near-identical interior keyframes.
+  downsamplePostureTracks(clip);
+  clip.optimize();
+}
+
+function downsamplePostureTracks(clip: T.AnimationClip): void {
+  const isIdle = clip.name.endsWith("_Idle");
+  const stride = isIdle ? 3 : 2;
+  for (const track of clip.tracks) {
+    const count = track.times.length;
+    if (count <= 4) continue;
+    const itemSize = track.getValueSize();
+    const keep: number[] = [0];
+    for (let i = stride; i < count - 1; i += stride) {
+      keep.push(i);
+    }
+    keep.push(count - 1);
+    const nextTimes = new Float32Array(keep.length);
+    const nextValues = new Float32Array(keep.length * itemSize);
+    for (let k = 0; k < keep.length; k += 1) {
+      const src = keep[k]!;
+      nextTimes[k] = track.times[src]!;
+      for (let c = 0; c < itemSize; c += 1) {
+        nextValues[k * itemSize + c] = track.values[src * itemSize + c]!;
+      }
+    }
+    track.times = nextTimes;
+    track.values = nextValues;
+  }
+}
+
 function turn(clip: T.AnimationClip, joint: string, x: number, y: number, z: number) {
   const track = clip.tracks.find((t) => t.name === joint + ".quaternion")!;
   const rotation = new T.Quaternion().setFromEuler(new T.Euler(x, y, z));
@@ -353,7 +595,12 @@ function turn(clip: T.AnimationClip, joint: string, x: number, y: number, z: num
   }
 }
 async function main() {
-  for (const { id: role } of SOLAR_ROLES.slice(0, Number(process.argv[2] || SOLAR_ROLES.length)))
+  const args = process.argv.slice(2);
+  const selected =
+    args.length > 0 && args.every((arg) => Number.isNaN(Number(arg)))
+      ? SOLAR_ROLES.filter((entry) => args.includes(entry.id))
+      : SOLAR_ROLES.slice(0, Number(args[0] || SOLAR_ROLES.length));
+  for (const { id: role } of selected)
     for (const f of [true, false]) await create(role, f);
 }
 void main();

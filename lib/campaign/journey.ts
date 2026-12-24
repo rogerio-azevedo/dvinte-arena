@@ -6,6 +6,7 @@ import { replaceToken } from "@/lib/game/token";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import type { CharacterBuild, CombatState, EquipSlot } from "@/lib/rules/types";
 import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
+import { createCampaignCampState } from "./camp";
 import { buildCampaignChapterCombat } from "./encounter";
 import { getLegalExplorationEventIds } from "./exploration/catalog";
 import {
@@ -14,7 +15,7 @@ import {
   syncCampaignCombatVision,
 } from "./vision";
 import type {
-  CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
+  CampaignCampStage, CampaignChapter, CampaignEncounterReward, CampaignEncounterStage, CampaignJourneyProgress,
   CampaignSaveV1, CampaignStage,
 } from "./types";
 import { CAMPAIGN_VALDORIA, canAccessChapter, getCampaignChapter } from "./valdoria";
@@ -55,12 +56,24 @@ export function openJourneyChapter(save: CampaignSaveV1, chapter: CampaignChapte
   const existing = journeyProgress(save, chapter.id);
   const progress = existing ?? initialJourney(chapter);
   const stage = chapter.journey.stages.find((item) => item.id === progress.stageId);
-  const keepCombat = Boolean(existing && save.activeChapterId === chapter.id && stage?.kind === "encounter" &&
+  const keepCombat = Boolean(existing && save.activeChapterId === chapter.id &&
+    (stage?.kind === "encounter" || stage?.kind === "camp") &&
     save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint?.stageId === stage.id && save.activeCombat);
+  const keepCamp = Boolean(
+    !progress.completed && !keepCombat && stage?.kind === "camp" &&
+    save.activeCamp?.stageId === stage.id && save.activeCamp?.encounterId === stage.encounter.id,
+  );
+  const nextCamp =
+    !progress.completed && !keepCombat && stage?.kind === "camp"
+      ? (keepCamp
+          ? save.activeCamp!
+          : createCampaignCampState(stage, save.party, (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1))
+      : null;
   return bump(save, {
     activeChapterId: chapter.id, prologueCompleted: true,
     phase: progress.completed ? "chapter_complete" : keepCombat ? "combat" : "chapter_scene",
     journeys: storeJourney(save, progress),
+    activeCamp: nextCamp,
     activeCombat: keepCombat ? save.activeCombat : null,
     activeCombatVision: keepCombat ? (save.activeCombatVision ?? null) : null,
     checkpoint: keepCombat ? save.checkpoint : null,
@@ -69,13 +82,19 @@ export function openJourneyChapter(save: CampaignSaveV1, chapter: CampaignChapte
 }
 function transition(save: CampaignSaveV1, progress: CampaignJourneyProgress, stage: CampaignStage, next: string, event?: string, timestamp?: string): CampaignSaveV1 {
   const chapter = getCampaignChapter(progress.chapterId);
-  if (!chapter?.journey?.stages.some((item) => item.id === next)) return save;
+  const nextStage = chapter?.journey?.stages.find((item) => item.id === next);
+  if (!nextStage) return save;
   const updated: CampaignJourneyProgress = {
     ...progress, stageId: next, completedStageIds: unique(progress.completedStageIds, stage.id),
     events: unique(progress.events, event),
   };
+  const nextCamp =
+    nextStage.kind === "camp"
+      ? createCampaignCampState(nextStage, save.party, (updated.encounterAttempts[nextStage.encounter.id] ?? 0) + 1)
+      : null;
   return bump(save, {
     phase: "chapter_scene", journeys: storeJourney(save, updated),
+    activeCamp: nextCamp,
     activeCombat: null, activeCombatVision: null, checkpoint: null, lastEncounterSummary: null, postCombat: null,
   }, timestamp);
 }
@@ -117,10 +136,31 @@ export function skipOptionalEncounter(save: CampaignSaveV1, timestamp?: string):
   return transition(save, progress, stage, stage.optional.skipToStageId, stage.optional.event, timestamp);
 }
 
-function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterStage, retry: boolean, timestamp?: string): CampaignSaveV1 {
+function buildJourneyEncounter(
+  save: CampaignSaveV1,
+  stage: CampaignEncounterStage | CampaignCampStage,
+  retry: boolean,
+  timestamp?: string,
+): CampaignSaveV1 {
   const progress = journeyProgress(save), chapter = getCampaignChapter(save.activeChapterId);
   if (!progress || !chapter || progress.completed || !canAccessChapter(chapter, save.completedChapterIds)) throw new Error("Capítulo bloqueado.");
   if (progress.rewards[stage.encounter.id]) return save;
+  const campSnap =
+    stage.kind === "camp"
+      ? retry
+        ? save.checkpoint?.campSnapshot
+        : save.activeCamp &&
+            save.activeCamp.stageId === stage.id &&
+            (save.activeCamp.phase === "alerted" || save.activeCamp.phase === "ambush_ready")
+          ? {
+              placements: structuredClone(save.activeCamp.placements),
+              partyAlerted: save.activeCamp.partyAlerted,
+              enemySpawns: save.activeCamp.revealedEnemies.map((e) => ({ ...e.position })),
+            }
+          : undefined
+      : undefined;
+  if (stage.kind === "camp" && !campSnap) return save;
+
   const party = retry && save.checkpoint?.encounterId === stage.encounter.id && save.checkpoint.stageId === stage.id
     ? cloneParty(save.checkpoint.partySnapshot) : cloneParty(save.party);
   const partyVitals =
@@ -129,13 +169,92 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
       : save.partyVitals;
   const attempt = (progress.encounterAttempts[stage.encounter.id] ?? 0) + 1;
   const settings = save.settings ?? (chapter.number >= 3 ? DEFAULT_CAMPAIGN_SETTINGS : undefined);
-  const { combat, plan } = buildCampaignChapterCombat({ chapter, party, partyVitals, attempt, encounter: stage.encounter, settings, planOverride: retry && settings ? save.checkpoint?.plan : undefined });
-  const activeCombatVision = createCampaignEncounterVision(stage.encounter, combat);
+
+  const partyPositionsOverride = campSnap
+    ? Object.fromEntries(
+        party.map((hero) => {
+          const p = campSnap.placements[hero.id];
+          return [
+            hero.id,
+            p
+              ? {
+                  position: { ...p.position },
+                  facing: p.facing,
+                  prone: !campSnap.partyAlerted && p.stance === "sleeping",
+                }
+              : { position: { x: 6, y: 4 }, facing: 180, prone: false },
+          ];
+        }),
+      )
+    : undefined;
+
+  const planOverride =
+    retry && settings
+      ? save.checkpoint?.plan
+      : stage.kind === "camp" && save.activeCamp?.plan
+        ? save.activeCamp.plan
+        : undefined;
+
+  const { combat, plan } = buildCampaignChapterCombat({
+    chapter,
+    party,
+    partyVitals,
+    attempt,
+    encounter: stage.encounter,
+    settings,
+    planOverride,
+    partyPositionsOverride,
+    enemyPositionsOverride: campSnap?.enemySpawns,
+  });
+
+  let activeCombatVision = createCampaignEncounterVision(stage.encounter, combat);
+  if (activeCombatVision && stage.kind === "camp" && !retry && save.activeCamp?.vision) {
+    const heroLights = save.activeCamp.vision.lightSources.filter(
+      (s) => s.active && s.id.startsWith("hero-light:"),
+    );
+    if (heroLights.length > 0) {
+      activeCombatVision =
+        syncCampaignCombatVision(
+          {
+            ...activeCombatVision,
+            lightSources: [...activeCombatVision.lightSources, ...structuredClone(heroLights)],
+          },
+          combat,
+        ) ?? activeCombatVision;
+    }
+  }
+
   const now = timestamp ?? new Date().toISOString();
-  const updated = { ...progress, encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt } };
+  const campEvent =
+    stage.kind === "camp" && campSnap
+      ? campSnap.partyAlerted
+        ? stage.alertedEvent
+        : stage.ambushedEvent
+      : undefined;
+  const updated = {
+    ...progress,
+    encounterAttempts: { ...progress.encounterAttempts, [stage.encounter.id]: attempt },
+    events: unique(progress.events, campEvent),
+  };
   return bump(save, {
-    phase: "combat", party, ...(partyVitals ? { partyVitals } : {}), activeCombat: combat, activeCombatVision, lastEncounterSummary: null,
-    checkpoint: { chapterId: chapter.id, stageId: stage.id, encounterId: stage.encounter.id, partySnapshot: cloneParty(party), ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}), ...(settings ? { plan } : {}), attempt, savedAt: now },
+    phase: "combat",
+    party,
+    ...(partyVitals ? { partyVitals } : {}),
+    activeCamp: null,
+    activeCombat: combat,
+    activeCombatVision,
+    lastEncounterSummary: null,
+    checkpoint: {
+      chapterId: chapter.id,
+      stageId: stage.id,
+      encounterId: stage.encounter.id,
+      partySnapshot: cloneParty(party),
+      ...(partyVitals ? { partyVitalsSnapshot: structuredClone(partyVitals) } : {}),
+      ...(settings ? { plan } : {}),
+      ...(campSnap ? { campSnapshot: structuredClone(campSnap) } : {}),
+      attempt,
+      savedAt: now,
+    },
     chapterAttempts: { ...save.chapterAttempts, [chapter.id]: (save.chapterAttempts[chapter.id] ?? 0) + 1 },
     journeys: storeJourney(save, updated),
   }, now);
@@ -143,13 +262,14 @@ function buildJourneyEncounter(save: CampaignSaveV1, stage: CampaignEncounterSta
 
 export function startJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const stage = journeyStage(save);
-  if (save.phase !== "chapter_scene" || stage?.kind !== "encounter") return save;
+  if (save.phase !== "chapter_scene" || (stage?.kind !== "encounter" && stage?.kind !== "camp")) return save;
   if (hasPendingStageRoute(save, save.activeChapterId, stage.id)) return save;
   return buildJourneyEncounter(save, stage, false, timestamp);
 }
 export function retryJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const stage = journeyStage(save);
-  if (save.phase !== "combat" || save.activeCombat?.status !== "party_lost" || stage?.kind !== "encounter" ||
+  if (save.phase !== "combat" || save.activeCombat?.status !== "party_lost" ||
+      (stage?.kind !== "encounter" && stage?.kind !== "camp") ||
       save.checkpoint?.encounterId !== stage.encounter.id || save.checkpoint.stageId !== stage.id) return save;
   return buildJourneyEncounter(save, stage, true, timestamp);
 }
@@ -157,7 +277,8 @@ export function retryJourneyEncounter(save: CampaignSaveV1, timestamp?: string):
 export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, timestamp?: string): CampaignSaveV1 {
   const progress = journeyProgress(save), stage = journeyStage(save);
   const active = save.activeCombat;
-  if (save.phase !== "combat" || !progress || stage?.kind !== "encounter" || !active ||
+  if (save.phase !== "combat" || !progress ||
+      (stage?.kind !== "encounter" && stage?.kind !== "camp") || !active ||
       save.checkpoint?.encounterId !== stage.encounter.id || save.checkpoint.stageId !== stage.id ||
       active.seed !== combat.seed || active.status !== "active") return save;
   const monsters = combat.combatants.filter((unit) => unit.team === "monsters");
@@ -195,7 +316,7 @@ export function updateJourneyCombat(save: CampaignSaveV1, combat: CombatState, t
 
 export function advanceJourneyEncounter(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
   const progress = journeyProgress(save), stage = journeyStage(save);
-  if (!progress || stage?.kind !== "encounter" || save.phase !== "combat" || save.activeCombat?.status !== "party_won" || !progress.rewards[stage.encounter.id]) return save;
+  if (!progress || (stage?.kind !== "encounter" && stage?.kind !== "camp") || save.phase !== "combat" || save.activeCombat?.status !== "party_won" || !progress.rewards[stage.encounter.id]) return save;
   return transition(save, progress, stage, stage.nextStageId, undefined, timestamp);
 }
 export function finishJourney(save: CampaignSaveV1, timestamp?: string): CampaignSaveV1 {
@@ -247,10 +368,21 @@ export function parseJourneys(raw: unknown): Record<string, CampaignJourneyProgr
     const data = value as Partial<CampaignJourneyProgress>;
     const stage = definition.stages.find((item) => item.id === data.stageId);
     if (data.chapterId !== chapterId || !stage) continue;
-    const encounterIds = new Set(definition.stages.filter((item): item is CampaignEncounterStage => item.kind === "encounter").map((item) => item.encounter.id));
+    const encounterIds = new Set(
+      definition.stages
+        .filter((item): item is CampaignEncounterStage | CampaignCampStage => item.kind === "encounter" || item.kind === "camp")
+        .map((item) => item.encounter.id),
+    );
     const legalEvents = new Set([
-      ...definition.stages.flatMap((item) => item.kind === "choice" ? item.options.flatMap((option) => [option.event, option.lendLightIfNone?.event]) :
-        item.kind === "encounter" ? [item.victoryEvent, item.optional?.event] : []).filter(Boolean),
+      ...definition.stages.flatMap((item) =>
+        item.kind === "choice"
+          ? item.options.flatMap((option) => [option.event, option.lendLightIfNone?.event])
+          : item.kind === "encounter"
+            ? [item.victoryEvent, item.optional?.event]
+            : item.kind === "camp"
+              ? [item.victoryEvent, item.avoidEvent, item.alertedEvent, item.ambushedEvent]
+              : [],
+      ).filter(Boolean),
       ...getLegalExplorationEventIds(chapterId),
     ]);
     const stageIds = new Set(definition.stages.map((item) => item.id));

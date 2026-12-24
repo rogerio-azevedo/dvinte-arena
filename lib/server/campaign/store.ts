@@ -293,6 +293,8 @@ export async function readCampaign(actorId: string, id: string) {
         progress: projected.progress,
         combatVision: projected.combatVision,
         activeLightIds: projected.activeLightIds,
+        campVision: projected.campVision,
+        campCue: projected.campCue,
         party: save.party,
       };
     },
@@ -551,7 +553,14 @@ export async function executeCampaign(
               cmd.type !== "explore-move" &&
               cmd.type !== "explore-sense" &&
               cmd.type !== "explore-search" &&
-              cmd.type !== "explore-interact")
+              cmd.type !== "explore-interact" &&
+              cmd.type !== "camp-move" &&
+              cmd.type !== "camp-stance" &&
+              cmd.type !== "camp-light" &&
+              cmd.type !== "camp-watch" &&
+              cmd.type !== "camp-perceive" &&
+              cmd.type !== "camp-ignore-cue" &&
+              cmd.type !== "camp-evade")
           )
             throw error;
           throw new CampaignError("invalid");

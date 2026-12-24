@@ -85,6 +85,8 @@ function makeTableState(save: CampaignSaveV1, you = "host-1"): TableState {
     progress: projected.progress,
     combatVision: projected.combatVision,
     activeLightIds: projected.activeLightIds,
+    campVision: projected.campVision,
+    campCue: projected.campCue,
     party: save.party,
   };
 }
@@ -353,6 +355,18 @@ describe("coop Journey media and scenes", () => {
       ),
     };
     let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW);
+    s = {
+      ...s,
+      activeCamp: null,
+      journeys: {
+        ...s.journeys,
+        "ch05-ponte-dos-exilados": {
+          ...s.journeys!["ch05-ponte-dos-exilados"]!,
+          stageId: "bridge-arrival",
+          completedStageIds: ["bridge-camp"],
+        },
+      },
+    };
     s = advanceJourneyScene(s, NOW);
     s = chooseJourneyOption(s, "route-gallery", NOW);
     s = startChapterCombat(s, "ch05-ponte-dos-exilados", NOW);
@@ -400,6 +414,18 @@ describe("coop Journey media and scenes", () => {
       ),
     };
     let s = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados", NOW);
+    s = {
+      ...s,
+      activeCamp: null,
+      journeys: {
+        ...s.journeys,
+        "ch05-ponte-dos-exilados": {
+          ...s.journeys!["ch05-ponte-dos-exilados"]!,
+          stageId: "bridge-arrival",
+          completedStageIds: ["bridge-camp"],
+        },
+      },
+    };
     s = advanceJourneyScene(s, NOW);
     s = chooseJourneyOption(s, "route-gallery", NOW);
 

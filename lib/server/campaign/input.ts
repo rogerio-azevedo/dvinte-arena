@@ -117,7 +117,29 @@ const command = z.discriminatedUnion("type", [
       "pass",
       "explore-start",
       "explore-search",
+      "camp-watch",
+      "camp-ignore-cue",
+      "camp-evade",
     ]),
+  }),
+  z.strictObject({
+    type: z.literal("camp-move"),
+    destination: pos,
+  }),
+  z.strictObject({
+    type: z.literal("camp-stance"),
+    stance: z.enum(["awake", "seated", "sleeping", "watch"]),
+  }),
+  z.strictObject({
+    type: z.literal("camp-light"),
+    itemId: z.enum(["torch", "lantern-hooded", "lantern-bullseye", "sunrod"]),
+    active: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal("camp-perceive"),
+    skillId: z.enum(["listen", "spot"]),
+    stimulusChoiceId: token.optional(),
+    accessibleBypass: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal("explore-move"),

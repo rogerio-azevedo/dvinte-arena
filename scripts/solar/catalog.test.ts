@@ -42,6 +42,12 @@ test.each(SOLAR_ROLES)(
             "Death_A",
             "Hit_A",
             "Ranged_Magic_Shoot",
+            "Sit_Floor_Down",
+            "Sit_Floor_Idle",
+            "Sit_Floor_StandUp",
+            "Lie_Down",
+            "Lie_Idle",
+            "Lie_StandUp",
             kaykitAttackClip(
               name,
               id === "ranger" ? "ranged" : "melee",

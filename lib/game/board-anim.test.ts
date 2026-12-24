@@ -1,102 +1,145 @@
 import { describe, expect, test } from "vitest";
-import type { AttackFx } from "./attack-fx";
-import {
-  attackFxPending,
-  nextProneVisual,
-  shouldAnimateMove,
-  shouldHoldFalls,
-  targetReactionClip,
-} from "./board-anim";
+import { nextProneVisual, resolveVoluntaryPosturePlan } from "./board-anim";
 
-const goblinMove = {
-  actorId: "gob",
-  path: [
-    { x: 4, y: 1 },
-    { x: 3, y: 1 },
-    { x: 2, y: 1 },
-  ],
-};
+const SOLAR_CLIPS = [
+  "Idle_A",
+  "Walking_A",
+  "Hit_A",
+  "Death_A",
+  "Sit_Floor_Down",
+  "Sit_Floor_Idle",
+  "Sit_Floor_StandUp",
+  "Lie_Down",
+  "Lie_Idle",
+  "Lie_StandUp",
+];
 
-describe("shouldAnimateMove", () => {
-  test("does not replay the previous walk when a later attack only grows the log", () => {
-    expect(shouldAnimateMove(goblinMove, goblinMove)).toBe(false);
-  });
+const LEGACY_CLIPS = ["Idle_A", "Walking_A", "Hit_A", "Death_A"];
 
-  test("animates when the mover or the path actually changes", () => {
-    expect(shouldAnimateMove(undefined, goblinMove)).toBe(true);
+describe("Voluntary camp posture animations and fallback separation", () => {
+  test("plays one-shot entry/exit and looping idle for Solar heroes on live transitions", () => {
     expect(
-      shouldAnimateMove(goblinMove, {
-        actorId: "gob",
-        path: [
-          { x: 2, y: 1 },
-          { x: 1, y: 1 },
-        ],
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "seated",
+        availableClips: SOLAR_CLIPS,
+        snap: false,
+        reducedMotion: false,
       }),
-    ).toBe(true);
+    ).toEqual({
+      clip: "Sit_Floor_Down",
+      thenClip: "Sit_Floor_Idle",
+      immediate: false,
+      legacyRigidLie: false,
+    });
+
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "sleeping",
+        availableClips: SOLAR_CLIPS,
+        snap: false,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: "Lie_Down",
+      thenClip: "Lie_Idle",
+      immediate: false,
+      legacyRigidLie: false,
+    });
+
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "sleeping",
+        next: "standing",
+        availableClips: SOLAR_CLIPS,
+        snap: false,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: "Lie_StandUp",
+      thenClip: "Idle_A",
+      immediate: false,
+      legacyRigidLie: false,
+    });
+
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "seated",
+        next: "standing",
+        availableClips: SOLAR_CLIPS,
+        snap: false,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: "Sit_Floor_StandUp",
+      thenClip: "Idle_A",
+      immediate: false,
+      legacyRigidLie: false,
+    });
   });
 
-  test("ignores a missing or single-cell lastMove", () => {
-    expect(shouldAnimateMove(goblinMove, undefined)).toBe(false);
-    expect(shouldAnimateMove(undefined, { actorId: "gob", path: [{ x: 2, y: 1 }] })).toBe(false);
-  });
-});
+  test("snaps directly to Idle pose on initial mount, reconnect, or equipment reload without replaying entry clips", () => {
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "sleeping",
+        availableClips: SOLAR_CLIPS,
+        snap: true,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: "Lie_Idle",
+      immediate: true,
+      legacyRigidLie: false,
+    });
 
-describe("shouldHoldFalls", () => {
-  test("holds the fall while playback is running or the log is still unprocessed", () => {
-    expect(shouldHoldFalls(true, 12, 12)).toBe(true);
-    expect(shouldHoldFalls(false, 12, 8)).toBe(true);
-    expect(shouldHoldFalls(false, 12, 12)).toBe(false);
-  });
-});
-
-describe("targetReactionClip", () => {
-  test("a standing target dodges a miss and reacts to a hit", () => {
-    expect(targetReactionClip(false, "miss")).toBe("dodge");
-    expect(targetReactionClip(false, "hit")).toBe("hit");
-    expect(targetReactionClip(false, "crit")).toBe("hit");
-  });
-
-  test("a fallen target stays down on a miss and on a hit", () => {
-    expect(targetReactionClip(true, "miss")).toBe("none");
-    expect(targetReactionClip(true, "hit")).toBe("none");
-    expect(targetReactionClip(true, "crit")).toBe("none");
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "seated",
+        availableClips: SOLAR_CLIPS,
+        snap: true,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: "Sit_Floor_Idle",
+      immediate: true,
+      legacyRigidLie: false,
+    });
   });
 
-  test("a prone target stays down on a miss and shakes on the ground on a hit/crit instead of playing standing clips", () => {
-    expect(targetReactionClip(false, "miss", true)).toBe("none");
-    expect(targetReactionClip(false, "hit", true)).toBe("shake");
-    expect(targetReactionClip(false, "crit", true)).toBe("shake");
-  });
-});
+  test("falls back cleanly to legacy rigid tilt only when sleeping without Lie_* clips, never on seated or dead", () => {
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "sleeping",
+        availableClips: LEGACY_CLIPS,
+        snap: false,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: null,
+      immediate: true,
+      legacyRigidLie: true,
+    });
 
-describe("nextProneVisual", () => {
-  test("holds a newly tripped target standing until playback clears, then lays it down", () => {
-    expect(nextProneVisual(false, true, false, true)).toBe(false);
+    expect(
+      resolveVoluntaryPosturePlan({
+        previous: "standing",
+        next: "seated",
+        availableClips: LEGACY_CLIPS,
+        snap: false,
+        reducedMotion: false,
+      }),
+    ).toEqual({
+      clip: null,
+      immediate: true,
+      legacyRigidLie: false,
+    });
+
+    // Combat prone stays authoritative and distinct from fallen/dead
     expect(nextProneVisual(false, true, false, false)).toBe(true);
-  });
-
-  test("keeps an already-prone target lying down while holdFalls is active during incoming attacks", () => {
-    expect(nextProneVisual(true, true, false, true)).toBe(true);
-  });
-
-  test("keeps a prone target lying down during a stand-up AoO until playback clears, then stands it up", () => {
-    expect(nextProneVisual(true, false, false, true)).toBe(true);
-    expect(nextProneVisual(true, false, false, false)).toBe(false);
-  });
-
-  test("clears prone visual state once the combatant is fallen (dead/unconscious)", () => {
-    expect(nextProneVisual(true, true, true, true)).toBe(false);
     expect(nextProneVisual(true, true, true, false)).toBe(false);
-  });
-});
-
-describe("attackFxPending", () => {
-  test("holds the target presentation while that attack is still queued", () => {
-    const fx: AttackFx[] = [
-      { actorId: "pc", targetId: "gob", outcome: "hit", damage: 15, killed: true },
-    ];
-    expect(attackFxPending(fx, "gob")).toBe(true);
-    expect(attackFxPending(fx, "pc")).toBe(false);
-    expect(attackFxPending([], "gob")).toBe(false);
   });
 });

@@ -69,10 +69,11 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
     add(waist, geo.box(0.072, 0.047, 0.02), leather, [0, 0.06, radius * 0.83 + 0.022]);
   }
   function mantle(length: number, width: number) {
-    form(chest, accentMat, [
-      [-length, width, 0.088, 0, -0.415],
-      [-0.24, 0.341, 0.087, 0, -0.307],
-      [0.12, 0.305, 0.139, 0, -0.204],
+    const cloak = group(chest, "Mantle", [0, 0.12, -0.204]);
+    form(cloak, accentMat, [
+      [-length - 0.12, width, 0.088, 0, -0.211],
+      [-0.36, 0.341, 0.087, 0, -0.103],
+      [0, 0.305, 0.139, 0, 0],
     ]);
   }
   function locks(length: number) {
@@ -204,20 +205,21 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
       ball(head, gold, [s * 0.284, 0.366, 0.179], [0.044, 0.044, 0.042]);
     }
     add(head, geo.octa(0.088), mint, [0, 0.421, 0.316], [0, 0, 0], [0.66, 1, 0.42]);
-    form(hips, accentMat, [
-      [-0.092, 0.328, 0.251],
-      [0.052, 0.284, 0.22],
-      [0.236, 0.218, 0.196],
+    const druidSkirt = group(hips, "RobeSkirt", [0, 0.236, 0]);
+    form(druidSkirt, accentMat, [
+      [-0.328, 0.328, 0.251],
+      [-0.184, 0.284, 0.22],
+      [0, 0.218, 0.196],
     ]);
     ring(waist, leather, 0.19, 0.271, 0.406, 0.75);
     ring(chest, main, 0.05, 0.3, 0.213);
     for (let j = 0; j < 13; j++) {
       const a = (j * 2 * Math.PI) / 13;
-      for (const [parent, r, y] of [
-        [chest, 0.289, 0.029],
-        [hips, 0.251, 0.051],
+      for (const [parent, tag, r, y] of [
+        [chest, "chest", 0.289, 0.029],
+        [druidSkirt, "hips", 0.251, 0.051 - 0.236],
       ] as const) {
-        const petal = group(parent, "Folha" + parent.name + j, [r * Math.sin(a), y, 0.81 * r * Math.cos(a)]);
+        const petal = group(parent, "Folha" + tag + j, [r * Math.sin(a), y, 0.81 * r * Math.cos(a)]);
         petal.rotation.set(-0.52, a, 0.136, "YXZ");
         add(petal, geo.octa(0.212), [main, leaf, accentMat][j % 3], [0, 0, 0], [0, 0, 0], [0.623, 1, 0.328]);
       }
@@ -457,10 +459,11 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
         [0, a, Math.PI],
       );
     }
+    const barbFlap = group(hips, "RobeSkirt", [0, 0.135, 0]);
     plate(
-      hips,
+      barbFlap,
       accentMat,
-      [0, 0.135, 0.253],
+      [0, 0, 0.253],
       [
         [-0.109, 0],
         [0.11, 0],
@@ -494,16 +497,17 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
       [0.136, 0.347, 0.322, 0.01 * bend, -0.008],
     ]);
     star(hat, [0.117 * bend, 0.105, 0.334], 0.103);
-    form(hips, main, [
-      [-0.283, 0.431, 0.357],
-      [-0.209, 0.419, 0.345],
-      [0.049, 0.312, 0.253],
-      [0.254, 0.221, 0.18],
+    const wizardSkirt = group(hips, "RobeSkirt", [0, 0.254, 0]);
+    form(wizardSkirt, main, [
+      [-0.537, 0.431, 0.357],
+      [-0.463, 0.419, 0.345],
+      [-0.205, 0.312, 0.253],
+      [0, 0.221, 0.18],
     ]);
-    ring(hips, accentMat, -0.229, 0.42, 0.113, 1.045);
-    ring(hips, gold, -0.174, 0.423, 0.024);
+    ring(wizardSkirt, accentMat, -0.483, 0.42, 0.113, 1.045);
+    ring(wizardSkirt, gold, -0.428, 0.423, 0.024);
     for (const s of sides)
-      add(hips, geo.octa(0.055), gold, [s * 0.214, -0.089, 0.265], [0, s * 0.624, 0], [0.61, 1.34, 0.33]);
+      add(wizardSkirt, geo.octa(0.055), gold, [s * 0.214, -0.343, 0.265], [0, s * 0.624, 0], [0.61, 1.34, 0.33]);
     form(waist, main, [
       [0.004, 0.24, 0.19],
       [0.176, 0.218, 0.158],
@@ -514,9 +518,9 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
     ring(chest, gold, 0.057, 0.355, 0.021);
     for (const s of sides) {
       plate(
-        hips,
+        wizardSkirt,
         accentMat,
-        [0, 0, 0.26],
+        [0, -0.254, 0.26],
         [
           [0, 0.238],
           [0.068 * s, 0.236],
@@ -597,10 +601,11 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
           ],
         );
       star(chest, [0, -0.009, 0.282], 0.137);
+      const paladinTabard = group(hips, "RobeSkirt", [0, 0.177, 0]);
       plate(
-        hips,
+        paladinTabard,
         accentMat,
-        [0, 0.177, 0.254],
+        [0, 0, 0.254],
         [
           [-0.118, 0.018],
           [0.118, 0.018],
@@ -739,12 +744,13 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
       [0.146, 0.039],
     ])
       add(head, geo.box(w, h, 0.027), gold, [0, 0.592, 0.336], [-0.363, 0, 0]);
-    form(hips, main, [
-      [-0.164, 0.381, 0.324],
-      [0.016, 0.32, 0.276],
-      [0.233, 0.244, 0.212],
+    const clericSkirt = group(hips, "RobeSkirt", [0, 0.233, 0]);
+    form(clericSkirt, main, [
+      [-0.397, 0.381, 0.324],
+      [-0.217, 0.32, 0.276],
+      [0, 0.244, 0.212],
     ]);
-    ring(hips, gold, -0.138, 0.377, 0.034, 1.027);
+    ring(clericSkirt, gold, -0.371, 0.377, 0.034, 1.027);
     ring(waist, main, 0.185, 0.269, 0.411, 0.918);
     ring(chest, main, 0.046, 0.281, 0.236);
     ring(chest, accentMat, 0.136, 0.26, 0.113, 1.3);
@@ -761,7 +767,7 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
           [-0.062, -0.444],
         ],
       );
-      const tail = group(hips, "Estola" + s, [s * 0.137, 0.224, 0.174]);
+      const tail = group(clericSkirt, "Estola" + s, [s * 0.137, -0.009, 0.174]);
       tail.rotation.x = -0.341;
       plate(
         tail,
@@ -919,10 +925,12 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
           [0.105, -0.209],
         ],
       );
+      const scarf = group(chest, "Scarf", [0.138, 0.165, -0.273]);
+      scarf.rotation.y = 0.63;
       plate(
-        chest,
+        scarf,
         accentMat,
-        [0.138, 0.165, -0.273],
+        [0, 0, 0],
         [
           [0, 0],
           [0.354, 0.025],
@@ -932,7 +940,7 @@ export function dress(rig: T.Group, role: Role, f: boolean) {
           [0.361, -0.121],
           [0, -0.065],
         ],
-      ).rotation.y = 0.63;
+      );
       for (let i = 0; i < 3; i++)
         add(
           waist,

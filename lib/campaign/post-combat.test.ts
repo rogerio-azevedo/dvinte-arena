@@ -162,6 +162,18 @@ describe("post-combat free dungeon exploration", () => {
       ],
     };
     save = openChapterIntro(save, "ch05-ponte-dos-exilados", "2026-12-24T00:00:00.000Z");
+    save = {
+      ...save,
+      activeCamp: null,
+      journeys: {
+        ...save.journeys,
+        "ch05-ponte-dos-exilados": {
+          ...save.journeys!["ch05-ponte-dos-exilados"]!,
+          stageId: "bridge-arrival",
+          completedStageIds: ["bridge-camp"],
+        },
+      },
+    };
     save = advanceJourneyScene(save, "2026-12-24T00:00:01.000Z");
     save = chooseJourneyOption(save, "route-gallery", "2026-12-24T00:00:02.000Z");
     save = startChapterCombat(save, "ch05-ponte-dos-exilados", "2026-12-24T00:00:03.000Z");

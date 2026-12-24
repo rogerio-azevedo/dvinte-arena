@@ -60,6 +60,7 @@ export type CampaignEncounterStrategy =
   | "kobolds-copper-guardian"
   | "undead-crypt-skeletons"
   | "undead-crypt-ghouls"
+  | "orcs-bridge-camp"
   | "orcs-bridge-gallery"
   | "orcs-bridge-blockade"
   | "orcs-bridge-captain";
@@ -155,10 +156,27 @@ export interface CampaignEncounterStage extends CampaignStageBase {
   optional?: { skipToStageId: string; event: string };
   lootStage: number;
 }
+export interface CampaignCampStage extends CampaignStageBase {
+  kind: "camp";
+  encounter: CampaignEncounterSpec;
+  nextStageId: string;
+  lootStage: number;
+  victoryText: string;
+  defeatText: string;
+  victoryEvent: string;
+  avoidEvent: string;
+  alertedEvent: string;
+  ambushedEvent: string;
+}
 export interface CampaignEndingStage extends CampaignStageBase {
   kind: "ending";
 }
-export type CampaignStage = CampaignNarrativeStage | CampaignChoiceStage | CampaignEncounterStage | CampaignEndingStage;
+export type CampaignStage =
+  | CampaignNarrativeStage
+  | CampaignChoiceStage
+  | CampaignEncounterStage
+  | CampaignCampStage
+  | CampaignEndingStage;
 export interface CampaignJourneyDefinition {
   firstStageId: string;
   stages: CampaignStage[];
@@ -212,6 +230,12 @@ export interface CampaignCheckpoint {
   /** Presentes em capítulos com múltiplos encontros; saves antigos continuam legíveis. */
   stageId?: string;
   encounterId?: string;
+  /** Formação e estado de alerta preservados quando o combate nasceu de um acampamento jogável. */
+  campSnapshot?: {
+    placements: Record<string, import("@/lib/tabletop/scene").TableHeroPlacement>;
+    partyAlerted: boolean;
+    enemySpawns: Position[];
+  };
   attempt: number;
   savedAt: string;
 }
@@ -246,6 +270,8 @@ export interface CampaignSaveV1 {
   partyVitals?: Record<string, HeroVitals>;
   /** Estado de exploração livre pós-combate na mesma masmorra 3D (movimento livre, tesouros e pistas Ouvi/Vi). */
   postCombat?: import("./post-combat").PostCombatState | null;
+  /** Estado autoritativo do acampamento jogável (ex.: noite antes da Ponte dos Exilados). */
+  activeCamp?: import("./camp").CampaignCampState | null;
   settings?: CampaignSettings;
   setupStarted?: true;
   checkpoint: CampaignCheckpoint | null;

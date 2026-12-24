@@ -47,6 +47,7 @@ type AnySnapshot = GmSessionSnapshot | PlayerSessionSnapshot;
 const STANCE_LABELS: Record<HeroSceneStance, string> = {
   watch: "De guarda",
   awake: "Acordado",
+  seated: "Sentado",
   sleeping: "Dormindo",
 };
 

@@ -384,7 +384,9 @@ export function Battle({
   const { chapter, stage, progress } = scene(state);
   const combat = progress.activeCombat!;
   const encounter =
-    stage?.kind === "encounter" ? stage.encounter : chapter.encounter;
+    stage?.kind === "encounter" || stage?.kind === "camp"
+      ? stage.encounter
+      : chapter.encounter;
   const unit = combat.pendingAoo
     ? combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId)
     : combat.status === "active"
@@ -504,9 +506,11 @@ export function Battle({
       scenePreset={
         chapter.id === FIRST_CHAPTER_ID
           ? "valdoria-caravan"
-          : campaignBattlePreset(
-              stage?.kind === "encounter" ? stage.encounter.id : undefined,
-            )
+          : stage?.kind === "camp"
+            ? "camp-night"
+            : campaignBattlePreset(
+                stage?.kind === "encounter" ? stage.encounter.id : undefined,
+              )
       }
       stage={chapter.number}
       canControl={(id) =>
@@ -567,7 +571,7 @@ export function Battle({
             <section className={s.end}>
               <h2>{won ? "Vitória" : "Derrota"}</h2>
               <p>
-                {stage?.kind === "encounter"
+                {stage?.kind === "encounter" || stage?.kind === "camp"
                   ? won
                     ? stage.victoryText
                     : stage.defeatText

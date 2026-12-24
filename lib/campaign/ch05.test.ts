@@ -16,10 +16,12 @@ import {
 } from "./encounter";
 import {
   BRIDGE_BLOCKADE_ENCOUNTER,
+  BRIDGE_CAMP_ENCOUNTER,
   BRIDGE_CAPTAIN_ENCOUNTER,
   BRIDGE_GALLERY_ENCOUNTER,
   CHAPTER05_JOURNEY,
 } from "./ch05";
+import { startCampNightWatch } from "./camp";
 import { FIRST_CHAPTER_ID, getCampaignChapter, isChapterPlayable, canAccessChapter } from "./valdoria";
 import {
   advanceJourneyEncounter,
@@ -92,6 +94,22 @@ function completedCh1to4Save(adaptive = false): CampaignSaveV1 {
   return reload(s);
 }
 
+function enterBridgeArrival(prior: CampaignSaveV1): CampaignSaveV1 {
+  const opened = openChapterIntro(prior, CH5);
+  return {
+    ...opened,
+    activeCamp: null,
+    journeys: {
+      ...opened.journeys,
+      [CH5]: {
+        ...opened.journeys![CH5]!,
+        stageId: "bridge-arrival",
+        completedStageIds: ["bridge-camp"],
+      },
+    },
+  };
+}
+
 describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
   test("unlocks after Ch1–4 in legacy V1 save, preserves previous chapters, and keeps Ch6 locked", () => {
     const initial = createInitialCampaignSave();
@@ -105,7 +123,15 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
 
     const priorJourneys = structuredClone(prior.journeys);
     let s = openChapterIntro(prior, CH5);
+    expect(journeyStage(s)?.id).toBe("bridge-camp");
+    expect(s.activeCamp?.phase).toBe("setup");
+
+    // Passar pelo acampamento antes da ponte (sem vigia -> emboscada -> vitória -> Chegada ao anoitecer)
+    s = startCampNightWatch(s);
+    expect(s.activeCamp?.phase).toBe("ambush_ready");
+    s = reload(advanceJourneyEncounter(win(startChapterCombat(s))));
     expect(journeyStage(s)?.id).toBe("bridge-arrival");
+    expect(journeyProgress(s)?.events).toContain("bridge-camp-cleared");
 
     // Chegada ao anoitecer -> Escolha de rota
     s = reload(advanceJourneyScene(s));
@@ -177,7 +203,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
     expect(s.journeys![CH2]).toEqual(priorJourneys![CH2]);
     expect(s.journeys![CH3]).toEqual(priorJourneys![CH3]);
     expect(s.journeys![CH4]).toEqual(priorJourneys![CH4]);
-    expect(Object.keys(journeyProgress(s)!.rewards)).toHaveLength(2);
+    expect(Object.keys(journeyProgress(s)!.rewards)).toHaveLength(3);
     expect(finishChapterScreen(s)).toBe(s);
     expect(openChapterIntro(s, CH6)).toBe(s);
     expect(resumeCampaignProgress(reload(s)).phase).toBe("chapter_complete");
@@ -186,7 +212,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
   test("direct blockade route and gallery retreat preserve choices without fake rewards", () => {
     // 1. Direct route (Posto da Ponte) + decline refugees
     let direct = completedCh1to4Save(true);
-    direct = advanceJourneyScene(openChapterIntro(direct, CH5));
+    direct = advanceJourneyScene(enterBridgeArrival(direct));
     direct = reload(chooseJourneyOption(direct, "route-blockade"));
     expect(journeyStage(direct)?.id).toBe("bridge-blockade");
     expect(journeyProgress(direct)?.choices["bridge-approach"]).toBe("route-blockade");
@@ -214,7 +240,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
 
     // 2. Gallery retreat grants ZERO reward and routes cleanly to Posto da Ponte
     let retreat = completedCh1to4Save(true);
-    retreat = chooseJourneyOption(advanceJourneyScene(openChapterIntro(retreat, CH5)), "route-gallery");
+    retreat = chooseJourneyOption(advanceJourneyScene(enterBridgeArrival(retreat)), "route-gallery");
     retreat = lose(startChapterCombat(retreat));
     const partyAfterLoss = structuredClone(retreat.party);
     retreat = reload(skipOptionalEncounter(retreat));
@@ -230,7 +256,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
       ...s,
       party: s.party.map((h, i) => (i === 0 ? { ...h, bag: [...(h.bag ?? []), "lantern-hooded"] } : h)),
     };
-    s = chooseJourneyOption(advanceJourneyScene(openChapterIntro(s, CH5)), "route-gallery");
+    s = chooseJourneyOption(advanceJourneyScene(enterBridgeArrival(s)), "route-gallery");
     expect(journeyProgress(s)?.events).not.toContain("bridge-brena-torch-lent");
     expect(s.party[0]?.bag).not.toContain("torch");
   });
@@ -242,7 +268,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
     expect(kaykitAttackClip("capitao-orc", "melee", "battleaxe")).toBe("Attack");
     expect(kaykitAttackClip("orc-1st-level-warrior", "melee", "falchion")).toBe("Axe_Heavy_Chop");
 
-    for (const enc of [BRIDGE_GALLERY_ENCOUNTER, BRIDGE_BLOCKADE_ENCOUNTER, BRIDGE_CAPTAIN_ENCOUNTER]) {
+    for (const enc of [BRIDGE_CAMP_ENCOUNTER, BRIDGE_GALLERY_ENCOUNTER, BRIDGE_BLOCKADE_ENCOUNTER, BRIDGE_CAPTAIN_ENCOUNTER]) {
       expect(validateEncounterLayout(enc)).toEqual({ valid: true, errors: [] });
       for (const level of [1, 4, 10, 20]) {
         for (const size of [1, 4, 6]) {
@@ -490,7 +516,7 @@ describe("Valdória — Capítulo 5: Ponte dos Exilados", () => {
 
     // Rejeita toggle falso de tocha para herói que não possui o item
     let saveWithCombat = completedCh1to4Save(true);
-    saveWithCombat = chooseJourneyOption(advanceJourneyScene(openChapterIntro(saveWithCombat, CH5)), "route-blockade");
+    saveWithCombat = chooseJourneyOption(advanceJourneyScene(enterBridgeArrival(saveWithCombat)), "route-blockade");
     saveWithCombat = startChapterCombat(saveWithCombat);
     expect(() =>
       toggleActiveCombatHeroLight(saveWithCombat, saveWithCombat.party[0]!.id, "torch", true),

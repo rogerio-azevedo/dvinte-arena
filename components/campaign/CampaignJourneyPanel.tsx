@@ -25,6 +25,8 @@ function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
   if (progress.events.includes("bridge-brena-torch-lent")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Rota subterrânea escolhida. Brena emprestou uma tocha na mochila do líder do grupo.</p>;
   if (progress.events.includes("bridge-route-gallery")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota escolhida: Galeria das Correntes (subterrâneo sem luz).</p>;
   if (progress.events.includes("bridge-route-blockade")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Rota escolhida: Posto da Ponte (passarela sob penumbra).</p>;
+  if (progress.events.includes("bridge-camp-evaded")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Vigília bem-sucedida: o grupo percebeu os batedores no acampamento e recuou até a ponte sem combate nem XP adicional.</p>;
+  if (progress.events.includes("bridge-camp-cleared")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Batedores derrotados no acampamento antes da travessia.</p>;
   if (progress.events.includes("crypt-names-kept")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Livro dos nomes preservado para Celina. Sem XP de combate.</p>;
   if (progress.events.includes("crypt-names-left")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Pedido opcional recusado; a pista do rio permanece disponível.</p>;
   if (progress.events.includes("copper-ronda-won")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Ronda derrotada. O caminho está livre.</p>;

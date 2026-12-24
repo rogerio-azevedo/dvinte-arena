@@ -18,6 +18,7 @@ import {
 } from "@/lib/campaign/storage";
 import { FIRST_CHAPTER_ID } from "@/lib/campaign/valdoria";
 import { CAMPAIGN_STORAGE_KEY, type CampaignSaveV1 } from "@/lib/campaign/types";
+import { startCampNightWatch } from "@/lib/campaign/camp";
 import { advanceJourneyScene, advanceJourneyEncounter, chooseJourneyOption } from "@/lib/campaign/journey";
 import type { CharacterBuild, CombatState } from "@/lib/rules/types";
 
@@ -209,17 +210,18 @@ describe("CampaignClient vertical slice flow", () => {
     const names=advanceJourneyScene(advanceJourneyEncounter(win(skeletons)));
     const ghouls=startChapterCombat(chooseJourneyOption(names,"leave-names"));
     s=finishChapterScreen(advanceJourneyScene(chooseJourneyOption(advanceJourneyEncounter(win(ghouls)),"twelve")));
-    const ch5Choice=advanceJourneyScene(openChapterIntro(s,"ch05-ponte-dos-exilados"));
+    const ch5Camp = startChapterCombat(startCampNightWatch(openChapterIntro(s,"ch05-ponte-dos-exilados")));
+    const ch5Choice=advanceJourneyScene(advanceJourneyEncounter(win(ch5Camp)));
     const gallery=startChapterCombat(chooseJourneyOption(ch5Choice,"route-gallery"));
     const blockade=startChapterCombat(chooseJourneyOption(ch5Choice,"route-blockade"));
     const captain=startChapterCombat(chooseJourneyOption(advanceJourneyEncounter(win(blockade)),"prioritize-trail"));
-    const presets=["valdoria-caravan","valdoria-ch02-ambush","valdoria-ch02-tome","valdoria-ch02-capataz","valdoria-ch03-patrol","valdoria-ch03-ronda","valdoria-ch03-guardian","valdoria-ch04-skeletons","valdoria-ch04-ghouls","valdoria-ch05-gallery","valdoria-ch05-blockade","valdoria-ch05-captain"];
-    [caravan,ambush,rescue,boss,patrol,ronda,guardian,skeletons,ghouls,gallery,blockade,captain].forEach((save,i)=>{
+    const presets=["valdoria-caravan","valdoria-ch02-ambush","valdoria-ch02-tome","valdoria-ch02-capataz","valdoria-ch03-patrol","valdoria-ch03-ronda","valdoria-ch03-guardian","valdoria-ch04-skeletons","valdoria-ch04-ghouls","camp-night","valdoria-ch05-gallery","valdoria-ch05-blockade","valdoria-ch05-captain"];
+    [caravan,ambush,rescue,boss,patrol,ronda,guardian,skeletons,ghouls,ch5Camp,gallery,blockade,captain].forEach((save,i)=>{
       commitCampaignSave(save);const view=render(<CampaignClient />);
       const arena = screen.getByTestId("mock-campaign-arena");
       expect(arena.getAttribute("data-scene-preset")).toBe(presets[i]);
       expect(arena.getAttribute("data-vision-enabled")).toBe(i >= 9 ? "true" : "false");
-      if (i === 9) {
+      if (i === 10) {
         // Galeria oculta todos os monstros atrás da curva em L e não vaza contagem no banner
         expect(arena.getAttribute("data-visible-monsters")).toBe("0");
         expect(screen.getByText(/Área sob neblina/i)).toBeTruthy();
@@ -524,7 +526,20 @@ describe("CampaignClient vertical slice flow", () => {
         ]),
       ),
     };
-    const ch5Choice = advanceJourneyScene(openChapterIntro(ch4Done, "ch05-ponte-dos-exilados"));
+    const ch5Start = openChapterIntro(ch4Done, "ch05-ponte-dos-exilados");
+    const ch5AtBridge: CampaignSaveV1 = {
+      ...ch5Start,
+      activeCamp: null,
+      journeys: {
+        ...ch5Start.journeys,
+        "ch05-ponte-dos-exilados": {
+          ...ch5Start.journeys!["ch05-ponte-dos-exilados"]!,
+          stageId: "bridge-arrival",
+          completedStageIds: ["bridge-camp"],
+        },
+      },
+    };
+    const ch5Choice = advanceJourneyScene(ch5AtBridge);
     const galleryScene = chooseJourneyOption(ch5Choice, "route-gallery");
     commitCampaignSave(galleryScene);
 

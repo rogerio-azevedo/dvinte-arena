@@ -35,6 +35,8 @@ function stageKindLabel(stage: CampaignStage): string {
       return "Decisão";
     case "encounter":
       return "Combate";
+    case "camp":
+      return "Acampamento";
     case "ending":
       return "Desfecho";
   }
@@ -58,7 +60,7 @@ export function buildChapterFlowRows(
   // Mapeia quantas referências apontam para cada stage para identificar pontos de convergência.
   const incoming = new Map<string, number>();
   for (const st of journey.stages) {
-    if (st.kind === "scene" || st.kind === "encounter") {
+    if (st.kind === "scene" || st.kind === "encounter" || st.kind === "camp") {
       incoming.set(st.nextStageId, (incoming.get(st.nextStageId) ?? 0) + 1);
       if (st.kind === "encounter" && st.optional) {
         incoming.set(st.optional.skipToStageId, (incoming.get(st.optional.skipToStageId) ?? 0) + 1);

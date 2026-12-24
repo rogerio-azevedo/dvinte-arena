@@ -5,6 +5,7 @@ import { validateTerrainLayout } from "@/lib/rules/terrain";
 import type { CharacterBuild, CombatState, Condition, HeroVitals } from "@/lib/rules/types";
 import { rollLoot } from "@/lib/game/loot";
 import { DEFAULT_CAMPAIGN_SETTINGS, parseCampaignSettings } from "./adaptive";
+import { createCampaignCampState, parseCampaignCampState, parseCampPlacements, type CampaignCampState } from "./camp";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
 import { parseExplorationState } from "./exploration/parse";
 import { buildPilotRoster, defaultPilotParty, isValidCampaignHero } from "./party";
@@ -299,6 +300,7 @@ export function parseCampaignSave(
   const journeys = parseJourneys(data.journeys);
   const exploration = parseExplorationState(data.exploration);
   const partyVitals = parsePartyVitals(data.partyVitals, safeParty);
+  let activeCamp: CampaignCampState | null = null;
   let warning: string | undefined;
   const activeChapter = getCampaignChapter(activeChapterId);
   if (activeChapter?.journey) {
@@ -311,7 +313,8 @@ export function parseCampaignSave(
       checkpoint = null;
       warning = "O capítulo encadeado não pôde ser restaurado; progresso anterior preservado.";
     } else {
-      const validCombat = stage.kind === "encounter" && checkpoint?.stageId === stage.id &&
+      const isFightStage = stage.kind === "encounter" || stage.kind === "camp";
+      const validCombat = isFightStage && checkpoint?.stageId === stage.id &&
         checkpoint?.encounterId === stage.encounter.id && checkpoint?.chapterId === activeChapterId &&
         activeCombat && activeCombat.combatants.some((unit) => unit.team === "monsters" && unit.id.startsWith(stage.encounter.id + "-enemy-"));
       if (!validCombat) {
@@ -322,17 +325,37 @@ export function parseCampaignSave(
           phase = "chapter_scene";
           warning = "Combate não pôde ser restaurado; retomando o encontro atual.";
         }
-        if (stage.kind === "encounter" && progress.rewards[stage.encounter.id]) {
+        if (isFightStage && progress.rewards[stage.encounter.id]) {
           progress.stageId = stage.nextStageId;
           progress.completedStageIds = [...new Set([...progress.completedStageIds, stage.id])];
           phase = "chapter_scene";
         }
-      } else if (stage.kind === "encounter" && stage.encounter.vision?.enabled && activeCombat) {
+      } else if (isFightStage && stage.encounter.vision?.enabled && activeCombat) {
+        if (stage.kind === "camp" && checkpoint?.campSnapshot) {
+          const validPlacements = parseCampPlacements(
+            checkpoint.campSnapshot.placements,
+            checkpoint.partySnapshot,
+            stage.encounter.map,
+          );
+          if (!validPlacements || typeof checkpoint.campSnapshot.partyAlerted !== "boolean") {
+            checkpoint = { ...checkpoint, campSnapshot: undefined };
+          }
+        }
         activeCombatVision = activeCombatVision
           ? syncCampaignCombatVision(activeCombatVision, activeCombat)
           : createCampaignEncounterVision(stage.encounter, activeCombat);
       }
       if (phase === "chapter_intro") phase = "chapter_scene";
+      const finalStage = activeChapter.journey.stages.find((item) => item.id === progress.stageId);
+      if (phase === "chapter_scene" && finalStage?.kind === "camp" && !progress.completed) {
+        activeCamp =
+          parseCampaignCampState(data.activeCamp, finalStage, safeParty) ??
+          createCampaignCampState(
+            finalStage,
+            safeParty,
+            (progress.encounterAttempts[finalStage.encounter.id] ?? 0) + 1,
+          );
+      }
     }
   } else if (phase === "chapter_scene") {
     phase = "overview";
@@ -388,6 +411,7 @@ export function parseCampaignSave(
       ...(data.setupStarted === true ? { setupStarted: true as const } : {}),
       checkpoint,
       activeCombat,
+      ...(activeCamp ? { activeCamp } : {}),
       ...(activeCombat && activeCombatVision ? { activeCombatVision } : {}),
       ...(postCombat ? { postCombat } : {}),
       chapterAttempts,

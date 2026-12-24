@@ -293,6 +293,7 @@ export const KAYKIT_ANIMATION_URLS = [
   `${ANIMATIONS}/Rig_Medium_MovementAdvanced.glb`,
   `${ANIMATIONS}/Rig_Medium_CombatMelee.glb`,
   `${ANIMATIONS}/Rig_Medium_CombatRanged.glb`,
+  `${ANIMATIONS}/Rig_Medium_Simulation.glb`,
 ] as const;
 
 export const KAYKIT_ARROW_URL = `${ADVENTURERS}/Assets/gltf/arrow_bow.gltf`;

@@ -218,10 +218,11 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
   const bridge=spec.rosterStrategy.startsWith("orcs-bridge-");
   const bridgeCaptain=spec.rosterStrategy === "orcs-bridge-captain";
   const bridgeGallery=spec.rosterStrategy === "orcs-bridge-gallery";
+  const bridgeCamp=spec.rosterStrategy === "orcs-bridge-camp";
   const ghoulLeader=spec.rosterStrategy === "undead-crypt-ghouls";
   const guardian = spec.rosterStrategy === "kobolds-copper-guardian";
   const ronda = spec.rosterStrategy === "kobolds-copper-ronda";
-  const factor = bridgeCaptain ? 0.65 : bridge ? 0.45 : ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
+  const factor = bridgeCaptain ? 0.65 : bridgeCamp ? 0.4 : bridge ? 0.45 : ghoulLeader ? 0.65 : crypt ? 0.45 : guardian ? 0.65 : ronda ? 0.4 : copper ? 0.45 : spec.rosterStrategy === "goblins-mill-rescue" ? 0.25 : 0.4;
   const allLevelOne = party.every(hero=>hero.level===1);
   const budget = (allLevelOne && !crypt && !bridge ? base : party.reduce((sum,h)=>sum+crPower(h.level),0)*factor) * d.multiplier;
   if (allLevelOne && !crypt && !bridge && d.id === "adventurer") return { units: legacy, budget, spent: base, el: combinedEl(legacy.map(unit=>adaptiveMonster(unit).cr)) };
@@ -234,7 +235,7 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
     .map(unit=>{
       const shaped: PlannedEncounterUnit = bridgeCaptain
         ? { ...unit, miniId: "capitao-orc" as const, name: "Capitão Orc" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
-        : bridgeGallery
+        : bridgeGallery || bridgeCamp
           ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
           : guardian
             ? { ...unit, miniId: "guardiao-kobold" as const, name: "Guardião Kobold" + (unit.variantCr! >= 7 ? " Veterano" : "") }
@@ -244,7 +245,7 @@ export function adaptiveRoster(spec: CampaignEncounterSpec, party: CharacterBuil
       return { unit: shaped, power: power(shaped) };
     });
   const pool = options(helpers,maxCr).map(unit=>{
-    const shaped: PlannedEncounterUnit = bridgeGallery
+    const shaped: PlannedEncounterUnit = bridgeGallery || bridgeCamp
       ? { ...unit, name: "Orc Batedor" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }
       : bridgeCaptain
         ? { ...unit, name: "Orc da Guarda" + ((unit.variantCr ?? 0) >= 13 ? " Ancestral" : (unit.variantCr ?? 0) >= 7 ? " Veterano" : (unit.variantCr ?? 0) >= 3 ? " de Elite" : "") }

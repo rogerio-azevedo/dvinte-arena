@@ -80,12 +80,14 @@ import {
 const STANCE_LABEL: Record<HeroSceneStance, string> = {
   watch: "De guarda",
   awake: "Acordado",
+  seated: "Sentado",
   sleeping: "Dormindo",
 };
 
 const STANCE_BADGE: Record<HeroSceneStance, string> = {
   watch: "border-[#d4a054]/70 bg-[#2e2012] text-[#f0c36a]",
   awake: "border-[#4b8a5b]/60 bg-[#172b1e] text-[#9de6b1]",
+  seated: "border-[#c45c26]/65 bg-[#2a1911] text-[#f4b183]",
   sleeping: "border-[#4a5568]/60 bg-[#181d26] text-[#a3b8d9]",
 };
 
@@ -1431,7 +1433,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
                     </span>
                   </button>
                   <div className="flex gap-1">
-                    {(["watch", "awake", "sleeping"] as const).map((nextStance) => (
+                    {(["watch", "awake", "seated", "sleeping"] as const).map((nextStance) => (
                       <button
                         key={nextStance}
                         type="button"

@@ -216,12 +216,29 @@ test("chapter 5 coop authoritative projection hides enemies, syncs hero lights a
       next.party.map((h) => ({ userId: h.ownerId!, classId: h.classId, hero: h })),
     );
 
-  // Abrir Cap 5 -> cena inicial -> escolha Galeria (Brena empresta tocha para p1) -> iniciar combate
+  // Abrir Cap 5 -> acampamento -> vigília -> emboscada ou chegada -> escolha Galeria (Brena empresta tocha para p1) -> iniciar combate
   save = persistAndReload(transition(save, "p1", true, { type: "chapter", chapterId: "ch05-ponte-dos-exilados" }, now), 2);
-  save = persistAndReload(transition(save, "p1", true, { type: "advance" }, now), 3);
-  save = persistAndReload(transition(save, "p1", true, { type: "choice", optionId: "route-gallery" }, now), 4);
+  expect(save.activeCamp?.stageId).toBe("bridge-camp");
+  // Simula save já avançado para bridge-arrival para exercitar projeção da Galeria das Correntes
+  save = persistAndReload(
+    {
+      ...save,
+      activeCamp: null,
+      journeys: {
+        ...save.journeys,
+        "ch05-ponte-dos-exilados": {
+          ...save.journeys!["ch05-ponte-dos-exilados"]!,
+          stageId: "bridge-arrival",
+          completedStageIds: ["bridge-camp"],
+        },
+      },
+    },
+    3,
+  );
+  save = persistAndReload(transition(save, "p1", true, { type: "advance" }, now), 4);
+  save = persistAndReload(transition(save, "p1", true, { type: "choice", optionId: "route-gallery" }, now), 5);
   expect(save.party[0]!.bag).toContain("torch");
-  save = persistAndReload(transition(save, "p1", true, { type: "start" }, now), 5);
+  save = persistAndReload(transition(save, "p1", true, { type: "start" }, now), 6);
   expect(save.activeCombatVision?.enabled).toBe(true);
   expect(save.activeCombatVision?.mode).toBe("party");
 
