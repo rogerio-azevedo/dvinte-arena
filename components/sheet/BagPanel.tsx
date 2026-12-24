@@ -1,4 +1,5 @@
 import { resolveBuildItem } from "@/lib/data/srd";
+import { isCampaignArtifactInstance, isCampaignArtifactItemId } from "@/lib/game/gm-campaign/artifacts";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ItemIcon } from "./ItemIcon";
 
@@ -30,18 +31,28 @@ export function BagPanel({
           build?.inventoryInstances?.filter((inst) => !inst.boundSlot && inst.itemId === id) ?? [];
         const inst = matchingInstances[occurrence];
         const item = resolveBuildItem(build ?? {}, inst?.instanceId ?? id);
+        const isArtifact = isCampaignArtifactInstance(inst) || isCampaignArtifactItemId(id);
         return (
           <li key={`${id}-${index}`}>
             <button
               type="button"
               draggable={editable}
               className={`relative flex h-24 w-full flex-col items-center justify-center rounded-xl border px-1 text-center ${
-                selectedId === id ? "border-[#c45c26] bg-[#2a1c14]" : "border-[#3a2a1c] bg-[#140f0c]"
+                selectedId === id
+                  ? "border-[#c45c26] bg-[#2a1c14]"
+                  : isArtifact
+                    ? "border-[#d4a054]/70 bg-[#22170e]"
+                    : "border-[#3a2a1c] bg-[#140f0c]"
               }`}
               onClick={() => onSelect(id)}
               onDoubleClick={() => editable && onUse(id)}
               onDragStart={(event) => event.dataTransfer.setData("text/plain", id)}
             >
+              {isArtifact && (
+                <span className="absolute left-1 top-1 rounded bg-[#3a2612] px-1 text-[8px] font-semibold uppercase tracking-wide text-[#f0c36a]">
+                  Relíquia
+                </span>
+              )}
               {inst?.maxCharges !== undefined && (
                 <span className="absolute right-1 top-1 rounded bg-[#2a1d12] px-1 text-[9px] text-[#f0c36a]">
                   {inst.charges ?? inst.maxCharges}/{inst.maxCharges}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCompendium } from "@/components/compendium/CompendiumContext";
+import { isCampaignArtifactItemId } from "@/lib/game/gm-campaign/artifacts";
 import type { ItemComparison } from "@/lib/game/inventory";
 import { formatSigned } from "@/lib/game/labels";
 
@@ -23,17 +24,24 @@ export function ItemCompare({
   if (!comparison) return <p className="text-sm text-[#b9a48a]">Escolha um item para ver o que muda.</p>;
   const delta = comparison.ac.to - comparison.ac.from;
   const weapon = comparison.item.slot === "weapon";
+  const isArtifact = isCampaignArtifactItemId(comparison.item.id);
   return (
     <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm text-[#f0e2c0]">{comparison.item.name}</p>
-        <button
-          type="button"
-          onClick={() => openEntry(comparison.item.id)}
-          className="shrink-0 rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#d4a054] hover:border-[#d4a054]"
-        >
-          Ver no compêndio
-        </button>
+        {isArtifact ? (
+          <span className="shrink-0 rounded-full border border-[#d4a054]/60 bg-[#2b1e12] px-2.5 py-0.5 text-[10px] font-medium text-[#f0c36a]">
+            Artefato · Campanha
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openEntry(comparison.item.id)}
+            className="shrink-0 rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#d4a054] hover:border-[#d4a054]"
+          >
+            Ver no compêndio
+          </button>
+        )}
       </div>
       <p className="mt-1 text-xs text-[#b9a48a]">{comparison.item.summary}</p>
       <p className="mt-2 text-xs text-[#b9a48a]">

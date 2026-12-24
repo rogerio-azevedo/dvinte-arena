@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type {
+  PlayerArtifactsPayload,
+} from "@/lib/game/gm-campaign/artifacts";
 import type { GmCustomMapSummary } from "@/lib/game/gm-campaign/map-draft";
 import { DEFAULT_THEATER_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import type { GmCampaignOverview } from "@/lib/game/gm-campaign/organizer";
@@ -14,6 +17,8 @@ import {
   type GmShopPolicySettings,
 } from "@/lib/game/gm-campaign/types";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
+import { CharacterSheet } from "@/components/sheet/CharacterSheet";
+import { CampaignArtifactsPanel } from "./CampaignArtifactsPanel";
 import { CampaignJournalPanel } from "./CampaignJournalPanel";
 import { CampaignOverviewPanel } from "./CampaignOverviewPanel";
 import { ChapterOrganizer } from "./ChapterOrganizer";
@@ -34,6 +39,7 @@ interface CampaignDetail {
   status: "draft" | "active" | "archived";
   revision: number;
   settings: GmCampaignSettings;
+  artifactsEnabled?: boolean;
   role: "gm" | "player";
   you: string;
   privateNotes?: string;
@@ -86,6 +92,7 @@ type HubSection =
   | "sessions"
   | "chapters"
   | "world"
+  | "artifacts"
   | "journal"
   | "creatures"
   | "encounters"
@@ -94,7 +101,14 @@ type HubSection =
 
 function groupForSection(section: HubSection): HubGroup {
   if (section === "overview" || section === "sessions") return "table";
-  if (section === "chapters" || section === "world" || section === "journal") return "story";
+  if (
+    section === "chapters" ||
+    section === "world" ||
+    section === "artifacts" ||
+    section === "journal"
+  ) {
+    return "story";
+  }
   return "prep";
 }
 
@@ -103,6 +117,7 @@ const VALID_HUB_SECTIONS = new Set<HubSection>([
   "sessions",
   "chapters",
   "world",
+  "artifacts",
   "journal",
   "creatures",
   "encounters",
@@ -210,6 +225,36 @@ export function CampaignHubClient({
   const [sessionMapRef, setSessionMapRef] = useState<GmMapRef>(DEFAULT_THEATER_MAP_REF);
   const [busy, setBusy] = useState(false);
   const [shopNotice, setShopNotice] = useState<string | null>(null);
+  const [playerArtifacts, setPlayerArtifacts] = useState<PlayerArtifactsPayload | null>(null);
+  const [showMySheet, setShowMySheet] = useState(false);
+
+  const loadPlayerArtifacts = useCallback(async () => {
+    try {
+      const data = await gmFetch<PlayerArtifactsPayload>(`/api/mesa/${campaignId}/artifacts`);
+      if (data.viewerRole === "player") {
+        setPlayerArtifacts(data);
+      }
+    } catch {
+      setPlayerArtifacts(null);
+    }
+  }, [campaignId]);
+
+  useEffect(() => {
+    if (detail?.role !== "player" || detail.artifactsEnabled === false) return;
+    let active = true;
+    gmFetch<PlayerArtifactsPayload>(`/api/mesa/${campaignId}/artifacts`)
+      .then((data) => {
+        if (active && data.viewerRole === "player") {
+          setPlayerArtifacts(data);
+        }
+      })
+      .catch(() => {
+        if (active) setPlayerArtifacts(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, detail?.role, detail?.artifactsEnabled]);
 
   async function handleSaveShopPolicy(nextPolicy: GmShopPolicySettings) {
     if (!detail) return;
@@ -445,6 +490,9 @@ export function CampaignHubClient({
         count:
           overview !== null ? overview.counts.npcs + overview.counts.locations : undefined,
       },
+      ...(detail.artifactsEnabled !== false
+        ? [{ id: "artifacts" as const, label: "Artefatos", gmOnly: true }]
+        : []),
       { id: "journal", label: "Diário e arquivos", count: overview?.counts.entries },
     ],
     prep: [
@@ -934,6 +982,55 @@ export function CampaignHubClient({
               })()}
             </section>
           )}
+
+          {/* Ficha & Equipamentos do Jogador (artefatos integrados diretamente no inventário, sem inventário paralelo) */}
+          {!isGm && detail.myHero && (
+            <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-[#f0c36a]">
+                    Minha Ficha & Equipamentos ({detail.myHero.name})
+                  </h2>
+                  <p className="text-xs text-[#b9a48a]">
+                    Consulte e equipe seus itens e artefatos da campanha diretamente no seu inventário.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMySheet((v) => !v)}
+                  className="rounded-lg border border-[#d4a054]/60 px-3 py-1.5 text-xs font-medium text-[#f0c36a]"
+                >
+                  {showMySheet ? "Ocultar ficha" : "Abrir minha ficha"}
+                </button>
+              </div>
+              {showMySheet && (
+                <CharacterSheet
+                  build={detail.myHero.build}
+                  editable
+                  featsEditable={false}
+                  alignmentEditable={false}
+                  tokenEditable={false}
+                  campaignArtifacts={playerArtifacts?.ownedArtifacts}
+                  campaignRevelations={playerArtifacts?.revelations}
+                  perform={async (_id, command) => {
+                    const res = await gmFetch<{ build: CharacterBuild }>(
+                      `/api/mesa/${detail.id}/hero/equipment`,
+                      { method: "POST", json: command },
+                    );
+                    await loadPlayerArtifacts();
+                    return res.build;
+                  }}
+                  onChanged={(nextBuild) => {
+                    setDetail((prev) =>
+                      prev && prev.myHero
+                        ? { ...prev, myHero: { ...prev.myHero, build: nextBuild } }
+                        : prev,
+                    );
+                  }}
+                />
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -963,6 +1060,11 @@ export function CampaignHubClient({
             onOverviewChanged={loadOverview}
           />
         </div>
+      )}
+
+      {/* ARTEFATOS DA CAMPANHA (Caixa exclusiva do Mestre em História & Mundo) */}
+      {section === "artifacts" && isGm && detail.artifactsEnabled !== false && (
+        <CampaignArtifactsPanel campaignId={detail.id} onChanged={load} />
       )}
 
       {/* DIÁRIO E ARQUIVOS */}

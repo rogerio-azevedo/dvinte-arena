@@ -1562,6 +1562,78 @@ export function GmSessionControlPanel({
               Registrar no histórico da sessão
             </button>
           </div>
+
+          {snapshot.artifactsEnabled !== false &&
+            snapshot.campaignArtifacts &&
+            snapshot.campaignArtifacts.length > 0 && (
+              <div className="space-y-2 rounded-xl border border-[#d4a054]/45 bg-[#1a120e] p-3">
+                <p className="font-semibold text-[#f0c36a]">
+                  Artefatos & Revelações ({snapshot.campaignArtifacts.length})
+                </p>
+                <div className="space-y-2">
+                  {snapshot.campaignArtifacts.map((art) => {
+                    const playerIds = snapshot.members
+                      .filter((m) => m.role === "player")
+                      .map((m) => m.userId);
+                    return (
+                      <div
+                        key={art.instanceId}
+                        className="space-y-1.5 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-2.5 text-[11px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#f0c36a]">{art.name}</span>
+                          <span className="text-[10px] text-[#9b866e]">
+                            {art.holderLabel} · {art.equipState}
+                          </span>
+                        </div>
+                        {art.powerSummary && (
+                          <p className="text-[10px] text-[#b9a48a]">{art.powerSummary}</p>
+                        )}
+                        {art.revelations.length > 0 && (
+                          <div className="space-y-1 border-t border-[#2a1f16] pt-1.5">
+                            {art.revelations.map((rev) => (
+                              <div
+                                key={rev.id}
+                                className="flex items-center justify-between gap-2"
+                              >
+                                <span className="truncate text-[#e6d7be]">
+                                  {rev.title}{" "}
+                                  <span className="text-[10px] text-[#8f7b65]">({rev.status})</span>
+                                </span>
+                                {rev.status !== "revealed" && (
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      busy ||
+                                      (rev.audienceUserIds.length === 0 && playerIds.length === 0)
+                                    }
+                                    onClick={() =>
+                                      void onSend({
+                                        type: "artifact_reveal",
+                                        instanceId: art.instanceId,
+                                        revelationId: rev.id,
+                                        audienceUserIds:
+                                          rev.audienceUserIds.length > 0
+                                            ? rev.audienceUserIds
+                                            : playerIds,
+                                        expectedRevision: rev.revision,
+                                      })
+                                    }
+                                    className="shrink-0 rounded bg-emerald-700 px-2 py-0.5 text-[10px] font-medium text-white disabled:opacity-40"
+                                  >
+                                    Revelar agora
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
         </div>
       )}
 

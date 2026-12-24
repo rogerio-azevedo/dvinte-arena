@@ -12,6 +12,12 @@ import { DEITY_CAUSE_ID, getClericDomain, getDeity } from "@/lib/data/srd";
 import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
+import {
+  isEquippableArtifactSlot,
+  type PlayerArtifactRevelationView,
+  type PlayerOwnedArtifactPowerView,
+  type PlayerOwnedArtifactView,
+} from "@/lib/game/gm-campaign/artifacts";
 import { compareItem, equippedItem, type ItemComparison } from "@/lib/game/inventory";
 import { ALIGNMENTS, ALIGNMENT_LABEL, formatSigned } from "@/lib/game/labels";
 import {
@@ -54,6 +60,9 @@ export function CharacterSheet({
   tokenEditable = editable,
   combat,
   party,
+  campaignArtifacts,
+  campaignRevelations,
+  onActivateArtifactPower,
   onSelectHero,
   onChanged,
   perform = changeEquipment,
@@ -69,6 +78,14 @@ export function CharacterSheet({
   tokenEditable?: boolean;
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
+  /** Artefatos de campanha possuídos pelo herói (integrados ao inventário existente, sem inventário paralelo). */
+  campaignArtifacts?: PlayerOwnedArtifactView[];
+  /** Revelações narrativas explicitamente divulgadas ao jogador pelo Mestre. */
+  campaignRevelations?: PlayerArtifactRevelationView[];
+  onActivateArtifactPower?: (
+    artifact: PlayerOwnedArtifactView,
+    power: PlayerOwnedArtifactPowerView,
+  ) => void;
   onSelectHero?: (id: string) => void;
   onChanged?: (build: CharacterBuild) => void;
   perform?: (id: string, command: EquipmentCommand) => Promise<CharacterBuild>;
@@ -583,6 +600,137 @@ export function CharacterSheet({
               void run({ action: "unequip", slot: selectedSlot });
             }}
           />
+        )}
+        {tab === "bag" && campaignArtifacts && campaignArtifacts.length > 0 && (
+          <section
+            aria-label="Artefatos da campanha no equipamento"
+            className="space-y-2 rounded-xl border border-[#d4a054]/45 bg-[#1a120c] p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f0c36a]">
+                Artefatos Portados ({campaignArtifacts.length})
+              </h3>
+              <span className="text-[10px] text-[#9b866e]">Integrados ao equipamento</span>
+            </div>
+            <div className="space-y-2">
+              {campaignArtifacts.map((art) => {
+                const equippable = isEquippableArtifactSlot(art.slot);
+                const isEquipped = art.equipState === "equipped";
+                return (
+                  <div
+                    key={art.instanceId}
+                    className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-[#f0c36a]">{art.name}</span>{" "}
+                        {art.homebrew && (
+                          <span className="rounded bg-[#2b1e12] px-1.5 py-0.5 text-[9px] text-[#d4a054]">
+                            Homebrew
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] ${
+                            isEquipped
+                              ? "bg-emerald-950/70 text-emerald-300"
+                              : "bg-[#241a12] text-[#b9a48a]"
+                          }`}
+                        >
+                          {isEquipped ? "Equipado" : "Na mochila"}
+                        </span>
+                        {editable && equippable && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              if (isEquipped) {
+                                const slotToUnequip: EquipSlot =
+                                  art.slot === "ring" ? "ring1" : (art.slot as EquipSlot);
+                                if (slotToUnequip !== "weapon") {
+                                  void run({ action: "unequip", slot: slotToUnequip });
+                                }
+                              } else {
+                                void run({ action: "equip", itemId: art.inventoryItemId });
+                              }
+                            }}
+                            className="rounded-full border border-[#d4a054]/50 px-2 py-0.5 text-[10px] text-[#f0c36a] hover:bg-[#2b1e12] disabled:opacity-40"
+                          >
+                            {isEquipped ? "Guardar" : "Equipar"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {art.descriptionPublic && (
+                      <p className="text-[11px] text-[#c9b498]">{art.descriptionPublic}</p>
+                    )}
+                    {art.powers.length > 0 && (
+                      <div className="space-y-1 border-t border-[#2a1f16] pt-1.5">
+                        {art.powers.map((p) => {
+                          const canActivate =
+                            Boolean(onActivateArtifactPower) &&
+                            art.identified &&
+                            (!p.conditions.requireEquipped || isEquipped) &&
+                            (p.remainingUses === null || p.remainingUses > 0) &&
+                            (p.kind === "substitute-prepared-spell" ||
+                              (p.kind === "gm-adjudicated" && Boolean(p.adjudicatedConfig?.allowPlayerTrigger)));
+                          return (
+                            <div
+                              key={p.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#1a120e] px-2.5 py-1.5"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium text-[#f3e6d0]">
+                                  {p.name}{" "}
+                                  <span className="text-[10px] text-[#d4a054]">
+                                    {p.maxUses === null
+                                      ? "· Ilimitado"
+                                      : `· ${p.remainingUses}/${p.maxUses}`}
+                                  </span>
+                                </p>
+                                {p.descriptionPublic && (
+                                  <p className="text-[10px] text-[#9b866e]">{p.descriptionPublic}</p>
+                                )}
+                              </div>
+                              {canActivate && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => onActivateArtifactPower?.(art, p)}
+                                  className="shrink-0 rounded-lg bg-[#c45c26] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#d9692f] disabled:opacity-40"
+                                >
+                                  Ativar
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+        {tab === "bag" && campaignRevelations && campaignRevelations.length > 0 && (
+          <section
+            aria-label="Visões e revelações recebidas"
+            className="space-y-1.5 rounded-xl border border-amber-700/45 bg-[#1b140d] p-3 text-xs"
+          >
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+              Visões & Revelações ({campaignRevelations.length})
+            </h3>
+            {campaignRevelations.map((rev) => (
+              <div key={rev.id} className="rounded-lg bg-[#140f0c] p-2.5">
+                <p className="font-semibold text-[#f0c36a]">
+                  {rev.title} <span className="text-[10px] font-normal text-[#9b866e]">· {rev.artifactName}</span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-[11px] text-[#e6d7be]">{rev.text}</p>
+              </div>
+            ))}
+          </section>
         )}
         <p className="text-xs text-[#b9a48a]">
           {summary.weaponLabel} · {formatSigned(summary.attack)} · {summary.armorLabel}

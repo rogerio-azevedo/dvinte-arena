@@ -9,6 +9,7 @@ import {
   advanceDryRunAiUntilControlledTurn,
   executeDryRunAction,
   executeDryRunAiStep,
+  executeDryRunArtifactCast,
   projectDryRunView,
   resetDryRunFogMemory,
   resetDryRunSession,
@@ -19,7 +20,14 @@ import {
 } from "@/lib/game/gm-campaign/dry-run";
 import type { BoardPathPreview } from "@/lib/minis/board-scene";
 import { getSpell } from "@/lib/rules/spells/catalog";
-import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
+import type {
+  CombatAction,
+  CombatState,
+  CombatantArtifactPowerSnapshot,
+  HighlightSquare,
+  Position,
+} from "@/lib/rules/types";
+import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import {
   feetToMetersLabel,
   resolveVisionProfile,
@@ -162,6 +170,8 @@ export function EncounterDryRunModal({
   const [moveSubMode, setMoveSubMode] = useState<"move" | "step">("move");
   const [sideTab, setSideTab] = useState<"actions" | "initiative" | "log">("actions");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dryRunArtifactPower, setDryRunArtifactPower] =
+    useState<CombatantArtifactPowerSnapshot | null>(null);
 
   const projected = useMemo(() => projectDryRunView(state), [state]);
   const visionState = state.run.vision;
@@ -873,6 +883,47 @@ export function EncounterDryRunModal({
                             </button>
                           </div>
 
+                          {/* Poderes de artefato no Ensaio (cópia isolada, não consome instância real) */}
+                          {projected.activeActor &&
+                            (projected.activeActor.artifactPowers ?? []).filter(
+                              (p) =>
+                                p.kind === "substitute-prepared-spell" &&
+                                (!p.requireIdentified || p.identified) &&
+                                (!p.requireEquipped || p.equipState === "equipped") &&
+                                (p.remainingUses === null || p.remainingUses > 0),
+                            ).length > 0 && (
+                              <div className="space-y-1.5 rounded-xl border border-[#d4a054]/50 bg-[#23170f] p-2.5">
+                                <p className="text-[11px] font-semibold text-[#f0c36a]">
+                                  Artefatos (ensaio isolado)
+                                </p>
+                                {(projected.activeActor.artifactPowers ?? [])
+                                  .filter(
+                                    (p) =>
+                                      p.kind === "substitute-prepared-spell" &&
+                                      (!p.requireIdentified || p.identified) &&
+                                      (!p.requireEquipped || p.equipState === "equipped") &&
+                                      (p.remainingUses === null || p.remainingUses > 0),
+                                  )
+                                  .map((p) => (
+                                    <button
+                                      key={`${p.instanceId}:${p.powerId}`}
+                                      type="button"
+                                      onClick={() => setDryRunArtifactPower(p)}
+                                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a]"
+                                    >
+                                      <span className="truncate">
+                                        ✦ {p.powerName} ({p.artifactName})
+                                      </span>
+                                      <span className="text-[10px] text-[#e6d7be]">
+                                        {p.remainingUses === null
+                                          ? "∞"
+                                          : `${p.remainingUses}/${p.maxUses ?? "?"}`}
+                                      </span>
+                                    </button>
+                                  ))}
+                              </div>
+                            )}
+
                           {/* Ações legais D&D 3.5 */}
                           <div className="grid grid-cols-1 gap-1.5">
                             {nonMoveActions.slice(0, 20).map((act, idx) => (
@@ -1038,6 +1089,35 @@ export function EncounterDryRunModal({
           </aside>
         </div>
       </div>
+      {dryRunArtifactPower && projected.activeActor && (
+        <ArtifactPowerModal
+          mode="dry-run"
+          actor={projected.activeActor}
+          power={dryRunArtifactPower}
+          combatants={projected.combat.combatants}
+          onClose={() => setDryRunArtifactPower(null)}
+          onConfirmSubstitute={(input) => {
+            setActionError(null);
+            try {
+              const result = executeDryRunArtifactCast(state, {
+                actorId: projected.activeActor!.id,
+                artifactInstanceId: input.instanceId,
+                artifactPowerId: input.powerId,
+                sacrificedEntryId: input.sacrificedEntryId,
+                spellId: input.targetSpellId,
+                targetId: input.targetId,
+                defensive: input.defensive,
+                targetSpellInfo: input.targetSpellInfo,
+              });
+              onChangeState(result.state);
+              if (result.fx.length > 0) setFx(result.fx);
+              setDryRunArtifactPower(null);
+            } catch (err) {
+              setActionError(err instanceof Error ? err.message : "Falha ao executar poder no ensaio.");
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

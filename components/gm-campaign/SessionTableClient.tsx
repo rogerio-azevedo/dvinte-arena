@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { CombatLogBody } from "@/components/arena/CombatLog";
+import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import {
   disposeSceneAudio,
   panForBoardOrigin,
@@ -21,13 +22,22 @@ import type {
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
 import { currentActor } from "@/lib/rules/combat/engine";
-import type { CombatAction, CombatState, HighlightSquare, Position } from "@/lib/rules/types";
+import type {
+  CharacterBuild,
+  CombatAction,
+  CombatState,
+  Combatant,
+  CombatantArtifactPowerSnapshot,
+  HighlightSquare,
+  Position,
+} from "@/lib/rules/types";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import {
   isCellWalkableInScene,
   type HeroSceneStance,
   type TableSceneState,
 } from "@/lib/tabletop/scene";
+import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
@@ -192,6 +202,11 @@ export function SessionTableClient({
   const [perceptionReady, setPerceptionReady] = useState(false);
   const [freeDiceExpr, setFreeDiceExpr] = useState("1d20");
   const [showWrapUp, setShowWrapUp] = useState(false);
+  const [showMySheetModal, setShowMySheetModal] = useState(false);
+  const [activeArtifactModal, setActiveArtifactModal] = useState<{
+    actor: Combatant;
+    power: CombatantArtifactPowerSnapshot;
+  } | null>(null);
 
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const revisionRef = useRef(0);
@@ -340,6 +355,18 @@ export function SessionTableClient({
     [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer, viewAsHeroId],
   );
 
+  const performCampaignHeroEquipment = useCallback(
+    async (_id: string, command: { action: "equip"; itemId: string; slot?: string } | { action: "unequip"; slot: string }) => {
+      const res = await gmFetch<{ build: CharacterBuild }>(
+        `/api/mesa/${campaignId}/hero/equipment`,
+        { method: "POST", json: command },
+      );
+      await loadSnapshot(viewAsPlayer, viewAsHeroId);
+      return res.build;
+    },
+    [campaignId, loadSnapshot, viewAsPlayer, viewAsHeroId],
+  );
+
   const isTrueGm = Boolean(
     snapshot && (snapshot.viewerRole === "gm" || snapshot.viewingAsPlayer),
   );
@@ -347,6 +374,15 @@ export function SessionTableClient({
   const myMember = snapshot?.members.find((m) => m.userId === snapshot.you);
   const myHeroId = myMember?.heroId ?? null;
   const effectiveSceneHeroId = isGmUi ? (selectedHeroId ?? snapshot?.scene.party[0]?.id ?? null) : myHeroId;
+
+  const mySheetBuild =
+    showMySheetModal && snapshot?.viewerRole === "player" && myHeroId
+      ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
+      : null;
+  const mySheetCombatant = mySheetBuild
+    ? (snapshot?.encounter?.combat.combatants.find((c) => c.id === myHeroId) ??
+      combatantFromBuild(mySheetBuild, { x: 0, y: 0 }))
+    : null;
 
   const boardCombat = useMemo(() => {
     if (!snapshot) return null;
@@ -1131,6 +1167,55 @@ export function SessionTableClient({
                       )}
                     </div>
 
+                    {/* Poderes de artefato equipados/elegíveis (exibidos SOMENTE para o portador ou Mestre) */}
+                    {activeActor &&
+                      (isGmUi || activeActor.ownerId === snapshot.you) &&
+                      (activeActor.artifactPowers ?? []).filter(
+                        (p) =>
+                          !p.secret &&
+                          (!p.requireIdentified || p.identified) &&
+                          (!p.requireEquipped || p.equipState === "equipped") &&
+                          (p.remainingUses === null || p.remainingUses > 0) &&
+                          (p.kind === "substitute-prepared-spell" ||
+                            (p.kind === "gm-adjudicated" &&
+                              (isGmUi || Boolean(p.adjudicatedConfig?.allowPlayerTrigger)))),
+                      ).length > 0 && (
+                        <div className="space-y-1.5 rounded-xl border border-[#d4a054]/55 bg-[#23170f] p-2.5">
+                          <p className="text-[11px] font-semibold text-[#f0c36a]">
+                            Artefatos de {activeActor.name}
+                          </p>
+                          {(activeActor.artifactPowers ?? [])
+                            .filter(
+                              (p) =>
+                                !p.secret &&
+                                (!p.requireIdentified || p.identified) &&
+                                (!p.requireEquipped || p.equipState === "equipped") &&
+                                (p.remainingUses === null || p.remainingUses > 0) &&
+                                (p.kind === "substitute-prepared-spell" ||
+                                  (p.kind === "gm-adjudicated" &&
+                                    (isGmUi || Boolean(p.adjudicatedConfig?.allowPlayerTrigger)))),
+                            )
+                            .map((p) => (
+                              <button
+                                key={`${p.instanceId}:${p.powerId}`}
+                                type="button"
+                                disabled={busy || snapshot.encounter?.paused}
+                                onClick={() => setActiveArtifactModal({ actor: activeActor, power: p })}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a] hover:bg-[#3f2716] disabled:opacity-50"
+                              >
+                                <span className="truncate">
+                                  ✦ {p.powerName} ({p.artifactName})
+                                </span>
+                                <span className="shrink-0 text-[10px] text-[#e6d7be]">
+                                  {p.remainingUses === null
+                                    ? "∞"
+                                    : `${p.remainingUses}/${p.maxUses ?? "?"}`}
+                                </span>
+                              </button>
+                            ))}
+                        </div>
+                      )}
+
                     {/* Ações legais do motor */}
                     {nonMoveActions.length > 0 ? (
                       <div className="space-y-1.5">
@@ -1197,6 +1282,35 @@ export function SessionTableClient({
                         </button>
                       );
                     })}
+                  </div>
+                )}
+
+                {/* Botão Minha Ficha & Artefatos do Jogador (sem inventário paralelo) */}
+                {!isGmUi && snapshot.viewerRole === "player" && myHeroId && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMySheetModal(true)}
+                      className="w-full rounded-xl border border-[#d4a054]/55 bg-[#221812] py-2 text-xs font-semibold text-[#f0c36a] hover:border-[#f0c36a]"
+                    >
+                      Minha Ficha & Equipamentos
+                      {snapshot.ownedArtifacts && snapshot.ownedArtifacts.length > 0
+                        ? ` (${snapshot.ownedArtifacts.length} artefato${snapshot.ownedArtifacts.length > 1 ? "s" : ""})`
+                        : ""}
+                    </button>
+                    {snapshot.artifactRevelations && snapshot.artifactRevelations.length > 0 && (
+                      <div className="space-y-1.5 rounded-xl border border-amber-700/50 bg-amber-950/25 p-2.5">
+                        <p className="text-[11px] font-semibold text-amber-300">
+                          Visões & Revelações ({snapshot.artifactRevelations.length})
+                        </p>
+                        {snapshot.artifactRevelations.map((rev) => (
+                          <div key={rev.id} className="rounded-lg bg-[#140f0c] p-2 text-[11px]">
+                            <p className="font-semibold text-[#f0c36a]">{rev.title}</p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-[#e6d7be]">{rev.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1394,6 +1508,106 @@ export function SessionTableClient({
             await sendCommand({ type: "close_session" });
           }}
           onDismiss={() => setShowWrapUp(false)}
+        />
+      )}
+      {showMySheetModal &&
+        snapshot.viewerRole === "player" &&
+        mySheetBuild &&
+        mySheetCombatant && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Minha ficha na campanha"
+            className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-3"
+          >
+            <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#3a2a1c] bg-[#16100c] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#3a2a1c] bg-[#221812] px-4 py-3">
+                <h2 className="text-sm font-semibold text-[#f0c36a]">
+                  Minha Ficha & Equipamentos — {mySheetBuild.name}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowMySheetModal(false)}
+                  className="rounded-lg border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#b9a48a] hover:text-white"
+                >
+                  Fechar
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                <CharacterSheet
+                  build={mySheetBuild}
+                  editable={!snapshot.encounter}
+                  featsEditable={false}
+                  alignmentEditable={false}
+                  tokenEditable={false}
+                  campaignArtifacts={snapshot.ownedArtifacts}
+                  campaignRevelations={snapshot.artifactRevelations}
+                  perform={performCampaignHeroEquipment}
+                  onActivateArtifactPower={(art, p) => {
+                    setShowMySheetModal(false);
+                    setActiveArtifactModal({
+                      actor: mySheetCombatant,
+                      power: {
+                        instanceId: art.instanceId,
+                        definitionId: art.definitionId,
+                        definitionRevision: art.definitionRevision,
+                        artifactName: art.name,
+                        powerId: p.id,
+                        powerName: p.name,
+                        kind: p.kind,
+                        mode: p.mode,
+                        activation: p.activation,
+                        equipState: art.equipState,
+                        identified: art.identified,
+                        requireEquipped: p.conditions.requireEquipped,
+                        disableWhenMelded: p.conditions.disableWhenMelded,
+                        requireIdentified: p.conditions.requireIdentified,
+                        remainingUses: p.remainingUses,
+                        maxUses: p.maxUses,
+                        recharge: p.recharge,
+                        homebrew: p.homebrew,
+                        descriptionPublic: p.descriptionPublic,
+                        ...(p.substituteConfig ? { substituteConfig: p.substituteConfig } : {}),
+                        ...(p.adjudicatedConfig ? { adjudicatedConfig: p.adjudicatedConfig } : {}),
+                      },
+                    });
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      {activeArtifactModal && (
+        <ArtifactPowerModal
+          mode="live"
+          campaignId={campaignId}
+          sessionId={sessionId}
+          actor={activeArtifactModal.actor}
+          power={activeArtifactModal.power}
+          combatants={snapshot.encounter?.combat.combatants ?? []}
+          busy={busy}
+          onClose={() => setActiveArtifactModal(null)}
+          onConfirmSubstitute={async (input) => {
+            await sendCommand({
+              type: "artifact_activate_power",
+              instanceId: input.instanceId,
+              powerId: input.powerId,
+              sacrificedEntryId: input.sacrificedEntryId,
+              targetSpellId: input.targetSpellId,
+              ...(input.targetId ? { targetId: input.targetId } : {}),
+              ...(input.defensive ? { defensive: true } : {}),
+            });
+            setActiveArtifactModal(null);
+          }}
+          onConfirmAdjudicated={async (input) => {
+            await sendCommand({
+              type: "artifact_activate_power",
+              instanceId: input.instanceId,
+              powerId: input.powerId,
+              ...(input.note ? { note: input.note } : {}),
+            });
+            setActiveArtifactModal(null);
+          }}
         />
       )}
     </div>
