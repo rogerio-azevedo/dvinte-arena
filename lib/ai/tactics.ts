@@ -75,11 +75,26 @@ import type {
   TacticalProfile,
 } from "@/lib/rules/types";
 
+export type PcAiTacticalPosture =
+  | "balanced"
+  | "defensive"
+  | "aggressive"
+  | "protect_allies";
+
+export interface PcAiPolicyFilter {
+  /** Filtro estrito de política: retorna true somente para ações/recursos autorizados pela lease. */
+  isActionAllowed: (action: CombatAction) => boolean;
+  /** Postura tática escolhida pelo Mestre dentro dos limites do jogador. */
+  tactic: PcAiTacticalPosture;
+}
+
 export interface TacticalOptions {
   difficulty?: AiDifficulty;
   /** Quando definido com Cloud of War ativo, limita a percepção da IA somente aos inimigos realmente visíveis. */
   vision?: SessionVisionState | null;
   visibleEnemyIds?: ReadonlySet<string> | null;
+  /** Política conservadora aplicada quando a IA local controla temporariamente um PC ausente. */
+  pcPolicy?: PcAiPolicyFilter | null;
 }
 
 export interface ScoredAction {
@@ -1209,8 +1224,96 @@ function scoreAction(
     return { action, score: actor.hp < actor.maxHp / 3 ? 14 : 2, reasons: ["defesaTotal"] };
   }
 
+  if (action.type === "stabilize" && action.targetId) {
+    const ally = state.combatants.find(
+      (c) =>
+        c.id === action.targetId &&
+        c.team === actor.team &&
+        hasCondition(c, "dying"),
+    );
+    if (!ally) return { action, score: 0, reasons: ["semAliadoMorrendo"] };
+    return { action, score: 32, reasons: ["estabilizarAliado"] };
+  }
+
   if (action.type === "end-turn") return { action, score: 1, reasons: ["encerrar"] };
   return { action, score: 0, reasons: [] };
+}
+
+function applyPcPolicyTacticAdjustment(
+  state: CombatState,
+  actor: Combatant,
+  scored: ScoredAction,
+  tactic: PcAiTacticalPosture,
+): ScoredAction {
+  const { action } = scored;
+  const hpRatio = actor.maxHp > 0 ? actor.hp / actor.maxHp : 1;
+  let delta = 0;
+  const extraReasons: string[] = [];
+
+  if (tactic === "defensive") {
+    if (action.type === "total-defense") {
+      delta += hpRatio < 0.6 ? 34 : 18;
+      extraReasons.push("taticaDefensiva");
+    } else if (action.type === "withdraw" && hpRatio < 0.5) {
+      delta += 22;
+      extraReasons.push("recuoDefensivo");
+    } else if (action.type === "charge") {
+      delta -= 14;
+      extraReasons.push("evitaInvestida");
+    }
+  } else if (tactic === "protect_allies") {
+    if (action.type === "stabilize") {
+      delta += 48;
+      extraReasons.push("protegerAliadoCaido");
+    } else if (
+      (action.type === "attack" || action.type === "full-attack" || action.type === "charge") &&
+      action.targetId
+    ) {
+      const target = state.combatants.find((c) => c.id === action.targetId);
+      const woundedAllies = state.combatants.filter(
+        (c) =>
+          c.team === actor.team &&
+          c.id !== actor.id &&
+          !hasCondition(c, "dead") &&
+          c.hp < c.maxHp * 0.65,
+      );
+      if (
+        target &&
+        woundedAllies.some((a) => distanceFeet(target.position, a.position) <= 10)
+      ) {
+        delta += 14;
+        extraReasons.push("defenderAliadoFerido");
+      }
+    }
+  } else if (tactic === "aggressive") {
+    if (action.type === "full-attack") {
+      delta += 10;
+      extraReasons.push("taticaAgressiva");
+    } else if (action.type === "attack" || action.type === "charge") {
+      delta += 6;
+      extraReasons.push("taticaAgressiva");
+    } else if (action.type === "move" && scored.score > 0) {
+      delta += 5;
+      extraReasons.push("avancoAgressivo");
+    }
+  } else {
+    // balanced
+    if (action.type === "stabilize") {
+      delta += 14;
+      extraReasons.push("estabilizarEquilibrado");
+    } else if (action.type === "total-defense" && hpRatio < 0.35) {
+      delta += 20;
+      extraReasons.push("sobrevivencia");
+    }
+  }
+
+  return delta === 0
+    ? scored
+    : {
+        ...scored,
+        score: scored.score + delta,
+        reasons: [...scored.reasons, ...extraReasons],
+      };
 }
 
 export function evaluateMonsterActions(
@@ -1225,14 +1328,20 @@ export function evaluateMonsterActions(
   const allLegal = getLegalActions(state, actor.id);
   const enemies = livingEnemies(state, actor, visibleEnemyIds);
 
-  // Sem inimigos visíveis sob Cloud of War: mantém guarda sem atacar às cegas nem perseguir com onisciência.
+  // Sem inimigos visíveis sob Cloud of War: mantém guarda (defesa total ou encerrar turno) sem onisciência.
   if (visibleEnemyIds && enemies.length === 0) {
+    const safePool = options.pcPolicy
+      ? allLegal.filter(options.pcPolicy.isActionAllowed)
+      : allLegal;
+    const defendAction =
+      options.pcPolicy ? safePool.find((a) => a.type === "total-defense") : undefined;
     const endAction: CombatAction =
-      allLegal.find((a) => a.type === "end-turn") ?? { type: "end-turn", actorId: actor.id };
+      defendAction ??
+      safePool.find((a) => a.type === "end-turn") ?? { type: "end-turn", actorId: actor.id };
     return { chosen: endAction, candidates: [{ action: endAction, score: 1, reasons: ["semAlvoVisivel"] }] };
   }
 
-  const legal = visibleEnemyIds
+  const visionFiltered = visibleEnemyIds
     ? allLegal.filter((a) => {
         if (a.targetId) {
           const target = state.combatants.find((c) => c.id === a.targetId);
@@ -1246,6 +1355,12 @@ export function evaluateMonsterActions(
         return true;
       })
     : allLegal;
+
+  // Aplica filtro estrito de política de recursos/ações quando IA controla um PC ausente
+  const legal = options.pcPolicy
+    ? visionFiltered.filter(options.pcPolicy.isActionAllowed)
+    : visionFiltered;
+
   if (legal.length === 0) {
     const fallback: CombatAction = { type: "end-turn", actorId: actor.id };
     return { chosen: fallback, candidates: [{ action: fallback, score: 1, reasons: ["vazio"] }] };
@@ -1259,12 +1374,28 @@ export function evaluateMonsterActions(
     }
   }
   const scored = legal
-    .map((action) => scoreAction(state, actor, action, difficulty, guides, visibleEnemyIds))
+    .map((action) => {
+      const base = scoreAction(state, actor, action, difficulty, guides, visibleEnemyIds);
+      return options.pcPolicy
+        ? applyPcPolicyTacticAdjustment(state, actor, base, options.pcPolicy.tactic)
+        : base;
+    })
     .sort(
       (a, b) =>
         b.score - a.score ||
         actionTieBreakKey(a.action).localeCompare(actionTieBreakKey(b.action)),
     );
+
+  // Fallback conservador para PC sob IA: se não há ação ofensiva/tática positiva válida, defende ou encerra turno.
+  if (options.pcPolicy) {
+    const top = scored[0]!;
+    if (top.score <= 2) {
+      const defend = scored.find((entry) => entry.action.type === "total-defense");
+      if (defend) return { chosen: defend.action, candidates: scored };
+      const end = scored.find((entry) => entry.action.type === "end-turn");
+      if (end) return { chosen: end.action, candidates: scored };
+    }
+  }
 
   const stand = scored.find((entry) => entry.action.type === "stand-up");
   if (stand) return { chosen: stand.action, candidates: scored };
@@ -1303,13 +1434,47 @@ export function chooseMonsterAction(
 export interface StepAiActionOptions extends ApplyActionOptions {
   difficulty?: AiDifficulty;
   vision?: SessionVisionState | null;
+  /** Política conservadora para PC sob controle temporário de IA local. */
+  pcPolicy?: PcAiPolicyFilter | null;
   /** Quando true, executa somente 1 ação do motor sem encerrar o turno automaticamente em seguida. */
   singleAction?: boolean;
 }
 
 /**
+ * Seleciona de forma conservadora e legal a reação de Ataque de Oportunidade para um combatente
+ * sob IA local (usado quando um PC ausente possui lease `game_ai` ativa).
+ */
+export function chooseAiAooReaction(
+  state: CombatState,
+  reactorId: string,
+  options: { pcPolicy?: PcAiPolicyFilter | null } = {},
+): CombatAction | null {
+  if (!state.pendingAoo || state.pendingAoo.reactorId !== reactorId) return null;
+  const reactor = state.combatants.find((c) => c.id === reactorId);
+  const mover = state.combatants.find((c) => c.id === state.pendingAoo!.moverId);
+  if (!reactor) return null;
+
+  const legal = getLegalActions(state, reactorId);
+  const allowed = options.pcPolicy
+    ? legal.filter(options.pcPolicy.isActionAllowed)
+    : legal;
+
+  const aooAct = allowed.find((a) => a.type === "aoo");
+  if (aooAct && mover && mover.team !== reactor.team) {
+    return aooAct;
+  }
+  return (
+    allowed.find((a) => a.type === "decline-aoo") ?? {
+      type: "decline-aoo",
+      actorId: reactorId,
+    }
+  );
+}
+
+/**
  * Executa uma ação de IA para o ator atual (agnóstico de time: funciona para monstros,
- * vilões com ficha de classe e NPCs aliados). Nunca atravessa pausa ou reação pendente.
+ * vilões com ficha de classe, NPCs aliados e PCs ausentes com lease autorizada).
+ * Nunca atravessa pausa ou reação pendente.
  */
 export function stepAiAction(
   state: CombatState,
@@ -1330,15 +1495,22 @@ export function stepAiAction(
       : {}),
   };
   try {
-    const action = chooseMonsterAction(state, { difficulty: options.difficulty, vision: options.vision });
+    const action = chooseMonsterAction(state, {
+      difficulty: options.difficulty,
+      vision: options.vision,
+      pcPolicy: options.pcPolicy,
+    });
     let next = applyAction(state, action, applyOpts);
     if (next.pendingAoo || next.status !== "active") return next;
     if (action.type === "end-turn" || options.singleAction) return next;
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
-    const leftover = getLegalActions(next, actor.id).filter(
+    const rawLeftover = getLegalActions(next, actor.id).filter(
       (a) => a.type !== "end-turn" && a.type !== "grapple-release",
     );
+    const leftover = options.pcPolicy
+      ? rawLeftover.filter(options.pcPolicy.isActionAllowed)
+      : rawLeftover;
     if (leftover.length === 0) {
       next = applyAction(next, { type: "end-turn", actorId: actor.id }, applyOpts);
     }

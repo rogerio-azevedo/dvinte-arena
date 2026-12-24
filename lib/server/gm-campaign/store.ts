@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
+import { chooseAiAooReaction, playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
 import {
@@ -79,9 +79,11 @@ import {
 import {
   assertCombatActionAuthorized,
   evaluatePostActionLeaseCompletion,
+  isActionPermittedByLease,
   normalizeCampaignAbsencePolicy,
   normalizeMemberAbsencePreference,
   PC_LEASE_CONTROLLER_LABELS,
+  resolveActorControl,
 } from "@/lib/game/gm-campaign/pc-control";
 import { projectSessionSnapshot } from "@/lib/game/gm-campaign/projection";
 import {
@@ -3180,21 +3182,294 @@ export async function executeGmSessionCommand(
           throw new GmCampaignError("Não há combate ativo.", 409);
         }
         const run = structuredClone(activeRunRow.data);
-        if (run.combat.pendingAoo) {
-          throw new GmCampaignError("Resolva o Ataque de Oportunidade pendente primeiro.", 409);
+        const isPendingAoo = Boolean(run.combat.pendingAoo);
+
+        // Quando há pendingAoo, só permite IA se o reator for um PC ausente com lease `game_ai` ativa
+        if (isPendingAoo) {
+          const reactor = run.combat.combatants.find(
+            (c) => c.id === run.combat.pendingAoo!.reactorId,
+          );
+          if (!reactor || !(reactor.team === "party" && reactor.ownerId)) {
+            throw new GmCampaignError(
+              "Resolva o Ataque de Oportunidade pendente primeiro.",
+              409,
+            );
+          }
+          if (cmd.actorId && cmd.actorId !== reactor.id) {
+            throw new GmCampaignError(
+              "O Ataque de Oportunidade pendente pertence a outro combatente.",
+              409,
+            );
+          }
+
+          const [ownerRow] = await tx
+            .select()
+            .from(gmMember)
+            .where(
+              and(
+                eq(gmMember.campaignId, campaignId),
+                eq(gmMember.userId, reactor.ownerId),
+              ),
+            );
+          const presenceMap = await loadSessionPresenceMapTx(tx, {
+            campaignId,
+            sessionId: sess.id,
+            sessionOpenedAt: sess.openedAt,
+            memberUserIds: [reactor.ownerId],
+            nowMs,
+          });
+          const runLeases = await loadActivePcLeasesForRunTx(
+            tx,
+            {
+              campaignId,
+              sessionId: sess.id,
+              encounterRunId: activeRunRow.id,
+            },
+            { forUpdate: true },
+          );
+          const activePcLease =
+            runLeases.find((l) => l.combatantId === reactor.id) ?? null;
+
+          const aooAuthz = resolveActorControl({
+            featureEnabled: isGmPcTemporaryControlEnabled(),
+            campaignId,
+            sessionId: sess.id,
+            sessionPhase: sess.phase,
+            encounterRunId: activeRunRow.id,
+            combat: run.combat,
+            nowMs,
+            requesterUserId: userId,
+            requesterRole: member.role,
+            intent: "aoo_reaction",
+            targetCombatant: reactor,
+            campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+              camp.settings?.absenceControlPolicy,
+            ),
+            ownerMember: ownerRow
+              ? {
+                  userId: ownerRow.userId,
+                  status: ownerRow.status,
+                  presenceState: presenceMap.get(ownerRow.userId) ?? "indeterminate",
+                  absencePreference: normalizeMemberAbsencePreference(
+                    ownerRow.absencePreference,
+                  ),
+                }
+              : null,
+            activeLease: activePcLease,
+          });
+
+          if (
+            !aooAuthz.authorized ||
+            aooAuthz.mode !== "pc_lease_game_ai" ||
+            !aooAuthz.lease ||
+            !aooAuthz.ownerPreference
+          ) {
+            throw new GmCampaignError(
+              !aooAuthz.authorized
+                ? aooAuthz.message
+                : "Resolva o Ataque de Oportunidade pendente primeiro.",
+              !aooAuthz.authorized ? aooAuthz.status : 409,
+              sess.revision,
+            );
+          }
+
+          const aooLease = aooAuthz.lease;
+          const aooOwnerPref = aooAuthz.ownerPreference;
+          const reactionAction = chooseAiAooReaction(run.combat, reactor.id, {
+            pcPolicy: {
+              tactic: aooLease.aiTactic,
+              isActionAllowed: (act) =>
+                isActionPermittedByLease(act, reactor, aooOwnerPref, aooLease).ok,
+            },
+          });
+          if (!reactionAction) {
+            throw new GmCampaignError("Nenhuma reação legal disponível para o AoO.", 409);
+          }
+
+          const prevRound = run.combat.round;
+          const prevTurnIndex = run.combat.turnIndex;
+          const prevLogLen = run.combat.log.length;
+          const applied = resolveCombatActionWithFogBump({
+            combat: run.combat,
+            action: reactionAction,
+            vision: run.vision,
+            applyOpts: combatApplyOpts(run),
+          });
+          run.combat = applied.combat;
+
+          const syncedRun = syncRunVisionMemory(run);
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: syncedRun, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+          await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
+
+          if (syncedRun.combat.status !== "active") {
+            await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
+            await closeActivePcLeasesTx(tx, {
+              campaignId,
+              sessionId,
+              encounterRunId: activeRunRow.id,
+              status: "completed",
+              reason: "encounter_ended",
+              now,
+            });
+          } else {
+            const post = evaluatePostActionLeaseCompletion({
+              lease: aooLease,
+              prevRound,
+              prevTurnIndex,
+              wasPendingAoo: true,
+              nextCombat: syncedRun.combat,
+            });
+            if (post.shouldComplete) {
+              await syncStalePcLeaseStatusTx(tx, {
+                leaseId: aooLease.id,
+                nextStatus: "completed",
+                reason: post.reason ?? "aoo_resolved",
+                now,
+              });
+            }
+          }
+
+          const newLogs = syncedRun.combat.log.slice(prevLogLen);
+          if (newLogs.length > 0) {
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "combat",
+              actorUserId: userId,
+              summary: `[${PC_LEASE_CONTROLLER_LABELS[aooLease.controller]} · ${reactor.name} (controle temporário)] ${newLogs[newLogs.length - 1]!.message}`,
+              payload: {
+                controlAttribution: {
+                  mode: aooLease.controller,
+                  leaseId: aooLease.id,
+                  combatantId: reactor.id,
+                  ownerUserId: aooLease.ownerUserId,
+                  actingUserId: userId,
+                  actionType: reactionAction.type,
+                },
+              },
+            });
+          }
+          break;
         }
+
         const actor = currentActor(run.combat);
         if (cmd.actorId && cmd.actorId !== actor.id) {
           throw new GmCampaignError("O turno atual já pertence a outro combatente.", 409);
         }
+
+        let pcLeaseForAi:
+          | {
+              lease: NonNullable<ReturnType<typeof resolveActorControl> extends infer R
+                ? R extends { authorized: true; lease?: infer L }
+                  ? L
+                  : never
+                : never>;
+              ownerPref: ReturnType<typeof normalizeMemberAbsencePreference>;
+            }
+          | null = null;
+
         if (actor.ownerId && actor.team === "party") {
-          throw new GmCampaignError("Não é possível rodar IA no turno de um herói de jogador.", 400);
+          const [ownerRow] = await tx
+            .select()
+            .from(gmMember)
+            .where(
+              and(
+                eq(gmMember.campaignId, campaignId),
+                eq(gmMember.userId, actor.ownerId),
+              ),
+            );
+          const presenceMap = await loadSessionPresenceMapTx(tx, {
+            campaignId,
+            sessionId: sess.id,
+            sessionOpenedAt: sess.openedAt,
+            memberUserIds: [actor.ownerId],
+            nowMs,
+          });
+          const runLeases = await loadActivePcLeasesForRunTx(
+            tx,
+            {
+              campaignId,
+              sessionId: sess.id,
+              encounterRunId: activeRunRow.id,
+            },
+            { forUpdate: true },
+          );
+          const activePcLease = runLeases.find((l) => l.combatantId === actor.id) ?? null;
+
+          const aiAuthz = resolveActorControl({
+            featureEnabled: isGmPcTemporaryControlEnabled(),
+            campaignId,
+            sessionId: sess.id,
+            sessionPhase: sess.phase,
+            encounterRunId: activeRunRow.id,
+            combat: run.combat,
+            nowMs,
+            requesterUserId: userId,
+            requesterRole: member.role,
+            intent: cmd.type,
+            targetCombatant: actor,
+            campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+              camp.settings?.absenceControlPolicy,
+            ),
+            ownerMember: ownerRow
+              ? {
+                  userId: ownerRow.userId,
+                  status: ownerRow.status,
+                  presenceState: presenceMap.get(ownerRow.userId) ?? "indeterminate",
+                  absencePreference: normalizeMemberAbsencePreference(
+                    ownerRow.absencePreference,
+                  ),
+                }
+              : null,
+            activeLease: activePcLease,
+          });
+
+          if (
+            !aiAuthz.authorized ||
+            aiAuthz.mode !== "pc_lease_game_ai" ||
+            !aiAuthz.lease ||
+            !aiAuthz.ownerPreference
+          ) {
+            throw new GmCampaignError(
+              !aiAuthz.authorized
+                ? aiAuthz.message
+                : "Não é possível rodar IA no turno de um herói de jogador.",
+              !aiAuthz.authorized ? aiAuthz.status : 400,
+              !aiAuthz.authorized && aiAuthz.status === 409 ? sess.revision : undefined,
+            );
+          }
+
+          pcLeaseForAi = {
+            lease: aiAuthz.lease,
+            ownerPref: aiAuthz.ownerPreference,
+          };
         }
 
+        const prevRound = run.combat.round;
+        const prevTurnIndex = run.combat.turnIndex;
         const prevLogLen = run.combat.log.length;
         const aiOpts = {
           ...combatApplyOpts(run),
           difficulty: run.combat.aiDifficulty ?? camp.settings.defaultAiDifficulty,
+          ...(pcLeaseForAi
+            ? {
+                vision: run.vision ?? null,
+                pcPolicy: {
+                  tactic: pcLeaseForAi.lease.aiTactic,
+                  isActionAllowed: (act: CombatAction) =>
+                    isActionPermittedByLease(
+                      act,
+                      actor,
+                      pcLeaseForAi!.ownerPref,
+                      pcLeaseForAi!.lease,
+                    ).ok,
+                },
+              }
+            : {}),
         };
         run.combat =
           cmd.type === "ai_step_action"
@@ -3217,6 +3492,44 @@ export async function executeGmSessionCommand(
         await syncCombatHeroVitals(tx, campaignId, syncedRun, nowIso);
         if (syncedRun.combat.status !== "active") {
           await completeActiveDelegationsInTx(tx, { encounterRunId: activeRunRow.id }, now);
+          await closeActivePcLeasesTx(tx, {
+            campaignId,
+            sessionId,
+            encounterRunId: activeRunRow.id,
+            status: "completed",
+            reason: "encounter_ended",
+            now,
+          });
+        } else if (pcLeaseForAi) {
+          const post = evaluatePostActionLeaseCompletion({
+            lease: pcLeaseForAi.lease,
+            prevRound,
+            prevTurnIndex,
+            wasPendingAoo: false,
+            nextCombat: syncedRun.combat,
+          });
+          if (post.shouldComplete) {
+            await syncStalePcLeaseStatusTx(tx, {
+              leaseId: pcLeaseForAi.lease.id,
+              nextStatus: "completed",
+              reason: post.reason ?? "turn_ended",
+              now,
+            });
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "system",
+              actorUserId: userId,
+              summary: `Controle temporário (IA local) de ${actor.name} encerrado automaticamente (${post.reason === "round_limit_reached" ? "limite de rodadas" : "fim do turno"}).`,
+              payload: {
+                source: "pc_control_lease",
+                event: "completed",
+                leaseId: pcLeaseForAi.lease.id,
+                reason: post.reason ?? "turn_ended",
+              },
+            });
+          }
         }
 
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
@@ -3227,7 +3540,23 @@ export async function executeGmSessionCommand(
             visibility: "public",
             kind: "combat",
             actorUserId: userId,
-            summary: `[IA · ${actor.name}] ${newLogs[newLogs.length - 1]!.message}`,
+            summary: pcLeaseForAi
+              ? `[${PC_LEASE_CONTROLLER_LABELS[pcLeaseForAi.lease.controller]} · ${actor.name} (controle temporário)] ${newLogs[newLogs.length - 1]!.message}`
+              : `[IA · ${actor.name}] ${newLogs[newLogs.length - 1]!.message}`,
+            ...(pcLeaseForAi
+              ? {
+                  payload: {
+                    controlAttribution: {
+                      mode: pcLeaseForAi.lease.controller,
+                      leaseId: pcLeaseForAi.lease.id,
+                      combatantId: actor.id,
+                      ownerUserId: pcLeaseForAi.lease.ownerUserId,
+                      actingUserId: userId,
+                      tactic: pcLeaseForAi.lease.aiTactic,
+                    },
+                  },
+                }
+              : {}),
           });
         }
         break;
