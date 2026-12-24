@@ -1,4 +1,5 @@
 import { getCatalogItem } from "@/lib/data/srd";
+import { isCampaignArtifactItemId } from "@/lib/game/gm-campaign/artifacts";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { withoutOne } from "./inventory";
 
@@ -62,6 +63,9 @@ export function setOffer(
   if (!found.ok) return found;
   if (!itemsFit(bag, items)) {
     return { ok: false, error: "O item não está na mochila." };
+  }
+  if (items.some((id) => isCampaignArtifactItemId(id))) {
+    return { ok: false, error: "Artefatos únicos de campanha não podem ser trocados na arena." };
   }
   if (items.some((id) => !getCatalogItem(id))) {
     return { ok: false, error: "Item desconhecido." };

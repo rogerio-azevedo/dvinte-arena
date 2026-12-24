@@ -7,7 +7,17 @@ import type {
   InventoryItemInstance,
   ResolvedInstanceSnapshot,
 } from "@/lib/data/compendium/schema";
-import type { CharacterBuild } from "@/lib/rules/types";
+import type { CharacterBuild, GearKey } from "@/lib/rules/types";
+
+const CAMPAIGN_ARTIFACT_ITEM_PREFIX = "artifact:";
+
+function isCampaignArtifactItemIdLocal(id: string | null | undefined): boolean {
+  return Boolean(id && id.startsWith(CAMPAIGN_ARTIFACT_ITEM_PREFIX));
+}
+
+function isCampaignArtifactInstanceLocal(inst: InventoryItemInstance): boolean {
+  return Boolean(inst.campaignArtifact) || isCampaignArtifactItemIdLocal(inst.itemId);
+}
 
 const MAX_LEDGER_ENTRIES = 80;
 
@@ -105,11 +115,86 @@ export function redactUnidentifiedInstanceForPlayer(
   };
 }
 
+const GEAR_KEYS_FOR_REDACT: readonly GearKey[] = [
+  "head",
+  "eyes",
+  "neck",
+  "shoulders",
+  "body",
+  "torso",
+  "arms",
+  "hands",
+  "ring1",
+  "ring2",
+  "waist",
+  "feet",
+];
+
 /**
  * Redige todas as instâncias `identified === false` de um `CharacterBuild` para exibição ao jogador.
+ * Quando `options.hideCampaignArtifacts === true` (ex.: ficha de OUTRO jogador vista no snapshot da mesa),
+ * oculta completamente instâncias/nomes de artefatos de campanha para jamais vazar portadores ou relíquias ocultas.
  */
-export function redactBuildForPlayer(build: CharacterBuild): CharacterBuild {
+export function redactBuildForPlayer(
+  build: CharacterBuild,
+  options?: {
+    hideCampaignArtifacts?: boolean;
+    hiddenArtifactInstanceIds?: ReadonlySet<string>;
+  },
+): CharacterBuild {
   const copy = structuredClone(build);
+  const hideAllArtifacts = Boolean(options?.hideCampaignArtifacts);
+  const hiddenArtifactIds = options?.hiddenArtifactInstanceIds;
+
+  if (hideAllArtifacts || (hiddenArtifactIds && hiddenArtifactIds.size > 0)) {
+    const baseByItemId = new Map<string, string | null>();
+    for (const inst of copy.inventoryInstances ?? []) {
+      if (!isCampaignArtifactInstanceLocal(inst)) continue;
+      const artId = inst.campaignArtifact?.artifactInstanceId;
+      const shouldHide =
+        hideAllArtifacts || (artId ? Boolean(hiddenArtifactIds?.has(artId)) : false);
+      if (shouldHide) {
+        baseByItemId.set(inst.itemId, inst.resolved?.baseId ?? null);
+      }
+    }
+
+    if (baseByItemId.size > 0 || hideAllArtifacts) {
+      copy.inventoryInstances = (copy.inventoryInstances ?? []).filter((inst) => {
+        if (!isCampaignArtifactInstanceLocal(inst)) return true;
+        if (hideAllArtifacts) return false;
+        const artId = inst.campaignArtifact?.artifactInstanceId;
+        return !(artId && hiddenArtifactIds?.has(artId));
+      });
+      if (copy.bag) {
+        copy.bag = copy.bag.filter((id) => {
+          if (!isCampaignArtifactItemIdLocal(id)) return true;
+          return !hideAllArtifacts && !baseByItemId.has(id);
+        });
+      }
+      const maskSlot = (value: string | null | undefined, fallback: string | null): string | null => {
+        if (!value || !isCampaignArtifactItemIdLocal(value)) return value ?? null;
+        if (!hideAllArtifacts && !baseByItemId.has(value)) return value;
+        return baseByItemId.get(value) ?? fallback;
+      };
+      if (isCampaignArtifactItemIdLocal(copy.weaponId) && (hideAllArtifacts || baseByItemId.has(copy.weaponId))) {
+        copy.weaponId = baseByItemId.get(copy.weaponId) ?? "dagger";
+      }
+      if (copy.secondaryWeaponId !== undefined) {
+        copy.secondaryWeaponId = maskSlot(copy.secondaryWeaponId, null);
+      }
+      copy.armorId = maskSlot(copy.armorId, null);
+      copy.shieldId = maskSlot(copy.shieldId, null);
+      if (copy.gear) {
+        for (const key of GEAR_KEYS_FOR_REDACT) {
+          const cur = copy.gear[key];
+          if (cur && isCampaignArtifactItemIdLocal(cur) && (hideAllArtifacts || baseByItemId.has(cur))) {
+            delete copy.gear[key];
+          }
+        }
+      }
+    }
+  }
+
   if (!copy.inventoryInstances || copy.inventoryInstances.length === 0) return copy;
 
   const hiddenItemIds = new Set<string>();

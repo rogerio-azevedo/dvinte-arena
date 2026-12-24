@@ -5,6 +5,14 @@ export function isGmCampaignEnabled(): boolean {
   return process.env.NODE_ENV !== "production";
 }
 
+export function isGmArtifactsEnabled(): boolean {
+  if (!isGmCampaignEnabled()) return false;
+  const raw = process.env.GM_ARTIFACTS_ENABLED?.trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "off") return false;
+  if (raw === "true" || raw === "1" || raw === "on") return true;
+  return process.env.NODE_ENV !== "production";
+}
+
 export function isGmCampaignAllowedForUser(userId: string, email?: string | null): boolean {
   if (!isGmCampaignEnabled()) return false;
   const allowlist = process.env.GM_CAMPAIGN_ALLOWLIST?.trim();

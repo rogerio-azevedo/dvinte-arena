@@ -127,6 +127,13 @@
       "when": 1798090757689,
       "tag": "0017_gm_world_map",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798126854370,
+      "tag": "0018_gm_campaign_artifacts",
+      "breakpoints": true
     }
   ]
 }

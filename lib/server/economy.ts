@@ -32,6 +32,7 @@ import { getEquipmentAbilityShard } from "@/lib/data/compendium/shards";
 import { db } from "@/lib/db/client";
 import { character, gmCampaign, gmMember } from "@/lib/db/schema";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
+import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "./character-owner";
@@ -844,6 +845,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (isCampaignArtifactInstance(target)) {
+      return {
+        ok: false,
+        error: "Artefatos únicos de campanha não podem ser vendidos na loja.",
+        status: 400,
+      };
+    }
     if (target.identified === false) {
       return {
         ok: false,
@@ -930,6 +938,13 @@ export function applyEconomyCommand(
     }
 
     const target = instances[targetIndex]!;
+    if (isCampaignArtifactInstance(target)) {
+      return {
+        ok: false,
+        error: "Use os poderes de artefatos de campanha pelo painel de artefatos/combate, não como consumível comum.",
+        status: 400,
+      };
+    }
     const compEntry = findCompendiumEntry(target.itemId);
     const isConsumable =
       Boolean(target.resolved?.consumable) ||

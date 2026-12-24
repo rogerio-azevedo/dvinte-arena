@@ -659,6 +659,16 @@ export const ResolvedInstanceSnapshotSchema = z.object({
 });
 export type ResolvedInstanceSnapshot = z.infer<typeof ResolvedInstanceSnapshotSchema>;
 
+export const CampaignArtifactInventoryLinkSchema = z.object({
+  artifactInstanceId: z.string().min(1),
+  definitionId: z.string().min(1),
+  definitionRevision: z.number().int().min(1),
+  campaignId: z.string().min(1),
+  category: z.string().min(1),
+  homebrew: z.boolean().default(true),
+});
+export type CampaignArtifactInventoryLink = z.infer<typeof CampaignArtifactInventoryLinkSchema>;
+
 export const InventoryItemInstanceSchema = z.object({
   instanceId: z.string().min(1),
   itemId: z.string().min(1),
@@ -673,6 +683,7 @@ export const InventoryItemInstanceSchema = z.object({
   campaignId: z.string().min(1).optional(),
   rulesVersion: z.string().min(1),
   resolved: ResolvedInstanceSnapshotSchema.optional(),
+  campaignArtifact: CampaignArtifactInventoryLinkSchema.optional(),
 });
 export type InventoryItemInstance = z.infer<typeof InventoryItemInstanceSchema>;
 
