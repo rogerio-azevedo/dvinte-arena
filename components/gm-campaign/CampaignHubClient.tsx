@@ -169,14 +169,33 @@ export function CampaignHubClient({
     initialCreatureId,
   );
   const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
-  const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}`;
+  const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}|${initialNpcId ?? ""}|${initialCreatureId ?? ""}|${initialRosterId ?? ""}|${initialEncounterId ?? ""}`;
   const [prevInitialRouteKey, setPrevInitialRouteKey] = useState(initialRouteKey);
   if (initialRouteKey !== prevInitialRouteKey) {
     setPrevInitialRouteKey(initialRouteKey);
-    if (initialSection || initialMapId) {
-      setSection(resolveInitialSection(initialSection, initialMapId));
+    if (
+      initialSection ||
+      initialMapId ||
+      initialNpcId ||
+      initialCreatureId ||
+      initialRosterId ||
+      initialEncounterId
+    ) {
+      setSection(
+        resolveInitialSection({
+          initialSection,
+          initialMapId,
+          initialNpcId,
+          initialCreatureId,
+          initialRosterId,
+          initialEncounterId,
+        }),
+      );
       if (initialMapId) {
         setMapsSubView("maps");
+      }
+      if (initialCreatureId) {
+        setFocusedCreatureId(initialCreatureId);
       }
     }
   }
