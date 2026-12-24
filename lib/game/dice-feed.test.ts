@@ -163,6 +163,77 @@ describe("segmentByTurn", () => {
     expect(stageSummary(batch.stages[0]!)).toContain("d20");
   });
 
+  test("converts ad-hoc skill checks and free dice rolls into DiceBatches", () => {
+    const events: CombatEvent[] = [
+      {
+        type: "skill",
+        actorId: "pc",
+        targetId: "pc",
+        dice: [{ sides: 20, value: 14 }],
+        bonus: 5,
+        total: 19,
+        dc: 15,
+        check: {
+          kind: "skill",
+          subkind: "spot",
+          actorId: "pc",
+          targetId: "pc",
+          sourceLabel: "Observar armadilha",
+          dice: [{ sides: 20, value: 14 }],
+          bonus: 5,
+          modifiers: [{ label: "Observar", value: 5 }],
+          total: 19,
+          dc: 15,
+          status: "success",
+          appliedSummary: "Sucesso",
+          rulesVersion: "checks-v3",
+        },
+        message: "Fizzwick — Observar armadilha",
+      },
+      {
+        type: "dice",
+        actorId: "table",
+        dice: [
+          { sides: 6, value: 4 },
+          { sides: 6, value: 5 },
+        ],
+        bonus: 2,
+        total: 11,
+        check: {
+          kind: "special",
+          subkind: "custom",
+          actorId: "table",
+          sourceLabel: "Rolagem livre",
+          dice: [
+            { sides: 6, value: 4 },
+            { sides: 6, value: 5 },
+          ],
+          bonus: 2,
+          modifiers: [{ label: "bônus", value: 2 }],
+          total: 11,
+          status: "success",
+          appliedSummary: "2d6+2 = 11",
+          rulesVersion: "checks-v3",
+        },
+        message: "Rolagem livre: 2d6+2 → 11",
+      },
+    ];
+    const batches = segmentByTurn(events, combatants)[0]!.batches;
+    expect(batches).toHaveLength(2);
+    expect(batches[0]!.stages[0]).toMatchObject({
+      kind: "skill",
+      total: 19,
+      dc: 15,
+      outcome: "success",
+    });
+    expect(batches[1]!.stages[0]).toMatchObject({
+      kind: "special",
+      total: 11,
+      label: "Rolagem livre",
+    });
+    expect(batches[1]!.stages[0]!.outcome).toBeUndefined();
+  });
+
   test("an unconfirmed critical adds a failed confirm stage while keeping attack outcome as hit", () => {
     const events: CombatEvent[] = [
       {

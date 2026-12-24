@@ -392,6 +392,48 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
+    if ((event.type === "skill" || event.type === "dice") && event.dice && event.dice.length > 0) {
+      const check = event.check;
+      const isFreeDice = event.type === "dice" || check?.kind === "special";
+      const batch = startBatch(event);
+      const dc = event.dc ?? check?.dc;
+      const bonus = event.bonus ?? check?.bonus ?? 0;
+      const total = event.total ?? sumDice(event.dice) + bonus;
+      const outcome: DiceOutcome | undefined =
+        dc !== undefined
+          ? check
+            ? check.status === "success"
+              ? "success"
+              : "fail"
+            : total >= dc
+              ? "success"
+              : "fail"
+          : undefined;
+      const actorLabel =
+        event.actorId && event.actorId !== "table"
+          ? nameOf(combatants, event.actorId, "")
+          : "";
+      const sourceLabel = check?.sourceLabel || event.message || "Teste";
+      const label =
+        actorLabel && !sourceLabel.startsWith(actorLabel)
+          ? `${actorLabel} · ${sourceLabel}`
+          : sourceLabel;
+      batch.stages.push({
+        kind: isFreeDice ? "special" : "skill",
+        dice: event.dice,
+        bonus,
+        total,
+        ...(dc !== undefined ? { dc } : {}),
+        ...(outcome ? { outcome } : {}),
+        label,
+        modifiers: event.modifiers ?? check?.modifiers,
+        natural: event.natural ?? check?.natural,
+        appliedSummary: check?.appliedSummary,
+      });
+      flushBatch();
+      continue;
+    }
+
     if ((event.type === "climb" || event.type === "climb-fail") && event.dice && event.dice.length > 0) {
       const batch = startBatch(event);
       batch.stages.push({

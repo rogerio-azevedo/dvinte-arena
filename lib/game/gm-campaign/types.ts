@@ -413,6 +413,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
   encounter: {
+    runId?: string;
     title: string;
     mapPresetId: string;
     mapRef: GmMapRef;
@@ -422,6 +423,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
     enemyVitality: Record<string, PublicEnemyVitality>;
     legalActions: CombatAction[];
     yourHeroId: string | null;
+    currentActorHidden?: boolean;
     paused: boolean;
     outcome?: GmEncounterOutcome;
     outcomeNote?: string;
@@ -495,6 +497,7 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     }>;
   }>;
   encounter: {
+    runId?: string;
     encounterId: string;
     revisionId: string;
     revisionNumber: number;

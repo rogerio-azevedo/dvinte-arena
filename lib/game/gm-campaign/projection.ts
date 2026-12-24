@@ -195,7 +195,11 @@ export function projectCombatForPlayer(
   settings: GmCampaignSettings,
   hiddenUnitIds: ReadonlySet<string> = new Set(),
   viewerHeroIds?: readonly string[],
-): { combat: CombatState; enemyVitality: Record<string, PublicEnemyVitality> } {
+): {
+  combat: CombatState;
+  enemyVitality: Record<string, PublicEnemyVitality>;
+  currentActorHidden: boolean;
+} {
   const enemyVitality: Record<string, PublicEnemyVitality> = {};
   const visibleCombatants: Combatant[] = [];
   const viewerHeroSet = viewerHeroIds ? new Set(viewerHeroIds) : null;
@@ -228,20 +232,25 @@ export function projectCombatForPlayer(
     .map((entry) => ({ id: entry.id, total: entry.total, dex: entry.dex }));
 
   const currentId = combat.initiative[combat.turnIndex]?.id;
+  const currentActorHidden = Boolean(
+    combat.status === "active" && currentId && hiddenUnitIds.has(currentId),
+  );
   const projectedTurnIndex = Math.max(
     0,
     initiative.findIndex((entry) => entry.id === currentId),
   );
 
   const safeLog = combat.log
-    .filter((event) => {
+    .map((event, index) => ({ event, seq: event.seq ?? index }))
+    .filter(({ event }) => {
       if (event.actorId && hiddenUnitIds.has(event.actorId)) return false;
       if (event.targetId && hiddenUnitIds.has(event.targetId)) return false;
       if (event.type === "end-advisory") return false;
       return true;
     })
-    .map((event) => {
+    .map(({ event, seq }) => {
       const cloned = structuredClone(event);
+      cloned.seq = seq;
       if (!settings.showEnemyHpToPlayers) {
         cloned.message = cloned.message
           .replace(/\s*\(PV:\s*-?\d+\)/g, "")
@@ -286,6 +295,7 @@ export function projectCombatForPlayer(
       ),
     },
     enemyVitality,
+    currentActorHidden,
   };
 }
 
@@ -440,6 +450,7 @@ function computeLegalActionsForViewer(
 }
 
 export interface ProjectEncounterRunForPlayerInput {
+  runId?: string;
   run: GmEncounterRunData;
   viewerUserId: string;
   viewerHeroIds: readonly string[];
@@ -533,7 +544,7 @@ export function projectEncounterRunForPlayer(
     }
   }
 
-  const { combat, enemyVitality } = projectCombatForPlayer(
+  const { combat, enemyVitality, currentActorHidden } = projectCombatForPlayer(
     input.run.combat,
     input.settings,
     hiddenIds,
@@ -551,6 +562,7 @@ export function projectEncounterRunForPlayer(
   return {
     hiddenIds,
     encounter: {
+      ...(input.runId ? { runId: input.runId } : {}),
       title: input.run.title,
       mapPresetId: input.run.mapPresetId,
       mapRef: normalizeMapRef(
@@ -565,6 +577,7 @@ export function projectEncounterRunForPlayer(
       enemyVitality,
       legalActions,
       yourHeroId: input.yourHeroId,
+      currentActorHidden,
       paused: input.paused,
       ...(input.run.outcome ? { outcome: input.run.outcome } : {}),
       ...(input.run.outcomeNote ? { outcomeNote: input.run.outcomeNote } : {}),
@@ -577,6 +590,7 @@ export function projectEncounterRunForPlayer(
  * Projeção compartilhada de um `GmEncounterRunData` para a vista de Mestre (Mesa 3D ao vivo e Ensaio).
  */
 export function projectEncounterRunForGm(input: {
+  runId?: string;
   run: GmEncounterRunData;
   viewerUserId: string;
   paused: boolean;
@@ -614,7 +628,13 @@ export function projectEncounterRunForGm(input: {
       gmTranslucentOverlay: true,
     });
   }
+  const gmCombat = structuredClone(input.run.combat);
+  gmCombat.log = gmCombat.log.map((event, index) => ({
+    ...event,
+    seq: event.seq ?? index,
+  }));
   return {
+    ...(input.runId ? { runId: input.runId } : {}),
     encounterId: input.run.encounterId,
     revisionId: input.run.revisionId,
     revisionNumber: input.run.revisionNumber,
@@ -628,7 +648,7 @@ export function projectEncounterRunForGm(input: {
     ...(input.run.customVisual
       ? { customVisual: structuredClone(input.run.customVisual) }
       : {}),
-    combat: structuredClone(input.run.combat),
+    combat: gmCombat,
     unitControl: { ...(input.run.unitControl ?? {}) },
     hiddenUnits: structuredClone(input.run.hiddenUnits ?? []),
     legalActions,
@@ -888,6 +908,7 @@ export function projectSessionSnapshot(input: {
     absencePreference?: GmMemberAbsencePreference;
   }>;
   scene: GmSessionSceneState;
+  runId?: string | null;
   run: GmEncounterRunData | null;
   activeRunId?: string | null;
   pcTemporaryControlEnabled?: boolean;
@@ -986,6 +1007,7 @@ export function projectSessionSnapshot(input: {
   if (effectiveRole === "player") {
     const encounter = input.run
       ? projectEncounterRunForPlayer({
+          ...(input.runId ? { runId: input.runId } : {}),
           run: input.run,
           viewerUserId: input.viewerUserId,
           viewerHeroIds,
@@ -1059,6 +1081,7 @@ export function projectSessionSnapshot(input: {
 
   const gmEncounter = input.run
     ? projectEncounterRunForGm({
+        ...(input.runId ? { runId: input.runId } : {}),
         run: input.run,
         viewerUserId: input.viewerUserId,
         paused,

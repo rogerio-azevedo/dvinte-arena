@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IDLE_END_TURN_MS, onlyEndTurnRemains } from "@/lib/game/arena-session";
 import {
   canUseAttackWhileProne,
@@ -15,16 +15,12 @@ import {
 } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
 import { encounterXp } from "@/lib/data/srd";
-import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
-import { shouldHoldFalls } from "@/lib/game/board-anim";
 import {
   heldDamageLog,
   mergeTally,
   tallyDamage,
   type DamageTally,
 } from "@/lib/game/damage-meter";
-import { positionsBeforePlayback } from "@/lib/game/dice-feed";
-import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import type { EquipmentCommand } from "@/lib/client/equipment";
 import type { TradeCommand } from "@/lib/client/trade";
@@ -60,34 +56,13 @@ import { HeroCard, HeroLine } from "./arena/HeroCard";
 import { InitiativeStrip, InitiativeTracker } from "./arena/InitiativeTracker";
 import { PhoneNav, type PhonePanel } from "./arena/PhoneNav";
 import { TurnBanner } from "./arena/TurnBanner";
-import { useDiceFeed } from "./arena/useDiceFeed";
+import { useCombatPresentation } from "./arena/useCombatPresentation";
 import { usePhone } from "./arena/usePhone";
 
 const ArenaBoard3D = dynamic(
   () => import("./ArenaBoard3D").then((mod) => mod.ArenaBoard3D),
   { ssr: false, loading: () => <p className="p-6 text-[#b9a48a]">Carregando tabuleiro...</p> },
 );
-
-const MUTE_EVENT = "dvinte-mute";
-
-function loadMuted(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.localStorage.getItem("dvinte:mute") === "1";
-}
-
-function subscribeMuted(onStoreChange: () => void) {
-  window.addEventListener(MUTE_EVENT, onStoreChange);
-  window.addEventListener("storage", onStoreChange);
-  return () => {
-    window.removeEventListener(MUTE_EVENT, onStoreChange);
-    window.removeEventListener("storage", onStoreChange);
-  };
-}
-
-function writeMuted(muted: boolean) {
-  window.localStorage.setItem("dvinte:mute", muted ? "1" : "0");
-  window.dispatchEvent(new Event(MUTE_EVENT));
-}
 
 export function ArenaClient({
   title,
@@ -238,7 +213,6 @@ export function ArenaClient({
     () => Object.fromEntries(combat.combatants.map((combatant) => [combatant.id, combatant.name])),
     [combat.combatants],
   );
-  const [animating, setAnimating] = useState(false);
   const [aooLeftMs, setAooLeftMs] = useState(2500);
   const [hoverId, setHoverId] = useState<string | undefined>();
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
@@ -257,32 +231,33 @@ export function ArenaClient({
     setSheetId(null);
   }
   if (sheetAooKey && phonePanel) setPhonePanel(null);
-  const muted = useSyncExternalStore(subscribeMuted, loadMuted, () => false);
-  const [zone, setZone] = useState<DiceZoneRect | null>(null);
   const boardRef = useRef<ArenaBoardHandle | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const avoidRef = useRef<AvoidRect[]>([]);
-  const { view, notifySettled, consumeFx } = useDiceFeed(
-    combat,
+  const {
+    view,
+    displayCombat,
+    boardDice,
+    zone,
     muted,
+    setMuted: writeMuted,
+    animating,
+    setAnimating,
+    presenting,
+    holdFalls,
+    notifySettled,
+    consumeFx,
+    rememberRect,
+  } = useCombatPresentation({
+    combat,
     phone,
     skipInitialPlayback,
     presentationEpoch,
-  );
-  const displayCombat = useMemo(() => {
-    const positions = {
-      ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
-      ...view.positionsShown,
-    };
-    const shown = withDisplayedPositions(withDisplayedHp(combat, view.hpShown), positions, view.lastMoveShown);
-    if (previewFacing === null || !actor) return shown;
-    return {
-      ...shown,
-      combatants: shown.combatants.map((combatant) =>
-        combatant.id === actor.id ? { ...combatant, facing: previewFacing } : combatant,
-      ),
-    };
-  }, [combat, view.hpShown, view.positionsShown, view.lastMoveShown, view.logSeen, previewFacing, actor]);
+    boardRef,
+    stageRef,
+    previewFacing,
+    previewFacingActorId: actor?.id ?? null,
+    onPresentingChange,
+  });
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
@@ -326,59 +301,14 @@ export function ArenaClient({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleSheet]);
 
-  const presenting = animating || view.playing || view.fx.length > 0;
   const heroIds = builds.map((build) => build.id);
   const [heldLog, setHeldLog] = useState(combat.log);
-  const nextHeldLog = heldDamageLog(
-    heldLog,
-    combat.log,
-    shouldHoldFalls(presenting, combat.log.length, view.logSeen),
-  );
+  const nextHeldLog = heldDamageLog(heldLog, combat.log, holdFalls);
   if (nextHeldLog !== heldLog) {
     setHeldLog(nextHeldLog);
   }
   const currentDamage = tallyDamage(nextHeldLog, heroIds);
   const accumulatedDamage = mergeTally(damageHistory, currentDamage);
-  useEffect(() => {
-    onPresentingChange?.(presenting);
-  }, [presenting, onPresentingChange]);
-
-  const refreshZone = useCallback(() => {
-    const stageEl = stageRef.current;
-    if (!stageEl) return;
-    const tokens = boardRef.current?.getTokenScreenRects() ?? [];
-    const next = pickDiceZone({
-      width: stageEl.clientWidth,
-      height: stageEl.clientHeight,
-      tokens,
-      avoid: avoidRef.current,
-    });
-    setZone((current) =>
-      current && current.x === next.x && current.y === next.y && current.w === next.w && current.h === next.h
-        ? current
-        : next,
-    );
-  }, []);
-
-  useEffect(() => {
-    refreshZone();
-    window.addEventListener("resize", refreshZone);
-    if (view.throws.length === 0) {
-      return () => {
-        window.removeEventListener("resize", refreshZone);
-      };
-    }
-    const timer = window.setInterval(refreshZone, 400);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("resize", refreshZone);
-    };
-  }, [refreshZone, combat.combatants.length, view.throws.length]);
-
-  const rememberRect = useCallback((rect: AvoidRect | null) => {
-    if (!rect) return;
-    avoidRef.current = [...avoidRef.current.filter((item) => item.x !== rect.x || item.y !== rect.y), rect];
-  }, []);
 
   const bindBoard = useCallback((handle: ArenaBoardHandle | null) => {
     boardRef.current = handle;
@@ -793,18 +723,6 @@ export function ArenaClient({
     );
   }, [combat, builds]);
 
-  const monsterThrow = Boolean(
-    view.ownerId && combat.combatants.find((c) => c.id === view.ownerId)?.team === "monsters",
-  );
-  const boardDice = useMemo(
-    () => ({
-      key: view.batch?.id ?? "",
-      throws: view.throws,
-      monster: monsterThrow,
-      fading: view.fading,
-    }),
-    [view.batch?.id, view.throws, monsterThrow, view.fading],
-  );
   const sheetBuild = builds.find((build) => build.id === sheetId) ?? null;
   const ownTrade = you ? (tradeForUser(trades, you) ?? null) : null;
   const tradePartner = ownTrade
@@ -920,7 +838,7 @@ export function ArenaClient({
               }
               fx={view.fx}
               dice={boardDice}
-              holdFalls={shouldHoldFalls(presenting, combat.log.length, view.logSeen)}
+              holdFalls={holdFalls}
               hoverId={hoverId}
               onSquare={handleSquare}
               onHoverSquare={setHoveredSquare}

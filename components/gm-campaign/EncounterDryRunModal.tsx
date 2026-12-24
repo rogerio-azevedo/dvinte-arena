@@ -3,8 +3,10 @@
 import { useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { CombatLogBody } from "@/components/arena/CombatLog";
+import { DiceResultCard, DiceResultLine } from "@/components/arena/DiceResultCard";
+import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
+import { usePhone } from "@/components/arena/usePhone";
 import { getRace } from "@/lib/data/srd/races";
-import type { AttackFx } from "@/lib/game/attack-fx";
 import {
   advanceDryRunAiUntilControlledTurn,
   executeDryRunAction,
@@ -188,7 +190,9 @@ export function EncounterDryRunModal({
   onClose,
 }: EncounterDryRunModalProps) {
   const boardRef = useRef<ArenaBoardHandle | null>(null);
-  const [fx, setFx] = useState<AttackFx[]>([]);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const phone = usePhone();
+  const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
   const [moveSubMode, setMoveSubMode] = useState<"move" | "step">("move");
   const [attackDamageMode, setAttackDamageMode] = useState<"lethal" | "nonlethal">("lethal");
@@ -198,6 +202,14 @@ export function EncounterDryRunModal({
     useState<CombatantArtifactPowerSnapshot | null>(null);
 
   const projected = useMemo(() => projectDryRunView(state), [state]);
+  const presentation = useCombatPresentation({
+    combat: projected.combat,
+    phone,
+    skipInitialPlayback: true,
+    presentationEpoch,
+    boardRef,
+    stageRef,
+  });
   const visionState = state.run.vision;
   const campaignDefaultFog: FogVisionMode =
     state.campaignSettings.fogOfWarDefaultMode ?? "off";
@@ -323,7 +335,6 @@ export function EncounterDryRunModal({
     try {
       const result = executeDryRunAction(state, action);
       onChangeState(result.state);
-      if (result.fx.length > 0) setFx(result.fx);
       setHoveredSquare(null);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Ação recusada pelo motor.");
@@ -334,14 +345,12 @@ export function EncounterDryRunModal({
     setActionError(null);
     const result = executeDryRunAiStep(state, { singleAction });
     onChangeState(result.state);
-    if (result.fx.length > 0) setFx(result.fx);
   }
 
   function applyAdvanceAiToHero() {
     setActionError(null);
     const result = advanceDryRunAiUntilControlledTurn(state);
     onChangeState(result.state);
-    if (result.fx.length > 0) setFx(result.fx);
   }
 
   function handleSquareClick(pos: Position) {
@@ -479,7 +488,10 @@ export function EncounterDryRunModal({
             >
               <button
                 type="button"
-                onClick={() => onChangeState({ ...state, viewRole: "gm" })}
+                onClick={() => {
+                  if (state.viewRole !== "gm") setPresentationEpoch((n) => n + 1);
+                  onChangeState({ ...state, viewRole: "gm" });
+                }}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
                   state.viewRole === "gm"
                     ? "bg-[#3a2a1c] text-[#f0c36a]"
@@ -490,7 +502,10 @@ export function EncounterDryRunModal({
               </button>
               <button
                 type="button"
-                onClick={() => onChangeState({ ...state, viewRole: "player" })}
+                onClick={() => {
+                  if (state.viewRole !== "player") setPresentationEpoch((n) => n + 1);
+                  onChangeState({ ...state, viewRole: "player" });
+                }}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
                   state.viewRole === "player"
                     ? "bg-sky-700 text-white"
@@ -503,6 +518,14 @@ export function EncounterDryRunModal({
 
             <button
               type="button"
+              onClick={() => presentation.setMuted(!presentation.muted)}
+              aria-pressed={presentation.muted}
+              className="rounded-lg border border-[#3a2a1c] px-2.5 py-1 text-[11px] text-[#b9a48a] hover:text-[#f3e6d0]"
+            >
+              {presentation.muted ? "Mudo" : "Som"}
+            </button>
+            <button
+              type="button"
               onClick={() => boardRef.current?.resetCamera()}
               className="rounded-lg border border-[#3a2a1c] px-2.5 py-1 text-[11px] text-[#b9a48a] hover:text-[#f3e6d0]"
             >
@@ -511,7 +534,7 @@ export function EncounterDryRunModal({
             <button
               type="button"
               onClick={() => {
-                setFx([]);
+                setPresentationEpoch((n) => n + 1);
                 setActionError(null);
                 onChangeState(resetDryRunSession(state));
               }}
@@ -642,14 +665,18 @@ export function EncounterDryRunModal({
         {/* Corpo: Mesa 3D + Painel lateral */}
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
           {/* Tabuleiro 3D */}
-          <div className="relative min-h-[340px] min-w-0 flex-1 overflow-hidden">
+          <div
+            ref={stageRef}
+            className="relative min-h-[340px] min-w-0 flex-1 overflow-clip"
+          >
             <ArenaBoard3D
               ref={boardRef}
-              combat={projected.combat}
+              combat={presentation.displayCombat}
               scenePreset={projected.scenePreset}
               customVisual={projected.customVisual}
               vision={projected.vision}
               showEnemyHpNumbers={projected.showEnemyHpNumbers}
+              resetEpoch={presentationEpoch}
               currentId={projected.activeActor?.id}
               selectedId={
                 state.viewRole === "player"
@@ -660,8 +687,10 @@ export function EncounterDryRunModal({
               }
               highlights={highlights}
               pathPreview={pathPreview}
-              canDragCurrent={state.mode === "play" && projected.isControlledTurn}
-              fx={fx}
+              canDragCurrent={state.mode === "play" && projected.isControlledTurn && !presentation.presenting}
+              fx={presentation.view.fx}
+              dice={presentation.boardDice}
+              holdFalls={presentation.holdFalls}
               onSquare={handleSquareClick}
               onHoverSquare={setHoveredSquare}
               onToken={handleTokenClick}
@@ -669,8 +698,25 @@ export function EncounterDryRunModal({
                 handleSquareClick(pos);
                 return true;
               }}
-              onFxDone={() => setFx([])}
+              onAnimatingChange={presentation.setAnimating}
+              onFxDone={presentation.consumeFx}
+              onDiceSettled={presentation.notifySettled}
             />
+            {!phone && (
+              <DiceResultCard
+                batch={presentation.view.batch}
+                stages={presentation.view.visibleStages}
+                zone={presentation.zone}
+                fading={presentation.view.fading}
+              />
+            )}
+            {phone &&
+              presentation.view.batch &&
+              presentation.view.visibleStages.length > 0 && (
+                <div className="pointer-events-none absolute inset-x-2 bottom-2 z-30 rounded-xl border border-[#d4a054]/40 bg-[#1a120e]/92 px-3 py-1.5 shadow-xl backdrop-blur-sm">
+                  <DiceResultLine stages={presentation.view.visibleStages} />
+                </div>
+              )}
 
             {/* Barra flutuante de seleção de olhos do herói quando "Como jogador" */}
             {state.viewRole === "player" && projected.partyCombatants.length > 0 && (
@@ -684,13 +730,14 @@ export function EncounterDryRunModal({
                     <button
                       key={hero.id}
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        if (state.viewAsHeroId !== hero.id) setPresentationEpoch((n) => n + 1);
                         onChangeState({
                           ...state,
                           viewAsHeroId: hero.id,
                           ...(state.mode === "play" ? { controlledHeroId: hero.id } : {}),
-                        })
-                      }
+                        });
+                      }}
                       className={`rounded-md px-2 py-0.5 text-[11px] ${
                         active
                           ? "bg-sky-600 font-semibold text-white"
@@ -1241,7 +1288,6 @@ export function EncounterDryRunModal({
                 targetSpellInfo: input.targetSpellInfo,
               });
               onChangeState(result.state);
-              if (result.fx.length > 0) setFx(result.fx);
               setDryRunArtifactPower(null);
             } catch (err) {
               setActionError(err instanceof Error ? err.message : "Falha ao executar poder no ensaio.");

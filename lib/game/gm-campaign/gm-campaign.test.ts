@@ -388,6 +388,7 @@ describe("Domínio puro · Campanha com Mestre", () => {
         online: true,
       })),
       scene,
+      runId: "run-fog-1",
       run,
       publishedEncounters: [],
       events,
@@ -404,6 +405,9 @@ describe("Domínio puro · Campanha com Mestre", () => {
     expect(playerSnap.scene.liveCue).toBeNull();
     // Eventos públicos vêm sem buraco de sequência (1, 2 em vez de 1, 3)
     expect(playerSnap.events.map((e) => e.seq)).toEqual([1, 2]);
+    // Encontro expõe runId e seq monotônico no combat.log para cursor de dados 3D
+    expect(playerSnap.encounter!.runId).toBe("run-fog-1");
+    expect(playerSnap.encounter!.combat.log.every((ev) => typeof ev.seq === "number")).toBe(true);
     // PV real (26) do guarda NÃO vaza para o jogador
     const guardView = playerSnap.encounter!.combat.combatants.find((c) => c.id === "u-guard")!;
     expect(guardView.hp).toBe(100);

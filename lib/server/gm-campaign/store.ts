@@ -2190,6 +2190,7 @@ export async function readGmSessionSnapshot(
           };
         }),
         scene: sess.scene,
+        runId: sess.activeRunId,
         run: runData,
         publishedEncounters,
         customMaps,
@@ -3651,17 +3652,19 @@ export async function executeGmSessionCommand(
             if (target) {
               target.hp -= resolved.appliedDamage;
               syncHpConditions(target);
-              run.combat.log.push({
-                type: "save",
-                actorId: target.id,
-                targetId: target.id,
-                dice: resolved.outcome.dice,
-                bonus: resolved.outcome.bonus,
-                dc: resolved.outcome.dc,
-                total: resolved.outcome.total,
-                check: resolved.outcome,
-                message: resolved.summary,
-              });
+              if (cmd.check.visibility === "public") {
+                run.combat.log.push({
+                  type: "save",
+                  actorId: target.id,
+                  targetId: target.id,
+                  dice: resolved.outcome.dice,
+                  bonus: resolved.outcome.bonus,
+                  dc: resolved.outcome.dc,
+                  total: resolved.outcome.total,
+                  check: resolved.outcome,
+                  message: resolved.summary,
+                });
+              }
               await tx
                 .update(gmEncounterRun)
                 .set({ data: run, updatedAt: now })
@@ -3685,7 +3688,12 @@ export async function executeGmSessionCommand(
         } else if (activeRunRow && cmd.check.visibility === "public") {
           const run = structuredClone(activeRunRow.data);
           run.combat.log.push({
-            type: cmd.check.mode === "save" ? "save" : "skill",
+            type:
+              cmd.check.mode === "save"
+                ? "save"
+                : cmd.check.mode === "dice"
+                  ? "dice"
+                  : "skill",
             actorId: resolved.outcome.actorId,
             targetId: resolved.outcome.targetId,
             dice: resolved.outcome.dice,
