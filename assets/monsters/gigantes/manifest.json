@@ -1,0 +1,146 @@
+[
+  {
+    "id": "hill-giant",
+    "label": "Gigante das colinas",
+    "monsterIds": [
+      "hill-giant"
+    ],
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/hill-giant.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.08,
+    "targetHeight": 1.62,
+    "previewYaw": -0.62,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 660,
+    "heavyImpactShake": 0.28,
+    "notes": "Pancada vertical de clava. A ficha executável só oferece ataque corpo a corpo.",
+    "bytes": 677084,
+    "sha256": "0a207198b38c6e7dfecb455f1d410e5889b55644d2abd9351e835166de085c01",
+    "seconds": {
+      "Idle": 3.05,
+      "Walk": 1.51,
+      "Attack": 1.32,
+      "Hit": 0.528,
+      "Death": 1.48
+    }
+  },
+  {
+    "id": "stone-giant",
+    "label": "Gigante da pedra",
+    "monsterIds": [
+      "stone-giant"
+    ],
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/stone-giant.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.2266666666666668,
+    "targetHeight": 1.84,
+    "previewYaw": -0.62,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 590,
+    "heavyImpactShake": 0.28,
+    "notes": "Varredura com clava pétrea. A ficha executável só oferece ataque corpo a corpo.",
+    "bytes": 711976,
+    "sha256": "7ed86c4d29793eb5dc4c6e641eb0cc50788a11b294a83446d69e98ccdaa8b8d0",
+    "seconds": {
+      "Idle": 2.72,
+      "Walk": 1.328,
+      "Attack": 1.18,
+      "Hit": 0.528,
+      "Death": 1.48
+    }
+  },
+  {
+    "id": "frost-giant",
+    "label": "Gigante do gelo",
+    "monsterIds": [
+      "frost-giant"
+    ],
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/frost-giant.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.2466666666666668,
+    "targetHeight": 1.87,
+    "previewYaw": -0.62,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 620,
+    "heavyImpactShake": 0.28,
+    "notes": "Machadada diagonal com as duas mãos. A ficha executável só oferece ataque corpo a corpo.",
+    "bytes": 741348,
+    "sha256": "b273a272c1f1cc1d54a6743a5b72f98d48fcd4de8986771369a9acc2ad609f40",
+    "seconds": {
+      "Idle": 2.72,
+      "Walk": 1.34,
+      "Attack": 1.24,
+      "Hit": 0.528,
+      "Death": 1.48
+    }
+  },
+  {
+    "id": "fire-giant",
+    "label": "Gigante do fogo",
+    "monsterIds": [
+      "fire-giant"
+    ],
+    "kind": "embedded",
+    "url": "/minis/tokens/monsters/fire-giant.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.1733333333333333,
+    "targetHeight": 1.76,
+    "previewYaw": -0.62,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack"
+    },
+    "impactCueMs": 540,
+    "heavyImpactShake": 0.28,
+    "notes": "Corte de espada grande. A ficha executável só oferece ataque corpo a corpo.",
+    "bytes": 808184,
+    "sha256": "2e0d1f7bf487d6a99c59999588d9982c896e84d04c042fa5bebd5198258e937c",
+    "seconds": {
+      "Idle": 2.72,
+      "Walk": 1.47,
+      "Attack": 1.08,
+      "Hit": 0.528,
+      "Death": 1.48
+    }
+  }
+]

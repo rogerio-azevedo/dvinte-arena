@@ -2,6 +2,7 @@ import { ABERRATIONS } from "./aberracoes";
 import { CRIATURAS_MITICAS_TOKENS } from "./criaturas-miticas";
 import { LEGENDARY_BEASTS } from "./feras";
 import { FORGE_TOKENS } from "./forja";
+import { GIANTS } from "./gigantes";
 import { MORTOS_VIVOS_TOKENS } from "./mortos-vivos";
 import type { BreathVisual } from "./fx/fire-breath";
 import type { Size } from "@/lib/rules/types";
@@ -864,6 +865,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...BATCH6_TOKENS,
   ...EXPANSAO_VALDORIA_TOKENS,
   ...FORGE_TOKENS,
+  ...GIANTS,
   ...ABERRATIONS,
   ...LEGENDARY_BEASTS,
   ...CRIATURAS_MITICAS_TOKENS,
