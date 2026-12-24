@@ -865,14 +865,36 @@ export function resolveAdHocCheck(input: {
   }
 
   if (check.mode === "save") {
+    const hasDc = typeof check.dc === "number" && Number.isFinite(check.dc) && check.dc > 0;
+    const effectiveDc = hasDc ? check.dc! : 10;
     const resolved = resolveSavingThrow(
       rng,
       combatant,
       check.saveType,
-      check.dc,
+      effectiveDc,
       { sourceLabel: check.sourceLabel },
       { rulesVersion: "checks-v3" },
     );
+    if (!hasDc) {
+      const openOutcome: CheckOutcome = {
+        ...resolved.outcome,
+        dc: undefined,
+        status: "success",
+        appliedSummary: `Total ${resolved.total}`,
+      };
+      const saveLabel =
+        check.saveType === "fort"
+          ? "Fortitude"
+          : check.saveType === "ref"
+            ? "Reflexos"
+            : "Vontade";
+      const saveBonus = openOutcome.bonus ?? 0;
+      const d20 = openOutcome.dice[0]?.value ?? resolved.total - saveBonus;
+      return {
+        outcome: openOutcome,
+        summary: `${combatant.name} — ${check.sourceLabel} (${saveLabel}): d20 ${d20} ${saveBonus >= 0 ? "+" : ""}${saveBonus} = ${resolved.total}`,
+      };
+    }
     const appliedDamage = !resolved.passed && check.failDamage ? check.failDamage : undefined;
     if (appliedDamage) {
       resolved.outcome.appliedSummary = `Sofre ${appliedDamage} de dano`;
@@ -882,8 +904,8 @@ export function resolveAdHocCheck(input: {
     const statusText = resolved.immune
       ? `Imune (${resolved.immuneReason})`
       : resolved.passed
-        ? `Passou (${resolved.total} vs CD ${check.dc})`
-        : `Falhou (${resolved.total} vs CD ${check.dc})${appliedDamage ? ` · ${appliedDamage} de dano` : ""}`;
+        ? `Passou (${resolved.total} vs CD ${effectiveDc})`
+        : `Falhou (${resolved.total} vs CD ${effectiveDc})${appliedDamage ? ` · ${appliedDamage} de dano` : ""}`;
     return {
       outcome: resolved.outcome,
       summary: `${combatant.name} — ${check.sourceLabel}: ${statusText}`,
@@ -898,7 +920,8 @@ export function resolveAdHocCheck(input: {
   const skillName = skill?.name ?? check.skillId;
   const d20 = rollD20(rng);
   const total = d20 + bonus;
-  const passed = total >= check.dc;
+  const hasDc = typeof check.dc === "number" && Number.isFinite(check.dc) && check.dc > 0;
+  const passed = hasDc ? total >= check.dc! : true;
   const outcome: CheckOutcome = {
     kind: "skill",
     subkind: check.skillId,
@@ -909,14 +932,16 @@ export function resolveAdHocCheck(input: {
     bonus,
     modifiers: [{ label: skillName, value: bonus }],
     total,
-    dc: check.dc,
+    ...(hasDc ? { dc: check.dc } : {}),
     status: passed ? "success" : "fail",
-    appliedSummary: passed ? "Sucesso" : "Falha",
+    appliedSummary: hasDc ? (passed ? "Sucesso" : "Falha") : `Total ${total}`,
     rulesVersion: "checks-v3",
   };
   return {
     outcome,
-    summary: `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total} vs CD ${check.dc} (${passed ? "Sucesso" : "Falha"})`,
+    summary: hasDc
+      ? `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total} vs CD ${check.dc} (${passed ? "Sucesso" : "Falha"})`
+      : `${combatant.name} — ${check.sourceLabel} (${skillName}): d20 ${d20} ${bonus >= 0 ? "+" : ""}${bonus} = ${total}`,
   };
 }
 

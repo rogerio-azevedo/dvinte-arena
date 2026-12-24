@@ -78,7 +78,7 @@ interface GmSessionControlPanelProps {
   delegationSignal?: number;
   onPendingProposalsChange?: (count: number) => void;
   onProposalApproved?: () => void;
-  onSend: (cmd: GmSessionCommand) => Promise<void>;
+  onSend: (cmd: GmSessionCommand) => Promise<unknown>;
 }
 
 export function GmSessionControlPanel({
@@ -212,6 +212,14 @@ export function GmSessionControlPanel({
   const [checkLabel, setCheckLabel] = useState("Armadilha / Perigo");
   const [diceExpr, setDiceExpr] = useState("1d20");
   const [checkVisibility, setCheckVisibility] = useState<"public" | "gm-secret">("public");
+  const [requestTargetScope, setRequestTargetScope] = useState<"all" | "single">("all");
+  const [requestShowDc, setRequestShowDc] = useState(false);
+
+  // Handout / Retrato de NPC state
+  const [selectedHandoutId, setSelectedHandoutId] = useState("");
+  const [customHandoutTitle, setCustomHandoutTitle] = useState("");
+  const [customHandoutCaption, setCustomHandoutCaption] = useState("");
+  const [handoutAudience, setHandoutAudience] = useState<"all" | string>("all");
 
   // Soundboard state
   const [fireMode, setFireMode] = useState<SoundFireMode>("perception");
@@ -430,12 +438,39 @@ export function GmSessionControlPanel({
               )}
 
               {/* Notas privadas, Pistas, Armadilhas e Falas da cena ativa */}
-              {(snapshot.scene.gmSceneNotes ||
+              {(snapshot.scene.publicDescription ||
+                snapshot.scene.gmSceneNotes ||
                 snapshot.scene.sceneClues.length > 0 ||
                 snapshot.scene.sceneTraps.length > 0 ||
                 (snapshot.scene.sceneCues?.length ?? 0) > 0) && (
                 <div className="space-y-2.5 rounded-xl border border-purple-900/50 bg-[#1a120e] p-3">
                   <p className="font-semibold text-purple-200">Escudo da Cena Ativa (GM)</p>
+                  {snapshot.scene.publicDescription && (
+                    <div className="space-y-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] uppercase tracking-wider text-[#d4a054]">
+                          Descrição da Cena
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void onSend({
+                              type: "session_send_message",
+                              style: "narration",
+                              text: snapshot.scene.publicDescription!,
+                            })
+                          }
+                          className="rounded bg-[#3a2a1c] px-2 py-0.5 text-[10px] font-medium text-[#f0c36a] hover:bg-[#4c3826] disabled:opacity-50"
+                        >
+                          Enviar à mesa
+                        </button>
+                      </div>
+                      <p className="line-clamp-3 whitespace-pre-line text-[#d6c3a9]">
+                        {snapshot.scene.publicDescription}
+                      </p>
+                    </div>
+                  )}
                   {snapshot.scene.gmSceneNotes && (
                     <p className="whitespace-pre-line rounded-lg bg-purple-950/25 p-2 text-[11px] text-purple-200">
                       {snapshot.scene.gmSceneNotes}
@@ -449,10 +484,29 @@ export function GmSessionControlPanel({
                       {snapshot.scene.sceneCues!.map((cue) => (
                         <div
                           key={cue.id}
-                          className="rounded border border-[#3a2a1c] bg-[#140f0c] p-2 text-[11px]"
+                          className="space-y-1 rounded border border-[#3a2a1c] bg-[#140f0c] p-2 text-[11px]"
                         >
-                          <strong className="text-[#f0c36a]">{cue.label}:</strong>{" "}
-                          <span className="text-[#d6c3a9]">{cue.text}</span>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="min-w-0 flex-1">
+                              <strong className="text-[#f0c36a]">{cue.label}:</strong>{" "}
+                              <span className="text-[#d6c3a9]">{cue.text}</span>
+                            </p>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void onSend({
+                                  type: "session_send_message",
+                                  style: cue.kind === "read-aloud" ? "narration" : "npc",
+                                  speakerName: cue.label,
+                                  text: cue.text,
+                                })
+                              }
+                              className="shrink-0 rounded bg-[#c45c26] px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                            >
+                              Enviar à mesa
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1407,6 +1461,209 @@ export function GmSessionControlPanel({
           >
             Rolar agora ({checkVisibility === "gm-secret" ? "Secreto GM" : "Público"})
           </button>
+
+          {/* Pedido interativo de teste ao(s) jogador(es) */}
+          {checkMode !== "dice" && partyMembersWithHero.length > 0 && (
+            <div className="space-y-2 border-t border-[#3a2a1c] pt-3">
+              <p className="text-[11px] font-semibold text-[#d4a054]">
+                Pedir teste interativo aos jogadores
+              </p>
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <select
+                  value={requestTargetScope}
+                  onChange={(e) => setRequestTargetScope(e.target.value as "all" | "single")}
+                  className="flex-1 rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                >
+                  <option value="all">Todo o grupo ({partyMembersWithHero.length})</option>
+                  <option value="single">Apenas o personagem selecionado acima</option>
+                </select>
+                <label className="flex items-center gap-1.5 text-[11px] text-[#b9a48a]">
+                  <input
+                    type="checkbox"
+                    checked={requestShowDc}
+                    onChange={(e) => setRequestShowDc(e.target.checked)}
+                    className="accent-[#c45c26]"
+                  />
+                  Mostrar CD
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  (requestTargetScope === "single" &&
+                    !partyMembersWithHero.some((m) => m.heroId === effectiveCheckTarget))
+                }
+                onClick={() =>
+                  void onSend({
+                    type: "gm_request_check",
+                    mode: checkMode,
+                    ...(checkMode === "save" ? { saveType } : { skillId }),
+                    dc: checkDc,
+                    showDcToPlayers: requestShowDc,
+                    ...(checkMode === "save" && failDamage > 0 ? { failDamage } : {}),
+                    label: checkLabel.trim() || (checkMode === "save" ? "Resistência" : "Perícia"),
+                    targetHeroIds:
+                      requestTargetScope === "all" ? "all" : [effectiveCheckTarget],
+                  })
+                }
+                className="w-full rounded-lg border border-[#d4a054]/60 bg-[#2a1d12] px-3 py-2 text-xs font-semibold text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
+              >
+                Enviar pedido de teste à mesa
+              </button>
+            </div>
+          )}
+
+          {/* Fila de pedidos pendentes (com fallback do Mestre para jogador ausente) */}
+          {(snapshot.scene.pendingCheckRequests?.length ?? 0) > 0 && (
+            <div className="space-y-1.5 border-t border-[#3a2a1c] pt-3">
+              <p className="text-[11px] font-semibold text-amber-300">
+                Pedidos pendentes ({snapshot.scene.pendingCheckRequests!.length})
+              </p>
+              {snapshot.scene.pendingCheckRequests!.map((req) => {
+                const pendingHeroes = partyMembersWithHero.filter(
+                  (m) =>
+                    m.heroId &&
+                    (req.targetHeroIds === "all" || req.targetHeroIds.includes(m.heroId)) &&
+                    !req.fulfilledHeroIds.includes(m.heroId),
+                );
+                return (
+                  <div
+                    key={req.id}
+                    className="space-y-1.5 rounded-lg border border-amber-800/60 bg-[#140f0c] p-2 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#f0c36a]">{req.label}</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void onSend({ type: "gm_cancel_check_request", requestId: req.id })
+                        }
+                        className="text-[10px] text-[#8f7b65] hover:text-red-300"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-[#b9a48a]">
+                      {req.mode === "save" ? `Resistência (${req.saveType})` : `Perícia (${req.skillId})`} · CD {req.dc}
+                      {req.failDamage ? ` · Falha: ${req.failDamage} dano` : ""}
+                    </p>
+                    {pendingHeroes.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {pendingHeroes.map((m) => (
+                          <button
+                            key={m.heroId!}
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onSend({
+                                type: "player_fulfill_check",
+                                requestId: req.id,
+                                heroId: m.heroId!,
+                              })
+                            }
+                            className="rounded border border-[#3a2a1c] bg-[#221812] px-2 py-0.5 text-[10px] text-[#e6d7be] hover:border-[#d4a054]"
+                          >
+                            Rolar por {m.heroName ?? m.alias}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Projeção rápida de Handout / Retrato de NPC na tela dos jogadores */}
+          <div className="space-y-2 border-t border-[#3a2a1c] pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-[#d4a054]">
+                Projetar Handout / Retrato de NPC
+              </p>
+              {snapshot.scene.activeHandout && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onSend({ type: "gm_dismiss_handout" })}
+                  className="rounded bg-red-900/60 px-2 py-0.5 text-[10px] text-red-100 hover:bg-red-800"
+                >
+                  Fechar projeção
+                </button>
+              )}
+            </div>
+            {(snapshot.campaignHandouts?.length ?? 0) > 0 && (
+              <select
+                value={selectedHandoutId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedHandoutId(id);
+                  const found = snapshot.campaignHandouts?.find((h) => h.id === id);
+                  if (found) {
+                    setCustomHandoutTitle(found.title);
+                    setCustomHandoutCaption(found.caption ?? "");
+                  }
+                }}
+                className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+              >
+                <option value="">Handout livre (somente texto / título)</option>
+                {snapshot.campaignHandouts!.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.kind === "npc" ? `NPC · ${h.title}` : `Arquivo · ${h.title}`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              value={customHandoutTitle}
+              onChange={(e) => setCustomHandoutTitle(e.target.value)}
+              placeholder="Título do handout ou NPC"
+              className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+            />
+            <textarea
+              rows={2}
+              value={customHandoutCaption}
+              onChange={(e) => setCustomHandoutCaption(e.target.value)}
+              placeholder="Legenda ou texto visível na projeção (opcional)"
+              className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+            />
+            <div className="flex gap-1.5">
+              <select
+                value={handoutAudience}
+                onChange={(e) => setHandoutAudience(e.target.value)}
+                className="flex-1 rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+              >
+                <option value="all">Toda a mesa</option>
+                {partyMembersWithHero.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    Apenas {m.heroName ?? m.alias}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={busy || !customHandoutTitle.trim()}
+                onClick={() => {
+                  const chosen = snapshot.campaignHandouts?.find((h) => h.id === selectedHandoutId);
+                  void onSend({
+                    type: "gm_present_handout",
+                    title: customHandoutTitle.trim(),
+                    ...(chosen?.subtitle ? { subtitle: chosen.subtitle } : {}),
+                    ...(customHandoutCaption.trim()
+                      ? { caption: customHandoutCaption.trim() }
+                      : {}),
+                    ...(chosen?.assetId ? { assetId: chosen.assetId } : {}),
+                    ...(chosen?.npcId ? { npcId: chosen.npcId } : {}),
+                    ...(handoutAudience !== "all" ? { audienceUserIds: [handoutAudience] } : {}),
+                  });
+                }}
+                className="rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+              >
+                Projetar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

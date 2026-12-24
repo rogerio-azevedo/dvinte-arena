@@ -214,6 +214,43 @@ export interface GmSceneNpcToken {
   notes?: string;
 }
 
+export interface GmPendingCheckRequest {
+  id: string;
+  mode: "save" | "skill";
+  saveType?: SaveType;
+  skillId?: string;
+  dc: number;
+  showDcToPlayers?: boolean;
+  failDamage?: number;
+  label: string;
+  targetHeroIds: string[] | "all";
+  fulfilledHeroIds: string[];
+  createdAt: string;
+}
+
+export interface GmActiveHandout {
+  id: string;
+  title: string;
+  subtitle?: string;
+  caption?: string;
+  imageUrl?: string;
+  assetId?: string;
+  npcId?: string;
+  audienceUserIds?: string[];
+  presentedAt: string;
+}
+
+export interface GmSessionHandoutOption {
+  id: string;
+  kind: "asset" | "npc";
+  title: string;
+  subtitle?: string;
+  imageUrl?: string;
+  caption?: string;
+  assetId?: string;
+  npcId?: string;
+}
+
 export interface GmSessionSceneState {
   schemaVersion: 1;
   mapPresetId: string;
@@ -230,6 +267,8 @@ export interface GmSessionSceneState {
   sceneTraps?: GmSceneTrap[];
   sceneCues?: GmSceneCue[];
   plannedSceneOrder?: string[];
+  pendingCheckRequests?: GmPendingCheckRequest[];
+  activeHandout?: GmActiveHandout | null;
   sceneState: TableSceneState;
   activeAmbientLoops: string[];
   ambientVolume: number;
@@ -282,6 +321,7 @@ export type GmEventKind =
   | "scene"
   | "cue"
   | "check"
+  | "narration"
   | "gm-intervention"
   | "system";
 
@@ -368,6 +408,10 @@ export interface ProjectedSceneView {
   sceneTraps: GmSceneTrap[];
   /** GM only */
   sceneCues?: GmSceneCue[];
+  /** Pedidos de teste pendentes (para jogadores: apenas os aplicáveis ao próprio herói e sem CD quando oculto). */
+  pendingCheckRequests?: GmPendingCheckRequest[];
+  /** Handout / retrato atualmente projetado na mesa (respeita audienceUserIds). */
+  activeHandout?: GmActiveHandout | null;
   sceneId: string;
   title: string;
   map: ArenaMap;
@@ -480,6 +524,7 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     title: string;
     status: string;
   }>;
+  campaignHandouts?: GmSessionHandoutOption[];
   planSnapshot?: {
     planId: string;
     title: string;
@@ -559,7 +604,7 @@ export type GmAdHocCheckInput =
       mode: "save";
       targetId: string;
       saveType: SaveType;
-      dc: number;
+      dc?: number;
       sourceLabel: string;
       visibility: "public" | "gm-secret";
       failDamage?: number;
@@ -568,7 +613,7 @@ export type GmAdHocCheckInput =
       mode: "skill";
       targetId: string;
       skillId: string;
-      dc: number;
+      dc?: number;
       sourceLabel: string;
       visibility: "public" | "gm-secret";
     }
@@ -720,6 +765,44 @@ export type GmSessionCommand =
       audienceUserIds: string[];
       expectedRevision?: number;
     }
+  | {
+      type: "gm_request_check";
+      mode: "save" | "skill";
+      saveType?: SaveType;
+      skillId?: string;
+      dc: number;
+      showDcToPlayers?: boolean;
+      failDamage?: number;
+      label: string;
+      targetHeroIds: string[] | "all";
+    }
+  | {
+      type: "player_fulfill_check";
+      requestId: string;
+      heroId?: string;
+    }
+  | {
+      type: "gm_cancel_check_request";
+      requestId: string;
+    }
+  | {
+      type: "session_send_message";
+      style: "narration" | "npc" | "ic" | "whisper" | "chat";
+      text: string;
+      speakerName?: string;
+      speakerPortraitUrl?: string;
+      audienceUserIds?: string[];
+    }
+  | {
+      type: "gm_present_handout";
+      title: string;
+      subtitle?: string;
+      caption?: string;
+      assetId?: string;
+      npcId?: string;
+      audienceUserIds?: string[];
+    }
+  | { type: "gm_dismiss_handout" }
   | { type: "close_session" };
 
 export interface GmAdHocCheckResult {

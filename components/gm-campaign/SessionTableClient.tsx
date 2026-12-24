@@ -27,9 +27,10 @@ import {
   stopAmbientLoop,
   unlockSceneAudio,
 } from "@/lib/audio/scene-cues";
-import { combatantFromBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { CampaignPresentationCursor } from "@/lib/game/campaign-presentation";
 import { tallyDamage } from "@/lib/game/damage-meter";
+import { parseCellString } from "@/lib/game/gm-campaign/event-dice";
 import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import {
   normalizeCampaignAbsencePolicy,
@@ -48,10 +49,12 @@ import {
   type GmSessionPresenceState,
 } from "@/lib/game/gm-campaign/presence";
 import type {
+  GmEventEntry,
   GmSessionCommand,
   GmSessionSnapshot,
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
+import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type {
   CharacterBuild,
@@ -61,18 +64,19 @@ import type {
   CombatantArtifactPowerSnapshot,
   HighlightSquare,
   Position,
+  SaveType,
 } from "@/lib/rules/types";
 import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import {
-  isCellWalkableInScene,
   type HeroSceneStance,
-  type TableSceneState,
+  type PerceptionQuizChoice,
 } from "@/lib/tabletop/scene";
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
 import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
+import { useSceneDicePresentation } from "./useSceneDicePresentation";
 
 type AnySnapshot = GmSessionSnapshot | PlayerSessionSnapshot;
 
@@ -233,6 +237,109 @@ function viewerScopeFor(snapshot: AnySnapshot): string {
   return `player:${heroKey}`;
 }
 
+type CommandReceipt = {
+  message?: string;
+  matched?: boolean;
+  summary?: string;
+  cueOccurrenceId?: string;
+  quizChoices?: PerceptionQuizChoice[];
+};
+
+function signedMod(value: number): string {
+  return value >= 0 ? `+${value}` : `−${Math.abs(value)}`;
+}
+
+function renderSessionEventCard(ev: GmEventEntry) {
+  const payload = ev.payload as
+    | {
+        messageStyle?: "narration" | "npc" | "ic" | "whisper" | "chat";
+        speakerName?: string;
+        speakerPortraitUrl?: string;
+        text?: string;
+      }
+    | undefined;
+  const style = payload?.messageStyle;
+  if (ev.kind === "narration" && style) {
+    if (style === "narration") {
+      return (
+        <div
+          key={ev.id}
+          className="rounded-lg border border-[#d4a054]/55 bg-[#261a10] px-3 py-2 text-[11px] leading-relaxed text-[#f6e4c4]"
+        >
+          <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#f0c36a]">
+            Narração
+          </p>
+          <p className="whitespace-pre-line">{payload.text ?? ev.summary}</p>
+        </div>
+      );
+    }
+    if (style === "npc") {
+      return (
+        <div
+          key={ev.id}
+          className="flex items-start gap-2 rounded-lg border border-amber-700/50 bg-[#1e1510] px-2.5 py-2 text-[11px] text-[#efe0c6]"
+        >
+          {payload.speakerPortraitUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`${payload.speakerPortraitUrl}?variant=thumb`}
+              alt={payload.speakerName ?? "NPC"}
+              className="h-9 w-9 shrink-0 rounded-full border border-[#d4a054]/60 object-cover"
+            />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-[#f0c36a]">{payload.speakerName ?? "NPC"}</p>
+            <p className="mt-0.5 whitespace-pre-line italic">“{payload.text ?? ev.summary}”</p>
+          </div>
+        </div>
+      );
+    }
+    if (style === "whisper") {
+      return (
+        <div
+          key={ev.id}
+          className="rounded-lg border border-teal-700/60 bg-teal-950/35 px-2.5 py-1.5 text-[11px] text-teal-100"
+        >
+          <span className="mr-1 font-bold text-teal-300">[SUSSURRO]</span>
+          <strong>{payload.speakerName ?? "Participante"}:</strong>{" "}
+          <span className="whitespace-pre-line">{payload.text ?? ev.summary}</span>
+        </div>
+      );
+    }
+    if (style === "ic") {
+      return (
+        <div
+          key={ev.id}
+          className="rounded-lg border border-sky-800/50 bg-sky-950/25 px-2.5 py-1.5 text-[11px] text-sky-100"
+        >
+          <strong className="text-sky-300">{payload.speakerName ?? "Herói"}:</strong>{" "}
+          <span className="whitespace-pre-line">{payload.text ?? ev.summary}</span>
+        </div>
+      );
+    }
+  }
+  return (
+    <div
+      key={ev.id}
+      className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+        ev.visibility === "gm-secret"
+          ? "border-purple-800/60 bg-purple-950/30 text-purple-200"
+          : ev.visibility === "actor-private"
+            ? "border-teal-800/60 bg-teal-950/30 text-teal-200"
+            : "border-[#3a2a1c] bg-[#16100c] text-[#d6c3a9]"
+      }`}
+    >
+      {ev.visibility === "gm-secret" && (
+        <span className="mr-1 font-bold text-purple-300">[SECRETO]</span>
+      )}
+      {ev.visibility === "actor-private" && (
+        <span className="mr-1 font-bold text-teal-300">[PRIVADO]</span>
+      )}
+      {ev.summary}
+    </div>
+  );
+}
+
 export function SessionTableClient({
   campaignId,
   sessionId,
@@ -244,14 +351,27 @@ export function SessionTableClient({
   const [presentationEpoch, setPresentationEpoch] = useState(0);
   const [viewAsPlayer, setViewAsPlayer] = useState(false);
   const [viewAsHeroId, setViewAsHeroId] = useState<string | null>(null);
+  const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("dvinte:scene-captions") === "1";
+  });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [perceptionReady, setPerceptionReady] = useState(false);
   const [proposalsSignal, setProposalsSignal] = useState(0);
   const [delegationSignal, setDelegationSignal] = useState(0);
   const [pendingProposalsBadge, setPendingProposalsBadge] = useState(0);
+
+  const toggleCaptions = useCallback(() => {
+    setCaptionsEnabled((prev) => {
+      const next = !prev;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("dvinte:scene-captions", next ? "1" : "0");
+      }
+      return next;
+    });
+  }, []);
 
   const revisionRef = useRef(0);
   const fetchSeqRef = useRef(0);
@@ -279,13 +399,20 @@ export function SessionTableClient({
   );
 
   const loadSnapshot = useCallback(
-    async (asPlayer = viewAsPlayer, asHeroId = viewAsHeroId) => {
+    async (
+      asPlayer = viewAsPlayer,
+      asHeroId = viewAsHeroId,
+      captions = captionsEnabled,
+    ) => {
       const seq = ++fetchSeqRef.current;
       try {
         const params = new URLSearchParams();
         if (asPlayer) {
           params.set("viewAs", "player");
           if (asHeroId) params.set("asHeroId", asHeroId);
+        }
+        if (captions) {
+          params.set("captions", "1");
         }
         const qs = params.toString() ? `?${params.toString()}` : "";
         const data = await gmFetch<AnySnapshot>(
@@ -301,12 +428,12 @@ export function SessionTableClient({
         if (seq === fetchSeqRef.current) setLoading(false);
       }
     },
-    [campaignId, sessionId, viewAsPlayer, viewAsHeroId, applyFetchedSnapshot],
+    [campaignId, sessionId, viewAsPlayer, viewAsHeroId, captionsEnabled, applyFetchedSnapshot],
   );
 
   useEffect(() => {
-    void loadSnapshot(viewAsPlayer, viewAsHeroId);
-  }, [loadSnapshot, viewAsPlayer, viewAsHeroId]);
+    void loadSnapshot(viewAsPlayer, viewAsHeroId, captionsEnabled);
+  }, [loadSnapshot, viewAsPlayer, viewAsHeroId, captionsEnabled]);
 
   // SSE adaptativo + ciclo de vida da aba/rede:
   // ressincroniza sem replay após aba oculta, reconexão ou queda do stream.
@@ -446,12 +573,12 @@ export function SessionTableClient({
     };
   }, [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId]);
   const sendCommand = useCallback(
-    async (command: GmSessionCommand) => {
-      if (!snapshot) return;
+    async (command: GmSessionCommand): Promise<CommandReceipt | undefined> => {
+      if (!snapshot) return undefined;
       setBusy(true);
       setError(null);
       try {
-        const res = await gmFetch<{ message?: string; matched?: boolean; summary?: string }>(
+        const res = await gmFetch<CommandReceipt>(
           `/api/mesa/${campaignId}/sessoes/${sessionId}/commands`,
           {
             method: "POST",
@@ -463,24 +590,25 @@ export function SessionTableClient({
           },
         );
         if (command.type === "scene_declare_perceived") {
-          setPerceptionReady(Boolean(res.matched));
           if (res.message) setToast(res.message);
         } else if (res.summary) {
           setToast(res.summary);
         }
-        await loadSnapshot(viewAsPlayer, viewAsHeroId);
+        await loadSnapshot(viewAsPlayer, viewAsHeroId, captionsEnabled);
+        return res;
       } catch (err) {
         if (err instanceof GmApiClientError && err.status === 409) {
           setToast("Mesa atualizada por outro participante — sincronizado.");
-          await loadSnapshot(viewAsPlayer, viewAsHeroId);
+          await loadSnapshot(viewAsPlayer, viewAsHeroId, captionsEnabled);
         } else {
           setError(err instanceof Error ? err.message : "Comando recusado.");
         }
+        return undefined;
       } finally {
         setBusy(false);
       }
     },
-    [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer, viewAsHeroId],
+    [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer, viewAsHeroId, captionsEnabled],
   );
 
   const performCampaignHeroEquipment = useCallback(
@@ -597,13 +725,13 @@ export function SessionTableClient({
         setError(null);
         setToast(null);
       }}
-      perceptionReady={perceptionReady}
-      onSetPerceptionReady={setPerceptionReady}
+      captionsEnabled={captionsEnabled}
+      onToggleCaptions={toggleCaptions}
       proposalsSignal={proposalsSignal}
       delegationSignal={delegationSignal}
       pendingProposalsBadge={pendingProposalsBadge}
       onPendingProposalsChange={setPendingProposalsBadge}
-      onReload={() => void loadSnapshot(viewAsPlayer, viewAsHeroId)}
+      onReload={() => void loadSnapshot(viewAsPlayer, viewAsHeroId, captionsEnabled)}
       onSendCommand={sendCommand}
       onPerformHeroEquipment={performCampaignHeroEquipment}
       onGrantPcLease={handleGrantPcLease}
@@ -625,8 +753,8 @@ function SessionTableLive({
   error,
   toast,
   onDismissBanner,
-  perceptionReady,
-  onSetPerceptionReady,
+  captionsEnabled,
+  onToggleCaptions,
   proposalsSignal,
   delegationSignal,
   pendingProposalsBadge,
@@ -649,14 +777,14 @@ function SessionTableLive({
   error: string | null;
   toast: string | null;
   onDismissBanner: () => void;
-  perceptionReady: boolean;
-  onSetPerceptionReady: (value: boolean) => void;
+  captionsEnabled: boolean;
+  onToggleCaptions: () => void;
   proposalsSignal: number;
   delegationSignal: number;
   pendingProposalsBadge: number;
   onPendingProposalsChange: (count: number) => void;
   onReload: () => void;
-  onSendCommand: (command: GmSessionCommand) => Promise<void>;
+  onSendCommand: (command: GmSessionCommand) => Promise<CommandReceipt | undefined>;
   onPerformHeroEquipment: (
     id: string,
     command:
@@ -689,6 +817,22 @@ function SessionTableLive({
   const [customSoundOrigin, setCustomSoundOrigin] = useState<Position>({ x: 7, y: 1 });
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [freeDiceExpr, setFreeDiceExpr] = useState("1d20");
+  const [sheetRollSelection, setSheetRollSelection] = useState("skill:spot");
+  const [pendingPerceptionQuiz, setPendingPerceptionQuiz] = useState<{
+    heroId: string;
+    skillId: "listen" | "spot" | "search";
+    cueOccurrenceId?: string;
+    choices: PerceptionQuizChoice[];
+    pickedId: string | null;
+  } | null>(null);
+  const [inspectedMarkerId, setInspectedMarkerId] = useState<string | null>(null);
+  const [dismissedHandoutId, setDismissedHandoutId] = useState<string | null>(null);
+  const [msgStyle, setMsgStyle] = useState<"narration" | "npc" | "ic" | "whisper" | "chat">(
+    snapshot.viewerRole === "gm" ? "narration" : "ic",
+  );
+  const [msgSpeaker, setMsgSpeaker] = useState("");
+  const [msgAudienceUserId, setMsgAudienceUserId] = useState("");
+  const [msgText, setMsgText] = useState("");
   const [showWrapUp, setShowWrapUp] = useState(false);
   const [showMySheetModal, setShowMySheetModal] = useState(false);
   const [leaseModalTarget, setLeaseModalTarget] = useState<{
@@ -841,6 +985,34 @@ function SessionTableLive({
     stageRef,
   });
 
+  const sceneDice = useSceneDicePresentation({
+    events: snapshot.events,
+    inCombat: Boolean(encounter),
+    has3dBoard: !isTheaterMode,
+    muted: presentation.muted,
+    presentationEpoch,
+  });
+
+  const activeBoardDice =
+    encounter && presentation.view.playing
+      ? presentation.boardDice
+      : sceneDice.boardDice ?? (encounter ? presentation.boardDice : undefined);
+  const activeDiceCardView =
+    encounter && presentation.view.batch
+      ? presentation.view
+      : sceneDice.view.batch
+        ? sceneDice.view
+        : presentation.view;
+  const handleBoardDiceSettled = useCallback(() => {
+    if (encounter && presentation.view.playing) {
+      presentation.notifySettled();
+    } else if (sceneDice.view.playing) {
+      sceneDice.notifySettled();
+    } else if (encounter) {
+      presentation.notifySettled();
+    }
+  }, [encounter, presentation, sceneDice]);
+
   useEffect(() => {
     setSceneMuted(presentation.muted);
   }, [presentation.muted]);
@@ -975,31 +1147,74 @@ function SessionTableLive({
     return out;
   }, [snapshot.scene.placements]);
 
+  // Cena 3D: movimento livre por todo o mapa (sem trava artificial de ±2 células)
   const sceneHighlights: HighlightSquare[] = useMemo(() => {
     if (encounter || snapshot.phase !== "scene") return [];
-    const cells: HighlightSquare[] = [];
     if (pickingSoundOrigin) {
-      cells.push({ x: customSoundOrigin.x, y: customSoundOrigin.y, tone: "ranged" });
-      return cells;
+      return [{ x: customSoundOrigin.x, y: customSoundOrigin.y, tone: "ranged" }];
     }
-    if (!effectiveSceneHeroId) return cells;
-    const placement = snapshot.scene.placements[effectiveSceneHeroId];
-    if (!placement) return cells;
-    const fakeState = {
-      map: snapshot.scene.map,
-      placements: snapshot.scene.placements,
-    } as TableSceneState;
-    for (let dy = -2; dy <= 2; dy += 1) {
-      for (let dx = -2; dx <= 2; dx += 1) {
-        if (dx === 0 && dy === 0) continue;
-        const pos = { x: placement.position.x + dx, y: placement.position.y + dy };
-        if (isCellWalkableInScene(fakeState, pos, effectiveSceneHeroId)) {
-          cells.push({ x: pos.x, y: pos.y, tone: "move" });
-        }
-      }
+    return [];
+  }, [encounter, snapshot.phase, pickingSoundOrigin, customSoundOrigin]);
+
+  const sceneExplorationMarkers: BoardExplorationMarker[] = useMemo(() => {
+    if (encounter || isTheaterMode) return [];
+    const markers: BoardExplorationMarker[] = [];
+    for (const clue of snapshot.scene.sceneClues) {
+      const pos = parseCellString(clue.cell);
+      if (!pos) continue;
+      markers.push({
+        id: `clue:${clue.id}`,
+        x: pos.x,
+        y: pos.y,
+        kind: "clue",
+        label: clue.title,
+      });
     }
-    return cells;
-  }, [encounter, snapshot.phase, snapshot.scene, effectiveSceneHeroId, pickingSoundOrigin, customSoundOrigin]);
+    for (const trap of snapshot.scene.sceneTraps) {
+      const pos = parseCellString(trap.cell);
+      if (!pos) continue;
+      markers.push({
+        id: `trap:${trap.id}`,
+        x: pos.x,
+        y: pos.y,
+        kind: "mechanism",
+        label: trap.name,
+        looted: trap.triggered,
+      });
+    }
+    return markers;
+  }, [encounter, isTheaterMode, snapshot.scene.sceneClues, snapshot.scene.sceneTraps]);
+
+  const inspectedMarkerDetail = useMemo(() => {
+    if (!inspectedMarkerId) return null;
+    if (inspectedMarkerId.startsWith("clue:")) {
+      const clueId = inspectedMarkerId.slice(5);
+      const clue = snapshot.scene.sceneClues.find((c) => c.id === clueId);
+      if (!clue) return null;
+      return {
+        kind: "Pista" as const,
+        title: clue.title,
+        text: clue.text,
+        badge: clue.checkLabel,
+      };
+    }
+    if (inspectedMarkerId.startsWith("trap:")) {
+      const trapId = inspectedMarkerId.slice(5);
+      const trap = snapshot.scene.sceneTraps.find((t) => t.id === trapId);
+      if (!trap) return null;
+      return {
+        kind: "Mecanismo / Perigo" as const,
+        title: trap.name,
+        text: trap.triggered
+          ? "Já disparada."
+          : isGmUi
+            ? `${trap.saveOrSkill} · ${trap.damageOrEffect}`
+            : "Perigo detectado neste ponto do terreno.",
+        badge: trap.cell ? `Célula ${trap.cell}` : undefined,
+      };
+    }
+    return null;
+  }, [inspectedMarkerId, snapshot.scene.sceneClues, snapshot.scene.sceneTraps, isGmUi]);
 
   const partyIds = useMemo(() => snapshot.scene.party.map((h) => h.id), [snapshot.scene.party]);
   const currentDamage = useMemo(
@@ -1314,6 +1529,128 @@ function SessionTableLive({
   const myHeroBuild = myHeroId
     ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
     : null;
+  const perceptionHeroBuild = effectiveSceneHeroId
+    ? (snapshot.scene.party.find((h) => h.id === effectiveSceneHeroId) ?? myHeroBuild)
+    : myHeroBuild;
+  const perceptionHeroSummary = useMemo(
+    () => (perceptionHeroBuild ? summarizeBuild(perceptionHeroBuild) : null),
+    [perceptionHeroBuild],
+  );
+  const myHeroSummary = useMemo(
+    () => (myHeroBuild ? summarizeBuild(myHeroBuild) : null),
+    [myHeroBuild],
+  );
+  const perceptionMods = useMemo(
+    () => ({
+      listen: perceptionHeroSummary
+        ? (findSkillLine(perceptionHeroSummary.skills, "listen")?.total ?? 0)
+        : 0,
+      spot: perceptionHeroSummary
+        ? (findSkillLine(perceptionHeroSummary.skills, "spot")?.total ?? 0)
+        : 0,
+      search: perceptionHeroSummary
+        ? (findSkillLine(perceptionHeroSummary.skills, "search")?.total ?? 0)
+        : 0,
+    }),
+    [perceptionHeroSummary],
+  );
+
+  const handlePerceptionClick = async (skillId: "listen" | "spot" | "search") => {
+    if (!effectiveSceneHeroId) return;
+    const receipt = await sendCommand({
+      type: "scene_declare_perceived",
+      heroId: effectiveSceneHeroId,
+    });
+    if (receipt?.matched) {
+      const choices = receipt.quizChoices ?? [];
+      if (choices.length > 0) {
+        setPendingPerceptionQuiz({
+          heroId: effectiveSceneHeroId,
+          skillId,
+          cueOccurrenceId: receipt.cueOccurrenceId,
+          choices,
+          pickedId: null,
+        });
+      } else {
+        await sendCommand({
+          type: "scene_resolve_perception",
+          heroId: effectiveSceneHeroId,
+          skillId,
+          ...(receipt.cueOccurrenceId ? { cueOccurrenceId: receipt.cueOccurrenceId } : {}),
+        });
+      }
+    }
+  };
+
+  const handlePlayerSheetRoll = () => {
+    if (!myHeroId || !myHeroSummary) return;
+    if (sheetRollSelection.startsWith("save:")) {
+      const saveType = sheetRollSelection.slice(5) as SaveType;
+      const saveLabel =
+        saveType === "fort" ? "Fortitude" : saveType === "ref" ? "Reflexos" : "Vontade";
+      void sendCommand({
+        type: "roll_check",
+        check: {
+          mode: "save",
+          targetId: myHeroId,
+          saveType,
+          sourceLabel: `Teste de ${saveLabel}`,
+          visibility: "public",
+        },
+      });
+      return;
+    }
+    const skillId = sheetRollSelection.startsWith("skill:")
+      ? sheetRollSelection.slice(6)
+      : sheetRollSelection;
+    const line = findSkillLine(myHeroSummary.skills, skillId);
+    void sendCommand({
+      type: "roll_check",
+      check: {
+        mode: "skill",
+        targetId: myHeroId,
+        skillId,
+        sourceLabel: line?.name ?? skillId,
+        visibility: "public",
+      },
+    });
+  };
+
+  const myPendingCheckRequests = useMemo(() => {
+    if (isGmUi || !myHeroId) return [];
+    return (snapshot.scene.pendingCheckRequests ?? []).filter(
+      (req) =>
+        (req.targetHeroIds === "all" || req.targetHeroIds.includes(myHeroId)) &&
+        !req.fulfilledHeroIds.includes(myHeroId),
+    );
+  }, [isGmUi, myHeroId, snapshot.scene.pendingCheckRequests]);
+
+  const activeHandout =
+    snapshot.scene.activeHandout && snapshot.scene.activeHandout.id !== dismissedHandoutId
+      ? snapshot.scene.activeHandout
+      : null;
+
+  const partyPlayerMembers = useMemo(
+    () => snapshot.members.filter((m) => m.role === "player"),
+    [snapshot.members],
+  );
+
+  const handleSendSessionMessage = () => {
+    const trimmed = msgText.trim();
+    if (!trimmed) return;
+    if (msgStyle === "whisper" && isGmUi && !msgAudienceUserId) {
+      return;
+    }
+    void sendCommand({
+      type: "session_send_message",
+      style: msgStyle,
+      text: trimmed,
+      ...(msgStyle === "npc" && msgSpeaker.trim() ? { speakerName: msgSpeaker.trim() } : {}),
+      ...(msgStyle === "whisper" && isGmUi && msgAudienceUserId
+        ? { audienceUserIds: [msgAudienceUserId] }
+        : {}),
+    }).then(() => setMsgText(""));
+  };
   const heroLightItems = (
     [
       { id: "torch", label: "Tocha (6m / 12m)" },
@@ -1361,6 +1698,32 @@ function SessionTableLive({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <div className="hidden items-center gap-1 md:flex">
+            <Link
+              href={`/mesa/${campaignId}?section=world`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a] hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
+            >
+              Atlas ↗
+            </Link>
+            <Link
+              href={`/mesa/${campaignId}?section=journal`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a] hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
+            >
+              Diário ↗
+            </Link>
+            <Link
+              href={`/mesa/${campaignId}?section=world&view=npcs`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a] hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
+            >
+              NPCs ↗
+            </Link>
+          </div>
           {snapshot.phase === "paused" && (
             <span className="rounded-full bg-amber-600/30 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
               PAUSADO
@@ -1378,6 +1741,19 @@ function SessionTableLive({
               Ativar áudio
             </button>
           )}
+          <button
+            type="button"
+            onClick={onToggleCaptions}
+            aria-pressed={captionsEnabled}
+            title="Alternar legendas acessíveis (CC) para estímulos da cena"
+            className={`rounded border px-2 py-1 text-[11px] ${
+              captionsEnabled
+                ? "border-[#d4a054] bg-[#2e2012] font-semibold text-[#f0c36a]"
+                : "border-[#3a2a1c] text-[#b9a48a] hover:text-[#f0c36a]"
+            }`}
+          >
+            CC
+          </button>
           <button
             type="button"
             onClick={() => presentation.setMuted(!presentation.muted)}
@@ -1618,6 +1994,8 @@ function SessionTableLive({
               sceneMode={encounter ? "combat" : "exploration"}
               heroStances={encounter ? undefined : heroStances}
               liveCue={snapshot.scene.liveCue}
+              explorationMarkers={encounter ? undefined : sceneExplorationMarkers}
+              onClickMarker={encounter ? undefined : (id) => setInspectedMarkerId(id)}
               vision={boardVision}
               showEnemyHpNumbers={isGmUi || snapshot.settings.showEnemyHpToPlayers}
               resetEpoch={presentationEpoch}
@@ -1636,7 +2014,7 @@ function SessionTableLive({
                   : Boolean(effectiveSceneHeroId)
               }
               fx={encounter ? presentation.view.fx : []}
-              dice={encounter ? presentation.boardDice : undefined}
+              dice={activeBoardDice}
               holdFalls={encounter ? presentation.holdFalls : false}
               onSquare={handleSquareClick}
               onHoverSquare={encounter ? tactical.setHoveredSquare : undefined}
@@ -1651,17 +2029,120 @@ function SessionTableLive({
               }}
               onAnimatingChange={presentation.setAnimating}
               onFxDone={presentation.consumeFx}
-              onDiceSettled={presentation.notifySettled}
+              onDiceSettled={handleBoardDiceSettled}
             />
           )}
 
-          {encounter && !phone && (
+          {!phone && (
             <DiceResultCard
-              batch={presentation.view.batch}
-              stages={presentation.view.visibleStages}
+              batch={activeDiceCardView.batch}
+              stages={activeDiceCardView.visibleStages}
               zone={presentation.zone}
-              fading={presentation.view.fading}
+              fading={activeDiceCardView.fading}
             />
+          )}
+
+          {!encounter &&
+            phone &&
+            activeDiceCardView.batch &&
+            activeDiceCardView.visibleStages.length > 0 && (
+              <div className="pointer-events-none absolute inset-x-2 bottom-2 z-30 rounded-xl border border-[#d4a054]/40 bg-[#1a120e]/92 px-3 py-1.5 shadow-xl backdrop-blur-sm">
+                <DiceResultLine stages={activeDiceCardView.visibleStages} />
+              </div>
+            )}
+
+          {captionsEnabled && snapshot.scene.liveCue?.accessibleAmbientText && (
+            <div
+              role="status"
+              data-testid="scene-cc-caption"
+              className="pointer-events-none absolute left-1/2 top-3 z-30 max-w-[min(460px,calc(100%-24px))] -translate-x-1/2 rounded-full border border-[#d4a054]/50 bg-[#140f0c]/92 px-4 py-1.5 text-center text-xs text-[#f6e4c4] shadow-xl backdrop-blur-sm"
+            >
+              <span className="mr-1.5 font-bold text-[#f0c36a]">[CC]</span>
+              {snapshot.scene.liveCue.accessibleAmbientText}
+            </div>
+          )}
+
+          {inspectedMarkerDetail && !encounter && (
+            <div
+              role="dialog"
+              aria-label={inspectedMarkerDetail.title}
+              data-testid="marker-inspect-card"
+              className="absolute bottom-4 left-1/2 z-30 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-[#d4a054]/60 bg-[#1a120e]/95 p-3.5 text-xs shadow-2xl backdrop-blur-md"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                    {inspectedMarkerDetail.kind}
+                    {inspectedMarkerDetail.badge ? ` · ${inspectedMarkerDetail.badge}` : ""}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-[#f3e6d0]">
+                    {inspectedMarkerDetail.title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedMarkerId(null)}
+                  className="rounded px-2 py-0.5 text-[#8f7b65] hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="mt-1.5 whitespace-pre-line text-[#d6c3a9]">
+                {inspectedMarkerDetail.text}
+              </p>
+            </div>
+          )}
+
+          {/* Prompt de Pedido Interativo de Teste enviado pelo Mestre */}
+          {myPendingCheckRequests.length > 0 && !canResolvePendingAoo && (
+            <div
+              role="dialog"
+              aria-label="Teste pedido pelo Mestre"
+              data-testid="check-request-prompt"
+              className="absolute left-1/2 top-14 z-40 w-[min(380px,calc(100%-24px))] -translate-x-1/2 space-y-2 rounded-2xl border border-[#d4a054] bg-[#1a120e]/95 p-3.5 shadow-2xl backdrop-blur-md"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f0c36a]">
+                O Mestre pediu um teste
+              </p>
+              {myPendingCheckRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#241a12] px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[#f3e6d0]">{req.label}</p>
+                    <p className="text-[11px] text-[#b9a48a]">
+                      {req.mode === "save"
+                        ? req.saveType === "fort"
+                          ? "Resistência de Fortitude"
+                          : req.saveType === "ref"
+                            ? "Resistência de Reflexos"
+                            : "Resistência de Vontade"
+                        : `Perícia (${
+                            myHeroSummary
+                              ? (findSkillLine(myHeroSummary.skills, req.skillId ?? "")?.name ??
+                                req.skillId)
+                              : req.skillId
+                          })`}
+                      {req.showDcToPlayers && req.dc > 0 ? ` · CD ${req.dc}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || paused}
+                    onClick={() =>
+                      void sendCommand({
+                        type: "player_fulfill_check",
+                        requestId: req.id,
+                      })
+                    }
+                    className="shrink-0 rounded-lg bg-[#c45c26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                  >
+                    Rolar agora
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
 
           {encounter && !phone && heroCardActor && (
@@ -2030,7 +2511,7 @@ function SessionTableLive({
                       <p className="text-[11px] text-[#b9a48a]">
                         {isTheaterMode
                           ? "Defina a postura do personagem durante a interpretação ou vigília."
-                          : "Toque em um quadrado destacado para mover seu token no mapa 3D."}
+                          : "Clique em qualquer célula caminhável ou arraste seu token livremente no mapa 3D."}
                       </p>
                       {effectiveSceneHeroId && (
                         <div className="flex gap-1.5 pt-1">
@@ -2063,50 +2544,42 @@ function SessionTableLive({
                       )}
                     </div>
 
-                    {/* Percepção ao vivo do jogador */}
+                    {/* Percepção ao vivo com modificadores reais da ficha + Quiz de confirmação */}
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
-                      <p className="font-semibold text-[#d4a054]">Percepção ao vivo</p>
-                      <button
-                        type="button"
-                        disabled={busy || snapshot.phase === "paused"}
-                        onClick={() =>
-                          void sendCommand({
-                            type: "scene_declare_perceived",
-                            heroId: effectiveSceneHeroId ?? undefined,
-                          })
-                        }
-                        className="w-full rounded-lg border border-[#d4a054]/60 bg-[#2b1e14] py-2 text-xs font-medium text-[#f0c36a]"
-                      >
-                        Percebi algo!
-                      </button>
-                      {perceptionReady && effectiveSceneHeroId && (
-                        <div className="flex gap-1.5 pt-1">
-                          {(
-                            [
-                              ["listen", "Rolar Ouvir"],
-                              ["spot", "Rolar Observar"],
-                              ["search", "Rolar Procurar"],
-                            ] as const
-                          ).map(([skill, lbl]) => (
-                            <button
-                              key={skill}
-                              type="button"
-                              disabled={busy}
-                              onClick={() => {
-                                onSetPerceptionReady(false);
-                                void sendCommand({
-                                  type: "scene_resolve_perception",
-                                  heroId: effectiveSceneHeroId,
-                                  skillId: skill,
-                                });
-                              }}
-                              className="flex-1 rounded bg-[#c45c26] py-1.5 text-[11px] font-medium text-white"
-                            >
-                              {lbl}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-[#d4a054]">Percepção ao vivo</p>
+                        {perceptionHeroBuild && (
+                          <span className="text-[10px] text-[#8f7b65]">
+                            {perceptionHeroBuild.name}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy || paused || !effectiveSceneHeroId}
+                          onClick={() => void handlePerceptionClick("listen")}
+                          className="rounded-lg border border-[#d4a054]/55 bg-[#2b1e14] px-2 py-2 text-[11px] font-medium text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
+                        >
+                          👂 Ouvi ({signedMod(perceptionMods.listen)})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || paused || !effectiveSceneHeroId}
+                          onClick={() => void handlePerceptionClick("spot")}
+                          className="rounded-lg border border-[#d4a054]/55 bg-[#2b1e14] px-2 py-2 text-[11px] font-medium text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
+                        >
+                          👁 Vi ({signedMod(perceptionMods.spot)})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || paused || !effectiveSceneHeroId}
+                          onClick={() => void handlePerceptionClick("search")}
+                          className="rounded-lg border border-[#d4a054]/55 bg-[#2b1e14] px-2 py-2 text-[11px] font-medium text-[#f0c36a] hover:bg-[#3a2818] disabled:opacity-50"
+                        >
+                          🔍 Procurar ({signedMod(perceptionMods.search)})
+                        </button>
+                      </div>
                     </div>
                   </>
                 ) : (
@@ -2452,6 +2925,50 @@ function SessionTableLive({
                   </div>
                 )}
 
+                {/* Perícias & Resistências da ficha do jogador (dado 3D autoritativo) */}
+                {!isGmUi && myHeroId && myHeroSummary && (
+                  <div className="space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
+                    <p className="text-[11px] font-semibold text-[#d4a054]">
+                      Rolar Perícia / Resistência da Ficha
+                    </p>
+                    <div className="flex gap-1.5">
+                      <select
+                        aria-label="Escolher perícia ou resistência"
+                        value={sheetRollSelection}
+                        onChange={(e) => setSheetRollSelection(e.target.value)}
+                        className="min-w-0 flex-1 rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                      >
+                        <optgroup label="Resistências">
+                          <option value="save:fort">
+                            Fortitude ({signedMod(myHeroSummary.saves.fort)})
+                          </option>
+                          <option value="save:ref">
+                            Reflexos ({signedMod(myHeroSummary.saves.ref)})
+                          </option>
+                          <option value="save:will">
+                            Vontade ({signedMod(myHeroSummary.saves.will)})
+                          </option>
+                        </optgroup>
+                        <optgroup label="Perícias">
+                          {myHeroSummary.skills.map((sk) => (
+                            <option key={sk.id} value={`skill:${sk.id}`}>
+                              {sk.name} ({signedMod(sk.total)})
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy || paused}
+                        onClick={handlePlayerSheetRoll}
+                        className="rounded bg-[#c45c26] px-3 py-1 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                      >
+                        Rolar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Rolagem livre rápida para jogador */}
                 {!isGmUi && snapshot.settings.allowPlayerFreeRoll && (
                   <div className="flex gap-1.5 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
@@ -2692,35 +3209,108 @@ function SessionTableLive({
               />
             )}
 
-            {/* ABA LOG */}
+            {/* ABA LOG & NARRAÇÃO */}
             {sideTab === "log" && (
-              <div className="space-y-3 text-xs">
+              <div className="flex h-full flex-col gap-3 text-xs">
                 {snapshot.encounter && (
-                  <div className="rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-2.5">
+                  <div className="shrink-0 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-2.5">
                     <CombatLogBody
                       combat={snapshot.encounter.combat}
                       builds={snapshot.scene.party}
-                      listClassName="max-h-52 overflow-auto"
+                      listClassName="max-h-48 overflow-auto"
                     />
                   </div>
                 )}
+
+                {/* Compositor de Narração / Fala de NPC / IC / Sussurro */}
+                <div className="shrink-0 space-y-1.5 rounded-xl border border-[#3a2a1c] bg-[#201610] p-2.5">
+                  <div className="flex flex-wrap gap-1">
+                    {(isGmUi
+                      ? ([
+                          ["narration", "Narração"],
+                          ["npc", "Fala NPC"],
+                          ["whisper", "Sussurro"],
+                        ] as const)
+                      : ([
+                          ["ic", "Em personagem"],
+                          ["whisper", "Sussurro ao Mestre"],
+                        ] as const)
+                    ).map(([st, lbl]) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setMsgStyle(st)}
+                        className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                          msgStyle === st
+                            ? "bg-[#c45c26] text-white"
+                            : "bg-[#140f0c] text-[#b9a48a]"
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  {isGmUi && msgStyle === "npc" && (
+                    <input
+                      value={msgSpeaker}
+                      onChange={(e) => setMsgSpeaker(e.target.value)}
+                      placeholder="Nome do NPC"
+                      className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                    />
+                  )}
+                  {isGmUi && msgStyle === "whisper" && (
+                    <select
+                      value={msgAudienceUserId}
+                      onChange={(e) => setMsgAudienceUserId(e.target.value)}
+                      className="w-full rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                    >
+                      <option value="">Escolha o jogador destinatário...</option>
+                      {partyPlayerMembers.map((m) => (
+                        <option key={m.userId} value={m.userId}>
+                          {m.heroName ? `${m.heroName} (${m.alias})` : m.alias}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <div className="flex gap-1.5">
+                    <input
+                      value={msgText}
+                      onChange={(e) => setMsgText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSendSessionMessage();
+                        }
+                      }}
+                      placeholder={
+                        msgStyle === "narration"
+                          ? "Descreva a cena para toda a mesa..."
+                          : msgStyle === "npc"
+                            ? "Fala do NPC..."
+                            : msgStyle === "whisper"
+                              ? "Mensagem privada..."
+                              : "Fala ou ação do personagem..."
+                      }
+                      className="min-w-0 flex-1 rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        busy ||
+                        !msgText.trim() ||
+                        (isGmUi && msgStyle === "whisper" && !msgAudienceUserId)
+                      }
+                      onClick={handleSendSessionMessage}
+                      className="rounded bg-[#c45c26] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                    >
+                      Enviar
+                    </button>
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold text-[#d4a054]">Histórico da sessão</p>
-                  {snapshot.events.slice(-40).reverse().map((ev) => (
-                    <div
-                      key={ev.id}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
-                        ev.visibility === "gm-secret"
-                          ? "border-purple-800/60 bg-purple-950/30 text-purple-200"
-                          : "border-[#3a2a1c] bg-[#16100c] text-[#d6c3a9]"
-                      }`}
-                    >
-                      {ev.visibility === "gm-secret" && (
-                        <span className="mr-1 font-bold text-purple-300">[SECRETO]</span>
-                      )}
-                      {ev.summary}
-                    </div>
-                  ))}
+                  {snapshot.events.slice(-40).reverse().map((ev) => renderSessionEventCard(ev))}
                 </div>
               </div>
             )}
@@ -3149,6 +3739,140 @@ function SessionTableLive({
           )}
         </BottomSheet>
       )}
+      {/* Modal de Quiz de Percepção antes da rolagem */}
+      {pendingPerceptionQuiz && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar percepção"
+          data-testid="perception-quiz-modal"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-[#d4a054]/60 bg-[#1a120e] p-4 shadow-2xl">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f0c36a]">
+                Algo chamou sua atenção!
+              </p>
+              <p className="mt-1 text-xs text-[#b9a48a]">
+                O que exatamente você percebeu? Selecione abaixo e role o teste de{" "}
+                <strong>
+                  {pendingPerceptionQuiz.skillId === "listen"
+                    ? "Ouvir"
+                    : pendingPerceptionQuiz.skillId === "spot"
+                      ? "Observar"
+                      : "Procurar"}
+                </strong>
+                .
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              {pendingPerceptionQuiz.choices.map((choice) => (
+                <button
+                  key={choice.id}
+                  type="button"
+                  onClick={() =>
+                    setPendingPerceptionQuiz((cur) =>
+                      cur ? { ...cur, pickedId: choice.id } : null,
+                    )
+                  }
+                  className={`w-full rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    pendingPerceptionQuiz.pickedId === choice.id
+                      ? "border-[#f0c36a] bg-[#362314] font-semibold text-[#f0c36a]"
+                      : "border-[#3a2a1c] bg-[#140f0c] text-[#e6d7be] hover:border-[#d4a054]/50"
+                  }`}
+                >
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingPerceptionQuiz(null)}
+                className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={busy || !pendingPerceptionQuiz.pickedId}
+                onClick={() => {
+                  const q = pendingPerceptionQuiz;
+                  setPendingPerceptionQuiz(null);
+                  void sendCommand({
+                    type: "scene_resolve_perception",
+                    heroId: q.heroId,
+                    skillId: q.skillId,
+                    ...(q.cueOccurrenceId ? { cueOccurrenceId: q.cueOccurrenceId } : {}),
+                  });
+                }}
+                className="flex-1 rounded-lg bg-[#c45c26] py-2 text-xs font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+              >
+                Rolar teste
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal sincronizado de Handout / Retrato de NPC projetado pelo Mestre */}
+      {activeHandout && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeHandout.title}
+          data-testid="handout-modal"
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/80 p-4"
+        >
+          <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#d4a054]/70 bg-[#1a120e] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#3a2a1c] bg-[#241912] px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                  {activeHandout.subtitle ?? "Handout projetado pelo Mestre"}
+                </p>
+                <h2 className="truncate text-base font-semibold text-[#f3e6d0]">
+                  {activeHandout.title}
+                </h2>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {isGmUi && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void sendCommand({ type: "gm_dismiss_handout" })}
+                    className="rounded-lg bg-red-900/70 px-2.5 py-1 text-xs font-medium text-red-100 hover:bg-red-800"
+                  >
+                    Encerrar para todos
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDismissedHandoutId(activeHandout.id)}
+                  className="rounded-lg border border-[#3a2a1c] px-2.5 py-1 text-xs text-[#b9a48a] hover:text-white"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              {activeHandout.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={activeHandout.imageUrl}
+                  alt={activeHandout.title}
+                  className="mx-auto max-h-[58dvh] rounded-xl border border-[#3a2a1c] object-contain"
+                />
+              )}
+              {activeHandout.caption && (
+                <p className="whitespace-pre-line rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs leading-relaxed text-[#e6d7be]">
+                  {activeHandout.caption}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showWrapUp && (
         <SessionWrapUpModal
           campaignId={campaignId}

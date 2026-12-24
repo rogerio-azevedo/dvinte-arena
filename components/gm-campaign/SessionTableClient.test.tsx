@@ -3,11 +3,17 @@
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { generateCharacter } from "@/lib/game/generate-character";
 import { getLegalActions } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { AttackFx } from "@/lib/game/attack-fx";
-import type { GmSessionSnapshot, PlayerSessionSnapshot } from "@/lib/game/gm-campaign/types";
+import type {
+  GmEventEntry,
+  GmSessionSnapshot,
+  PlayerSessionSnapshot,
+} from "@/lib/game/gm-campaign/types";
+import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
 import type { CombatAction, CombatEvent, CombatState } from "@/lib/rules/types";
 import { SessionTableClient } from "./SessionTableClient";
 
@@ -15,6 +21,8 @@ interface CapturedBoardProps {
   combat: CombatState;
   dice?: BoardDiceState;
   fx?: AttackFx[];
+  explorationMarkers?: BoardExplorationMarker[];
+  onClickMarker?: (id: string) => void;
   resetEpoch?: number;
   onDiceSettled?: () => void;
   onFxDone?: () => void;
@@ -784,5 +792,193 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
     fireEvent.click(within(dock).getByRole("button", { name: /^Iniciativa$/i }));
     const sheet = await screen.findByRole("dialog", { name: "Iniciativa & Dano" });
     expect(within(sheet).getByText("Construto Astral 1")).toBeTruthy();
+  });
+
+  test("Cena 3D (Fatia 3): botões Ouvi/Vi/Procurar, marcadores 3D, pedido de teste, handout e dado 3D fora de combate sem replay", async () => {
+    const kaelBuild = {
+      ...generateCharacter({ classId: "fighter", level: 5, seed: 31 }),
+      id: "kael",
+      name: "Kael",
+    };
+
+    const historicalEvent: GmEventEntry = {
+      id: "ev-old",
+      seq: 1,
+      visibility: "public",
+      kind: "check",
+      summary: "Rolagem antiga antes de abrir a aba",
+      payload: {
+        check: {
+          kind: "skill",
+          subkind: "spot",
+          actorId: "kael",
+          sourceLabel: "Observar",
+          dice: [{ sides: 20, value: 18 }],
+          bonus: 2,
+          modifiers: [{ label: "Observar", value: 2 }],
+          total: 20,
+          dc: 12,
+          status: "success",
+          appliedSummary: "Sucesso",
+          rulesVersion: "checks-v3",
+        },
+      },
+      createdAt: "2026-12-24T12:00:00Z",
+    };
+
+    const liveEvent: GmEventEntry = {
+      id: "ev-live",
+      seq: 2,
+      visibility: "public",
+      kind: "check",
+      summary: "Kael — Armadilha de flechas: Passou (19 vs CD 14)",
+      payload: {
+        check: {
+          kind: "save",
+          subkind: "ref",
+          actorId: "kael",
+          sourceLabel: "Armadilha de flechas",
+          dice: [{ sides: 20, value: 16 }],
+          bonus: 3,
+          modifiers: [{ label: "Reflexos", value: 3 }],
+          total: 19,
+          dc: 14,
+          status: "success",
+          appliedSummary: "Sucesso",
+          rulesVersion: "checks-v3",
+        },
+      },
+      createdAt: "2026-12-24T12:01:00Z",
+    };
+
+    const baseSceneSnap: PlayerSessionSnapshot = {
+      campaignId: "camp-1",
+      campaignTitle: "Campanha Exploração",
+      sessionId: "sess-scene",
+      phase: "scene",
+      revision: 1,
+      viewerRole: "player",
+      viewingAsPlayer: false,
+      you: "user-player",
+      settings: {
+        version: 1,
+        showEnemyHpToPlayers: false,
+        allowPlayerFreeRoll: true,
+        defaultAiDifficulty: "adventurer",
+        aooTimerSeconds: null,
+      },
+      members: [
+        {
+          userId: "user-player",
+          role: "player",
+          alias: "André",
+          heroId: "kael",
+          heroName: "Kael",
+          heroLevel: 5,
+          vitals: { currentHp: 45, maxHpSnapshot: 45, conditions: [], updatedAt: "" },
+          online: true,
+        },
+      ],
+      scene: {
+        mapPresetId: "blank:grid",
+        mapRef: { kind: "blank", mode: "grid", width: 12, height: 10 },
+        sceneMode: "tactical",
+        sceneNpcs: [],
+        sceneClues: [
+          {
+            id: "clue-1",
+            title: "Runas antigas",
+            text: "Indicam a passagem secreta ao norte.",
+            cell: "5,4",
+            revealed: true,
+          },
+        ],
+        sceneTraps: [],
+        pendingCheckRequests: [
+          {
+            id: "req-trap",
+            mode: "save",
+            saveType: "ref",
+            dc: 0,
+            label: "Armadilha de flechas",
+            targetHeroIds: "all",
+            fulfilledHeroIds: [],
+            createdAt: "2026-12-24T12:00:00Z",
+          },
+        ],
+        activeHandout: {
+          id: "ho-carta",
+          title: "Mapa Rasgado",
+          caption: "Um esboço da cripta.",
+          presentedAt: "2026-12-24T12:00:00Z",
+        },
+        sceneId: "sc-1",
+        title: "Salão de Pedra",
+        map: { width: 12, height: 10, walls: [] },
+        party: [kaelBuild],
+        placements: {
+          kael: { heroId: "kael", position: { x: 2, y: 2 }, facing: 180, stance: "watch" },
+        },
+        partyAlerted: true,
+        activeAmbientLoops: [],
+        ambientVolume: 0.3,
+        liveCue: null,
+        checks: [],
+      },
+      events: [historicalEvent],
+      encounter: null,
+    };
+
+    let currentSnap: PlayerSessionSnapshot = baseSceneSnap;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => currentSnap,
+      })),
+    );
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-scene" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+
+    // Zero replay do evento histórico ao abrir a cena
+    expect(latestBoardProps?.dice).toBeUndefined();
+
+    // Marcador 3D de pista passado ao ArenaBoard3D
+    expect(latestBoardProps?.explorationMarkers).toEqual([
+      { id: "clue:clue-1", x: 5, y: 4, kind: "clue", label: "Runas antigas" },
+    ]);
+
+    // Três botões de percepção com modificadores reais presentes
+    expect(screen.getByRole("button", { name: /\bOuvi \(/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\bVi \(/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /\bProcurar \(/i })).toBeTruthy();
+
+    // Prompt de pedido de teste + modal de handout visíveis
+    expect(screen.getByTestId("check-request-prompt").textContent).toContain("Armadilha de flechas");
+    expect(screen.getByTestId("handout-modal").textContent).toContain("Mapa Rasgado");
+
+    // Chega evento ao vivo fora de combate -> lança dado 3D (d20=16) e exibe DiceResultCard
+    currentSnap = {
+      ...baseSceneSnap,
+      revision: 2,
+      scene: { ...baseSceneSnap.scene, pendingCheckRequests: [], activeHandout: null },
+      events: [historicalEvent, liveEvent],
+    };
+    await act(async () => {
+      eventSources[0]?.emitRevision(2);
+    });
+    await waitFor(() => {
+      expect(latestBoardProps?.dice?.throws).toEqual([{ sides: 20, value: 16, kind: "save" }]);
+    });
+    await act(async () => {
+      latestBoardProps?.onDiceSettled?.();
+    });
+    await waitFor(() => {
+      const card = screen.getByTestId("dice-result-card");
+      expect(card.textContent).toContain("19 vs CD 14");
+      expect(card.textContent).toContain("RESISTIU");
+    });
   });
 });

@@ -692,6 +692,7 @@ export function projectSceneForViewer(
   nowMs: number,
   includeAmbientCaptions = false,
   hiddenOwnArtifactInstanceIds?: ReadonlySet<string>,
+  viewerUserId?: string,
 ): ProjectedSceneView {
   const s = sceneEnvelope.sceneState;
   const mapRef = normalizeMapRef({
@@ -786,7 +787,60 @@ export function projectSceneForViewer(
       ? structuredClone(rawClues)
       : rawClues
           .filter((c) => c.revealed)
-          .map((c) => ({ id: c.id, title: c.title, text: c.text, revealed: true }));
+          .map((c) => ({
+            id: c.id,
+            title: c.title,
+            text: c.text,
+            ...(c.cell ? { cell: c.cell } : {}),
+            revealed: true,
+          }));
+
+  const rawCheckRequests = sceneEnvelope.pendingCheckRequests ?? [];
+  const projectedCheckRequests =
+    viewerRole === "gm"
+      ? structuredClone(rawCheckRequests)
+      : rawCheckRequests
+          .filter((req) => {
+            if (viewerHeroIds.length === 0) return false;
+            return viewerHeroIds.some(
+              (hid) =>
+                (req.targetHeroIds === "all" || req.targetHeroIds.includes(hid)) &&
+                !req.fulfilledHeroIds.includes(hid),
+            );
+          })
+          .map((req) => ({
+            id: req.id,
+            mode: req.mode,
+            ...(req.saveType ? { saveType: req.saveType } : {}),
+            ...(req.skillId ? { skillId: req.skillId } : {}),
+            dc: req.showDcToPlayers ? req.dc : 0,
+            ...(req.showDcToPlayers ? { showDcToPlayers: true } : {}),
+            label: req.label,
+            targetHeroIds: req.targetHeroIds,
+            fulfilledHeroIds: [...req.fulfilledHeroIds],
+            createdAt: req.createdAt,
+          }));
+
+  const rawHandout = sceneEnvelope.activeHandout ?? null;
+  const projectedHandout =
+    !rawHandout
+      ? null
+      : viewerRole === "gm"
+        ? structuredClone(rawHandout)
+        : !rawHandout.audienceUserIds ||
+            rawHandout.audienceUserIds.length === 0 ||
+            (viewerUserId && rawHandout.audienceUserIds.includes(viewerUserId))
+          ? {
+              id: rawHandout.id,
+              title: rawHandout.title,
+              ...(rawHandout.subtitle ? { subtitle: rawHandout.subtitle } : {}),
+              ...(rawHandout.caption ? { caption: rawHandout.caption } : {}),
+              ...(rawHandout.imageUrl ? { imageUrl: rawHandout.imageUrl } : {}),
+              ...(rawHandout.assetId ? { assetId: rawHandout.assetId } : {}),
+              ...(rawHandout.npcId ? { npcId: rawHandout.npcId } : {}),
+              presentedAt: rawHandout.presentedAt,
+            }
+          : null;
 
   const rawTraps = sceneEnvelope.sceneTraps ?? [];
   const projectedTraps =
@@ -825,6 +879,10 @@ export function projectSceneForViewer(
     ...(viewerRole === "gm" && sceneEnvelope.sceneCues
       ? { sceneCues: structuredClone(sceneEnvelope.sceneCues) }
       : {}),
+    ...(projectedCheckRequests.length > 0
+      ? { pendingCheckRequests: projectedCheckRequests }
+      : {}),
+    ...(projectedHandout ? { activeHandout: projectedHandout } : { activeHandout: null }),
     sceneId: s.sceneId,
     title: s.title,
     map: structuredClone(s.map),
@@ -921,7 +979,9 @@ export function projectSessionSnapshot(input: {
   campaignScenes?: GmSessionSnapshot["campaignScenes"];
   campaignCreatures?: GmSessionSnapshot["campaignCreatures"];
   campaignChapters?: GmSessionSnapshot["campaignChapters"];
+  campaignHandouts?: GmSessionSnapshot["campaignHandouts"];
   planSnapshot?: GmSessionSnapshot["planSnapshot"];
+  includeAmbientCaptions?: boolean;
   artifactsEnabled?: boolean;
   ownedArtifacts?: PlayerSessionSnapshot["ownedArtifacts"];
   artifactRevelations?: PlayerSessionSnapshot["artifactRevelations"];
@@ -972,8 +1032,9 @@ export function projectSessionSnapshot(input: {
     effectiveRole,
     viewerHeroIds,
     input.nowMs,
-    false,
+    Boolean(input.includeAmbientCaptions),
     input.hiddenOwnArtifactInstanceIds,
+    input.viewerUserId,
   );
   const projectedEvents = projectEventsForViewer(
     input.events,
@@ -1119,6 +1180,9 @@ export function projectSessionSnapshot(input: {
       : {}),
     ...(input.campaignChapters
       ? { campaignChapters: structuredClone(input.campaignChapters) }
+      : {}),
+    ...(input.campaignHandouts
+      ? { campaignHandouts: structuredClone(input.campaignHandouts) }
       : {}),
     ...(input.planSnapshot ? { planSnapshot: structuredClone(input.planSnapshot) } : {}),
     ...(input.campaignArtifacts

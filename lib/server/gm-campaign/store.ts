@@ -9,6 +9,7 @@ import {
   gmArtifactDefinition,
   gmArtifactInstance,
   gmArtifactRevelation,
+  gmAsset,
   gmCampaign,
   gmCampaignRoster,
   gmChapter,
@@ -89,8 +90,10 @@ import {
   resolveActorControl,
 } from "@/lib/game/gm-campaign/pc-control";
 import { projectSessionSnapshot } from "@/lib/game/gm-campaign/projection";
+import { npcPortraitUrls } from "@/lib/game/gm-campaign/organizer";
 import {
   DEFAULT_GM_CAMPAIGN_SETTINGS,
+  type GmActiveHandout,
   type GmCampaignSettings,
   type GmCreatureSpec,
   type GmEncounterDraft,
@@ -101,8 +104,10 @@ import {
   type GmHeroMemberView,
   type GmMapRef,
   type GmMemberRole,
+  type GmPendingCheckRequest,
   type GmSceneNpcToken,
   type GmSessionCommand,
+  type GmSessionHandoutOption,
   type GmSessionPhase,
   type GmSessionSceneState,
   type GmSessionSnapshot,
@@ -110,7 +115,7 @@ import {
 } from "@/lib/game/gm-campaign/types";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
-import { createRng, rollDice } from "@/lib/rules/dice";
+import { createRng, parseDice, rollDice } from "@/lib/rules/dice";
 import type {
   CharacterBuild,
   CombatAction,
@@ -132,6 +137,7 @@ import { ownsCharacter } from "@/lib/server/character-owner";
 import { writeBuildAndSnapshot } from "@/lib/server/owned-build";
 import {
   alertCampParty,
+  buildPerceptionQuizChoices,
   buildSoundCueSpec,
   declarePerceived,
   fireSceneCue,
@@ -1819,7 +1825,7 @@ export async function readGmSessionSnapshot(
   userId: string,
   campaignId: string,
   sessionId: string,
-  options?: { viewAsPlayer?: boolean; asHeroId?: string },
+  options?: { viewAsPlayer?: boolean; asHeroId?: string; includeAmbientCaptions?: boolean },
 ): Promise<GmSessionSnapshot | PlayerSessionSnapshot> {
   return db.transaction(
     async (tx) => {
@@ -1882,58 +1888,83 @@ export async function readGmSessionSnapshot(
       let campaignScenes: GmSessionSnapshot["campaignScenes"];
       let campaignCreatures: GmSessionSnapshot["campaignCreatures"];
       let campaignChapters: GmSessionSnapshot["campaignChapters"];
+      let campaignHandouts: GmSessionHandoutOption[] | undefined;
       let planSnapshot: GmSessionSnapshot["planSnapshot"];
 
       if (member.role === "gm") {
-        const [encRows, mapRows, sceneRows, creatureRows, chapterRows] = await Promise.all([
-          tx
-            .select()
-            .from(gmEncounter)
-            .where(eq(gmEncounter.campaignId, campaignId))
-            .orderBy(desc(gmEncounter.updatedAt)),
-          tx
-            .select({
-              id: gmMap.id,
-              title: gmMap.title,
-              draft: gmMap.draft,
-              latestRevisionId: gmMap.latestRevisionId,
-              latestRevisionNumber: gmMap.latestRevisionNumber,
-            })
-            .from(gmMap)
-            .where(and(eq(gmMap.campaignId, campaignId), isNull(gmMap.archivedAt)))
-            .orderBy(desc(gmMap.updatedAt)),
-          tx
-            .select({
-              id: gmScene.id,
-              title: gmScene.title,
-              kind: gmScene.kind,
-              status: gmScene.status,
-              chapterId: gmScene.chapterId,
-            })
-            .from(gmScene)
-            .where(and(eq(gmScene.campaignId, campaignId), isNull(gmScene.archivedAt)))
-            .orderBy(asc(gmScene.sortOrder), desc(gmScene.updatedAt)),
-          tx
-            .select({
-              id: gmCreature.id,
-              name: gmCreature.name,
-              kind: gmCreature.kind,
-              teamDefault: gmCreature.teamDefault,
-            })
-            .from(gmCreature)
-            .where(eq(gmCreature.campaignId, campaignId))
-            .orderBy(desc(gmCreature.updatedAt)),
-          tx
-            .select({
-              id: gmChapter.id,
-              chapterNumber: gmChapter.chapterNumber,
-              title: gmChapter.title,
-              status: gmChapter.status,
-            })
-            .from(gmChapter)
-            .where(and(eq(gmChapter.campaignId, campaignId), isNull(gmChapter.archivedAt)))
-            .orderBy(asc(gmChapter.sortOrder), asc(gmChapter.chapterNumber)),
-        ]);
+        const [encRows, mapRows, sceneRows, creatureRows, chapterRows, assetRows, npcRows] =
+          await Promise.all([
+            tx
+              .select()
+              .from(gmEncounter)
+              .where(eq(gmEncounter.campaignId, campaignId))
+              .orderBy(desc(gmEncounter.updatedAt)),
+            tx
+              .select({
+                id: gmMap.id,
+                title: gmMap.title,
+                draft: gmMap.draft,
+                latestRevisionId: gmMap.latestRevisionId,
+                latestRevisionNumber: gmMap.latestRevisionNumber,
+              })
+              .from(gmMap)
+              .where(and(eq(gmMap.campaignId, campaignId), isNull(gmMap.archivedAt)))
+              .orderBy(desc(gmMap.updatedAt)),
+            tx
+              .select({
+                id: gmScene.id,
+                title: gmScene.title,
+                kind: gmScene.kind,
+                status: gmScene.status,
+                chapterId: gmScene.chapterId,
+              })
+              .from(gmScene)
+              .where(and(eq(gmScene.campaignId, campaignId), isNull(gmScene.archivedAt)))
+              .orderBy(asc(gmScene.sortOrder), desc(gmScene.updatedAt)),
+            tx
+              .select({
+                id: gmCreature.id,
+                name: gmCreature.name,
+                kind: gmCreature.kind,
+                teamDefault: gmCreature.teamDefault,
+              })
+              .from(gmCreature)
+              .where(eq(gmCreature.campaignId, campaignId))
+              .orderBy(desc(gmCreature.updatedAt)),
+            tx
+              .select({
+                id: gmChapter.id,
+                chapterNumber: gmChapter.chapterNumber,
+                title: gmChapter.title,
+                status: gmChapter.status,
+              })
+              .from(gmChapter)
+              .where(and(eq(gmChapter.campaignId, campaignId), isNull(gmChapter.archivedAt)))
+              .orderBy(asc(gmChapter.sortOrder), asc(gmChapter.chapterNumber)),
+            tx
+              .select({
+                id: gmAsset.id,
+                kind: gmAsset.kind,
+                filename: gmAsset.filename,
+                mimeType: gmAsset.mimeType,
+              })
+              .from(gmAsset)
+              .where(and(eq(gmAsset.campaignId, campaignId), isNull(gmAsset.archivedAt)))
+              .orderBy(desc(gmAsset.updatedAt))
+              .limit(40),
+            tx
+              .select({
+                id: gmNpc.id,
+                name: gmNpc.name,
+                titleRole: gmNpc.titleRole,
+                portraitAssetId: gmNpc.portraitAssetId,
+                publicDescription: gmNpc.publicDescription,
+              })
+              .from(gmNpc)
+              .where(and(eq(gmNpc.campaignId, campaignId), isNull(gmNpc.archivedAt)))
+              .orderBy(desc(gmNpc.updatedAt))
+              .limit(40),
+          ]);
 
         publishedEncounters = encRows
           .filter((e) => e.latestRevisionId !== null && e.latestRevisionNumber > 0)
@@ -1960,6 +1991,30 @@ export async function readGmSessionSnapshot(
         campaignScenes = sceneRows;
         campaignCreatures = creatureRows;
         campaignChapters = chapterRows;
+        campaignHandouts = [
+          ...assetRows
+            .filter((a) => a.mimeType.startsWith("image/") && a.kind !== "npc-portrait")
+            .map((a) => ({
+              id: `asset:${a.id}`,
+              kind: "asset" as const,
+              title: a.filename,
+              subtitle: a.kind === "handout-image" ? "Handout da campanha" : "Imagem da campanha",
+              imageUrl: `/api/mesa/${campaignId}/assets/${a.id}/file`,
+              assetId: a.id,
+            })),
+          ...npcRows.map((n) => {
+            const urls = npcPortraitUrls(campaignId, n.portraitAssetId);
+            return {
+              id: `npc:${n.id}`,
+              kind: "npc" as const,
+              title: n.name,
+              subtitle: n.titleRole || "NPC da campanha",
+              ...(urls ? { imageUrl: urls.portraitUrl } : {}),
+              ...(n.publicDescription ? { caption: n.publicDescription } : {}),
+              npcId: n.id,
+            };
+          }),
+        ];
 
         if (sess.scene.planId) {
           const [pl] = await tx
@@ -2200,7 +2255,9 @@ export async function readGmSessionSnapshot(
         campaignScenes,
         campaignCreatures,
         campaignChapters,
+        ...(campaignHandouts ? { campaignHandouts } : {}),
         planSnapshot,
+        includeAmbientCaptions: Boolean(options?.includeAmbientCaptions),
         events,
         nowMs,
       });
@@ -2708,6 +2765,7 @@ export async function executeGmSessionCommand(
         const trap = traps.find((t) => t.id === cmd.trapId);
         if (!trap) throw new GmCampaignError("Armadilha não encontrada nesta cena.", 404);
         let summary = "";
+        let trapCheckOutcome: unknown;
         if (cmd.action === "reveal") {
           trap.hidden = false;
           summary = `Perigo detectado: ${trap.name}${trap.cell ? ` em (${trap.cell})` : ""}!`;
@@ -2740,11 +2798,12 @@ export async function executeGmSessionCommand(
               combat: activeRunRow?.data.combat ?? null,
               heroes,
             });
+            trapCheckOutcome = resolved.outcome;
             summary = `${summary} ${resolved.summary}`;
           }
         }
         nextScene.sceneTraps = traps;
-        extraReceipt = { summary };
+        extraReceipt = { summary, ...(trapCheckOutcome ? { check: trapCheckOutcome } : {}) };
         await appendEvent(tx, {
           campaignId,
           sessionId,
@@ -2752,6 +2811,7 @@ export async function executeGmSessionCommand(
           kind: "check",
           actorUserId: userId,
           summary,
+          ...(trapCheckOutcome ? { payload: { check: trapCheckOutcome } } : {}),
         });
         break;
       }
@@ -2845,7 +2905,21 @@ export async function executeGmSessionCommand(
           nowMs,
         );
         nextScene.sceneState = res.state;
-        extraReceipt = { matched: res.matched, message: res.message };
+        const activeCueRecord = nextScene.sceneState.activeCue;
+        const quizChoices =
+          res.matched && activeCueRecord
+            ? buildPerceptionQuizChoices(activeCueRecord, nextScene.sceneState.seed)
+            : [];
+        extraReceipt = {
+          matched: res.matched,
+          message: res.message,
+          ...(res.matched && activeCueRecord
+            ? {
+                cueOccurrenceId: activeCueRecord.cueOccurrenceId,
+                quizChoices,
+              }
+            : {}),
+        };
         if (res.matched) {
           await appendEvent(tx, {
             campaignId,
@@ -3625,17 +3699,46 @@ export async function executeGmSessionCommand(
       }
 
       case "roll_check": {
+        let effectiveCheck = cmd.check;
         if (!isGm) {
-          if (
-            !camp.settings.allowPlayerFreeRoll ||
-            cmd.check.mode !== "dice" ||
-            cmd.check.visibility !== "public"
-          ) {
-            throw new GmCampaignError("Jogadores só podem realizar rolagens públicas livres.", 403);
+          if (cmd.check.visibility !== "public") {
+            throw new GmCampaignError("Jogadores só podem realizar rolagens públicas.", 403);
+          }
+          if (cmd.check.mode === "dice") {
+            if (!camp.settings.allowPlayerFreeRoll) {
+              throw new GmCampaignError(
+                "Rolagem livre de dados está desabilitada pelo Mestre.",
+                403,
+              );
+            }
+          } else {
+            if (!ownHero || cmd.check.targetId !== ownHero.heroId) {
+              throw new GmCampaignError(
+                "Você só pode rolar perícias e resistências da ficha do seu próprio herói.",
+                403,
+              );
+            }
+            // Jogador rola de forma aberta (sem forçar CD ou dano de falha)
+            effectiveCheck =
+              cmd.check.mode === "save"
+                ? {
+                    mode: "save",
+                    targetId: ownHero.heroId,
+                    saveType: cmd.check.saveType,
+                    sourceLabel: cmd.check.sourceLabel,
+                    visibility: "public",
+                  }
+                : {
+                    mode: "skill",
+                    targetId: ownHero.heroId,
+                    skillId: cmd.check.skillId,
+                    sourceLabel: cmd.check.sourceLabel,
+                    visibility: "public",
+                  };
           }
         }
         const resolved = resolveAdHocCheck({
-          check: cmd.check,
+          check: effectiveCheck,
           seed: randomInt(1, 2147483647),
           combat: activeRunRow?.data.combat ?? null,
           heroes,
@@ -4112,9 +4215,15 @@ export async function executeGmSessionCommand(
         let rollPayload: Record<string, unknown> | undefined;
         if (cmd.rollExpr) {
           const rng = createRng(randomInt(1, 2_147_483_647));
+          const parsed = parseDice(cmd.rollExpr);
           const rolled = rollDice(rng, cmd.rollExpr);
           rollSummary = ` · Rolagem ${cmd.rollExpr} = ${rolled.total} [${rolled.rolls.join(", ")}]`;
-          rollPayload = { expr: cmd.rollExpr, total: rolled.total, rolls: rolled.rolls };
+          rollPayload = {
+            expr: cmd.rollExpr,
+            total: rolled.total,
+            rolls: rolled.rolls,
+            dice: rolled.rolls.map((value) => ({ sides: parsed.sides, value })),
+          };
         }
         await appendEvent(tx, {
           campaignId,
@@ -4538,6 +4647,381 @@ export async function executeGmSessionCommand(
         });
         extraReceipt.revelationId = rev.id;
         extraReceipt.audienceUserIds = validIds;
+        break;
+      }
+
+      case "gm_request_check": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode pedir testes aos jogadores.", 403);
+        if (cmd.mode === "save" && !cmd.saveType) {
+          throw new GmCampaignError("Informe o tipo de resistência (Fort/Ref/Vont).", 400);
+        }
+        if (cmd.mode === "skill" && !cmd.skillId) {
+          throw new GmCampaignError("Informe a perícia do teste.", 400);
+        }
+        const req: GmPendingCheckRequest = {
+          id: `req-${randomUUID().slice(0, 8)}`,
+          mode: cmd.mode,
+          ...(cmd.saveType ? { saveType: cmd.saveType } : {}),
+          ...(cmd.skillId ? { skillId: cmd.skillId } : {}),
+          dc: cmd.dc,
+          ...(cmd.showDcToPlayers ? { showDcToPlayers: true } : {}),
+          ...(cmd.failDamage && cmd.failDamage > 0 ? { failDamage: cmd.failDamage } : {}),
+          label: cmd.label,
+          targetHeroIds: cmd.targetHeroIds,
+          fulfilledHeroIds: [],
+          createdAt: nowIso,
+        };
+        const existing = [...(nextScene.pendingCheckRequests ?? []), req].slice(-10);
+        nextScene.pendingCheckRequests = existing;
+        const targetLabel =
+          cmd.targetHeroIds === "all"
+            ? "todo o grupo"
+            : cmd.targetHeroIds
+                .map((hid) => heroes.find((h) => h.heroId === hid)?.build.name ?? hid)
+                .join(", ");
+        const checkKindLabel =
+          cmd.mode === "save"
+            ? cmd.saveType === "fort"
+              ? "Fortitude"
+              : cmd.saveType === "ref"
+                ? "Reflexos"
+                : "Vontade"
+            : (cmd.skillId ?? "Perícia");
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary: `Mestre pediu teste de ${checkKindLabel} (${cmd.label}) para ${targetLabel}${cmd.showDcToPlayers ? ` · CD ${cmd.dc}` : ""}.`,
+          payload: { requestId: req.id },
+        });
+        extraReceipt = { requestId: req.id };
+        break;
+      }
+
+      case "player_fulfill_check": {
+        const requests = [...(nextScene.pendingCheckRequests ?? [])];
+        const reqIdx = requests.findIndex((r) => r.id === cmd.requestId);
+        if (reqIdx < 0) {
+          throw new GmCampaignError("Pedido de teste não encontrado ou já encerrado.", 404);
+        }
+        const req = structuredClone(requests[reqIdx]!);
+        const targetHeroId = isGm && cmd.heroId ? cmd.heroId : ownHero?.heroId;
+        if (!targetHeroId) {
+          throw new GmCampaignError("Herói não vinculado para responder ao teste.", 400);
+        }
+        if (
+          req.targetHeroIds !== "all" &&
+          !req.targetHeroIds.includes(targetHeroId)
+        ) {
+          throw new GmCampaignError("Este pedido de teste não é destinado a este herói.", 403);
+        }
+        if (req.fulfilledHeroIds.includes(targetHeroId)) {
+          throw new GmCampaignError("Este herói já respondeu a este pedido de teste.", 409);
+        }
+
+        const resolved = resolveAdHocCheck({
+          check:
+            req.mode === "save"
+              ? {
+                  mode: "save",
+                  targetId: targetHeroId,
+                  saveType: req.saveType ?? "ref",
+                  dc: req.dc,
+                  sourceLabel: req.label,
+                  visibility: "public",
+                  ...(req.failDamage ? { failDamage: req.failDamage } : {}),
+                }
+              : {
+                  mode: "skill",
+                  targetId: targetHeroId,
+                  skillId: req.skillId ?? "spot",
+                  dc: req.dc,
+                  sourceLabel: req.label,
+                  visibility: "public",
+                },
+          seed: randomInt(1, 2147483647),
+          combat: activeRunRow?.data.combat ?? null,
+          heroes,
+        });
+
+        // Aplica dano de falha se configurado
+        if (req.mode === "save" && resolved.appliedDamage && resolved.appliedDamage > 0) {
+          if (activeRunRow) {
+            const run = structuredClone(activeRunRow.data);
+            const target = run.combat.combatants.find((c) => c.id === targetHeroId);
+            if (target) {
+              target.hp -= resolved.appliedDamage;
+              syncHpConditions(target);
+              run.combat.log.push({
+                type: "save",
+                actorId: target.id,
+                targetId: target.id,
+                dice: resolved.outcome.dice,
+                bonus: resolved.outcome.bonus,
+                dc: resolved.outcome.dc,
+                total: resolved.outcome.total,
+                check: resolved.outcome,
+                message: resolved.summary,
+              });
+              await tx
+                .update(gmEncounterRun)
+                .set({ data: run, updatedAt: now })
+                .where(eq(gmEncounterRun.id, activeRunRow.id));
+              await syncCombatHeroVitals(tx, campaignId, run, nowIso);
+            }
+          } else {
+            const hero = heroes.find((h) => h.heroId === targetHeroId);
+            if (hero) {
+              await tx
+                .update(gmHero)
+                .set({
+                  vitals: {
+                    ...hero.vitals,
+                    currentHp: hero.vitals.currentHp - resolved.appliedDamage,
+                    updatedAt: nowIso,
+                  },
+                  updatedAt: now,
+                })
+                .where(and(eq(gmHero.id, hero.heroId), eq(gmHero.campaignId, campaignId)));
+            }
+          }
+        } else if (activeRunRow) {
+          const run = structuredClone(activeRunRow.data);
+          run.combat.log.push({
+            type: req.mode === "save" ? "save" : "skill",
+            actorId: resolved.outcome.actorId,
+            targetId: resolved.outcome.targetId,
+            dice: resolved.outcome.dice,
+            bonus: resolved.outcome.bonus,
+            dc: resolved.outcome.dc,
+            total: resolved.outcome.total,
+            check: resolved.outcome,
+            message: resolved.summary,
+          });
+          await tx
+            .update(gmEncounterRun)
+            .set({ data: run, updatedAt: now })
+            .where(eq(gmEncounterRun.id, activeRunRow.id));
+        }
+
+        req.fulfilledHeroIds.push(targetHeroId);
+        const expectedHeroIds =
+          req.targetHeroIds === "all" ? heroes.map((h) => h.heroId) : req.targetHeroIds;
+        const allDone = expectedHeroIds.every((id) => req.fulfilledHeroIds.includes(id));
+        if (allDone) {
+          requests.splice(reqIdx, 1);
+        } else {
+          requests[reqIdx] = req;
+        }
+        nextScene.pendingCheckRequests = requests;
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "check",
+          actorUserId: userId,
+          summary: resolved.summary,
+          payload: { check: resolved.outcome, requestId: req.id },
+        });
+        extraReceipt = { check: resolved.outcome, summary: resolved.summary };
+        break;
+      }
+
+      case "gm_cancel_check_request": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode cancelar pedidos de teste.", 403);
+        nextScene.pendingCheckRequests = (nextScene.pendingCheckRequests ?? []).filter(
+          (r) => r.id !== cmd.requestId,
+        );
+        break;
+      }
+
+      case "session_send_message": {
+        if (!isGm && (cmd.style === "narration" || cmd.style === "npc")) {
+          throw new GmCampaignError(
+            "Apenas o mestre pode enviar narração oficial ou fala de NPC.",
+            403,
+          );
+        }
+        const speakerName =
+          cmd.style === "narration"
+            ? "Mestre"
+            : cmd.style === "npc"
+              ? cmd.speakerName?.trim() || "NPC"
+              : cmd.style === "ic"
+                ? ownHero?.build.name || member.alias
+                : isGm
+                  ? "Mestre"
+                  : ownHero?.build.name || member.alias;
+
+        const isWhisper = cmd.style === "whisper";
+        let audienceUserIds: string[] | undefined;
+        if (isWhisper) {
+          if (isGm) {
+            const requested = cmd.audienceUserIds ?? [];
+            const validRows =
+              requested.length > 0
+                ? await tx
+                    .select({ userId: gmMember.userId })
+                    .from(gmMember)
+                    .where(
+                      and(
+                        eq(gmMember.campaignId, campaignId),
+                        eq(gmMember.status, "active"),
+                        inArray(gmMember.userId, requested),
+                      ),
+                    )
+                : [];
+            const valid = validRows.map((r) => r.userId);
+            if (valid.length === 0) {
+              throw new GmCampaignError("Selecione ao menos um jogador para o sussurro.", 400);
+            }
+            audienceUserIds = valid;
+          } else {
+            // Sussurro do jogador vai apenas para o próprio jogador + Mestre (GM vê todos actor-private)
+            audienceUserIds = [userId];
+          }
+        }
+
+        const safePortrait =
+          cmd.style === "npc" &&
+          cmd.speakerPortraitUrl &&
+          cmd.speakerPortraitUrl.startsWith(`/api/mesa/${campaignId}/assets/`)
+            ? cmd.speakerPortraitUrl
+            : undefined;
+
+        const prefix =
+          cmd.style === "narration"
+            ? "[Narração]"
+            : cmd.style === "whisper"
+              ? `[Sussurro · ${speakerName}]`
+              : `${speakerName}:`;
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: isWhisper ? "actor-private" : "public",
+          ...(audienceUserIds ? { audienceUserIds } : {}),
+          kind: "narration",
+          actorUserId: userId,
+          summary: `${prefix} ${cmd.text}`,
+          payload: {
+            messageStyle: cmd.style,
+            speakerName,
+            text: cmd.text,
+            ...(safePortrait ? { speakerPortraitUrl: safePortrait } : {}),
+          },
+        });
+        break;
+      }
+
+      case "gm_present_handout": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode projetar handouts.", 403);
+        let imageUrl: string | undefined;
+        let subtitle = cmd.subtitle?.trim() || undefined;
+        let caption = cmd.caption?.trim() || undefined;
+        let resolvedAssetId = cmd.assetId;
+
+        if (cmd.assetId) {
+          const [asset] = await tx
+            .select()
+            .from(gmAsset)
+            .where(
+              and(
+                eq(gmAsset.id, cmd.assetId),
+                eq(gmAsset.campaignId, campaignId),
+                isNull(gmAsset.archivedAt),
+              ),
+            );
+          if (!asset) throw new GmCampaignError("Arquivo de handout não encontrado.", 404);
+          if (asset.visibility === "gm-secret") {
+            await tx
+              .update(gmAsset)
+              .set({ visibility: "public", updatedAt: now })
+              .where(eq(gmAsset.id, asset.id));
+          }
+          imageUrl = `/api/mesa/${campaignId}/assets/${asset.id}/file`;
+        } else if (cmd.npcId) {
+          const [npc] = await tx
+            .select()
+            .from(gmNpc)
+            .where(
+              and(
+                eq(gmNpc.id, cmd.npcId),
+                eq(gmNpc.campaignId, campaignId),
+                isNull(gmNpc.archivedAt),
+              ),
+            );
+          if (!npc) throw new GmCampaignError("NPC não encontrado.", 404);
+          if (npc.visibility === "gm-secret") {
+            await tx
+              .update(gmNpc)
+              .set({ visibility: "public", updatedAt: now })
+              .where(eq(gmNpc.id, npc.id));
+          }
+          if (npc.portraitAssetId) {
+            await tx
+              .update(gmAsset)
+              .set({ visibility: "public", updatedAt: now })
+              .where(
+                and(
+                  eq(gmAsset.id, npc.portraitAssetId),
+                  eq(gmAsset.campaignId, campaignId),
+                ),
+              );
+            resolvedAssetId = npc.portraitAssetId;
+            imageUrl = `/api/mesa/${campaignId}/assets/${npc.portraitAssetId}/file`;
+          }
+          if (!subtitle && npc.titleRole) subtitle = npc.titleRole;
+          if (!caption && npc.publicDescription) caption = npc.publicDescription;
+        }
+
+        const audienceUserIds =
+          cmd.audienceUserIds && cmd.audienceUserIds.length > 0
+            ? (
+                await tx
+                  .select({ userId: gmMember.userId })
+                  .from(gmMember)
+                  .where(
+                    and(
+                      eq(gmMember.campaignId, campaignId),
+                      eq(gmMember.status, "active"),
+                      inArray(gmMember.userId, cmd.audienceUserIds),
+                    ),
+                  )
+              ).map((r) => r.userId)
+            : undefined;
+        const handout: GmActiveHandout = {
+          id: `ho-${randomUUID().slice(0, 8)}`,
+          title: cmd.title,
+          ...(subtitle ? { subtitle } : {}),
+          ...(caption ? { caption } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(resolvedAssetId ? { assetId: resolvedAssetId } : {}),
+          ...(cmd.npcId ? { npcId: cmd.npcId } : {}),
+          ...(audienceUserIds && audienceUserIds.length > 0 ? { audienceUserIds } : {}),
+          presentedAt: nowIso,
+        };
+        nextScene.activeHandout = handout;
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: audienceUserIds && audienceUserIds.length > 0 ? "actor-private" : "public",
+          ...(audienceUserIds && audienceUserIds.length > 0 ? { audienceUserIds } : {}),
+          kind: "scene",
+          actorUserId: userId,
+          summary: `Mestre projetou handout: "${handout.title}".`,
+          payload: { handoutId: handout.id },
+        });
+        extraReceipt = { handout };
+        break;
+      }
+
+      case "gm_dismiss_handout": {
+        if (!isGm) throw new GmCampaignError("Apenas o mestre pode encerrar a projeção.", 403);
+        nextScene.activeHandout = null;
         break;
       }
 

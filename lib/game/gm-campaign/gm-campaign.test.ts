@@ -1296,4 +1296,136 @@ describe("Domínio puro · Campanha com Mestre", () => {
     expect(cleared.clock?.aooDeadlineAt).toBeUndefined();
     expect(cleared.clock?.aooRemainingMs).toBeUndefined();
   });
+
+  it("projeção da Fatia 3 respeita legendas CC opt-in, CD oculta em pedidos de teste, ACL de handouts e testes abertos", () => {
+    const heroes = makeParty(5);
+    const scene = buildSessionSceneState("camp-night", heroes, 5501);
+    const fired = fireSceneCue(scene.sceneState, "camp-twig-snap", 20_000);
+    scene.sceneState = fired.state;
+
+    const watcher = heroes.find(
+      (h) => scene.sceneState.placements[h.heroId]?.stance === "watch",
+    )!;
+    const sleeper = heroes.find((h) => h.heroId !== watcher.heroId)!;
+
+    scene.sceneClues = [
+      { id: "cl-1", title: "Pegadas na lama", text: "Seguem para o norte.", cell: "7,2", revealed: true },
+      { id: "cl-2", title: "Segredo oculto", text: "Não revelar", cell: "9,2", revealed: false },
+    ];
+    scene.pendingCheckRequests = [
+      {
+        id: "req-1",
+        mode: "save",
+        saveType: "ref",
+        dc: 16,
+        showDcToPlayers: false,
+        failDamage: 8,
+        label: "Chuva de flechas",
+        targetHeroIds: [watcher.heroId],
+        fulfilledHeroIds: [],
+        createdAt: "2026-12-24T12:00:00Z",
+      },
+    ];
+    scene.activeHandout = {
+      id: "ho-1",
+      title: "Carta Lacrada",
+      caption: "Somente o vigia encontrou.",
+      audienceUserIds: [watcher.userId],
+      presentedAt: "2026-12-24T12:00:00Z",
+    };
+
+    const members = heroes.map((h) => ({
+      userId: h.userId,
+      role: "player" as const,
+      alias: h.alias,
+      heroId: h.heroId,
+      heroName: h.build.name,
+      heroLevel: h.build.level,
+      vitals: h.vitals,
+      online: true,
+    }));
+
+    // Vigia COM CC ligado recebe legenda acessível, pista com célula, pedido sem CD/dano e handout privado
+    const watcherSnap = projectSessionSnapshot({
+      campaignId: "camp-1",
+      campaignTitle: "Cerco",
+      sessionId: "sess-1",
+      phase: "scene",
+      revision: 4,
+      viewerRole: "player",
+      viewerUserId: watcher.userId,
+      settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      members,
+      scene,
+      run: null,
+      publishedEncounters: [],
+      includeAmbientCaptions: true,
+      events: [],
+      nowMs: 21_000,
+    });
+    expect(watcherSnap.scene.liveCue?.accessibleAmbientText).toContain("galho");
+    expect(watcherSnap.scene.sceneClues).toEqual([
+      { id: "cl-1", title: "Pegadas na lama", text: "Seguem para o norte.", cell: "7,2", revealed: true },
+    ]);
+    expect(watcherSnap.scene.pendingCheckRequests).toHaveLength(1);
+    expect(watcherSnap.scene.pendingCheckRequests![0]!.dc).toBe(0);
+    expect(watcherSnap.scene.pendingCheckRequests![0]!.failDamage).toBeUndefined();
+    expect(watcherSnap.scene.activeHandout?.title).toBe("Carta Lacrada");
+
+    // Vigia SEM CC não recebe accessibleAmbientText
+    const watcherNoCc = projectSessionSnapshot({
+      campaignId: "camp-1",
+      campaignTitle: "Cerco",
+      sessionId: "sess-1",
+      phase: "scene",
+      revision: 4,
+      viewerRole: "player",
+      viewerUserId: watcher.userId,
+      settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      members,
+      scene,
+      run: null,
+      publishedEncounters: [],
+      includeAmbientCaptions: false,
+      events: [],
+      nowMs: 21_000,
+    });
+    expect(watcherNoCc.scene.liveCue?.accessibleAmbientText).toBeUndefined();
+
+    // Outro jogador NÃO recebe pedido nem handout restritos ao vigia
+    const sleeperSnap = projectSessionSnapshot({
+      campaignId: "camp-1",
+      campaignTitle: "Cerco",
+      sessionId: "sess-1",
+      phase: "scene",
+      revision: 4,
+      viewerRole: "player",
+      viewerUserId: sleeper.userId,
+      settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      members,
+      scene,
+      run: null,
+      publishedEncounters: [],
+      includeAmbientCaptions: true,
+      events: [],
+      nowMs: 21_000,
+    });
+    expect(sleeperSnap.scene.pendingCheckRequests).toBeUndefined();
+    expect(sleeperSnap.scene.activeHandout).toBeNull();
+
+    // Teste aberto sem CD via resolveAdHocCheck
+    const openSkill = resolveAdHocCheck({
+      check: {
+        mode: "skill",
+        targetId: watcher.heroId,
+        skillId: "spot",
+        sourceLabel: "Observar",
+        visibility: "public",
+      },
+      seed: 9911,
+      heroes,
+    });
+    expect(openSkill.outcome.dc).toBeUndefined();
+    expect(openSkill.summary).not.toContain("vs CD");
+  });
 });

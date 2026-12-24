@@ -15,6 +15,7 @@ export interface GmSceneClue {
   title: string;
   text: string;
   checkLabel?: string; // ex.: "Procurar CD 15"
+  cell?: string; // ex.: "5,4" — quando definido, aparece como marcador 3D clicável na Cena
   revealed: boolean;
 }
 
@@ -78,7 +79,7 @@ export interface GmScenePlayerView {
   kind: GmSceneKind;
   status: GmSceneStatus;
   publicDescription: string;
-  clues: Array<{ id: string; title: string; text: string }>;
+  clues: Array<{ id: string; title: string; text: string; cell?: string }>;
   traps: Array<{ id: string; name: string; cell?: string; triggered: boolean }>;
   updatedAt: string;
 }
@@ -198,6 +199,7 @@ export const sceneClueSchema = z.object({
   title: z.string().trim().min(1).max(120),
   text: z.string().trim().min(1).max(1500),
   checkLabel: z.string().trim().max(120).optional(),
+  cell: cellKeySchema.optional(),
   revealed: z.boolean().default(false),
 });
 
