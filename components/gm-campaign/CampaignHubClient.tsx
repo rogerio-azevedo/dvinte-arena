@@ -283,6 +283,7 @@ export function CampaignHubClient({
   const [sessionMapRef, setSessionMapRef] = useState<GmMapRef>(DEFAULT_THEATER_MAP_REF);
   const [busy, setBusy] = useState(false);
   const [shopNotice, setShopNotice] = useState<string | null>(null);
+  const [combatSettingsNotice, setCombatSettingsNotice] = useState<string | null>(null);
   const [playerArtifacts, setPlayerArtifacts] = useState<PlayerArtifactsPayload | null>(null);
   const [showMySheet, setShowMySheet] = useState(false);
 
@@ -313,6 +314,32 @@ export function CampaignHubClient({
       active = false;
     };
   }, [campaignId, detail?.role, detail?.artifactsEnabled]);
+
+  async function handleSaveCombatSettings(patch: Partial<GmCampaignSettings>) {
+    if (!detail) return;
+    setBusy(true);
+    setCombatSettingsNotice(null);
+    setError(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}`, {
+        method: "PATCH",
+        json: {
+          settings: {
+            ...detail.settings,
+            ...patch,
+          },
+        },
+      });
+      await load();
+      setCombatSettingsNotice("Configurações de combate atualizadas.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao salvar configurações de combate.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSaveShopPolicy(nextPolicy: GmShopPolicySettings) {
     if (!detail) return;
@@ -1459,6 +1486,102 @@ export function CampaignHubClient({
                           className="accent-[#c45c26]"
                         />
                         Permitir forja sob medida
+                      </label>
+                    </div>
+                  </>
+                );
+              })()}
+            </section>
+          )}
+
+          {/* Configurações de Combate da Mesa (AoO opcional pausável + regras de HUD) */}
+          {isGm && (
+            <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
+              {(() => {
+                const aooTimer = detail.settings.aooTimerSeconds ?? null;
+                const aooOptions: Array<{ label: string; value: number | null }> = [
+                  { label: "Desligado (padrão · sem recusa automática)", value: null },
+                  { label: "10s", value: 10 },
+                  { label: "15s", value: 15 },
+                  { label: "30s", value: 30 },
+                  { label: "60s", value: 60 },
+                ];
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#f0c36a]">
+                          Configurações de Combate da Mesa
+                        </h2>
+                        <p className="text-xs text-[#b9a48a]">
+                          Ataque de Oportunidade:{" "}
+                          <strong className="text-[#f3e6d0]">
+                            {aooTimer
+                              ? `Timer opcional de ${aooTimer}s (congela ao pausar a sessão)`
+                              : "Sem recusa automática (aguarda a decisão do jogador/Mestre)"}
+                          </strong>
+                        </p>
+                      </div>
+                      {combatSettingsNotice && (
+                        <span className="text-xs text-emerald-300">{combatSettingsNotice}</span>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-[#d6c3a9]">
+                        Timer opcional de Ataque de Oportunidade (AoO)
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {aooOptions.map((opt) => {
+                          const selected = aooTimer === opt.value;
+                          return (
+                            <button
+                              key={String(opt.value)}
+                              type="button"
+                              disabled={busy}
+                              aria-pressed={selected}
+                              onClick={() =>
+                                void handleSaveCombatSettings({ aooTimerSeconds: opt.value })
+                              }
+                              className={`rounded-lg border px-3 py-1.5 text-xs transition disabled:opacity-50 ${
+                                selected
+                                  ? "border-[#f0c36a] bg-[#3a2414] font-semibold text-[#f0c36a]"
+                                  : "border-[#3a2a1c] bg-[#18110d] text-[#f3e6d0] hover:border-[#d4a054]/70"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-4 pt-1 text-xs text-[#d6c3a9]">
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(detail.settings.showEnemyHpToPlayers)}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleSaveCombatSettings({
+                              showEnemyHpToPlayers: e.target.checked,
+                            })
+                          }
+                          className="accent-[#c45c26]"
+                        />
+                        Mostrar PV exato de inimigos aos jogadores
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(detail.settings.allowPlayerFreeRoll)}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handleSaveCombatSettings({
+                              allowPlayerFreeRoll: e.target.checked,
+                            })
+                          }
+                          className="accent-[#c45c26]"
+                        />
+                        Permitir rolagem livre de dados pelos jogadores
                       </label>
                     </div>
                   </>

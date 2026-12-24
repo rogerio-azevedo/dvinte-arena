@@ -69,6 +69,7 @@ export const gmCampaignSettingsSchema = z.object({
   enforceIlluminationConcealment: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
   absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
+  aooTimerSeconds: z.number().int().min(3).max(120).nullable().optional(),
 });
 
 export const createCampaignInputSchema = z.object({

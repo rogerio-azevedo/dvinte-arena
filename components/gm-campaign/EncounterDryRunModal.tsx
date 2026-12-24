@@ -1,11 +1,16 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
+import { ActionBar } from "@/components/arena/ActionBar";
+import { AooPrompt } from "@/components/arena/AooPrompt";
+import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
 import { CombatLogBody } from "@/components/arena/CombatLog";
 import { DiceResultCard, DiceResultLine } from "@/components/arena/DiceResultCard";
+import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
 import { usePhone } from "@/components/arena/usePhone";
+import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { getRace } from "@/lib/data/srd/races";
 import {
   advanceDryRunAiUntilControlledTurn,
@@ -23,14 +28,9 @@ import {
   type DryRunHeroLightItemId,
   type DryRunSessionState,
 } from "@/lib/game/gm-campaign/dry-run";
-import type { BoardPathPreview } from "@/lib/minis/board-scene";
-import { getSpell } from "@/lib/rules/spells/catalog";
 import type {
   CombatAction,
-  CombatState,
   CombatantArtifactPowerSnapshot,
-  HighlightSquare,
-  Position,
 } from "@/lib/rules/types";
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import {
@@ -84,106 +84,6 @@ function describeRaceSense(raceId?: string): string {
   return raceName;
 }
 
-function actionLabel(action: CombatAction, combat: CombatState): string {
-  const target = action.targetId
-    ? combat.combatants.find((c) => c.id === action.targetId)?.name
-    : undefined;
-  const actor = combat.combatants.find((c) => c.id === action.actorId);
-  const attackName = action.attackId
-    ? actor?.attacks.find((a) => a.id === action.attackId)?.name
-    : undefined;
-  const styleSuffix =
-    action.style === "rapid-shot"
-      ? " (Tiro Rápido)"
-      : action.style === "manyshot"
-        ? " (Tiro Múltiplo)"
-        : action.style === "whirlwind"
-          ? " (Ataque Giratório)"
-          : "";
-
-  const nonlethalSuffix =
-    action.damageMode === "nonlethal"
-      ? (actor?.justiciarLevel ?? 0) >= 1
-        ? " [Sob Custódia · não letal]"
-        : " [Não letal −4]"
-      : "";
-
-  switch (action.type) {
-    case "attack":
-      return `Atacar ${target ?? ""}${attackName ? ` · ${attackName}` : ""}${styleSuffix}${nonlethalSuffix}`;
-    case "full-attack":
-      return `Ataque total ${target ?? ""}${styleSuffix}${nonlethalSuffix}`;
-    case "charge":
-      return `Investida em ${target ?? ""}${styleSuffix}${nonlethalSuffix}`;
-    case "cast": {
-      let spellName = action.spellId ?? "Magia";
-      if (action.spellId) {
-        try {
-          spellName = getSpell(action.spellId).name;
-        } catch {
-          spellName = action.spellId;
-        }
-      }
-      return `Magia: ${spellName}${action.defensive ? " (defensiva)" : ""}${target ? ` → ${target}` : ""}`;
-    }
-    case "climb":
-      return `Escalar${action.destination ? ` (${action.destination.x},${action.destination.y})` : ""}${action.accelerated ? " acelerado" : ""}`;
-    case "stand-up":
-      return "Levantar-se";
-    case "total-defense":
-      return "Defesa total (+4 CA)";
-    case "withdraw":
-      return "Retirada";
-    case "rage":
-      return "Entrar em Fúria";
-    case "smite":
-      return "Destruir o Mal";
-    case "power-attack":
-      return action.amount
-        ? `Ataque Poderoso (−${action.amount} atq / +${action.amount} dano)`
-        : "Ataque Poderoso (Desligar)";
-    case "combat-expertise":
-      return action.amount
-        ? `Especialização (−${action.amount} atq / +${action.amount} CA)`
-        : "Especialização (Desligar)";
-    case "swap-weapon":
-      return action.drop ? "Largar e trocar arma" : "Trocar arma";
-    case "monster-ability":
-      return `Habilidade: ${action.abilityId ?? "especial"}${target ? ` → ${target}` : ""}`;
-    case "lay-on-hands":
-      return `Impor Mãos${target ? ` → ${target}` : ""}`;
-    case "stabilize":
-      return `Estabilizar ${target ?? ""}`;
-    case "grapple-start":
-      return `Agarrar ${target ?? ""}`;
-    case "grapple-escape":
-      if (action.holdId === "restraint" && actor?.restraint) {
-        return action.escapeMethod === "escape-artist"
-          ? `Escapar das amarras (Arte da Fuga CD ${actor.restraint.useRopeDc})`
-          : `Escapar das amarras (Força CD ${actor.restraint.strengthDc})`;
-      }
-      return `Soltar-se (${action.escapeMethod === "escape-artist" ? "Arte da Fuga" : action.escapeMethod === "strength" ? "Força" : "Agarrar"})`;
-    case "grapple-damage":
-      return "Causar dano no agarrar";
-    case "grapple-pin":
-      return `Imobilizar ${target ?? ""}`;
-    case "grapple-hog-tie": {
-      const restLabel =
-        actor?.restraints?.find((r) => r.kind === action.restraintKind)?.label ??
-        action.restraintKind;
-      return `Algemar ${target ?? ""}${restLabel ? ` (${restLabel})` : ""}`;
-    }
-    case "grapple-release":
-      return "Soltar alvo";
-    case "use-item":
-      return `Usar item (${action.itemId ?? "consumível"})`;
-    case "end-turn":
-      return "Encerrar turno";
-    default:
-      return action.type;
-  }
-}
-
 export function EncounterDryRunModal({
   state,
   onChangeState,
@@ -193,9 +93,7 @@ export function EncounterDryRunModal({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const phone = usePhone();
   const [presentationEpoch, setPresentationEpoch] = useState(0);
-  const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
-  const [moveSubMode, setMoveSubMode] = useState<"move" | "step">("move");
-  const [attackDamageMode, setAttackDamageMode] = useState<"lethal" | "nonlethal">("lethal");
+  const [hoverId, setHoverId] = useState<string | undefined>(undefined);
   const [sideTab, setSideTab] = useState<"actions" | "initiative" | "log">("actions");
   const [actionError, setActionError] = useState<string | null>(null);
   const [dryRunArtifactPower, setDryRunArtifactPower] =
@@ -218,128 +116,53 @@ export function EncounterDryRunModal({
   const ambientLight: AmbientLightLevel =
     visionState?.ambientLight ?? state.run.customVisual?.ambientLight ?? "bright";
 
-  const canStep = projected.legalActions.some((a) => a.type === "five-foot-step");
-  const effectiveMoveMode = moveSubMode === "step" && canStep ? "step" : "move";
+  const pendingAoo = state.run.combat.pendingAoo;
+  const ownPlayTurn = state.mode === "play" && projected.isControlledTurn && !pendingAoo;
 
-  const highlights: HighlightSquare[] = useMemo(() => {
-    if (state.mode !== "play" || !projected.isControlledTurn) return [];
-    const byKey = new Map<string, HighlightSquare>();
-    for (const act of projected.legalActions) {
-      if (effectiveMoveMode === "step") {
-        if (act.type === "five-foot-step" && act.destination) {
-          byKey.set(`${act.destination.x},${act.destination.y}`, {
-            x: act.destination.x,
-            y: act.destination.y,
-            tone: "step",
-          });
-        }
-        continue;
+  const applyPlayerAction = useCallback(
+    (action: CombatAction) => {
+      setActionError(null);
+      try {
+        const result = executeDryRunAction(state, action);
+        onChangeState(result.state);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Ação recusada pelo motor.");
       }
-      if ((act.type === "move" || act.type === "climb") && act.destination) {
-        const key = `${act.destination.x},${act.destination.y}`;
-        if (!byKey.has(key) || act.type === "climb") {
-          byKey.set(key, {
-            x: act.destination.x,
-            y: act.destination.y,
-            tone: act.type === "climb" ? "climb" : "move",
-          });
-        }
-      }
-      if (
-        (act.type === "attack" || act.type === "charge") &&
-        act.targetId
-      ) {
-        const target = projected.combat.combatants.find((c) => c.id === act.targetId);
-        if (target) {
-          const key = `${target.position.x},${target.position.y}`;
-          if (!byKey.has(key)) {
-            byKey.set(key, {
-              x: target.position.x,
-              y: target.position.y,
-              tone: act.type === "charge" ? "charge" : "melee",
-            });
-          }
-        }
-      }
-    }
-    return Array.from(byKey.values());
-  }, [state.mode, projected, effectiveMoveMode]);
-
-  const pathPreview: BoardPathPreview | null = useMemo(() => {
-    if (state.mode !== "play" || !projected.isControlledTurn || !hoveredSquare) return null;
-    const actor = projected.activeActor;
-    if (!actor) return null;
-    const matching = projected.legalActions.find(
-      (a) =>
-        (effectiveMoveMode === "step"
-          ? a.type === "five-foot-step"
-          : a.type === "move" || a.type === "climb") &&
-        a.destination?.x === hoveredSquare.x &&
-        a.destination?.y === hoveredSquare.y,
-    );
-    if (!matching || !matching.destination) return null;
-    const path = matching.path?.length ? matching.path : [actor.position, matching.destination];
-    return {
-      path,
-      tone: matching.type === "five-foot-step" ? "step" : "move",
-    };
-  }, [state.mode, projected, hoveredSquare, effectiveMoveMode]);
-
-  const allNonMoveActions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: CombatAction[] = [];
-    for (const act of projected.legalActions) {
-      if (
-        act.type === "move" ||
-        act.type === "five-foot-step" ||
-        act.type === "face" ||
-        act.type === "aoo" ||
-        act.type === "decline-aoo"
-      ) {
-        continue;
-      }
-      const key = `${act.type}|${act.targetId ?? ""}|${act.attackId ?? ""}|${act.spellId ?? ""}|${act.style ?? ""}|${act.amount ?? ""}|${act.edgeId ?? ""}|${act.defensive ? 1 : 0}|${act.damageMode ?? "lethal"}|${act.restraintKind ?? ""}|${act.escapeMethod ?? ""}|${act.holdId ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(act);
-    }
-    return list;
-  }, [projected.legalActions]);
-
-  const hasNonlethalOption = allNonMoveActions.some((a) => a.damageMode === "nonlethal");
-  const effectiveDamageMode: "lethal" | "nonlethal" = hasNonlethalOption
-    ? attackDamageMode
-    : "lethal";
-  const nonMoveActions = useMemo(
-    () =>
-      allNonMoveActions.filter((a) => {
-        if (a.type !== "attack" && a.type !== "full-attack" && a.type !== "charge") return true;
-        if ((a.damageMode ?? "lethal") === effectiveDamageMode) return true;
-        if (effectiveDamageMode === "nonlethal") {
-          return !allNonMoveActions.some(
-            (other) =>
-              other.type === a.type &&
-              other.targetId === a.targetId &&
-              other.attackId === a.attackId &&
-              other.style === a.style &&
-              other.damageMode === "nonlethal",
-          );
-        }
-        return false;
-      }),
-    [allNonMoveActions, effectiveDamageMode],
+    },
+    [state, onChangeState],
   );
 
-  function applyPlayerAction(action: CombatAction) {
-    setActionError(null);
-    try {
-      const result = executeDryRunAction(state, action);
-      onChangeState(result.state);
-      setHoveredSquare(null);
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Ação recusada pelo motor.");
+  const tactical = useTacticalControls({
+    combat: projected.combat,
+    actor: projected.activeActorVisibleToViewer ? projected.activeActor : null,
+    legal: state.mode === "play" ? projected.legalActions : [],
+    ownTurn: ownPlayTurn,
+    canActNow: ownPlayTurn,
+    busy: false,
+    presenting: presentation.presenting,
+    phone,
+    hasPendingAoo: Boolean(pendingAoo),
+    canReactAoo: projected.canResolvePendingAoo,
+    waitingHint:
+      state.mode === "ai"
+        ? "Modo Simulação IA · use os botões no painel lateral"
+        : projected.activeActorVisibleToViewer
+          ? `Turno de ${projected.activeActor?.name ?? "outro combatente"}`
+          : "Inimigo fora de visão",
+    onAction: applyPlayerAction,
+  });
+
+  const displayCombat = useMemo(() => {
+    if (tactical.previewFacing === null || !projected.activeActor) {
+      return presentation.displayCombat;
     }
-  }
+    return {
+      ...presentation.displayCombat,
+      combatants: presentation.displayCombat.combatants.map((c) =>
+        c.id === projected.activeActor!.id ? { ...c, facing: tactical.previewFacing! } : c,
+      ),
+    };
+  }, [presentation.displayCombat, tactical.previewFacing, projected.activeActor]);
 
   function applyAiStep(singleAction: boolean) {
     setActionError(null);
@@ -353,45 +176,44 @@ export function EncounterDryRunModal({
     onChangeState(result.state);
   }
 
-  function handleSquareClick(pos: Position) {
-    if (state.mode !== "play" || !projected.isControlledTurn) return;
-    const chosen =
-      projected.legalActions.find(
-        (a) =>
-          (effectiveMoveMode === "step"
-            ? a.type === "five-foot-step"
-            : a.type === "move" || a.type === "climb") &&
-          a.destination?.x === pos.x &&
-          a.destination?.y === pos.y,
-      ) ??
-      projected.legalActions.find(
-        (a) =>
-          (a.type === "move" || a.type === "five-foot-step" || a.type === "climb") &&
-          a.destination?.x === pos.x &&
-          a.destination?.y === pos.y,
-      );
-    if (chosen) {
-      applyPlayerAction(chosen);
-    }
-  }
+  const eligibleDryRunArtifacts = useMemo(() => {
+    if (!projected.activeActor || !ownPlayTurn) return [];
+    return (projected.activeActor.artifactPowers ?? []).filter(
+      (p) =>
+        p.kind === "substitute-prepared-spell" &&
+        (!p.requireIdentified || p.identified) &&
+        (!p.requireEquipped || p.equipState === "equipped") &&
+        (p.remainingUses === null || p.remainingUses > 0),
+    );
+  }, [projected.activeActor, ownPlayTurn]);
 
-  function handleTokenClick(tokenId: string) {
-    if (state.mode !== "play" || !projected.isControlledTurn) return;
-    const attackAct =
-      projected.legalActions.find(
-        (a) => a.type === "attack" && a.targetId === tokenId && !a.style,
-      ) ??
-      projected.legalActions.find((a) => a.type === "attack" && a.targetId === tokenId) ??
-      projected.legalActions.find((a) => a.type === "charge" && a.targetId === tokenId) ??
-      projected.legalActions.find((a) => a.type === "lay-on-hands" && a.targetId === tokenId) ??
-      projected.legalActions.find((a) => a.type === "stabilize" && a.targetId === tokenId) ??
-      projected.legalActions.find((a) => a.type === "grapple-start" && a.targetId === tokenId);
-    if (attackAct) {
-      applyPlayerAction(attackAct);
-    }
-  }
+  const dryRunArtifactSlot =
+    eligibleDryRunArtifacts.length > 0 ? (
+      <>
+        {eligibleDryRunArtifacts.map((p) => (
+          <button
+            key={`${p.instanceId}:${p.powerId}`}
+            type="button"
+            disabled={presentation.presenting}
+            onClick={() => setDryRunArtifactPower(p)}
+            className="shrink-0 rounded-xl border border-[#d4a054]/60 bg-[#321f12] px-3 py-1.5 text-xs font-semibold text-[#f0c36a] shadow-lg hover:bg-[#3f2716] disabled:opacity-50"
+          >
+            ✦ {p.powerName}
+            {p.remainingUses !== null ? ` (${p.remainingUses}/${p.maxUses ?? "?"})` : ""}
+          </button>
+        ))}
+      </>
+    ) : null;
 
-  const pendingAoo = state.run.combat.pendingAoo;
+  const dryRunBannerText =
+    state.mode === "play" && !projected.canResolvePendingAoo && state.viewRole !== "player"
+      ? projected.activeActorVisibleToViewer && projected.activeActor
+        ? ownPlayTurn
+          ? `Sua vez — ${projected.activeActor.name}`
+          : `Vez de ${projected.activeActor.name}`
+        : "Inimigo fora de visão"
+      : "";
+
   const controlledHero = projected.partyCombatants.find(
     (h) => h.id === state.controlledHeroId,
   );
@@ -671,7 +493,7 @@ export function EncounterDryRunModal({
           >
             <ArenaBoard3D
               ref={boardRef}
-              combat={presentation.displayCombat}
+              combat={displayCombat}
               scenePreset={projected.scenePreset}
               customVisual={projected.customVisual}
               vision={projected.vision}
@@ -685,19 +507,25 @@ export function EncounterDryRunModal({
                       ? (state.controlledHeroId ?? projected.activeActor?.id)
                       : projected.activeActor?.id)
               }
-              highlights={highlights}
-              pathPreview={pathPreview}
-              canDragCurrent={state.mode === "play" && projected.isControlledTurn && !presentation.presenting}
+              highlights={tactical.highlights}
+              pathPreview={tactical.boardPathPreview}
+              hoverId={hoverId}
+              canDragCurrent={
+                ownPlayTurn &&
+                !presentation.presenting &&
+                (tactical.effectiveMode === "move" || tactical.effectiveMode === "step")
+              }
               fx={presentation.view.fx}
               dice={presentation.boardDice}
               holdFalls={presentation.holdFalls}
-              onSquare={handleSquareClick}
-              onHoverSquare={setHoveredSquare}
-              onToken={handleTokenClick}
-              onDrop={(pos) => {
-                handleSquareClick(pos);
-                return true;
+              onSquare={(pos) => {
+                tactical.handleSquare(pos);
               }}
+              onHoverSquare={tactical.setHoveredSquare}
+              onToken={(id) => {
+                tactical.handleToken(id);
+              }}
+              onDrop={(pos) => tactical.tryMove(pos)}
               onAnimatingChange={presentation.setAnimating}
               onFxDone={presentation.consumeFx}
               onDiceSettled={presentation.notifySettled}
@@ -710,6 +538,59 @@ export function EncounterDryRunModal({
                 fading={presentation.view.fading}
               />
             )}
+            {state.mode === "play" && !phone && (
+              <ActionBar
+                actor={ownPlayTurn ? projected.activeActor : null}
+                mode={tactical.effectiveMode}
+                spellId={tactical.effectiveSpellId}
+                legal={projected.legalActions}
+                hint={tactical.turnHint}
+                disabled={!ownPlayTurn || presentation.presenting}
+                hotkeysEnabled={!dryRunArtifactPower}
+                phone={false}
+                targets={tactical.targets}
+                accessibleTargets={!presentation.presenting}
+                combatantNames={tactical.combatantNames}
+                attackChoice={tactical.activeAttackChoice}
+                damageMode={tactical.activeDamageMode}
+                defensiveCast={tactical.activeDefensiveCast}
+                climbLabel={tactical.climbButtonLabel}
+                onOpenClimb={
+                  tactical.climbGroups.length > 0
+                    ? () => tactical.setClimbPromptEdgeId(tactical.climbGroups[0]!.edgeId)
+                    : undefined
+                }
+                onTarget={tactical.handleToken}
+                onMode={tactical.setMode}
+                onAttackChoice={tactical.setAttackChoice}
+                onDamageMode={tactical.setDamageMode}
+                onDefensiveCast={tactical.setDefensiveCast}
+                onSpell={tactical.handleSpellSelect}
+                onAction={applyPlayerAction}
+                onPreviewFacing={tactical.setPreviewFacing}
+                movePreview={tactical.movePreview}
+                extraContextSlot={dryRunArtifactSlot}
+              />
+            )}
+            {dryRunBannerText && <TurnBanner text={dryRunBannerText} />}
+            {projected.activeActor &&
+              tactical.activeClimbEdgeId &&
+              ownPlayTurn &&
+              !presentation.presenting && (
+                <ClimbPrompt
+                  actor={projected.activeActor}
+                  combat={projected.combat}
+                  groups={tactical.climbGroups}
+                  selectedEdgeId={tactical.activeClimbEdgeId}
+                  phone={phone}
+                  onSelectEdge={tactical.setClimbPromptEdgeId}
+                  onConfirm={(climbAction) => {
+                    tactical.setClimbPromptEdgeId(null);
+                    applyPlayerAction(climbAction);
+                  }}
+                  onCancel={() => tactical.setClimbPromptEdgeId(null)}
+                />
+              )}
             {phone &&
               presentation.view.batch &&
               presentation.view.visibleStages.length > 0 && (
@@ -757,44 +638,39 @@ export function EncounterDryRunModal({
               </div>
             )}
 
-            {/* Prompt de Ataque de Oportunidade no modo jogável */}
-            {projected.canResolvePendingAoo && pendingAoo && (
-              <div className="absolute left-1/2 top-16 z-30 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-[#c45c26] bg-[#1a120e]/95 p-4 shadow-2xl">
-                <p className="text-sm font-semibold text-[#f0c36a]">
-                  Ataque de Oportunidade disponível!
-                </p>
-                <p className="mt-1 text-xs text-[#b9a48a]">
-                  {state.run.combat.combatants.find((c) => c.id === pendingAoo.reactorId)?.name}{" "}
-                  pode atacar{" "}
-                  {state.run.combat.combatants.find((c) => c.id === pendingAoo.moverId)?.name} (
-                  {pendingAoo.reason}).
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      applyPlayerAction({ type: "aoo", actorId: pendingAoo.reactorId })
-                    }
-                    className="flex-1 rounded-lg bg-[#c45c26] py-2 text-xs font-semibold text-white"
-                  >
-                    Atacar (AoO)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      applyPlayerAction({ type: "decline-aoo", actorId: pendingAoo.reactorId })
-                    }
-                    className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0]"
-                  >
-                    Deixar passar
-                  </button>
-                </div>
-              </div>
+            {/* Prompt de Ataque de Oportunidade no modo jogável (sem recusa automática) */}
+            {projected.canResolvePendingAoo && pendingAoo && !presentation.presenting && (
+              <AooPrompt
+                reactorName={
+                  state.run.combat.combatants.find((c) => c.id === pendingAoo.reactorId)?.name ??
+                  "Defensor"
+                }
+                moverName={
+                  state.run.combat.combatants.find((c) => c.id === pendingAoo.moverId)?.name ??
+                  "oponente"
+                }
+                leftMs={null}
+                reason={pendingAoo.reason}
+                onAttack={() =>
+                  applyPlayerAction({
+                    type: "aoo",
+                    actorId: pendingAoo.reactorId,
+                    targetId: pendingAoo.moverId,
+                  })
+                }
+                onDecline={() =>
+                  applyPlayerAction({ type: "decline-aoo", actorId: pendingAoo.reactorId })
+                }
+              />
             )}
 
             {/* Aviso/erro flutuante */}
             {(actionError || state.lastNotice) && (
-              <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-xl border border-[#d4a054]/50 bg-[#1a120e]/95 px-3 py-2 text-xs shadow-xl">
+              <div
+                className={`absolute inset-x-3 z-20 mx-auto flex max-w-lg items-center justify-between gap-2 rounded-xl border border-[#d4a054]/50 bg-[#1a120e]/95 px-3 py-2 text-xs shadow-xl ${
+                  state.mode === "play" && !phone ? "bottom-24" : "bottom-3"
+                }`}
+              >
                 <span className={actionError ? "text-red-300" : "text-[#f0c36a]"}>
                   {actionError ?? state.lastNotice}
                 </span>
@@ -965,136 +841,72 @@ export function EncounterDryRunModal({
 
                       {projected.isControlledTurn ? (
                         <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-700/50 bg-emerald-950/30 px-3 py-2 text-[11px] text-emerald-200">
-                            <span>
-                              Sua vez ({projected.activeActor?.name ?? controlledHero?.name})!
-                              Clique no tabuleiro para mover ou no inimigo para atacar.
-                            </span>
+                          <div className="rounded-xl border border-emerald-700/50 bg-emerald-950/30 px-3 py-2 text-[11px] text-emerald-200">
+                            Sua vez ({projected.activeActor?.name ?? controlledHero?.name})! Use a
+                            barra tática no tabuleiro (Mover, Passo 1,5 m, Atacar, Magia, Táticas,
+                            Itens, Trocar arma, Girar) ou clique/arraste no mapa 3D.
                           </div>
 
-                          {/* Modo de movimento: Caminhar vs Passo de 1,5m */}
-                          <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setMoveSubMode("move")}
-                              className={`flex-1 rounded-lg border py-1.5 text-[11px] font-medium ${
-                                effectiveMoveMode === "move"
-                                  ? "border-emerald-500/70 bg-emerald-950/50 text-emerald-200"
-                                  : "border-[#3a2a1c] bg-[#16100c] text-[#b9a48a]"
-                              }`}
-                            >
-                              Mover / Escalar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={!canStep}
-                              onClick={() => setMoveSubMode("step")}
-                              className={`flex-1 rounded-lg border py-1.5 text-[11px] font-medium disabled:opacity-40 ${
-                                effectiveMoveMode === "step"
-                                  ? "border-cyan-500/70 bg-cyan-950/50 text-cyan-200"
-                                  : "border-[#3a2a1c] bg-[#16100c] text-[#b9a48a]"
-                              }`}
-                            >
-                              Passo 1,5m (sem AoO)
-                            </button>
-                          </div>
+                          {phone && (
+                            <ActionBar
+                              actor={ownPlayTurn ? projected.activeActor : null}
+                              mode={tactical.effectiveMode}
+                              spellId={tactical.effectiveSpellId}
+                              legal={projected.legalActions}
+                              hint={tactical.turnHint}
+                              disabled={!ownPlayTurn || presentation.presenting}
+                              hotkeysEnabled={!dryRunArtifactPower}
+                              phone
+                              targets={tactical.targets}
+                              combatantNames={tactical.combatantNames}
+                              attackChoice={tactical.activeAttackChoice}
+                              damageMode={tactical.activeDamageMode}
+                              defensiveCast={tactical.activeDefensiveCast}
+                              climbLabel={tactical.climbButtonLabel}
+                              onOpenClimb={
+                                tactical.climbGroups.length > 0
+                                  ? () =>
+                                      tactical.setClimbPromptEdgeId(tactical.climbGroups[0]!.edgeId)
+                                  : undefined
+                              }
+                              onTarget={tactical.handleToken}
+                              onMode={tactical.setMode}
+                              onAttackChoice={tactical.setAttackChoice}
+                              onDamageMode={tactical.setDamageMode}
+                              onDefensiveCast={tactical.setDefensiveCast}
+                              onSpell={tactical.handleSpellSelect}
+                              onAction={applyPlayerAction}
+                              onPreviewFacing={tactical.setPreviewFacing}
+                              movePreview={tactical.movePreview}
+                              extraContextSlot={dryRunArtifactSlot}
+                            />
+                          )}
 
                           {/* Poderes de artefato no Ensaio (cópia isolada, não consome instância real) */}
-                          {projected.activeActor &&
-                            (projected.activeActor.artifactPowers ?? []).filter(
-                              (p) =>
-                                p.kind === "substitute-prepared-spell" &&
-                                (!p.requireIdentified || p.identified) &&
-                                (!p.requireEquipped || p.equipState === "equipped") &&
-                                (p.remainingUses === null || p.remainingUses > 0),
-                            ).length > 0 && (
-                              <div className="space-y-1.5 rounded-xl border border-[#d4a054]/50 bg-[#23170f] p-2.5">
-                                <p className="text-[11px] font-semibold text-[#f0c36a]">
-                                  Artefatos (ensaio isolado)
-                                </p>
-                                {(projected.activeActor.artifactPowers ?? [])
-                                  .filter(
-                                    (p) =>
-                                      p.kind === "substitute-prepared-spell" &&
-                                      (!p.requireIdentified || p.identified) &&
-                                      (!p.requireEquipped || p.equipState === "equipped") &&
-                                      (p.remainingUses === null || p.remainingUses > 0),
-                                  )
-                                  .map((p) => (
-                                    <button
-                                      key={`${p.instanceId}:${p.powerId}`}
-                                      type="button"
-                                      onClick={() => setDryRunArtifactPower(p)}
-                                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a]"
-                                    >
-                                      <span className="truncate">
-                                        ✦ {p.powerName} ({p.artifactName})
-                                      </span>
-                                      <span className="text-[10px] text-[#e6d7be]">
-                                        {p.remainingUses === null
-                                          ? "∞"
-                                          : `${p.remainingUses}/${p.maxUses ?? "?"}`}
-                                      </span>
-                                    </button>
-                                  ))}
-                              </div>
-                            )}
-
-                          {/* Ações legais D&D 3.5 */}
-                          {hasNonlethalOption && (
-                            <div
-                              role="group"
-                              aria-label="Modo de dano do ataque"
-                              className="grid grid-cols-2 gap-1 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1"
-                            >
-                              <button
-                                type="button"
-                                aria-pressed={effectiveDamageMode === "lethal"}
-                                onClick={() => setAttackDamageMode("lethal")}
-                                className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                                  effectiveDamageMode === "lethal"
-                                    ? "bg-[#c45c26] text-white"
-                                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
-                                }`}
-                              >
-                                Letal
-                              </button>
-                              <button
-                                type="button"
-                                aria-pressed={effectiveDamageMode === "nonlethal"}
-                                onClick={() => setAttackDamageMode("nonlethal")}
-                                className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                                  effectiveDamageMode === "nonlethal"
-                                    ? "bg-sky-700 text-white"
-                                    : "text-[#b9a48a] hover:text-[#f3e6d0]"
-                                }`}
-                              >
-                                {(projected.activeActor?.justiciarLevel ?? 0) >= 1
-                                  ? "Sob Custódia (não letal)"
-                                  : "Não letal (−4)"}
-                              </button>
+                          {eligibleDryRunArtifacts.length > 0 && (
+                            <div className="space-y-1.5 rounded-xl border border-[#d4a054]/50 bg-[#23170f] p-2.5">
+                              <p className="text-[11px] font-semibold text-[#f0c36a]">
+                                Artefatos (ensaio isolado)
+                              </p>
+                              {eligibleDryRunArtifacts.map((p) => (
+                                <button
+                                  key={`${p.instanceId}:${p.powerId}`}
+                                  type="button"
+                                  onClick={() => setDryRunArtifactPower(p)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a]"
+                                >
+                                  <span className="truncate">
+                                    ✦ {p.powerName} ({p.artifactName})
+                                  </span>
+                                  <span className="text-[10px] text-[#e6d7be]">
+                                    {p.remainingUses === null
+                                      ? "∞"
+                                      : `${p.remainingUses}/${p.maxUses ?? "?"}`}
+                                  </span>
+                                </button>
+                              ))}
                             </div>
                           )}
-                          <div className="grid grid-cols-1 gap-1.5">
-                            {nonMoveActions.slice(0, 20).map((act, idx) => (
-                              <button
-                                key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${act.spellId ?? ""}-${act.damageMode ?? "lethal"}-${act.restraintKind ?? ""}-${idx}`}
-                                type="button"
-                                onClick={() => applyPlayerAction(act)}
-                                className={`rounded-xl px-3 py-2 text-left text-xs font-medium transition ${
-                                  act.type === "end-turn"
-                                    ? "border border-[#3a2a1c] bg-[#221812] text-[#b9a48a] hover:text-white"
-                                    : act.damageMode === "nonlethal"
-                                      ? "bg-sky-800 text-white hover:bg-sky-700"
-                                      : act.type === "grapple-hog-tie" || act.type === "grapple-pin"
-                                        ? "bg-teal-800 text-white hover:bg-teal-700"
-                                        : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
-                                }`}
-                              >
-                                {actionLabel(act, projected.combat)}
-                              </button>
-                            ))}
-                          </div>
                         </div>
                       ) : (
                         <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3">
@@ -1193,10 +1005,14 @@ export function EncounterDryRunModal({
                     return (
                       <div
                         key={c.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 ${
+                        onMouseEnter={() => setHoverId(c.id)}
+                        onMouseLeave={() => setHoverId(undefined)}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
                           active
                             ? "border-[#f0c36a] bg-[#2c1f16]"
-                            : "border-[#3a2a1c] bg-[#16100c]"
+                            : hoverId === c.id
+                              ? "border-[#d4a054]/60 bg-[#221812]"
+                              : "border-[#3a2a1c] bg-[#16100c]"
                         }`}
                       >
                         <div className="min-w-0">

@@ -3,10 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
+import { ActionBar } from "@/components/arena/ActionBar";
+import { AooPrompt } from "@/components/arena/AooPrompt";
+import { BottomSheet } from "@/components/arena/BottomSheet";
+import { ClimbPrompt } from "@/components/arena/ClimbPrompt";
 import { CombatLogBody } from "@/components/arena/CombatLog";
+import { DamageMeter } from "@/components/arena/DamageMeter";
 import { DiceResultCard, DiceResultLine } from "@/components/arena/DiceResultCard";
+import { HeroCard, HeroLine } from "@/components/arena/HeroCard";
+import { InitiativeStrip } from "@/components/arena/InitiativeTracker";
+import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
 import { usePhone } from "@/components/arena/usePhone";
+import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
 import {
   disposeSceneAudio,
@@ -20,6 +29,7 @@ import {
 } from "@/lib/audio/scene-cues";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { CampaignPresentationCursor } from "@/lib/game/campaign-presentation";
+import { tallyDamage } from "@/lib/game/damage-meter";
 import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import {
   normalizeCampaignAbsencePolicy,
@@ -105,6 +115,35 @@ function getOrCreateTabId(sessionId: string): string {
   }
 }
 
+const CONDITION_LABELS: Record<string, string> = {
+  dead: "Morto",
+  dying: "Morrendo",
+  disabled: "Debilitado",
+  staggered: "Cambaleante",
+  unconscious: "Inconsciente",
+  helpless: "Indefeso",
+  pinned: "Imobilizado",
+  prone: "Caído",
+  grappled: "Agarrado",
+  sleeping: "Dormindo",
+  dazed: "Aturdido",
+  fatigued: "Fatigado",
+  raging: "Fúria",
+  entangled: "Enredado",
+  shaken: "Abalado",
+  frightened: "Assustado",
+  panicked: "Em pânico",
+  blinded: "Cego",
+  deafened: "Surdo",
+  paralyzed: "Paralisado",
+  stunned: "Atordoado",
+  "total-defense": "Defesa total",
+};
+
+function formatConditionsPt(conditions: string[]): string {
+  return conditions.map((c) => CONDITION_LABELS[c] ?? c).join(", ");
+}
+
 function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
   const heroCombatants = scene.party.map((hero) => {
     const placement = scene.placements[hero.id] ?? {
@@ -186,88 +225,6 @@ function buildPreviewCombatFromScene(scene: AnySnapshot["scene"]): CombatState {
     holds: [],
     nextHoldSeq: 1,
   };
-}
-
-function actionLabel(action: CombatAction, combat: CombatState): string {
-  const actor = combat.combatants.find((c) => c.id === action.actorId);
-  const target = action.targetId
-    ? combat.combatants.find((c) => c.id === action.targetId)?.name
-    : undefined;
-  const nonlethalSuffix =
-    action.damageMode === "nonlethal"
-      ? (actor?.justiciarLevel ?? 0) >= 1
-        ? " [Sob Custódia · não letal]"
-        : " [Não letal −4]"
-      : "";
-  switch (action.type) {
-    case "attack":
-      return `Atacar ${target ?? ""}${nonlethalSuffix}`;
-    case "full-attack":
-      return `Ataque total ${target ?? ""}${nonlethalSuffix}`;
-    case "charge":
-      return `Investida em ${target ?? ""}${nonlethalSuffix}`;
-    case "cast":
-      return `Magia ${action.spellId ?? ""}${target ? ` → ${target}` : ""}`;
-    case "stand-up":
-      return "Levantar-se";
-    case "total-defense":
-      return "Defesa total (+4 CA)";
-    case "withdraw":
-      return "Retirada";
-    case "rage":
-      return "Entrar em Fúria";
-    case "smite":
-      return "Destruir o Mal";
-    case "power-attack":
-      return action.amount
-        ? `Ataque Poderoso (−${action.amount} atq / +${action.amount} dano)`
-        : "Ataque Poderoso (Desligar)";
-    case "combat-expertise":
-      return action.amount
-        ? `Especialização (−${action.amount} atq / +${action.amount} CA)`
-        : "Especialização (Desligar)";
-    case "swap-weapon":
-      return action.drop ? "Largar e trocar arma" : "Trocar arma";
-    case "use-item":
-      return `Usar item (${action.itemId ?? "consumível"})`;
-    case "monster-ability":
-      return `Habilidade: ${action.abilityId ?? "especial"}${target ? ` → ${target}` : ""}`;
-    case "lay-on-hands":
-      return `Impor Mãos ${target ?? ""}`;
-    case "stabilize":
-      return `Estabilizar ${target ?? ""}`;
-    case "climb":
-      return "Escalar";
-    case "grapple-start":
-      return `Agarrar ${target ?? ""}`;
-    case "grapple-escape":
-      if (action.holdId === "restraint" && actor?.restraint) {
-        return action.escapeMethod === "escape-artist"
-          ? `Escapar das amarras (Arte da Fuga CD ${actor.restraint.useRopeDc})`
-          : `Escapar das amarras (Força CD ${actor.restraint.strengthDc})`;
-      }
-      return action.escapeMethod === "escape-artist"
-        ? "Soltar-se (Arte da Fuga)"
-        : action.escapeMethod === "strength"
-          ? "Soltar-se (Força)"
-          : "Soltar-se (Agarrar)";
-    case "grapple-damage":
-      return "Dano no agarrar";
-    case "grapple-pin":
-      return `Imobilizar ${target ?? ""}`;
-    case "grapple-hog-tie": {
-      const restLabel =
-        actor?.restraints?.find((r) => r.kind === action.restraintKind)?.label ??
-        action.restraintKind;
-      return `Algemar ${target ?? ""}${restLabel ? ` (${restLabel})` : ""}`;
-    }
-    case "grapple-release":
-      return "Soltar alvo";
-    case "end-turn":
-      return "Encerrar turno";
-    default:
-      return action.type;
-  }
 }
 
 function viewerScopeFor(snapshot: AnySnapshot): string {
@@ -720,8 +677,11 @@ function SessionTableLive({
   const [gmFogContour, setGmFogContour] = useState(true);
   const [visionTool, setVisionTool] = useState<GmVisionBoardTool>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const [mobileSheet, setMobileSheet] = useState<"party" | "log" | "gm" | "table" | null>(null);
   const [sideTab, setSideTab] = useState<"actions" | "party" | "gm" | "log">("actions");
-  const [attackDamageMode, setAttackDamageMode] = useState<"lethal" | "nonlethal">("lethal");
+  const [hoverId, setHoverId] = useState<string | undefined>(undefined);
+  const [aooNowMs, setAooNowMs] = useState<number>(() => Date.now());
+  const [closedForAoo, setClosedForAoo] = useState<string | null>(null);
 
   const [selectedHeroId, setSelectedHeroId] = useState<string | null>(null);
   const [pickingMoveTargetId, setPickingMoveTargetId] = useState<string | null>(null);
@@ -749,6 +709,7 @@ function SessionTableLive({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const activeLoopsRef = useRef<Set<string>>(new Set());
   const playedCueRef = useRef<Set<string>>(new Set());
+  const aooAutoDeclinedKeyRef = useRef<string | null>(null);
 
   const sendCommand = onSendCommand;
   const performCampaignHeroEquipment = onPerformHeroEquipment;
@@ -811,20 +772,54 @@ function SessionTableLive({
   const myMember = snapshot.members.find((m) => m.userId === snapshot.you);
   const myHeroId = myMember?.heroId ?? null;
   const effectiveSceneHeroId = isGmUi ? (selectedHeroId ?? snapshot.scene.party[0]?.id ?? null) : myHeroId;
+  const encounter = snapshot.encounter;
+  const gmEncounter = snapshot.viewerRole === "gm" ? snapshot.encounter : null;
+  const playerEncounter = snapshot.viewerRole === "player" ? snapshot.encounter : null;
+  const isTheaterMode = !encounter && snapshot.scene.sceneMode === "theater";
+  const paused = snapshot.phase === "paused" || Boolean(encounter?.paused);
+  const currentActorHidden = Boolean(playerEncounter?.currentActorHidden);
+  const activeActor =
+    encounter && encounter.combat.initiative.length > 0 && !currentActorHidden
+      ? currentActor(encounter.combat)
+      : null;
+  const isActorNonPlayer = Boolean(
+    activeActor && !(activeActor.team === "party" && activeActor.ownerId),
+  );
+  const currentUnitMode =
+    gmEncounter && activeActor ? (gmEncounter.unitControl[activeActor.id] ?? "auto") : null;
+  const pendingAoo = encounter?.combat.pendingAoo;
+  const legalActions = useMemo(
+    () => encounter?.legalActions ?? [],
+    [encounter?.legalActions],
+  );
+  const canResolvePendingAoo = Boolean(
+    pendingAoo &&
+      encounter &&
+      legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
+  );
+  const ownCombatTurn = Boolean(
+    encounter &&
+      !paused &&
+      activeActor &&
+      !pendingAoo &&
+      (isGmUi ? isActorNonPlayer : activeActor.ownerId === snapshot.you) &&
+      legalActions.length > 0,
+  );
+  const canActInCombat = ownCombatTurn && !busy;
 
   const mySheetBuild =
     showMySheetModal && snapshot.viewerRole === "player" && myHeroId
       ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
       : null;
   const mySheetCombatant = mySheetBuild
-    ? (snapshot.encounter?.combat.combatants.find((c) => c.id === myHeroId) ??
+    ? (encounter?.combat.combatants.find((c) => c.id === myHeroId) ??
       combatantFromBuild(mySheetBuild, { x: 0, y: 0 }))
     : null;
 
   const boardCombat = useMemo(() => {
-    if (snapshot.encounter) return snapshot.encounter.combat;
+    if (encounter) return encounter.combat;
     return buildPreviewCombatFromScene(snapshot.scene);
-  }, [snapshot]);
+  }, [encounter, snapshot.scene]);
 
   const presentation = useCombatPresentation({
     combat: boardCombat,
@@ -839,67 +834,171 @@ function SessionTableLive({
     setSceneMuted(presentation.muted);
   }, [presentation.muted]);
 
+  const sendCombatAction = useCallback(
+    (action: CombatAction) => {
+      void sendCommand({ type: "combat_action", action });
+    },
+    [sendCommand],
+  );
+
+  const waitingHint = paused
+    ? "Combate pausado pelo mestre"
+    : currentActorHidden
+      ? "Movimento nas sombras..."
+      : isGmUi && activeActor && !isActorNonPlayer
+        ? `Vez de ${activeActor.name} (jogador)`
+        : `Aguardando a vez de ${activeActor?.name ?? "outro participante"}`;
+
+  const tactical = useTacticalControls({
+    combat: encounter?.combat ?? null,
+    actor: activeActor,
+    legal: legalActions,
+    ownTurn: ownCombatTurn,
+    canActNow: canActInCombat,
+    busy,
+    presenting: presentation.presenting,
+    phone,
+    hasPendingAoo: Boolean(pendingAoo),
+    canReactAoo: canResolvePendingAoo,
+    waitingHint,
+    onAction: sendCombatAction,
+  });
+
+  const boardDisplayCombat = useMemo(() => {
+    if (!encounter) return boardCombat;
+    if (tactical.previewFacing === null || !activeActor) return presentation.displayCombat;
+    return {
+      ...presentation.displayCombat,
+      combatants: presentation.displayCombat.combatants.map((c) =>
+        c.id === activeActor.id ? { ...c, facing: tactical.previewFacing! } : c,
+      ),
+    };
+  }, [encounter, boardCombat, presentation.displayCombat, tactical.previewFacing, activeActor]);
+
+  const aooInstanceKey =
+    pendingAoo && encounter
+      ? (encounter.clock?.aooKey ??
+        `${encounter.combat.round}:${encounter.combat.log.length}:${pendingAoo.reactorId}:${pendingAoo.moverId}`)
+      : null;
+
+  // AoO com prioridade sobre modais/bottom sheets abertos
+  if (
+    canResolvePendingAoo &&
+    aooInstanceKey &&
+    closedForAoo !== aooInstanceKey &&
+    (showMySheetModal || activeArtifactModal || mobileSheet)
+  ) {
+    setClosedForAoo(aooInstanceKey);
+    if (showMySheetModal) setShowMySheetModal(false);
+    if (activeArtifactModal) setActiveArtifactModal(null);
+    if (mobileSheet) setMobileSheet(null);
+  }
+
+  // Timer opcional de AoO (desligado por padrão — pausa congela o saldo restante)
+  const aooTimerSeconds = snapshot.settings.aooTimerSeconds ?? null;
+  const aooTotalMs = aooTimerSeconds && aooTimerSeconds > 0 ? aooTimerSeconds * 1000 : 0;
+  const aooClock = encounter?.clock;
+  const aooDeadlineMs =
+    pendingAoo && aooTimerSeconds && aooTimerSeconds > 0 && !paused && aooClock?.aooDeadlineAt
+      ? Date.parse(aooClock.aooDeadlineAt)
+      : null;
+
+  useEffect(() => {
+    if (aooDeadlineMs === null || !Number.isFinite(aooDeadlineMs)) return;
+    const id = window.setInterval(() => {
+      setAooNowMs(Date.now());
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [aooDeadlineMs]);
+
+  const aooLeftMs: number | null =
+    !pendingAoo || !aooTimerSeconds || aooTimerSeconds <= 0
+      ? null
+      : paused
+        ? typeof aooClock?.aooRemainingMs === "number"
+          ? Math.max(0, aooClock.aooRemainingMs)
+          : aooTotalMs
+        : aooDeadlineMs !== null && Number.isFinite(aooDeadlineMs)
+          ? Math.min(aooTotalMs, Math.max(0, aooDeadlineMs - aooNowMs))
+          : typeof aooClock?.aooRemainingMs === "number"
+            ? Math.max(0, aooClock.aooRemainingMs)
+            : null;
+
+  useEffect(() => {
+    if (
+      !pendingAoo ||
+      !canResolvePendingAoo ||
+      paused ||
+      busy ||
+      presentation.presenting ||
+      aooLeftMs === null ||
+      aooLeftMs > 0 ||
+      !aooInstanceKey
+    ) {
+      return;
+    }
+    if (aooAutoDeclinedKeyRef.current === aooInstanceKey) return;
+    aooAutoDeclinedKeyRef.current = aooInstanceKey;
+    void sendCommand({
+      type: "combat_action",
+      action: { type: "decline-aoo", actorId: pendingAoo.reactorId },
+    });
+  }, [
+    pendingAoo,
+    canResolvePendingAoo,
+    paused,
+    busy,
+    presentation.presenting,
+    aooLeftMs,
+    aooInstanceKey,
+    sendCommand,
+  ]);
+
   const heroStances = useMemo(() => {
-    if (!snapshot) return undefined;
     const out: Record<string, HeroSceneStance> = {};
     for (const [id, p] of Object.entries(snapshot.scene.placements)) {
       out[id] = p.stance;
     }
     return out;
-  }, [snapshot]);
+  }, [snapshot.scene.placements]);
 
-  const combatHighlights: HighlightSquare[] = useMemo(() => {
-    if (!snapshot) return [];
-    if (snapshot.phase === "scene" && !snapshot.encounter) {
-      const cells: HighlightSquare[] = [];
-      if (pickingSoundOrigin) {
-        cells.push({ x: customSoundOrigin.x, y: customSoundOrigin.y, tone: "ranged" });
-        return cells;
-      }
-      if (!effectiveSceneHeroId) return cells;
-      const placement = snapshot.scene.placements[effectiveSceneHeroId];
-      if (!placement) return cells;
-      const fakeState = {
-        map: snapshot.scene.map,
-        placements: snapshot.scene.placements,
-      } as TableSceneState;
-      for (let dy = -2; dy <= 2; dy += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
-          if (dx === 0 && dy === 0) continue;
-          const pos = { x: placement.position.x + dx, y: placement.position.y + dy };
-          if (isCellWalkableInScene(fakeState, pos, effectiveSceneHeroId)) {
-            cells.push({ x: pos.x, y: pos.y, tone: "move" });
-          }
-        }
-      }
+  const sceneHighlights: HighlightSquare[] = useMemo(() => {
+    if (encounter || snapshot.phase !== "scene") return [];
+    const cells: HighlightSquare[] = [];
+    if (pickingSoundOrigin) {
+      cells.push({ x: customSoundOrigin.x, y: customSoundOrigin.y, tone: "ranged" });
       return cells;
     }
-
-    if (!snapshot.encounter || snapshot.encounter.paused) return [];
-    const seen = new Set<string>();
-    const out: HighlightSquare[] = [];
-    for (const act of snapshot.encounter.legalActions) {
-      if ((act.type === "move" || act.type === "five-foot-step" || act.type === "climb") && act.destination) {
-        const key = `${act.destination.x},${act.destination.y}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({
-          x: act.destination.x,
-          y: act.destination.y,
-          tone:
-            act.type === "five-foot-step"
-              ? "step"
-              : act.type === "climb"
-                ? "climb"
-                : "move",
-        });
+    if (!effectiveSceneHeroId) return cells;
+    const placement = snapshot.scene.placements[effectiveSceneHeroId];
+    if (!placement) return cells;
+    const fakeState = {
+      map: snapshot.scene.map,
+      placements: snapshot.scene.placements,
+    } as TableSceneState;
+    for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const pos = { x: placement.position.x + dx, y: placement.position.y + dy };
+        if (isCellWalkableInScene(fakeState, pos, effectiveSceneHeroId)) {
+          cells.push({ x: pos.x, y: pos.y, tone: "move" });
+        }
       }
     }
-    return out;
-  }, [snapshot, effectiveSceneHeroId, pickingSoundOrigin, customSoundOrigin]);
+    return cells;
+  }, [encounter, snapshot.phase, snapshot.scene, effectiveSceneHeroId, pickingSoundOrigin, customSoundOrigin]);
+
+  const partyIds = useMemo(() => snapshot.scene.party.map((h) => h.id), [snapshot.scene.party]);
+  const currentDamage = useMemo(
+    () =>
+      encounter
+        ? tallyDamage(encounter.combat.log.slice(0, presentation.view.logSeen), partyIds)
+        : {},
+    [encounter, presentation.view.logSeen, partyIds],
+  );
 
   function handleSquareClick(pos: Position) {
-    if (!snapshot || busy) return;
+    if (busy) return;
     if (pickingSoundOrigin) {
       setCustomSoundOrigin(pos);
       setPickingSoundOrigin(false);
@@ -923,7 +1022,7 @@ function SessionTableLive({
         });
         setVisionTool(null);
       } else {
-        const map = snapshot.encounter ? snapshot.encounter.combat.map : snapshot.scene.map;
+        const map = encounter ? encounter.combat.map : snapshot.scene.map;
         const cells: Position[] = [];
         for (let dy = -1; dy <= 1; dy += 1) {
           for (let dx = -1; dx <= 1; dx += 1) {
@@ -955,7 +1054,7 @@ function SessionTableLive({
       setPickingMoveTargetId(null);
       return;
     }
-    if (snapshot.phase === "scene" && !snapshot.encounter && effectiveSceneHeroId) {
+    if (snapshot.phase === "scene" && !encounter && effectiveSceneHeroId) {
       void sendCommand({
         type: "scene_move_hero",
         heroId: effectiveSceneHeroId,
@@ -963,114 +1062,32 @@ function SessionTableLive({
       });
       return;
     }
-    if (snapshot.encounter && !snapshot.encounter.paused && !presentation.presenting) {
-      const moveAction = snapshot.encounter.legalActions.find(
-        (a) =>
-          (a.type === "move" || a.type === "five-foot-step" || a.type === "climb") &&
-          a.destination?.x === pos.x &&
-          a.destination?.y === pos.y,
-      );
-      if (moveAction) {
-        void sendCommand({ type: "combat_action", action: moveAction });
-      }
+    if (encounter) {
+      tactical.handleSquare(pos);
     }
   }
 
   function handleTokenClick(tokenId: string) {
-    if (!snapshot || busy) return;
-    if (snapshot.phase === "scene" && !snapshot.encounter) {
+    if (busy) return;
+    if (snapshot.phase === "scene" && !encounter) {
       if (isGmUi || tokenId === myHeroId) {
         setSelectedHeroId(tokenId);
       }
       return;
     }
-    if (snapshot.encounter && !snapshot.encounter.paused && !presentation.presenting) {
-      const attackAct =
-        snapshot.encounter.legalActions.find(
-          (a) => a.type === "attack" && a.targetId === tokenId,
-        ) ??
-        snapshot.encounter.legalActions.find(
-          (a) => a.type === "charge" && a.targetId === tokenId,
-        );
-      if (attackAct) {
-        void sendCommand({ type: "combat_action", action: attackAct });
-      }
+    if (encounter) {
+      tactical.handleToken(tokenId);
     }
   }
 
-  const isTheaterMode = !snapshot.encounter && snapshot.scene.sceneMode === "theater";
-  const currentActorHidden = Boolean(
-    snapshot.viewerRole === "player" && snapshot.encounter?.currentActorHidden,
-  );
-  const activeActor =
-    snapshot.encounter &&
-    snapshot.encounter.combat.initiative.length > 0 &&
-    !currentActorHidden
-      ? currentActor(snapshot.encounter.combat)
-      : null;
-  const pendingAoo = snapshot.encounter?.combat.pendingAoo;
-  const canResolvePendingAoo = Boolean(
-    pendingAoo &&
-      snapshot.encounter &&
-      snapshot.encounter.legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
-  );
-  const allNonMoveActions = (() => {
-    const seen = new Set<string>();
-    const list: CombatAction[] = [];
-    for (const a of snapshot.encounter?.legalActions ?? []) {
-      if (
-        a.type === "move" ||
-        a.type === "five-foot-step" ||
-        a.type === "face" ||
-        a.type === "aoo" ||
-        a.type === "decline-aoo"
-      ) {
-        continue;
-      }
-      const key = `${a.type}|${a.targetId ?? ""}|${a.attackId ?? ""}|${a.spellId ?? ""}|${a.itemId ?? ""}|${a.abilityId ?? ""}|${a.style ?? ""}|${a.amount ?? ""}|${a.edgeId ?? ""}|${a.defensive ? 1 : 0}|${a.damageMode ?? "lethal"}|${a.restraintKind ?? ""}|${a.escapeMethod ?? ""}|${a.holdId ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(a);
+  function handleBoardDrop(pos: Position): boolean {
+    if (busy) return false;
+    if (encounter) {
+      return tactical.tryMove(pos);
     }
-    const actionPriority = (t: CombatAction["type"]): number => {
-      if (t === "attack" || t === "full-attack" || t === "charge") return 1;
-      if (t === "cast" || t === "monster-ability" || t === "lay-on-hands" || t === "stabilize") return 2;
-      if (t === "stand-up" || t === "total-defense" || t === "withdraw") return 3;
-      if (t.startsWith("grapple-")) return 4;
-      if (t === "rage" || t === "smite" || t === "use-item" || t === "climb") return 5;
-      if (t === "end-turn") return 6;
-      return 7; // power-attack / combat-expertise / swap-weapon
-    };
-    return list.sort((a, b) => actionPriority(a.type) - actionPriority(b.type));
-  })();
-  const hasNonlethalOption = allNonMoveActions.some((a) => a.damageMode === "nonlethal");
-  const effectiveDamageMode: "lethal" | "nonlethal" = hasNonlethalOption
-    ? attackDamageMode
-    : "lethal";
-  const nonMoveActions = allNonMoveActions.filter((a) => {
-    if (a.type !== "attack" && a.type !== "full-attack" && a.type !== "charge") return true;
-    const isWanted = (a.damageMode ?? "lethal") === effectiveDamageMode;
-    if (isWanted) return true;
-    // Se escolheu não letal, ainda permite ataques que só existem em modo letal (ex.: arco).
-    if (effectiveDamageMode === "nonlethal") {
-      return !allNonMoveActions.some(
-        (other) =>
-          other.type === a.type &&
-          other.targetId === a.targetId &&
-          other.attackId === a.attackId &&
-          other.style === a.style &&
-          other.damageMode === "nonlethal",
-      );
-    }
-    return false;
-  });
-  const isActorNonPlayer = Boolean(
-    activeActor && !(activeActor.team === "party" && activeActor.ownerId),
-  );
-  const currentUnitMode =
-    isGmUi && snapshot.encounter && activeActor
-      ? (snapshot.encounter.unitControl[activeActor.id] ?? "auto")
-      : null;
+    handleSquareClick(pos);
+    return true;
+  }
 
   const campaignAbsencePolicy = normalizeCampaignAbsencePolicy(
     snapshot.settings.absenceControlPolicy,
@@ -1152,6 +1169,139 @@ function SessionTableLive({
     (n) => !dismissedReclaimIds[n.leaseId],
   );
 
+  const eligibleArtifactPowers = useMemo(() => {
+    if (!activeActor || !(isGmUi || activeActor.ownerId === snapshot.you)) return [];
+    return (activeActor.artifactPowers ?? []).filter(
+      (p) =>
+        !p.secret &&
+        (!p.requireIdentified || p.identified) &&
+        (!p.requireEquipped || p.equipState === "equipped") &&
+        (p.remainingUses === null || p.remainingUses > 0) &&
+        (p.kind === "substitute-prepared-spell" ||
+          (p.kind === "gm-adjudicated" &&
+            (isGmUi || Boolean(p.adjudicatedConfig?.allowPlayerTrigger)))),
+    );
+  }, [activeActor, isGmUi, snapshot.you]);
+
+  const actionBarExtraSlot =
+    (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
+    (isGmUi && activeActorLease && ownCombatTurn) ||
+    (!isGmUi && myActiveLease) ? (
+      <>
+        {isGmUi && activeActorLease && ownCombatTurn && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleRevokeOrReclaimLease(activeActorLease.id, "revoke")}
+            className={`shrink-0 rounded-xl border border-amber-500/70 bg-amber-950/75 px-3 font-semibold text-amber-200 hover:bg-amber-900/70 disabled:opacity-50 ${
+              phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
+            }`}
+          >
+            {PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]} · Devolver
+          </button>
+        )}
+        {!isGmUi && myActiveLease && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleRevokeOrReclaimLease(myActiveLease.id, "reclaim")}
+            className={`shrink-0 rounded-xl bg-emerald-700 px-3 font-semibold text-white hover:bg-emerald-600 disabled:opacity-50 ${
+              phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
+            }`}
+          >
+            Retomar controle
+          </button>
+        )}
+        {ownCombatTurn &&
+          activeActor &&
+          eligibleArtifactPowers.map((p) => (
+            <button
+              key={`${p.instanceId}:${p.powerId}`}
+              type="button"
+              disabled={busy || paused || presentation.presenting}
+              onClick={() => setActiveArtifactModal({ actor: activeActor, power: p })}
+              className={`shrink-0 rounded-xl border border-[#d4a054]/60 bg-[#321f12] px-3 font-semibold text-[#f0c36a] hover:bg-[#3f2716] disabled:opacity-50 ${
+                phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
+              }`}
+            >
+              ✦ {p.powerName}
+              {p.remainingUses !== null ? ` (${p.remainingUses}/${p.maxUses ?? "?"})` : ""}
+            </button>
+          ))}
+      </>
+    ) : null;
+
+  const displayActiveActor = activeActor
+    ? (boardDisplayCombat.combatants.find((c) => c.id === activeActor.id) ?? activeActor)
+    : null;
+  const myCombatant = myHeroId
+    ? (boardDisplayCombat.combatants.find((c) => c.id === myHeroId) ?? null)
+    : null;
+  const heroCardActor = isGmUi
+    ? displayActiveActor
+    : displayActiveActor && displayActiveActor.ownerId === snapshot.you
+      ? displayActiveActor
+      : (myCombatant ??
+        (displayActiveActor && displayActiveActor.team === "party" ? displayActiveActor : null));
+
+  const turnBannerText = !encounter
+    ? ""
+    : paused
+      ? ""
+      : currentActorHidden
+        ? "Movimento nas sombras..."
+        : activeActor
+          ? ownCombatTurn
+            ? activeActorLease
+              ? `Sua vez — ${activeActor.name} (${PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]})`
+              : `Sua vez — ${activeActor.name}`
+            : `Vez de ${activeActor.name}`
+          : "";
+
+  const combatActionBar = encounter ? (
+    <ActionBar
+      actor={ownCombatTurn ? activeActor : null}
+      mode={tactical.effectiveMode}
+      spellId={tactical.effectiveSpellId}
+      legal={legalActions}
+      hint={tactical.turnHint}
+      result={
+        phone && presentation.view.batch && presentation.view.visibleStages.length > 0 ? (
+          <DiceResultLine stages={presentation.view.visibleStages} />
+        ) : null
+      }
+      disabled={!canActInCombat || presentation.presenting}
+      hotkeysEnabled={
+        !showMySheetModal && !activeArtifactModal && !showWrapUp && !mobileSheet && !leaseModalTarget
+      }
+      phone={phone}
+      targets={tactical.targets}
+      accessibleTargets={!phone && !presentation.presenting}
+      combatantNames={tactical.combatantNames}
+      attackChoice={tactical.activeAttackChoice}
+      damageMode={tactical.activeDamageMode}
+      defensiveCast={tactical.activeDefensiveCast}
+      climbLabel={tactical.climbButtonLabel}
+      onOpenClimb={
+        tactical.climbGroups.length > 0
+          ? () => tactical.setClimbPromptEdgeId(tactical.climbGroups[0]!.edgeId)
+          : undefined
+      }
+      onTarget={tactical.handleToken}
+      onMode={tactical.setMode}
+      onAttackChoice={tactical.setAttackChoice}
+      onDamageMode={tactical.setDamageMode}
+      onDefensiveCast={tactical.setDefensiveCast}
+      onSpell={tactical.handleSpellSelect}
+      onAction={sendCombatAction}
+      onPreviewFacing={tactical.setPreviewFacing}
+      movePreview={tactical.movePreview}
+      extraContextSlot={actionBarExtraSlot}
+    />
+  ) : null;
+
+  const isMobileCombat = phone && Boolean(encounter);
+
   const rawVision = snapshot.encounter ? snapshot.encounter.vision : snapshot.scene.vision;
   const boardVision =
     rawVision && isGmUi && !gmFogContour
@@ -1171,7 +1321,7 @@ function SessionTableLive({
 
   return (
     <div
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#140f0c] text-[#f3e6d0]"
+      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-[#140f0c] text-[#f3e6d0] phone:touch-manipulation phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)]"
       onPointerDown={() => {
         if (!audioUnlocked) {
           unlockSceneAudio();
@@ -1300,27 +1450,40 @@ function SessionTableLive({
               {snapshot.phase === "closed" ? "Ver Recap" : "Pós-sessão"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setMobilePanelOpen((v) => !v)}
-            className="rounded bg-[#3a2a1c] px-2.5 py-1 text-[11px] text-[#f3e6d0] lg:hidden"
-          >
-            {mobilePanelOpen ? "Ocultar painel" : "Painel"}
-          </button>
+          {!isMobileCombat && (
+            <button
+              type="button"
+              onClick={() => setMobilePanelOpen((v) => !v)}
+              className="rounded bg-[#3a2a1c] px-2.5 py-1 text-[11px] text-[#f3e6d0] lg:hidden"
+            >
+              {mobilePanelOpen ? "Ocultar painel" : "Painel"}
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Bottom sheet (mobile) */}
+      {/* Corpo principal: Tabuleiro 3D (ou Espaço Livre) + Painel lateral (desktop) / Dock Arena (mobile combate) */}
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Tabuleiro 3D ou Espaço Livre (Teatro da Mente) */}
-        <div
-          ref={stageRef}
-          className="relative min-h-[42dvh] flex-1 overflow-clip"
-          onScroll={(event) => {
-            event.currentTarget.scrollLeft = 0;
-            event.currentTarget.scrollTop = 0;
-          }}
-        >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {isMobileCombat && (
+            <InitiativeStrip
+              combat={boardDisplayCombat}
+              currentId={currentActorHidden ? undefined : activeActor?.id}
+              viewerTeam={isGmUi ? (activeActor?.team ?? "party") : "party"}
+              hoverId={hoverId}
+              onHover={setHoverId}
+            />
+          )}
+
+          {/* Tabuleiro 3D ou Espaço Livre (Teatro da Mente) */}
+          <div
+            ref={stageRef}
+            className="relative min-h-[38dvh] flex-1 overflow-clip"
+            onScroll={(event) => {
+              event.currentTarget.scrollLeft = 0;
+              event.currentTarget.scrollTop = 0;
+            }}
+          >
           {isTheaterMode ? (
             <div className="flex h-full w-full flex-col justify-between overflow-y-auto bg-[radial-gradient(circle_at_top,#2a1d14_0%,#140f0c_68%)] p-5 sm:p-8">
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -1441,34 +1604,42 @@ function SessionTableLive({
           ) : (
             <ArenaBoard3D
               ref={boardRef}
-              combat={snapshot.encounter ? presentation.displayCombat : boardCombat}
+              combat={boardDisplayCombat}
               scenePreset={
-                snapshot.encounter ? snapshot.encounter.scenePreset : snapshot.scene.scenePreset
+                encounter ? encounter.scenePreset : snapshot.scene.scenePreset
               }
               customVisual={
-                snapshot.encounter ? snapshot.encounter.customVisual : snapshot.scene.customVisual
+                encounter ? encounter.customVisual : snapshot.scene.customVisual
               }
-              sceneMode={snapshot.encounter ? "combat" : "exploration"}
-              heroStances={snapshot.encounter ? undefined : heroStances}
+              sceneMode={encounter ? "combat" : "exploration"}
+              heroStances={encounter ? undefined : heroStances}
               liveCue={snapshot.scene.liveCue}
               vision={boardVision}
-              showEnemyHpNumbers={isGmUi}
+              showEnemyHpNumbers={isGmUi || snapshot.settings.showEnemyHpToPlayers}
               resetEpoch={presentationEpoch}
               currentId={activeActor?.id}
-              selectedId={effectiveSceneHeroId ?? undefined}
-              highlights={combatHighlights}
-              canDragCurrent={!snapshot.encounter && Boolean(effectiveSceneHeroId)}
-              fx={snapshot.encounter ? presentation.view.fx : []}
-              dice={snapshot.encounter ? presentation.boardDice : undefined}
-              holdFalls={snapshot.encounter ? presentation.holdFalls : false}
+              selectedId={encounter ? activeActor?.id : (effectiveSceneHeroId ?? undefined)}
+              highlights={encounter ? tactical.highlights : sceneHighlights}
+              pathPreview={encounter ? tactical.boardPathPreview : null}
+              hoverId={hoverId}
+              canDragCurrent={
+                encounter
+                  ? Boolean(
+                      canActInCombat &&
+                        !presentation.presenting &&
+                        (tactical.effectiveMode === "move" || tactical.effectiveMode === "step"),
+                    )
+                  : Boolean(effectiveSceneHeroId)
+              }
+              fx={encounter ? presentation.view.fx : []}
+              dice={encounter ? presentation.boardDice : undefined}
+              holdFalls={encounter ? presentation.holdFalls : false}
               onSquare={handleSquareClick}
+              onHoverSquare={encounter ? tactical.setHoveredSquare : undefined}
               onToken={handleTokenClick}
-              onDrop={(pos) => {
-                handleSquareClick(pos);
-                return true;
-              }}
+              onDrop={handleBoardDrop}
               onDropToken={(id, pos) => {
-                if (!snapshot.encounter && (isGmUi || id === myHeroId)) {
+                if (!encounter && (isGmUi || id === myHeroId)) {
                   void sendCommand({ type: "scene_move_hero", heroId: id, position: pos });
                   return true;
                 }
@@ -1480,7 +1651,7 @@ function SessionTableLive({
             />
           )}
 
-          {snapshot.encounter && !phone && (
+          {encounter && !phone && (
             <DiceResultCard
               batch={presentation.view.batch}
               stages={presentation.view.visibleStages}
@@ -1489,13 +1660,41 @@ function SessionTableLive({
             />
           )}
 
-          {snapshot.encounter &&
-            phone &&
-            presentation.view.batch &&
-            presentation.view.visibleStages.length > 0 && (
-              <div className="pointer-events-none absolute inset-x-2 bottom-2 z-30 rounded-xl border border-[#d4a054]/40 bg-[#1a120e]/92 px-3 py-1.5 shadow-xl backdrop-blur-sm">
-                <DiceResultLine stages={presentation.view.visibleStages} />
-              </div>
+          {encounter && !phone && heroCardActor && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              <HeroCard
+                actor={heroCardActor}
+                combat={boardDisplayCombat}
+                viewerTeam={heroCardActor.team}
+                onRect={presentation.rememberRect}
+              />
+            </div>
+          )}
+
+          {encounter && !phone && combatActionBar}
+
+          {encounter && !canResolvePendingAoo && !paused && !(isTrueGm && viewAsPlayer) && (
+            <TurnBanner text={turnBannerText} />
+          )}
+
+          {encounter &&
+            activeActor &&
+            tactical.activeClimbEdgeId &&
+            canActInCombat &&
+            !presentation.presenting && (
+              <ClimbPrompt
+                actor={activeActor}
+                combat={encounter.combat}
+                groups={tactical.climbGroups}
+                selectedEdgeId={tactical.activeClimbEdgeId}
+                phone={phone}
+                onSelectEdge={tactical.setClimbPromptEdgeId}
+                onConfirm={(climbAction) => {
+                  tactical.setClimbPromptEdgeId(null);
+                  sendCombatAction(climbAction);
+                }}
+                onCancel={() => tactical.setClimbPromptEdgeId(null)}
+              />
             )}
 
           {/* Barra rápida quando o GM está vendo pelos olhos de um jogador */}
@@ -1530,7 +1729,11 @@ function SessionTableLive({
           )}
 
           {(error || toast) && (
-            <div className="absolute inset-x-3 bottom-3 z-30 mx-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-[#d4a054]/50 bg-[#1a120e]/95 px-3 py-2 text-xs shadow-xl">
+            <div
+              className={`absolute inset-x-3 z-30 mx-auto flex max-w-md items-center justify-between gap-2 rounded-xl border border-[#d4a054]/50 bg-[#1a120e]/95 px-3 py-2 text-xs shadow-xl ${
+                encounter && !phone ? "bottom-24" : "bottom-3"
+              }`}
+            >
               <span className={error ? "text-red-300" : "text-[#f0c36a]"}>{error ?? toast}</span>
               <button
                 type="button"
@@ -1552,9 +1755,10 @@ function SessionTableLive({
                   </p>
                   {visibleReclaimNotices.map((n) => (
                     <p key={n.leaseId} className="text-[11px] text-emerald-100/90">
-                      {n.heroName} esteve sob <strong>{PC_LEASE_CONTROLLER_LABELS[n.controller]}</strong>{" "}
-                      durante sua ausência. O controle já está de volta com você e ações já
-                      resolvidas foram mantidas.
+                      {n.heroName} esteve sob{" "}
+                      <strong>{PC_LEASE_CONTROLLER_LABELS[n.controller]}</strong> durante sua
+                      ausência. O controle já está de volta com você e ações já resolvidas foram
+                      mantidas.
                     </p>
                   ))}
                 </div>
@@ -1574,54 +1778,43 @@ function SessionTableLive({
             </div>
           )}
 
-          {/* Prompt de Ataque de Oportunidade */}
-          {canResolvePendingAoo && pendingAoo && (
-            <div className="absolute left-1/2 top-4 z-40 w-[min(380px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-[#c45c26] bg-[#1a120e]/95 p-4 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <p className="text-sm font-semibold text-[#f0c36a]">
-                  Ataque de Oportunidade disponível!
-                </p>
-                {pendingAooLease && (
-                  <span className="rounded-full border border-amber-500/70 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                    {PC_LEASE_CONTROLLER_LABELS[pendingAooLease.controller]}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-[#b9a48a]">
-                {boardCombat.combatants.find((c) => c.id === pendingAoo.reactorId)?.name} pode
-                atacar{" "}
-                {boardCombat.combatants.find((c) => c.id === pendingAoo.moverId)?.name} (
-                {pendingAoo.reason}).
-              </p>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void sendCommand({
-                      type: "combat_action",
-                      action: { type: "aoo", actorId: pendingAoo.reactorId },
-                    })
-                  }
-                  className="flex-1 rounded-lg bg-[#c45c26] py-2 text-xs font-semibold text-white"
-                >
-                  Atacar (AoO)
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void sendCommand({
-                      type: "combat_action",
-                      action: { type: "decline-aoo", actorId: pendingAoo.reactorId },
-                    })
-                  }
-                  className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0]"
-                >
-                  Deixar passar
-                </button>
-              </div>
-            </div>
+          {/* Prompt de Ataque de Oportunidade (sem recusa automática por padrão; timer opcional pausável) */}
+          {canResolvePendingAoo && pendingAoo && !presentation.presenting && (
+            <AooPrompt
+              reactorName={
+                boardDisplayCombat.combatants.find((c) => c.id === pendingAoo.reactorId)?.name ??
+                "Defensor"
+              }
+              moverName={
+                boardDisplayCombat.combatants.find((c) => c.id === pendingAoo.moverId)?.name ??
+                "oponente"
+              }
+              leftMs={aooLeftMs}
+              totalMs={aooTotalMs || 2500}
+              paused={paused}
+              reason={
+                pendingAooLease
+                  ? `${pendingAoo.reason} · ${PC_LEASE_CONTROLLER_LABELS[pendingAooLease.controller]}`
+                  : pendingAoo.reason
+              }
+              disabled={busy}
+              onAttack={() =>
+                void sendCommand({
+                  type: "combat_action",
+                  action: {
+                    type: "aoo",
+                    actorId: pendingAoo.reactorId,
+                    targetId: pendingAoo.moverId,
+                  },
+                })
+              }
+              onDecline={() =>
+                void sendCommand({
+                  type: "combat_action",
+                  action: { type: "decline-aoo", actorId: pendingAoo.reactorId },
+                })
+              }
+            />
           )}
 
           {/* Prompt GM quando há AoO pendente de PC ausente (sem lease manual ativa) */}
@@ -1721,9 +1914,69 @@ function SessionTableLive({
                 )}
               </div>
             )}
+          </div>
         </div>
 
-        {/* Painel lateral (Desktop 360px / Mobile bottom-sheet expansível) */}
+        {/* Dock compacto de combate no mobile (390px, paridade com a Arena) */}
+        {isMobileCombat && (
+          <section
+            aria-label="Controles de combate móveis"
+            className="flex shrink-0 flex-col border-t border-[#d4a054]/15 bg-[#1a120e]"
+          >
+            {heroCardActor && <HeroLine hero={heroCardActor} combat={boardDisplayCombat} />}
+            {combatActionBar}
+            <nav
+              aria-label="Painéis da mesa"
+              className="grid shrink-0 grid-cols-4 border-t border-[#d4a054]/15 bg-[#140f0c] pb-[env(safe-area-inset-bottom)] text-xs text-[#b9a48a]"
+            >
+              <button
+                type="button"
+                onClick={() => setMobileSheet("party")}
+                className="h-10 font-medium hover:text-[#f0c36a]"
+              >
+                Iniciativa
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSheet("log")}
+                className="h-10 font-medium hover:text-[#f0c36a]"
+              >
+                Log
+              </button>
+              {isGmUi ? (
+                <button
+                  type="button"
+                  onClick={() => setMobileSheet("gm")}
+                  className="col-span-2 h-10 font-semibold text-[#f0c36a]"
+                >
+                  Mestre
+                  {pendingProposalsBadge > 0 ? ` (${pendingProposalsBadge})` : ""}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!myHeroId}
+                    onClick={() => setShowMySheetModal(true)}
+                    className="h-10 font-medium text-[#f0c36a] disabled:opacity-40"
+                  >
+                    Ficha
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheet("table")}
+                    className="h-10 font-medium hover:text-[#f0c36a]"
+                  >
+                    Mesa
+                  </button>
+                </>
+              )}
+            </nav>
+          </section>
+        )}
+
+        {/* Painel lateral (Desktop 370px / Mobile em cena ou espaço livre) */}
+        {!isMobileCombat && (
         <aside
           className={`${
             mobilePanelOpen ? "flex h-[48dvh] lg:h-auto" : "hidden lg:flex"
@@ -2090,125 +2343,44 @@ function SessionTableLive({
                     </div>
 
                     {/* Poderes de artefato equipados/elegíveis (exibidos SOMENTE para o portador ou Mestre) */}
-                    {activeActor &&
-                      (isGmUi || activeActor.ownerId === snapshot.you) &&
-                      (activeActor.artifactPowers ?? []).filter(
-                        (p) =>
-                          !p.secret &&
-                          (!p.requireIdentified || p.identified) &&
-                          (!p.requireEquipped || p.equipState === "equipped") &&
-                          (p.remainingUses === null || p.remainingUses > 0) &&
-                          (p.kind === "substitute-prepared-spell" ||
-                            (p.kind === "gm-adjudicated" &&
-                              (isGmUi || Boolean(p.adjudicatedConfig?.allowPlayerTrigger)))),
-                      ).length > 0 && (
-                        <div className="space-y-1.5 rounded-xl border border-[#d4a054]/55 bg-[#23170f] p-2.5">
-                          <p className="text-[11px] font-semibold text-[#f0c36a]">
-                            Artefatos de {activeActor.name}
-                          </p>
-                          {(activeActor.artifactPowers ?? [])
-                            .filter(
-                              (p) =>
-                                !p.secret &&
-                                (!p.requireIdentified || p.identified) &&
-                                (!p.requireEquipped || p.equipState === "equipped") &&
-                                (p.remainingUses === null || p.remainingUses > 0) &&
-                                (p.kind === "substitute-prepared-spell" ||
-                                  (p.kind === "gm-adjudicated" &&
-                                    (isGmUi || Boolean(p.adjudicatedConfig?.allowPlayerTrigger)))),
-                            )
-                            .map((p) => (
-                              <button
-                                key={`${p.instanceId}:${p.powerId}`}
-                                type="button"
-                                disabled={busy || snapshot.encounter?.paused}
-                                onClick={() => setActiveArtifactModal({ actor: activeActor, power: p })}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a] hover:bg-[#3f2716] disabled:opacity-50"
-                              >
-                                <span className="truncate">
-                                  ✦ {p.powerName} ({p.artifactName})
-                                </span>
-                                <span className="shrink-0 text-[10px] text-[#e6d7be]">
-                                  {p.remainingUses === null
-                                    ? "∞"
-                                    : `${p.remainingUses}/${p.maxUses ?? "?"}`}
-                                </span>
-                              </button>
-                            ))}
-                        </div>
-                      )}
-
-                    {/* Ações legais do motor */}
-                    {nonMoveActions.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {hasNonlethalOption && (
-                          <div
-                            role="group"
-                            aria-label="Modo de dano do ataque"
-                            className="grid grid-cols-2 gap-1 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-1"
-                          >
-                            <button
-                              type="button"
-                              aria-pressed={effectiveDamageMode === "lethal"}
-                              onClick={() => setAttackDamageMode("lethal")}
-                              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                                effectiveDamageMode === "lethal"
-                                  ? "bg-[#c45c26] text-white"
-                                  : "text-[#b9a48a] hover:text-[#f3e6d0]"
-                              }`}
-                            >
-                              Letal
-                            </button>
-                            <button
-                              type="button"
-                              aria-pressed={effectiveDamageMode === "nonlethal"}
-                              onClick={() => setAttackDamageMode("nonlethal")}
-                              className={`rounded-lg py-1.5 text-[11px] font-semibold transition ${
-                                effectiveDamageMode === "nonlethal"
-                                  ? "bg-sky-700 text-white"
-                                  : "text-[#b9a48a] hover:text-[#f3e6d0]"
-                              }`}
-                            >
-                              {(activeActor?.justiciarLevel ?? 0) >= 1
-                                ? "Sob Custódia (não letal)"
-                                : "Não letal (−4)"}
-                            </button>
-                          </div>
-                        )}
-                        <p className="text-[11px] text-[#b9a48a]">
-                          Toque num quadrado verde/azul no tabuleiro para mover ou escolha uma ação:
+                    {activeActor && eligibleArtifactPowers.length > 0 && (
+                      <div className="space-y-1.5 rounded-xl border border-[#d4a054]/55 bg-[#23170f] p-2.5">
+                        <p className="text-[11px] font-semibold text-[#f0c36a]">
+                          Artefatos de {activeActor.name}
                         </p>
-                        <div className="grid grid-cols-1 gap-1.5">
-                          {nonMoveActions.slice(0, 18).map((act, idx) => (
-                            <button
-                              key={`${act.type}-${act.targetId ?? ""}-${act.attackId ?? ""}-${act.damageMode ?? "lethal"}-${act.restraintKind ?? ""}-${idx}`}
-                              type="button"
-                              disabled={busy || presentation.presenting || snapshot.encounter?.paused}
-                              onClick={() => void sendCommand({ type: "combat_action", action: act })}
-                              className={`rounded-xl px-3 py-2.5 text-left text-xs font-medium transition ${
-                                act.type === "end-turn"
-                                  ? "border border-[#3a2a1c] bg-[#221812] text-[#b9a48a]"
-                                  : act.damageMode === "nonlethal"
-                                    ? "bg-sky-800 text-white hover:bg-sky-700"
-                                    : act.type === "grapple-hog-tie" || act.type === "grapple-pin"
-                                      ? "bg-teal-800 text-white hover:bg-teal-700"
-                                      : "bg-[#c45c26] text-white hover:bg-[#d9692f]"
-                              }`}
-                            >
-                              {actionLabel(act, snapshot.encounter!.combat)}
-                            </button>
-                          ))}
-                        </div>
+                        {eligibleArtifactPowers.map((p) => (
+                          <button
+                            key={`${p.instanceId}:${p.powerId}`}
+                            type="button"
+                            disabled={busy || paused}
+                            onClick={() => setActiveArtifactModal({ actor: activeActor, power: p })}
+                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#d4a054]/60 bg-[#321f12] px-3 py-2 text-left text-xs font-semibold text-[#f0c36a] hover:bg-[#3f2716] disabled:opacity-50"
+                          >
+                            <span className="truncate">
+                              ✦ {p.powerName} ({p.artifactName})
+                            </span>
+                            <span className="shrink-0 text-[10px] text-[#e6d7be]">
+                              {p.remainingUses === null
+                                ? "∞"
+                                : `${p.remainingUses}/${p.maxUses ?? "?"}`}
+                            </span>
+                          </button>
+                        ))}
                       </div>
-                    ) : (
-                      <p className="rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3 text-xs text-[#8f7b65]">
-                        {snapshot.encounter.paused
-                          ? "Combate pausado."
-                          : currentActorHidden
-                            ? "Movimento nas sombras..."
-                            : `Aguardando a ação de ${activeActor?.name ?? "outro participante"}.`}
-                      </p>
                     )}
+
+                    {/* Resumo tático — controles principais ficam na barra da Arena sobre o tabuleiro */}
+                    <div className="rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3 text-xs text-[#b9a48a]">
+                      {ownCombatTurn ? (
+                        <p>
+                          <strong className="text-[#f0c36a]">Seu controle está ativo</strong> na
+                          barra tática inferior: use Mover, Passo 1,5 m, Atacar, Magia, Táticas,
+                          Itens, Trocar arma ou Girar (ou clique/arraste no tabuleiro 3D).
+                        </p>
+                      ) : (
+                        <p>{tactical.turnHint}</p>
+                      )}
+                    </div>
                   </>
                 )}
 
@@ -2310,121 +2482,140 @@ function SessionTableLive({
 
             {/* ABA INICIATIVA / GRUPO */}
             {sideTab === "party" && (
-              <div className="space-y-2 text-xs">
-                {snapshot.encounter ? (
-                  snapshot.encounter.combat.initiative.map((entry, idx) => {
-                    const c = presentation.displayCombat.combatants.find(
-                      (item) => item.id === entry.id,
-                    );
-                    if (!c) return null;
-                    const active = !currentActorHidden && idx === snapshot.encounter!.combat.turnIndex;
-                    const playerVitality =
-                      snapshot.viewerRole === "player"
-                        ? snapshot.encounter!.enemyVitality[c.id]
-                        : null;
-                    const mode = isGmUi ? snapshot.encounter!.unitControl[c.id] : undefined;
-                    const ownerMember =
-                      c.team === "party" && c.ownerId
-                        ? snapshot.members.find((m) => m.userId === c.ownerId)
-                        : undefined;
-                    const ownerPresence = ownerMember
-                      ? resolveMemberPresenceState(ownerMember)
-                      : null;
-                    const unitLease = activeLeaseByCombatantId.get(c.id) ?? null;
-                    return (
-                      <div
-                        key={c.id}
-                        className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 ${
-                          active
-                            ? "border-[#f0c36a] bg-[#2c1f16]"
-                            : "border-[#3a2a1c] bg-[#17110d]"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate font-semibold text-[#f3e6d0]">
-                              <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
-                              {c.name}
-                            </p>
-                            {ownerPresence && (
-                              <span
-                                title={
-                                  ownerPresence === "indeterminate"
-                                    ? "Presença indeterminada — não libera controle temporário"
-                                    : undefined
-                                }
-                                className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${presenceBadgeClasses(ownerPresence)}`}
-                              >
-                                {SESSION_PRESENCE_LABELS[ownerPresence]}
-                              </span>
-                            )}
-                            {c.team === "party" && c.ownerId && (
-                              <span
-                                className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${
-                                  unitLease
-                                    ? unitLease.controller === "gm_manual"
-                                      ? "border-amber-600/70 bg-amber-950/60 text-amber-200"
-                                      : "border-sky-600/70 bg-sky-950/60 text-sky-200"
-                                    : "border-[#3a2a1c] bg-[#221812] text-[#d6c3a9]"
-                                }`}
-                              >
-                                {unitLease
-                                  ? PC_LEASE_CONTROLLER_LABELS[unitLease.controller]
-                                  : "Jogador"}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#b9a48a]">
-                            {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
-                              ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
-                              : (playerVitality?.label ?? "Ativo")}
-                            {c.restraint && ` · Algemado (${c.restraint.label})`}
-                            {c.conditions.length > 0 && ` · ${c.conditions.join(", ")}`}
-                          </p>
-                        </div>
-                        {isGmUi && c.team === "party" && c.ownerId && unitLease && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "revoke")}
-                            className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200 hover:bg-red-950/70"
-                          >
-                            Devolver
-                          </button>
-                        )}
-                        {!isGmUi && c.ownerId === snapshot.you && unitLease && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "reclaim")}
-                            className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
-                          >
-                            Retomar
-                          </button>
-                        )}
-                        {isGmUi && !(c.team === "party" && c.ownerId) && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              void sendCommand({
-                                type: "set_unit_control",
-                                combatantId: c.id,
-                                control: mode === "manual" ? "auto" : "manual",
-                              })
-                            }
-                            className={`rounded px-2 py-1 text-[10px] font-medium ${
-                              mode === "manual"
-                                ? "bg-[#c45c26] text-white"
-                                : "bg-sky-900/60 text-sky-200"
+              <div className="space-y-3 text-xs">
+                {encounter ? (
+                  <>
+                    <div className="space-y-2">
+                      {encounter.combat.initiative.map((entry, idx) => {
+                        const c = boardDisplayCombat.combatants.find(
+                          (item) => item.id === entry.id,
+                        );
+                        if (!c) return null;
+                        const active = !currentActorHidden && idx === encounter.combat.turnIndex;
+                        const playerVitality = playerEncounter
+                          ? playerEncounter.enemyVitality[c.id]
+                          : null;
+                        const mode = gmEncounter ? gmEncounter.unitControl[c.id] : undefined;
+                        const ownerMember =
+                          c.team === "party" && c.ownerId
+                            ? snapshot.members.find((m) => m.userId === c.ownerId)
+                            : undefined;
+                        const ownerPresence = ownerMember
+                          ? resolveMemberPresenceState(ownerMember)
+                          : null;
+                        const unitLease = activeLeaseByCombatantId.get(c.id) ?? null;
+                        return (
+                          <div
+                            key={c.id}
+                            onMouseEnter={() => setHoverId(c.id)}
+                            onMouseLeave={() => setHoverId(undefined)}
+                            className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition-colors ${
+                              active
+                                ? "border-[#f0c36a] bg-[#2c1f16]"
+                                : hoverId === c.id
+                                  ? "border-[#d4a054]/60 bg-[#221812]"
+                                  : "border-[#3a2a1c] bg-[#17110d]"
                             }`}
                           >
-                            {mode === "manual" ? "Manual" : "IA"}
-                          </button>
-                        )}
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="truncate font-semibold text-[#f3e6d0]">
+                                  <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
+                                  {c.name}
+                                </p>
+                                {ownerPresence && (
+                                  <span
+                                    title={
+                                      ownerPresence === "indeterminate"
+                                        ? "Presença indeterminada — não libera controle temporário"
+                                        : undefined
+                                    }
+                                    className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${presenceBadgeClasses(ownerPresence)}`}
+                                  >
+                                    {SESSION_PRESENCE_LABELS[ownerPresence]}
+                                  </span>
+                                )}
+                                {c.team === "party" && c.ownerId && (
+                                  <span
+                                    className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${
+                                      unitLease
+                                        ? unitLease.controller === "gm_manual"
+                                          ? "border-amber-600/70 bg-amber-950/60 text-amber-200"
+                                          : "border-sky-600/70 bg-sky-950/60 text-sky-200"
+                                        : "border-[#3a2a1c] bg-[#221812] text-[#d6c3a9]"
+                                    }`}
+                                  >
+                                    {unitLease
+                                      ? PC_LEASE_CONTROLLER_LABELS[unitLease.controller]
+                                      : "Jogador"}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#b9a48a]">
+                                {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
+                                  ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
+                                  : (playerVitality?.label ?? "Ativo")}
+                                {c.restraint && ` · Algemado (${c.restraint.label})`}
+                                {c.conditions.length > 0 && ` · ${formatConditionsPt(c.conditions)}`}
+                              </p>
+                            </div>
+                            {isGmUi && c.team === "party" && c.ownerId && unitLease && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "revoke")}
+                                className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200 hover:bg-red-950/70"
+                              >
+                                Devolver
+                              </button>
+                            )}
+                            {!isGmUi && c.ownerId === snapshot.you && unitLease && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "reclaim")}
+                                className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
+                              >
+                                Retomar
+                              </button>
+                            )}
+                            {isGmUi && !(c.team === "party" && c.ownerId) && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void sendCommand({
+                                    type: "set_unit_control",
+                                    combatantId: c.id,
+                                    control: mode === "manual" ? "auto" : "manual",
+                                  })
+                                }
+                                className={`rounded px-2 py-1 text-[10px] font-medium ${
+                                  mode === "manual"
+                                    ? "bg-[#c45c26] text-white"
+                                    : "bg-sky-900/60 text-sky-200"
+                                }`}
+                              >
+                                {mode === "manual" ? "Manual" : "IA"}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {snapshot.scene.party.length > 0 && (
+                      <div className="rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3">
+                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                          Dano do Grupo
+                        </p>
+                        <DamageMeter
+                          builds={snapshot.scene.party}
+                          current={currentDamage}
+                          accumulated={currentDamage}
+                        />
                       </div>
-                    );
-                  })
+                    )}
+                  </>
                 ) : (
                   snapshot.members.map((m) => {
                     const pState = resolveMemberPresenceState(m);
@@ -2531,7 +2722,266 @@ function SessionTableLive({
             )}
           </div>
         </aside>
+        )}
       </div>
+      {isMobileCombat && mobileSheet && (
+        <BottomSheet
+          title={
+            mobileSheet === "party"
+              ? "Iniciativa & Dano"
+              : mobileSheet === "log"
+                ? "Registro de Combate"
+                : mobileSheet === "gm"
+                  ? "Painel do Mestre"
+                  : "Mesa & Utilitários"
+          }
+          onClose={() => setMobileSheet(null)}
+        >
+          {mobileSheet === "party" && encounter && (
+            <div className="space-y-3 text-xs">
+              <div className="space-y-2">
+                {encounter.combat.initiative.map((entry, idx) => {
+                  const c = boardDisplayCombat.combatants.find((item) => item.id === entry.id);
+                  if (!c) return null;
+                  const active = !currentActorHidden && idx === encounter.combat.turnIndex;
+                  const playerVitality = playerEncounter
+                    ? playerEncounter.enemyVitality[c.id]
+                    : null;
+                  const mode = gmEncounter ? gmEncounter.unitControl[c.id] : undefined;
+                  return (
+                    <div
+                      key={c.id}
+                      onClick={() => setHoverId(hoverId === c.id ? undefined : c.id)}
+                      className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 ${
+                        active ? "border-[#f0c36a] bg-[#2c1f16]" : "border-[#3a2a1c] bg-[#17110d]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#f3e6d0]">
+                          <span className="mr-1.5 text-[#d4a054]">{entry.total}</span>
+                          {c.name}
+                        </p>
+                        <p className="text-[11px] text-[#b9a48a]">
+                          {c.team === "party" || isGmUi || snapshot.settings.showEnemyHpToPlayers
+                            ? `${c.hp}/${c.maxHp} PV${(c.nonlethalDamage ?? 0) > 0 ? ` · Contusão ${c.nonlethalDamage}` : ""}`
+                            : (playerVitality?.label ?? "Ativo")}
+                          {c.conditions.length > 0 && ` · ${formatConditionsPt(c.conditions)}`}
+                        </p>
+                      </div>
+                      {isGmUi && !(c.team === "party" && c.ownerId) && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void sendCommand({
+                              type: "set_unit_control",
+                              combatantId: c.id,
+                              control: mode === "manual" ? "auto" : "manual",
+                            });
+                          }}
+                          className={`rounded px-2 py-1 text-[10px] font-medium ${
+                            mode === "manual"
+                              ? "bg-[#c45c26] text-white"
+                              : "bg-sky-900/60 text-sky-200"
+                          }`}
+                        >
+                          {mode === "manual" ? "Manual" : "IA"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              {snapshot.scene.party.length > 0 && (
+                <div className="rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#d4a054]">
+                    Dano do Grupo
+                  </p>
+                  <DamageMeter
+                    builds={snapshot.scene.party}
+                    current={currentDamage}
+                    accumulated={currentDamage}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          {mobileSheet === "log" && encounter && (
+            <div className="space-y-3 text-xs">
+              <CombatLogBody combat={encounter.combat} builds={snapshot.scene.party} />
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold text-[#d4a054]">Histórico da sessão</p>
+                {snapshot.events.slice(-25).reverse().map((ev) => (
+                  <div
+                    key={ev.id}
+                    className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                      ev.visibility === "gm-secret"
+                        ? "border-purple-800/60 bg-purple-950/30 text-purple-200"
+                        : "border-[#3a2a1c] bg-[#16100c] text-[#d6c3a9]"
+                    }`}
+                  >
+                    {ev.summary}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {mobileSheet === "gm" && isGmUi && snapshot.viewerRole === "gm" && (
+            <div className="space-y-3">
+              {activeActor && isActorNonPlayer && (
+                <div className="flex gap-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-2.5">
+                  <button
+                    type="button"
+                    disabled={busy || paused}
+                    onClick={() => {
+                      setMobileSheet(null);
+                      void sendCommand({ type: "ai_step_action", actorId: activeActor.id });
+                    }}
+                    className="flex-1 rounded-lg border border-sky-700/60 bg-sky-950/50 py-2 text-xs font-medium text-sky-200"
+                  >
+                    1 ação IA
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || paused}
+                    onClick={() => {
+                      setMobileSheet(null);
+                      void sendCommand({ type: "ai_play_unit_turn", actorId: activeActor.id });
+                    }}
+                    className="flex-1 rounded-lg bg-sky-700 py-2 text-xs font-semibold text-white"
+                  >
+                    Turno IA
+                  </button>
+                </div>
+              )}
+              <GmSessionControlPanel
+                snapshot={snapshot}
+                busy={busy}
+                pickingMoveTargetId={pickingMoveTargetId}
+                onTogglePickMoveTarget={(id) => {
+                  setPickingMoveTargetId(id);
+                  if (id) setMobileSheet(null);
+                }}
+                pickingSoundOrigin={pickingSoundOrigin}
+                customSoundOrigin={customSoundOrigin}
+                onTogglePickSoundOrigin={() => {
+                  setPickingSoundOrigin((v) => !v);
+                  setMobileSheet(null);
+                }}
+                gmFogContour={gmFogContour}
+                onToggleGmFogContour={() => setGmFogContour((v) => !v)}
+                visionTool={visionTool}
+                onSelectVisionTool={(tool) => {
+                  setPickingMoveTargetId(null);
+                  setPickingSoundOrigin(false);
+                  setVisionTool(tool);
+                  if (tool) setMobileSheet(null);
+                }}
+                onInspectAsHero={(heroId) => {
+                  setVisionTool(null);
+                  setMobileSheet(null);
+                  onChangeViewAsHeroId(heroId);
+                  onChangeViewAsPlayer(true);
+                }}
+                onOpenWrapUp={() => {
+                  setMobileSheet(null);
+                  setShowWrapUp(true);
+                }}
+                proposalsSignal={proposalsSignal}
+                delegationSignal={delegationSignal}
+                onPendingProposalsChange={onPendingProposalsChange}
+                onProposalApproved={onReload}
+                onSend={sendCommand}
+              />
+            </div>
+          )}
+          {mobileSheet === "table" && !isGmUi && (
+            <div className="space-y-3 text-xs">
+              {myHeroId && heroLightItems.length > 0 && rawVision?.enabled && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[#d4a054]">Fontes de luz</p>
+                  {heroLightItems.map((item) => {
+                    const isLit = Boolean(
+                      rawVision.visibleLightSources.some(
+                        (s) => s.id === `hero-light:${myHeroId}:${item.id}`,
+                      ),
+                    );
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={busy || paused}
+                        onClick={() =>
+                          void sendCommand({
+                            type: "hero_toggle_light",
+                            heroId: myHeroId,
+                            itemId: item.id,
+                            active: !isLit,
+                          })
+                        }
+                        className={`w-full rounded-xl border py-2.5 text-xs font-semibold ${
+                          isLit
+                            ? "border-[#d97736] bg-[#361d10] text-[#ffd4ad]"
+                            : "border-[#3a2a1c] bg-[#221812] text-[#f0c36a]"
+                        }`}
+                      >
+                        {isLit ? `🔥 Apagar ${item.label}` : `🔥 Acender ${item.label}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {snapshot.settings.allowPlayerFreeRoll && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold text-[#d4a054]">Rolagem livre</p>
+                  <div className="flex gap-1.5">
+                    <input
+                      value={freeDiceExpr}
+                      onChange={(e) => setFreeDiceExpr(e.target.value)}
+                      placeholder="1d20+3"
+                      className="min-w-0 flex-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void sendCommand({
+                          type: "roll_check",
+                          check: {
+                            mode: "dice",
+                            expr: freeDiceExpr.trim() || "1d20",
+                            label: `${myMember?.heroName ?? myMember?.alias ?? "Jogador"} rolou`,
+                            visibility: "public",
+                          },
+                        })
+                      }
+                      className="rounded-lg bg-[#c45c26] px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      Rolar
+                    </button>
+                  </div>
+                </div>
+              )}
+              {snapshot.viewerRole === "player" &&
+                snapshot.artifactRevelations &&
+                snapshot.artifactRevelations.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold text-amber-300">
+                      Visões & Revelações ({snapshot.artifactRevelations.length})
+                    </p>
+                    {snapshot.artifactRevelations.map((rev) => (
+                      <div key={rev.id} className="rounded-lg bg-[#140f0c] p-2.5 text-[11px]">
+                        <p className="font-semibold text-[#f0c36a]">{rev.title}</p>
+                        <p className="mt-0.5 whitespace-pre-wrap text-[#e6d7be]">{rev.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+          )}
+        </BottomSheet>
+      )}
       {showWrapUp && (
         <SessionWrapUpModal
           campaignId={campaignId}
@@ -2556,7 +3006,7 @@ function SessionTableLive({
             role="dialog"
             aria-modal="true"
             aria-label="Minha ficha na campanha"
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-3"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3"
           >
             <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#3a2a1c] bg-[#16100c] shadow-2xl">
               <div className="flex items-center justify-between border-b border-[#3a2a1c] bg-[#221812] px-4 py-3">

@@ -114,6 +114,8 @@ export interface GmCampaignSettings {
   shopPolicy?: GmShopPolicySettings;
   /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
   absenceControlPolicy?: GmCampaignAbsencePolicy;
+  /** Timer opcional (segundos) para Ataque de Oportunidade. Ausente/null = desligado (sem recusa automática). */
+  aooTimerSeconds?: number | null;
 }
 
 export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
@@ -122,6 +124,7 @@ export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
   allowPlayerFreeRoll: true,
   defaultAiDifficulty: "adventurer",
   shopPolicy: DEFAULT_GM_SHOP_POLICY,
+  aooTimerSeconds: null,
 };
 
 export interface GmMonsterOverride {
@@ -244,6 +247,12 @@ export interface GmRunClock {
   deadlineAt?: string;
   remainingMs?: number;
   pausedAt?: string;
+  /** Chave estável do pendingAoo atual para o timer opcional de AoO. */
+  aooKey?: string;
+  /** Prazo ISO do AoO quando timer opcional está ativo e a sessão não está pausada. */
+  aooDeadlineAt?: string;
+  /** Saldo congelado (ms) do timer de AoO durante pausa da sessão. */
+  aooRemainingMs?: number;
 }
 
 export interface GmEncounterRunData {
@@ -425,6 +434,7 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
     yourHeroId: string | null;
     currentActorHidden?: boolean;
     paused: boolean;
+    clock?: GmRunClock;
     outcome?: GmEncounterOutcome;
     outcomeNote?: string;
     vision?: ViewerVisionProjection;
@@ -511,6 +521,7 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
     hiddenUnits: GmEncounterUnitSpec[];
     legalActions: CombatAction[];
     paused: boolean;
+    clock?: GmRunClock;
     outcome?: GmEncounterOutcome;
     outcomeNote?: string;
     vision?: ViewerVisionProjection;

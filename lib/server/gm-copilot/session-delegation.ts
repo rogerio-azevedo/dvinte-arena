@@ -17,6 +17,7 @@ import {
 import {
   combatConcealmentForAttack,
   resolveCombatActionWithFogBump,
+  syncRunAooClock,
   syncRunVisionMemory,
 } from "@/lib/game/gm-campaign/engine";
 import type { GmEncounterRunData, GmSessionPhase } from "@/lib/game/gm-campaign/types";
@@ -1493,7 +1494,7 @@ export async function executeDelegatedCombatActionForMcp(
         delete run.vision.stealthedUnits[combatant.id];
       }
 
-      const syncedRun = syncRunVisionMemory(run);
+      const syncedRun = syncRunAooClock(syncRunVisionMemory(run), campSettings, now);
       await tx
         .update(gmEncounterRun)
         .set({ data: syncedRun, updatedAt: now })

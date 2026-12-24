@@ -1600,3 +1600,99 @@ export function toggleDoorOnMapAndVisual(input: {
 
   return { map: nextMap, customVisual: nextVisual, summary, wasSecret };
 }
+
+/**
+ * Gera chave determinística do `pendingAoo` atual para controle de timer opcional.
+ */
+export function pendingAooClockKey(combat: CombatState): string | null {
+  const aoo = combat.pendingAoo;
+  if (!aoo) return null;
+  return `${combat.round}:${combat.log.length}:${aoo.reactorId}:${aoo.moverId}`;
+}
+
+/**
+ * Sincroniza o relógio opcional de Ataque de Oportunidade no `GmEncounterRunData`.
+ * Por padrão (`settings.aooTimerSeconds` ausente/null), NENHUM timer ou prazo é criado.
+ */
+export function syncRunAooClock(
+  run: GmEncounterRunData,
+  settings: Pick<GmCampaignSettings, "aooTimerSeconds"> | null | undefined,
+  now: Date,
+): GmEncounterRunData {
+  const next = structuredClone(run);
+  const key = pendingAooClockKey(next.combat);
+  const timerSeconds = settings?.aooTimerSeconds ?? null;
+
+  if (!key || !timerSeconds || timerSeconds <= 0) {
+    if (next.clock) {
+      delete next.clock.aooKey;
+      delete next.clock.aooDeadlineAt;
+      delete next.clock.aooRemainingMs;
+    }
+    return next;
+  }
+
+  const clock = { ...(next.clock ?? {}) };
+  if (clock.aooKey !== key) {
+    const durationMs = Math.round(timerSeconds * 1000);
+    clock.aooKey = key;
+    clock.aooRemainingMs = durationMs;
+    clock.aooDeadlineAt = clock.pausedAt
+      ? undefined
+      : new Date(now.getTime() + durationMs).toISOString();
+    if (!clock.aooDeadlineAt) delete clock.aooDeadlineAt;
+  }
+  next.clock = clock;
+  return next;
+}
+
+/**
+ * Congela o relógio da run (incluindo o timer opcional de AoO) ao pausar a sessão.
+ */
+export function pauseRunClock(run: GmEncounterRunData, now: Date): GmEncounterRunData {
+  const next = structuredClone(run);
+  const clock = { ...(next.clock ?? {}) };
+  const nowMs = now.getTime();
+  if (clock.aooDeadlineAt) {
+    const deadlineMs = Date.parse(clock.aooDeadlineAt);
+    clock.aooRemainingMs = Number.isFinite(deadlineMs)
+      ? Math.max(0, deadlineMs - nowMs)
+      : (clock.aooRemainingMs ?? 0);
+    delete clock.aooDeadlineAt;
+  }
+  clock.pausedAt = now.toISOString();
+  next.clock = clock;
+  return next;
+}
+
+/**
+ * Retoma o relógio da run a partir do saldo congelado (inclusive timer opcional de AoO).
+ */
+export function resumeRunClock(
+  run: GmEncounterRunData,
+  settings: Pick<GmCampaignSettings, "aooTimerSeconds"> | null | undefined,
+  now: Date,
+): GmEncounterRunData {
+  const next = structuredClone(run);
+  const clock = { ...(next.clock ?? {}) };
+  delete clock.pausedAt;
+  const key = pendingAooClockKey(next.combat);
+  const timerSeconds = settings?.aooTimerSeconds ?? null;
+
+  if (key && timerSeconds && timerSeconds > 0) {
+    const remainingMs =
+      clock.aooKey === key && typeof clock.aooRemainingMs === "number"
+        ? Math.max(0, clock.aooRemainingMs)
+        : Math.round(timerSeconds * 1000);
+    clock.aooKey = key;
+    clock.aooRemainingMs = remainingMs;
+    clock.aooDeadlineAt = new Date(now.getTime() + remainingMs).toISOString();
+  } else {
+    delete clock.aooKey;
+    delete clock.aooDeadlineAt;
+    delete clock.aooRemainingMs;
+  }
+
+  next.clock = clock;
+  return next;
+}

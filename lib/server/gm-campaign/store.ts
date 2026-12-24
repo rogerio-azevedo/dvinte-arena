@@ -51,12 +51,15 @@ import {
   combatConcealmentForAttack,
   extractHeroVitals,
   initialHeroVitals,
+  pauseRunClock,
   resolveAdHocCheck,
   resolveCombatActionWithFogBump,
+  resumeRunClock,
   spawnImprovisedNpcsInScene,
   spawnImprovisedUnitsInCombat,
   startEncounterFromRevision,
   syncHpConditions,
+  syncRunAooClock,
   syncRunVisionMemory,
   syncSceneVisionMemory,
   toggleDoorOnMapAndVisual,
@@ -3095,7 +3098,7 @@ export async function executeGmSessionCommand(
           );
         }
 
-        const syncedRun = syncRunVisionMemory(run);
+        const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
         await tx
           .update(gmEncounterRun)
           .set({ data: syncedRun, updatedAt: now })
@@ -3484,7 +3487,7 @@ export async function executeGmSessionCommand(
           delete run.vision.stealthedUnits[actor.id];
         }
 
-        const syncedRun = syncRunVisionMemory(run);
+        const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
         await tx
           .update(gmEncounterRun)
           .set({ data: syncedRun, updatedAt: now })
@@ -3727,8 +3730,7 @@ export async function executeGmSessionCommand(
         nextPhase = "paused";
         nextPausedReason = cmd.reason ?? "Pausa solicitada pelo mestre";
         if (activeRunRow) {
-          const run = structuredClone(activeRunRow.data);
-          run.clock = { ...(run.clock ?? {}), pausedAt: nowIso };
+          const run = pauseRunClock(activeRunRow.data, now);
           await tx
             .update(gmEncounterRun)
             .set({ status: "paused", data: run, updatedAt: now })
@@ -3758,8 +3760,7 @@ export async function executeGmSessionCommand(
         nextPhase = activeRunRow && activeRunRow.status !== "finished" ? "combat" : "scene";
         nextPausedReason = null;
         if (activeRunRow && activeRunRow.status === "paused") {
-          const run = structuredClone(activeRunRow.data);
-          if (run.clock) delete run.clock.pausedAt;
+          const run = resumeRunClock(activeRunRow.data, camp.settings, now);
           await tx
             .update(gmEncounterRun)
             .set({ status: "active", data: run, updatedAt: now })
@@ -4278,7 +4279,7 @@ export async function executeGmSessionCommand(
               now,
             });
 
-            const syncedRun = syncRunVisionMemory(run);
+            const syncedRun = syncRunAooClock(syncRunVisionMemory(run), camp.settings, now);
             await tx
               .update(gmEncounterRun)
               .set({ data: syncedRun, updatedAt: now })

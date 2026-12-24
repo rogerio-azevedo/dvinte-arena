@@ -12,9 +12,12 @@ import {
   buildSessionSceneState,
   combatConcealmentForAttack,
   initialHeroVitals,
+  pauseRunClock,
   resolveAdHocCheck,
   resolveCombatActionWithFogBump,
+  resumeRunClock,
   startEncounterFromRevision,
+  syncRunAooClock,
   syncRunVisionMemory,
   toggleHeroLightInVision,
   validateEncounterDraft,
@@ -1211,5 +1214,86 @@ describe("Domínio puro · Campanha com Mestre", () => {
         hideTotal: 18,
       }).success,
     ).toBe(true);
+  });
+
+  it("relógio opcional de AoO fica desligado por padrão, congela na pausa e retoma pelo saldo restante", () => {
+    const heroes = makeParty(5);
+    const creatures = makeCreatures();
+    const rev = buildPublishedRevision({
+      encounterId: "enc-aoo",
+      revisionNumber: 1,
+      draft: {
+        schemaVersion: 1,
+        title: "Teste AoO",
+        objective: "",
+        publicDescription: "",
+        privateNotes: "",
+        mapPresetId: "camp-night",
+        aiDifficulty: "adventurer",
+        units: [
+          {
+            unitId: "u-guard",
+            label: "Guarda",
+            source: { kind: "creature", creatureId: "cr-guard" },
+            team: "monsters",
+            position: { x: 5, y: 2 },
+            control: "manual",
+          },
+        ],
+      },
+      creatures,
+      publishedAt: "2026-12-23T12:00:00.000Z",
+    });
+    const run = startEncounterFromRevision({
+      revisionId: "rev-aoo",
+      revision: rev,
+      heroes,
+      seed: 4242,
+    });
+    run.combat.pendingAoo = {
+      reactorId: "hero-a",
+      moverId: "u-guard",
+      from: { x: 5, y: 2 },
+      reason: "saiu de quadrado ameaçado",
+      remainingPath: [{ x: 6, y: 2 }],
+      remainingReactorIds: [],
+      interrupted: { type: "move", actorId: "u-guard", destination: { x: 6, y: 2 } },
+      moveOpts: {},
+    };
+
+    const t0 = new Date("2026-12-24T12:00:00.000Z");
+
+    // 1. Padrão: aooTimerSeconds === null -> nenhum deadline criado
+    expect(DEFAULT_GM_CAMPAIGN_SETTINGS.aooTimerSeconds).toBeNull();
+    const withoutTimer = syncRunAooClock(run, DEFAULT_GM_CAMPAIGN_SETTINGS, t0);
+    expect(withoutTimer.clock?.aooDeadlineAt).toBeUndefined();
+    expect(withoutTimer.clock?.aooRemainingMs).toBeUndefined();
+
+    // 2. Com timer opcional de 15s: cria deadline t0 + 15s
+    const withTimerSettings = { ...DEFAULT_GM_CAMPAIGN_SETTINGS, aooTimerSeconds: 15 };
+    const started = syncRunAooClock(run, withTimerSettings, t0);
+    expect(started.clock?.aooRemainingMs).toBe(15_000);
+    expect(started.clock?.aooDeadlineAt).toBe(new Date(t0.getTime() + 15_000).toISOString());
+
+    // 3. Pausa após 4s -> congela em 11s restantes e remove deadline
+    const tPause = new Date(t0.getTime() + 4_000);
+    const pausedRun = pauseRunClock(started, tPause);
+    expect(pausedRun.clock?.pausedAt).toBe(tPause.toISOString());
+    expect(pausedRun.clock?.aooDeadlineAt).toBeUndefined();
+    expect(pausedRun.clock?.aooRemainingMs).toBe(11_000);
+
+    // 4. Retoma 60s depois -> recalcula deadline = tResume + 11s (não expira durante a pausa!)
+    const tResume = new Date(tPause.getTime() + 60_000);
+    const resumedRun = resumeRunClock(pausedRun, withTimerSettings, tResume);
+    expect(resumedRun.clock?.pausedAt).toBeUndefined();
+    expect(resumedRun.clock?.aooRemainingMs).toBe(11_000);
+    expect(resumedRun.clock?.aooDeadlineAt).toBe(new Date(tResume.getTime() + 11_000).toISOString());
+
+    // 5. Resolvido o AoO -> limpa campos de AoO do relógio
+    resumedRun.combat.pendingAoo = undefined;
+    const cleared = syncRunAooClock(resumedRun, withTimerSettings, new Date(tResume.getTime() + 2_000));
+    expect(cleared.clock?.aooKey).toBeUndefined();
+    expect(cleared.clock?.aooDeadlineAt).toBeUndefined();
+    expect(cleared.clock?.aooRemainingMs).toBeUndefined();
   });
 });

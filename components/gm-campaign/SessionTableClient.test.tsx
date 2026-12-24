@@ -1,13 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getLegalActions } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { AttackFx } from "@/lib/game/attack-fx";
 import type { GmSessionSnapshot, PlayerSessionSnapshot } from "@/lib/game/gm-campaign/types";
-import type { CombatEvent, CombatState } from "@/lib/rules/types";
+import type { CombatAction, CombatEvent, CombatState } from "@/lib/rules/types";
 import { SessionTableClient } from "./SessionTableClient";
 
 interface CapturedBoardProps {
@@ -137,13 +138,20 @@ function makeSnapshot(
   role: "gm" | "player",
   revision: number,
   combat: CombatState,
-  extra?: { runId?: string; currentActorHidden?: boolean },
+  extra?: {
+    runId?: string;
+    currentActorHidden?: boolean;
+    legalActions?: CombatAction[];
+    paused?: boolean;
+    aooTimerSeconds?: number | null;
+    clock?: { aooKey?: string; aooDeadlineAt?: string; aooRemainingMs?: number; pausedAt?: string };
+  },
 ): GmSessionSnapshot | PlayerSessionSnapshot {
   const base = {
     campaignId: "camp-1",
     campaignTitle: "As Cinzas do Primeiro Deus (Teste)",
     sessionId: "sess-1",
-    phase: "combat" as const,
+    phase: extra?.paused ? ("paused" as const) : ("combat" as const),
     revision,
     viewingAsPlayer: false,
     you: role === "gm" ? "user-gm" : "user-player",
@@ -152,6 +160,7 @@ function makeSnapshot(
       showEnemyHpToPlayers: false,
       allowPlayerFreeRoll: true,
       defaultAiDifficulty: "adventurer" as const,
+      aooTimerSeconds: extra?.aooTimerSeconds ?? null,
     },
     members: [
       {
@@ -212,8 +221,9 @@ function makeSnapshot(
         combat,
         unitControl: { c1: "manual" },
         hiddenUnits: [],
-        legalActions: [],
-        paused: false,
+        legalActions: extra?.legalActions ?? [],
+        paused: extra?.paused ?? false,
+        clock: extra?.clock,
       },
     };
   }
@@ -228,10 +238,11 @@ function makeSnapshot(
       mapRef: { kind: "blank", mode: "grid", width: 12, height: 10 },
       combat,
       enemyVitality: { c1: { combatantId: "c1", band: "unhurt", label: "Ileso" } },
-      legalActions: [],
+      legalActions: extra?.legalActions ?? [],
       yourHeroId: "kael",
       currentActorHidden: extra?.currentActorHidden ?? false,
-      paused: false,
+      paused: extra?.paused ?? false,
+      clock: extra?.clock,
     },
   };
 }
@@ -496,5 +507,169 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
     expect(latestBoardProps?.combat.combatants.find((c) => c.id === "kael")?.hp).toBe(115);
     expect(latestBoardProps?.dice?.throws).toHaveLength(0);
     expect(latestBoardProps?.fx).toHaveLength(0);
+  });
+
+  test("renderiza ActionBar completa da Arena no turno do jogador (Mover, Passo 1,5 m, Atacar, Magia em PT-BR, Táticas, Girar, Encerrar)", async () => {
+    const combat = makeCombatFixture({
+      constructPos: { x: 3, y: 2 },
+      log: [{ seq: 0, type: "turn", actorId: "kael", message: "Vez de Kael." }],
+    });
+    combat.turnIndex = 1; // vez de Kael
+    const kael = combat.combatants.find((c) => c.id === "kael")!;
+    kael.feats = ["power-attack", "combat-expertise"];
+    kael.spellcasting = "prepared";
+    kael.spellAbility = "wis";
+    kael.casterLevel = 3;
+    kael.spells = [{ id: "cure-moderate-wounds", remaining: 1 }];
+    kael.spellSlots = [{ level: 2, remaining: 1, max: 1 }];
+    kael.attacks = [
+      {
+        id: "greatsword",
+        name: "Espada grande",
+        kind: "melee",
+        damage: "2d6",
+        damageType: "slashing",
+        critRange: 19,
+        critMultiplier: 2,
+        rangeIncrement: 0,
+        reachFeet: 5,
+        attackBonus: 4,
+        damageBonus: 6,
+        twoHanded: true,
+      },
+    ];
+    const legal = getLegalActions(combat, "kael");
+    const snap = makeSnapshot("player", 1, combat, { legalActions: legal });
+
+    const fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => snap,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+
+    // Todos os botões principais da ActionBar da Arena presentes
+    expect(screen.getByRole("button", { name: /^Mover/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Passo 1,5 m/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Atacar/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Magia/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Táticas/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Encerrar turno/i })).toBeTruthy();
+
+    // Popover de Magia exibe nome localizado em português (não spellId em inglês)
+    fireEvent.click(screen.getByRole("button", { name: /^Magia/i }));
+    const spellDialog = screen.getByRole("dialog", { name: /Magias/i });
+    expect(within(spellDialog).getByRole("button", { name: /Curar Ferimentos Moderados/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Magia/i }));
+
+    // Popover de Táticas exibe Ataque Poderoso, Especialização e Defesa Total
+    fireEvent.click(screen.getByRole("button", { name: /^Táticas/i }));
+    const tacticsDialog = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    expect(within(tacticsDialog).getByText(/Ataque Poderoso/i)).toBeTruthy();
+    expect(within(tacticsDialog).getByText(/Especialização em Combate/i)).toBeTruthy();
+    expect(within(tacticsDialog).getByRole("button", { name: /Defesa total/i })).toBeTruthy();
+  });
+
+  test("AoO sem timer por padrão não recusa automaticamente e timer opcional congela enquanto sessão está pausada", async () => {
+    const combat = makeCombatFixture({
+      constructPos: { x: 3, y: 2 },
+      log: [{ seq: 0, type: "turn", actorId: "c1", message: "Vez de Construto Astral 1." }],
+    });
+    combat.pendingAoo = {
+      reactorId: "kael",
+      moverId: "c1",
+      from: { x: 3, y: 2 },
+      reason: "saiu de quadrado ameaçado",
+      remainingPath: [{ x: 4, y: 2 }],
+      remainingReactorIds: [],
+      interrupted: { type: "move", actorId: "c1", destination: { x: 4, y: 2 } },
+      moveOpts: {},
+    };
+    const aooLegal: CombatAction[] = [
+      { type: "aoo", actorId: "kael", targetId: "c1" },
+      { type: "decline-aoo", actorId: "kael" },
+    ];
+
+    // 1. Sem timer configurado (padrão null)
+    let currentSnap = makeSnapshot("player", 20, combat, {
+      legalActions: aooLegal,
+      aooTimerSeconds: null,
+    });
+    const fetchMock = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      }
+      return { ok: true, status: 200, json: async () => currentSnap };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    const prompt = await screen.findByTestId("aoo-prompt");
+    expect(prompt.textContent).toContain("Sem recusa automática");
+
+    // 2. Com timer opcional (10s) e sessão pausada -> mostra Timer pausado e nunca envia POST decline-aoo
+    currentSnap = makeSnapshot("player", 21, combat, {
+      legalActions: aooLegal,
+      paused: true,
+      aooTimerSeconds: 10,
+      clock: {
+        aooKey: "1:1:kael:c1",
+        aooRemainingMs: 6500,
+        pausedAt: "2026-12-24T12:00:00.000Z",
+      },
+    });
+    await act(async () => {
+      eventSources[0]?.emitRevision(21);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("aoo-prompt").textContent).toContain("Timer pausado (6.5s restantes)");
+    });
+    const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(postCalls).toHaveLength(0);
+  });
+
+  test("mobile 390px renderiza InitiativeStrip, dock compacto com HeroLine e abre BottomSheet", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+
+    const combat = makeCombatFixture({
+      constructPos: { x: 3, y: 2 },
+      log: [{ seq: 0, type: "turn", actorId: "kael", message: "Vez de Kael." }],
+    });
+    combat.turnIndex = 1;
+    const snap = makeSnapshot("player", 30, combat, {
+      legalActions: getLegalActions(combat, "kael"),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => snap,
+      })),
+    );
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+
+    // Dock móvel com HeroLine + nav de painéis (Iniciativa, Log, Ficha, Mesa)
+    const dock = screen.getByLabelText("Controles de combate móveis");
+    expect(within(dock).getByText("Kael")).toBeTruthy();
+    expect(within(dock).getByText("PV 121/121")).toBeTruthy();
+
+    // Abre BottomSheet de Iniciativa & Dano
+    fireEvent.click(within(dock).getByRole("button", { name: /^Iniciativa$/i }));
+    const sheet = await screen.findByRole("dialog", { name: "Iniciativa & Dano" });
+    expect(within(sheet).getByText("Construto Astral 1")).toBeTruthy();
   });
 });

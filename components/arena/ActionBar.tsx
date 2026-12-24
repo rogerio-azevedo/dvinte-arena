@@ -271,6 +271,7 @@ export function ActionBar({
   onDamageMode,
   onDefensiveCast,
   movePreview = null,
+  extraContextSlot,
 }: {
   actor: Combatant | null;
   mode: ActionMode;
@@ -301,6 +302,8 @@ export function ActionBar({
   onDamageMode?: (mode: "lethal" | "nonlethal") => void;
   onDefensiveCast?: (value: boolean) => void;
   movePreview?: MoveSquarePreview | null;
+  /** Botões contextuais opcionais (ex.: poderes de artefato da campanha). */
+  extraContextSlot?: ReactNode;
 }) {
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
@@ -339,6 +342,8 @@ export function ActionBar({
   const grappleHogTies = legal.filter((action) => action.type === "grapple-hog-tie");
   const grappleReleases = legal.filter((action) => action.type === "grapple-release");
   const grappleStarts = legal.filter((action) => action.type === "grapple-start");
+  const monsterAbilities = legal.filter((action) => action.type === "monster-ability");
+  const stabilizes = legal.filter((action) => action.type === "stabilize");
   const hasNonlethalToggle =
     Boolean(onDamageMode) && legal.some((action) => action.damageMode === "nonlethal");
   const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
@@ -374,8 +379,16 @@ export function ActionBar({
 
   const hasPowerAttack = Boolean(actor && can("power-attack"));
   const hasCombatExpertise = Boolean(actor && can("combat-expertise"));
-  const hasClassAbilities = Boolean(actor && (can("rage") || can("smite") || layOnHands));
-  const hasManeuvers = Boolean(actor && (can("total-defense") || grappleStarts.length > 0));
+  const hasClassAbilities = Boolean(
+    actor && (can("rage") || can("smite") || layOnHands || monsterAbilities.length > 0),
+  );
+  const hasManeuvers = Boolean(
+    actor &&
+      (can("total-defense") ||
+        can("withdraw") ||
+        grappleStarts.length > 0 ||
+        stabilizes.length > 0),
+  );
   const hasTactics = Boolean(
     actor && (hasPowerAttack || hasCombatExpertise || hasClassAbilities || hasManeuvers),
   );
@@ -440,7 +453,14 @@ export function ActionBar({
     const onKey = (event: KeyboardEvent) => {
       if (!hotkeysEnabled || disabled || !actor) return;
       const target = event.target;
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (event.key === "Escape" && activeDrawer) {
@@ -780,6 +800,31 @@ export function ActionBar({
               <span className="text-xs text-[#f8cfc4]">Ação padrão</span>
             </button>
           )}
+          {monsterAbilities.map((action, idx) => {
+            const spec = actor.abilitiesSpec?.find((s) => s.id === action.abilityId);
+            const label = spec?.name ?? action.abilityId ?? "Habilidade especial";
+            const targetLabel = action.targetId ? ` → ${nameFor(action.targetId)}` : "";
+            return (
+              <button
+                key={`monster-ability-${action.abilityId ?? idx}-${action.targetId ?? ""}-${idx}`}
+                type="button"
+                disabled={disabled}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl border border-[#d4a054]/40 bg-[#4b2318] px-3 text-left text-sm text-white hover:bg-[#612c1d] ${
+                  phone ? "min-h-12 py-2.5" : "py-2"
+                }`}
+                onClick={() => {
+                  onAction(action);
+                  setDrawer(null);
+                }}
+              >
+                <span className="truncate font-medium">
+                  {label}
+                  {targetLabel}
+                </span>
+                <span className="shrink-0 text-xs text-[#f8cfc4]">Especial</span>
+              </button>
+            );
+          })}
         </section>
       )}
 
@@ -808,6 +853,44 @@ export function ActionBar({
               </div>
             </button>
           )}
+          {can("withdraw") && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[#3a2a1c] px-3 text-left text-sm text-[#f3e6d0] hover:bg-[#4c3826] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                const withdrawAct = legal.find((a) => a.type === "withdraw");
+                if (withdrawAct) onAction(withdrawAct);
+                setDrawer(null);
+              }}
+            >
+              <div>
+                <p className="font-medium">Retirada</p>
+                <p className="text-xs text-[#b9a48a]">Recua sem provocar AoO na saída · rodada completa</p>
+              </div>
+            </button>
+          )}
+          {stabilizes.map((action) => (
+            <button
+              key={`stabilize-${action.targetId}`}
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl bg-[#1f422d] px-3 text-left text-sm text-[#e8fff0] hover:bg-[#275439] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(action);
+                setDrawer(null);
+              }}
+            >
+              <div>
+                <p className="font-medium">Estabilizar · {nameFor(action.targetId)}</p>
+                <p className="text-xs text-[#a5e0ba]">Teste de Cura CD 15 · ação padrão</p>
+              </div>
+            </button>
+          ))}
           {grappleStarts.map((action) => (
             <button
               key={action.targetId}
@@ -1279,7 +1362,12 @@ export function ActionBar({
   if (phone) {
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
     const hasContextualRow = Boolean(
-      urgentItems.length > 0 || showPhoneTargets || activeSpellChip || damageModeToggle || styleButtons,
+      urgentItems.length > 0 ||
+        showPhoneTargets ||
+        activeSpellChip ||
+        damageModeToggle ||
+        styleButtons ||
+        extraContextSlot,
     );
     const hasUtilityRow = Boolean(actor);
 
@@ -1306,6 +1394,7 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
+              {extraContextSlot}
               {activeSpellChip}
               {damageModeToggle}
               {showPhoneTargets &&
@@ -1401,7 +1490,12 @@ export function ActionBar({
     targets.length > 0;
 
   const hasDesktopContextStrip = Boolean(
-    urgentItems.length > 0 || activeSpellChip || damageModeToggle || styleButtons || showDesktopTargets,
+    urgentItems.length > 0 ||
+      activeSpellChip ||
+      damageModeToggle ||
+      styleButtons ||
+      showDesktopTargets ||
+      extraContextSlot,
   );
 
   return (
@@ -1441,6 +1535,7 @@ export function ActionBar({
       {hasDesktopContextStrip && (
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
+          {extraContextSlot}
           {activeSpellChip}
           {damageModeToggle}
           {styleButtons}

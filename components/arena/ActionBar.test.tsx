@@ -720,4 +720,111 @@ describe("ActionBar UX reorganization (desktop & mobile)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Algemar \(Algemas\)/i }));
     expect(onAction).toHaveBeenCalledWith(hogTieAction);
   });
+
+  test("suporta monster-ability, stabilize, withdraw, extraContextSlot e ignora hotkeys com <select> focado", () => {
+    const onAction = vi.fn<(action: CombatAction) => void>();
+    const onMode = vi.fn();
+    const onExtra = vi.fn();
+    const dragon = makeCombatant({
+      id: "m-dragon",
+      name: "Dragão Jovem",
+      team: "monsters",
+      kind: "monster",
+      position: { x: 5, y: 5 },
+      abilities: { str: 18, dex: 10, con: 16, int: 12, wis: 12, cha: 12 },
+      hp: 60,
+      bab: 6,
+      attacks: [greatsword],
+    });
+    dragon.abilitiesSpec = [
+      {
+        id: "fire-breath",
+        name: "Sopro de Fogo",
+        trigger: "active",
+        cost: "standard",
+        effect: {
+          kind: "breath-weapon",
+          save: "ref",
+          saveDc: 15,
+          damage: "4d6",
+          damageType: "fire",
+        },
+      },
+    ];
+
+    const breathAction: CombatAction = {
+      type: "monster-ability",
+      actorId: "m-dragon",
+      abilityId: "fire-breath",
+      targetId: "pc-kael",
+    };
+    const stabilizeAction: CombatAction = {
+      type: "stabilize",
+      actorId: "m-dragon",
+      targetId: "m-ally",
+    };
+    const withdrawAction: CombatAction = {
+      type: "withdraw",
+      actorId: "m-dragon",
+    };
+
+    render(
+      <div>
+        <select aria-label="Seletor externo">
+          <option value="a">A</option>
+        </select>
+        <ActionBar
+          actor={dragon}
+          mode="move"
+          spellId={null}
+          legal={[
+            breathAction,
+            stabilizeAction,
+            withdrawAction,
+            { type: "attack", actorId: "m-dragon", targetId: "pc-kael" },
+            { type: "end-turn", actorId: "m-dragon" },
+          ]}
+          combatantNames={{ "pc-kael": "Kael", "m-ally": "Goblin Caído" }}
+          hint="Turno do monstro"
+          disabled={false}
+          onMode={onMode}
+          onSpell={() => {}}
+          onAction={onAction}
+          extraContextSlot={
+            <button type="button" onClick={onExtra}>
+              ✦ Poder de Artefato
+            </button>
+          }
+        />
+      </div>,
+    );
+
+    // Extra context slot renderiza na faixa contextual
+    fireEvent.click(screen.getByRole("button", { name: /Poder de Artefato/i }));
+    expect(onExtra).toHaveBeenCalledTimes(1);
+
+    // Hotkey é ignorada quando foco está em <select>
+    const select = screen.getByLabelText("Seletor externo");
+    select.focus();
+    fireEvent.keyDown(select, { key: "a" });
+    expect(onMode).not.toHaveBeenCalled();
+
+    // Táticas exibe monster-ability com nome traduzido, stabilize e withdraw
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const dialog = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /Sopro de Fogo → Kael/i }));
+    expect(onAction).toHaveBeenCalledWith(breathAction);
+
+    // Reabre para testar stabilize e withdraw
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const dialog2 = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    fireEvent.click(within(dialog2).getByRole("button", { name: /Estabilizar/i }));
+    expect(onAction).toHaveBeenCalledWith(stabilizeAction);
+
+    fireEvent.click(screen.getByRole("button", { name: /Táticas/i }));
+    const dialog3 = screen.getByRole("dialog", { name: /Talentos e táticas/i });
+    fireEvent.click(within(dialog3).getByRole("button", { name: /Retirada/i }));
+    expect(onAction).toHaveBeenCalledWith(withdrawAction);
+  });
 });

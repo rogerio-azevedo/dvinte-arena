@@ -221,7 +221,7 @@ export function InitiativeStrip({
   const currentRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    currentRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    currentRef.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [currentId]);
 
   return (

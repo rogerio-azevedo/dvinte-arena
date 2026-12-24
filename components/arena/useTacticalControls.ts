@@ -1,0 +1,549 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import type { BoardPathPreview } from "@/lib/minis/board-scene";
+import {
+  canUseAttackWhileProne,
+  getAttackOverlay,
+  getMoveRouteIndex,
+  getSpellOverlay,
+  isCrossbowAttack,
+  previewMoveTo,
+} from "@/lib/rules/combat/engine";
+import { hasCondition } from "@/lib/rules/conditions";
+import { getSpell } from "@/lib/rules/spells/catalog";
+import type {
+  CombatAction,
+  CombatState,
+  Combatant,
+  HighlightSquare,
+  Position,
+  SquareTone,
+} from "@/lib/rules/types";
+import {
+  actorHasMagic,
+  attackChoiceAvailable,
+  matchesAttackChoice,
+  readySpells,
+  type ActionMode,
+  type AttackChoice,
+} from "./ActionBar";
+import { groupClimbActions } from "./ClimbPrompt";
+
+export interface UseTacticalControlsOptions {
+  combat: CombatState | null;
+  actor: Combatant | null;
+  legal: CombatAction[];
+  ownTurn: boolean;
+  canActNow: boolean;
+  busy: boolean;
+  presenting: boolean;
+  phone: boolean;
+  hasPendingAoo: boolean;
+  canReactAoo: boolean;
+  waitingHint?: string;
+  onAction: (action: CombatAction) => void | Promise<void>;
+}
+
+/**
+ * Hook tático compartilhado entre Mesa da Campanha, Ensaio (Dry-run) e Arena.
+ * Opera estritamente sobre `legal` autoritativo do servidor (ou do motor local),
+ * sem nunca revelar inimigos ocultos sob Fog of War.
+ */
+export function useTacticalControls({
+  combat,
+  actor,
+  legal,
+  ownTurn,
+  canActNow,
+  busy,
+  presenting,
+  phone,
+  hasPendingAoo,
+  canReactAoo,
+  waitingHint,
+  onAction,
+}: UseTacticalControlsOptions) {
+  const [mode, setMode] = useState<ActionMode>("move");
+  const [spellId, setSpellId] = useState<string | null>(null);
+  const [attackChoice, setAttackChoice] = useState<AttackChoice>("normal");
+  const [damageMode, setDamageMode] = useState<"lethal" | "nonlethal">("lethal");
+  const [defensiveCast, setDefensiveCast] = useState(false);
+  const [hoveredSquare, setHoveredSquare] = useState<Position | null>(null);
+  const [previewFacing, setPreviewFacing] = useState<number | null>(null);
+  const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
+
+  const hasMagic = actorHasMagic(actor);
+  const isActorProne = Boolean(actor && hasCondition(actor, "prone"));
+  const isActorGrappled = Boolean(actor && hasCondition(actor, "grappled"));
+  const canWalk = legal.some((a) => a.type === "move");
+  const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb");
+  const canStep = legal.some((a) => a.type === "five-foot-step");
+  const canAttack = legal.some(
+    (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
+  );
+  const allAttacksBlockedByProne = Boolean(
+    actor &&
+      isActorProne &&
+      actor.attacks.length > 0 &&
+      actor.attacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
+  );
+  const moveBlocked = (isActorProne || isActorGrappled) && !canWalkOrClimb;
+  const actorReadySpells = useMemo(() => readySpells(actor), [actor]);
+
+  const effectiveMode: ActionMode =
+    mode === "cast" && !hasMagic
+      ? moveBlocked && canAttack
+        ? "attack"
+        : "move"
+      : mode === "step" && !canStep
+        ? moveBlocked && canAttack
+          ? "attack"
+          : "move"
+        : mode === "move" && moveBlocked && canAttack
+          ? "attack"
+          : mode;
+
+  const effectiveSpellId =
+    spellId && actorReadySpells.some((entry) => entry.id === spellId) ? spellId : null;
+  const activeAttackChoice = attackChoiceAvailable(legal, attackChoice) ? attackChoice : "normal";
+  const activeDamageMode: "lethal" | "nonlethal" =
+    damageMode === "nonlethal" && legal.some((action) => action.damageMode === "nonlethal")
+      ? "nonlethal"
+      : "lethal";
+  const activeDefensiveCast =
+    defensiveCast && legal.some((action) => action.type === "cast" && action.defensive);
+
+  const combatantNames = useMemo(
+    () =>
+      combat
+        ? Object.fromEntries(combat.combatants.map((combatant) => [combatant.id, combatant.name]))
+        : {},
+    [combat],
+  );
+
+  const highlights = useMemo<HighlightSquare[]>(() => {
+    if (!combat || !ownTurn || !actor) return [];
+    const paint = (
+      squares: Position[],
+      tone: SquareTone,
+      into: Map<string, HighlightSquare>,
+      rank: number,
+      ranks: Map<string, number>,
+    ) => {
+      for (const pos of squares) {
+        const key = `${pos.x},${pos.y}`;
+        if ((ranks.get(key) ?? -1) >= rank) continue;
+        ranks.set(key, rank);
+        into.set(key, { ...pos, tone });
+      }
+    };
+    const into = new Map<string, HighlightSquare>();
+    const ranks = new Map<string, number>();
+
+    if (effectiveMode === "move") {
+      paint(
+        legal
+          .filter((a) => a.type === "move")
+          .map((a) => a.destination)
+          .filter((p): p is Position => Boolean(p)),
+        "move",
+        into,
+        1,
+        ranks,
+      );
+      paint(
+        legal
+          .filter((a) => a.type === "climb")
+          .map((a) => a.destination)
+          .filter((p): p is Position => Boolean(p)),
+        "climb",
+        into,
+        2,
+        ranks,
+      );
+    } else if (effectiveMode === "step") {
+      paint(
+        legal
+          .filter((a) => a.type === "five-foot-step")
+          .map((a) => a.destination)
+          .filter((p): p is Position => Boolean(p)),
+        "step",
+        into,
+        1,
+        ranks,
+      );
+    } else if (effectiveMode === "attack") {
+      const overlay = getAttackOverlay(combat, actor.id);
+      paint(overlay.ranged, "ranged", into, 1, ranks);
+      paint(overlay.charge, "charge", into, 2, ranks);
+      paint(overlay.melee, "melee", into, 3, ranks);
+    } else if (effectiveMode === "cast" && effectiveSpellId) {
+      paint(getSpellOverlay(combat, actor.id, effectiveSpellId), "ranged", into, 1, ranks);
+    }
+    return [...into.values()];
+  }, [combat, ownTurn, actor, effectiveMode, effectiveSpellId, legal]);
+
+  const climbGroups = useMemo(
+    () => (combat && ownTurn && actor ? groupClimbActions(combat, legal) : []),
+    [combat, ownTurn, actor, legal],
+  );
+  const activeClimbEdgeId =
+    climbPromptEdgeId && climbGroups.some((g) => g.edgeId === climbPromptEdgeId)
+      ? climbPromptEdgeId
+      : null;
+  const climbButtonLabel = useMemo(() => {
+    if (climbGroups.length === 0) return undefined;
+    const allUp = climbGroups.every((g) => g.toElev > g.fromElev);
+    const allDown = climbGroups.every((g) => g.toElev < g.fromElev);
+    return allUp ? "Subir" : allDown ? "Descer" : "Subir / Descer";
+  }, [climbGroups]);
+
+  const routeIndex = useMemo(
+    () => (combat && ownTurn && actor ? getMoveRouteIndex(combat, actor.id, { avoidAoo: false }) : null),
+    [combat, ownTurn, actor],
+  );
+
+  const movePreview = useMemo(() => {
+    if (!combat || !canActNow || !actor || presenting || !hoveredSquare) return null;
+    if (effectiveMode !== "move" && effectiveMode !== "step") return null;
+    return previewMoveTo(combat, actor.id, hoveredSquare, {
+      mode: effectiveMode,
+      routeIndex,
+      legal,
+    });
+  }, [combat, canActNow, actor, presenting, hoveredSquare, effectiveMode, routeIndex, legal]);
+
+  const boardPathPreview = useMemo<BoardPathPreview | null>(() => {
+    if (!movePreview) return null;
+    return {
+      path: movePreview.active.path,
+      tone: movePreview.mode === "step" ? "step" : "move",
+    };
+  }, [movePreview]);
+
+  const targets = useMemo(() => {
+    if (!combat || !ownTurn) return [];
+    const targetIds = new Set(
+      legal
+        .filter((a) =>
+          effectiveMode === "attack"
+            ? matchesAttackChoice(a, activeAttackChoice) ||
+              (activeAttackChoice === "normal" &&
+                (a.type === "attack" || a.type === "charge") &&
+                !a.style)
+            : effectiveMode === "cast" &&
+              a.type === "cast" &&
+              a.spellId === effectiveSpellId &&
+              Boolean(a.defensive) ===
+                (activeDefensiveCast &&
+                  legal.some(
+                    (other) =>
+                      other.type === "cast" &&
+                      other.spellId === effectiveSpellId &&
+                      other.defensive,
+                  )),
+        )
+        .map((a) => a.targetId),
+    );
+    return combat.combatants.filter((c) => targetIds.has(c.id));
+  }, [combat, ownTurn, legal, effectiveMode, activeAttackChoice, effectiveSpellId, activeDefensiveCast]);
+
+  function tryMove(pos: Position): boolean {
+    if (!combat || !canActNow || !actor || presenting) return false;
+    if (effectiveMode === "step") {
+      const step = legal.find(
+        (a) =>
+          a.type === "five-foot-step" &&
+          a.destination?.x === pos.x &&
+          a.destination?.y === pos.y,
+      );
+      if (step) {
+        setClimbPromptEdgeId(null);
+        setHoveredSquare(null);
+        void onAction(step);
+        return true;
+      }
+      return false;
+    }
+    const climbMatch = legal.find(
+      (a) =>
+        a.type === "climb" &&
+        a.edgeId &&
+        a.destination?.x === pos.x &&
+        a.destination?.y === pos.y,
+    );
+    if (climbMatch?.edgeId) {
+      setClimbPromptEdgeId(climbMatch.edgeId);
+      return false;
+    }
+    const planned = previewMoveTo(combat, actor.id, pos, {
+      mode: "move",
+      routeIndex,
+      legal,
+    });
+    if (planned) {
+      setClimbPromptEdgeId(null);
+      setHoveredSquare(null);
+      void onAction({
+        type: "move",
+        actorId: actor.id,
+        destination: pos,
+        path: planned.active.path,
+      });
+      return true;
+    }
+    const move = legal.find(
+      (a) =>
+        a.type === "move" && a.destination?.x === pos.x && a.destination?.y === pos.y,
+    );
+    if (move) {
+      setClimbPromptEdgeId(null);
+      setHoveredSquare(null);
+      void onAction(move);
+      return true;
+    }
+    return false;
+  }
+
+  function handleToken(id: string): boolean {
+    if (!combat || !canActNow || !actor || presenting) return false;
+    if (effectiveMode === "move" || effectiveMode === "step") {
+      const clicked = combat.combatants.find((c) => c.id === id);
+      if (
+        clicked &&
+        (hasCondition(clicked, "dead") ||
+          clicked.hp <= -10 ||
+          (clicked.kind === "monster" && clicked.hp <= 0))
+      ) {
+        return tryMove(clicked.position);
+      }
+      return false;
+    }
+    if (effectiveMode === "cast" && effectiveSpellId) {
+      const defensive = legal.find(
+        (a) =>
+          a.type === "cast" &&
+          a.spellId === effectiveSpellId &&
+          a.targetId === id &&
+          a.defensive,
+      );
+      const plain = legal.find(
+        (a) =>
+          a.type === "cast" &&
+          a.spellId === effectiveSpellId &&
+          a.targetId === id &&
+          !a.defensive,
+      );
+      const cast = activeDefensiveCast ? (defensive ?? plain) : plain;
+      if (cast) {
+        void onAction(cast);
+        return true;
+      }
+      return false;
+    }
+    const chosen =
+      legal.find((action) =>
+        matchesAttackChoice(action, activeAttackChoice, id, activeDamageMode),
+      ) ?? legal.find((action) => matchesAttackChoice(action, activeAttackChoice, id));
+    const fallback =
+      activeAttackChoice === "normal"
+        ? (legal.find(
+            (a) =>
+              a.type === "attack" &&
+              a.targetId === id &&
+              !a.style &&
+              (a.damageMode ?? "lethal") === activeDamageMode,
+          ) ??
+          legal.find(
+            (a) =>
+              a.type === "charge" &&
+              a.targetId === id &&
+              (a.damageMode ?? "lethal") === activeDamageMode,
+          ) ??
+          legal.find((a) => a.type === "attack" && a.targetId === id && !a.style) ??
+          legal.find((a) => a.type === "charge" && a.targetId === id))
+        : null;
+    if (chosen) {
+      void onAction(chosen);
+      return true;
+    }
+    if (fallback) {
+      void onAction(fallback);
+      return true;
+    }
+    return false;
+  }
+
+  function handleSquare(pos: Position): boolean {
+    if (!combat || !canActNow || !actor || presenting) return false;
+    if (effectiveMode !== "move" && effectiveMode !== "step") {
+      const occupant =
+        phone &&
+        combat.combatants.find(
+          (c) =>
+            c.position.x === pos.x &&
+            c.position.y === pos.y &&
+            !hasCondition(c, "dead") &&
+            c.hp > -10 &&
+            !(c.kind === "monster" && c.hp <= 0),
+        );
+      if (occupant) return handleToken(occupant.id);
+      return false;
+    }
+    return tryMove(pos);
+  }
+
+  function handleSpellSelect(id: string) {
+    setSpellId(id);
+    if (!actor) return;
+    const selfDef = legal.find(
+      (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && a.defensive,
+    );
+    const self = legal.find(
+      (a) => a.type === "cast" && a.spellId === id && a.targetId === actor.id && !a.defensive,
+    );
+    const chosen = activeDefensiveCast ? (selfDef ?? self) : self;
+    try {
+      if (chosen && getSpell(id).target === "self") {
+        void onAction(chosen);
+      }
+    } catch {
+      // Magia desconhecida no catálogo local
+    }
+  }
+
+  const canStandUp = legal.some((a) => a.type === "stand-up");
+  const proneHasCrossbow = Boolean(
+    actor &&
+      isActorProne &&
+      actor.attacks.some((a) => a.kind === "ranged" && isCrossbowAttack(a)),
+  );
+  const proneHint = allAttacksBlockedByProne
+    ? canStandUp
+      ? phone
+        ? "Caído: Levantar (L) ou trocar arma"
+        : "Caído: arma à distância bloqueada · use Levantar (L, provoca AoO) ou troque de arma"
+      : "Caído: arma à distância bloqueada e sem ação de movimento para levantar"
+    : proneHasCrossbow && !actor?.attacks.some((a) => a.kind === "melee" || a.kind === "natural")
+      ? canStandUp
+        ? phone
+          ? "Caído: Levantar (L) ou disparar besta"
+          : "Caído: use Levantar (L, provoca AoO) ou dispare a besta do chão"
+        : "Caído: você pode disparar a besta do chão (sem movimento para levantar)"
+      : canStandUp
+        ? phone
+          ? "Caído: Levantar (L) ou atacar (−4)"
+          : "Caído: use Levantar (L, provoca AoO) ou ataque corpo a corpo do chão (−4 no ataque)"
+        : "Caído (sem movimento para levantar): ataques corpo a corpo sofrem −4";
+
+  const heldBy =
+    combat && actor ? (combat.holds ?? []).find((h) => h.targetId === actor.id) : undefined;
+  const heldByName =
+    combat && heldBy
+      ? (combat.combatants.find((c) => c.id === heldBy.grapplerId)?.name ?? "inimigo")
+      : null;
+
+  const spellTitle = (() => {
+    if (!effectiveSpellId) return "";
+    try {
+      return getSpell(effectiveSpellId).name;
+    } catch {
+      return effectiveSpellId;
+    }
+  })();
+
+  const turnHint = hasPendingAoo
+    ? canReactAoo
+      ? "Ataque de oportunidade disponível — escolha atacar ou deixar passar"
+      : "Aguardando reação de ataque de oportunidade"
+    : presenting
+      ? "Resolvendo a ação"
+      : !ownTurn
+        ? (waitingHint ?? `Aguardando a vez de ${actor?.name ?? "outro participante"}`)
+        : busy
+          ? "Sincronizando ação..."
+          : actor && actor.restraint
+            ? `Algemado (${actor.restraint.label}) · Indefeso: tente escapar com Força CD ${actor.restraint.strengthDc} ou Arte da Fuga CD ${actor.restraint.useRopeDc}`
+            : actor && hasCondition(actor, "pinned")
+              ? `Imobilizado por ${heldByName ?? "oponente"}: use Soltar-se ou Arte da Fuga para sair da imobilização`
+              : actor && hasCondition(actor, "staggered")
+                ? "Cambaleante (contusão = PV atuais): apenas 1 ação padrão ou 1 ação de movimento por rodada"
+                : actor && hasCondition(actor, "disabled")
+                  ? "Debilitado (0 PV): faça uma ação ou encerre o turno"
+                  : actor && heldBy && heldByName
+                    ? heldBy.mode === "adhesive"
+                      ? `Preso ao adesivo de ${heldByName} — use Soltar-se (Força CD 16) ou ataque leve`
+                      : `Agarrado por ${heldByName} — use Soltar-se, Arte da Fuga ou ataque com arma leve`
+                    : actor && hasCondition(actor, "prone")
+                      ? proneHint
+                      : phone && effectiveMode === "attack"
+                        ? targets.length > 0
+                          ? "Toque no alvo"
+                          : "Nenhum inimigo ao alcance"
+                        : phone && effectiveMode === "cast"
+                          ? !effectiveSpellId
+                            ? "Escolha a magia"
+                            : targets.length > 0
+                              ? `${spellTitle}: toque no alvo`
+                              : `${spellTitle}: ninguém ao alcance`
+                          : effectiveMode === "step"
+                            ? phone
+                              ? "Passo 1,5 m: toque em um quadrado ciano (sem AoO, encerra deslocamento)"
+                              : "Passo de ajuste (1,5 m): clique ou arraste para um quadrado ciano · não provoca AoO e impede outro movimento no turno."
+                            : effectiveMode === "attack"
+                              ? "Vermelho: corpo a corpo · amarelo: investida · azul: à distância. Clique no inimigo."
+                              : effectiveMode === "cast"
+                                ? !effectiveSpellId
+                                  ? "Escolha uma magia para ver o alcance e os alvos."
+                                  : targets.length > 0
+                                    ? `${spellTitle}: clique no alvo destacado em azul.`
+                                    : `${spellTitle}: nenhum alvo ao alcance.`
+                                : climbGroups.length > 0
+                                  ? phone
+                                    ? "Verde: andar/rampa · âmbar: Subir/Descer"
+                                    : "Verde: andar/rampa · âmbar: Subir/Descer (Escalar). Clique no obstáculo ou no botão Subir."
+                                  : canWalk
+                                    ? phone
+                                      ? "Toque em um quadrado verde (1,5 m por vez ou destino)"
+                                      : "Clique ou arraste para andar (1,5 m por vez ou destino) · use Passo 1,5 m (P) para ajuste sem AoO"
+                                    : canStep
+                                      ? phone
+                                        ? "Toque em Passo 1,5 m para ajustar sem provocar"
+                                        : "Use Passo 1,5 m (P) para se ajustar sem provocar ataque de oportunidade"
+                                      : canAttack
+                                        ? phone
+                                          ? "Toque em Atacar"
+                                          : "Clique em Atacar e depois no inimigo"
+                                        : "Encerre o turno quando terminar";
+
+  return {
+    effectiveMode,
+    effectiveSpellId,
+    activeAttackChoice,
+    activeDamageMode,
+    activeDefensiveCast,
+    combatantNames,
+    highlights,
+    climbGroups,
+    activeClimbEdgeId,
+    climbButtonLabel,
+    movePreview,
+    boardPathPreview,
+    targets,
+    turnHint,
+    hoveredSquare,
+    previewFacing,
+    setMode,
+    setAttackChoice,
+    setDamageMode,
+    setDefensiveCast,
+    setHoveredSquare,
+    setPreviewFacing,
+    setClimbPromptEdgeId,
+    tryMove,
+    handleSquare,
+    handleToken,
+    handleSpellSelect,
+  };
+}
