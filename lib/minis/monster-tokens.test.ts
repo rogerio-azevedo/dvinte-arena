@@ -52,6 +52,12 @@ import {
   MEDUSA_TOKEN,
   MONTE_AMBULANTE_TOKEN,
 } from "./criaturas-miticas";
+import {
+  MUMIA_TOKEN,
+  WIGHT_TOKEN,
+  BODAK_TOKEN,
+  MOHRG_TOKEN,
+} from "./mortos-vivos";
 
 function inspectGlb(publicUrl: string) {
   const diskPath = resolve(process.cwd(), "public", publicUrl.replace(/^\//, ""));
@@ -81,10 +87,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 55 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(55);
+  test("registers all 59 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(59);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(55);
+    expect(new Set(ids).size).toBe(59);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -354,6 +360,10 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("harpy")?.url).toBe(HARPIA_TOKEN.url);
     expect(miniSpec("medusa")?.url).toBe(MEDUSA_TOKEN.url);
     expect(miniSpec("shambling-mound")?.url).toBe(MONTE_AMBULANTE_TOKEN.url);
+    expect(miniSpec("mummy")?.url).toBe(MUMIA_TOKEN.url);
+    expect(miniSpec("wight")?.url).toBe(WIGHT_TOKEN.url);
+    expect(miniSpec("bodak")?.url).toBe(BODAK_TOKEN.url);
+    expect(miniSpec("mohrg")?.url).toBe(MOHRG_TOKEN.url);
     expect(isKaykitMonster("gnoll")).toBe(true);
     expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
       right: "Skeleton_Blade",

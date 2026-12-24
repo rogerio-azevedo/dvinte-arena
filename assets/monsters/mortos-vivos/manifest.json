@@ -1,0 +1,216 @@
+[
+  {
+    "id": "mumia",
+    "label": "Múmia",
+    "displayName": "Múmia",
+    "url": "/minis/tokens/monsters/mumia.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.1555555555555557,
+    "targetHeight": 1.04,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 509,
+    "heavyImpactShake": 0.3,
+    "walkTimeScale": 1.05,
+    "monsterIds": [
+      "mummy"
+    ],
+    "notes": "Faixas de linho envelhecidas, colar e braceletes funerários discretos e punhos pesados no golpe slam (For 24). Desespero já está ativo na ficha curada; Podridão da Múmia permanece pendente no motor.",
+    "sha256": "ffc579ef9ad399cc6ba91c4b2650ff0489eabfb77b8419f01b666cfc4625b569",
+    "bytes": 309968,
+    "rawBounds": [
+      0.8766,
+      1.43,
+      0.7665
+    ],
+    "scaledBounds": [
+      0.638,
+      1.04,
+      0.557
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 509,
+    "strikeForwardReach": 0.367,
+    "attackReturnError": 0,
+    "deathCoreY": 0.234,
+    "deathEndHeight": 0.39,
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1.28,
+      "Attack": 1.18,
+      "Hit": 0.5,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "wight",
+    "label": "Wight",
+    "displayName": "Wight",
+    "url": "/minis/tokens/monsters/wight.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.1333333333333333,
+    "targetHeight": 1.02,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 417,
+    "walkTimeScale": 1.18,
+    "monsterIds": [
+      "wight"
+    ],
+    "notes": "Antigo guerreiro de túmulo em armadura oxidada, manto em farrapos, pele acinzentada e olhos gélidos; golpe desarmado slam conforme a ficha (sem espada). Dreno de energia e criar crias não estão simulados.",
+    "sha256": "49e788b16796575be0d0c4fe90e6ed7d09dea4f5ed04148bcb151e1b6861737f",
+    "bytes": 264552,
+    "rawBounds": [
+      0.8268,
+      1.4027,
+      0.9275
+    ],
+    "scaledBounds": [
+      0.601,
+      1.02,
+      0.674
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 417,
+    "strikeForwardReach": 0.439,
+    "attackReturnError": 0,
+    "deathCoreY": 0.175,
+    "deathEndHeight": 0.347,
+    "seconds": {
+      "Idle": 2.4,
+      "Walk": 1.02,
+      "Attack": 1.06,
+      "Hit": 0.48,
+      "Death": 1.36
+    }
+  },
+  {
+    "id": "bodak",
+    "label": "Bodak",
+    "displayName": "Bodak",
+    "url": "/minis/tokens/monsters/bodak.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.1777777777777778,
+    "targetHeight": 1.06,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 412,
+    "walkTimeScale": 1.08,
+    "monsterIds": [
+      "bodak"
+    ],
+    "notes": "Humanoide cadavérico sem pelos, face deformada estilizada e olhos escuros discretamente luminosos (estritamente visuais); marcha errática e golpe slam. Olhar mortal, resistências e vulnerabilidade à luz solar não estão automatizados.",
+    "sha256": "f612891bd5d59a95f7ac6829d5d155c24580e56f24489d5f00049a039026029c",
+    "bytes": 230736,
+    "rawBounds": [
+      0.8677,
+      1.5248,
+      0.6778
+    ],
+    "scaledBounds": [
+      0.603,
+      1.06,
+      0.471
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 412,
+    "strikeForwardReach": 0.507,
+    "attackReturnError": 0,
+    "deathCoreY": 0.172,
+    "deathEndHeight": 0.281,
+    "seconds": {
+      "Idle": 2.4,
+      "Walk": 1.14,
+      "Attack": 1.08,
+      "Hit": 0.48,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "mohrg",
+    "label": "Mohrg",
+    "displayName": "Mohrg",
+    "url": "/minis/tokens/monsters/mohrg.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.1888888888888889,
+    "targetHeight": 1.07,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 412,
+    "heavyImpactShake": 0.3,
+    "walkTimeScale": 1.18,
+    "monsterIds": [
+      "mohrg"
+    ],
+    "notes": "Esqueleto arqueado entrelaçado por gavinhas estilizadas púrpuras e língua roxa articulada em 3 segmentos; ataque principal slam conforme a ficha. Língua de toque, paralisia, agarrar melhorado e criar crias não estão simulados.",
+    "sha256": "d9c42a06973421ed78f7bfe87408abad8a1f189272f5e7081e419f3d3f48b9dc",
+    "bytes": 322728,
+    "rawBounds": [
+      0.9455,
+      1.4578,
+      0.6856
+    ],
+    "scaledBounds": [
+      0.694,
+      1.07,
+      0.503
+    ],
+    "minY": 0.002,
+    "measuredImpactCueMs": 412,
+    "strikeForwardReach": 0.536,
+    "attackReturnError": 0,
+    "deathCoreY": 0.288,
+    "deathEndHeight": 0.4,
+    "seconds": {
+      "Idle": 2.3,
+      "Walk": 0.98,
+      "Attack": 1.08,
+      "Hit": 0.48,
+      "Death": 1.38
+    }
+  }
+]
