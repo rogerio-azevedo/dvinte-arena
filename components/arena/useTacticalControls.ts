@@ -74,19 +74,20 @@ export function useTacticalControls({
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
 
   const hasMagic = actorHasMagic(actor);
-  const isActorProne = Boolean(actor && hasCondition(actor, "prone"));
-  const isActorGrappled = Boolean(actor && hasCondition(actor, "grappled"));
+  const isActorProne = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "prone"));
+  const isActorGrappled = Boolean(actor && Array.isArray(actor.conditions) && hasCondition(actor, "grappled"));
   const canWalk = legal.some((a) => a.type === "move");
   const canWalkOrClimb = canWalk || legal.some((a) => a.type === "climb");
   const canStep = legal.some((a) => a.type === "five-foot-step");
   const canAttack = legal.some(
     (a) => a.type === "attack" || a.type === "charge" || a.type === "full-attack",
   );
+  const actorAttacks = actor?.attacks ?? [];
   const allAttacksBlockedByProne = Boolean(
     actor &&
       isActorProne &&
-      actor.attacks.length > 0 &&
-      actor.attacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
+      actorAttacks.length > 0 &&
+      actorAttacks.every((attack) => !canUseAttackWhileProne(actor, attack)),
   );
   const moveBlocked = (isActorProne || isActorGrappled) && !canWalkOrClimb;
   const actorReadySpells = useMemo(() => readySpells(actor), [actor]);

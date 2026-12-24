@@ -61,8 +61,10 @@ export function matchesAttackChoice(
 /** Retorna verdadeiro apenas para combatentes que realmente possuem conjuração ou magias na ficha. */
 export function actorHasMagic(actor: Combatant | null): boolean {
   if (!actor) return false;
-  if (actor.spells.length > 0) return true;
-  return actor.spellcasting !== "none" && actor.spellSlots.some((slot) => slot.max > 0);
+  const spells = actor.spells ?? [];
+  const spellSlots = actor.spellSlots ?? [];
+  if (spells.length > 0) return true;
+  return actor.spellcasting !== "none" && spellSlots.some((slot) => slot.max > 0);
 }
 
 export interface ReadySpellEntry {
@@ -77,9 +79,10 @@ export interface ReadySpellEntry {
 export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
   if (!actor) return [];
   const grouped = new Map<string, number>();
-  for (const spell of actor.spells) {
+  for (const spell of actor.spells ?? []) {
     grouped.set(spell.id, (grouped.get(spell.id) ?? 0) + spell.remaining);
   }
+  const spellSlots = actor.spellSlots ?? [];
   const entries: ReadySpellEntry[] = [];
   for (const [id, preparedRemaining] of grouped) {
     let def;
@@ -89,7 +92,7 @@ export function readySpells(actor: Combatant | null): ReadySpellEntry[] {
       continue;
     }
     if (actor.spellcasting === "spontaneous") {
-      const usableSlots = actor.spellSlots.filter((slot) => slot.level >= def.level && slot.remaining > 0);
+      const usableSlots = spellSlots.filter((slot) => slot.level >= def.level && slot.remaining > 0);
       if (usableSlots.length === 0) continue;
       const exactSlot = usableSlots.find((slot) => slot.level === def.level);
       const remaining = exactSlot
