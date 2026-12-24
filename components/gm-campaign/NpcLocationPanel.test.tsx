@@ -392,4 +392,89 @@ describe("NpcLocationPanel — tabela administrativa, drawers, retratos e isolam
     expect(screen.queryByText(/Arquivados/i)).toBeNull();
     expect(screen.queryByText(/Só GM/i)).toBeNull();
   });
+
+  it("permite criar uma ficha combatente diretamente dentro do drawer de um NPC narrativo e vinculá-la sem sair de NPCs e locais", async () => {
+    const onCreaturesChanged = vi.fn(async () => undefined);
+    const createdCreatureId = "99999999-9999-4999-8999-999999999999";
+    let createdPayloadName: string | null = null;
+    let linkedCreatureId: string | null = null;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === `/api/mesa/${CAMPAIGN_ID}/npcs`) {
+        return new Response(JSON.stringify([GM_NPCS[2]]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url === `/api/mesa/${CAMPAIGN_ID}/locations`) {
+        return new Response(JSON.stringify(LOCATIONS), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      if (url === `/api/mesa/${CAMPAIGN_ID}/creatures` && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { name: string };
+        createdPayloadName = body.name;
+        return new Response(
+          JSON.stringify({
+            id: createdCreatureId,
+            name: body.name,
+            kind: "npc-class",
+            teamDefault: "party",
+            revision: 1,
+            createdAt: NOW,
+            updatedAt: NOW,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (
+        url === `/api/mesa/${CAMPAIGN_ID}/npcs/npc-narrativo` &&
+        init?.method === "PATCH"
+      ) {
+        const body = JSON.parse(String(init.body)) as { creatureId?: string | null };
+        linkedCreatureId = body.creatureId ?? null;
+        return new Response(
+          JSON.stringify({ ...GM_NPCS[2], creatureId: linkedCreatureId, revision: 3 }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    render(
+      <NpcLocationPanel
+        campaignId={CAMPAIGN_ID}
+        isGm={true}
+        creatures={CREATURES}
+        onCreaturesChanged={onCreaturesChanged}
+        onOverviewChanged={async () => undefined}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Irmã Miriel").length).toBeGreaterThan(0),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Vincular ou criar ficha para Irmã Miriel/i }),
+    );
+    const drawer = screen.getByRole("dialog", { name: /Detalhes de Irmã Miriel/i });
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /\+ Criar nova ficha aqui/i }),
+    );
+    fireEvent.click(
+      within(drawer).getByRole("button", { name: /Criar e vincular ao NPC/i }),
+    );
+
+    await waitFor(() => {
+      expect(createdPayloadName).toBe("Irmã Miriel");
+      expect(linkedCreatureId).toBe(createdCreatureId);
+      expect(onCreaturesChanged).toHaveBeenCalled();
+    });
+  });
 });

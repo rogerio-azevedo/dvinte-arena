@@ -184,6 +184,7 @@ export function CampaignHubClient({
   const [focusedCreatureId, setFocusedCreatureId] = useState<string | undefined>(
     initialCreatureId,
   );
+  const [focusedNpcId, setFocusedNpcId] = useState<string | undefined>(initialNpcId);
   const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
   const initialRouteKey = `${initialSection ?? ""}|${initialMapId ?? ""}|${initialNpcId ?? ""}|${initialCreatureId ?? ""}|${initialRosterId ?? ""}|${initialEncounterId ?? ""}`;
   const [prevInitialRouteKey, setPrevInitialRouteKey] = useState(initialRouteKey);
@@ -212,6 +213,9 @@ export function CampaignHubClient({
       }
       if (initialCreatureId) {
         setFocusedCreatureId(initialCreatureId);
+      }
+      if (initialNpcId) {
+        setFocusedNpcId(initialNpcId);
       }
     }
   }
@@ -1204,7 +1208,7 @@ export function CampaignHubClient({
             campaignId={detail.id}
             isGm={isGm}
             creatures={detail.creatures ?? []}
-            initialNpcId={initialNpcId}
+            initialNpcId={focusedNpcId}
             onOpenCreature={(creatureId) => {
               setFocusedCreatureId(creatureId || undefined);
               setSection("creatures");
@@ -1237,6 +1241,14 @@ export function CampaignHubClient({
           campaignId={detail.id}
           creatures={detail.creatures ?? []}
           initialCreatureId={focusedCreatureId}
+          onOpenNpc={(npcId) => {
+            setFocusedNpcId(npcId);
+            setSection("world");
+          }}
+          onOpenNpcsSection={() => {
+            setFocusedNpcId(undefined);
+            setSection("world");
+          }}
           onChanged={load}
         />
       )}

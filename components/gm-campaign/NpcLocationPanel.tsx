@@ -151,7 +151,7 @@ export function NpcLocationPanel({
   onCountsSynced,
   onOverviewChanged,
 }: NpcLocationPanelProps) {
-  const initialNpcOpenedRef = useRef(false);
+  const lastOpenedInitialNpcIdRef = useRef<string | null>(null);
   const initialUi = useMemo(
     () => readPersistedNpcUiState(campaignId, isGm),
     [campaignId, isGm],
@@ -287,10 +287,14 @@ export function NpcLocationPanel({
         setLocations(locList);
         syncActiveCounts(npcList, locList);
         setError(null);
-        if (isGm && initialNpcId && !initialNpcOpenedRef.current) {
+        if (
+          isGm &&
+          initialNpcId &&
+          lastOpenedInitialNpcIdRef.current !== initialNpcId
+        ) {
           const hit = npcList.find((n) => n.id === initialNpcId);
           if (hit) {
-            initialNpcOpenedRef.current = true;
+            lastOpenedInitialNpcIdRef.current = initialNpcId;
             setSubView("npcs");
             setDrawerNpcId(hit.id);
             setDrawerTab("story");

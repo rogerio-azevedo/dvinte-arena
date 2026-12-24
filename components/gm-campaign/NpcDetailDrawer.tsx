@@ -8,6 +8,7 @@ import type {
   GmNpcStatus,
 } from "@/lib/game/gm-campaign/organizer";
 import type { GmCreatureSpec } from "@/lib/game/gm-campaign/types";
+import { CreatureCreateForm } from "./CreatureCreateForm";
 import {
   CreatureInventoryView,
   CreatureSheetView,
@@ -67,6 +68,7 @@ export function NpcDetailDrawer({
   onZoomPortrait,
 }: NpcDetailDrawerProps) {
   const [pendingCreatureId, setPendingCreatureId] = useState("");
+  const [showInlineCreate, setShowInlineCreate] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
 
@@ -74,6 +76,7 @@ export function NpcDetailDrawer({
   if ((npc?.id ?? null) !== syncedNpcId) {
     setSyncedNpcId(npc?.id ?? null);
     setPendingCreatureId(npc?.creatureId ?? "");
+    setShowInlineCreate(false);
     setLinkError(null);
   }
 
@@ -308,79 +311,108 @@ export function NpcDetailDrawer({
                   }
                 />
               ) : (
-                <div className="space-y-4 rounded-xl border border-dashed border-[#3a2a1c] bg-[#1e1510] p-5 text-xs">
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-semibold text-[#f0c36a]">
-                      NPC narrativo — sem ficha combatente vinculada
-                    </h4>
-                    <p className="text-[#b9a48a]">
-                      Você pode manter este NPC apenas narrativo, vincular uma ficha já
-                      existente da biblioteca da campanha (sem duplicar) ou criar uma nova
-                      em Vilões &amp; Monstros.
-                    </p>
-                  </div>
-
-                  {linkError && (
-                    <div className="rounded-lg border border-red-700/60 bg-red-950/40 px-3 py-2 text-red-200">
-                      {linkError}
+                <div className="space-y-4">
+                  <div className="space-y-4 rounded-xl border border-dashed border-[#3a2a1c] bg-[#1e1510] p-5 text-xs">
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-semibold text-[#f0c36a]">
+                        NPC narrativo — sem ficha combatente vinculada
+                      </h4>
+                      <p className="text-[#b9a48a]">
+                        Você pode manter este NPC apenas narrativo, criar uma ficha de
+                        combate direto aqui ou vincular uma ficha já existente da campanha
+                        (sem duplicar).
+                      </p>
                     </div>
-                  )}
 
-                  {creatures.length > 0 && (
-                    <form onSubmit={handleConfirmLink} className="space-y-2.5">
-                      <label className="flex flex-col gap-1 text-[#b9a48a]">
-                        Vincular ficha existente da campanha
-                        <select
-                          value={pendingCreatureId}
-                          onChange={(e) => setPendingCreatureId(e.target.value)}
-                          className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-                        >
-                          <option value="">Selecione uma ficha combatente...</option>
-                          {creatures.map((cr) => {
-                            const info = describeCreatureClassLevel(cr);
-                            return (
-                              <option key={cr.id} value={cr.id}>
-                                {cr.name} · {info.compactLabel}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      </label>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="submit"
-                          disabled={!pendingCreatureId || linking || busy}
-                          className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
-                        >
-                          {linking ? "Vinculando..." : "Vincular ficha selecionada"}
-                        </button>
-                        {onOpenCreatureLibrary && (
+                    {linkError && (
+                      <div className="rounded-lg border border-red-700/60 bg-red-950/40 px-3 py-2 text-red-200">
+                        {linkError}
+                      </div>
+                    )}
+
+                    {creatures.length > 0 && (
+                      <form onSubmit={handleConfirmLink} className="space-y-2.5">
+                        <label className="flex flex-col gap-1 text-[#b9a48a]">
+                          Vincular ficha existente da campanha
+                          <select
+                            name="linkExistingCreature"
+                            value={pendingCreatureId}
+                            onChange={(e) => setPendingCreatureId(e.target.value)}
+                            className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
+                          >
+                            <option value="">Selecione uma ficha combatente...</option>
+                            {creatures.map((cr) => {
+                              const info = describeCreatureClassLevel(cr);
+                              return (
+                                <option key={cr.id} value={cr.id}>
+                                  {cr.name} · {info.compactLabel}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="submit"
+                            disabled={!pendingCreatureId || linking || busy}
+                            className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 font-semibold text-white hover:bg-[#d9692f] disabled:opacity-50"
+                          >
+                            {linking ? "Vinculando..." : "Vincular ficha selecionada"}
+                          </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              onClose();
-                              onOpenCreatureLibrary();
-                            }}
-                            className="rounded-lg border border-[#d4a054]/55 px-3 py-1.5 text-[#f0c36a] hover:bg-[#d4a054]/10"
+                            onClick={() => setShowInlineCreate((v) => !v)}
+                            className="rounded-lg border border-[#d4a054]/60 bg-[#251a12] px-3.5 py-1.5 font-medium text-[#f0c36a] hover:bg-[#312217]"
                           >
-                            Criar nova em Vilões &amp; Monstros →
+                            {showInlineCreate
+                              ? "Ocultar formulário"
+                              : "+ Criar nova ficha aqui"}
                           </button>
-                        )}
-                      </div>
-                    </form>
-                  )}
+                        </div>
+                      </form>
+                    )}
 
-                  {creatures.length === 0 && onOpenCreatureLibrary && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenCreatureLibrary();
+                    {creatures.length === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineCreate((v) => !v)}
+                        className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 font-semibold text-white hover:bg-[#d9692f]"
+                      >
+                        {showInlineCreate
+                          ? "Ocultar formulário"
+                          : "+ Criar ficha combatente aqui"}
+                      </button>
+                    )}
+                  </div>
+
+                  {showInlineCreate && (
+                    <CreatureCreateForm
+                      campaignId={campaignId}
+                      defaultKind="npc-class"
+                      defaultName={npc.name}
+                      defaultTeam={
+                        npc.attitude === "ally" || npc.attitude === "friendly"
+                          ? "party"
+                          : "monsters"
+                      }
+                      title={`Criar ficha combatente para ${npc.name}`}
+                      submitLabel="Criar e vincular ao NPC"
+                      onCancel={() => setShowInlineCreate(false)}
+                      onCreated={async (created) => {
+                        setLinkError(null);
+                        try {
+                          await onLinkCreature(npc, created.id);
+                          await onCreaturesChanged();
+                          setShowInlineCreate(false);
+                        } catch (err) {
+                          setLinkError(
+                            err instanceof Error
+                              ? err.message
+                              : "Ficha criada, mas falhou ao vincular ao NPC.",
+                          );
+                        }
                       }}
-                      className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 font-semibold text-white hover:bg-[#d9692f]"
-                    >
-                      Criar ficha em Vilões &amp; Monstros →
-                    </button>
+                    />
                   )}
                 </div>
               )}

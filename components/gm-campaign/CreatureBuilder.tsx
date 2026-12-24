@@ -1,139 +1,207 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ARMORS, CLASSES, RACES, SHIELDS, WEAPONS } from "@/lib/data/srd";
-import { listMonsterCatalog } from "@/lib/game/gm-campaign/creatures";
+import { useEffect, useMemo, useState } from "react";
+import type { GmNpc } from "@/lib/game/gm-campaign/organizer";
 import type { GmCreatureSpec } from "@/lib/game/gm-campaign/types";
-import type { TacticalProfile } from "@/lib/rules/types";
-import { CreatureSheetView } from "./CreatureSheetView";
+import {
+  CreatureAdminTable,
+  type CreatureSortDirection,
+  type CreatureSortField,
+} from "./CreatureAdminTable";
+import { CreatureCreateForm } from "./CreatureCreateForm";
+import {
+  CreatureDetailDrawer,
+  type CreatureDrawerTab,
+} from "./CreatureDetailDrawer";
+import { describeCreatureClassLevel } from "./CreatureSheetView";
+import { NpcPortraitLightbox } from "./NpcPortraitAvatar";
 import { gmFetch } from "./client-api";
 
 interface CreatureBuilderProps {
   campaignId: string;
   creatures: GmCreatureSpec[];
   initialCreatureId?: string;
+  onOpenNpc?: (npcId: string) => void;
+  onOpenNpcsSection?: () => void;
   onChanged: () => Promise<void>;
 }
 
-const SUPPORT_BADGE: Record<string, string> = {
-  executable: "border-emerald-700/60 bg-emerald-950/50 text-emerald-300",
-  partial: "border-amber-700/60 bg-amber-950/50 text-amber-200",
-  pending: "border-stone-600/60 bg-stone-900/60 text-stone-300",
+interface PersistedCreatureUiState {
+  search: string;
+  kindFilter: "all" | "monster-override" | "npc-class";
+  teamFilter: "all" | "monsters" | "party";
+  showNpcSheets: boolean;
+  sortField: CreatureSortField;
+  sortDirection: CreatureSortDirection;
+}
+
+const DEFAULT_CREATURE_UI_STATE: PersistedCreatureUiState = {
+  search: "",
+  kindFilter: "all",
+  teamFilter: "all",
+  showNpcSheets: false,
+  sortField: "name",
+  sortDirection: "asc",
 };
+
+function creatureUiStorageKey(campaignId: string): string {
+  return `dvinte:creature-table-state:${campaignId}`;
+}
+
+function readPersistedCreatureUiState(campaignId: string): PersistedCreatureUiState {
+  if (typeof window === "undefined") return DEFAULT_CREATURE_UI_STATE;
+  try {
+    const raw = window.sessionStorage.getItem(creatureUiStorageKey(campaignId));
+    if (!raw) return DEFAULT_CREATURE_UI_STATE;
+    const parsed = JSON.parse(raw) as Partial<PersistedCreatureUiState>;
+    return {
+      search: typeof parsed.search === "string" ? parsed.search : "",
+      kindFilter:
+        parsed.kindFilter === "monster-override" || parsed.kindFilter === "npc-class"
+          ? parsed.kindFilter
+          : "all",
+      teamFilter:
+        parsed.teamFilter === "monsters" || parsed.teamFilter === "party"
+          ? parsed.teamFilter
+          : "all",
+      showNpcSheets: Boolean(parsed.showNpcSheets),
+      sortField:
+        parsed.sortField === "name" ||
+        parsed.sortField === "power" ||
+        parsed.sortField === "side"
+          ? parsed.sortField
+          : "name",
+      sortDirection: parsed.sortDirection === "desc" ? "desc" : "asc",
+    };
+  } catch {
+    return DEFAULT_CREATURE_UI_STATE;
+  }
+}
 
 export function CreatureBuilder({
   campaignId,
   creatures,
   initialCreatureId,
+  onOpenNpc,
+  onOpenNpcsSection,
   onChanged,
 }: CreatureBuilderProps) {
-  const catalog = useMemo(() => listMonsterCatalog(), []);
+  const initialUi = useMemo(
+    () => readPersistedCreatureUiState(campaignId),
+    [campaignId],
+  );
 
+  const [campaignNpcs, setCampaignNpcs] = useState<GmNpc[]>([]);
+  const [npcsLoaded, setNpcsLoaded] = useState(false);
+
+  const [search, setSearch] = useState(initialUi.search);
+  const [kindFilter, setKindFilter] = useState<"all" | "monster-override" | "npc-class">(
+    initialUi.kindFilter,
+  );
+  const [teamFilter, setTeamFilter] = useState<"all" | "monsters" | "party">(
+    initialUi.teamFilter,
+  );
+  const [showNpcSheets, setShowNpcSheets] = useState(initialUi.showNpcSheets);
+  const [sortField, setSortField] = useState<CreatureSortField>(initialUi.sortField);
+  const [sortDirection, setSortDirection] = useState<CreatureSortDirection>(
+    initialUi.sortDirection,
+  );
+
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedCreatureId, setSelectedCreatureId] = useState<string | null>(
     () => initialCreatureId ?? null,
   );
+  const [drawerTab, setDrawerTab] = useState<CreatureDrawerTab>("sheet");
   const [startEditingSelected, setStartEditingSelected] = useState(false);
 
-  const [kind, setKind] = useState<"npc-class" | "monster-override">("npc-class");
-  const [name, setName] = useState("");
-  const [teamDefault, setTeamDefault] = useState<"monsters" | "party">("monsters");
-  const [privateNotes, setPrivateNotes] = useState("");
+  const [lightboxTarget, setLightboxTarget] = useState<{
+    name: string;
+    titleRole?: string;
+    url: string;
+  } | null>(null);
 
-  // Vilão com ficha de classe
-  const [classId, setClassId] = useState("fighter");
-  const [raceId, setRaceId] = useState("human");
-  const [level, setLevel] = useState(5);
-  const [weaponId, setWeaponId] = useState("");
-  const [armorId, setArmorId] = useState("");
-  const [shieldId, setShieldId] = useState("");
-
-  // Monstro customizado / reskin SRD
-  const [monsterSearch, setMonsterSearch] = useState("");
-  const [baseTemplateId, setBaseTemplateId] = useState("hobgoblin-1st-level-warrior");
-  const [overrideHp, setOverrideHp] = useState("");
-  const [overrideCr, setOverrideCr] = useState("");
-  const [overrideNaturalArmor, setOverrideNaturalArmor] = useState("");
-  const [atkDelta, setAtkDelta] = useState(0);
-  const [dmgDelta, setDmgDelta] = useState(0);
-  const [tacticalProfile, setTacticalProfile] = useState<TacticalProfile | "">("");
-
-  const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    creature: GmCreatureSpec;
+    linkedNpc: GmNpc | null;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const filteredCatalog = useMemo(() => {
-    const q = monsterSearch.trim().toLowerCase();
-    const list = q
-      ? catalog.filter(
-          (m) =>
-            m.name.toLowerCase().includes(q) ||
-            m.id.toLowerCase().includes(q) ||
-            m.typeLabel.toLowerCase().includes(q),
-        )
-      : catalog;
-    return list.slice(0, 60);
-  }, [catalog, monsterSearch]);
-
-  const selectedBase = useMemo(
-    () => catalog.find((m) => m.id === baseTemplateId) ?? catalog[0],
-    [catalog, baseTemplateId],
-  );
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const payload =
-        kind === "npc-class"
-          ? {
-              name: name.trim(),
-              kind: "npc-class" as const,
-              teamDefault,
-              privateNotes: privateNotes.trim() || undefined,
-              classSpec: {
-                classId,
-                raceId,
-                level,
-                ...(weaponId ? { weaponId } : {}),
-                ...(armorId ? { armorId } : {}),
-                ...(shieldId ? { shieldId } : {}),
-              },
-            }
-          : {
-              name: name.trim(),
-              kind: "monster-override" as const,
-              teamDefault,
-              privateNotes: privateNotes.trim() || undefined,
-              monsterOverride: {
-                baseTemplateId,
-                ...(overrideHp ? { hp: Number(overrideHp) } : {}),
-                ...(overrideCr ? { cr: Number(overrideCr) } : {}),
-                ...(overrideNaturalArmor ? { naturalArmor: Number(overrideNaturalArmor) } : {}),
-                ...(atkDelta !== 0 ? { attackBonusDelta: atkDelta } : {}),
-                ...(dmgDelta !== 0 ? { damageBonusDelta: dmgDelta } : {}),
-                ...(tacticalProfile ? { tacticalProfile } : {}),
-              },
-            };
-
-      await gmFetch(`/api/mesa/${campaignId}/creatures`, {
-        method: "POST",
-        json: payload,
-      });
-      setName("");
-      setPrivateNotes("");
-      setOverrideHp("");
-      setOverrideCr("");
-      setOverrideNaturalArmor("");
-      setAtkDelta(0);
-      setDmgDelta(0);
-      await onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro ao salvar criatura.");
-    } finally {
-      setSaving(false);
+  const [prevInitialCreatureId, setPrevInitialCreatureId] = useState(initialCreatureId);
+  if (initialCreatureId !== prevInitialCreatureId) {
+    setPrevInitialCreatureId(initialCreatureId);
+    if (initialCreatureId) {
+      setSelectedCreatureId(initialCreatureId);
+      setDrawerTab("sheet");
+      setStartEditingSelected(false);
     }
   }
+
+  useEffect(() => {
+    let active = true;
+    gmFetch<GmNpc[]>(`/api/mesa/${campaignId}/npcs?includeArchived=true`)
+      .then((list) => {
+        if (!active) return;
+        setCampaignNpcs(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setCampaignNpcs([]);
+      })
+      .finally(() => {
+        if (active) setNpcsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, creatures]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const payload: PersistedCreatureUiState = {
+        search,
+        kindFilter,
+        teamFilter,
+        showNpcSheets,
+        sortField,
+        sortDirection,
+      };
+      window.sessionStorage.setItem(
+        creatureUiStorageKey(campaignId),
+        JSON.stringify(payload),
+      );
+    } catch {
+      // ignora restrições de storage privado
+    }
+  }, [
+    campaignId,
+    search,
+    kindFilter,
+    teamFilter,
+    showNpcSheets,
+    sortField,
+    sortDirection,
+  ]);
+
+  const linkedNpcByCreatureId = useMemo(() => {
+    const map = new Map<string, GmNpc>();
+    for (const npc of campaignNpcs) {
+      if (!npc.creatureId) continue;
+      // Prefere NPC ativo se houver mais de um vínculo
+      const existing = map.get(npc.creatureId);
+      if (!existing || (existing.archivedAt && !npc.archivedAt)) {
+        map.set(npc.creatureId, npc);
+      }
+    }
+    return map;
+  }, [campaignNpcs]);
+
+  const standaloneCount = useMemo(
+    () => creatures.filter((c) => !linkedNpcByCreatureId.has(c.id)).length,
+    [creatures, linkedNpcByCreatureId],
+  );
+  const npcLinkedCount = creatures.length - standaloneCount;
 
   const selectedCreature = useMemo(
     () =>
@@ -143,412 +211,405 @@ export function CreatureBuilder({
     [creatures, selectedCreatureId],
   );
 
-  function openSheet(cr: GmCreatureSpec, startEditing = false) {
-    setSelectedCreatureId(cr.id);
-    setStartEditingSelected(startEditing);
-    setError(null);
+  const selectedLinkedNpc = selectedCreature
+    ? linkedNpcByCreatureId.get(selectedCreature.id) ?? null
+    : null;
+
+  function handleToggleSort(field: CreatureSortField) {
+    if (sortField === field) {
+      setSortDirection((cur) => (cur === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDirection(field === "power" ? "desc" : "asc");
+    }
   }
 
-  async function handleDelete(creatureId: string) {
+  const hasActiveFilters =
+    Boolean(search.trim()) || kindFilter !== "all" || teamFilter !== "all";
+
+  function clearFilters() {
+    setSearch("");
+    setKindFilter("all");
+    setTeamFilter("all");
+  }
+
+  const filteredAndSortedCreatures = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filtered = creatures.filter((cr) => {
+      const linkedNpc = linkedNpcByCreatureId.get(cr.id) ?? null;
+      if (!showNpcSheets && linkedNpc) return false;
+      if (kindFilter !== "all" && cr.kind !== kindFilter) return false;
+      if (teamFilter !== "all" && cr.teamDefault !== teamFilter) return false;
+      if (q) {
+        const classInfo = describeCreatureClassLevel(cr);
+        const matches =
+          cr.name.toLowerCase().includes(q) ||
+          classInfo.fullLabel.toLowerCase().includes(q) ||
+          Boolean(linkedNpc?.name.toLowerCase().includes(q)) ||
+          Boolean(cr.privateNotes?.toLowerCase().includes(q)) ||
+          Boolean(cr.monsterOverride?.baseTemplateId.toLowerCase().includes(q));
+        if (!matches) return false;
+      }
+      return true;
+    });
+
+    const dir = sortDirection === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortField === "name") {
+        return a.name.localeCompare(b.name, "pt-BR") * dir;
+      }
+      if (sortField === "power") {
+        const infoA = describeCreatureClassLevel(a);
+        const infoB = describeCreatureClassLevel(b);
+        const valA = infoA.totalLevel ?? infoA.cr ?? -1;
+        const valB = infoB.totalLevel ?? infoB.cr ?? -1;
+        if (valA !== valB) return (valA - valB) * dir;
+        return a.name.localeCompare(b.name, "pt-BR");
+      }
+      const sideA = a.teamDefault === "monsters" ? 0 : 1;
+      const sideB = b.teamDefault === "monsters" ? 0 : 1;
+      if (sideA !== sideB) return (sideA - sideB) * dir;
+      return a.name.localeCompare(b.name, "pt-BR");
+    });
+  }, [
+    creatures,
+    linkedNpcByCreatureId,
+    showNpcSheets,
+    kindFilter,
+    teamFilter,
+    search,
+    sortField,
+    sortDirection,
+  ]);
+
+  async function confirmDeleteCreature() {
+    if (!pendingDelete) return;
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
     try {
-      await gmFetch(`/api/mesa/${campaignId}/creatures/${creatureId}`, {
-        method: "DELETE",
-      });
-      if (selectedCreatureId === creatureId) setSelectedCreatureId(null);
+      await gmFetch(
+        `/api/mesa/${campaignId}/creatures/${pendingDelete.creature.id}`,
+        { method: "DELETE" },
+      );
+      if (selectedCreatureId === pendingDelete.creature.id) {
+        setSelectedCreatureId(null);
+      }
+      setFeedback(`Ficha "${pendingDelete.creature.name}" removida da biblioteca.`);
+      setPendingDelete(null);
       await onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao remover criatura.");
+      setError(err instanceof Error ? err.message : "Falha ao remover ficha.");
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6">
-      {/* Ficha completa & Editor de criatura selecionada (incluindo deep link ?section=creatures&creatureId=...) */}
-      {selectedCreature && (
-        <section className="space-y-4 rounded-2xl border border-[#d4a054]/50 bg-[#1c140f] p-5">
-          <CreatureSheetView
-            campaignId={campaignId}
-            creature={selectedCreature}
-            startEditing={startEditingSelected}
-            onChanged={onChanged}
-            onClose={() => {
-              setSelectedCreatureId(null);
-              setStartEditingSelected(false);
-            }}
-          />
-        </section>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-      <form
-        onSubmit={handleCreate}
-        className="space-y-4 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-base font-semibold text-[#f0c36a]">
-            Novo Vilão ou Monstro da Campanha
-          </h3>
-          <div className="inline-flex rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setKind("npc-class")}
-              className={`rounded-md px-2.5 py-1 font-medium ${
-                kind === "npc-class" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
-              }`}
-            >
-              Vilão c/ Classe
-            </button>
-            <button
-              type="button"
-              onClick={() => setKind("monster-override")}
-              className={`rounded-md px-2.5 py-1 font-medium ${
-                kind === "monster-override" ? "bg-[#c45c26] text-white" : "text-[#b9a48a]"
-              }`}
-            >
-              Monstro SRD Custom
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <div className="rounded-lg border border-red-700/60 bg-red-950/40 px-3 py-2 text-xs text-red-200">
-            {error}
-          </div>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="flex flex-col gap-1 text-xs text-[#b9a48a] sm:col-span-2">
-            Nome exibido na mesa *
-            <input
-              required
-              minLength={2}
-              maxLength={60}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={
-                kind === "npc-class" ? "Ex.: Capitão Vane, o Traidor" : "Ex.: Guarda de Elite de Pedra Alta"
-              }
-              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-            Lado padrão
-            <select
-              value={teamDefault}
-              onChange={(e) => setTeamDefault(e.target.value as "monsters" | "party")}
-              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-sm text-[#f3e6d0]"
-            >
-              <option value="monsters">Adversário</option>
-              <option value="party">Aliado (NPC)</option>
-            </select>
-          </label>
-        </div>
-
-        {kind === "npc-class" ? (
-          <div className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-3.5">
-            <p className="text-xs text-[#d4a054]">
-              Gera ficha 3.5 real com atributos, talentos, resistências e equipamento de classe:
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Classe
-                <select
-                  value={classId}
-                  onChange={(e) => setClassId(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-                >
-                  {CLASSES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Raça
-                <select
-                  value={raceId}
-                  onChange={(e) => setRaceId(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-                >
-                  {RACES.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Nível / ND (1–20)
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={level}
-                  onChange={(e) => setLevel(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-                />
-              </label>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Arma (opcional)
-                <select
-                  value={weaponId}
-                  onChange={(e) => setWeaponId(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  <option value="">Padrão da classe</option>
-                  {WEAPONS.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Armadura (opcional)
-                <select
-                  value={armorId}
-                  onChange={(e) => setArmorId(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  <option value="">Padrão da classe</option>
-                  {ARMORS.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-                Escudo (opcional)
-                <select
-                  value={shieldId}
-                  onChange={(e) => setShieldId(e.target.value)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  <option value="">Padrão da classe</option>
-                  {SHIELDS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-3.5">
-            <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-              Buscar criatura base no SRD (681 monstros)
-              <input
-                value={monsterSearch}
-                onChange={(e) => setMonsterSearch(e.target.value)}
-                placeholder="Ex.: ogro, lobo, dragão, carniçal, hobgoblin..."
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-1.5 text-xs text-[#f3e6d0]"
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-              Monstro base
-              <select
-                value={baseTemplateId}
-                onChange={(e) => setBaseTemplateId(e.target.value)}
-                className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-2 text-xs text-[#f3e6d0]"
-              >
-                {filteredCatalog.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} · ND {m.cr} · PV {m.hp} · CA {m.ac} ({m.supportStatus})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {selectedBase && (
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span
-                  className={`rounded-full border px-2 py-0.5 ${SUPPORT_BADGE[selectedBase.supportStatus] ?? ""}`}
-                >
-                  Motor: {selectedBase.supportLabel}
-                </span>
-                <span className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[#b9a48a]">
-                  Token 3D: {selectedBase.token === "unique" ? "Exclusivo" : "Genérico"}
-                </span>
-              </div>
+    <div className="space-y-4">
+      {/* Cabeçalho e barra principal */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold text-[#f0c36a]">
+              Monstros &amp; Tropas da Campanha
+            </h2>
+            <span className="rounded-full bg-[#2a1d14] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#f0c36a]">
+              {standaloneCount} {standaloneCount === 1 ? "monstro/tropa" : "monstros/tropas"}
+            </span>
+            {npcLinkedCount > 0 && (
+              <span className="rounded-full border border-[#3a2a1c] bg-[#16100c] px-2 py-0.5 text-[11px] tabular-nums text-[#a58e74]">
+                +{npcLinkedCount} {npcLinkedCount === 1 ? "ficha de NPC" : "fichas de NPCs"} em Encontros
+              </span>
             )}
-
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                PV (base: {selectedBase?.hp ?? "-"})
-                <input
-                  type="number"
-                  min={1}
-                  max={2000}
-                  value={overrideHp}
-                  onChange={(e) => setOverrideHp(e.target.value)}
-                  placeholder="Manter"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                ND (base: {selectedBase?.cr ?? "-"})
-                <input
-                  type="number"
-                  step="0.25"
-                  min={0.125}
-                  max={30}
-                  value={overrideCr}
-                  onChange={(e) => setOverrideCr(e.target.value)}
-                  placeholder="Manter"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                Armadura Natural
-                <input
-                  type="number"
-                  min={0}
-                  max={40}
-                  value={overrideNaturalArmor}
-                  onChange={(e) => setOverrideNaturalArmor(e.target.value)}
-                  placeholder="Manter"
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                Ajuste Ataque (+/-)
-                <input
-                  type="number"
-                  min={-15}
-                  max={20}
-                  value={atkDelta}
-                  onChange={(e) => setAtkDelta(Number(e.target.value) || 0)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                Ajuste Dano (+/-)
-                <input
-                  type="number"
-                  min={-15}
-                  max={30}
-                  value={dmgDelta}
-                  onChange={(e) => setDmgDelta(Number(e.target.value) || 0)}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0]"
-                />
-              </label>
-              <label className="flex flex-col gap-1 text-[11px] text-[#b9a48a]">
-                Perfil IA
-                <select
-                  value={tacticalProfile}
-                  onChange={(e) => setTacticalProfile(e.target.value as TacticalProfile | "")}
-                  className="rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-2 py-1.5 text-xs text-[#f3e6d0]"
-                >
-                  <option value="">Padrão</option>
-                  <option value="soldier">Soldado</option>
-                  <option value="brute">Brutamontes</option>
-                  <option value="pack">Matilha (flanco)</option>
-                  <option value="skirmisher">Escaramuçador</option>
-                  <option value="controller">Controlador</option>
-                  <option value="caster">Conjurador</option>
-                  <option value="mindless">Sem mente</option>
-                </select>
-              </label>
-            </div>
           </div>
-        )}
-
-        <label className="flex flex-col gap-1 text-xs text-[#b9a48a]">
-          Notas privadas do mestre (personalidade, tática, segredos)
-          <textarea
-            rows={2}
-            value={privateNotes}
-            onChange={(e) => setPrivateNotes(e.target.value)}
-            placeholder="Só visível para o mestre..."
-            className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-2 text-xs text-[#f3e6d0]"
-          />
-        </label>
+          <p className="text-xs text-[#a58e74]">
+            Monstros SRD customizados e arquétipos reutilizáveis para Encontros &amp; Ensaio.
+            Personagens nomeados ficam centralizados em{" "}
+            {onOpenNpcsSection ? (
+              <button
+                type="button"
+                onClick={onOpenNpcsSection}
+                className="text-[#d4a054] underline decoration-[#d4a054]/50 underline-offset-2 hover:text-[#f0c36a]"
+              >
+                História &amp; Mundo → NPCs e locais
+              </button>
+            ) : (
+              <strong className="text-[#d6c3a9]">História &amp; Mundo → NPCs e locais</strong>
+            )}
+            .
+          </p>
+        </div>
 
         <button
-          type="submit"
-          disabled={saving}
-          className="w-full rounded-xl bg-[#c45c26] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#d9692f] disabled:opacity-50"
+          type="button"
+          onClick={() => {
+            setShowCreateForm((v) => !v);
+            setError(null);
+            setFeedback(null);
+          }}
+          className="rounded-lg bg-[#c45c26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#d9692f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
         >
-          {saving ? "Salvando..." : "Salvar na biblioteca da campanha"}
+          {showCreateForm ? "Fechar formulário" : "+ Novo monstro ou tropa"}
         </button>
-      </form>
+      </div>
 
-      <div className="space-y-3">
-        <h3 className="text-base font-semibold text-[#d4a054]">
-          Biblioteca da Campanha ({creatures.length})
-        </h3>
-        {creatures.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#3a2a1c] bg-[#1a120e] p-6 text-sm text-[#8f7b65]">
-            Crie seus vilões com ficha de classe ou monstros customizados à esquerda para usá-los nos encontros.
+      {/* Barra de busca, filtros e toggle opcional para fichas vinculadas a NPCs */}
+      <div
+        aria-label="Filtros da biblioteca de combatentes"
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-[#3a2a1c] bg-[#17110d] px-3 py-2.5 text-xs"
+      >
+        <input
+          id="creature-search"
+          name="creatureSearch"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar monstro, classe, NPC ou notas..."
+          aria-label="Buscar combatente"
+          className="w-48 rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 py-1.5 text-xs text-[#f3e6d0] placeholder:text-[#7c6955] focus-visible:border-[#d4a054] focus-visible:outline-none sm:w-56"
+        />
+
+        <select
+          id="creature-filter-kind"
+          name="creatureKindFilter"
+          aria-label="Filtrar por tipo de ficha"
+          value={kindFilter}
+          onChange={(e) =>
+            setKindFilter(e.target.value as "all" | "monster-override" | "npc-class")
+          }
+          className="rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2 py-1 text-xs text-[#f3e6d0]"
+        >
+          <option value="all">Tipo: todos</option>
+          <option value="monster-override">Monstro SRD Custom</option>
+          <option value="npc-class">Classe 3.5</option>
+        </select>
+
+        <select
+          id="creature-filter-team"
+          name="creatureTeamFilter"
+          aria-label="Filtrar por lado padrão"
+          value={teamFilter}
+          onChange={(e) =>
+            setTeamFilter(e.target.value as "all" | "monsters" | "party")
+          }
+          className="rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2 py-1 text-xs text-[#f3e6d0]"
+        >
+          <option value="all">Lado: todos</option>
+          <option value="monsters">Adversário</option>
+          <option value="party">Aliado</option>
+        </select>
+
+        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2.5 py-1 text-xs text-[#d6c3a9]">
+          <input
+            id="creature-show-npc-sheets"
+            name="showNpcSheets"
+            type="checkbox"
+            checked={showNpcSheets}
+            onChange={(e) => setShowNpcSheets(e.target.checked)}
+            className="accent-[#c45c26]"
+          />
+          <span>Mostrar fichas de NPCs ({npcLinkedCount})</span>
+        </label>
+
+        <div className="flex items-center gap-1.5 sm:ml-auto">
+          <label className="flex items-center gap-1.5 text-[#a58e74]">
+            <span>Ordenar</span>
+            <select
+              id="creature-sort"
+              name="creatureSort"
+              aria-label="Ordenar combatentes por"
+              value={`${sortField}:${sortDirection}`}
+              onChange={(e) => {
+                const [f, d] = e.target.value.split(":") as [
+                  CreatureSortField,
+                  CreatureSortDirection,
+                ];
+                setSortField(f);
+                setSortDirection(d);
+              }}
+              className="rounded-lg border border-[#3a2a1c] bg-[#120d0a] px-2 py-1 text-xs text-[#f3e6d0]"
+            >
+              <option value="name:asc">Nome (A → Z)</option>
+              <option value="name:desc">Nome (Z → A)</option>
+              <option value="power:desc">Nível / ND (maior → menor)</option>
+              <option value="power:asc">Nível / ND (menor → maior)</option>
+              <option value="side:asc">Lado padrão</option>
+            </select>
+          </label>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-lg border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#f0c36a] hover:border-[#d4a054]"
+            >
+              Limpar
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-700/60 bg-red-950/40 px-4 py-2.5 text-xs text-red-200">
+          {error}
+        </div>
+      )}
+      {feedback && (
+        <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 px-4 py-2.5 text-xs text-emerald-200">
+          {feedback}
+        </div>
+      )}
+
+      {/* Confirmação segura de remoção */}
+      {pendingDelete && (
+        <div
+          role="alertdialog"
+          aria-label={`Confirmar remoção de ${pendingDelete.creature.name}`}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-700/60 bg-red-950/35 px-4 py-3 text-xs text-red-100"
+        >
+          <p>
+            Remover a ficha <strong>{pendingDelete.creature.name}</strong> da biblioteca?
+            {pendingDelete.linkedNpc && (
+              <>
+                {" "}
+                Ela está vinculada ao NPC{" "}
+                <strong>{pendingDelete.linkedNpc.name}</strong> (o NPC permanecerá como
+                narrativo sem ficha de combate).
+              </>
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingDelete(null)}
+              className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-3 py-1 text-[#d6c3a9]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void confirmDeleteCreature()}
+              className="rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+            >
+              {busy ? "Removendo..." : "Confirmar remoção"}
+            </button>
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            {creatures.map((cr) => (
-              <div
-                key={cr.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3.5"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[#f3e6d0]">{cr.name}</span>
-                    <span className="rounded-full bg-[#3a2a1c] px-2 py-0.5 text-[10px] text-[#f0c36a]">
-                      {cr.kind === "npc-class"
-                        ? `Classe · ${cr.build?.classId ?? ""} Nv ${cr.build?.level ?? 1}`
-                        : `Custom SRD · ${cr.monsterOverride?.baseTemplateId ?? ""}`}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] ${
-                        cr.teamDefault === "party"
-                          ? "bg-emerald-950/60 text-emerald-300"
-                          : "bg-red-950/60 text-red-300"
-                      }`}
-                    >
-                      {cr.teamDefault === "party" ? "Aliado" : "Inimigo"}
-                    </span>
-                  </div>
-                  {cr.monsterOverride && (
-                    <p className="text-[11px] text-[#b9a48a]">
-                      {cr.monsterOverride.hp ? `PV ${cr.monsterOverride.hp} · ` : ""}
-                      {cr.monsterOverride.cr ? `ND ${cr.monsterOverride.cr} · ` : ""}
-                      {cr.monsterOverride.attackBonusDelta
-                        ? `Atq ${cr.monsterOverride.attackBonusDelta > 0 ? "+" : ""}${cr.monsterOverride.attackBonusDelta} · `
-                        : ""}
-                      {cr.monsterOverride.tacticalProfile ? `IA ${cr.monsterOverride.tacticalProfile}` : ""}
-                    </p>
-                  )}
-                  {cr.privateNotes && (
-                    <p className="text-[11px] italic text-[#8f7b65]">{cr.privateNotes}</p>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  {cr.kind === "npc-class" && cr.build && (
-                    <button
-                      type="button"
-                      onClick={() => openSheet(cr, false)}
-                      className="rounded-lg border border-[#d4a054]/60 px-2.5 py-1 text-xs text-[#f0c36a] hover:bg-[#d4a054]/10"
-                    >
-                      Ver / Editar ficha
-                    </button>
-                  )}
+        </div>
+      )}
+
+      {/* Formulário recolhível de criação */}
+      {showCreateForm && (
+        <CreatureCreateForm
+          campaignId={campaignId}
+          defaultKind="monster-override"
+          title="Novo Monstro SRD Custom ou Tropa da Campanha"
+          submitLabel="Salvar na biblioteca"
+          onCancel={() => setShowCreateForm(false)}
+          onCreated={async (created) => {
+            setShowCreateForm(false);
+            setFeedback(`Ficha "${created.name}" adicionada à biblioteca.`);
+            await onChanged();
+          }}
+        />
+      )}
+
+      {/* Tabela densa ou estado vazio orientativo */}
+      {!npcsLoaded && creatures.length > 0 ? (
+        <p className="text-xs text-[#b9a48a]">Carregando biblioteca tática...</p>
+      ) : filteredAndSortedCreatures.length === 0 ? (
+        <div className="space-y-3 rounded-2xl border border-dashed border-[#3a2a1c] bg-[#1b130f] p-7 text-center text-xs">
+          {!showNpcSheets && !hasActiveFilters && npcLinkedCount > 0 ? (
+            <>
+              <p className="text-sm font-medium text-[#f3e6d0]">
+                Nenhum monstro SRD customizado ou tropa genérica cadastrado ainda.
+              </p>
+              <p className="mx-auto max-w-xl text-[#a58e74]">
+                As <strong>{npcLinkedCount}</strong> fichas de combate vinculadas aos seus
+                NPCs nomeados ficam organizadas em{" "}
+                <strong className="text-[#d6c3a9]">História &amp; Mundo → NPCs e locais</strong>{" "}
+                (e já aparecem automaticamente em <strong>Encontros &amp; Ensaio</strong>).
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(true)}
+                  className="rounded-lg bg-[#c45c26] px-3.5 py-2 font-semibold text-white hover:bg-[#d9692f]"
+                >
+                  + Criar monstro ou tropa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNpcSheets(true)}
+                  className="rounded-lg border border-[#d4a054]/55 bg-[#251a12] px-3.5 py-2 font-medium text-[#f0c36a] hover:bg-[#312217]"
+                >
+                  Mostrar fichas de NPCs ({npcLinkedCount})
+                </button>
+                {onOpenNpcsSection && (
                   <button
                     type="button"
-                    onClick={() => handleDelete(cr.id)}
-                    className="rounded-lg border border-red-900/50 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/50"
+                    onClick={onOpenNpcsSection}
+                    className="rounded-lg border border-[#3a2a1c] px-3.5 py-2 text-[#b9a48a] hover:border-[#d4a054]/60 hover:text-[#f3e6d0]"
                   >
-                    Remover
+                    Ir para NPCs e locais →
                   </button>
-                </div>
+                )}
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+            </>
+          ) : (
+            <p className="text-[#8f7b65]">
+              {hasActiveFilters
+                ? "Nenhuma ficha encontrada com os filtros atuais."
+                : "Nenhuma ficha de monstro ou tropa cadastrada nesta campanha."}
+            </p>
+          )}
+        </div>
+      ) : (
+        <CreatureAdminTable
+          creatures={filteredAndSortedCreatures}
+          linkedNpcByCreatureId={linkedNpcByCreatureId}
+          sortField={sortField}
+          sortDirection={sortDirection}
+          busy={busy}
+          onToggleSort={handleToggleSort}
+          onOpenDrawer={(cr, tab, startEditing = false) => {
+            setSelectedCreatureId(cr.id);
+            setDrawerTab(tab);
+            setStartEditingSelected(startEditing);
+          }}
+          onOpenNpc={onOpenNpc}
+          onDeleteCreature={(creature, linkedNpc) =>
+            setPendingDelete({ creature, linkedNpc })
+          }
+          onZoomPortrait={setLightboxTarget}
+        />
+      )}
+
+      {/* Drawer lateral de ficha + notas do mestre */}
+      <CreatureDetailDrawer
+        campaignId={campaignId}
+        creature={selectedCreature}
+        linkedNpc={selectedLinkedNpc}
+        activeTab={drawerTab}
+        startEditing={startEditingSelected}
+        onTabChange={(tab) => {
+          setDrawerTab(tab);
+          if (tab !== "sheet") setStartEditingSelected(false);
+        }}
+        onStartEditSheet={() => setStartEditingSelected(true)}
+        onChanged={onChanged}
+        onClose={() => {
+          setSelectedCreatureId(null);
+          setStartEditingSelected(false);
+        }}
+        onOpenNpc={onOpenNpc}
+        onZoomPortrait={setLightboxTarget}
+      />
+
+      <NpcPortraitLightbox
+        target={lightboxTarget}
+        onClose={() => setLightboxTarget(null)}
+      />
     </div>
   );
 }
