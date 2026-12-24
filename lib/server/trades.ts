@@ -10,6 +10,7 @@ import {
   type ArenaTrade,
 } from "@/lib/game/trade";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { newId } from "./ids";
 import { writeBuildAndSnapshot } from "./owned-build";
 
@@ -36,9 +37,28 @@ export async function applyTradeCommand(
       .where(eq(arenaParticipant.arenaId, arenaId));
     const self = participants.find((item) => item.userId === userId);
     if (!self) return { ok: false, error: "Você não está nesta arena", status: 403 };
+
+    // V1 bloqueia todas as ações de troca em arenas sandbox (inclusive salas mistas).
+    if (row.progressionPolicy === "sandbox") {
+      logArenaSandboxEvent({
+        event: "cross_context_write_blocked",
+        surface: `arena_trade_${command.action}`,
+        reason: "trades_disabled_in_sandbox",
+        policy: "sandbox",
+      });
+      return {
+        ok: false,
+        error: "Trocas de itens estão desabilitadas em partidas Arena Sandbox.",
+        status: 409,
+      };
+    }
+
     if (row.mode === "pvp") return { ok: false, error: "PvP não permite trocas.", status: 409 };
     if (row.combat.status !== "party_won" || row.settledStage !== row.stage || !row.reward) {
       return { ok: false, error: "A troca só vale depois do saque.", status: 400 };
+    }
+    if (self.sourceKind !== "account-character" || !self.characterId) {
+      return { ok: false, error: "Troca indisponível para este participante.", status: 409 };
     }
 
     const trades = row.trades ?? [];
@@ -48,6 +68,9 @@ export async function applyTradeCommand(
     if (command.action === "open") {
       const partner = participants.find((item) => item.userId === command.partnerUserId);
       if (!partner) return { ok: false, error: "Esse jogador não está nesta arena.", status: 400 };
+      if (partner.sourceKind !== "account-character" || !partner.characterId) {
+        return { ok: false, error: "Troca indisponível para este parceiro.", status: 409 };
+      }
       const opened = openTrade(trades, {
         id: newId("trade"),
         fromUserId: userId,

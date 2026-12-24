@@ -2,7 +2,7 @@ import { applyPlayerAction } from "@/lib/game/arena-session";
 import { currentActor } from "@/lib/rules/combat/engine";
 import type { CombatAction } from "@/lib/rules/types";
 import { arenaPayload } from "@/lib/server/arena-payload";
-import { loadArena, saveArena } from "@/lib/server/arenas";
+import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getSessionUser } from "@/lib/server/session";
 
 export async function POST(
@@ -16,7 +16,16 @@ export async function POST(
   if (!action || typeof action.actorId !== "string" || typeof action.type !== "string")
     return Response.json({ error: "Ação inválida" }, { status: 400 });
   const found = await loadArena(id);
-  if (!found?.builds.some(b => b.ownerId === user.id)) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
+  const access = await authorizeArenaParticipant(found, user.id, {
+    mutate: true,
+    surface: "arena_action",
+  });
+  if (!access.ok || !found) {
+    return Response.json(
+      { error: access.ok ? "Arena não encontrada" : access.error },
+      { status: access.ok ? 404 : access.status },
+    );
+  }
   if (found.combat.status !== "active") return Response.json({ error: "Partida encerrada" }, { status: 409 });
   const pending = found.combat.pendingAoo;
   const reacting = action.type === "aoo" || action.type === "decline-aoo";

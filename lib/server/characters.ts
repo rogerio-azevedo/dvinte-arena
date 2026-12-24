@@ -1,10 +1,13 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { character, user as userTable } from "@/lib/db/schema";
+import { character, gmHero, user as userTable } from "@/lib/db/schema";
+import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import { validateBuild } from "@/lib/game/build-character";
 import { equipmentForSave } from "@/lib/game/equipment-guard";
 import { sanitizePhysicalProfile } from "@/lib/rules/physical";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { buildContainsSandboxArtifacts } from "./arena-sandbox/snapshot";
+import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
 
 export { ownsCharacter };
@@ -34,6 +37,7 @@ export async function getCharacter(
   id: string,
   userId: string,
 ): Promise<CharacterBuild | null> {
+  if (isSandboxInstanceId(id)) return null;
   const [found] = await db
     .select({ row: character, ownerName: userTable.name })
     .from(character)
@@ -44,12 +48,13 @@ export async function getCharacter(
 }
 
 export async function getCharactersByIds(ids: string[]): Promise<CharacterBuild[]> {
-  if (ids.length === 0) return [];
+  const filtered = ids.filter((id) => !isSandboxInstanceId(id));
+  if (filtered.length === 0) return [];
   const rows = await db
     .select({ row: character, ownerName: userTable.name })
     .from(character)
     .leftJoin(userTable, eq(character.ownerId, userTable.id))
-    .where(and(inArray(character.id, ids), isNull(character.deletedAt)));
+    .where(and(inArray(character.id, filtered), isNull(character.deletedAt)));
   return rows.map(({ row, ownerName }) => toBuild(row, ownerName));
 }
 
@@ -58,7 +63,37 @@ export async function upsertCharacter(
   build: CharacterBuild,
   options: { legacy?: boolean; ownerName?: string } = {},
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
+  if (isSandboxInstanceId(build.id) || buildContainsSandboxArtifacts(build)) {
+    logArenaSandboxEvent({
+      event: "cross_context_write_blocked",
+      surface: "upsert_character",
+      reason: "sandbox_build_rejected",
+    });
+    return {
+      ok: false,
+      error: "Instâncias temporárias da Arena Sandbox não podem ser salvas em Personagens.",
+      status: 403,
+    };
+  }
+
   return db.transaction(async (tx) => {
+    const [campaignHeroRow] = await tx
+      .select({ id: gmHero.id })
+      .from(gmHero)
+      .where(eq(gmHero.id, build.id));
+    if (campaignHeroRow) {
+      logArenaSandboxEvent({
+        event: "cross_context_write_blocked",
+        surface: "upsert_character",
+        reason: "gm_hero_id_rejected",
+      });
+      return {
+        ok: false,
+        error: "Personagens oficiais de campanha não podem ser gravados na lista de personagens avulsos.",
+        status: 403,
+      };
+    }
+
     const [existing] = await tx
       .select()
       .from(character)
@@ -105,6 +140,9 @@ export async function deleteCharacter(
   id: string,
   userId: string,
 ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+  if (isSandboxInstanceId(id)) {
+    return { ok: false, error: "Instância temporária não pertence à lista de personagens.", status: 403 };
+  }
   const [existing] = await db
     .select()
     .from(character)
@@ -126,6 +164,9 @@ export async function importCharacters(
 ): Promise<number> {
   let imported = 0;
   for (const build of builds) {
+    if (isSandboxInstanceId(build.id) || buildContainsSandboxArtifacts(build)) {
+      continue;
+    }
     const [existing] = await db.select().from(character).where(eq(character.id, build.id));
     if (existing) continue;
     const result = await upsertCharacter(userId, build, { legacy: true });

@@ -11,7 +11,7 @@ export function POST(
       userId,
       (await context.params).id,
       "character",
-      (await lobbyBody(request)).characterId,
+      await lobbyBody(request),
     ),
   );
 }

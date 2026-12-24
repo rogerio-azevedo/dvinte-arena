@@ -66,7 +66,7 @@ export async function resolvePlayableHero(
     const baseQuery = tx
       .select({ row: character, ownerName: userTable.name })
       .from(character)
-      .leftJoin(userTable, eq(character.ownerId, userTable.id))
+      .innerJoin(userTable, eq(character.ownerId, userTable.id))
       .where(and(eq(character.id, ref.characterId), isNull(character.deletedAt)));
     const [found] = await (options?.lockShare ? baseQuery.for("share") : baseQuery);
 
@@ -139,7 +139,7 @@ export async function resolvePlayableHero(
         eq(gmMember.userId, userId),
       ),
     )
-    .leftJoin(userTable, eq(gmHero.ownerId, userTable.id))
+    .innerJoin(userTable, eq(gmHero.ownerId, userTable.id))
     .where(
       and(
         eq(gmHero.id, ref.heroId),

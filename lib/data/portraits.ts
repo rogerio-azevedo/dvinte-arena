@@ -367,7 +367,7 @@ export function resolvePortraitSrc(input: {
       return getGalleryPortrait(portrait.id)?.url ?? null;
     }
     if (portrait.kind === "upload") {
-      if (characterId) {
+      if (characterId && !characterId.startsWith("sbx_")) {
         return `/api/characters/${encodeURIComponent(characterId)}/portrait?k=${encodeURIComponent(portrait.assetKey)}`;
       }
       return `/api/characters/portrait-file?k=${encodeURIComponent(portrait.assetKey)}`;
@@ -375,7 +375,7 @@ export function resolvePortraitSrc(input: {
     if (portrait.kind === "token-snapshot") {
       if (portrait.dataUrl) return portrait.dataUrl;
       if (portrait.assetKey) {
-        return characterId
+        return characterId && !characterId.startsWith("sbx_")
           ? `/api/characters/${encodeURIComponent(characterId)}/portrait?k=${encodeURIComponent(portrait.assetKey)}`
           : `/api/characters/portrait-file?k=${encodeURIComponent(portrait.assetKey)}`;
       }

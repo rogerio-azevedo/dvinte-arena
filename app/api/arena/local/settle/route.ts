@@ -1,5 +1,11 @@
+import { inArray } from "drizzle-orm";
+import { db } from "@/lib/db/client";
+import { gmHero } from "@/lib/db/schema";
+import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import { rollLoot } from "@/lib/game/loot";
 import { partyXpGain } from "@/lib/game/progression";
+import { buildContainsSandboxArtifacts } from "@/lib/server/arena-sandbox/snapshot";
+import { logArenaSandboxEvent } from "@/lib/server/arena-sandbox/telemetry";
 import { getCharacter } from "@/lib/server/characters";
 import { persistProgress } from "@/lib/server/progress";
 import { getSessionUser } from "@/lib/server/session";
@@ -12,9 +18,58 @@ export async function POST(request: Request) {
     builds?: CharacterBuild[];
     combat?: CombatState;
     stage?: number;
+    progressionPolicy?: unknown;
+    sandbox?: unknown;
   };
   if (!body.builds || !body.combat || !body.stage) {
     return Response.json({ error: "Dados incompletos" }, { status: 400 });
+  }
+  if (
+    body.sandbox === true ||
+    body.progressionPolicy === "sandbox" ||
+    body.builds.some(
+      (build) =>
+        isSandboxInstanceId(build.id) || buildContainsSandboxArtifacts(build),
+    )
+  ) {
+    logArenaSandboxEvent({
+      event: "cross_context_write_blocked",
+      surface: "arena_local_settle",
+      reason: "sandbox_payload_rejected",
+      policy: "sandbox",
+    });
+    return Response.json(
+      {
+        error:
+          "Treino local em Arena Sandbox não grava progresso permanente.",
+      },
+      { status: 403 },
+    );
+  }
+  // Rejeita qualquer grupo que inclua ID pertencente a gm_hero (sala mista falha fechada!)
+  const requestedIds = body.builds
+    .map((build) => build.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (requestedIds.length > 0) {
+    const campaignMatches = await db
+      .select({ id: gmHero.id })
+      .from(gmHero)
+      .where(inArray(gmHero.id, requestedIds));
+    if (campaignMatches.length > 0) {
+      logArenaSandboxEvent({
+        event: "cross_context_write_blocked",
+        surface: "arena_local_settle",
+        reason: "gm_hero_id_in_local_settle_rejected",
+        policy: "sandbox",
+      });
+      return Response.json(
+        {
+          error:
+            "Personagens de campanha não podem gravar progresso permanente pela Arena local.",
+        },
+        { status: 403 },
+      );
+    }
   }
   if (body.combat.status !== "party_won") {
     return Response.json({ error: "A etapa ainda não foi vencida" }, { status: 400 });

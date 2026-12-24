@@ -1,8 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { character, characterProgress } from "@/lib/db/schema";
+import { arena, arenaParticipant, character, characterProgress } from "@/lib/db/schema";
+import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import { mergeProgress } from "@/lib/game/progression";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { newId } from "./ids";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -21,6 +23,66 @@ export async function writeAward(
     expectedLevel?: number;
   },
 ): Promise<CharacterBuild | null> {
+  if (isSandboxInstanceId(input.characterId)) {
+    logArenaSandboxEvent({
+      event: "cross_context_write_blocked",
+      surface: "write_award",
+      reason: "sandbox_instance_id_rejected",
+    });
+    return null;
+  }
+
+  // Guarda de contexto permanente: quando ligado a uma arena, exigir policy legacy-persistent,
+  // modo não-PvP e participante compatível account-character.
+  if (input.arenaId) {
+    const [arenaRow] = await tx
+      .select({
+        mode: arena.mode,
+        progressionPolicy: arena.progressionPolicy,
+      })
+      .from(arena)
+      .where(eq(arena.id, input.arenaId));
+    if (
+      !arenaRow ||
+      arenaRow.progressionPolicy !== "legacy-persistent" ||
+      arenaRow.mode === "pvp"
+    ) {
+      logArenaSandboxEvent({
+        event: "cross_context_write_blocked",
+        surface: "write_award",
+        reason: "arena_policy_or_mode_forbids_permanent_award",
+        policy: arenaRow?.progressionPolicy,
+      });
+      return null;
+    }
+    const [participantRow] = await tx
+      .select({
+        sourceKind: arenaParticipant.sourceKind,
+        characterId: arenaParticipant.characterId,
+        userId: arenaParticipant.userId,
+      })
+      .from(arenaParticipant)
+      .where(
+        and(
+          eq(arenaParticipant.arenaId, input.arenaId),
+          eq(arenaParticipant.characterId, input.characterId),
+        ),
+      );
+    if (
+      !participantRow ||
+      participantRow.sourceKind !== "account-character" ||
+      (input.ownerId && participantRow.userId !== input.ownerId)
+    ) {
+      logArenaSandboxEvent({
+        event: "cross_context_write_blocked",
+        surface: "write_award",
+        reason: "participant_source_mismatch",
+        policy: arenaRow.progressionPolicy,
+      });
+      return null;
+    }
+  }
+
   const [row] = await tx
     .select()
     .from(character)
@@ -76,10 +138,23 @@ export async function persistProgress(input: {
   arenaId?: string;
   ownerId?: string;
 }): Promise<CharacterBuild[]> {
+  if (input.awards.some((award) => isSandboxInstanceId(award.characterId))) {
+    logArenaSandboxEvent({
+      event: "cross_context_write_blocked",
+      surface: "persist_progress",
+      reason: "sandbox_instance_id_in_batch",
+    });
+    return [];
+  }
   return db.transaction(async (tx) => {
     const saved: CharacterBuild[] = [];
     for (const award of input.awards) {
-      const next = await writeAward(tx, { ...award, stage: input.stage, arenaId: input.arenaId, ownerId: input.ownerId });
+      const next = await writeAward(tx, {
+        ...award,
+        stage: input.stage,
+        arenaId: input.arenaId,
+        ownerId: input.ownerId,
+      });
       if (next) saved.push(next);
     }
     return saved;

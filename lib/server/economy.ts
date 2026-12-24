@@ -30,11 +30,13 @@ import {
 } from "@/lib/data/compendium/schema";
 import { getEquipmentAbilityShard } from "@/lib/data/compendium/shards";
 import { db } from "@/lib/db/client";
-import { character, gmCampaign, gmMember } from "@/lib/db/schema";
+import { character, gmCampaign, gmHero, gmMember } from "@/lib/db/schema";
+import { isSandboxInstanceId } from "@/lib/game/arena-sandbox";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import { withoutOne } from "@/lib/game/inventory";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
 import { writeBuildAndSnapshot } from "./owned-build";
 
@@ -1114,13 +1116,43 @@ export async function executeCharacterEconomyCommand(
   | { ok: true; character: CharacterBuild; replayed: boolean; ledgerEntry?: EconomyLedgerEntry }
   | { ok: false; error: string; status: number }
 > {
+  if (isSandboxInstanceId(characterId)) {
+    logArenaSandboxEvent({
+      event: "cross_context_write_blocked",
+      surface: "character_economy",
+      reason: "sandbox_instance_id_rejected",
+    });
+    return {
+      ok: false,
+      error: "A loja permanente está bloqueada para instâncias da Arena Sandbox.",
+      status: 403,
+    };
+  }
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(character)
       .where(and(eq(character.id, characterId), isNull(character.deletedAt)))
       .for("update");
-    if (!row) return { ok: false, error: "Personagem não encontrado", status: 404 };
+    if (!row) {
+      const [campaignHeroRow] = await tx
+        .select({ id: gmHero.id })
+        .from(gmHero)
+        .where(eq(gmHero.id, characterId));
+      if (campaignHeroRow) {
+        logArenaSandboxEvent({
+          event: "cross_context_write_blocked",
+          surface: "character_economy",
+          reason: "gm_hero_id_rejected",
+        });
+        return {
+          ok: false,
+          error: "Personagens oficiais de campanha não podem usar a loja avulsa.",
+          status: 403,
+        };
+      }
+      return { ok: false, error: "Personagem não encontrado", status: 404 };
+    }
     if (!ownsCharacter(row.ownerId, userId)) {
       return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
     }

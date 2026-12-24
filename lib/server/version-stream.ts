@@ -7,6 +7,7 @@ import {
   lobbyPlayer,
   session,
 } from "@/lib/db/schema";
+import { assertCampaignParticipantStillAuthorized } from "./arena-sandbox/resolver";
 import { lobbyApi } from "./lobby-api";
 import { LobbyError } from "./lobby-input";
 
@@ -22,26 +23,46 @@ export function memberStream(
         eq(session.userId, userId),
         gt(session.expiresAt, sql`now()`),
       );
-      const [row] =
-        kind === "lobby"
-          ? await db
-              .select({ version: lobby.version })
-              .from(lobby)
-              .innerJoin(lobbyPlayer, eq(lobbyPlayer.lobbyId, lobby.id))
-              .innerJoin(session, active)
-              .where(and(eq(lobby.id, id), eq(lobbyPlayer.userId, userId)))
-          : await db
-              .select({ version: arena.version })
-              .from(arena)
-              .innerJoin(
-                arenaParticipant,
-                eq(arenaParticipant.arenaId, arena.id),
-              )
-              .innerJoin(session, active)
-              .where(
-                and(eq(arena.id, id), eq(arenaParticipant.userId, userId)),
-              );
-      return row?.version;
+      if (kind === "lobby") {
+        const [row] = await db
+          .select({ version: lobby.version })
+          .from(lobby)
+          .innerJoin(lobbyPlayer, eq(lobbyPlayer.lobbyId, lobby.id))
+          .innerJoin(session, active)
+          .where(and(eq(lobby.id, id), eq(lobbyPlayer.userId, userId)));
+        return row?.version;
+      }
+      const [row] = await db
+        .select({
+          version: arena.version,
+          sourceKind: arenaParticipant.sourceKind,
+          sourceCampaignId: arenaParticipant.sourceCampaignId,
+          sourceGmHeroId: arenaParticipant.sourceGmHeroId,
+        })
+        .from(arena)
+        .innerJoin(
+          arenaParticipant,
+          eq(arenaParticipant.arenaId, arena.id),
+        )
+        .innerJoin(session, active)
+        .where(
+          and(eq(arena.id, id), eq(arenaParticipant.userId, userId)),
+        );
+      if (!row) return undefined;
+      if (
+        row.sourceKind === "campaign-hero" &&
+        row.sourceCampaignId &&
+        row.sourceGmHeroId
+      ) {
+        const check = await assertCampaignParticipantStillAuthorized(db, {
+          userId,
+          campaignId: row.sourceCampaignId,
+          heroId: row.sourceGmHeroId,
+          surface: "arena_stream",
+        });
+        if (!check.ok) return undefined;
+      }
+      return row.version;
     }
     const initial = await readVersion();
     if (initial === undefined)

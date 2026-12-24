@@ -176,6 +176,13 @@
       "when": 1798136623718,
       "tag": "0024_gm_copilot_combat_delegation",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798147632845,
+      "tag": "0025_arena_campaign_sandbox",
+      "breakpoints": true
     }
   ]
 }

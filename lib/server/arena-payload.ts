@@ -51,10 +51,14 @@ function projectPvpCombatForViewer(
 }
 
 export function arenaPayload(
-  record: ArenaRecord,
+  record: Omit<ArenaRecord, "progressionPolicy" | "participants"> & {
+    progressionPolicy?: ArenaRecord["progressionPolicy"];
+    participants?: ArenaRecord["participants"];
+  },
   you: string | null,
   title = record.title,
 ) {
+  const progressionPolicy = record.progressionPolicy ?? "legacy-persistent";
   const combat =
     record.mode === "pvp"
       ? projectPvpCombatForViewer(record.combat, you)
@@ -63,6 +67,8 @@ export function arenaPayload(
     id: record.id,
     title,
     mode: record.mode,
+    progressionPolicy,
+    sandbox: progressionPolicy === "sandbox",
     lobbyId: record.lobbyId,
     stage: record.stage,
     builds: record.builds,
@@ -70,7 +76,7 @@ export function arenaPayload(
     version: record.version,
     reward: record.reward,
     damageHistory: record.damageHistory,
-    trades: record.trades,
+    trades: progressionPolicy === "sandbox" ? [] : record.trades,
     you,
   };
 }

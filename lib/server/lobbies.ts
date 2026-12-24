@@ -4,44 +4,87 @@ import {
   LOBBY_HEARTBEAT_MS,
   LOBBY_PRESENCE_TTL_MS,
 } from "./lobby-presence";
-import { and, eq, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   arena as arenaTable,
   character,
+  gmCampaign,
+  gmHero,
+  gmMember,
   lobby,
   lobbyAttempt,
   lobbyPlayer,
   user,
 } from "@/lib/db/schema";
-import type { CharacterBuild } from "@/lib/rules/types";
-import { newCode, newId } from "./ids";
-import type { LobbyRecord } from "./models";
-import { lobbyView, type LobbyView } from "./lobby-view";
-
+import {
+  deriveLobbyProgressionPolicy,
+  parsePlayableHeroRef,
+  type PlayableHeroRef,
+} from "@/lib/game/arena-sandbox";
 import { startArenaCombat } from "@/lib/game/arena-session";
-import { createArena } from "./arenas";
+import { formatClassSummaryPt } from "@/lib/game/multiclass";
+import type { CharacterBuild } from "@/lib/rules/types";
+import { isArenaCampaignSandboxEnabled } from "./arena-sandbox/flag";
+import {
+  resolvePlayableHero,
+  type ResolvedPlayableHero,
+} from "./arena-sandbox/resolver";
+import { buildSandboxSnapshot } from "./arena-sandbox/snapshot";
+import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
+import {
+  createArena,
+  type CreateArenaParticipantInput,
+} from "./arenas";
+import { newCode, newId } from "./ids";
 import {
   hashPassword,
   LobbyError,
   matchesPassword,
+  roomCode,
   roomOptions,
   roomPassword,
-  roomCode,
 } from "./lobby-input";
 import { reserveAttempt } from "./lobby-attempts";
 import {
-  assignCharacter,
+  assignHero,
   canStartLobby,
   joinLobby,
   leaveLobby,
   LOBBY_COUNTDOWN_MS,
   MAX_LOBBY_PLAYERS,
+  selectedHeroRef,
   toggleReady,
   type LobbyRuleResult,
 } from "./lobby-rules";
+import {
+  lobbyView,
+  type LobbyPlayerCharacterView,
+  type LobbyView,
+} from "./lobby-view";
+import type { LobbyRecord } from "./models";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+function playerRowToHeroRef(
+  player: typeof lobbyPlayer.$inferSelect,
+): PlayableHeroRef | undefined {
+  if (
+    player.heroSourceKind === "campaign-hero" &&
+    player.gmCampaignId &&
+    player.gmHeroId
+  ) {
+    return {
+      kind: "campaign-hero",
+      campaignId: player.gmCampaignId,
+      heroId: player.gmHeroId,
+    };
+  }
+  if (player.characterId) {
+    return { kind: "account-character", characterId: player.characterId };
+  }
+  return undefined;
+}
 
 function toRecord(
   row: typeof lobby.$inferSelect,
@@ -51,9 +94,20 @@ function toRecord(
     (a, b) => a.joinedAt.getTime() - b.joinedAt.getTime(),
   );
   const characterIds: Record<string, string> = {};
+  const heroRefs: Record<string, PlayableHeroRef> = {};
+  const heroRevisions: Record<string, string> = {};
   const readyIds: string[] = [];
   for (const player of ordered) {
-    if (player.characterId) characterIds[player.userId] = player.characterId;
+    const ref = playerRowToHeroRef(player);
+    if (ref) {
+      heroRefs[player.userId] = ref;
+      if (ref.kind === "account-character") {
+        characterIds[player.userId] = ref.characterId;
+      }
+    }
+    if (player.heroSourceRevision) {
+      heroRevisions[player.userId] = player.heroSourceRevision;
+    }
     if (player.ready) readyIds.push(player.userId);
   }
   return {
@@ -66,7 +120,15 @@ function toRecord(
     hostId: row.hostId,
     playerIds: ordered.map((player) => player.userId),
     characterIds,
-    lastSeenAt: Object.fromEntries(ordered.flatMap(player => player.lastSeenAt ? [[player.userId, player.lastSeenAt.getTime()]] : [])),
+    heroRefs,
+    heroRevisions,
+    lastSeenAt: Object.fromEntries(
+      ordered.flatMap((player) =>
+        player.lastSeenAt
+          ? [[player.userId, player.lastSeenAt.getTime()]]
+          : [],
+      ),
+    ),
     readyIds,
     status: row.status,
     arenaId: row.arenaId ?? undefined,
@@ -80,6 +142,7 @@ async function view(
   record: LobbyRecord,
   you: string,
   nowMs?: number,
+  compositionNotice?: string,
 ): Promise<LobbyView> {
   const users =
     record.playerIds.length === 0
@@ -88,17 +151,105 @@ async function view(
           .select({ id: user.id, name: user.name })
           .from(user)
           .where(inArray(user.id, record.playerIds));
-  const characterIds = Object.values(record.characterIds);
+
+  const accountIds: string[] = [];
+  const campaignHeroIds: string[] = [];
+  for (const playerId of record.playerIds) {
+    const ref = selectedHeroRef(record, playerId);
+    if (ref?.kind === "account-character") accountIds.push(ref.characterId);
+    else if (ref?.kind === "campaign-hero") campaignHeroIds.push(ref.heroId);
+  }
+
   const builds: CharacterBuild[] =
-    characterIds.length === 0
+    accountIds.length === 0
       ? []
       : (
           await tx
             .select()
             .from(character)
-            .where(inArray(character.id, characterIds))
+            .where(inArray(character.id, accountIds))
         ).map((row) => ({ ...row.build, id: row.id, ownerId: row.ownerId }));
-  return lobbyView(record, { users, characters: builds }, you, nowMs);
+
+  const campaignRows =
+    campaignHeroIds.length === 0
+      ? []
+      : await tx
+          .select({
+            heroId: gmHero.id,
+            campaignId: gmHero.campaignId,
+            ownerId: gmHero.ownerId,
+            name: gmHero.name,
+            classId: gmHero.classId,
+            level: gmHero.level,
+            build: gmHero.build,
+            campaignTitle: gmCampaign.title,
+            campaignStatus: gmCampaign.status,
+            memberStatus: gmMember.status,
+          })
+          .from(gmHero)
+          .innerJoin(gmCampaign, eq(gmCampaign.id, gmHero.campaignId))
+          .innerJoin(
+            gmMember,
+            and(
+              eq(gmMember.campaignId, gmHero.campaignId),
+              eq(gmMember.userId, gmHero.ownerId),
+            ),
+          )
+          .where(inArray(gmHero.id, campaignHeroIds));
+
+  const playerHeroes: Record<string, LobbyPlayerCharacterView> = {};
+  for (const playerId of record.playerIds) {
+    const ref = selectedHeroRef(record, playerId);
+    if (!ref) continue;
+    if (ref.kind === "account-character") {
+      const found = builds.find((b) => b.id === ref.characterId);
+      if (found) {
+        playerHeroes[playerId] = {
+          name: found.name,
+          classId: found.classId,
+          classesSummary: formatClassSummaryPt(found),
+          level: found.level,
+          sourceKind: "account-character",
+        };
+      }
+    } else {
+      const found = campaignRows.find(
+        (r) =>
+          r.heroId === ref.heroId &&
+          r.campaignId === ref.campaignId &&
+          r.ownerId === playerId &&
+          r.campaignStatus === "active" &&
+          r.memberStatus === "active",
+      );
+      if (found) {
+        playerHeroes[playerId] = {
+          name: found.name,
+          classId: found.classId,
+          classesSummary: formatClassSummaryPt({
+            ...found.build,
+            classId: found.classId,
+            level: found.level,
+          }),
+          level: found.level,
+          sourceKind: "campaign-hero",
+          campaignTitle: found.campaignTitle,
+        };
+      }
+    }
+  }
+
+  return lobbyView(
+    record,
+    {
+      users,
+      characters: builds,
+      playerHeroes,
+      sandboxEnabled: isArenaCampaignSandboxEnabled(),
+      compositionNotice,
+    },
+    you,
+    nowMs,
+  );
 }
 
 function check(result: LobbyRuleResult) {
@@ -141,6 +292,13 @@ async function pruneRoomPlayersTx(
   row: typeof lobby.$inferSelect,
 ): Promise<{ deleted: boolean; changed: boolean }> {
   if (row.status !== "open") return { deleted: false, changed: false };
+  const beforePlayers = await tx
+    .select()
+    .from(lobbyPlayer)
+    .where(eq(lobbyPlayer.lobbyId, row.id));
+  const policyBefore = deriveLobbyProgressionPolicy(
+    beforePlayers.map(playerRowToHeroRef),
+  );
   const removed = await tx
     .delete(lobbyPlayer)
     .where(and(eq(lobbyPlayer.lobbyId, row.id), expiredPlayerSql()))
@@ -155,11 +313,14 @@ async function pruneRoomPlayersTx(
     return { deleted: true, changed: true };
   }
   if (removed.length === 0) return { deleted: false, changed: false };
+  const policyAfter = deriveLobbyProgressionPolicy(
+    remaining.map(playerRowToHeroRef),
+  );
   const nextHostId = remaining.some((player) => player.userId === row.hostId)
     ? row.hostId
     : remaining[0].userId;
   const nextPvpTeams = row.pvpTeams ? {} : null;
-  if (row.pvpTeams) {
+  if (row.pvpTeams || policyBefore !== policyAfter) {
     await tx
       .update(lobbyPlayer)
       .set({ ready: false })
@@ -244,6 +405,13 @@ async function leaveOtherOpenLobbies(userId: string, excludeLobbyId: string) {
         .where(eq(lobby.id, other.id))
         .for("update");
       if (!row || row.status !== "open") return;
+      const beforePlayers = await tx
+        .select()
+        .from(lobbyPlayer)
+        .where(eq(lobbyPlayer.lobbyId, other.id));
+      const policyBefore = deriveLobbyProgressionPolicy(
+        beforePlayers.map(playerRowToHeroRef),
+      );
       const removedSelf = await tx
         .delete(lobbyPlayer)
         .where(
@@ -266,11 +434,14 @@ async function leaveOtherOpenLobbies(userId: string, excludeLobbyId: string) {
         await tx.delete(lobby).where(eq(lobby.id, other.id));
         return;
       }
+      const policyAfter = deriveLobbyProgressionPolicy(
+        remaining.map(playerRowToHeroRef),
+      );
       const nextHostId = remaining.some((player) => player.userId === row.hostId)
         ? row.hostId
         : remaining[0].userId;
       const nextPvpTeams = row.pvpTeams ? {} : null;
-      if (row.pvpTeams) {
+      if (row.pvpTeams || policyBefore !== policyAfter) {
         await tx
           .update(lobbyPlayer)
           .set({ ready: false })
@@ -581,37 +752,138 @@ export async function deleteRoom(
   });
 }
 
-async function start(tx: Tx, room: LobbyRecord, userId: string, nowMs: number) {
+async function start(
+  tx: Tx,
+  room: LobbyRecord,
+  userId: string,
+  nowMs: number,
+): Promise<{ drifted: true } | { drifted: false }> {
   check(canStartLobby(room, userId));
   if (room.playerIds.some((id) => !isLobbyOnline(room.lastSeenAt?.[id], nowMs)))
     throw new LobbyError(
       "Todos os inscritos precisam estar online para começar.",
       409,
     );
-  const rows = await tx
-    .select()
-    .from(character)
-    .where(
-      and(
-        inArray(character.id, Object.values(room.characterIds)),
-        isNull(character.deletedAt),
-      ),
-    )
-    .for("share");
-  const builds = room.playerIds.map((ownerId) => {
-    const row = rows.find(
-      (item) =>
-        item.id === room.characterIds[ownerId] && item.ownerId === ownerId,
-    );
-    if (!row)
+
+  const resolvedEntries: { ownerId: string; resolved: ResolvedPlayableHero }[] = [];
+  for (const ownerId of room.playerIds) {
+    const ref = selectedHeroRef(room, ownerId);
+    if (!ref) {
       throw new LobbyError("Cada jogador precisa de um personagem válido.");
-    return { ...row.build, id: row.id, ownerId };
-  });
+    }
+    const result = await resolvePlayableHero(tx, ownerId, ref, {
+      lockShare: true,
+      surface: "lobby_start",
+    });
+    if (!result.ok) {
+      throw new LobbyError(
+        result.reason === "sandbox_flag_disabled"
+          ? result.error
+          : "Um dos personagens selecionados não está mais disponível. Revise a sala.",
+        result.status === 403 ? 403 : 409,
+      );
+    }
+    resolvedEntries.push({ ownerId, resolved: result.hero });
+  }
+
+  const progressionPolicy = deriveLobbyProgressionPolicy(
+    resolvedEntries.map((entry) => entry.resolved.ref),
+  );
+  if (progressionPolicy === "sandbox" && !isArenaCampaignSandboxEnabled()) {
+    logArenaSandboxEvent({
+      event: "flag_blocked",
+      surface: "lobby_start",
+      lobbyId: room.id,
+    });
+    throw new LobbyError(
+      "Personagens de campanha na Arena estão desativados no momento.",
+      403,
+    );
+  }
+
+  // Detecta mudança na ficha oficial entre a confirmação de "pronto" e o "start".
+  let revisionDrifted = false;
+  for (const { ownerId, resolved } of resolvedEntries) {
+    const recordedRevision = room.heroRevisions?.[ownerId];
+    if (recordedRevision && recordedRevision !== resolved.sourceRevision) {
+      revisionDrifted = true;
+      await tx
+        .update(lobbyPlayer)
+        .set({ heroSourceRevision: resolved.sourceRevision, ready: false })
+        .where(
+          and(eq(lobbyPlayer.lobbyId, room.id), eq(lobbyPlayer.userId, ownerId)),
+        );
+      if (room.heroRevisions) room.heroRevisions[ownerId] = resolved.sourceRevision;
+    }
+  }
+  if (revisionDrifted) {
+    room.readyIds = [];
+    await tx
+      .update(lobbyPlayer)
+      .set({ ready: false })
+      .where(eq(lobbyPlayer.lobbyId, room.id));
+    await persist(tx, room);
+    return { drifted: true };
+  }
+
+  const participants: CreateArenaParticipantInput[] = resolvedEntries.map(
+    ({ ownerId, resolved }) => {
+      if (progressionPolicy === "sandbox") {
+        const snapshot = buildSandboxSnapshot({
+          sourceBuild: resolved.build,
+          ownerId,
+          ownerName: resolved.build.ownerName,
+        });
+        return {
+          userId: ownerId,
+          instanceId: snapshot.id,
+          sourceKind: resolved.ref.kind,
+          // FK legada fica NULL em sandbox: nenhum escritor legado casa a linha com `character`.
+          characterId: null,
+          sourceCharacterId:
+            resolved.ref.kind === "account-character"
+              ? resolved.ref.characterId
+              : null,
+          sourceCampaignId:
+            resolved.ref.kind === "campaign-hero"
+              ? resolved.ref.campaignId
+              : null,
+          sourceGmHeroId:
+            resolved.ref.kind === "campaign-hero" ? resolved.ref.heroId : null,
+          sourceRevision: resolved.sourceRevision,
+          buildSnapshot: snapshot,
+        };
+      }
+      const accountRef = resolved.ref as {
+        kind: "account-character";
+        characterId: string;
+      };
+      const build: CharacterBuild = {
+        ...resolved.build,
+        id: accountRef.characterId,
+        ownerId,
+      };
+      return {
+        userId: ownerId,
+        instanceId: build.id,
+        sourceKind: "account-character",
+        characterId: accountRef.characterId,
+        sourceCharacterId: accountRef.characterId,
+        sourceCampaignId: null,
+        sourceGmHeroId: null,
+        sourceRevision: resolved.sourceRevision,
+        buildSnapshot: build,
+      };
+    },
+  );
+
+  const builds = participants.map((p) => p.buildSnapshot);
   const seed = Date.now() % 100000;
   if (room.pvpTeams && !validTeams(room.playerIds, room.pvpTeams))
     throw new LobbyError(
       "Divida a sala em dois times de 1, 2 ou 3 jogadores.",
     );
+  const mode: "pvp" | "multiplayer" = room.pvpTeams ? "pvp" : "multiplayer";
   const { combat, title } = room.pvpTeams
     ? {
         combat: startPvpCombat(builds, room.pvpTeams, seed),
@@ -623,22 +895,41 @@ async function start(tx: Tx, room: LobbyRecord, userId: string, nowMs: number) {
         seed,
         difficulty: room.difficulty,
       });
-  const arena = await createArena(
+
+  const arenaId = newId("arena");
+  const createdArena = await createArena(
     {
-      id: newId("arena"),
+      id: arenaId,
       lobbyId: room.id,
-      mode: room.pvpTeams ? "pvp" : "multiplayer",
+      mode,
+      progressionPolicy,
       stage: 1,
       seed,
       title,
       combat,
       builds,
+      participants,
     },
     tx,
   );
+
+  logArenaSandboxEvent({
+    event: "policy_decided",
+    lobbyId: room.id,
+    arenaId: createdArena.id,
+    mode,
+    policy: progressionPolicy,
+    campaignHeroCount: participants.filter((p) => p.sourceKind === "campaign-hero")
+      .length,
+    accountHeroCount: participants.filter(
+      (p) => p.sourceKind === "account-character",
+    ).length,
+  });
+
   room.status = "running";
-  room.arenaId = arena.id;
+  room.arenaId = createdArena.id;
   room.startsAt = nowMs + LOBBY_COUNTDOWN_MS;
+  return { drifted: false };
 }
 
 export type RoomAction =
@@ -654,9 +945,9 @@ export async function changeRoom(
   userId: string,
   id: string,
   action: RoomAction,
-  characterId?: unknown,
+  payload?: unknown,
 ) {
-  return db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const initial = await readRoom(tx, eq(lobby.id, id), true);
     let { row, room, nowMs } = initial;
     if (!room.playerIds.includes(userId)) missing();
@@ -699,40 +990,44 @@ export async function changeRoom(
         .set({ ready: false })
         .where(eq(lobbyPlayer.lobbyId, id));
     }
+
+    let compositionNotice: string | undefined;
+
     switch (action) {
       case "pvp": {
         if (room.status !== "open")
           throw new LobbyError("O jogo já começou.", 409);
-        if (characterId === "off") room.pvpTeams = undefined;
-        else if (characterId === "on") room.pvpTeams = {};
-        else if (characterId === "random" || characterId === "balanced") {
+        if (payload === "off") room.pvpTeams = undefined;
+        else if (payload === "on") room.pvpTeams = {};
+        else if (payload === "random" || payload === "balanced") {
           if (!room.pvpTeams || ![2, 4, 6].includes(room.playerIds.length))
             throw new LobbyError("PvP requer 2, 4 ou 6 jogadores.");
-          const ids = Object.values(room.characterIds);
-          const rows = ids.length
-            ? await tx.select().from(character).where(inArray(character.id, ids))
-            : [];
-          const players = room.playerIds.map((playerId) => ({
-            id: playerId,
-            level:
-              rows.find(
-                (r) =>
-                  r.ownerId === playerId &&
-                  r.id === room.characterIds[playerId] &&
-                  !r.deletedAt,
-              )?.build.level ?? 0,
-          }));
-          if (characterId === "balanced" && players.some((p) => !p.level))
+          const players: { id: string; level: number }[] = [];
+          for (const playerId of room.playerIds) {
+            const ref = selectedHeroRef(room, playerId);
+            if (!ref) {
+              players.push({ id: playerId, level: 0 });
+              continue;
+            }
+            const resolved = await resolvePlayableHero(tx, playerId, ref, {
+              surface: "lobby_pvp_balance",
+            });
+            players.push({
+              id: playerId,
+              level: resolved.ok ? resolved.hero.build.level : 0,
+            });
+          }
+          if (payload === "balanced" && players.some((p) => !p.level))
             throw new LobbyError(
               "Cada jogador precisa escolher seu herói antes de equilibrar.",
             );
-          room.pvpTeams = shuffleTeams(players, characterId === "balanced");
+          room.pvpTeams = shuffleTeams(players, payload === "balanced");
         } else if (
           room.pvpTeams &&
-          typeof characterId === "object" &&
-          characterId !== null
+          typeof payload === "object" &&
+          payload !== null
         ) {
-          const { playerId, side } = characterId as {
+          const { playerId, side } = payload as {
             playerId?: string;
             side?: string;
           };
@@ -756,6 +1051,65 @@ export async function changeRoom(
           .where(eq(arenaTable.id, room.arenaId));
         if (finished?.mode !== "pvp" || finished.status === "active")
           throw new LobbyError("A partida ainda está em andamento.", 409);
+
+        let anyChanged = false;
+        let anyInvalidated = false;
+        for (const playerId of room.playerIds) {
+          const ref = selectedHeroRef(room, playerId);
+          if (!ref) continue;
+          const resolved = await resolvePlayableHero(tx, playerId, ref, {
+            surface: "lobby_rematch",
+          });
+          if (!resolved.ok) {
+            anyInvalidated = true;
+            await tx
+              .update(lobbyPlayer)
+              .set({
+                characterId: null,
+                heroSourceKind: null,
+                gmCampaignId: null,
+                gmHeroId: null,
+                heroSourceRevision: null,
+                ready: false,
+              })
+              .where(
+                and(
+                  eq(lobbyPlayer.lobbyId, id),
+                  eq(lobbyPlayer.userId, playerId),
+                ),
+              );
+            delete room.characterIds[playerId];
+            delete room.heroRefs?.[playerId];
+            delete room.heroRevisions?.[playerId];
+            continue;
+          }
+          if (
+            room.heroRevisions?.[playerId] &&
+            room.heroRevisions[playerId] !== resolved.hero.sourceRevision
+          ) {
+            anyChanged = true;
+          }
+          await tx
+            .update(lobbyPlayer)
+            .set({ heroSourceRevision: resolved.hero.sourceRevision })
+            .where(
+              and(
+                eq(lobbyPlayer.lobbyId, id),
+                eq(lobbyPlayer.userId, playerId),
+              ),
+            );
+          if (room.heroRevisions) {
+            room.heroRevisions[playerId] = resolved.hero.sourceRevision;
+          }
+        }
+        if (anyInvalidated) {
+          compositionNotice =
+            "Um ou mais personagens não estão mais disponíveis e foram removidos da seleção. Escolha novamente antes da revanche.";
+        } else if (anyChanged) {
+          compositionNotice =
+            "A ficha oficial de um ou mais personagens foi atualizada desde a última partida. A revanche iniciará com uma nova cópia atualizada.";
+        }
+
         room.status = "open";
         room.arenaId = undefined;
         room.startsAt = undefined;
@@ -770,6 +1124,9 @@ export async function changeRoom(
         break;
       }
       case "leave": {
+        const policyBefore = deriveLobbyProgressionPolicy(
+          room.playerIds.map((pid) => selectedHeroRef(room, pid)),
+        );
         check(leaveLobby(room, userId));
         await tx.delete(lobbyPlayer).where(player);
         await tx
@@ -782,40 +1139,68 @@ export async function changeRoom(
           .orderBy(lobbyPlayer.joinedAt, lobbyPlayer.userId);
         if (remaining.length === 0) {
           await tx.delete(lobby).where(eq(lobby.id, id));
-          return { left: true };
+          return { result: { left: true as const } };
         }
         room.playerIds = remaining.map((p) => p.userId);
         room.hostId = remaining.some((p) => p.userId === room.hostId)
           ? room.hostId
           : remaining[0].userId;
         room.status = "open";
+        const policyAfter = deriveLobbyProgressionPolicy(
+          remaining.map(playerRowToHeroRef),
+        );
         if (room.pvpTeams) {
           room.pvpTeams = {};
+          await resetReady();
+        } else if (policyBefore !== policyAfter) {
           await resetReady();
         }
         break;
       }
       case "character": {
-        if (typeof characterId !== "string")
-          throw new LobbyError("Personagem inválido.");
-        const [owned] = await tx
-          .select({ id: character.id })
-          .from(character)
-          .where(
-            and(
-              eq(character.id, characterId),
-              eq(character.ownerId, userId),
-              isNull(character.deletedAt),
-            ),
-          )
-          .for("share");
-        if (!owned) throw new LobbyError("Personagem não encontrado.", 404);
-        check(assignCharacter(room, userId, characterId));
+        const parsed = parsePlayableHeroRef(payload);
+        if (!parsed.ok) throw new LobbyError(parsed.error, 400);
+        const resolved = await resolvePlayableHero(tx, userId, parsed.ref, {
+          lockShare: true,
+          surface: "lobby_select_hero",
+        });
+        if (!resolved.ok) {
+          throw new LobbyError(resolved.error, resolved.status);
+        }
+        const policyBefore = deriveLobbyProgressionPolicy(
+          room.playerIds.map((pid) => selectedHeroRef(room, pid)),
+        );
+        check(assignHero(room, userId, parsed.ref));
+        room.heroRevisions = {
+          ...room.heroRevisions,
+          [userId]: resolved.hero.sourceRevision,
+        };
+        const policyAfter = deriveLobbyProgressionPolicy(
+          room.playerIds.map((pid) => selectedHeroRef(room, pid)),
+        );
+
         await tx
           .update(lobbyPlayer)
-          .set({ characterId, ready: false })
+          .set({
+            heroSourceKind: parsed.ref.kind,
+            characterId:
+              parsed.ref.kind === "account-character"
+                ? parsed.ref.characterId
+                : null,
+            gmCampaignId:
+              parsed.ref.kind === "campaign-hero"
+                ? parsed.ref.campaignId
+                : null,
+            gmHeroId:
+              parsed.ref.kind === "campaign-hero" ? parsed.ref.heroId : null,
+            heroSourceRevision: resolved.hero.sourceRevision,
+            ready: false,
+          })
           .where(player);
-        if (room.pvpTeams) await resetReady();
+
+        if (room.pvpTeams || policyBefore !== policyAfter) {
+          await resetReady();
+        }
         break;
       }
       case "ready": {
@@ -830,21 +1215,46 @@ export async function changeRoom(
           ({ row, room, nowMs } = await readRoom(tx, eq(lobby.id, id)));
           if (!room.playerIds.includes(userId)) missing();
         }
+        const turningReady = !room.readyIds.includes(userId);
+        let refreshedRevision: string | undefined;
+        if (turningReady) {
+          const ref = selectedHeroRef(room, userId);
+          if (!ref) {
+            throw new LobbyError(
+              "Escolha um personagem antes de ficar pronto",
+              400,
+            );
+          }
+          const resolved = await resolvePlayableHero(tx, userId, ref, {
+            lockShare: true,
+            surface: "lobby_ready",
+          });
+          if (!resolved.ok) {
+            throw new LobbyError(resolved.error, resolved.status);
+          }
+          refreshedRevision = resolved.hero.sourceRevision;
+        }
         check(toggleReady(room, userId));
         await tx
           .update(lobbyPlayer)
           .set({
             ready: room.readyIds.includes(userId),
+            ...(refreshedRevision ? { heroSourceRevision: refreshedRevision } : {}),
             lastSeenAt: sql`clock_timestamp()`,
           })
           .where(player);
+        if (refreshedRevision && room.heroRevisions) {
+          room.heroRevisions[userId] = refreshedRevision;
+        }
         room.lastSeenAt = { ...room.lastSeenAt, [userId]: nowMs };
         break;
       }
       case "close": {
         if (room.status === "running")
           throw new LobbyError("A arena já começou.", 409);
-        if (room.status === "closed") return view(tx, room, userId, nowMs);
+        if (room.status === "closed") {
+          return { result: await view(tx, room, userId, nowMs) };
+        }
         room.status = "closed";
         const hasOtherOnline = room.playerIds.some(
           (pid) =>
@@ -854,19 +1264,62 @@ export async function changeRoom(
           room.version++;
           const closedView = await view(tx, room, userId, nowMs);
           await tx.delete(lobby).where(eq(lobby.id, id));
-          return closedView;
+          return { result: closedView };
         }
         break;
       }
-      case "start":
-        if (room.status === "running" && room.arenaId)
-          return view(tx, room, userId, nowMs);
-        await start(tx, room, userId, nowMs);
+      case "start": {
+        if (room.status === "running" && room.arenaId) {
+          return { result: await view(tx, room, userId, nowMs) };
+        }
+        const started = await start(tx, room, userId, nowMs);
+        if (started.drifted) {
+          return { drifted: true as const };
+        }
         break;
+      }
     }
     await persist(tx, room);
-    return action === "leave" ? { left: true } : view(tx, room, userId, nowMs);
+    return {
+      result:
+        action === "leave"
+          ? { left: true as const }
+          : await view(tx, room, userId, nowMs, compositionNotice),
+    };
   });
+
+  if ("drifted" in outcome && outcome.drifted) {
+    throw new LobbyError(
+      "A ficha oficial de um ou mais personagens mudou após a confirmação. Revise a sala e confirme pronto novamente.",
+      409,
+    );
+  }
+  return outcome.result;
+}
+
+/**
+ * Cleanup idempotente de salas abertas expiradas e runs sandbox abandonados/encerrados
+ * fora do período de retenção, preservando sessões ativas ou pausadas recentes.
+ */
+export async function cleanupExpiredSandboxArenas(
+  maxAgeMs = 24 * 60 * 60 * 1000,
+): Promise<number> {
+  const cutoff = new Date(Date.now() - maxAgeMs);
+  const removed = await db
+    .delete(arenaTable)
+    .where(
+      and(
+        eq(arenaTable.progressionPolicy, "sandbox"),
+        lt(arenaTable.updatedAt, cutoff),
+        or(
+          ne(arenaTable.status, "active"),
+          isNull(arenaTable.lobbyId),
+          sql`exists (select 1 from lobby l where l.id = ${arenaTable.lobbyId} and l.status = 'closed')`,
+        ),
+      ),
+    )
+    .returning({ id: arenaTable.id });
+  return removed.length;
 }
 
 export async function closeStaleLobbies(maxAgeMs = 24 * 60 * 60 * 1000) {
@@ -881,6 +1334,7 @@ export async function closeStaleLobbies(maxAgeMs = 24 * 60 * 60 * 1000) {
     })
     .where(and(eq(lobby.status, "open"), lt(lobby.updatedAt, cutoff)))
     .returning({ id: lobby.id });
+  await cleanupExpiredSandboxArenas(maxAgeMs);
   await db
     .delete(lobbyAttempt)
     .where(lt(lobbyAttempt.windowStart, sql`now() - interval '1 day'`));

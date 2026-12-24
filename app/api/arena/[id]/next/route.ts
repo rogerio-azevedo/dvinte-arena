@@ -2,7 +2,7 @@ import { startArenaCombat } from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { arenaPayload } from "@/lib/server/arena-payload";
-import { loadArena, saveArena } from "@/lib/server/arenas";
+import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getCharactersByIds } from "@/lib/server/characters";
 import { grantArenaReward } from "@/lib/server/rewards";
 import { getSessionUser } from "@/lib/server/session";
@@ -17,12 +17,25 @@ export async function POST(
   const granted = await grantArenaReward(id, user.id);
   if (!granted.ok) return Response.json({ error: granted.error }, { status: granted.status });
   const found = await loadArena(id);
-  if (!found) return Response.json({ error: "Arena não encontrada" }, { status: 404 });
-  const stored = await getCharactersByIds(found.builds.map((build) => build.id));
-  found.builds = found.builds.map((snapshot) => {
-    const current = stored.find((build) => build.id === snapshot.id);
-    return current ? { ...current, ownerId: snapshot.ownerId } : snapshot;
+  const access = await authorizeArenaParticipant(found, user.id, {
+    mutate: true,
+    surface: "arena_next",
   });
+  if (!access.ok || !found) {
+    return Response.json(
+      { error: access.ok ? "Arena não encontrada" : access.error },
+      { status: access.ok ? 404 : access.status },
+    );
+  }
+  // Em Arena Sandbox, NUNCA consultar a tabela permanente `character` para reidratar builds;
+  // a etapa seguinte usa exclusivamente os snapshots temporários da instância.
+  if (found.progressionPolicy !== "sandbox") {
+    const stored = await getCharactersByIds(found.builds.map((build) => build.id));
+    found.builds = found.builds.map((snapshot) => {
+      const current = stored.find((build) => build.id === snapshot.id);
+      return current ? { ...current, ownerId: snapshot.ownerId } : snapshot;
+    });
+  }
   if (found.stage >= MAX_STAGE) {
     return Response.json(arenaPayload(found, user.id, "A arena terminou"));
   }
