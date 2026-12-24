@@ -168,8 +168,8 @@ describe("WorldMapViewer & WorldMapPageClient", () => {
             worldMapId: "22222222-2222-4222-8222-222222222222",
             locationId: null,
             linkedMapId: null,
-            x: 0.7,
-            y: 0.5,
+            x: 0.6433,
+            y: 0.2769,
             labelOverride: "Santuário Oculto",
             pinStyle: "secret",
             visibility: "gm-secret",
@@ -230,7 +230,7 @@ describe("WorldMapViewer & WorldMapPageClient", () => {
       pilotArtInfo: null,
     };
 
-    fetchMock.mockResolvedValue(
+    fetchMock.mockImplementation(async () =>
       new Response(JSON.stringify(mockPayload), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -241,6 +241,26 @@ describe("WorldMapViewer & WorldMapPageClient", () => {
 
     await waitFor(() => expect(screen.getAllByText("Thalenor").length).toBeGreaterThan(0));
     expect(screen.getAllByText("Santuário Oculto").length).toBeGreaterThan(0);
+
+    // Coordenadas criadas por clique/drag podem ter quatro casas; a validação HTML
+    // deve permitir salvá-las sem arredondamento manual.
+    const pin = screen.getByRole("button", { name: /Santuário Oculto.*oculto para jogadores/i });
+    fireEvent.pointerDown(pin, { button: 0, pointerId: 2, pointerType: "mouse", clientX: 200, clientY: 200 });
+    fireEvent.pointerUp(pin, { button: 0, pointerId: 2, pointerType: "mouse", clientX: 200, clientY: 200 });
+    const x = await screen.findByRole("spinbutton", { name: "X (0..1)" }) as HTMLInputElement;
+    const y = screen.getByRole("spinbutton", { name: "Y (0..1)" }) as HTMLInputElement;
+    expect([x.value, y.value]).toEqual(["0.6433", "0.2769"]);
+    expect(x.validity.stepMismatch).toBe(false);
+    expect(y.validity.stepMismatch).toBe(false);
+    expect(x.form?.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar ponto" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) =>
+      typeof url === "string" && url.endsWith("/pins/pin-secret") &&
+      init?.method === "PATCH" && JSON.parse(init.body as string).x === 0.6433 &&
+      JSON.parse(init.body as string).y === 0.2769,
+    )).toBe(true));
+    await screen.findByText("Ponto atualizado.");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar detalhes do ponto" }));
 
     // Ativa prévia "Como jogador" -> pin secreto desaparece imediatamente
     fireEvent.click(screen.getByRole("button", { name: "Como jogador" }));

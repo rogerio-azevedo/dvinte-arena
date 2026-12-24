@@ -1340,7 +1340,7 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
                               X (0..1)
                               <input
                                 type="number"
-                                step="0.001"
+                                step="any"
                                 min={0}
                                 max={1}
                                 value={pinX}
@@ -1352,7 +1352,7 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
                               Y (0..1)
                               <input
                                 type="number"
-                                step="0.001"
+                                step="any"
                                 min={0}
                                 max={1}
                                 value={pinY}
