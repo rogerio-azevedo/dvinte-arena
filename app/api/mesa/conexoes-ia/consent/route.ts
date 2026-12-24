@@ -5,9 +5,11 @@ import {
   GM_COPILOT_SCOPES,
   normalizeGmCopilotScopes,
   parseSpaceDelimitedScopes,
+  type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
 import { gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
+import { isMcpAllowedForUser, isMcpEnabled } from "@/lib/server/gm-copilot/config";
 import { saveUserCampaignGrants } from "@/lib/server/gm-copilot/grants";
 
 const consentCommitSchema = z.object({
@@ -19,6 +21,16 @@ const consentCommitSchema = z.object({
 
 export async function POST(request: Request) {
   return gmApi(request, async (identity) => {
+    if (!isMcpEnabled()) {
+      throw new GmCampaignError("Copiloto MCP está desligado neste ambiente.", 503);
+    }
+    if (!isMcpAllowedForUser(identity.userId, identity.email)) {
+      throw new GmCampaignError(
+        "Sua conta ainda não está habilitada no piloto do Copiloto MCP.",
+        403,
+      );
+    }
+
     const body = await parseGmBody(request, consentCommitSchema);
     const authContext = await auth.$context;
     const validSig = await verifyOAuthQueryParams(body.oauthQuery, authContext.secret);
@@ -39,12 +51,21 @@ export async function POST(request: Request) {
     const requestedSet = new Set(requestedRaw);
     const requestedCopilot = normalizeGmCopilotScopes(requestedRaw);
 
-    // O usuário nunca pode conceder um escopo do Copiloto que não foi solicitado no OAuth.
+    // Segurança: se o cliente OAuth não solicitou explicitamente escopos do Copiloto,
+    // restringe estritamente a leitura básica ("campaign:read") — nunca amplia para escrita.
     const allowedCopilotScopes =
-      requestedCopilot.length > 0 ? new Set(requestedCopilot) : new Set(GM_COPILOT_SCOPES);
-    const acceptedCopilot = normalizeGmCopilotScopes(body.scopes).filter((s) =>
-      allowedCopilotScopes.has(s),
-    );
+      requestedCopilot.length > 0
+        ? new Set<GmCopilotScope>(requestedCopilot)
+        : new Set<GmCopilotScope>(["campaign:read"]);
+    const normalizedBodyScopes = normalizeGmCopilotScopes(body.scopes);
+    const disallowed = normalizedBodyScopes.filter((s) => !allowedCopilotScopes.has(s));
+    if (disallowed.length > 0) {
+      throw new GmCampaignError(
+        `Escopo(s) não solicitado(s) nesta autorização OAuth: ${disallowed.join(", ")}.`,
+        403,
+      );
+    }
+    const acceptedCopilot = normalizedBodyScopes;
 
     if (acceptedCopilot.length === 0) {
       throw new GmCampaignError(

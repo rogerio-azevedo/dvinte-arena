@@ -6,6 +6,7 @@ import {
   compileMapDraftToArenaMap,
   projectMapVisualForViewer,
 } from "@/lib/game/gm-campaign/map-draft";
+import { GM_COPILOT_SCOPES } from "@/lib/game/gm-copilot/scopes";
 
 const TEST_DB_URL = process.env.MCP_QA_DATABASE_URL?.trim();
 const HAS_QA_DB = Boolean(TEST_DB_URL);
@@ -63,7 +64,7 @@ describe.skipIf(!HAS_QA_DB)(
   () => {
     const ORIGIN = "http://localhost:3000";
     const RESOURCE = `${ORIGIN}/api/mcp`;
-    const CLIENT_ID = "https://inspector.dvinte-pilot.example/oauth/client.json";
+    const CLIENT_ID = `https://inspector-${randomUUID().slice(0, 8)}.dvinte-pilot.example/oauth/client.json`;
     const REDIRECT_URI = "http://127.0.0.1:6274/oauth/callback";
     const GM_EMAIL = `gm.pilot.${randomUUID().slice(0, 8)}@dvinte.local`;
     const GM_PASS = "PilotoMcp!2026";
@@ -467,7 +468,7 @@ describe.skipIf(!HAS_QA_DB)(
       };
       expect(prMeta.resource).toBe(RESOURCE);
       expect(prMeta.authorization_servers).toEqual([`${ORIGIN}/api/auth`]);
-      expect(prMeta.scopes_supported).toEqual(["campaign:read", "campaign:draft"]);
+      expect(prMeta.scopes_supported).toEqual([...GM_COPILOT_SCOPES]);
 
       const asRes = await discovery.handleAuthServerMetadata(
         new Request(`${ORIGIN}/.well-known/oauth-authorization-server`),
@@ -504,7 +505,7 @@ describe.skipIf(!HAS_QA_DB)(
           id: randomUUID(),
           identifier: RESOURCE,
           name: "DVinte MCP",
-          allowedScopes: ["campaign:read", "campaign:draft"],
+          allowedScopes: [...GM_COPILOT_SCOPES],
           createdAt: new Date(),
           updatedAt: new Date(),
         })
@@ -711,14 +712,16 @@ describe.skipIf(!HAS_QA_DB)(
       expect(toolsRes.status).toBe(200);
       const tools = ((toolsRes.body.result as { tools: Array<{ name: string; annotations?: Record<string, boolean> }> }).tools);
       const names = tools.map((t) => t.name).sort();
-      expect(names).toEqual([
-        "create_map_draft",
-        "get_campaign_context",
-        "get_map_catalog",
-        "get_map_draft",
-        "list_authorized_campaigns",
-        "revise_map_draft",
-      ]);
+      expect(names).toEqual(
+        expect.arrayContaining([
+          "create_map_draft",
+          "get_campaign_context",
+          "get_map_catalog",
+          "get_map_draft",
+          "list_authorized_campaigns",
+          "revise_map_draft",
+        ]),
+      );
       for (const tool of tools) {
         expect(tool.annotations?.destructiveHint).toBe(false);
         expect(tool.annotations?.openWorldHint).toBe(false);

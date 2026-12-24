@@ -28,6 +28,20 @@ import {
   type VerifiedMcpPrincipal,
 } from "./grants";
 import {
+  createNpcDraftInputSchema,
+  getCampaignNpcInputSchema,
+  getCharacterCatalogInputSchema,
+  listCampaignNpcsInputSchema,
+  previewCharacterBuildInputSchema,
+  reviseNpcDraftInputSchema,
+  runCreateNpcDraft,
+  runGetCampaignNpc,
+  runGetCharacterCatalog,
+  runListCampaignNpcs,
+  runPreviewCharacterBuild,
+  runReviseNpcDraft,
+} from "./npc-tools";
+import {
   createMapDraftInputSchema,
   getCampaignContextInputSchema,
   getMapCatalogInputSchema,
@@ -71,14 +85,14 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.1.0",
+      version: "0.2.0",
     },
     {
       instructions:
         "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
-        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando o catálogo de mapas (get_map_catalog) antes de criar rascunhos. " +
-        "Todos os mapas criados ficam em rascunho privado do mestre (nunca publicados automaticamente). " +
-        "GmMapDraft v1 possui apenas ambientLight global ('bright' | 'dim' | 'darkness') e props como 'candles'/'shelf' são puramente decorativos (não emitem luz).",
+        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog) antes de criar rascunhos. " +
+        "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
+        "Todos os mapas e NPCs criados ficam privados do mestre (nunca publicados automaticamente).",
       maxToolInputElements: 4_000,
     },
   );
@@ -206,6 +220,136 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseMapDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia A — Catálogo de personagens, prévia validada e NPCs narrativos
+  // =========================================================================
+
+  server.registerTool(
+    "get_character_catalog",
+    {
+      title: "Consultar catálogo D&D 3.5 de personagens",
+      description:
+        "Retorna IDs reais e paginados de raças, classes base, classes de prestígio, domínios, talentos (com status executable/sheet-only/unsupported e pré-requisitos), perícias, magias/grimório, equipamentos e tokens 3D.",
+      inputSchema: getCharacterCatalogInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCharacterCatalog(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "preview_character_build",
+    {
+      title: "Pré-visualizar e validar ficha D&D 3.5",
+      description:
+        "Calcula e valida uma ficha completa (modo auto ou custom, níveis 1–20, compra de pontos, multiclasse/prestígio, domínios, grimório, equipamento mágico e token) sem persistir no banco. Retorna seed reproduzível, previewHash, resumo de combate, erros com sugestões e limitações explícitas.",
+      inputSchema: previewCharacterBuildInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runPreviewCharacterBuild(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "list_campaign_npcs",
+    {
+      title: "Listar NPCs da campanha",
+      description:
+        "Lista NPCs ativos da campanha autorizada com filtros (facção, atitude, presença de ficha combatente, busca) e paginação, distinguindo NPCs narrativos de combatentes.",
+      inputSchema: listCampaignNpcsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListCampaignNpcs(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_campaign_npc",
+    {
+      title: "Consultar detalhes e segredos de um NPC",
+      description:
+        "Retorna detalhes completos de um NPC da campanha (incluindo segredos, objetivos, notas privadas, local e vínculo combatente opcional). Requer escopo campaign:npc:read.",
+      inputSchema: getCampaignNpcInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetCampaignNpc(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_npc_draft",
+    {
+      title: "Criar rascunho de NPC narrativo privado",
+      description:
+        "Cria um NPC puramente narrativo (sem ficha combatente) privado do Mestre (visibility: gm-secret) na campanha autorizada. Exige idempotencyKey e escopo campaign:npc:draft.",
+      inputSchema: createNpcDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateNpcDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_npc_draft",
+    {
+      title: "Revisar NPC narrativo existente",
+      description:
+        "Aplica patch seletivo em um NPC não arquivado da campanha com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Nunca promove visibilidade para pública. Requer escopo campaign:npc:draft.",
+      inputSchema: reviseNpcDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:npc:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseNpcDraft(principal, args));
     },
   );
 

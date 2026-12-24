@@ -136,6 +136,7 @@ export interface GmCreatureSpec {
   build?: CharacterBuild;
   monsterOverride?: GmMonsterOverride;
   privateNotes?: string;
+  revision?: number;
   createdAt: string;
   updatedAt: string;
 }

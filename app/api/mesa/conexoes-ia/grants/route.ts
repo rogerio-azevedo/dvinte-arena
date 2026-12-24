@@ -8,6 +8,7 @@ import {
 } from "@/lib/game/gm-copilot/scopes";
 import { gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
+import { isMcpAllowedForUser, isMcpEnabled } from "@/lib/server/gm-copilot/config";
 import { saveUserCampaignGrants } from "@/lib/server/gm-copilot/grants";
 
 const updateGrantsSchema = z.object({
@@ -19,6 +20,15 @@ const updateGrantsSchema = z.object({
 
 export async function POST(request: Request) {
   return gmApi(request, async (identity) => {
+    if (!isMcpEnabled()) {
+      throw new GmCampaignError("Copiloto MCP está desligado neste ambiente.", 503);
+    }
+    if (!isMcpAllowedForUser(identity.userId, identity.email)) {
+      throw new GmCampaignError(
+        "Sua conta ainda não está habilitada no piloto do Copiloto MCP.",
+        403,
+      );
+    }
     const body = await parseGmBody(request, updateGrantsSchema);
 
     // Exige consentimento OAuth prévio ativo e restringe os escopos ao que já foi consentido.

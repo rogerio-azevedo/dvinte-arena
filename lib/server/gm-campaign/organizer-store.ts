@@ -990,45 +990,126 @@ export async function listCampaignNpcs(
   );
 }
 
+export async function createCampaignNpcTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof npcCreateSchema>,
+): Promise<GmNpc> {
+  await requireGm(tx, campaignId, userId);
+  if (input.locationId) {
+    await assertSameCampaignLocation(tx, campaignId, input.locationId);
+  }
+  if (input.creatureId) {
+    await assertSameCampaignCreature(tx, campaignId, input.creatureId);
+  }
+  const id = randomUUID();
+  const now = new Date();
+  await tx.insert(gmNpc).values({
+    id,
+    campaignId,
+    locationId: input.locationId ?? null,
+    creatureId: input.creatureId ?? null,
+    name: input.name,
+    titleRole: input.titleRole,
+    portraitTokenId: input.portraitTokenId ?? null,
+    faction: input.faction,
+    attitude: input.attitude,
+    status: input.status,
+    visibility: input.visibility,
+    publicDescription: input.publicDescription,
+    secrets: input.secrets ?? null,
+    goals: input.goals ?? null,
+    inventoryNotes: input.inventoryNotes ?? null,
+    tags: input.tags,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const [created] = await tx.select().from(gmNpc).where(eq(gmNpc.id, id));
+  return rowToNpc(created!);
+}
+
 export async function createCampaignNpc(
   userId: string,
   campaignId: string,
   input: z.infer<typeof npcCreateSchema>,
 ): Promise<GmNpc> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    if (input.locationId) {
-      await assertSameCampaignLocation(tx, campaignId, input.locationId);
-    }
-    if (input.creatureId) {
-      await assertSameCampaignCreature(tx, campaignId, input.creatureId);
-    }
-    const id = randomUUID();
-    const now = new Date();
-    await tx.insert(gmNpc).values({
-      id,
-      campaignId,
-      locationId: input.locationId ?? null,
-      creatureId: input.creatureId ?? null,
-      name: input.name,
-      titleRole: input.titleRole,
-      portraitTokenId: input.portraitTokenId ?? null,
-      faction: input.faction,
-      attitude: input.attitude,
-      status: input.status,
-      visibility: input.visibility,
-      publicDescription: input.publicDescription,
-      secrets: input.secrets ?? null,
-      goals: input.goals ?? null,
-      inventoryNotes: input.inventoryNotes ?? null,
-      tags: input.tags,
-      revision: 1,
-      createdAt: now,
+  return withOrganizerTx((tx) => createCampaignNpcTx(tx, userId, campaignId, input));
+}
+
+export async function updateCampaignNpcTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  npcId: string,
+  input: z.infer<typeof npcPatchSchema>,
+  options?: { requireExpectedRevision?: boolean; rejectArchived?: boolean },
+): Promise<GmNpc> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmNpc)
+    .where(and(eq(gmNpc.id, npcId), eq(gmNpc.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("NPC não encontrado.", 404);
+  if (options?.rejectArchived && existing.archivedAt !== null) {
+    throw new GmCampaignError(
+      "NPC arquivado não pode ser editado pelo Copiloto MCP.",
+      409,
+      existing.revision,
+    );
+  }
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError(
+      "expectedRevision é obrigatório para editar este NPC.",
+      400,
+    );
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este NPC foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
+  if (input.locationId) {
+    await assertSameCampaignLocation(tx, campaignId, input.locationId);
+  }
+  if (input.creatureId) {
+    await assertSameCampaignCreature(tx, campaignId, input.creatureId);
+  }
+  const now = new Date();
+  await tx
+    .update(gmNpc)
+    .set({
+      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+      ...(input.creatureId !== undefined ? { creatureId: input.creatureId } : {}),
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.titleRole !== undefined ? { titleRole: input.titleRole } : {}),
+      ...(input.portraitTokenId !== undefined
+        ? { portraitTokenId: input.portraitTokenId || null }
+        : {}),
+      ...(input.faction !== undefined ? { faction: input.faction } : {}),
+      ...(input.attitude !== undefined ? { attitude: input.attitude } : {}),
+      ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
+      ...(input.publicDescription !== undefined
+        ? { publicDescription: input.publicDescription }
+        : {}),
+      ...(input.secrets !== undefined ? { secrets: input.secrets } : {}),
+      ...(input.goals !== undefined ? { goals: input.goals } : {}),
+      ...(input.inventoryNotes !== undefined ? { inventoryNotes: input.inventoryNotes } : {}),
+      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
-    const [created] = await tx.select().from(gmNpc).where(eq(gmNpc.id, id));
-    return rowToNpc(created!);
-  });
+    })
+    .where(eq(gmNpc.id, npcId));
+  const [updated] = await tx.select().from(gmNpc).where(eq(gmNpc.id, npcId));
+  return rowToNpc(updated!);
 }
 
 export async function updateCampaignNpc(
@@ -1037,59 +1118,7 @@ export async function updateCampaignNpc(
   npcId: string,
   input: z.infer<typeof npcPatchSchema>,
 ): Promise<GmNpc> {
-  return withOrganizerTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmNpc)
-      .where(and(eq(gmNpc.id, npcId), eq(gmNpc.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("NPC não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este NPC foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-    if (input.locationId) {
-      await assertSameCampaignLocation(tx, campaignId, input.locationId);
-    }
-    if (input.creatureId) {
-      await assertSameCampaignCreature(tx, campaignId, input.creatureId);
-    }
-    const now = new Date();
-    await tx
-      .update(gmNpc)
-      .set({
-        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
-        ...(input.creatureId !== undefined ? { creatureId: input.creatureId } : {}),
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.titleRole !== undefined ? { titleRole: input.titleRole } : {}),
-        ...(input.portraitTokenId !== undefined
-          ? { portraitTokenId: input.portraitTokenId || null }
-          : {}),
-        ...(input.faction !== undefined ? { faction: input.faction } : {}),
-        ...(input.attitude !== undefined ? { attitude: input.attitude } : {}),
-        ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.visibility !== undefined ? { visibility: input.visibility } : {}),
-        ...(input.publicDescription !== undefined
-          ? { publicDescription: input.publicDescription }
-          : {}),
-        ...(input.secrets !== undefined ? { secrets: input.secrets } : {}),
-        ...(input.goals !== undefined ? { goals: input.goals } : {}),
-        ...(input.inventoryNotes !== undefined ? { inventoryNotes: input.inventoryNotes } : {}),
-        ...(input.tags !== undefined ? { tags: input.tags } : {}),
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmNpc.id, npcId));
-    const [updated] = await tx.select().from(gmNpc).where(eq(gmNpc.id, npcId));
-    return rowToNpc(updated!);
-  });
+  return withOrganizerTx((tx) => updateCampaignNpcTx(tx, userId, campaignId, npcId, input));
 }
 
 export async function archiveCampaignNpc(userId: string, campaignId: string, npcId: string) {

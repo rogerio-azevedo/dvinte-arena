@@ -1,4 +1,9 @@
-export const GM_COPILOT_SCOPES = ["campaign:read", "campaign:draft"] as const;
+export const GM_COPILOT_SCOPES = [
+  "campaign:read",
+  "campaign:draft",
+  "campaign:npc:read",
+  "campaign:npc:draft",
+] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
 
@@ -22,7 +27,7 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     scope: "campaign:read",
     label: "Ler campanha autorizada",
     description:
-      "Permite listar campanhas autorizadas, ler resumo/contexto de mestre e consultar o catálogo de mapas. Não acessa e-mail, perfil nem campanhas não autorizadas.",
+      "Permite listar campanhas autorizadas, ler resumo/contexto de mestre, consultar catálogo de mapas/personagens, simular prévia de ficha e listar resumo de NPCs. Não acessa e-mail, perfil nem campanhas não autorizadas.",
     readOnly: true,
   },
   {
@@ -30,6 +35,20 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Criar e revisar rascunhos de mapa",
     description:
       "Permite criar e atualizar rascunhos de mapas exclusivamente privados do mestre. Nunca publica mapas, não apaga dados e não altera sessões ao vivo.",
+    readOnly: false,
+  },
+  {
+    scope: "campaign:npc:read",
+    label: "Ler detalhes de NPCs e fichas de combate",
+    description:
+      "Permite consultar segredos, objetivos, notas privadas e a ficha completa de NPCs combatentes da campanha autorizada. Somente leitura.",
+    readOnly: true,
+  },
+  {
+    scope: "campaign:npc:draft",
+    label: "Criar e revisar NPCs privados e fichas combatentes",
+    description:
+      "Permite criar e revisar rascunhos privados (gm-secret) de NPCs narrativos e fichas combatentes (sem dono jogador). Nunca torna NPCs públicos, não altera personagens de jogadores e não inicia combate.",
     readOnly: false,
   },
 ];

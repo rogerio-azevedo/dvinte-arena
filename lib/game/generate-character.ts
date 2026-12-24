@@ -8,11 +8,18 @@ import {
   SKILLS,
   WEAPONS,
   getClass,
+  getRace,
 } from "@/lib/data/srd";
-import { defaultTokenForClass } from "@/lib/minis/kaykit";
+import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import { createRng, type Rng } from "@/lib/rules/dice";
-import { abilityIncreasesAt, applyLevelScores, applyRacialScores, xpForLevel } from "@/lib/rules/character";
-import type { Ability, Alignment, CharacterBuild } from "@/lib/rules/types";
+import {
+  abilityIncreasesAt,
+  applyLevelScores,
+  applyRacialScores,
+  isValidPointBuyBudget,
+  xpForLevel,
+} from "@/lib/rules/character";
+import type { Ability, Alignment, CharacterBuild, PointBuyBudget } from "@/lib/rules/types";
 import { defaultSpellsForClass, skillBudgetFor } from "./build-character";
 import { budgetCp, priceCp, purchaseFromKit } from "./shop";
 
@@ -21,11 +28,33 @@ import { featBlockReason, featSlotsFor, metamagicFeatsIn } from "./feats";
 export interface GenerateCharacterInput {
   level: number;
   classId?: string;
+  /** Raça fixada antes do cálculo de perícias, talentos e magias (opcional; sorteia se omitido). */
+  raceId?: string;
+  /** Tendência fixada (validada para a classe; sorteia se omitido). */
+  alignment?: Alignment;
+  /** Orçamento de compra de pontos (15, 22, 25, 28 ou 32). Padrão legado = 25. */
+  pointBuyBudget?: PointBuyBudget;
+  /** Nome opcional do personagem. */
+  name?: string;
+  /** Arma/armadura/escudo preferidos (aplicados respeitando orçamento). */
+  weaponId?: string;
+  armorId?: string | null;
+  shieldId?: string | null;
+  tokenId?: string;
   seed?: number;
   /** Permite incluir perícias sociais adicionadas posteriormente no sorteio do gerador.
    * Por padrão permanece desligado para preservar os presets e seeds já homologados. */
   includeExtendedSkills?: boolean;
 }
+
+/** Arrays oficiais por nível de campanha (soma exata em pointBuyTotal). */
+export const POINT_BUY_ARRAYS: Record<PointBuyBudget, readonly [number, number, number, number, number, number]> = {
+  15: [14, 12, 11, 10, 8, 8],
+  22: [15, 14, 12, 10, 10, 8],
+  25: [15, 14, 13, 12, 10, 8],
+  28: [16, 14, 14, 12, 10, 8],
+  32: [16, 15, 14, 12, 12, 8],
+};
 
 /** Conjunto original de perícias do gerador legado para preservar presets/seeds homologados. */
 const LEGACY_GENERATOR_SKILLS = new Set<string>([
@@ -152,11 +181,12 @@ function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
   return next;
 }
 
-function assignScores(classId: string) {
+function assignScores(classId: string, pointBuyBudget: PointBuyBudget = 25) {
   const priority = CLASS_PRIORITY[classId] ?? CLASS_PRIORITY.fighter;
+  const array = POINT_BUY_ARRAYS[pointBuyBudget] ?? STANDARD_ARRAY;
   const scores = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
   priority.forEach((ability, index) => {
-    scores[ability] = STANDARD_ARRAY[index]!;
+    scores[ability] = array[index]!;
   });
   return scores;
 }
@@ -274,16 +304,25 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
   if (input.level < 1 || input.level > 20) {
     throw new Error("O nível deve ficar entre 1 e 20.");
   }
+  if (input.pointBuyBudget !== undefined && !isValidPointBuyBudget(input.pointBuyBudget)) {
+    throw new Error(`Orçamento de compra de pontos inválido: ${String(input.pointBuyBudget)}`);
+  }
   const seed = input.seed ?? Date.now();
   const rng = createRng(seed);
   const classId = input.classId ?? pick(rng, CLASSES).id;
   const cls = getClass(classId);
-  const race = pick(rng, RACES);
-  const baseScores = assignScores(classId);
+  const race = input.raceId ? getRace(input.raceId) : pick(rng, RACES);
+  const baseScores = assignScores(classId, input.pointBuyBudget ?? 25);
   const primary = (CLASS_PRIORITY[classId] ?? CLASS_PRIORITY.fighter)[0]!;
   const increases = abilityIncreasesAt(input.level);
   const levelScores = increases > 0 ? { [primary]: increases } : undefined;
-  const gear = assignGear(rng, classId, input.level);
+  const generatedGear = assignGear(rng, classId, input.level);
+  const gear = {
+    weaponId: input.weaponId ?? generatedGear.weaponId,
+    armorId: input.armorId !== undefined ? input.armorId : generatedGear.armorId,
+    shieldId: input.shieldId !== undefined ? input.shieldId : generatedGear.shieldId,
+    bag: generatedGear.bag ?? [],
+  };
   const alignments = ALIGNMENTS.filter((alignment) => {
     if (classId === "paladin") return alignment === "LB";
     if (classId === "barbarian" || classId === "bard") return !alignment.startsWith("L");
@@ -291,6 +330,9 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     if (classId === "druid") return alignment.includes("N");
     return true;
   });
+  if (input.alignment && !alignments.includes(input.alignment)) {
+    throw new Error(`Tendência ${input.alignment} incompatível com a classe ${cls.name}.`);
+  }
   const spellScore = cls.spellAbility
     ? applyLevelScores(applyRacialScores(baseScores, race.abilityMods), levelScores)[cls.spellAbility]
     : 10;
@@ -314,13 +356,24 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     levelScores,
   });
 
+  const generatedId = `pc_${seed.toString(36)}_${Math.floor(rng.next() * 1e6).toString(36)}`;
+  const generatedName = input.name?.trim()
+    ? input.name.trim()
+    : pick(rng, NAMES[race.id] ?? NAMES.human);
+  const alignment = input.alignment ?? pick(rng, alignments);
+  const tokenId =
+    input.tokenId && isHeroTokenId(input.tokenId)
+      ? input.tokenId
+      : defaultTokenForClass(classId);
+
   return {
-    id: `pc_${seed.toString(36)}_${Math.floor(rng.next() * 1e6).toString(36)}`,
-    name: pick(rng, NAMES[race.id] ?? NAMES.human),
+    id: generatedId,
+    name: generatedName,
     raceId: race.id,
     classId,
     level: input.level,
-    alignment: pick(rng, alignments),
+    alignment,
+    ...(input.pointBuyBudget !== undefined ? { pointBuyBudget: input.pointBuyBudget } : {}),
     baseScores,
     levelScores,
     skillRanks,
@@ -339,7 +392,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     spells: defaultSpellsForClass(classId, input.level, spellScore),
     favoredEnemy: classId === "ranger" ? "humanoid" : undefined,
     xp: xpForLevel(input.level),
-    tokenId: defaultTokenForClass(classId),
+    tokenId,
     bag,
     goldCp,
   };

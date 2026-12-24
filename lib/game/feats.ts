@@ -1,9 +1,16 @@
 import { FEATS, SKILLS, WEAPONS, getClass, getFeat, getRace } from "@/lib/data/srd";
 import type { FeatDef } from "@/lib/data/srd/feats";
-import { applyLevelScores, applyRacialScores, baseAttackBonus } from "@/lib/rules/character";
+import { applyLevelScores, applyRacialScores } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { Ability, CharacterBuild } from "@/lib/rules/types";
-import { classLevelOf } from "./multiclass";
+import {
+  classLevelOf,
+  effectiveCasterProgressions,
+  multiclassBab,
+  multiclassBonusFeatCount,
+  multiclassProficiencies,
+  totalCharacterLevel,
+} from "./multiclass";
 
 export interface FeatSelection {
   feats: string[];
@@ -94,9 +101,39 @@ export function featSlotsFor(raceId: string, classId: string, level: number): nu
   );
 }
 
+/** Calcula o total de espaços de talento considerando multiclasse e classes de prestígio. */
+export function featSlotsForBuild(
+  build: Pick<CharacterBuild, "raceId" | "classId" | "level" | "classes">,
+): number {
+  const race = getRace(build.raceId);
+  const totalLevel = totalCharacterLevel(build);
+  return (
+    GENERAL_FEAT_LEVELS.filter((slot) => slot <= totalLevel).length +
+    (race.bonusFeat ? 1 : 0) +
+    multiclassBonusFeatCount(build)
+  );
+}
+
 export function focusWeaponsFor(classId: string) {
   const cls = getClass(classId);
-  return WEAPONS.filter((weapon) => cls.weaponProficiency === "martial" || weapon.proficiency === "simple");
+  return WEAPONS.filter(
+    (weapon) =>
+      cls.weaponProficiency === "martial" ||
+      weapon.proficiency === "simple" ||
+      Boolean(cls.extraWeaponProficiencies?.includes(weapon.id)),
+  );
+}
+
+export function focusWeaponsForBuild(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+) {
+  const prof = multiclassProficiencies(build);
+  return WEAPONS.filter(
+    (weapon) =>
+      prof.weaponProficiency === "martial" ||
+      weapon.proficiency === "simple" ||
+      prof.extraWeaponProficiencies.has(weapon.id),
+  );
 }
 
 export function featBlockReason(
@@ -109,27 +146,28 @@ export function featBlockReason(
   const prereq = feat.prereq;
   if (!prereq) return null;
   const race = getRace(build.raceId);
-  const cls = getClass(build.classId);
+  const totalLevel = totalCharacterLevel(build);
   const scores = applyLevelScores(applyRacialScores(build.baseScores, race.abilityMods), build.levelScores);
   if (prereq.abilities) {
     for (const [ability, minimum] of Object.entries(prereq.abilities) as [Ability, number][]) {
       if (scores[ability] < minimum) return `Requer ${abilityLabel(ability)} ${minimum}.`;
     }
   }
-  if (prereq.bab && baseAttackBonus(cls.bab, build.level) < prereq.bab) {
+  if (prereq.bab && multiclassBab(build) < prereq.bab) {
     return `Requer bônus base de ataque +${prereq.bab}.`;
   }
-  if (prereq.characterLevel && build.level < prereq.characterLevel) {
+  if (prereq.characterLevel && totalLevel < prereq.characterLevel) {
     return `Requer nível ${prereq.characterLevel}.`;
   }
   if (prereq.classLevel) {
-    if (build.classId !== prereq.classLevel.classId || build.level < prereq.classLevel.level) {
+    if (classLevelOf(build, prereq.classLevel.classId) < prereq.classLevel.level) {
       return `Requer ${getClass(prereq.classLevel.classId).name} de ${prereq.classLevel.level}º nível.`;
     }
   }
   if (prereq.casterLevel) {
-    const casterLevel = cls.caster === "none" ? 0 : build.level;
-    if (casterLevel < prereq.casterLevel) return `Requer nível de conjurador ${prereq.casterLevel}.`;
+    const progressions = effectiveCasterProgressions(build);
+    const maxCl = progressions.reduce((max, p) => Math.max(max, p.casterLevel), 0);
+    if (maxCl < prereq.casterLevel) return `Requer nível de conjurador ${prereq.casterLevel}.`;
   }
   if (prereq.skillRanks) {
     const ranks = build.skillRanks[prereq.skillRanks.id] ?? 0;

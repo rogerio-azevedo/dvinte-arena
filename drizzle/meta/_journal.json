@@ -113,6 +113,13 @@
       "when": 1798072887162,
       "tag": "0015_gm_copilot_mcp",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798078695074,
+      "tag": "0016_gm_copilot_npc_revisions",
+      "breakpoints": true
     }
   ]
 }
