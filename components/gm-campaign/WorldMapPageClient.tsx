@@ -74,6 +74,7 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("pins");
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<WorldMapFocusTarget | null>(null);
   const focusNonceRef = useRef(0);
   const deepLinkAppliedRef = useRef(false);
@@ -152,12 +153,25 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
         if (!active) return;
         setPayload(res);
         setError(null);
-        // Deep-link interno ?pin=<id> ou ?location=<id> (somente seleciona e foca — nunca inicia partida!)
+        // Deep-link interno ?worldMapId=<id>&pin=<id>&location=<id>&route=<id>&event=<id>
+        // (somente seleciona e foca — nunca inicia partida nem altera visibilidade!)
         if (!deepLinkAppliedRef.current && res.activeMap && typeof window !== "undefined") {
-          deepLinkAppliedRef.current = true;
           const params = new URLSearchParams(window.location.search);
+          const wmParam = params.get("worldMapId");
+          if (
+            wmParam &&
+            requestedVersionId === null &&
+            res.activeMap.id !== wmParam &&
+            res.versions.some((v) => v.id === wmParam)
+          ) {
+            setRequestedVersionId(wmParam);
+            return;
+          }
+          deepLinkAppliedRef.current = true;
           const pinParam = params.get("pin");
           const locParam = params.get("location");
+          const routeParam = params.get("route");
+          const eventParam = params.get("event");
           if (pinParam || locParam) {
             const targetPin = pinParam
               ? res.activeMap.pins.find((p) => p.id === pinParam)
@@ -169,6 +183,27 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
               setDrawerTab("pins");
               setDrawerOpen(true);
               focusPoint(targetPin.x, targetPin.y, 2.4);
+            }
+          } else if (routeParam) {
+            const targetRoute = (res.activeMap.routes ?? []).find((r) => r.id === routeParam);
+            if (targetRoute) {
+              setSelectedRouteId(targetRoute.id);
+              setDrawerTab("routes");
+              setDrawerOpen(true);
+              const mid = targetRoute.waypoints[Math.floor(targetRoute.waypoints.length / 2)];
+              if (mid) focusPoint(mid.x, mid.y, 2.0);
+            }
+          } else if (eventParam) {
+            const targetEv = (res.activeMap.journeyEvents ?? []).find(
+              (ev) => ev.id === eventParam,
+            );
+            if (targetEv) {
+              setHighlightedEventId(targetEv.id);
+              setDrawerTab("journey");
+              setDrawerOpen(true);
+              if (targetEv.x !== null && targetEv.y !== null) {
+                focusPoint(targetEv.x, targetEv.y, 2.4);
+              }
             }
           }
         }
@@ -1363,6 +1398,19 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
               onAddRouteWaypoint={handleAddRouteWaypoint}
               partyState={visiblePartyState}
               partyHistoryTrail={partyHistoryTrail}
+              journeyEvents={visibleJourneyEvents}
+              selectedEventId={highlightedEventId}
+              onSelectEvent={(eventId) => {
+                setHighlightedEventId(eventId);
+                setSelectedPinId(null);
+                setSelectedRouteId(null);
+                setDrawerTab("journey");
+                setDrawerOpen(true);
+                const ev = visibleJourneyEvents.find((e) => e.id === eventId);
+                if (ev && ev.x !== null && ev.y !== null) {
+                  focusPoint(ev.x, ev.y, 2.2);
+                }
+              }}
               placePartyMode={placePartyMode}
               onPlacePartyAt={(x, y, snapPinId) =>
                 void handlePlaceOrMoveParty(x, y, snapPinId ?? null, Boolean(snapPinId))
@@ -1464,6 +1512,8 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
                     pins={visibleMap.pins}
                     routes={visibleRoutes}
                     chapters={visibleChapters}
+                    encounters={isEditingAllowed ? (payload.encounters ?? []) : []}
+                    highlightedEventId={highlightedEventId}
                     members={payload.members ?? []}
                     visibleLocationById={visibleLocationById}
                     isEditingAllowed={isEditingAllowed}
@@ -1495,6 +1545,7 @@ export function WorldMapPageClient({ campaignId }: { campaignId: string }) {
                     chapters={visibleChapters}
                     pinAssets={visiblePinAssets}
                     tacticalMaps={visibleTacticalMaps}
+                    encounters={isEditingAllowed ? (payload.encounters ?? []) : []}
                     versions={payload.versions}
                     routes={visibleRoutes}
                     members={payload.members ?? []}

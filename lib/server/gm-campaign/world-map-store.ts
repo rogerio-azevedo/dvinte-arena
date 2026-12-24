@@ -6,6 +6,7 @@ import {
   gmAsset,
   gmCampaign,
   gmChapter,
+  gmEncounter,
   gmLocation,
   gmMap,
   gmMember,
@@ -33,6 +34,7 @@ import {
   type GmWorldMapAssetOption,
   type GmWorldMapChapterSummary,
   type GmWorldMapDetail,
+  type GmWorldMapEncounterOption,
   type GmWorldMapJourneyEvent,
   type GmWorldMapMemberOption,
   type GmWorldMapPartyState,
@@ -125,6 +127,7 @@ export function rowToPin(row: typeof gmWorldMapPin.$inferSelect): GmWorldMapPin 
     linkedMapVisibleToPlayers: row.linkedMapVisibleToPlayers,
     linkedChapterIds: row.linkedChapterIds ?? [],
     linkedAssetIds: row.linkedAssetIds ?? [],
+    linkedEncounterIds: row.linkedEncounterIds ?? [],
     childWorldMapId: row.childWorldMapId ?? null,
     x: row.x,
     y: row.y,
@@ -203,6 +206,7 @@ export function rowToJourneyEvent(
     routeId: row.routeId,
     pinId: row.pinId,
     chapterId: row.chapterId,
+    encounterId: row.encounterId ?? null,
     kind: row.kind,
     title: row.title,
     dayLabel: row.dayLabel,
@@ -350,6 +354,41 @@ export async function assertCampaignChapters(
     }
   }
   return unique;
+}
+
+export async function assertCampaignEncounters(
+  tx: Tx,
+  campaignId: string,
+  encounterIds: readonly string[],
+): Promise<string[]> {
+  const unique = Array.from(new Set(encounterIds));
+  if (unique.length === 0) return [];
+  const rows = await tx
+    .select({ id: gmEncounter.id })
+    .from(gmEncounter)
+    .where(and(eq(gmEncounter.campaignId, campaignId), inArray(gmEncounter.id, unique)));
+  const found = new Set(rows.map((r) => r.id));
+  for (const id of unique) {
+    if (!found.has(id)) {
+      throw new GmCampaignError("Encontro vinculado não encontrado nesta campanha.", 404);
+    }
+  }
+  return unique;
+}
+
+export async function assertCampaignEncounter(
+  tx: Tx,
+  campaignId: string,
+  encounterId: string,
+): Promise<{ id: string; title: string }> {
+  const [enc] = await tx
+    .select({ id: gmEncounter.id, title: gmEncounter.title })
+    .from(gmEncounter)
+    .where(and(eq(gmEncounter.id, encounterId), eq(gmEncounter.campaignId, campaignId)));
+  if (!enc) {
+    throw new GmCampaignError("Encontro vinculado não encontrado nesta campanha.", 404);
+  }
+  return enc;
 }
 
 export async function assertCampaignImageAssetIds(
@@ -911,6 +950,7 @@ export async function getCampaignWorldMapPayload(
       // Para jogador: tacticalMaps e pinAssets incluem SOMENTE itens explicitamente vinculados a pins visíveis
       let versions: GmWorldMapVersionSummary[] = [];
       let tacticalMaps: Array<{ id: string; title: string; category: string; status: string }> = [];
+      let encounters: GmWorldMapEncounterOption[] = [];
       let availableAssets: GmWorldMapAssetOption[] = [];
       let pinAssets: GmWorldMapAssetOption[] = [];
       let members: GmWorldMapMemberOption[] = [];
@@ -923,6 +963,25 @@ export async function getCampaignWorldMapPayload(
           ),
         );
         tacticalMaps = allTacticalRows;
+        const encounterRows = await tx
+          .select({
+            id: gmEncounter.id,
+            title: gmEncounter.title,
+            draftRevision: gmEncounter.draftRevision,
+            latestRevisionNumber: gmEncounter.latestRevisionNumber,
+            draft: gmEncounter.draft,
+          })
+          .from(gmEncounter)
+          .where(eq(gmEncounter.campaignId, campaignId))
+          .orderBy(desc(gmEncounter.updatedAt))
+          .limit(100);
+        encounters = encounterRows.map((e) => ({
+          id: e.id,
+          title: e.title,
+          draftRevision: e.draftRevision,
+          publishedVersion: e.latestRevisionNumber,
+          unitCount: e.draft?.units?.length ?? 0,
+        }));
         availableAssets = imageAssetOptions.slice(0, 60);
         pinAssets = imageAssetOptions;
 
@@ -980,6 +1039,7 @@ export async function getCampaignWorldMapPayload(
         chapters: projectedChapters,
         members,
         tacticalMaps,
+        ...(isGm ? { encounters } : {}),
         availableAssets,
         pinAssets,
         r2Configured: isGm ? isAssetStorageConfigured() : false,
@@ -1500,114 +1560,266 @@ export async function updateCampaignWorldMap(
   });
 }
 
+export async function createWorldMapPinTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof worldMapPinCreateSchema>,
+): Promise<{ pin: GmWorldMapPin; createdLocation: GmLocation | null }> {
+  await requireGm(tx, campaignId, userId);
+
+  const [worldMap] = await tx
+    .select({ id: gmWorldMap.id, archivedAt: gmWorldMap.archivedAt })
+    .from(gmWorldMap)
+    .where(and(eq(gmWorldMap.id, input.worldMapId), eq(gmWorldMap.campaignId, campaignId)));
+  if (!worldMap || worldMap.archivedAt !== null) {
+    throw new GmCampaignError("Mapa-múndi não encontrado nesta campanha.", 404);
+  }
+
+  let resolvedLocationId = input.locationId ?? null;
+  let createdLocation: GmLocation | null = null;
+  const now = new Date();
+
+  if (resolvedLocationId) {
+    await assertCampaignLocation(tx, campaignId, resolvedLocationId);
+  } else if (input.createLocation) {
+    const locId = randomUUID();
+    await tx.insert(gmLocation).values({
+      id: locId,
+      campaignId,
+      parentLocationId: null,
+      name: input.createLocation.name,
+      kind: input.createLocation.kind,
+      visibility: input.createLocation.visibility,
+      publicDescription: input.createLocation.publicDescription,
+      privateNotes: input.createLocation.privateNotes ?? null,
+      tags: [],
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const [locRow] = await tx.select().from(gmLocation).where(eq(gmLocation.id, locId));
+    createdLocation = rowToLocation(locRow!);
+    resolvedLocationId = locId;
+  }
+
+  if (input.linkedMapId) {
+    await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
+  }
+  const linkedChapterIds = await assertCampaignChapters(
+    tx,
+    campaignId,
+    input.linkedChapterIds ?? [],
+  );
+  const linkedAssetIds = await assertCampaignImageAssetIds(
+    tx,
+    campaignId,
+    input.linkedAssetIds ?? [],
+  );
+  const linkedEncounterIds = await assertCampaignEncounters(
+    tx,
+    campaignId,
+    input.linkedEncounterIds ?? [],
+  );
+  if (input.childWorldMapId) {
+    await assertCampaignSubmap(tx, campaignId, input.worldMapId, input.childWorldMapId);
+  }
+
+  const { revealScope, visibility } = normalizeVisibilityForRevealScope(
+    input.revealScope,
+    input.visibility,
+  );
+  const revealedToUserIds =
+    revealScope === "members"
+      ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds ?? [])
+      : [];
+  const explorationStatus = input.explorationStatus ?? "unexplored";
+  const discoveredAt =
+    explorationStatus === "discovered" || explorationStatus === "visited" ? now : null;
+  const visitedAt = explorationStatus === "visited" ? now : null;
+
+  const pinId = randomUUID();
+  await tx.insert(gmWorldMapPin).values({
+    id: pinId,
+    campaignId,
+    worldMapId: input.worldMapId,
+    locationId: resolvedLocationId,
+    linkedMapId: input.linkedMapId ?? null,
+    linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers ?? false,
+    linkedChapterIds,
+    linkedAssetIds,
+    linkedEncounterIds,
+    childWorldMapId: input.childWorldMapId ?? null,
+    x: input.x,
+    y: input.y,
+    labelOverride: input.labelOverride?.trim() || null,
+    pinStyle: input.pinStyle,
+    visibility,
+    revealScope,
+    revealedToUserIds,
+    explorationStatus,
+    revealRadius: input.revealRadius ?? 0.12,
+    discoveredAt,
+    visitedAt,
+    anchorStatus: input.anchorStatus,
+    notes: input.notes !== undefined ? input.notes : null,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const [createdPin] = await tx.select().from(gmWorldMapPin).where(eq(gmWorldMapPin.id, pinId));
+  return {
+    pin: rowToPin(createdPin!),
+    createdLocation,
+  };
+}
+
 export async function createWorldMapPin(
   userId: string,
   campaignId: string,
   input: z.infer<typeof worldMapPinCreateSchema>,
 ): Promise<{ pin: GmWorldMapPin; createdLocation: GmLocation | null }> {
-  return withWorldMapTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
+  return withWorldMapTx((tx) => createWorldMapPinTx(tx, userId, campaignId, input));
+}
 
-    const [worldMap] = await tx
-      .select({ id: gmWorldMap.id, archivedAt: gmWorldMap.archivedAt })
-      .from(gmWorldMap)
-      .where(and(eq(gmWorldMap.id, input.worldMapId), eq(gmWorldMap.campaignId, campaignId)));
-    if (!worldMap || worldMap.archivedAt !== null) {
-      throw new GmCampaignError("Mapa-múndi não encontrado nesta campanha.", 404);
-    }
+export async function updateWorldMapPinTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  pinId: string,
+  input: z.infer<typeof worldMapPinPatchSchema>,
+  opts?: { requireStillGmSecret?: boolean },
+): Promise<GmWorldMapPin> {
+  await requireGm(tx, campaignId, userId);
 
-    let resolvedLocationId = input.locationId ?? null;
-    let createdLocation: GmLocation | null = null;
-    const now = new Date();
-
-    if (resolvedLocationId) {
-      await assertCampaignLocation(tx, campaignId, resolvedLocationId);
-    } else if (input.createLocation) {
-      const locId = randomUUID();
-      await tx.insert(gmLocation).values({
-        id: locId,
-        campaignId,
-        parentLocationId: null,
-        name: input.createLocation.name,
-        kind: input.createLocation.kind,
-        visibility: input.createLocation.visibility,
-        publicDescription: input.createLocation.publicDescription,
-        privateNotes: input.createLocation.privateNotes ?? null,
-        tags: [],
-        revision: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
-      const [locRow] = await tx.select().from(gmLocation).where(eq(gmLocation.id, locId));
-      createdLocation = rowToLocation(locRow!);
-      resolvedLocationId = locId;
-    }
-
-    if (input.linkedMapId) {
-      await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
-    }
-    const linkedChapterIds = await assertCampaignChapters(
-      tx,
-      campaignId,
-      input.linkedChapterIds ?? [],
+  const [existing] = await tx
+    .select()
+    .from(gmWorldMapPin)
+    .where(and(eq(gmWorldMapPin.id, pinId), eq(gmWorldMapPin.campaignId, campaignId)))
+    .for("update");
+  if (!existing || existing.archivedAt !== null) {
+    throw new GmCampaignError("Ponto do mapa não encontrado.", 404);
+  }
+  if (existing.revision !== input.expectedRevision) {
+    throw new GmCampaignError(
+      "Este ponto foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
     );
-    const linkedAssetIds = await assertCampaignImageAssetIds(
-      tx,
-      campaignId,
-      input.linkedAssetIds ?? [],
-    );
-    if (input.childWorldMapId) {
-      await assertCampaignSubmap(tx, campaignId, input.worldMapId, input.childWorldMapId);
+  }
+  if (opts?.requireStillGmSecret) {
+    const currentScope = resolveEffectiveRevealScope(existing.revealScope, existing.visibility);
+    if (existing.visibility !== "gm-secret" || currentScope !== "gm-secret") {
+      throw new GmCampaignError(
+        "ALREADY_VISIBLE_TO_PLAYERS: Este ponto já foi revelado/publicado pelo mestre e não pode ser alterado via MCP.",
+        409,
+        existing.revision,
+      );
     }
+  }
 
-    const { revealScope, visibility } = normalizeVisibilityForRevealScope(
-      input.revealScope,
-      input.visibility,
-    );
-    const revealedToUserIds =
-      revealScope === "members"
-        ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds ?? [])
-        : [];
-    const explorationStatus = input.explorationStatus ?? "unexplored";
-    const discoveredAt =
-      explorationStatus === "discovered" || explorationStatus === "visited" ? now : null;
-    const visitedAt = explorationStatus === "visited" ? now : null;
+  if (input.locationId !== undefined && input.locationId !== null) {
+    await assertCampaignLocation(tx, campaignId, input.locationId);
+  }
+  if (input.linkedMapId !== undefined && input.linkedMapId !== null) {
+    await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
+  }
+  const validatedChapterIds =
+    input.linkedChapterIds !== undefined
+      ? await assertCampaignChapters(tx, campaignId, input.linkedChapterIds)
+      : undefined;
+  const validatedAssetIds =
+    input.linkedAssetIds !== undefined
+      ? await assertCampaignImageAssetIds(tx, campaignId, input.linkedAssetIds)
+      : undefined;
+  const validatedEncounterIds =
+    input.linkedEncounterIds !== undefined
+      ? await assertCampaignEncounters(tx, campaignId, input.linkedEncounterIds)
+      : undefined;
+  if (input.childWorldMapId !== undefined && input.childWorldMapId !== null) {
+    await assertCampaignSubmap(tx, campaignId, existing.worldMapId, input.childWorldMapId);
+  }
 
-    const pinId = randomUUID();
-    await tx.insert(gmWorldMapPin).values({
-      id: pinId,
-      campaignId,
-      worldMapId: input.worldMapId,
-      locationId: resolvedLocationId,
-      linkedMapId: input.linkedMapId ?? null,
-      linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers ?? false,
-      linkedChapterIds,
-      linkedAssetIds,
-      childWorldMapId: input.childWorldMapId ?? null,
-      x: input.x,
-      y: input.y,
-      labelOverride: input.labelOverride?.trim() || null,
-      pinStyle: input.pinStyle,
-      visibility,
-      revealScope,
-      revealedToUserIds,
-      explorationStatus,
-      revealRadius: input.revealRadius ?? 0.12,
-      discoveredAt,
-      visitedAt,
-      anchorStatus: input.anchorStatus,
-      notes: input.notes !== undefined ? input.notes : null,
-      revision: 1,
-      createdAt: now,
+  const now = new Date();
+  const shouldUpdateVisibilityScope =
+    input.revealScope !== undefined || input.visibility !== undefined;
+  const normalizedVis = shouldUpdateVisibilityScope
+    ? normalizeVisibilityForRevealScope(input.revealScope, input.visibility)
+    : {
+        revealScope: resolveEffectiveRevealScope(existing.revealScope, existing.visibility),
+        visibility: existing.visibility,
+      };
+  const nextRevealedTo =
+    normalizedVis.revealScope === "members"
+      ? input.revealedToUserIds !== undefined
+        ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds)
+        : (existing.revealedToUserIds ?? [])
+      : [];
+
+  let nextDiscoveredAt = existing.discoveredAt;
+  let nextVisitedAt = existing.visitedAt;
+  if (input.explorationStatus !== undefined) {
+    if (input.explorationStatus === "unexplored") {
+      nextDiscoveredAt = null;
+      nextVisitedAt = null;
+    } else if (input.explorationStatus === "discovered") {
+      nextDiscoveredAt = existing.discoveredAt ?? now;
+      nextVisitedAt = null;
+    } else if (input.explorationStatus === "visited") {
+      nextDiscoveredAt = existing.discoveredAt ?? now;
+      nextVisitedAt = existing.visitedAt ?? now;
+    }
+  }
+
+  await tx
+    .update(gmWorldMapPin)
+    .set({
+      ...(input.x !== undefined ? { x: input.x } : {}),
+      ...(input.y !== undefined ? { y: input.y } : {}),
+      ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
+      ...(input.linkedMapId !== undefined ? { linkedMapId: input.linkedMapId } : {}),
+      ...(input.linkedMapVisibleToPlayers !== undefined
+        ? { linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers }
+        : {}),
+      ...(validatedChapterIds !== undefined ? { linkedChapterIds: validatedChapterIds } : {}),
+      ...(validatedAssetIds !== undefined ? { linkedAssetIds: validatedAssetIds } : {}),
+      ...(validatedEncounterIds !== undefined
+        ? { linkedEncounterIds: validatedEncounterIds }
+        : {}),
+      ...(input.childWorldMapId !== undefined
+        ? { childWorldMapId: input.childWorldMapId }
+        : {}),
+      ...(input.labelOverride !== undefined
+        ? { labelOverride: input.labelOverride ? input.labelOverride.trim() || null : null }
+        : {}),
+      ...(input.pinStyle !== undefined ? { pinStyle: input.pinStyle } : {}),
+      ...(shouldUpdateVisibilityScope
+        ? {
+            visibility: normalizedVis.visibility,
+            revealScope: normalizedVis.revealScope,
+            revealedToUserIds: nextRevealedTo,
+          }
+        : input.revealedToUserIds !== undefined && normalizedVis.revealScope === "members"
+          ? { revealedToUserIds: nextRevealedTo }
+          : {}),
+      ...(input.explorationStatus !== undefined
+        ? {
+            explorationStatus: input.explorationStatus,
+            discoveredAt: nextDiscoveredAt,
+            visitedAt: nextVisitedAt,
+          }
+        : {}),
+      ...(input.revealRadius !== undefined ? { revealRadius: input.revealRadius } : {}),
+      ...(input.anchorStatus !== undefined ? { anchorStatus: input.anchorStatus } : {}),
+      ...(input.notes !== undefined ? { notes: input.notes } : {}),
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
+    })
+    .where(eq(gmWorldMapPin.id, pinId));
 
-    const [createdPin] = await tx.select().from(gmWorldMapPin).where(eq(gmWorldMapPin.id, pinId));
-    return {
-      pin: rowToPin(createdPin!),
-      createdLocation,
-    };
-  });
+  const [updated] = await tx.select().from(gmWorldMapPin).where(eq(gmWorldMapPin.id, pinId));
+  return rowToPin(updated!);
 }
 
 export async function updateWorldMapPin(
@@ -1616,120 +1828,7 @@ export async function updateWorldMapPin(
   pinId: string,
   input: z.infer<typeof worldMapPinPatchSchema>,
 ): Promise<GmWorldMapPin> {
-  return withWorldMapTx(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-
-    const [existing] = await tx
-      .select()
-      .from(gmWorldMapPin)
-      .where(and(eq(gmWorldMapPin.id, pinId), eq(gmWorldMapPin.campaignId, campaignId)))
-      .for("update");
-    if (!existing || existing.archivedAt !== null) {
-      throw new GmCampaignError("Ponto do mapa não encontrado.", 404);
-    }
-    if (existing.revision !== input.expectedRevision) {
-      throw new GmCampaignError(
-        "Este ponto foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    if (input.locationId !== undefined && input.locationId !== null) {
-      await assertCampaignLocation(tx, campaignId, input.locationId);
-    }
-    if (input.linkedMapId !== undefined && input.linkedMapId !== null) {
-      await assertCampaignTacticalMap(tx, campaignId, input.linkedMapId);
-    }
-    const validatedChapterIds =
-      input.linkedChapterIds !== undefined
-        ? await assertCampaignChapters(tx, campaignId, input.linkedChapterIds)
-        : undefined;
-    const validatedAssetIds =
-      input.linkedAssetIds !== undefined
-        ? await assertCampaignImageAssetIds(tx, campaignId, input.linkedAssetIds)
-        : undefined;
-    if (input.childWorldMapId !== undefined && input.childWorldMapId !== null) {
-      await assertCampaignSubmap(tx, campaignId, existing.worldMapId, input.childWorldMapId);
-    }
-
-    const now = new Date();
-    const shouldUpdateVisibilityScope =
-      input.revealScope !== undefined || input.visibility !== undefined;
-    const normalizedVis = shouldUpdateVisibilityScope
-      ? normalizeVisibilityForRevealScope(input.revealScope, input.visibility)
-      : {
-          revealScope: resolveEffectiveRevealScope(existing.revealScope, existing.visibility),
-          visibility: existing.visibility,
-        };
-    const nextRevealedTo =
-      normalizedVis.revealScope === "members"
-        ? input.revealedToUserIds !== undefined
-          ? await assertCampaignMemberUserIds(tx, campaignId, input.revealedToUserIds)
-          : (existing.revealedToUserIds ?? [])
-        : [];
-
-    let nextDiscoveredAt = existing.discoveredAt;
-    let nextVisitedAt = existing.visitedAt;
-    if (input.explorationStatus !== undefined) {
-      if (input.explorationStatus === "unexplored") {
-        nextDiscoveredAt = null;
-        nextVisitedAt = null;
-      } else if (input.explorationStatus === "discovered") {
-        nextDiscoveredAt = existing.discoveredAt ?? now;
-        nextVisitedAt = null;
-      } else if (input.explorationStatus === "visited") {
-        nextDiscoveredAt = existing.discoveredAt ?? now;
-        nextVisitedAt = existing.visitedAt ?? now;
-      }
-    }
-
-    await tx
-      .update(gmWorldMapPin)
-      .set({
-        ...(input.x !== undefined ? { x: input.x } : {}),
-        ...(input.y !== undefined ? { y: input.y } : {}),
-        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
-        ...(input.linkedMapId !== undefined ? { linkedMapId: input.linkedMapId } : {}),
-        ...(input.linkedMapVisibleToPlayers !== undefined
-          ? { linkedMapVisibleToPlayers: input.linkedMapVisibleToPlayers }
-          : {}),
-        ...(validatedChapterIds !== undefined ? { linkedChapterIds: validatedChapterIds } : {}),
-        ...(validatedAssetIds !== undefined ? { linkedAssetIds: validatedAssetIds } : {}),
-        ...(input.childWorldMapId !== undefined
-          ? { childWorldMapId: input.childWorldMapId }
-          : {}),
-        ...(input.labelOverride !== undefined
-          ? { labelOverride: input.labelOverride ? input.labelOverride.trim() || null : null }
-          : {}),
-        ...(input.pinStyle !== undefined ? { pinStyle: input.pinStyle } : {}),
-        ...(shouldUpdateVisibilityScope
-          ? {
-              visibility: normalizedVis.visibility,
-              revealScope: normalizedVis.revealScope,
-              revealedToUserIds: nextRevealedTo,
-            }
-          : input.revealedToUserIds !== undefined && normalizedVis.revealScope === "members"
-            ? { revealedToUserIds: nextRevealedTo }
-            : {}),
-        ...(input.explorationStatus !== undefined
-          ? {
-              explorationStatus: input.explorationStatus,
-              discoveredAt: nextDiscoveredAt,
-              visitedAt: nextVisitedAt,
-            }
-          : {}),
-        ...(input.revealRadius !== undefined ? { revealRadius: input.revealRadius } : {}),
-        ...(input.anchorStatus !== undefined ? { anchorStatus: input.anchorStatus } : {}),
-        ...(input.notes !== undefined ? { notes: input.notes } : {}),
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmWorldMapPin.id, pinId));
-
-    const [updated] = await tx.select().from(gmWorldMapPin).where(eq(gmWorldMapPin.id, pinId));
-    return rowToPin(updated!);
-  });
+  return withWorldMapTx((tx) => updateWorldMapPinTx(tx, userId, campaignId, pinId, input));
 }
 
 export async function archiveWorldMapPin(

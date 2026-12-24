@@ -19,6 +19,7 @@ import {
   type GmWorldMapAnchorStatus,
   type GmWorldMapAssetOption,
   type GmWorldMapChapterSummary,
+  type GmWorldMapEncounterOption,
   type GmWorldMapExplorationStatus,
   type GmWorldMapMemberOption,
   type GmWorldMapPin,
@@ -68,6 +69,7 @@ export interface WorldMapPinDetailPanelProps {
   chapters: GmWorldMapChapterSummary[];
   pinAssets: GmWorldMapAssetOption[];
   tacticalMaps: GmWorldMapTacticalOption[];
+  encounters?: GmWorldMapEncounterOption[];
   versions: GmWorldMapVersionSummary[];
   routes: GmWorldMapRoute[];
   members: GmWorldMapMemberOption[];
@@ -99,6 +101,7 @@ export function WorldMapPinDetailPanel({
   chapters,
   pinAssets,
   tacticalMaps,
+  encounters = [],
   versions,
   routes,
   members,
@@ -139,6 +142,9 @@ export function WorldMapPinDetailPanel({
     pin.linkedChapterIds ?? [],
   );
   const [pinLinkedAssets, setPinLinkedAssets] = useState<string[]>(pin.linkedAssetIds ?? []);
+  const [pinLinkedEncounters, setPinLinkedEncounters] = useState<string[]>(
+    pin.linkedEncounterIds ?? [],
+  );
   const [pinChildSubmapId, setPinChildSubmapId] = useState(pin.childWorldMapId ?? "");
   const [pinX, setPinX] = useState(pin.x.toFixed(4));
   const [pinY, setPinY] = useState(pin.y.toFixed(4));
@@ -194,6 +200,7 @@ export function WorldMapPinDetailPanel({
     setPinLinkedMapPublic(Boolean(pin.linkedMapVisibleToPlayers));
     setPinLinkedChapters(pin.linkedChapterIds ?? []);
     setPinLinkedAssets(pin.linkedAssetIds ?? []);
+    setPinLinkedEncounters(pin.linkedEncounterIds ?? []);
     setPinChildSubmapId(pin.childWorldMapId ?? "");
     setPinX(pin.x.toFixed(4));
     setPinY(pin.y.toFixed(4));
@@ -234,6 +241,12 @@ export function WorldMapPinDetailPanel({
     if (!pin.linkedMapId) return null;
     return tacticalMaps.find((m) => m.id === pin.linkedMapId) ?? null;
   }, [tacticalMaps, pin.linkedMapId]);
+
+  const linkedEncounters = useMemo(() => {
+    const ids = new Set(pin.linkedEncounterIds ?? []);
+    if (ids.size === 0) return [];
+    return encounters.filter((e) => ids.has(e.id));
+  }, [encounters, pin.linkedEncounterIds]);
 
   const linkedChildSubmap = useMemo(() => {
     if (!pin.childWorldMapId) return null;
@@ -301,6 +314,7 @@ export function WorldMapPinDetailPanel({
           linkedMapVisibleToPlayers: pinLinkedMapPublic,
           linkedChapterIds: pinLinkedChapters,
           linkedAssetIds: pinLinkedAssets,
+          linkedEncounterIds: pinLinkedEncounters,
           childWorldMapId: pinChildSubmapId || null,
           labelOverride: pinLabelOverride.trim() || null,
           pinStyle,
@@ -673,6 +687,33 @@ export function WorldMapPinDetailPanel({
                     <p className="mt-1 text-[11px] text-[#d6c3a9]">{ch.objective}</p>
                   )}
                 </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Encontros preparados vinculados (estritamente Só Mestre) */}
+        {isEditingAllowed && linkedEncounters.length > 0 && (
+          <div className="space-y-1.5 border-t border-[#3a2a1c] pt-3">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-purple-300">
+              ⚔ Encontros preparados — Só GM ({linkedEncounters.length})
+            </h3>
+            <div className="space-y-1.5">
+              {linkedEncounters.map((enc) => (
+                <Link
+                  key={enc.id}
+                  href={`/mesa/${campaignId}?section=encounters&encounterId=${enc.id}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-purple-900/60 bg-purple-950/25 px-2.5 py-2 hover:border-purple-400/70"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-purple-100">{enc.title}</p>
+                    <p className="text-[10px] text-purple-300/80">
+                      {enc.unitCount} unidade(s) · rascunho rev {enc.draftRevision}
+                      {enc.publishedVersion > 0 ? ` · pub v${enc.publishedVersion}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-[10px] text-purple-200">Abrir →</span>
+                </Link>
               ))}
             </div>
           </div>
@@ -1109,6 +1150,31 @@ export function WorldMapPinDetailPanel({
                       <span className="truncate">
                         {asset.filename}
                         {asset.visibility === "gm-secret" ? " (Só GM)" : ""}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
+
+            {/* Associação de encontros (Só GM) */}
+            {encounters.length > 0 && (
+              <details className="rounded-xl border border-purple-900/50 bg-[#140f0c] p-2.5">
+                <summary className="cursor-pointer font-medium text-purple-200">
+                  ⚔ Encontros vinculados — Só GM ({pinLinkedEncounters.length})
+                </summary>
+                <div className="mt-2 max-h-36 space-y-1 overflow-y-auto">
+                  {encounters.map((enc) => (
+                    <label key={enc.id} className="flex items-center gap-2 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={pinLinkedEncounters.includes(enc.id)}
+                        onChange={() =>
+                          setPinLinkedEncounters((cur) => toggleInList(cur, enc.id))
+                        }
+                      />
+                      <span className="truncate">
+                        {enc.title} ({enc.unitCount} unid.)
                       </span>
                     </label>
                   ))}

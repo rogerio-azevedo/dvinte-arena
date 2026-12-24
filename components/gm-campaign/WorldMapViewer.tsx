@@ -4,10 +4,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { GmLocation } from "@/lib/game/gm-campaign/organizer";
 import {
   WORLD_MAP_EXPLORATION_LABELS,
+  WORLD_MAP_JOURNEY_KIND_META,
   WORLD_MAP_PIN_STYLE_META,
   WORLD_MAP_ROUTE_TRAVEL_META,
   formatRouteMetricLabel,
   resolvePinDisplayLabel,
+  type GmWorldMapJourneyEvent,
   type GmWorldMapPartyState,
   type GmWorldMapPin,
   type GmWorldMapPoint,
@@ -55,6 +57,9 @@ export interface WorldMapViewerProps {
   onAddRouteWaypoint?: (x: number, y: number, snapPinId?: string | null) => void;
   partyState?: GmWorldMapPartyState | null;
   partyHistoryTrail?: GmWorldMapPoint[];
+  journeyEvents?: GmWorldMapJourneyEvent[];
+  selectedEventId?: string | null;
+  onSelectEvent?: (eventId: string) => void;
   placePartyMode?: boolean;
   onPlacePartyAt?: (x: number, y: number, snapPinId?: string | null) => void;
   onMoveParty?: (x: number, y: number) => void;
@@ -94,6 +99,9 @@ export function WorldMapViewer({
   onAddRouteWaypoint,
   partyState = null,
   partyHistoryTrail = [],
+  journeyEvents = [],
+  selectedEventId = null,
+  onSelectEvent,
   placePartyMode = false,
   onPlacePartyAt,
   onMoveParty,
@@ -800,6 +808,25 @@ export function WorldMapViewer({
     return { x, y, screen };
   }, [partyState, draggingParty, renderedRect]);
 
+  const projectedJourneyMarkers = useMemo(() => {
+    return journeyEvents
+      .filter(
+        (ev) =>
+          ev.archivedAt === null &&
+          ev.x !== null &&
+          ev.y !== null &&
+          (ev.kind === "camp" ||
+            ev.kind === "encounter" ||
+            ev.kind === "event" ||
+            ev.kind === "note"),
+      )
+      .map((ev) => ({
+        event: ev,
+        screen: worldToScreen(ev.x!, ev.y!, renderedRect),
+        meta: WORLD_MAP_JOURNEY_KIND_META[ev.kind] ?? WORLD_MAP_JOURNEY_KIND_META.event,
+      }));
+  }, [journeyEvents, renderedRect]);
+
   const projectedHistoryTrailD = useMemo(() => {
     if (partyHistoryTrail.length < 2) return "";
     const pts = partyHistoryTrail.map((p) => worldToScreen(p.x, p.y, renderedRect));
@@ -1307,6 +1334,50 @@ export function WorldMapViewer({
               );
             },
           )}
+
+          {/* Marcadores de acampamentos, encontros e eventos posicionados no mapa */}
+          {projectedJourneyMarkers.map(({ event: ev, screen, meta }) => {
+            const isSelected = selectedEventId === ev.id;
+            const isSecret = ev.revealScope === "gm-secret" || ev.visibility === "gm-secret";
+            return (
+              <div
+                key={`journey-${ev.id}`}
+                data-testid={`world-map-journey-marker-${ev.id}`}
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  transform: `translate3d(${screen.x}px, ${screen.y}px, 0)`,
+                  zIndex: isSelected ? 32 : 22,
+                }}
+                className="pointer-events-none"
+              >
+                <button
+                  type="button"
+                  aria-label={`${meta.label}: ${ev.title}${isSecret ? " (oculto, Só GM)" : ""}`}
+                  title={`${meta.label}: ${ev.title}${ev.dayLabel ? ` · ${ev.dayLabel}` : ""}${
+                    isSecret ? " · Só GM" : ""
+                  }`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectEvent?.(ev.id);
+                  }}
+                  style={{ transform: "translate(-50%, -50%)" }}
+                  className={`pointer-events-auto flex h-7 w-7 items-center justify-center rounded-full border text-xs shadow-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-[#f5c469] ${
+                    isSelected
+                      ? "border-[#f5c469] bg-[#2a1d12] text-[#fff3c4] ring-2 ring-[#f5c469]/50"
+                      : isSecret
+                        ? "border-dashed border-purple-400 bg-[#231033]/92 text-purple-200"
+                        : ev.kind === "camp"
+                          ? "border-amber-300/80 bg-[#2f1d10]/92 text-amber-200"
+                          : "border-[#d4a054]/80 bg-[#1a120d]/92 text-[#fde68a]"
+                  }`}
+                >
+                  <span aria-hidden="true">{meta.glyph}</span>
+                </button>
+              </div>
+            );
+          })}
 
           {/* Marcador do Grupo (persistido na campanha) */}
           {partyState && projectedParty && (

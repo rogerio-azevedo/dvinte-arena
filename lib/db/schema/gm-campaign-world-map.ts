@@ -26,7 +26,7 @@ import { user } from "./auth";
 import { gmAsset } from "./gm-campaign-assets";
 import { gmMap } from "./gm-campaign-maps";
 import { gmChapter, gmLocation } from "./gm-campaign-organizer";
-import { gmCampaign } from "./gm-campaigns";
+import { gmCampaign, gmEncounter } from "./gm-campaigns";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const gmCampaignRef = () =>
@@ -91,6 +91,7 @@ export const gmWorldMapPin = pgTable(
       .default(false),
     linkedChapterIds: jsonb("linked_chapter_ids").$type<string[]>().notNull().default([]),
     linkedAssetIds: jsonb("linked_asset_ids").$type<string[]>().notNull().default([]),
+    linkedEncounterIds: jsonb("linked_encounter_ids").$type<string[]>().notNull().default([]),
     childWorldMapId: text("child_world_map_id").references(() => gmWorldMap.id, {
       onDelete: "set null",
     }),
@@ -239,6 +240,9 @@ export const gmWorldMapJourneyEvent = pgTable(
     chapterId: text("chapter_id").references(() => gmChapter.id, {
       onDelete: "set null",
     }),
+    encounterId: text("encounter_id").references(() => gmEncounter.id, {
+      onDelete: "set null",
+    }),
     kind: text("kind")
       .$type<GmWorldMapJourneyEventKind>()
       .notNull()
@@ -271,5 +275,6 @@ export const gmWorldMapJourneyEvent = pgTable(
   (t) => [
     index("gm_world_map_journey_campaign_idx").on(t.campaignId),
     index("gm_world_map_journey_world_map_idx").on(t.worldMapId),
+    index("gm_world_map_journey_encounter_idx").on(t.encounterId),
   ],
 );

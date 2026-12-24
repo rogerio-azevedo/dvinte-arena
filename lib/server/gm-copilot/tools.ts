@@ -149,19 +149,25 @@ export function handleToolException(
   if (err instanceof GmCampaignError) {
     const isIdempConflict =
       err.status === 409 && err.message.startsWith("IDEMPOTENCY_CONFLICT:");
+    const isAlreadyVisibleConflict =
+      err.status === 409 && err.message.startsWith("ALREADY_VISIBLE_TO_PLAYERS:");
     const isConflict = err.status === 409;
     const errorCode = isIdempConflict
       ? "IDEMPOTENCY_CONFLICT"
-      : isConflict
-        ? "REVISION_CONFLICT"
-        : err.status === 404
-          ? "NOT_FOUND"
-          : err.status === 403
-            ? "FORBIDDEN"
-            : "INVALID_INPUT";
+      : isAlreadyVisibleConflict
+        ? "ALREADY_VISIBLE_TO_PLAYERS"
+        : isConflict
+          ? "REVISION_CONFLICT"
+          : err.status === 404
+            ? "NOT_FOUND"
+            : err.status === 403
+              ? "FORBIDDEN"
+              : "INVALID_INPUT";
     const cleanMessage = isIdempConflict
       ? "Chave de idempotência já utilizada com payload diferente."
-      : err.message;
+      : isAlreadyVisibleConflict
+        ? err.message.replace(/^ALREADY_VISIBLE_TO_PLAYERS:\s*/, "")
+        : err.message;
     return {
       outcome: sanitizedErrorResult(errorCode, cleanMessage, {
         ...(err.currentRevision !== undefined ? { currentRevision: err.currentRevision } : {}),

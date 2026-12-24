@@ -679,6 +679,102 @@ describe("WorldMap Schema, Projeções Anti-Vazamento e Validação Binária", (
     ).toBeNull();
   });
 
+  it("Fatia 3: projeção de jogador omite linkedEncounterIds em pins e encounterId em eventos (mesmo revelados)", () => {
+    const encId = "00000000-0000-4000-8000-00000000e001";
+    const locMap = new Map([
+      ["loc-pub", { id: "loc-pub", visibility: "public" as const, archivedAt: null }],
+    ]);
+    const pubPinWithEncounter: GmWorldMapPin = {
+      id: "pin-enc",
+      campaignId: "camp-1",
+      worldMapId: "wm-1",
+      locationId: "loc-pub",
+      linkedMapId: null,
+      linkedMapVisibleToPlayers: false,
+      linkedChapterIds: [],
+      linkedAssetIds: [],
+      linkedEncounterIds: [encId],
+      childWorldMapId: null,
+      x: 0.4,
+      y: 0.4,
+      labelOverride: "Torre Velha",
+      pinStyle: "ruin",
+      visibility: "public",
+      revealScope: "party",
+      revealedToUserIds: [],
+      explorationStatus: "discovered",
+      revealRadius: 0.12,
+      discoveredAt: "2026-12-24T12:00:00.000Z",
+      visitedAt: null,
+      anchorStatus: "confirmed",
+      notes: "Emboscada preparada",
+      revision: 2,
+      archivedAt: null,
+      createdAt: "2026-12-24T12:00:00.000Z",
+      updatedAt: "2026-12-24T12:00:00.000Z",
+    };
+
+    const gmPin = projectWorldMapPinForViewer(pubPinWithEncounter, locMap, "gm");
+    expect(gmPin?.linkedEncounterIds).toEqual([encId]);
+
+    const playerPin = projectWorldMapPinForViewer(pubPinWithEncounter, locMap, "player");
+    expect(playerPin).not.toBeNull();
+    expect(playerPin?.linkedEncounterIds).toBeUndefined();
+    expect(playerPin?.notes).toBeUndefined();
+
+    const secretEncounterEvent: GmWorldMapJourneyEvent = {
+      id: "ev-enc-secret",
+      campaignId: "camp-1",
+      worldMapId: "wm-1",
+      routeId: null,
+      pinId: "pin-enc",
+      chapterId: null,
+      encounterId: encId,
+      kind: "encounter",
+      title: "Emboscada dos Gnolls",
+      dayLabel: "Dia 2",
+      publicSummary: "Pegadas na lama.",
+      privateNotes: "4 gnolls escondidos no barranco",
+      x: 0.42,
+      y: 0.41,
+      visibility: "gm-secret",
+      revealScope: "gm-secret",
+      revealedToUserIds: [],
+      sortOrder: 1,
+      occurredAt: "2026-12-24T12:00:00.000Z",
+      revision: 1,
+      archivedAt: null,
+      createdAt: "2026-12-24T12:00:00.000Z",
+      updatedAt: "2026-12-24T12:00:00.000Z",
+    };
+
+    expect(
+      projectWorldMapJourneyEventForViewer(
+        secretEncounterEvent,
+        "player",
+        new Set(["pin-enc"]),
+        new Set(),
+      ),
+    ).toBeNull();
+
+    // Mesmo se o mestre revelar o evento narrativo depois, encounterId e privateNotes nunca vazam
+    const revealedEncounterEvent: GmWorldMapJourneyEvent = {
+      ...secretEncounterEvent,
+      visibility: "public",
+      revealScope: "party",
+    };
+    const playerEv = projectWorldMapJourneyEventForViewer(
+      revealedEncounterEvent,
+      "player",
+      new Set(["pin-enc"]),
+      new Set(),
+    );
+    expect(playerEv).not.toBeNull();
+    expect(playerEv?.encounterId).toBeUndefined();
+    expect(playerEv?.privateNotes).toBeUndefined();
+    expect(playerEv?.title).toBe("Emboscada dos Gnolls");
+  });
+
   it("valida asset world-map (PNG/WebP/tamanho/SVG bloqueado) e lê dimensões 3840×2161 da arte piloto", async () => {
     // PNG sintético 1600×900
     const png = new Uint8Array(24);

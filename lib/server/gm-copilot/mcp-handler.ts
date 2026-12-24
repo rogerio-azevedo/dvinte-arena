@@ -70,6 +70,24 @@ import {
   runReviseRosterHeroDraft,
 } from "./roster-tools";
 import {
+  createWorldMapJourneyDraftInputSchema,
+  createWorldMapPinDraftInputSchema,
+  createWorldMapRouteDraftInputSchema,
+  getWorldMapContextInputSchema,
+  listWorldMapsInputSchema,
+  reviseWorldMapJourneyDraftInputSchema,
+  reviseWorldMapPinDraftInputSchema,
+  reviseWorldMapRouteDraftInputSchema,
+  runCreateWorldMapJourneyDraft,
+  runCreateWorldMapPinDraft,
+  runCreateWorldMapRouteDraft,
+  runGetWorldMapContext,
+  runListWorldMaps,
+  runReviseWorldMapJourneyDraft,
+  runReviseWorldMapPinDraft,
+  runReviseWorldMapRouteDraft,
+} from "./world-map-tools";
+import {
   createMapDraftInputSchema,
   getCampaignContextInputSchema,
   getMapCatalogInputSchema,
@@ -113,14 +131,15 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.2.0",
+      version: "0.3.0",
     },
     {
       instructions:
         "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
-        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog) antes de criar rascunhos. " +
+        "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
-        "Todos os mapas e NPCs criados ficam privados do mestre (nunca publicados automaticamente).",
+        "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
+        "Todos os mapas, NPCs, encontros, pontos, rotas e acampamentos criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
       maxToolInputElements: 4_000,
     },
   );
@@ -642,6 +661,178 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseEncounterDraft(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia 3 (Atlas) — Pontos, rotas, acampamentos e encontros no Atlas (Só GM)
+  // =========================================================================
+
+  server.registerTool(
+    "list_world_maps",
+    {
+      title: "Listar Atlas e submapas da campanha",
+      description:
+        "Lista versões e submapas do Atlas configurados na campanha autorizada (dimensões, escala, status, contagem de pins e link direto). Somente leitura; requer escopo campaign:world:read.",
+      inputSchema: listWorldMapsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListWorldMaps(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_world_map_context",
+    {
+      title: "Consultar contexto completo do Atlas",
+      description:
+        "Retorna visão de mestre do Atlas (metadados, pins, rotas, acampamentos/encontros/eventos de jornada, marcador do grupo, referências de locais/capítulos/mapas táticos/encontros e catálogos de estilos/tipos). Requer escopo campaign:world:read.",
+      inputSchema: getWorldMapContextInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetWorldMapContext(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_world_map_pin_draft",
+    {
+      title: "Criar ponto privado (pin) no Atlas",
+      description:
+        "Cria um ponto (pin) no Atlas em coordenadas normalizadas (0..1), com local existente ou novo local privado inline, podendo vincular mapa tático, capítulos e encontros. Nasce sempre invisível aos jogadores (gm-secret). Requer idempotencyKey e escopo campaign:world:draft.",
+      inputSchema: createWorldMapPinDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateWorldMapPinDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_world_map_pin_draft",
+    {
+      title: "Revisar ponto privado (pin) no Atlas",
+      description:
+        "Atualiza um ponto ainda invisível (gm-secret) no Atlas com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar pontos já revelados/publicados pelo mestre. Requer escopo campaign:world:draft.",
+      inputSchema: reviseWorldMapPinDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseWorldMapPinDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_world_map_route_draft",
+    {
+      title: "Criar rota privada em rascunho no Atlas",
+      description:
+        "Cria uma rota de viagem em rascunho (waypoints normalizados 0..1, pins de origem/destino, distância fictícia, duração em dias, tipo de viagem, perigos e notas privadas). Nasce sempre em status draft e invisível aos jogadores (gm-secret). Requer idempotencyKey e escopo campaign:world:draft.",
+      inputSchema: createWorldMapRouteDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateWorldMapRouteDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_world_map_route_draft",
+    {
+      title: "Revisar rota privada em rascunho no Atlas",
+      description:
+        "Atualiza uma rota ainda em rascunho privado (draft + gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar rotas já reveladas ou ativadas pelo mestre. Requer escopo campaign:world:draft.",
+      inputSchema: reviseWorldMapRouteDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseWorldMapRouteDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "create_world_map_journey_draft",
+    {
+      title: "Criar acampamento, encontro ou evento privado no Atlas",
+      description:
+        "Posiciona um acampamento (camp), encontro preparado (encounter, com encounterId opcional), evento na estrada (event) ou nota (note) no Atlas, com coordenadas (x, y), rota ou ponto. Nasce sempre invisível aos jogadores (gm-secret) e nunca inicia combate. Requer idempotencyKey e escopo campaign:world:draft.",
+      inputSchema: createWorldMapJourneyDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runCreateWorldMapJourneyDraft(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "revise_world_map_journey_draft",
+    {
+      title: "Revisar acampamento, encontro ou evento privado no Atlas",
+      description:
+        "Atualiza um registro de jornada (acampamento, encontro, evento ou nota) ainda invisível (gm-secret) com optimistic locking obrigatório (expectedRevision) e idempotencyKey. Recusa editar itens já revelados pelo mestre. Requer escopo campaign:world:draft.",
+      inputSchema: reviseWorldMapJourneyDraftInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireScopes("campaign:world:draft"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runReviseWorldMapJourneyDraft(principal, args));
     },
   );
 

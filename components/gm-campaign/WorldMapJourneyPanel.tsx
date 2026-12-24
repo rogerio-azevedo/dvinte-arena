@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import type { GmContentVisibility, GmLocation } from "@/lib/game/gm-campaign/organizer";
 import {
   WORLD_MAP_JOURNEY_KIND_META,
   WORLD_MAP_REVEAL_SCOPE_LABELS,
   resolvePinDisplayLabel,
   type GmWorldMapChapterSummary,
+  type GmWorldMapEncounterOption,
   type GmWorldMapJourneyEvent,
   type GmWorldMapJourneyEventKind,
   type GmWorldMapMemberOption,
@@ -25,6 +27,8 @@ export interface WorldMapJourneyPanelProps {
   pins: GmWorldMapPin[];
   routes: GmWorldMapRoute[];
   chapters: GmWorldMapChapterSummary[];
+  encounters?: GmWorldMapEncounterOption[];
+  highlightedEventId?: string | null;
   members: GmWorldMapMemberOption[];
   visibleLocationById: ReadonlyMap<string, GmLocation>;
   isEditingAllowed: boolean;
@@ -46,6 +50,8 @@ export function WorldMapJourneyPanel({
   pins,
   routes,
   chapters,
+  encounters = [],
+  highlightedEventId = null,
   members,
   visibleLocationById,
   isEditingAllowed,
@@ -61,6 +67,10 @@ export function WorldMapJourneyPanel({
   const pinById = useMemo(() => new Map(pins.map((p) => [p.id, p])), [pins]);
   const routeById = useMemo(() => new Map(routes.map((r) => [r.id, r])), [routes]);
   const chapterById = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
+  const encounterById = useMemo(
+    () => new Map(encounters.map((e) => [e.id, e])),
+    [encounters],
+  );
   const playerMembers = useMemo(() => members.filter((m) => m.role === "player"), [members]);
 
   // Editor do marcador do grupo
@@ -101,7 +111,8 @@ export function WorldMapJourneyPanel({
   const [evPinId, setEvPinId] = useState("");
   const [evRouteId, setEvRouteId] = useState("");
   const [evChapterId, setEvChapterId] = useState("");
-  const [evRevealScope, setEvRevealScope] = useState<GmWorldMapRevealScope>("party");
+  const [evEncounterId, setEvEncounterId] = useState("");
+  const [evRevealScope, setEvRevealScope] = useState<GmWorldMapRevealScope>("gm-secret");
   const [evRevealedMembers, setEvRevealedMembers] = useState<string[]>([]);
   const [evUsePartyCoords, setEvUsePartyCoords] = useState(true);
 
@@ -178,6 +189,7 @@ export function WorldMapJourneyPanel({
           pinId: evPinId || null,
           routeId: evRouteId || null,
           chapterId: evChapterId || null,
+          encounterId: evEncounterId || null,
           x: coordX,
           y: coordY,
           revealScope: evRevealScope,
@@ -189,6 +201,7 @@ export function WorldMapJourneyPanel({
       setEvDayLabel("");
       setEvPublicSummary("");
       setEvPrivateNotes("");
+      setEvEncounterId("");
       onFeedback("Registro adicionado ao diário cronológico da jornada.");
       await onReload();
     } catch (err) {
@@ -484,6 +497,22 @@ export function WorldMapJourneyPanel({
               </select>
             )}
 
+            {encounters.length > 0 && (
+              <select
+                value={evEncounterId}
+                onChange={(e) => setEvEncounterId(e.target.value)}
+                aria-label="Encontro vinculado (Só GM)"
+                className="w-full rounded-lg border border-purple-900/50 bg-[#120d0a] px-2 py-1.5 text-[#f3e6d0]"
+              >
+                <option value="">⚔ Encontro preparado (opcional · Só GM)</option>
+                {encounters.map((enc) => (
+                  <option key={enc.id} value={enc.id}>
+                    {enc.title} ({enc.unitCount} unid.)
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               value={evRevealScope}
               onChange={(e) => setEvRevealScope(e.target.value as GmWorldMapRevealScope)}
@@ -546,10 +575,17 @@ export function WorldMapJourneyPanel({
               const linkedPin = ev.pinId ? pinById.get(ev.pinId) : null;
               const linkedRoute = ev.routeId ? routeById.get(ev.routeId) : null;
               const linkedChapter = ev.chapterId ? chapterById.get(ev.chapterId) : null;
+              const linkedEncounter =
+                isEditingAllowed && ev.encounterId ? encounterById.get(ev.encounterId) : null;
+              const isHighlighted = highlightedEventId === ev.id;
               return (
                 <li
                   key={ev.id}
-                  className="relative rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-2.5"
+                  className={`relative rounded-xl border bg-[#140f0c] p-2.5 ${
+                    isHighlighted
+                      ? "border-[#f5c469] ring-1 ring-[#f5c469]/40"
+                      : "border-[#3a2a1c]"
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-0.5">
@@ -602,6 +638,16 @@ export function WorldMapJourneyPanel({
                     <p className="mt-1 rounded border border-purple-900/50 bg-purple-950/25 px-2 py-1 text-[10px] text-purple-200">
                       <strong>Nota GM:</strong> {ev.privateNotes}
                     </p>
+                  )}
+                  {isEditingAllowed && ev.encounterId && (
+                    <div className="mt-1.5">
+                      <Link
+                        href={`/mesa/${campaignId}?section=encounters&encounterId=${ev.encounterId}`}
+                        className="inline-flex items-center gap-1 rounded-md border border-purple-800/70 bg-purple-950/35 px-2 py-0.5 text-[10px] font-medium text-purple-200 hover:border-purple-400"
+                      >
+                        ⚔ Abrir encontro: {linkedEncounter?.title ?? "Ver no Hub"} →
+                      </Link>
+                    </div>
                   )}
                   {(linkedPin || linkedRoute || linkedChapter) && (
                     <p className="mt-1 text-[10px] text-[#8f7b65]">

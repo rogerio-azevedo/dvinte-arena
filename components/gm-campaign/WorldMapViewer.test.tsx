@@ -656,4 +656,112 @@ describe("WorldMapViewer & WorldMapPageClient", () => {
     expect(screen.getByRole("button", { name: "Copiar link do local" })).toBeTruthy();
     window.history.pushState({}, "", "/");
   });
+
+  it("Fatia 3: exibe marcador de encontro/acampamento do MCP no mapa para GM via ?event=<id> e oculta na prévia Como jogador", async () => {
+    const campaignId = "11111111-1111-4111-8111-111111111111";
+    const worldMapId = "22222222-2222-4222-8222-222222222222";
+    const encId = "44444444-4444-4444-8444-444444444444";
+    const evId = "55555555-5555-4555-8555-555555555555";
+    const now = "2026-12-24T12:00:00.000Z";
+    window.history.pushState({}, "", `/mesa/${campaignId}/mundo?worldMapId=${worldMapId}&event=${evId}`);
+
+    const gmPayload: GmWorldMapPayload = {
+      role: "gm",
+      viewerUserId: "gm-1",
+      campaignTitle: "Campanha Atlas MCP",
+      activeMap: {
+        id: worldMapId,
+        campaignId,
+        name: "Atlas de Elathar",
+        description: "",
+        assetId: "33333333-3333-4333-8333-333333333333",
+        imageUrl: `/api/mesa/${campaignId}/assets/33333333-3333-4333-8333-333333333333/file`,
+        imageWidth: 1920,
+        imageHeight: 1080,
+        status: "published",
+        visibility: "public",
+        mapScale: "world",
+        fogEnabled: false,
+        version: 1,
+        revision: 1,
+        needsAnchorReview: false,
+        previousVersionId: null,
+        pinCount: 0,
+        publicPinCount: 0,
+        publishedAt: now,
+        archivedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        pins: [],
+        routes: [],
+        partyState: null,
+        journeyEvents: [
+          {
+            id: evId,
+            campaignId,
+            worldMapId,
+            routeId: null,
+            pinId: null,
+            chapterId: null,
+            encounterId: encId,
+            kind: "encounter",
+            title: "Emboscada na Ponte de Neruun",
+            dayLabel: "Noite 2",
+            publicSummary: "Sinais suspeitos",
+            privateNotes: "SEGREDO_EMBOSCADA",
+            x: 0.5,
+            y: 0.45,
+            visibility: "gm-secret",
+            revealScope: "gm-secret",
+            revealedToUserIds: [],
+            sortOrder: 1,
+            occurredAt: now,
+            revision: 1,
+            archivedAt: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      },
+      versions: [],
+      locations: [],
+      npcs: [],
+      chapters: [],
+      members: [],
+      tacticalMaps: [],
+      encounters: [
+        {
+          id: encId,
+          title: "Emboscada na Ponte",
+          draftRevision: 1,
+          publishedVersion: 0,
+          unitCount: 4,
+        },
+      ],
+      availableAssets: [],
+      pinAssets: [],
+      r2Configured: false,
+      pilotArtAvailable: false,
+      pilotArtInfo: null,
+    };
+
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify(gmPayload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+
+    render(<WorldMapPageClient campaignId={campaignId} />);
+    expect(await screen.findByText("Emboscada na Ponte de Neruun")).toBeTruthy();
+    expect(screen.getByTestId(`world-map-journey-marker-${evId}`)).toBeTruthy();
+    expect(screen.getByText(/Abrir encontro: Emboscada na Ponte/)).toBeTruthy();
+
+    // Na prévia Como jogador, o marcador e o link desaparecem completamente
+    fireEvent.click(screen.getByRole("button", { name: "Como jogador" }));
+    expect(screen.queryByTestId(`world-map-journey-marker-${evId}`)).toBeNull();
+    expect(screen.queryByText("Emboscada na Ponte de Neruun")).toBeNull();
+    expect(screen.queryByText(/Abrir encontro:/)).toBeNull();
+    window.history.pushState({}, "", "/");
+  });
 });

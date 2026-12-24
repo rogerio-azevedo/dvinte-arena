@@ -28,6 +28,7 @@ export type GmWorldMapJourneyEventKind =
   | "departure"
   | "arrival"
   | "camp"
+  | "encounter"
   | "event"
   | "discovery"
   | "party_move"
@@ -86,6 +87,7 @@ export const WORLD_MAP_JOURNEY_KIND_META: Record<
   departure: { label: "Partida", glyph: "⚑" },
   arrival: { label: "Chegada", glyph: "★" },
   camp: { label: "Acampamento", glyph: "⛺" },
+  encounter: { label: "Encontro preparado", glyph: "⚔" },
   event: { label: "Evento na estrada", glyph: "✦" },
   discovery: { label: "Descoberta", glyph: "◈" },
   party_move: { label: "Parada do grupo", glyph: "❖" },
@@ -232,6 +234,7 @@ export interface GmWorldMapPin {
   linkedMapVisibleToPlayers?: boolean;
   linkedChapterIds?: string[];
   linkedAssetIds?: string[];
+  linkedEncounterIds?: string[];
   childWorldMapId?: string | null;
   x: number;
   y: number;
@@ -300,6 +303,7 @@ export interface GmWorldMapJourneyEvent {
   routeId: string | null;
   pinId: string | null;
   chapterId: string | null;
+  encounterId?: string | null;
   kind: GmWorldMapJourneyEventKind;
   title: string;
   dayLabel: string;
@@ -386,6 +390,14 @@ export interface GmWorldMapTacticalOption {
   status: string;
 }
 
+export interface GmWorldMapEncounterOption {
+  id: string;
+  title: string;
+  draftRevision: number;
+  publishedVersion: number;
+  unitCount: number;
+}
+
 export interface GmWorldMapPayload {
   role: "gm" | "player";
   viewerUserId?: string;
@@ -397,6 +409,7 @@ export interface GmWorldMapPayload {
   chapters?: GmWorldMapChapterSummary[];
   members?: GmWorldMapMemberOption[];
   tacticalMaps: GmWorldMapTacticalOption[];
+  encounters?: GmWorldMapEncounterOption[];
   availableAssets: GmWorldMapAssetOption[];
   pinAssets?: GmWorldMapAssetOption[];
   r2Configured: boolean;
@@ -483,6 +496,7 @@ export const worldMapJourneyEventKindSchema = z.enum([
   "departure",
   "arrival",
   "camp",
+  "encounter",
   "event",
   "discovery",
   "party_move",
@@ -559,6 +573,7 @@ export const worldMapPinCreateSchema = z
     linkedMapVisibleToPlayers: z.boolean().default(false),
     linkedChapterIds: z.array(z.uuid()).max(20).default([]),
     linkedAssetIds: z.array(z.uuid()).max(20).default([]),
+    linkedEncounterIds: z.array(z.uuid()).max(20).default([]),
     childWorldMapId: z.uuid().nullable().optional(),
     labelOverride: z.string().trim().max(100).nullable().optional(),
     pinStyle: worldMapPinStyleSchema.default("city"),
@@ -584,6 +599,7 @@ export const worldMapPinPatchSchema = z.object({
   linkedMapVisibleToPlayers: z.boolean().optional(),
   linkedChapterIds: z.array(z.uuid()).max(20).optional(),
   linkedAssetIds: z.array(z.uuid()).max(20).optional(),
+  linkedEncounterIds: z.array(z.uuid()).max(20).optional(),
   childWorldMapId: z.uuid().nullable().optional(),
   labelOverride: z.string().trim().max(100).nullable().optional(),
   pinStyle: worldMapPinStyleSchema.optional(),
@@ -698,6 +714,7 @@ export const worldMapJourneyEventCreateSchema = z.object({
   routeId: z.uuid().nullable().optional(),
   pinId: z.uuid().nullable().optional(),
   chapterId: z.uuid().nullable().optional(),
+  encounterId: z.uuid().nullable().optional(),
   kind: worldMapJourneyEventKindSchema.default("event"),
   title: z.string().trim().min(2).max(140),
   dayLabel: z.string().trim().max(80).default(""),
@@ -717,6 +734,7 @@ export const worldMapJourneyEventPatchSchema = z.object({
   routeId: z.uuid().nullable().optional(),
   pinId: z.uuid().nullable().optional(),
   chapterId: z.uuid().nullable().optional(),
+  encounterId: z.uuid().nullable().optional(),
   kind: worldMapJourneyEventKindSchema.optional(),
   title: z.string().trim().min(2).max(140).optional(),
   dayLabel: z.string().trim().max(80).optional(),

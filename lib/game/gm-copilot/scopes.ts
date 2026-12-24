@@ -5,6 +5,8 @@ export const GM_COPILOT_SCOPES = [
   "campaign:npc:draft",
   "campaign:roster:draft",
   "campaign:encounter:draft",
+  "campaign:world:read",
+  "campaign:world:draft",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -65,6 +67,20 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     label: "Criar e revisar rascunhos de encontro",
     description:
       "Permite criar e revisar rascunhos privados de encontros (posicionamento, unidades, ondas, mapa) e simular dificuldade/ensaio. Nunca publica encontros e nunca inicia combate em sessão.",
+    readOnly: false,
+  },
+  {
+    scope: "campaign:world:read",
+    label: "Ler Atlas do Mundo da campanha",
+    description:
+      "Permite listar versões/submapas do Atlas e consultar pontos, rotas, acampamentos, encontros vinculados e catálogos da campanha autorizada. Somente leitura.",
+    readOnly: true,
+  },
+  {
+    scope: "campaign:world:draft",
+    label: "Criar e revisar rascunhos privados no Atlas",
+    description:
+      "Permite criar e revisar pontos, rotas, acampamentos e encontros no Atlas sempre invisíveis aos jogadores (gm-secret / draft). Nunca publica o mapa, nunca revela nada aos jogadores e nunca altera itens já visíveis.",
     readOnly: false,
   },
 ];
