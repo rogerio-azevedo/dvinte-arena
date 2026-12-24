@@ -7,6 +7,8 @@ import {
   isMcpAllowedForUser,
   isMcpAuthSurfacePath,
   isMcpEnabled,
+  isMcpLiveSessionAllowedForUser,
+  isMcpLiveSessionEnabled,
 } from "./config";
 
 describe("gm-copilot config & fail-closed policies", () => {
@@ -113,5 +115,33 @@ describe("gm-copilot config & fail-closed policies", () => {
     expect(prodOrigins).toContain("www.dvinte.app.br");
     expect(prodOrigins).not.toContain("localhost");
     expect(prodOrigins).not.toContain("127.0.0.1");
+  });
+
+  it("MCP_LIVE_SESSION_ENABLED é fail-closed por padrão e exige MCP_ENABLED=true", () => {
+    expect(isMcpLiveSessionEnabled({})).toBe(false);
+    expect(isMcpLiveSessionEnabled({ MCP_ENABLED: "true" })).toBe(false);
+    expect(isMcpLiveSessionEnabled({ MCP_LIVE_SESSION_ENABLED: "true" })).toBe(false);
+    expect(
+      isMcpLiveSessionEnabled({ MCP_ENABLED: "true", MCP_LIVE_SESSION_ENABLED: "true" }),
+    ).toBe(true);
+
+    expect(
+      isMcpLiveSessionAllowedForUser("u-1", "gm@example.com", {
+        NODE_ENV: "production",
+        GM_CAMPAIGN_ENABLED: "true",
+        MCP_ENABLED: "true",
+        MCP_LIVE_SESSION_ENABLED: "true",
+      }),
+    ).toBe(false);
+
+    expect(
+      isMcpLiveSessionAllowedForUser("u-1", "gm@example.com", {
+        NODE_ENV: "production",
+        GM_CAMPAIGN_ENABLED: "true",
+        MCP_ENABLED: "true",
+        MCP_LIVE_SESSION_ENABLED: "true",
+        MCP_PILOT_ALLOWLIST: "gm@example.com",
+      }),
+    ).toBe(true);
   });
 });

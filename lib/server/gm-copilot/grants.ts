@@ -36,6 +36,8 @@ export class McpAuthzError extends Error {
     message: string,
     readonly code:
       | "MCP_DISABLED"
+      | "LIVE_SESSION_DISABLED"
+      | "SESSION_COPILOT_DISABLED"
       | "USER_NOT_ALLOWED"
       | "INVALID_TOKEN"
       | "INSUFFICIENT_SCOPE"

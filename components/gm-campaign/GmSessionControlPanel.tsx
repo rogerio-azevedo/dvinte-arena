@@ -27,6 +27,7 @@ import {
 } from "@/lib/rules/vision";
 import type { CueAudience } from "@/lib/tabletop/scene";
 import { MapRefPicker } from "./MapRefPicker";
+import { SessionCopilotBar } from "./SessionCopilotBar";
 
 const COMMON_CONDITIONS: Array<{ id: Condition; label: string }> = [
   { id: "prone", label: "Caído" },
@@ -263,6 +264,11 @@ export function GmSessionControlPanel({
           Compêndio ↗
         </button>
       </div>
+      <SessionCopilotBar
+        campaignId={snapshot.campaignId}
+        sessionId={snapshot.sessionId}
+        phase={snapshot.phase}
+      />
       <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#3a2a1c] bg-[#140f0c] p-1">
         {(
           [

@@ -10,7 +10,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { GmCopilotScope } from "@/lib/game/gm-copilot/scopes";
 import { session, user } from "./auth";
-import { gmCampaign } from "./gm-campaigns";
+import { gmCampaign, gmSession } from "./gm-campaigns";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -296,5 +296,32 @@ export const gmCopilotAuditLog = pgTable(
     index("gm_copilot_audit_user_time_idx").on(t.userId, t.createdAt),
     index("gm_copilot_audit_campaign_time_idx").on(t.campaignId, t.createdAt),
     index("gm_copilot_audit_corr_idx").on(t.correlationId),
+  ],
+);
+
+/**
+ * Configuração explícita de Copiloto ao vivo por sessão aberta (Fatia 3A+).
+ * Sempre desligado por padrão; ativado manualmente pelo Mestre na UI da sessão
+ * e desligado atomicamente ao encerrar a sessão (`close_session`).
+ */
+export const gmSessionCopilotConfig = pgTable(
+  "gm_session_copilot_config",
+  {
+    sessionId: text("session_id")
+      .primaryKey()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    readEnabled: boolean("read_enabled").notNull().default(false),
+    enabledByUserId: text("enabled_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    enabledAt: time("enabled_at"),
+    expiresAt: time("expires_at"),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("gm_session_copilot_campaign_read_idx").on(t.campaignId, t.readEnabled),
   ],
 );

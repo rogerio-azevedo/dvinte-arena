@@ -9,6 +9,7 @@ export const GM_COPILOT_SCOPES = [
   "campaign:world:draft",
   "campaign:narrative:read",
   "campaign:narrative:draft",
+  "session:read",
 ] as const;
 
 export type GmCopilotScope = (typeof GM_COPILOT_SCOPES)[number];
@@ -98,6 +99,13 @@ export const GM_COPILOT_SCOPE_DESCRIPTORS: readonly GmCopilotScopeDescriptor[] =
     description:
       "Permite criar e revisar capítulos, locais, cenas, planos de sessão e notas privadas sempre em rascunho oculto (gm-secret / draft). Nunca torna conteúdo público, nunca altera itens já visíveis aos jogadores e nunca abre sessão ao vivo.",
     readOnly: false,
+  },
+  {
+    scope: "session:read",
+    label: "Consultar sessão ao vivo (somente leitura)",
+    description:
+      "Permite listar sessões abertas onde o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' e consultar o estado de mesa (cena, pistas/armadilhas, combate, eventos e resumo das fichas do grupo). Somente leitura; nunca altera a sessão.",
+    readOnly: true,
   },
 ];
 

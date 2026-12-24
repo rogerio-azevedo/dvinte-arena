@@ -124,6 +124,12 @@ import {
   runReviseRosterHeroDraft,
 } from "./roster-tools";
 import {
+  getSessionStateInputSchema,
+  listActiveSessionsInputSchema,
+  runGetSessionState,
+  runListActiveSessions,
+} from "./session-read-tools";
+import {
   createWorldMapJourneyDraftInputSchema,
   createWorldMapPinDraftInputSchema,
   createWorldMapRouteDraftInputSchema,
@@ -213,13 +219,14 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.4.0",
+      version: "0.5.0",
     },
     {
       instructions:
         "Servidor MCP privado do DVinte para Copiloto do Mestre (D&D 3.5). " +
         "Sempre comece listando campanhas autorizadas (list_authorized_campaigns) e consultando os catálogos reais (get_map_catalog / get_character_catalog / search_compendium / get_sound_catalog / list_world_maps / get_world_map_context) antes de criar rascunhos. " +
         "Para regras, magias, talentos, condições e monstros SRD 3.5, consulte search_compendium / get_compendium_entry e respeite sempre o supportLevel real retornado (automated / partial / manual / reference). " +
+        "Durante uma sessão ao vivo, consulte list_active_sessions e get_session_state (views overview/combat/events/party_sheets) — somente sessões em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo' ficam acessíveis; nunca role dados pelo jogador/mestre nem altere a sessão. " +
         "Para fichas completas de NPCs/personagens, valide antes com preview_character_build (o DVinte calcula e valida todas as regras D&D 3.5; nunca invente talentos, magias ou bônus ausentes). " +
         "No Atlas do Mundo, use coordenadas normalizadas (0..1) e nunca invente distâncias em km a partir de pixels. " +
         "Todos os mapas, NPCs, encontros, capítulos, locais, cenas, planos de sessão, notas, pontos, rotas e acampamentos criados ficam estritamente privados do mestre (invisíveis aos jogadores até revelação/publicação manual na UI).",
@@ -1403,6 +1410,52 @@ export function buildDvinteMcpServer(): McpServer {
     async (args, ctx) => {
       const principal = getPrincipalFromExtra(ctx);
       return toMcpToolResult(await runReviseNotePrivate(principal, args));
+    },
+  );
+
+  // =========================================================================
+  // Fatia 3A — Condução Consultiva ao Vivo (somente leitura, escopo session:read)
+  // =========================================================================
+
+  server.registerTool(
+    "list_active_sessions",
+    {
+      title: "Listar sessões ao vivo com Copiloto habilitado",
+      description:
+        "Lista apenas sessões abertas/pausadas da campanha autorizada em que o Mestre ativou explicitamente o toggle 'Copiloto ao vivo'. Requer escopo session:read e MCP_LIVE_SESSION_ENABLED=true.",
+      inputSchema: listActiveSessionsInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runListActiveSessions(principal, args));
+    },
+  );
+
+  server.registerTool(
+    "get_session_state",
+    {
+      title: "Consultar estado ao vivo da sessão (projeção do Mestre)",
+      description:
+        "Retorna visão enxuta do estado ao vivo de uma sessão com o Copiloto habilitado pelo Mestre: overview (cena, pistas, armadilhas, heróis, últimos eventos), combat (rodada, turno, iniciativa, combatentes, miniatura ASCII), events (delta incremental via afterSeq) ou party_sheets (resumo das fichas dos heróis). Somente leitura; requer escopo session:read.",
+      inputSchema: getSessionStateInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      scopeChallenge: requireCumulativeScopes("session:read"),
+    },
+    async (args, ctx) => {
+      const principal = getPrincipalFromExtra(ctx);
+      return toMcpToolResult(await runGetSessionState(principal, args));
     },
   );
 

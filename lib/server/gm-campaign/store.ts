@@ -25,6 +25,7 @@ import {
   gmNpc,
   gmScene,
   gmSession,
+  gmSessionCopilotConfig,
   gmSessionPlan,
 } from "@/lib/db/schema";
 import { combatantFromBuild } from "@/lib/game/build-character";
@@ -3892,6 +3893,10 @@ export async function executeGmSessionCommand(
               eq(gmSessionPlan.linkedSessionId, sessionId),
             ),
           );
+        await tx
+          .update(gmSessionCopilotConfig)
+          .set({ readEnabled: false, updatedAt: now })
+          .where(eq(gmSessionCopilotConfig.sessionId, sessionId));
         await appendEvent(tx, {
           campaignId,
           sessionId,
