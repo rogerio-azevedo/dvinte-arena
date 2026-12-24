@@ -1,19 +1,30 @@
 import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types";
+import { KNOWLEDGE_SKILL_IDS } from "./classes";
 
 export type PrestigeSpellAdvancement =
   | "none"
   | "full-arcane"
   | "arcane-from-2nd"
+  | "full-divine"
   | "full-any"
   | "dual-arcane-divine"
   | "own-list";
 
 export interface PrestigeClassRequirements {
-  alignment?: "lawful" | "non-lawful" | "evil";
+  alignment?:
+    | "lawful"
+    | "non-lawful"
+    | "evil"
+    | "lawful-good-or-neutral"
+    | "neutral-good";
   raceIds?: string[];
   minBab?: number;
+  minBaseWill?: number;
   skills?: { skillId: string; ranks: number }[];
+  /** Exige `count` especialidades distintas de Conhecimento com ao menos `ranks` graduações cada (ex.: Mestre do Conhecimento). */
+  anyKnowledgeSkills?: { count: number; ranks: number };
   feats?: string[];
+  requiredDomains?: string[];
   minArcaneCircle?: number;
   minDivineCircle?: number;
   minAnyCircle?: number;
@@ -26,6 +37,8 @@ export interface PrestigeClassRequirements {
 export interface PrestigeClassDef {
   id: string;
   name: string;
+  aliases?: string[];
+  editionScope?: "core" | "dvinte-variant";
   maxLevels: 5 | 10;
   hitDie: number;
   bab: BabProgression;
@@ -84,7 +97,7 @@ const ASSASSIN_KNOWN = table([
   [0, 4, 4, 4, 4],
 ]);
 
-/** Todas as 15 Classes de Prestígio abertas do Revised SRD 3.5 (OGL 1.0a). */
+/** Todas as 15 Classes de Prestígio abertas do Revised SRD 3.5 (OGL 1.0a) + variantes DVinte (Complete Divine). */
 export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
   {
     id: "arcane-archer",
@@ -136,7 +149,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       "gather-information",
       "hide",
       "jump",
-      "knowledge",
+      ...KNOWLEDGE_SKILL_IDS,
       "listen",
       "move-silently",
       "open-lock",
@@ -159,7 +172,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
         { skillId: "decipher-script", ranks: 7 },
         { skillId: "disable-device", ranks: 7 },
         { skillId: "escape-artist", ranks: 7 },
-        { skillId: "knowledge", ranks: 4 },
+        { skillId: "knowledge-arcana", ranks: 4 },
       ],
       minArcaneCircle: 3,
       minSneakDice: 2,
@@ -176,13 +189,13 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "knowledge", "profession", "search", "spellcraft"],
+    classSkills: ["concentration", "craft", ...KNOWLEDGE_SKILL_IDS, "profession", "search", "spellcraft"],
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK_5,
     spellcastingAdvancement: "full-arcane",
     requirements: {
       skills: [
-        { skillId: "knowledge", ranks: 15 },
+        { skillId: "knowledge-arcana", ranks: 15 },
         { skillId: "spellcraft", ranks: 15 },
       ],
       feats: ["skill-focus", "spell-focus"],
@@ -266,7 +279,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       "heal",
       "hide",
       "intimidate",
-      "knowledge",
+      "knowledge-religion",
       "profession",
       "ride",
     ],
@@ -285,12 +298,57 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       minBab: 6,
       skills: [
         { skillId: "hide", ranks: 5 },
-        { skillId: "knowledge", ranks: 2 },
+        { skillId: "knowledge-religion", ranks: 2 },
       ],
       feats: ["cleave", "improved-sunder", "power-attack"],
       specialNotePt: "Pacto com extraplanar maligno (arbitrado pelo mestre em campanha).",
     },
     summaryPt: "Campeão sombrio com BBA cheio, Bênção Sombria (Car nas resistências), Destruir o Bem e magias divinas próprias.",
+  },
+  {
+    id: "church-inquisitor",
+    name: "Inquisidor da Igreja",
+    aliases: ["Church Inquisitor", "Inquisidor da Igreja"],
+    editionScope: "dvinte-variant",
+    maxLevels: 10,
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 4,
+    classSkills: [
+      "bluff",
+      "concentration",
+      "decipher-script",
+      "diplomacy",
+      "gather-information",
+      "intimidate",
+      "knowledge-arcana",
+      "knowledge-local",
+      "knowledge-planes",
+      "knowledge-religion",
+      "search",
+      "sense-motive",
+      "spellcraft",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "full-divine",
+    requirements: {
+      alignment: "lawful-good-or-neutral",
+      minBaseWill: 3,
+      skills: [
+        { skillId: "knowledge-arcana", ranks: 4 },
+        { skillId: "knowledge-religion", ranks: 4 },
+        { skillId: "spellcraft", ranks: 4 },
+      ],
+      minDivineCircle: 2,
+      specialNotePt:
+        "Capaz de conjurar Zona da Verdade (2º círculo divino); membro de igreja ou ordem religiosa Leal e Boa que já tenha descoberto corrupção interna (arbitrado pelo mestre).",
+    },
+    summaryPt:
+      "Inquisidor divino (Complete Divine) com +10/10 de conjuração divina, Domínio da Inquisição (+4 em dissipação), Perfurar Ilusão/Disfarce, Forçar Metamorfose e imunidade a encantamentos, compulsões e possessão.",
   },
   {
     id: "dragon-disciple",
@@ -308,7 +366,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       "diplomacy",
       "escape-artist",
       "gather-information",
-      "knowledge",
+      ...KNOWLEDGE_SKILL_IDS,
       "listen",
       "profession",
       "search",
@@ -320,7 +378,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     sneakAttack: NO_SNEAK_10,
     spellcastingAdvancement: "none",
     requirements: {
-      skills: [{ skillId: "knowledge", ranks: 8 }],
+      skills: [{ skillId: "knowledge-arcana", ranks: 8 }],
       requiresSpontaneousArcane: true,
       specialNotePt: "Escolhe linhagem dracônica ao entrar na classe (ganha For +8, Con +2, Int +2, Car +2 e Armadura Natural +4 até o 10º nível).",
     },
@@ -396,7 +454,18 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     ref: "poor",
     will: "poor",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "decipher-script", "jump", "knowledge", "ride", "sense-motive", "spellcraft", "swim"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "decipher-script",
+      "jump",
+      "knowledge-arcana",
+      "knowledge-nobility",
+      "ride",
+      "sense-motive",
+      "spellcraft",
+      "swim",
+    ],
     bonusFeatLevels: [1],
     sneakAttack: NO_SNEAK_10,
     spellcastingAdvancement: "arcane-from-2nd",
@@ -416,12 +485,21 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "diplomacy", "heal", "knowledge", "profession", "spellcraft"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "heal",
+      "knowledge-arcana",
+      "knowledge-religion",
+      "profession",
+      "spellcraft",
+    ],
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK_5,
     spellcastingAdvancement: "none",
     requirements: {
-      skills: [{ skillId: "knowledge", ranks: 15 }],
+      skills: [{ skillId: "knowledge-religion", ranks: 15 }],
       minDivineCircle: 7,
       specialNotePt: "Soma níveis de Hierofante ao Nível de Conjurador divino para efeitos dependentes de NC.",
     },
@@ -443,7 +521,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       "diplomacy",
       "handle-animal",
       "hide",
-      "knowledge",
+      "knowledge-geography",
       "listen",
       "move-silently",
       "profession",
@@ -456,7 +534,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     sneakAttack: NO_SNEAK_10,
     spellcastingAdvancement: "none",
     requirements: {
-      skills: [{ skillId: "knowledge", ranks: 8 }],
+      skills: [{ skillId: "knowledge-geography", ranks: 8 }],
       feats: ["endurance"],
     },
     summaryPt: "Explorador marcial com BBA cheio e domínio de terrenos mundanos e planares (incluindo Porta Dimensional).",
@@ -479,7 +557,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       "gather-information",
       "handle-animal",
       "heal",
-      "knowledge",
+      ...KNOWLEDGE_SKILL_IDS,
       "perform",
       "profession",
       "speak-language",
@@ -490,7 +568,7 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     sneakAttack: NO_SNEAK_10,
     spellcastingAdvancement: "full-any",
     requirements: {
-      skills: [{ skillId: "knowledge", ranks: 10 }],
+      anyKnowledgeSkills: { count: 2, ranks: 10 },
       feats: ["skill-focus"],
       minAnyCircle: 3,
       specialNotePt: "Capaz de conjurar sete magias de Adivinhação diferentes (ao menos uma de 3º+ círculo).",
@@ -507,16 +585,72 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "decipher-script", "knowledge", "sense-motive", "spellcraft"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "decipher-script",
+      "knowledge-arcana",
+      "knowledge-religion",
+      "sense-motive",
+      "spellcraft",
+    ],
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK_10,
     spellcastingAdvancement: "dual-arcane-divine",
     requirements: {
-      skills: [{ skillId: "knowledge", ranks: 6 }],
+      skills: [
+        { skillId: "knowledge-arcana", ranks: 6 },
+        { skillId: "knowledge-religion", ranks: 6 },
+      ],
       minArcaneCircle: 2,
       minDivineCircle: 2,
     },
     summaryPt: "Avança simultaneamente +1 nível de conjuração arcana E +1 nível de conjuração divina em todos os 10 níveis.",
+  },
+  {
+    id: "radiant-servant-of-pelor",
+    name: "Servo Radiante de Pelor",
+    aliases: ["Radiant Servant of Pelor", "Servo Radiante de Pelor", "RSoP"],
+    editionScope: "dvinte-variant",
+    maxLevels: 10,
+    hitDie: 6,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "heal",
+      "knowledge-arcana",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft",
+    ],
+    weaponProficiency: "martial",
+    armorProficiency: "heavy",
+    shield: true,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "full-divine",
+    requirements: {
+      alignment: "neutral-good",
+      minBaseWill: 5,
+      skills: [
+        { skillId: "heal", ranks: 5 },
+        { skillId: "knowledge-religion", ranks: 9 },
+      ],
+      feats: ["extra-turning"],
+      minDivineCircle: 1,
+      requiredDomains: ["domain:sun"],
+      specialNotePt:
+        "Divindade patrona: Pelor (ou divindade solar equivalente em campanha, arbitrada pelo mestre).",
+    },
+    summaryPt:
+      "Campeão solar (Complete Divine) com +10/10 de conjuração divina, Expulsão Maior Adicional (3 + Car/dia), Radiância, Aura de Proteção (+2 moral em Vontade), Domínio Adicional (nv 5) e Cura Potencializada/Maximizada/Suprema.",
   },
   {
     id: "shadowdancer",
@@ -571,7 +705,16 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "diplomacy", "knowledge", "profession", "sense-motive", "spellcraft"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "knowledge-planes",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft",
+    ],
     bonusFeatLevels: [],
     sneakAttack: NO_SNEAK_5,
     spellcastingAdvancement: "full-any",

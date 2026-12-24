@@ -1,6 +1,6 @@
 import { getOneShotSounds, getSoundEntry } from "@/lib/audio/sound-catalog";
 import { getMonster } from "@/lib/data/srd";
-import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
 import { addCondition } from "@/lib/rules/conditions";
@@ -739,7 +739,7 @@ export function resolveScenePerceptionCheck(
   }
 
   const summary = summarizeBuild(hero);
-  const skill = summary.skills.find((item) => item.id === input.skillId);
+  const skill = findSkillLine(summary.skills, input.skillId);
   const sheetBonus = skill?.total ?? 0;
   // SRD 3.5 Listen rule: sleeping characters take a -10 penalty on Listen checks.
   const stancePenalty = placement.stance === "sleeping" && input.skillId === "listen" ? -10 : 0;

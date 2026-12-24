@@ -1,8 +1,13 @@
+import { SPELL_LIST_PT } from "@/lib/data/compendium/glossary";
 import {
   CLASSES,
+  FEATS,
+  KNOWLEDGE_SKILL_IDS,
   PRESTIGE_CLASSES,
   getClass,
   getPrestigeClass,
+  getSkillLabel,
+  isKnowledgeSkillId,
   isPrestigeClassId,
   type ClassDef,
   type PrestigeClassDef,
@@ -165,13 +170,37 @@ export function multiclassHitPoints(
   return Math.max(1, total + toughnessCount * 3);
 }
 
-export function multiclassClassSkills(
+export function effectiveDomains(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "domains">,
+): string[] {
+  const result = [...(build.domains ?? [])];
+  if (classLevelOf(build, "church-inquisitor") >= 1 && !result.includes("domain:inquisition")) {
+    result.push("domain:inquisition");
+  }
+  return result;
+}
+
+export function maxSelectableDomains(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+): number {
+  if (classLevelOf(build, "cleric") <= 0) return 0;
+  return 2 + (classLevelOf(build, "radiant-servant-of-pelor") >= 5 ? 1 : 0);
+}
+
+export function multiclassClassSkills(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "domains">,
 ): Set<string> {
   const set = new Set<string>();
   for (const entry of resolveClassStack(build)) {
     const list = entry.prestigeDef?.classSkills ?? entry.baseDef!.classSkills;
     for (const id of list) set.add(id);
+  }
+  const domains = effectiveDomains(build);
+  if (domains.includes("domain:knowledge")) {
+    for (const id of KNOWLEDGE_SKILL_IDS) set.add(id);
+  }
+  if (domains.includes("domain:animal")) {
+    set.add("knowledge-nature");
   }
   return set;
 }
@@ -259,11 +288,12 @@ export function multiclassSkillBudget(
 }
 
 /**
- * Calcula bônus passivos mecânicos oficiais de Classes de Prestígio SRD 3.5:
+ * Calcula bônus passivos mecânicos oficiais de Classes de Prestígio (SRD 3.5 + Complete Divine):
  * - Discípulo do Dragão: For (+2/+4/+6/+8), Con (+2), Int (+2), Car (+2) e Armadura Natural (+1..+4)
  * - Defensor Anão: Bônus de CA (+1..+4)
  * - Duelista: Defesa Astuta (+mín(nível, mod Int) na CA sem armadura/escudo)
  * - Algoz: Bênção Sombria (nv 2+, +Car nas resistências)
+ * - Servo Radiante de Pelor: Aura de Proteção (nv 3+, +2 moral em Vontade)
  */
 export function prestigePassiveBonuses(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
@@ -276,6 +306,8 @@ export function prestigePassiveBonuses(
   acBonusLabel?: string;
   saveBonus: number;
   saveBonusLabel?: string;
+  willSaveBonus: number;
+  willSaveBonusLabel?: string;
   evasion: boolean;
   improvedEvasion: boolean;
   uncannyDodge: boolean;
@@ -316,6 +348,9 @@ export function prestigePassiveBonuses(
   const effectiveCha = baseAndGearScores.cha + (abilityMods.cha ?? 0);
   const darkBlessing = bg >= 2 ? Math.max(0, abilityModifier(effectiveCha)) : 0;
 
+  const rsop = classLevelOf(build, "radiant-servant-of-pelor");
+  const auraOfWarding = rsop >= 3 ? 2 : 0;
+
   const sd = classLevelOf(build, "shadowdancer");
   const ddUncanny = def >= 2;
 
@@ -326,6 +361,8 @@ export function prestigePassiveBonuses(
     acBonusLabel,
     saveBonus: darkBlessing,
     saveBonusLabel: darkBlessing > 0 ? "Bênção Sombria" : undefined,
+    willSaveBonus: auraOfWarding,
+    willSaveBonusLabel: auraOfWarding > 0 ? "Aura de Proteção" : undefined,
     evasion: sd >= 2,
     improvedEvasion: sd >= 10,
     uncannyDodge: sd >= 2 || ddUncanny,
@@ -391,6 +428,9 @@ export function effectiveCasterProgressions(
     } else if (p.spellcastingAdvancement === "arcane-from-2nd") {
       const target = pickBestBase("arcane", entry.advancesClassId);
       if (target) target.effectiveLevel += Math.max(0, entry.level - 1);
+    } else if (p.spellcastingAdvancement === "full-divine") {
+      const target = pickBestBase("divine", entry.advancesClassId);
+      if (target) target.effectiveLevel += entry.level;
     } else if (p.spellcastingAdvancement === "full-any") {
       const target = pickBestBase("any", entry.advancesClassId);
       if (target) target.effectiveLevel += entry.level;
@@ -466,8 +506,21 @@ export interface PrestigeEligibilityResult {
   missing: string[];
 }
 
+function hasSpecificKnowledgeRanks(skillRanks: Record<string, number>): boolean {
+  return KNOWLEDGE_SKILL_IDS.some((id) => (skillRanks[id] ?? 0) > 0);
+}
+
+function effectiveSkillRanks(build: CharacterBuild, skillId: string): number {
+  const direct = build.skillRanks[skillId] ?? 0;
+  if (direct > 0) return direct;
+  if (isKnowledgeSkillId(skillId) && !hasSpecificKnowledgeRanks(build.skillRanks)) {
+    return build.skillRanks.knowledge ?? 0;
+  }
+  return 0;
+}
+
 /**
- * Valida formalmente todos os pré-requisitos SRD 3.5 de qualquer uma das 15 Classes de Prestígio.
+ * Valida formalmente todos os pré-requisitos de qualquer Classe de Prestígio (SRD 3.5 + Complete Divine).
  */
 export function checkPrestigeRequirements(
   build: CharacterBuild,
@@ -508,6 +561,16 @@ export function checkPrestigeRequirements(
     checks.push({ labelPt: "Tendência: qualquer não-Leal", met: !build.alignment.startsWith("L") });
   } else if (req.alignment === "evil") {
     checks.push({ labelPt: "Tendência: qualquer Maligna", met: build.alignment.endsWith("M") });
+  } else if (req.alignment === "lawful-good-or-neutral") {
+    checks.push({
+      labelPt: "Tendência: Leal e Bom ou Leal e Neutro",
+      met: build.alignment === "LB" || build.alignment === "LN",
+    });
+  } else if (req.alignment === "neutral-good") {
+    checks.push({
+      labelPt: "Tendência: Neutro e Bom",
+      met: build.alignment === "NB",
+    });
   }
 
   if (req.minBab !== undefined) {
@@ -518,20 +581,55 @@ export function checkPrestigeRequirements(
     });
   }
 
+  if (req.minBaseWill !== undefined) {
+    const baseWill = multiclassBaseSaves(build).will;
+    checks.push({
+      labelPt: `Vontade base +${req.minBaseWill} (atual: +${baseWill})`,
+      met: baseWill >= req.minBaseWill,
+    });
+  }
+
   if (req.skills) {
     for (const sk of req.skills) {
-      const ranks = build.skillRanks[sk.skillId] ?? 0;
+      const ranks = effectiveSkillRanks(build, sk.skillId);
       checks.push({
-        labelPt: `Perícia ${sk.skillId}: ${sk.ranks} grad. (atual: ${ranks})`,
+        labelPt: `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. (atual: ${ranks})`,
         met: ranks >= sk.ranks,
       });
     }
   }
 
+  if (req.anyKnowledgeSkills) {
+    const { count, ranks } = req.anyKnowledgeSkills;
+    const qualified = KNOWLEDGE_SKILL_IDS.filter(
+      (id) => (build.skillRanks[id] ?? 0) >= ranks,
+    ).length;
+    const legacySatisfied =
+      !hasSpecificKnowledgeRanks(build.skillRanks) &&
+      (build.skillRanks.knowledge ?? 0) >= ranks;
+    const effectiveCount = legacySatisfied ? count : qualified;
+    checks.push({
+      labelPt: `${count} perícias de Conhecimento com ${ranks} grad. cada (atual: ${effectiveCount}/${count})`,
+      met: effectiveCount >= count,
+    });
+  }
+
   if (req.feats) {
     for (const featId of req.feats) {
       const met = build.feats.includes(featId);
-      checks.push({ labelPt: `Talento: ${featId}`, met });
+      const featName = FEATS.find((item) => item.id === featId)?.name ?? featId;
+      checks.push({ labelPt: `Talento: ${featName}`, met });
+    }
+  }
+
+  if (req.requiredDomains && req.requiredDomains.length > 0) {
+    const activeDomains = effectiveDomains(build);
+    for (const dom of req.requiredDomains) {
+      const label = SPELL_LIST_PT[dom] ?? dom;
+      checks.push({
+        labelPt: `Acesso ao ${label}`,
+        met: activeDomains.includes(dom),
+      });
     }
   }
 

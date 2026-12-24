@@ -6,7 +6,12 @@ import { ABILITY_LABEL, formatSigned } from "@/lib/game/labels";
 
 export function SkillsPanel({ skills }: { skills: SkillLine[] }) {
   const { openEntry } = useCompendium();
-  const visible = skills.filter((skill) => skill.ranks > 0 || skill.classSkill || skill.total !== 0);
+  const visible = skills.filter(
+    (skill) =>
+      skill.ranks > 0 ||
+      skill.classSkill ||
+      (!skill.id.startsWith("knowledge-") && skill.total !== 0),
+  );
   return (
     <ul className="grid max-h-[28rem] gap-2 overflow-auto pr-1">
       {visible.map((skill) => (

@@ -1,5 +1,5 @@
-import { SKILLS } from "@/lib/data/srd";
-import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
+import { getSkillLabel } from "@/lib/data/srd";
+import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { applyReflexDamageWithEvasion, resolveSavingThrow } from "@/lib/rules/checks";
 import { resolveOpposedCheck } from "@/lib/rules/combat/maneuvers";
 import { createRng, rollD20, rollDice, type Rng } from "@/lib/rules/dice";
@@ -252,7 +252,7 @@ export function signalOccurrenceId(signal: Pick<PerceptionSignalSpec, "id" | "ve
 }
 
 export function getSkillName(skillId: string): string {
-  return SKILLS.find((item) => item.id === skillId)?.name ?? skillId;
+  return getSkillLabel(skillId);
 }
 
 function effectEventId(effect: ExplorationEffect): string | undefined {
@@ -398,7 +398,7 @@ export function getEligibleActions(
   const appliedRoute = Boolean(record?.route?.applied);
 
   return target.actions.map((action) => {
-    const skillLine = summary.skills.find((item) => item.id === action.skillId);
+    const skillLine = findSkillLine(summary.skills, action.skillId);
     const skillName = skillLine?.name ?? getSkillName(action.skillId);
     const dc =
       record?.dcSnapshot[action.id] ??

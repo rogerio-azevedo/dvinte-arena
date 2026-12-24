@@ -340,6 +340,15 @@ describe("CharacterWizard Divine Metamagic and metamagic feats", () => {
     expect(screen.getByText("Expulsões/dia: 6")).toBeTruthy();
     expect(screen.getByText(/Metamagia Divina \(Magia Persistente\)/)).toBeTruthy();
 
+    // Search specific Knowledge subskills without accents and invest ranks in Conhecimento (Religião)
+    const skillSearch = screen.getByPlaceholderText("Buscar perícia");
+    fireEvent.change(skillSearch, { target: { value: "religiao" } });
+    expect(screen.getByText("Conhecimento (Religião)")).toBeTruthy();
+    fireEvent.change(skillSearch, { target: { value: "conhecimento" } });
+    expect(screen.getByText("Conhecimento (Arcano)")).toBeTruthy();
+    expect(screen.getByText("Conhecimento (Planos)")).toBeTruthy();
+    expect(screen.getByText("Conhecimento (História)")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Magias
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Aparência

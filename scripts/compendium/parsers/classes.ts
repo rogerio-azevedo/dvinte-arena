@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CLASSES } from "@/lib/data/srd/classes";
+import { CLASSES, KNOWLEDGE_SKILL_IDS } from "@/lib/data/srd/classes";
+import { PRESTIGE_CLASSES } from "@/lib/data/srd/prestige-classes";
 import { RACES } from "@/lib/data/srd/races";
 import {
   COMPENDIUM_RULESET,
@@ -18,7 +19,28 @@ import {
 import { parseHtmlTables, slugify } from "./shared";
 
 const LEGACY_CLASSES_BY_ID = new Map(CLASSES.map((c) => [c.id, c]));
+const LEGACY_PRESTIGE_BY_ID = new Map(PRESTIGE_CLASSES.map((p) => [p.id, p]));
 const LEGACY_RACES_BY_ID = new Map(RACES.map((r) => [r.id, r]));
+
+const KNOWLEDGE_SUBSKILL_BY_EN: Readonly<Record<string, string>> = {
+  arcana: "knowledge-arcana",
+  "architecture and engineering": "knowledge-architecture",
+  dungeoneering: "knowledge-dungeoneering",
+  geography: "knowledge-geography",
+  history: "knowledge-history",
+  local: "knowledge-local",
+  nature: "knowledge-nature",
+  "nobility and royalty": "knowledge-nobility",
+  religion: "knowledge-religion",
+  "the planes": "knowledge-planes",
+};
+
+function mapKnowledgeSubskill(specRaw: string): string[] {
+  const clean = specRaw.trim().toLowerCase();
+  if (/^all\b/.test(clean)) return [...KNOWLEDGE_SKILL_IDS];
+  const exact = KNOWLEDGE_SUBSKILL_BY_EN[clean];
+  return exact ? [exact] : ["knowledge"];
+}
 
 interface BaseClassMeta {
   namePt: string;
@@ -187,13 +209,21 @@ const BASE_CLASS_META: Readonly<Record<string, BaseClassMeta>> = {
 function parseClassSkillsFromSection(sec: string): string[] {
   const m = sec.match(/class skills[^:]*are\s+([^.]+)\./i);
   if (!m) return [];
-  const raw = m[1]!
+  const ids: string[] = [];
+  const push = (id: string) => {
+    if (id && !ids.includes(id)) ids.push(id);
+  };
+  let body = m[1]!;
+  for (const km of body.matchAll(/Knowledge\s*\(([^)]+)\)(?:\s*\(Int\))?/gi)) {
+    for (const id of mapKnowledgeSubskill(km[1]!)) push(id);
+  }
+  body = body
+    .replace(/Knowledge\s*\([^)]+\)(?:\s*\(Int\))?/gi, "")
     .replace(/\([^)]+\)/g, "")
     .replace(/\band\b/gi, ",");
-  const ids: string[] = [];
-  for (const part of raw.split(",")) {
+  for (const part of body.split(",")) {
     const sl = slugify(part.trim());
-    if (sl && !ids.includes(sl)) ids.push(sl);
+    if (sl) push(sl);
   }
   return ids;
 }
@@ -339,7 +369,7 @@ export function extractAllBaseClasses(srdDir: string): ClassEntry[] {
           bab: meta.bab,
           saves: meta.saves,
           skillPointsPerLevel: meta.skillPoints,
-          classSkills: classSkills.length > 0 ? classSkills : (legacy?.classSkills ?? []),
+          classSkills: legacy?.classSkills ?? classSkills,
           alignmentRulePt: meta.alignmentRulePt,
           proficienciesPt: meta.proficienciesPt,
           caster: meta.caster,
@@ -541,11 +571,29 @@ function parsePrestigeRequirements(sec: string): PrestigeClassEntry["requirement
   const minBab = babRaw ? Number(babRaw.match(/\+?(\d+)/)?.[1]) : undefined;
 
   const skills: { skillId: string; ranks: number }[] = [];
+  const extraSkillNotes: string[] = [];
   if (skillsRaw) {
     for (const m of skillsRaw.matchAll(/([A-Za-z][A-Za-z\s()-]+?)\s+(\d+)\s+ranks?/gi)) {
-      const skillName = m[1]!.replace(/^,\s*|^and\s+/i, "").replace(/\s*\([^)]+\)/g, "").trim();
+      const rawName = m[1]!.replace(/^,\s*|^and\s+/i, "").trim();
+      const ranks = Number(m[2]);
+      const knowMatch = rawName.match(/^Knowledge\s*\(([^)]+)\)/i);
+      if (knowMatch) {
+        const spec = knowMatch[1]!.trim().toLowerCase();
+        if (spec.includes("any two")) {
+          skills.push({ skillId: "knowledge", ranks });
+          extraSkillNotes.push(
+            `Perícias: 2 especialidades distintas de Conhecimento com ${ranks} graduações cada.`,
+          );
+        } else {
+          for (const mapped of mapKnowledgeSubskill(spec)) {
+            skills.push({ skillId: mapped, ranks });
+          }
+        }
+        continue;
+      }
+      const skillName = rawName.replace(/\s*\([^)]+\)/g, "").trim();
       const skillId = slugify(skillName);
-      if (skillId) skills.push({ skillId, ranks: Number(m[2]) });
+      if (skillId) skills.push({ skillId, ranks });
     }
   }
 
@@ -559,7 +607,7 @@ function parsePrestigeRequirements(sec: string): PrestigeClassEntry["requirement
     }
   }
 
-  const otherPt: string[] = [];
+  const otherPt: string[] = [...extraSkillNotes];
   if (raceRaw) otherPt.push(`Raça: ${raceRaw}`);
   if (profRaw) otherPt.push(`Proficiência: ${profRaw}`);
   if (specialRaw) otherPt.push(`Especial: ${specialRaw}`);
@@ -586,9 +634,10 @@ export function extractAllPrestigeClasses(srdDir: string): PrestigeClassEntry[] 
     const meta = PRESTIGE_META[id];
     if (!meta) continue;
 
+    const legacyPrestige = LEGACY_PRESTIGE_BY_ID.get(id);
     const parsed = parseLevelFeaturesAndSpells(sec, meta.maxLevels);
     const requirements = parsePrestigeRequirements(sec);
-    const classSkills = parseClassSkillsFromSection(sec);
+    const classSkills = legacyPrestige?.classSkills ?? parseClassSkillsFromSection(sec);
     const bodyEn = sec
       .replace(/<table[\s\S]*?<\/table>/gi, " ")
       .replace(/<[^>]+>/g, " ")

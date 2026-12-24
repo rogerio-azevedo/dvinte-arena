@@ -203,6 +203,28 @@ const ROGUE_SNEAK = Array.from({ length: 20 }, (_, index) => Math.ceil((index + 
 const FIGHTER_BONUS_FEATS = [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 const WIZARD_BONUS_FEATS = [5, 10, 15, 20];
 
+/** As 10 especialidades oficiais da perícia Conhecimento no SRD 3.5. */
+export const KNOWLEDGE_SKILL_IDS = [
+  "knowledge-arcana",
+  "knowledge-architecture",
+  "knowledge-dungeoneering",
+  "knowledge-geography",
+  "knowledge-history",
+  "knowledge-local",
+  "knowledge-nature",
+  "knowledge-nobility",
+  "knowledge-religion",
+  "knowledge-planes",
+] as const;
+
+export type KnowledgeSkillId = (typeof KNOWLEDGE_SKILL_IDS)[number];
+
+const KNOWLEDGE_SKILL_SET = new Set<string>(KNOWLEDGE_SKILL_IDS);
+
+export function isKnowledgeSkillId(id: string): id is KnowledgeSkillId {
+  return KNOWLEDGE_SKILL_SET.has(id);
+}
+
 export const CLASSES: ClassDef[] = [
   {
     id: "fighter",
@@ -232,7 +254,18 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "diplomacy", "heal", "knowledge", "profession", "spellcraft"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "heal",
+      "knowledge-arcana",
+      "knowledge-history",
+      "knowledge-planes",
+      "knowledge-religion",
+      "profession",
+      "spellcraft",
+    ],
     weaponProficiency: "simple",
     armorProficiency: "heavy",
     shield: true,
@@ -269,7 +302,7 @@ export const CLASSES: ClassDef[] = [
       "hide",
       "intimidate",
       "jump",
-      "knowledge",
+      "knowledge-local",
       "listen",
       "move-silently",
       "open-lock",
@@ -303,7 +336,14 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["concentration", "craft", "decipher-script", "knowledge", "profession", "spellcraft"],
+    classSkills: [
+      "concentration",
+      "craft",
+      "decipher-script",
+      ...KNOWLEDGE_SKILL_IDS,
+      "profession",
+      "spellcraft",
+    ],
     weaponProficiency: "simple",
     armorProficiency: "none",
     shield: false,
@@ -332,7 +372,9 @@ export const CLASSES: ClassDef[] = [
       "heal",
       "hide",
       "jump",
-      "knowledge",
+      "knowledge-dungeoneering",
+      "knowledge-geography",
+      "knowledge-nature",
       "listen",
       "move-silently",
       "profession",
@@ -399,7 +441,8 @@ export const CLASSES: ClassDef[] = [
       "diplomacy",
       "handle-animal",
       "heal",
-      "knowledge",
+      "knowledge-nobility",
+      "knowledge-religion",
       "profession",
       "ride",
       "sense-motive",
@@ -425,7 +468,7 @@ export const CLASSES: ClassDef[] = [
     ref: "poor",
     will: "good",
     skillPoints: 2,
-    classSkills: ["bluff", "concentration", "craft", "knowledge", "profession", "spellcraft"],
+    classSkills: ["bluff", "concentration", "craft", "knowledge-arcana", "profession", "spellcraft"],
     weaponProficiency: "simple",
     armorProficiency: "none",
     shield: false,
@@ -461,7 +504,7 @@ export const CLASSES: ClassDef[] = [
       "gather-information",
       "hide",
       "jump",
-      "knowledge",
+      ...KNOWLEDGE_SKILL_IDS,
       "listen",
       "move-silently",
       "perform",
@@ -502,7 +545,7 @@ export const CLASSES: ClassDef[] = [
       "diplomacy",
       "handle-animal",
       "heal",
-      "knowledge",
+      "knowledge-nature",
       "listen",
       "profession",
       "ride",
@@ -540,7 +583,8 @@ export const CLASSES: ClassDef[] = [
       "escape-artist",
       "hide",
       "jump",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-religion",
       "listen",
       "move-silently",
       "perform",
@@ -585,9 +629,11 @@ export interface SkillDef {
   readonly armorCheck: 0 | 1 | 2;
   readonly trainedOnly?: boolean;
   readonly noAbilityMod?: boolean;
+  /** Perícia-mãe no Compêndio (ex.: "knowledge" para as 10 especialidades de Conhecimento). */
+  readonly parentSkillId?: string;
 }
 
-/** Todas as 36 perícias core do SRD 3.5 (mantendo as 21 legadas intactas no início). */
+/** Todas as perícias core do SRD 3.5, com as 10 especialidades oficiais de Conhecimento. */
 export const SKILLS: readonly SkillDef[] = [
   { id: "climb", name: "Escalar", ability: "str", armorCheck: 1 },
   { id: "jump", name: "Saltar", ability: "str", armorCheck: 1 },
@@ -599,7 +645,16 @@ export const SKILLS: readonly SkillDef[] = [
   { id: "open-lock", name: "Abrir Fechaduras", ability: "dex", armorCheck: 0, trainedOnly: true },
   { id: "concentration", name: "Concentração", ability: "con", armorCheck: 0 },
   { id: "search", name: "Procurar", ability: "int", armorCheck: 0 },
-  { id: "knowledge", name: "Conhecimento", ability: "int", armorCheck: 0, trainedOnly: true },
+  { id: "knowledge-arcana", name: "Conhecimento (Arcano)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-architecture", name: "Conhecimento (Arquitetura e Engenharia)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-dungeoneering", name: "Conhecimento (Masmorras)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-geography", name: "Conhecimento (Geografia)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-history", name: "Conhecimento (História)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-local", name: "Conhecimento (Local)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-nature", name: "Conhecimento (Natureza)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-nobility", name: "Conhecimento (Nobreza e Realeza)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-religion", name: "Conhecimento (Religião)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
+  { id: "knowledge-planes", name: "Conhecimento (Planos)", ability: "int", armorCheck: 0, trainedOnly: true, parentSkillId: "knowledge" },
   { id: "spellcraft", name: "Identificar Magia", ability: "int", armorCheck: 0, trainedOnly: true },
   { id: "heal", name: "Cura", ability: "wis", armorCheck: 0 },
   { id: "listen", name: "Ouvir", ability: "wis", armorCheck: 0 },
@@ -627,3 +682,8 @@ export const SKILLS: readonly SkillDef[] = [
   { id: "use-magic-device", name: "Usar Instrumento Mágico", ability: "cha", armorCheck: 0, trainedOnly: true },
   { id: "use-rope", name: "Usar Cordas", ability: "dex", armorCheck: 0 },
 ];
+
+export function getSkillLabel(id: string): string {
+  if (id === "knowledge") return "Conhecimento";
+  return SKILLS.find((skill) => skill.id === id)?.name ?? id;
+}

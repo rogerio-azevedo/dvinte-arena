@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { CLASSES, SKILLS } from "@/lib/data/srd";
+import { CLASSES, KNOWLEDGE_SKILL_IDS, SKILLS } from "@/lib/data/srd";
 import {
   casterLevelForClass,
   combatantFromBuild,
@@ -222,8 +222,11 @@ describe("Fase 4A — 11 Classes Base, 36 Perícias e Grimório SRD 3.5 (0º–9
     expect(combatant.evasion).toBe(true);
     expect(combatant.improvedEvasion).toBe(true);
 
-    // Todas as 36 perícias core presentes
-    expect(SKILLS).toHaveLength(36);
+    // Todas as perícias core + 10 especialidades oficiais de Conhecimento (36 - 1 + 10 = 45)
+    expect(SKILLS).toHaveLength(45);
+    for (const knowledgeId of KNOWLEDGE_SKILL_IDS) {
+      expect(SKILLS.some((s) => s.id === knowledgeId)).toBe(true);
+    }
     expect(SKILLS.some((s) => s.id === "survival")).toBe(true);
     expect(SKILLS.some((s) => s.id === "use-magic-device")).toBe(true);
     expect(SKILLS.some((s) => s.id === "perform")).toBe(true);

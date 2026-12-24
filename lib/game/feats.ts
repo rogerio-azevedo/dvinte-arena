@@ -25,7 +25,8 @@ export function hasTurnUndead(
   return (
     classLevelOf(build, "cleric") >= 1 ||
     classLevelOf(build, "paladin") >= 4 ||
-    classLevelOf(build, "blackguard") >= 3
+    classLevelOf(build, "blackguard") >= 3 ||
+    classLevelOf(build, "radiant-servant-of-pelor") >= 1
   );
 }
 
@@ -196,7 +197,10 @@ export function replaceFeats(
     return { ok: false, error: "Escolha a escola do Foco em Magia." };
   }
   const skillFocused = feats.includes("skill-focus");
-  if (skillFocused && !SKILLS.some((skill) => skill.id === skillFocusId)) {
+  const validSkillFocus =
+    SKILLS.some((skill) => skill.id === skillFocusId) ||
+    (skillFocusId === "knowledge" && build.skillFocusId === "knowledge");
+  if (skillFocused && !validSkillFocus) {
     return { ok: false, error: "Escolha a perícia do Foco em Perícia." };
   }
   const divineMetamagic = feats.includes("divine-metamagic");

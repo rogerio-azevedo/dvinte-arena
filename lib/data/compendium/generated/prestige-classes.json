@@ -50,7 +50,13 @@
     "skillPointsPerLevel": 4,
     "classSkills": [
       "craft",
-      "hide"
+      "hide",
+      "listen",
+      "move-silently",
+      "ride",
+      "spot",
+      "survival",
+      "use-rope"
     ],
     "requirements": {
       "minBab": 6,
@@ -193,15 +199,23 @@
       "gather-information",
       "hide",
       "jump",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-architecture",
+      "knowledge-dungeoneering",
+      "knowledge-geography",
+      "knowledge-history",
+      "knowledge-local",
+      "knowledge-nature",
+      "knowledge-nobility",
+      "knowledge-religion",
+      "knowledge-planes",
       "listen",
       "move-silently",
       "open-lock",
       "profession",
-      "sense-motive",
       "search",
+      "sense-motive",
       "sleight-of-hand",
-      "speak-language",
       "spellcraft",
       "spot",
       "swim",
@@ -224,7 +238,7 @@
           "ranks": 7
         },
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-arcana",
           "ranks": 4
         }
       ],
@@ -350,7 +364,16 @@
     "classSkills": [
       "concentration",
       "craft",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-architecture",
+      "knowledge-dungeoneering",
+      "knowledge-geography",
+      "knowledge-history",
+      "knowledge-local",
+      "knowledge-nature",
+      "knowledge-nobility",
+      "knowledge-religion",
+      "knowledge-planes",
       "profession",
       "search",
       "spellcraft"
@@ -358,7 +381,7 @@
     "requirements": {
       "skills": [
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-arcana",
           "ranks": 15
         },
         {
@@ -632,7 +655,7 @@
       "heal",
       "hide",
       "intimidate",
-      "knowledge",
+      "knowledge-religion",
       "profession",
       "ride"
     ],
@@ -645,7 +668,7 @@
           "ranks": 5
         },
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-religion",
           "ranks": 2
         }
       ],
@@ -778,7 +801,17 @@
       "diplomacy",
       "escape-artist",
       "gather-information",
-      "knowledge-listen",
+      "knowledge-arcana",
+      "knowledge-architecture",
+      "knowledge-dungeoneering",
+      "knowledge-geography",
+      "knowledge-history",
+      "knowledge-local",
+      "knowledge-nature",
+      "knowledge-nobility",
+      "knowledge-religion",
+      "knowledge-planes",
+      "listen",
       "profession",
       "search",
       "speak-language",
@@ -788,7 +821,7 @@
     "requirements": {
       "skills": [
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-arcana",
           "ranks": 8
         }
       ],
@@ -1198,7 +1231,8 @@
       "craft",
       "decipher-script",
       "jump",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-nobility",
       "ride",
       "sense-motive",
       "spellcraft",
@@ -1330,14 +1364,15 @@
       "craft",
       "diplomacy",
       "heal",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-religion",
       "profession",
       "spellcraft"
     ],
     "requirements": {
       "skills": [
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-religion",
           "ranks": 15
         }
       ],
@@ -1434,7 +1469,7 @@
       "diplomacy",
       "handle-animal",
       "hide",
-      "knowledge",
+      "knowledge-geography",
       "listen",
       "move-silently",
       "profession",
@@ -1446,7 +1481,7 @@
     "requirements": {
       "skills": [
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-geography",
           "ranks": 8
         }
       ],
@@ -1574,9 +1609,18 @@
       "craft",
       "decipher-script",
       "gather-information",
-      "handle-animals",
+      "handle-animal",
       "heal",
-      "knowledge",
+      "knowledge-arcana",
+      "knowledge-architecture",
+      "knowledge-dungeoneering",
+      "knowledge-geography",
+      "knowledge-history",
+      "knowledge-local",
+      "knowledge-nature",
+      "knowledge-nobility",
+      "knowledge-religion",
+      "knowledge-planes",
       "perform",
       "profession",
       "speak-language",
@@ -1594,7 +1638,9 @@
         "plus-skill-focus"
       ],
       "spellcastingPt": "Able to cast seven different divination spells, one of which must be 3rd level or higher.",
-      "otherPt": []
+      "otherPt": [
+        "Perícias: 2 especialidades distintas de Conhecimento com 10 graduações cada."
+      ]
     },
     "spellcastingAdvancement": "full-any",
     "featuresByLevel": [
@@ -1713,19 +1759,19 @@
       "concentration",
       "craft",
       "decipher-script",
-      "knowledge",
-      "profession",
+      "knowledge-arcana",
+      "knowledge-religion",
       "sense-motive",
       "spellcraft"
     ],
     "requirements": {
       "skills": [
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-arcana",
           "ranks": 6
         },
         {
-          "skillId": "knowledge",
+          "skillId": "knowledge-religion",
           "ranks": 6
         }
       ],
@@ -2010,10 +2056,10 @@
       "concentration",
       "craft",
       "diplomacy",
-      "knowledge",
+      "knowledge-planes",
+      "knowledge-religion",
       "profession",
       "sense-motive",
-      "speak-language",
       "spellcraft"
     ],
     "requirements": {

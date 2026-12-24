@@ -49,6 +49,20 @@ export const LEGACY_ID_ALIASES: Readonly<Record<string, string>> = {
   "headband-of-intellect-2": "headband-intellect-2",
   // Magias legadas / sinônimos
   "bola-de-fogo": "fireball",
+  // Especialidades de Conhecimento -> entrada canônica "knowledge" no compêndio
+  "knowledge-arcana": "knowledge",
+  "knowledge-architecture": "knowledge",
+  "knowledge-architecture-and-engineering": "knowledge",
+  "knowledge-dungeoneering": "knowledge",
+  "knowledge-geography": "knowledge",
+  "knowledge-history": "knowledge",
+  "knowledge-local": "knowledge",
+  "knowledge-nature": "knowledge",
+  "knowledge-nobility": "knowledge",
+  "knowledge-nobility-and-royalty": "knowledge",
+  "knowledge-religion": "knowledge",
+  "knowledge-planes": "knowledge",
+  "knowledge-the-planes": "knowledge",
 };
 
 export function normalizeCompendiumId(id: string): string {

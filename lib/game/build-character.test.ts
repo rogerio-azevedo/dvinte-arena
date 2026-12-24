@@ -1,5 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { combatantFromBuild, spellSlotsFor, summarizeBuild, validateBuild } from "./build-character";
+import { KNOWLEDGE_SKILL_IDS } from "@/lib/data/srd";
+import {
+  combatantFromBuild,
+  findSkillLine,
+  spellSlotsFor,
+  summarizeBuild,
+  validateBuild,
+} from "./build-character";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 const fighter: CharacterBuild = {
@@ -433,6 +440,40 @@ describe("skill and finesse feats", () => {
         feats: ["extra-turning", "extra-turning"],
       }).turnUndeadPerDay,
     ).toBe(13);
+  });
+
+  test("tracks the 10 Knowledge subskills, Knowledge domain class skills, legacy knowledge ranks, and exploration lookup", () => {
+    const cleric: CharacterBuild = {
+      ...fighter,
+      name: "Helena",
+      raceId: "human",
+      classId: "cleric",
+      level: 6,
+      skillRanks: { "knowledge-religion": 6, "knowledge-planes": 4 },
+      weaponId: "mace",
+    };
+    const summary = summarizeBuild(cleric);
+    expect(summary.skills.find((s) => s.id === "knowledge-religion")?.classSkill).toBe(true);
+    expect(summary.skills.find((s) => s.id === "knowledge-arcana")?.classSkill).toBe(true);
+    expect(summary.skills.find((s) => s.id === "knowledge-history")?.classSkill).toBe(true);
+    expect(summary.skills.find((s) => s.id === "knowledge-planes")?.classSkill).toBe(true);
+    expect(summary.skills.find((s) => s.id === "knowledge-nature")?.classSkill).toBe(false);
+
+    // Knowledge domain grants all 10 Knowledge subskills as class skills
+    const knowledgeCleric = summarizeBuild({ ...cleric, domains: ["domain:knowledge"] });
+    for (const id of KNOWLEDGE_SKILL_IDS) {
+      expect(knowledgeCleric.skills.find((s) => s.id === id)?.classSkill).toBe(true);
+    }
+
+    // findSkillLine("knowledge") resolves to the best trained Knowledge specialty for campaign checks
+    expect(findSkillLine(summary.skills, "knowledge")?.id).toBe("knowledge-religion");
+    expect(findSkillLine(summary.skills, "knowledge")?.ranks).toBe(6);
+
+    // Legacy saved sheets with generic skillRanks.knowledge keep their ranks visible
+    const legacySummary = summarizeBuild({ ...cleric, skillRanks: { knowledge: 5 } });
+    const legacyLine = legacySummary.skills.find((s) => s.id === "knowledge");
+    expect(legacyLine?.ranks).toBe(5);
+    expect(findSkillLine(legacySummary.skills, "knowledge")?.ranks).toBe(5);
   });
 });
 

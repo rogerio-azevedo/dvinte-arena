@@ -643,10 +643,19 @@ function CharacterWizardInner({
     }
   }
 
+  const foldedSkillQuery = skillQuery
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
   const visibleSkills = SKILLS.filter((skill) => {
     if (skillFilter === "class" && !cls.classSkills.includes(skill.id)) return false;
-    if (!skillQuery.trim()) return true;
-    return skill.name.toLocaleLowerCase("pt-BR").includes(skillQuery.trim().toLocaleLowerCase("pt-BR"));
+    if (!foldedSkillQuery) return true;
+    const foldedName = skill.name
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    return foldedName.includes(foldedSkillQuery) || skill.id.includes(foldedSkillQuery);
   }).slice().sort((a, b) => {
     const aClass = cls.classSkills.includes(a.id) ? 0 : 1;
     const bClass = cls.classSkills.includes(b.id) ? 0 : 1;

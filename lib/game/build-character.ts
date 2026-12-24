@@ -1,4 +1,13 @@
-import { FEATS, getCatalogItem, getClass, getRace, resolveLoadout, SKILLS } from "@/lib/data/srd";
+import {
+  FEATS,
+  KNOWLEDGE_SKILL_IDS,
+  SKILLS,
+  getCatalogItem,
+  getClass,
+  getRace,
+  isKnowledgeSkillId,
+  resolveLoadout,
+} from "@/lib/data/srd";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
 import {
   DEFAULT_POINT_BUY_BUDGET,
@@ -251,6 +260,26 @@ export interface SkillLine {
   parts: RollModifier[];
 }
 
+export function findSkillLine(
+  skills: readonly SkillLine[],
+  skillId: string,
+): SkillLine | undefined {
+  const exact = skills.find((skill) => skill.id === skillId);
+  if (skillId !== "knowledge") return exact;
+  const candidates = skills.filter(
+    (skill) => skill.id === "knowledge" || isKnowledgeSkillId(skill.id),
+  );
+  if (candidates.length === 0) return exact;
+  return candidates
+    .slice()
+    .sort(
+      (a, b) =>
+        (b.ranks > 0 ? 1 : 0) - (a.ranks > 0 ? 1 : 0) ||
+        b.total - a.total ||
+        b.ranks - a.ranks,
+    )[0];
+}
+
 export interface BuildSummary {
   race: ReturnType<typeof getRace>;
   cls: ReturnType<typeof getClass>;
@@ -286,6 +315,8 @@ export interface BuildSummary {
   weaponDamage: number;
   turnUndeadPerDay?: number;
   turnUndeadParts?: RollModifier[];
+  greaterTurningPerDay?: number;
+  greaterTurningParts?: RollModifier[];
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -421,6 +452,14 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       ...(prestigePassives.saveBonus > 0
         ? [{ label: prestigePassives.saveBonusLabel ?? "Prestígio", value: prestigePassives.saveBonus }]
         : []),
+      ...(prestigePassives.willSaveBonus > 0
+        ? [
+            {
+              label: prestigePassives.willSaveBonusLabel ?? "Prestígio",
+              value: prestigePassives.willSaveBonus,
+            },
+          ]
+        : []),
     ],
   };
   const initiativeParts: RollModifier[] = [
@@ -476,6 +515,26 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       parts,
     };
   });
+  const legacyKnowledgeRanks = build.skillRanks.knowledge ?? 0;
+  if (legacyKnowledgeRanks > 0) {
+    const parts: RollModifier[] = [
+      { label: "graduação", value: legacyKnowledgeRanks },
+      { label: ABILITY_LABEL.int, value: abilityModifier(scores.int) },
+      { label: "raça", value: race.skillMods.knowledge ?? 0 },
+      { label: "item", value: loadout.skills.knowledge ?? 0 },
+      { label: "talento", value: skillFeatBonus(build, "knowledge") },
+      { label: "armadura", value: 0 },
+    ];
+    skills.push({
+      id: "knowledge",
+      name: "Conhecimento (legado)",
+      ability: "int",
+      ranks: legacyKnowledgeRanks,
+      classSkill: KNOWLEDGE_SKILL_IDS.some((id) => allClassSkills.has(id)),
+      total: totalOf(parts),
+      parts,
+    });
+  }
   const extraTurningCount = build.feats.filter((id) => id === "extra-turning").length;
   const turnUndeadParts: RollModifier[] | undefined = hasTurnUndead(build)
     ? [
@@ -487,6 +546,17 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       ]
     : undefined;
   const turnUndeadPerDay = turnUndeadParts ? Math.max(0, totalOf(turnUndeadParts)) : undefined;
+  const radiantServantLevel = classLevelOf(build, "radiant-servant-of-pelor");
+  const greaterTurningParts: RollModifier[] | undefined =
+    radiantServantLevel >= 1
+      ? [
+          { label: "base", value: 3 },
+          { label: "Carisma", value: abilityModifier(scores.cha) },
+        ]
+      : undefined;
+  const greaterTurningPerDay = greaterTurningParts
+    ? Math.max(0, totalOf(greaterTurningParts))
+    : undefined;
   return {
     race,
     cls,
@@ -532,6 +602,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     weaponAttack: loadout.weaponAttack,
     weaponDamage: loadout.weaponDamage,
     ...(turnUndeadPerDay !== undefined ? { turnUndeadPerDay, turnUndeadParts } : {}),
+    ...(greaterTurningPerDay !== undefined ? { greaterTurningPerDay, greaterTurningParts } : {}),
   };
 }
 

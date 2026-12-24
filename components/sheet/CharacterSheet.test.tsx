@@ -256,5 +256,12 @@ describe("CharacterSheet", () => {
       ],
       divineMetamagicFeatId: "extend-spell",
     });
+
+    // Skills tab shows Cleric's specific Knowledge class skills (and omits unrelated untrained ones)
+    fireEvent.click(screen.getByRole("button", { name: "Perícias" }));
+    expect(screen.getByText("Conhecimento (Religião)")).toBeTruthy();
+    expect(screen.getByText("Conhecimento (Arcano)")).toBeTruthy();
+    expect(screen.getByText("Conhecimento (Planos)")).toBeTruthy();
+    expect(screen.queryByText("Conhecimento (Geografia)")).toBeNull();
   });
 });

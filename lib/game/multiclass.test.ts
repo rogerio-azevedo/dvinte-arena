@@ -344,4 +344,89 @@ describe("Fase 4B — Multiclasse e todas as 15 Classes de Prestígio abertas SR
     expect(clrProg.effectiveTableLevel).toBe(13);
     expect(clrProg.casterLevel).toBe(18);
   });
+
+  test("valida especialidades específicas de Conhecimento nas Classes de Prestígio e preserva saves legados", () => {
+    // Teurgo Místico exige Arcano 6 E Religião 6 — ter só Arcano 6 não basta!
+    const onlyArcana: CharacterBuild = {
+      ...baseHero,
+      level: 6,
+      skillRanks: { "knowledge-arcana": 6, spellcraft: 6 },
+      classes: [
+        { classId: "wizard", level: 3 },
+        { classId: "cleric", level: 3 },
+      ],
+    };
+    const theurgeMissing = checkPrestigeRequirements(onlyArcana, "mystic-theurge");
+    expect(theurgeMissing.eligible).toBe(false);
+    expect(theurgeMissing.missing).toContain("Perícia Conhecimento (Religião): 6 grad. (atual: 0)");
+
+    const bothTheurge: CharacterBuild = {
+      ...onlyArcana,
+      skillRanks: { "knowledge-arcana": 6, "knowledge-religion": 6 },
+    };
+    expect(checkPrestigeRequirements(bothTheurge, "mystic-theurge").eligible).toBe(true);
+
+    // Mestre do Conhecimento exige 2 especialidades distintas de Conhecimento com 10 grad. cada
+    const loremasterBase: CharacterBuild = {
+      ...baseHero,
+      level: 7,
+      feats: ["skill-focus"],
+      skillFocusId: "knowledge-arcana",
+      classes: [{ classId: "wizard", level: 7 }],
+    };
+    const oneKnowledge = checkPrestigeRequirements(
+      { ...loremasterBase, skillRanks: { "knowledge-arcana": 10 } },
+      "loremaster",
+    );
+    expect(oneKnowledge.eligible).toBe(false);
+    expect(oneKnowledge.missing[0]).toContain("2 perícias de Conhecimento com 10 grad. cada (atual: 1/2)");
+
+    expect(
+      checkPrestigeRequirements(
+        { ...loremasterBase, skillRanks: { "knowledge-arcana": 10, "knowledge-planes": 10 } },
+        "loremaster",
+      ).eligible,
+    ).toBe(true);
+
+    // Algoz exige Conhecimento (Religião) 2 — Conhecimento (Arcano) 2 não satisfaz
+    const bgBase: CharacterBuild = {
+      ...baseHero,
+      classId: "fighter",
+      level: 6,
+      alignment: "LM",
+      feats: ["power-attack", "cleave", "improved-sunder"],
+      classes: [{ classId: "fighter", level: 6 }],
+    };
+    expect(
+      checkPrestigeRequirements(
+        { ...bgBase, skillRanks: { hide: 5, "knowledge-arcana": 2 } },
+        "blackguard",
+      ).eligible,
+    ).toBe(false);
+    expect(
+      checkPrestigeRequirements(
+        { ...bgBase, skillRanks: { hide: 5, "knowledge-religion": 2 } },
+        "blackguard",
+      ).eligible,
+    ).toBe(true);
+
+    // Andarilho do Horizonte exige Conhecimento (Geografia) 8
+    const hwBase: CharacterBuild = {
+      ...baseHero,
+      classId: "ranger",
+      level: 5,
+      feats: ["endurance"],
+      classes: [{ classId: "ranger", level: 5 }],
+    };
+    expect(
+      checkPrestigeRequirements({ ...hwBase, skillRanks: { "knowledge-nature": 8 } }, "horizon-walker")
+        .eligible,
+    ).toBe(false);
+    expect(
+      checkPrestigeRequirements(
+        { ...hwBase, skillRanks: { "knowledge-geography": 8 } },
+        "horizon-walker",
+      ).eligible,
+    ).toBe(true);
+  });
 });

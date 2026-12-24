@@ -294,10 +294,12 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "extend-spell",
     );
 
-    // Todas as 21 perícias legadas + 15 novas (ex.: Sobrevivência, Usar Instrumento Mágico, Atuação)
+    // Todas as perícias da ficha (incluindo as 10 especialidades de Conhecimento via alias canônico)
     for (const skill of SKILLS) {
       expect(findCompendiumEntry(skill.id, "skill")?.kind).toBe("skill");
     }
+    expect(findCompendiumEntry("knowledge-religion", "skill")?.id).toBe("knowledge");
+    expect(findCompendiumEntry("knowledge-arcana", "skill")?.id).toBe("knowledge");
     expect(findCompendiumEntry("survival", "skill")?.namePt).toBe("Sobrevivência");
     expect(findCompendiumEntry("use-magic-device", "skill")?.namePt).toBe("Usar Instrumento Mágico");
 

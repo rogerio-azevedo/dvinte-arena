@@ -1,5 +1,5 @@
 import { getRace } from "@/lib/data/srd/races";
-import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
@@ -823,7 +823,7 @@ export function resolveAdHocCheck(input: {
 
   // Skill check
   const summary = heroTarget ? summarizeBuild(heroTarget.build) : null;
-  const skill = summary?.skills.find((s) => s.id === check.skillId);
+  const skill = summary ? findSkillLine(summary.skills, check.skillId) : undefined;
   const bonus = skill?.total ?? 0;
   const skillName = skill?.name ?? check.skillId;
   const d20 = rollD20(rng);

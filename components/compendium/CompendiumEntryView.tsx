@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { getSkillLabel } from "@/lib/data/srd/classes";
 import {
   ABILITY_NAME_PT,
   ACTIVATION_LABEL_PT,
@@ -585,7 +586,7 @@ function ClassDetails({ entry }: { entry: ClassEntry }) {
         </div>
         <div className="mt-1">
           <strong className="text-[#d4a054]">Perícias de Classe ({entry.classSkills.length}):</strong>{" "}
-          {entry.classSkills.join(", ")}
+          {entry.classSkills.map(getSkillLabel).join(", ")}
         </div>
       </div>
       {entry.featuresByLevel.length > 0 && (
@@ -653,7 +654,9 @@ function PrestigeClassDetails({ entry }: { entry: PrestigeClassEntry }) {
           {entry.requirements.skills.length > 0 && (
             <li>
               <strong className="text-[#d4a054]">Perícias:</strong>{" "}
-              {entry.requirements.skills.map((s) => `${s.skillId} ${s.ranks} grad.`).join(", ")}
+              {entry.requirements.skills
+                .map((s) => `${getSkillLabel(s.skillId)} ${s.ranks} grad.`)
+                .join(", ")}
             </li>
           )}
           {entry.requirements.feats.length > 0 && (

@@ -1,6 +1,15 @@
 export { RACES, getRace } from "./races";
-export { CLASSES, SKILLS, WEALTH_BY_LEVEL, getClass, wealthForLevel } from "./classes";
-export type { ClassDef, SkillDef } from "./classes";
+export {
+  CLASSES,
+  KNOWLEDGE_SKILL_IDS,
+  SKILLS,
+  WEALTH_BY_LEVEL,
+  getClass,
+  getSkillLabel,
+  isKnowledgeSkillId,
+  wealthForLevel,
+} from "./classes";
+export type { ClassDef, KnowledgeSkillId, SkillDef } from "./classes";
 export {
   PRESTIGE_CLASSES,
   getPrestigeClass,

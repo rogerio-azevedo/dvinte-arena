@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
-import { FEATS, SKILLS, WEAPONS, getCatalogItem } from "@/lib/data/srd";
+import { FEATS, WEAPONS, getCatalogItem, getSkillLabel } from "@/lib/data/srd";
 import { focusedWeaponId } from "@/lib/game/build-character";
 import {
   featBlockReason,
@@ -40,7 +40,7 @@ export function FeatsPanel({
   const open = slots - build.feats.length;
   const focusName = WEAPONS.find((weapon) => weapon.id === focusedWeaponId(build))?.name;
   const schoolName = spellSchoolsInGame().find((school) => school.id === build.spellFocusSchool)?.name;
-  const skillName = SKILLS.find((skill) => skill.id === build.skillFocusId)?.name;
+  const skillName = build.skillFocusId ? getSkillLabel(build.skillFocusId) : undefined;
   const divineMetamagicName = FEATS.find((feat) => feat.id === build.divineMetamagicFeatId)?.name;
 
   if (editing && editable) {
