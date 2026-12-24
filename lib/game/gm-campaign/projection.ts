@@ -22,6 +22,18 @@ import { buildCombatVisionObservers, buildSceneVisionObservers } from "./engine"
 import { redactBuildForPlayer } from "./loot";
 import { filterCustomVisualForPlayer } from "./map-draft";
 import { DEFAULT_BLANK_GRID_MAP_REF, normalizeMapRef } from "./map-ref";
+import {
+  filterLegalActionsForPcLease,
+  normalizeCampaignAbsencePolicy,
+  normalizeMemberAbsencePreference,
+  resolveActorControl,
+  toPublicPcLeaseView,
+  type GmCampaignAbsencePolicy,
+  type GmMemberAbsencePreference,
+  type GmPcControlLeaseRecord,
+  type PublicPcControlLeaseView,
+  type ReclaimedPcControlNotice,
+} from "./pc-control";
 import type { GmSessionPresenceState } from "./presence";
 import type {
   GmCampaignSettings,
@@ -298,6 +310,26 @@ function stripHiddenCombatantsForLegalActions(
   };
 }
 
+export interface PcControlProjectionContext {
+  featureEnabled: boolean;
+  campaignId: string;
+  sessionId: string;
+  sessionPhase: GmSessionPhase;
+  encounterRunId: string;
+  nowMs: number;
+  campaignAbsencePolicy: GmCampaignAbsencePolicy;
+  membersByUserId: ReadonlyMap<
+    string,
+    {
+      userId: string;
+      status: "active" | "revoked";
+      presenceState: GmSessionPresenceState;
+      absencePreference: GmMemberAbsencePreference;
+    }
+  >;
+  activeLeasesByCombatantId: ReadonlyMap<string, GmPcControlLeaseRecord>;
+}
+
 function computeLegalActionsForViewer(
   combat: CombatState,
   viewerRole: GmMemberRole,
@@ -305,6 +337,7 @@ function computeLegalActionsForViewer(
   paused: boolean,
   hiddenIds: ReadonlySet<string> = new Set(),
   controllableActorIds?: ReadonlySet<string>,
+  pcControl?: PcControlProjectionContext,
 ): CombatAction[] {
   if (paused || combat.status !== "active") return [];
   const effectiveCombat =
@@ -315,21 +348,91 @@ function computeLegalActionsForViewer(
   if (combat.pendingAoo) {
     const reactor = combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId);
     if (!reactor) return [];
-    const allowed = controllableActorIds
-      ? controllableActorIds.has(reactor.id)
-      : viewerRole === "gm"
+    if (controllableActorIds) {
+      if (!controllableActorIds.has(reactor.id)) return [];
+      return getLegalActions(effectiveCombat, reactor.id);
+    }
+    if (viewerRole === "gm" && reactor.team === "party" && reactor.ownerId) {
+      if (!pcControl) return [];
+      const resolution = resolveActorControl({
+        featureEnabled: pcControl.featureEnabled,
+        campaignId: pcControl.campaignId,
+        sessionId: pcControl.sessionId,
+        sessionPhase: pcControl.sessionPhase,
+        encounterRunId: pcControl.encounterRunId,
+        combat,
+        nowMs: pcControl.nowMs,
+        requesterUserId: viewerUserId,
+        requesterRole: "gm",
+        intent: "aoo_reaction",
+        targetCombatant: reactor,
+        campaignAbsencePolicy: pcControl.campaignAbsencePolicy,
+        ownerMember: pcControl.membersByUserId.get(reactor.ownerId) ?? null,
+        activeLease: pcControl.activeLeasesByCombatantId.get(reactor.id) ?? null,
+      });
+      if (
+        !resolution.authorized ||
+        resolution.mode !== "pc_lease_gm_manual" ||
+        !resolution.lease ||
+        !resolution.ownerPreference
+      ) {
+        return [];
+      }
+      return filterLegalActionsForPcLease(
+        getLegalActions(combat, reactor.id),
+        reactor,
+        resolution.ownerPreference,
+        resolution.lease,
+      );
+    }
+    const allowed =
+      viewerRole === "gm"
         ? !reactor.ownerId || reactor.team === "monsters"
         : reactor.ownerId === viewerUserId;
     if (!allowed) return [];
     return getLegalActions(effectiveCombat, reactor.id);
   }
+
   const actor = currentActor(combat);
   if (controllableActorIds) {
     if (!controllableActorIds.has(actor.id)) return [];
     return getLegalActions(effectiveCombat, actor.id);
   }
   if (viewerRole === "gm") {
-    // GM pode operar unidades manuais (monstros/vilões/NPCs) e vê ações válidas de todos
+    if (actor.team === "party" && actor.ownerId) {
+      if (!pcControl) return [];
+      const resolution = resolveActorControl({
+        featureEnabled: pcControl.featureEnabled,
+        campaignId: pcControl.campaignId,
+        sessionId: pcControl.sessionId,
+        sessionPhase: pcControl.sessionPhase,
+        encounterRunId: pcControl.encounterRunId,
+        combat,
+        nowMs: pcControl.nowMs,
+        requesterUserId: viewerUserId,
+        requesterRole: "gm",
+        intent: "legal_actions_view",
+        targetCombatant: actor,
+        campaignAbsencePolicy: pcControl.campaignAbsencePolicy,
+        ownerMember: pcControl.membersByUserId.get(actor.ownerId) ?? null,
+        activeLease: pcControl.activeLeasesByCombatantId.get(actor.id) ?? null,
+      });
+      if (
+        !resolution.authorized ||
+        resolution.mode !== "pc_lease_gm_manual" ||
+        !resolution.lease ||
+        !resolution.ownerPreference
+      ) {
+        return [];
+      }
+      return filterLegalActionsForPcLease(
+        getLegalActions(combat, actor.id),
+        actor,
+        resolution.ownerPreference,
+        resolution.lease,
+      );
+    }
+    // GM pode operar unidades sem dono jogador (monstros/vilões/NPCs)
     return getLegalActions(combat, actor.id);
   }
   if (actor.ownerId !== viewerUserId) return [];
@@ -479,6 +582,7 @@ export function projectEncounterRunForGm(input: {
   paused: boolean;
   controllableActorIds?: ReadonlySet<string>;
   hiddenIdsForLegalActions?: ReadonlySet<string>;
+  pcControl?: PcControlProjectionContext;
 }): NonNullable<GmSessionSnapshot["encounter"]> {
   const legalActions = computeLegalActionsForViewer(
     input.run.combat,
@@ -487,6 +591,7 @@ export function projectEncounterRunForGm(input: {
     input.paused,
     input.hiddenIdsForLegalActions ?? new Set(),
     input.controllableActorIds,
+    input.pcControl,
   );
   let gmEncounterVision: ViewerVisionProjection | undefined;
   if (input.run.vision) {
@@ -780,9 +885,14 @@ export function projectSessionSnapshot(input: {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    absencePreference?: GmMemberAbsencePreference;
   }>;
   scene: GmSessionSceneState;
   run: GmEncounterRunData | null;
+  activeRunId?: string | null;
+  pcTemporaryControlEnabled?: boolean;
+  activePcControlLeases?: readonly GmPcControlLeaseRecord[];
+  recentlyReclaimedNotices?: readonly ReclaimedPcControlNotice[];
   publishedEncounters: GmSessionSnapshot["publishedEncounters"];
   customMaps?: GmSessionSnapshot["customMaps"];
   campaignScenes?: GmSessionSnapshot["campaignScenes"];
@@ -848,6 +958,31 @@ export function projectSessionSnapshot(input: {
     input.viewerUserId,
   );
 
+  const publicActiveLeases: PublicPcControlLeaseView[] = (
+    input.activePcControlLeases ?? []
+  )
+    .filter((lease) => lease.status === "active" && lease.expiresAtMs > input.nowMs)
+    .map(toPublicPcLeaseView);
+
+  // Redação estrita de preferências: jogadores nunca veem preferências privadas de outros jogadores.
+  const projectedMembers = input.members.map((m) => {
+    const includePref = effectiveRole === "gm" || m.userId === input.viewerUserId;
+    return {
+      userId: m.userId,
+      role: m.role,
+      alias: m.alias,
+      heroId: m.heroId,
+      heroName: m.heroName,
+      heroLevel: m.heroLevel,
+      vitals: structuredClone(m.vitals),
+      online: m.online,
+      ...(m.presenceState ? { presenceState: m.presenceState } : {}),
+      ...(includePref && m.absencePreference
+        ? { absencePreference: structuredClone(m.absencePreference) }
+        : {}),
+    };
+  });
+
   if (effectiveRole === "player") {
     const encounter = input.run
       ? projectEncounterRunForPlayer({
@@ -872,23 +1007,62 @@ export function projectSessionSnapshot(input: {
       ...(input.viewingAsPlayer ? { viewingAsHeroId: effectiveInspectHeroId } : {}),
       you: input.viewerUserId,
       ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
+      ...(input.pcTemporaryControlEnabled !== undefined
+        ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
+        : {}),
+      activePcControlLeases: publicActiveLeases,
+      ...(input.recentlyReclaimedNotices && input.recentlyReclaimedNotices.length > 0
+        ? { recentlyReclaimedNotices: structuredClone([...input.recentlyReclaimedNotices]) }
+        : {}),
       ...(input.ownedArtifacts ? { ownedArtifacts: structuredClone(input.ownedArtifacts) } : {}),
       ...(input.artifactRevelations
         ? { artifactRevelations: structuredClone(input.artifactRevelations) }
         : {}),
       settings: structuredClone(input.settings),
-      members: structuredClone(input.members),
+      members: projectedMembers,
       scene: projectedScene,
       events: projectedEvents,
       encounter,
     };
   }
 
+  const membersByUserId = new Map(
+    input.members.map((m) => [
+      m.userId,
+      {
+        userId: m.userId,
+        status: "active" as const,
+        presenceState: m.presenceState ?? (m.online ? "online" : "indeterminate"),
+        absencePreference: normalizeMemberAbsencePreference(m.absencePreference),
+      },
+    ]),
+  );
+  const activeLeasesByCombatantId = new Map(
+    (input.activePcControlLeases ?? []).map((l) => [l.combatantId, l]),
+  );
+  const pcControlContext: PcControlProjectionContext | undefined =
+    input.run && input.activeRunId
+      ? {
+          featureEnabled: Boolean(input.pcTemporaryControlEnabled),
+          campaignId: input.campaignId,
+          sessionId: input.sessionId,
+          sessionPhase: input.phase,
+          encounterRunId: input.activeRunId,
+          nowMs: input.nowMs,
+          campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+            input.settings.absenceControlPolicy,
+          ),
+          membersByUserId,
+          activeLeasesByCombatantId,
+        }
+      : undefined;
+
   const gmEncounter = input.run
     ? projectEncounterRunForGm({
         run: input.run,
         viewerUserId: input.viewerUserId,
         paused,
+        pcControl: pcControlContext,
       })
     : null;
 
@@ -903,8 +1077,12 @@ export function projectSessionSnapshot(input: {
     viewingAsPlayer: false,
     you: input.viewerUserId,
     ...(input.artifactsEnabled !== undefined ? { artifactsEnabled: input.artifactsEnabled } : {}),
+    ...(input.pcTemporaryControlEnabled !== undefined
+      ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
+      : {}),
+    activePcControlLeases: publicActiveLeases,
     settings: structuredClone(input.settings),
-    members: structuredClone(input.members),
+    members: projectedMembers,
     scene: projectedScene,
     events: projectedEvents,
     publishedEncounters: structuredClone(input.publishedEncounters),

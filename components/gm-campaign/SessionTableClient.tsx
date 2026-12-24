@@ -17,6 +17,17 @@ import {
 import { combatantFromBuild } from "@/lib/game/build-character";
 import { DEFAULT_BLANK_GRID_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import {
+  normalizeCampaignAbsencePolicy,
+  normalizeMemberAbsencePreference,
+  PC_LEASE_CONTROLLER_LABELS,
+  PC_LEASE_SCOPE_LABELS,
+  PC_RESOURCE_LABELS,
+  type GmPcLeaseScopeKind,
+  type GmPcResourcePermissions,
+  type GmPcTacticalPosture,
+  type PublicPcControlLeaseView,
+} from "@/lib/game/gm-campaign/pc-control";
+import {
   SESSION_PRESENCE_HEARTBEAT_INTERVAL_MS,
   SESSION_PRESENCE_LABELS,
   type GmSessionPresenceState,
@@ -44,6 +55,7 @@ import {
 } from "@/lib/tabletop/scene";
 import { ArtifactPowerModal } from "./ArtifactPowerModal";
 import { GmSessionControlPanel, type GmVisionBoardTool } from "./GmSessionControlPanel";
+import { PcTemporaryControlModal } from "./PcTemporaryControlModal";
 import { SessionWrapUpModal } from "./SessionWrapUpModal";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
 
@@ -269,6 +281,14 @@ export function SessionTableClient({
   const [pendingProposalsBadge, setPendingProposalsBadge] = useState(0);
   const [showWrapUp, setShowWrapUp] = useState(false);
   const [showMySheetModal, setShowMySheetModal] = useState(false);
+  const [leaseModalTarget, setLeaseModalTarget] = useState<{
+    heroId: string;
+    heroName: string;
+    ownerUserId: string;
+    ownerAlias: string;
+    isPendingAoo?: boolean;
+  } | null>(null);
+  const [dismissedReclaimIds, setDismissedReclaimIds] = useState<Record<string, boolean>>({});
   const [activeArtifactModal, setActiveArtifactModal] = useState<{
     actor: Combatant;
     power: CombatantArtifactPowerSnapshot;
@@ -525,6 +545,70 @@ export function SessionTableClient({
     [campaignId, loadSnapshot, viewAsPlayer, viewAsHeroId],
   );
 
+  const handleGrantPcLease = useCallback(
+    async (payload: {
+      combatantId: string;
+      controller: "gm_manual" | "game_ai";
+      reason: string;
+      scopeKind: GmPcLeaseScopeKind;
+      maxRoundsCount?: number;
+      aiTactic: GmPcTacticalPosture;
+      allowedResources: GmPcResourcePermissions;
+    }) => {
+      if (!snapshot) return;
+      setBusy(true);
+      setError(null);
+      try {
+        await gmFetch(`/api/mesa/${campaignId}/sessoes/${sessionId}/pc-control`, {
+          method: "POST",
+          json: {
+            ...payload,
+            expectedRevision: snapshot.revision,
+            idempotencyKey: newIdempotencyKey("pclease"),
+          },
+        });
+        setLeaseModalTarget(null);
+        setToast("Controle temporário ativado com auditoria.");
+        await loadSnapshot(viewAsPlayer, viewAsHeroId);
+      } catch (err) {
+        if (err instanceof GmApiClientError && err.status === 409) {
+          await loadSnapshot(viewAsPlayer, viewAsHeroId);
+        }
+        throw err;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [campaignId, sessionId, snapshot, loadSnapshot, viewAsPlayer, viewAsHeroId],
+  );
+
+  const handleRevokeOrReclaimLease = useCallback(
+    async (leaseId: string, action: "revoke" | "reclaim") => {
+      setBusy(true);
+      setError(null);
+      try {
+        await gmFetch(
+          `/api/mesa/${campaignId}/sessoes/${sessionId}/pc-control/${leaseId}`,
+          {
+            method: "POST",
+            json: { action },
+          },
+        );
+        setToast(
+          action === "reclaim"
+            ? "Controle retomado imediatamente."
+            : "Controle devolvido ao jogador dono.",
+        );
+        await loadSnapshot(viewAsPlayer, viewAsHeroId);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível atualizar o controle.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [campaignId, sessionId, loadSnapshot, viewAsPlayer, viewAsHeroId],
+  );
+
   const isTrueGm = Boolean(
     snapshot && (snapshot.viewerRole === "gm" || snapshot.viewingAsPlayer),
   );
@@ -771,6 +855,86 @@ export function SessionTableClient({
     isGmUi && snapshot.encounter && activeActor
       ? (snapshot.encounter.unitControl[activeActor.id] ?? "auto")
       : null;
+
+  const campaignAbsencePolicy = normalizeCampaignAbsencePolicy(
+    snapshot.settings.absenceControlPolicy,
+  );
+  const activeLeaseByCombatantId = new Map<string, PublicPcControlLeaseView>(
+    (snapshot.activePcControlLeases ?? []).map((l) => [l.combatantId, l]),
+  );
+  const activeActorLease = activeActor
+    ? (activeLeaseByCombatantId.get(activeActor.id) ?? null)
+    : null;
+  const activeActorOwnerMember =
+    activeActor?.team === "party" && activeActor.ownerId
+      ? (snapshot.members.find((m) => m.userId === activeActor.ownerId) ?? null)
+      : null;
+  const activeActorOwnerPresence = activeActorOwnerMember
+    ? resolveMemberPresenceState(activeActorOwnerMember)
+    : null;
+  const activeActorOwnerPref = activeActorOwnerMember
+    ? normalizeMemberAbsencePreference(activeActorOwnerMember.absencePreference)
+    : null;
+  const pendingAooReactor = pendingAoo
+    ? (boardCombat.combatants.find((c) => c.id === pendingAoo.reactorId) ?? null)
+    : null;
+  const pendingAooLease = pendingAooReactor
+    ? (activeLeaseByCombatantId.get(pendingAooReactor.id) ?? null)
+    : null;
+  const pendingAooOwnerMember =
+    pendingAooReactor?.team === "party" && pendingAooReactor.ownerId
+      ? (snapshot.members.find((m) => m.userId === pendingAooReactor.ownerId) ?? null)
+      : null;
+  const pendingAooOwnerPresence = pendingAooOwnerMember
+    ? resolveMemberPresenceState(pendingAooOwnerMember)
+    : null;
+  const pendingAooOwnerPref = pendingAooOwnerMember
+    ? normalizeMemberAbsencePreference(pendingAooOwnerMember.absencePreference)
+    : null;
+
+  const canTakeOverAbsentPc = (
+    ownerPresence: GmSessionPresenceState | null,
+    ownerPref: ReturnType<typeof normalizeMemberAbsencePreference> | null,
+  ): { allowed: boolean; reason: string | null } => {
+    if (!snapshot.pcTemporaryControlEnabled) {
+      return {
+        allowed: false,
+        reason: "Controle temporário desligado pela flag do ambiente.",
+      };
+    }
+    if (!campaignAbsencePolicy.allowTemporaryControl) {
+      return {
+        allowed: false,
+        reason: "Política da campanha não habilita controle temporário (configure em Sessões & Grupo).",
+      };
+    }
+    if (ownerPresence === "online") {
+      return {
+        allowed: false,
+        reason: "Jogador está Online na mesa — jogadores presentes não podem ser substituídos.",
+      };
+    }
+    if (ownerPresence !== "absent") {
+      return {
+        allowed: false,
+        reason: "Presença indeterminada — aguarde confirmação de ausência ou use Pular turno.",
+      };
+    }
+    const manualOk = Boolean(campaignAbsencePolicy.allowGmManual && ownerPref?.allowGmManual);
+    const aiOk = Boolean(campaignAbsencePolicy.allowLocalAi && ownerPref?.allowLocalAi);
+    if (!manualOk && !aiOk) {
+      return {
+        allowed: false,
+        reason: "Jogador não autorizou Manual nem IA local durante ausência. Use Aguardar, Pular turno ou Ensaio.",
+      };
+    }
+    return { allowed: true, reason: null };
+  };
+
+  const myActiveLease = myHeroId ? (activeLeaseByCombatantId.get(myHeroId) ?? null) : null;
+  const visibleReclaimNotices = (snapshot.recentlyReclaimedNotices ?? []).filter(
+    (n) => !dismissedReclaimIds[n.leaseId],
+  );
 
   const rawVision = snapshot.encounter ? snapshot.encounter.vision : snapshot.scene.vision;
   const boardVision =
@@ -1119,12 +1283,51 @@ export function SessionTableClient({
             </div>
           )}
 
+          {/* Notificação de retorno automático / controle retomado para o jogador dono */}
+          {!isGmUi && visibleReclaimNotices.length > 0 && (
+            <div className="absolute inset-x-4 top-4 z-30 mx-auto max-w-lg rounded-xl border border-emerald-600/70 bg-[#112119]/95 px-4 py-3 text-xs text-emerald-100 shadow-xl">
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-1">
+                  <p className="font-semibold text-emerald-300">
+                    Controle devolvido automaticamente ao retornar
+                  </p>
+                  {visibleReclaimNotices.map((n) => (
+                    <p key={n.leaseId} className="text-[11px] text-emerald-100/90">
+                      {n.heroName} esteve sob <strong>{PC_LEASE_CONTROLLER_LABELS[n.controller]}</strong>{" "}
+                      durante sua ausência. O controle já está de volta com você e ações já
+                      resolvidas foram mantidas.
+                    </p>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDismissedReclaimIds((prev) => ({
+                      ...prev,
+                      ...Object.fromEntries(visibleReclaimNotices.map((n) => [n.leaseId, true])),
+                    }))
+                  }
+                  className="text-emerald-300 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Prompt de Ataque de Oportunidade */}
           {canResolvePendingAoo && pendingAoo && (
-            <div className="absolute left-1/2 top-4 z-40 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-[#c45c26] bg-[#1a120e]/95 p-4 shadow-2xl">
-              <p className="text-sm font-semibold text-[#f0c36a]">
-                Ataque de Oportunidade disponível!
-              </p>
+            <div className="absolute left-1/2 top-4 z-40 w-[min(380px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-[#c45c26] bg-[#1a120e]/95 p-4 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <p className="text-sm font-semibold text-[#f0c36a]">
+                  Ataque de Oportunidade disponível!
+                </p>
+                {pendingAooLease && (
+                  <span className="rounded-full border border-amber-500/70 bg-amber-950/60 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    {PC_LEASE_CONTROLLER_LABELS[pendingAooLease.controller]}
+                  </span>
+                )}
+              </div>
               <p className="mt-1 text-xs text-[#b9a48a]">
                 {boardCombat.combatants.find((c) => c.id === pendingAoo.reactorId)?.name} pode
                 atacar{" "}
@@ -1161,6 +1364,104 @@ export function SessionTableClient({
               </div>
             </div>
           )}
+
+          {/* Prompt GM quando há AoO pendente de PC ausente (sem lease manual ativa) */}
+          {isGmUi &&
+            pendingAoo &&
+            !canResolvePendingAoo &&
+            pendingAooReactor?.team === "party" &&
+            pendingAooReactor.ownerId && (
+              <div className="absolute left-1/2 top-4 z-40 w-[min(400px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-amber-600/70 bg-[#1a120e]/95 p-4 shadow-2xl">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <p className="text-xs font-semibold text-amber-200">
+                    AoO pendente de {pendingAooReactor.name}
+                  </p>
+                  {pendingAooOwnerPresence && (
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(pendingAooOwnerPresence)}`}
+                    >
+                      {pendingAooOwnerMember?.alias ?? "Jogador"} ·{" "}
+                      {SESSION_PRESENCE_LABELS[pendingAooOwnerPresence]}
+                    </span>
+                  )}
+                </div>
+                {pendingAooLease?.controller === "game_ai" ? (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy || snapshot.encounter?.paused}
+                      onClick={() =>
+                        void sendCommand({
+                          type: "ai_step_action",
+                          actorId: pendingAooReactor.id,
+                        })
+                      }
+                      className="flex-1 rounded-lg bg-sky-700 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Resolver AoO (IA local)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRevokeOrReclaimLease(pendingAooLease.id, "revoke")}
+                      className="rounded-lg border border-[#3a2a1c] px-2.5 py-2 text-[11px] text-[#e6d7be]"
+                    >
+                      Devolver controle
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2.5 space-y-2">
+                    {(() => {
+                      const check = canTakeOverAbsentPc(
+                        pendingAooOwnerPresence,
+                        pendingAooOwnerPref,
+                      );
+                      return (
+                        <>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              disabled={busy || snapshot.encounter?.paused || !check.allowed}
+                              onClick={() =>
+                                setLeaseModalTarget({
+                                  heroId: pendingAooReactor.id,
+                                  heroName: pendingAooReactor.name,
+                                  ownerUserId: pendingAooReactor.ownerId!,
+                                  ownerAlias: pendingAooOwnerMember?.alias ?? "Jogador",
+                                  isPendingAoo: true,
+                                })
+                              }
+                              className="flex-1 rounded-lg bg-[#c45c26] px-2.5 py-2 text-[11px] font-semibold text-white disabled:opacity-45"
+                            >
+                              Assumir temporariamente
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void sendCommand({
+                                  type: "gm_intervene",
+                                  intervention: {
+                                    kind: "decline_pending_aoo",
+                                    reason: `Fallback: ${pendingAooOwnerMember?.alias ?? "jogador"} não respondeu ao AoO`,
+                                  },
+                                })
+                              }
+                              className="rounded-lg border border-[#3a2a1c] bg-[#2a1d14] px-2.5 py-2 text-[11px] text-[#e6d7be]"
+                            >
+                              Recusar AoO
+                            </button>
+                          </div>
+                          {!check.allowed && check.reason && (
+                            <p className="text-[10px] text-[#b9a48a]">{check.reason}</p>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+            )}
         </div>
 
         {/* Painel lateral (Desktop 360px / Mobile bottom-sheet expansível) */}
@@ -1296,12 +1597,180 @@ export function SessionTableClient({
                   <>
                     {/* Controles de Combate */}
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">
-                      <p className="text-[11px] text-[#8f7b65]">
-                        Rodada {snapshot.encounter.combat.round} · Turno atual
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <p className="text-[11px] text-[#8f7b65]">
+                          Rodada {snapshot.encounter.combat.round} · Turno atual
+                        </p>
+                        {activeActorLease && (
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              activeActorLease.controller === "gm_manual"
+                                ? "border-amber-500/70 bg-amber-950/60 text-amber-200"
+                                : "border-sky-500/70 bg-sky-950/60 text-sky-200"
+                            }`}
+                          >
+                            {PC_LEASE_CONTROLLER_LABELS[activeActorLease.controller]}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-sm font-semibold text-[#f0c36a]">
                         {activeActor?.name ?? "—"}
                       </p>
+
+                      {/* Jogador dono: botão imediato caso alguma lease ainda conste ativa */}
+                      {!isGmUi && myActiveLease && (
+                        <div className="space-y-1.5 rounded-lg border border-amber-600/60 bg-amber-950/35 p-2 text-[11px] text-amber-100">
+                          <p>
+                            Seu herói estava sob{" "}
+                            <strong>{PC_LEASE_CONTROLLER_LABELS[myActiveLease.controller]}</strong>.
+                          </p>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRevokeOrReclaimLease(myActiveLease.id, "reclaim")}
+                            className="w-full rounded-lg bg-emerald-700 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+                          >
+                            Retomar controle agora
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Mestre em turno de PC de jogador */}
+                      {isGmUi && activeActor && !isActorNonPlayer && (
+                        <div className="space-y-2 border-t border-[#3a2a1c] pt-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                            <span className="text-[#b9a48a]">
+                              Dono: <strong className="text-[#f3e6d0]">{activeActorOwnerMember?.alias ?? "Jogador"}</strong>
+                            </span>
+                            {activeActorOwnerPresence && (
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${presenceBadgeClasses(activeActorOwnerPresence)}`}
+                              >
+                                {activeActorOwnerPresence === "online" ? "● " : ""}
+                                {SESSION_PRESENCE_LABELS[activeActorOwnerPresence]}
+                              </span>
+                            )}
+                          </div>
+
+                          {activeActorLease ? (
+                            <div className="space-y-2 rounded-lg border border-amber-700/60 bg-[#1a120e] p-2.5 text-[11px]">
+                              <p className="text-[#e6d7be]">
+                                <strong>Escopo:</strong>{" "}
+                                {PC_LEASE_SCOPE_LABELS[activeActorLease.scopeKind]}
+                                {activeActorLease.maxRound
+                                  ? ` (até rodada ${activeActorLease.maxRound})`
+                                  : ""}
+                              </p>
+                              <p className="text-[10px] text-[#b9a48a]">
+                                <strong>Recursos:</strong>{" "}
+                                {activeActorLease.allowedResourceKinds.filter((r) => r !== "none")
+                                  .length === 0
+                                  ? "Conservador (sem poções, slots, diários ou artefatos)"
+                                  : activeActorLease.allowedResourceKinds
+                                      .filter((r): r is Exclude<typeof r, "none"> => r !== "none")
+                                      .map((r) => PC_RESOURCE_LABELS[r])
+                                      .join(", ")}
+                              </p>
+                              {activeActorLease.controller === "game_ai" && (
+                                <div className="flex gap-1.5 pt-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={busy || snapshot.encounter.paused}
+                                    onClick={() =>
+                                      void sendCommand({
+                                        type: "ai_step_action",
+                                        actorId: activeActor.id,
+                                      })
+                                    }
+                                    className="flex-1 rounded-lg border border-sky-700/60 bg-sky-950/50 py-1.5 text-xs font-medium text-sky-200 disabled:opacity-50"
+                                  >
+                                    1 ação IA (PC)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy || snapshot.encounter.paused}
+                                    onClick={() =>
+                                      void sendCommand({
+                                        type: "ai_play_unit_turn",
+                                        actorId: activeActor.id,
+                                      })
+                                    }
+                                    className="flex-1 rounded-lg bg-sky-700 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                  >
+                                    Turno IA (PC)
+                                  </button>
+                                </div>
+                              )}
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleRevokeOrReclaimLease(activeActorLease.id, "revoke")
+                                }
+                                className="w-full rounded-lg border border-red-700/60 bg-red-950/35 py-1.5 text-[11px] font-semibold text-red-200 hover:bg-red-950/60 disabled:opacity-50"
+                              >
+                                Devolver controle ao jogador
+                              </button>
+                            </div>
+                          ) : (
+                            (() => {
+                              const check = canTakeOverAbsentPc(
+                                activeActorOwnerPresence,
+                                activeActorOwnerPref,
+                              );
+                              return (
+                                <div className="space-y-1.5">
+                                  <p className="text-[11px] text-[#b9a48a]">
+                                    Aguardando turno de {activeActor.name}.
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        busy ||
+                                        snapshot.encounter.paused ||
+                                        !check.allowed ||
+                                        !activeActor.ownerId
+                                      }
+                                      onClick={() =>
+                                        setLeaseModalTarget({
+                                          heroId: activeActor.id,
+                                          heroName: activeActor.name,
+                                          ownerUserId: activeActor.ownerId!,
+                                          ownerAlias: activeActorOwnerMember?.alias ?? "Jogador",
+                                        })
+                                      }
+                                      className="flex-1 rounded-lg bg-[#c45c26] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#d9692f] disabled:cursor-not-allowed disabled:opacity-45"
+                                    >
+                                      Assumir temporariamente
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy || snapshot.encounter.paused}
+                                      onClick={() =>
+                                        void sendCommand({
+                                          type: "gm_intervene",
+                                          intervention: {
+                                            kind: "skip_turn",
+                                            reason: `${activeActorOwnerMember?.alias ?? "Jogador"} ausente no turno`,
+                                          },
+                                        })
+                                      }
+                                      className="rounded-lg border border-[#3a2a1c] bg-[#16100c] px-2.5 py-1.5 text-[11px] text-[#e6d7be] hover:border-[#d4a054] disabled:opacity-50"
+                                    >
+                                      Pular turno
+                                    </button>
+                                  </div>
+                                  {!check.allowed && check.reason && (
+                                    <p className="text-[10px] text-[#8f7b65]">{check.reason}</p>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          )}
+                        </div>
+                      )}
+
                       {isGmUi && activeActor && isActorNonPlayer && (
                         <div className="space-y-2 pt-1">
                           <div className="flex items-center justify-between text-[11px]">
@@ -1598,6 +2067,7 @@ export function SessionTableClient({
                     const ownerPresence = ownerMember
                       ? resolveMemberPresenceState(ownerMember)
                       : null;
+                    const unitLease = activeLeaseByCombatantId.get(c.id) ?? null;
                     return (
                       <div
                         key={c.id}
@@ -1626,8 +2096,18 @@ export function SessionTableClient({
                               </span>
                             )}
                             {c.team === "party" && c.ownerId && (
-                              <span className="rounded-full border border-[#3a2a1c] bg-[#221812] px-1.5 py-0.2 text-[9px] text-[#d6c3a9]">
-                                Jogador
+                              <span
+                                className={`rounded-full border px-1.5 py-0.2 text-[9px] font-medium ${
+                                  unitLease
+                                    ? unitLease.controller === "gm_manual"
+                                      ? "border-amber-600/70 bg-amber-950/60 text-amber-200"
+                                      : "border-sky-600/70 bg-sky-950/60 text-sky-200"
+                                    : "border-[#3a2a1c] bg-[#221812] text-[#d6c3a9]"
+                                }`}
+                              >
+                                {unitLease
+                                  ? PC_LEASE_CONTROLLER_LABELS[unitLease.controller]
+                                  : "Jogador"}
                               </span>
                             )}
                           </div>
@@ -1639,6 +2119,26 @@ export function SessionTableClient({
                             {c.conditions.length > 0 && ` · ${c.conditions.join(", ")}`}
                           </p>
                         </div>
+                        {isGmUi && c.team === "party" && c.ownerId && unitLease && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "revoke")}
+                            className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200 hover:bg-red-950/70"
+                          >
+                            Devolver
+                          </button>
+                        )}
+                        {!isGmUi && c.ownerId === snapshot.you && unitLease && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRevokeOrReclaimLease(unitLease.id, "reclaim")}
+                            className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
+                          >
+                            Retomar
+                          </button>
+                        )}
                         {isGmUi && !(c.team === "party" && c.ownerId) && (
                           <button
                             type="button"
@@ -1852,6 +2352,22 @@ export function SessionTableClient({
             </div>
           </div>
         )}
+      {leaseModalTarget && isGmUi && (
+        <PcTemporaryControlModal
+          heroId={leaseModalTarget.heroId}
+          heroName={leaseModalTarget.heroName}
+          ownerAlias={leaseModalTarget.ownerAlias}
+          campaignPolicy={campaignAbsencePolicy}
+          ownerPreference={normalizeMemberAbsencePreference(
+            snapshot.members.find((m) => m.userId === leaseModalTarget.ownerUserId)
+              ?.absencePreference,
+          )}
+          isPendingAoo={leaseModalTarget.isPendingAoo}
+          busy={busy}
+          onConfirm={handleGrantPcLease}
+          onClose={() => setLeaseModalTarget(null)}
+        />
+      )}
       {activeArtifactModal && (
         <ArtifactPowerModal
           mode="live"

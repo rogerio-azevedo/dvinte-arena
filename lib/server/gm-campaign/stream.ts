@@ -4,6 +4,7 @@ import {
   gmCopilotCombatDelegation,
   gmCopilotProposal,
   gmMember,
+  gmPcControlLease,
   gmSession,
   gmSessionPresence,
   session,
@@ -131,7 +132,7 @@ export function gmSessionStream(
 
     async function readPresenceFingerprint(sessionOpenedAt: Date): Promise<string> {
       try {
-        const [members, rows] = await Promise.all([
+        const [members, rows, activeLeaseRow] = await Promise.all([
           db
             .select({ userId: gmMember.userId })
             .from(gmMember)
@@ -151,6 +152,20 @@ export function gmSessionStream(
                 eq(gmSessionPresence.campaignId, cid),
               ),
             ),
+          db
+            .select({
+              count: sql<number>`count(*)::int`,
+              maxEpoch: sql<string>`coalesce(max(extract(epoch from ${gmPcControlLease.updatedAt})), 0)::text`,
+            })
+            .from(gmPcControlLease)
+            .where(
+              and(
+                eq(gmPcControlLease.sessionId, sid),
+                eq(gmPcControlLease.campaignId, cid),
+                eq(gmPcControlLease.status, "active"),
+              ),
+            )
+            .catch(() => [{ count: 0, maxEpoch: "0" }]),
         ]);
         const tabsByUser = new Map<string, SessionPresenceTabSample[]>();
         for (const r of rows) {
@@ -183,7 +198,10 @@ export function gmSessionStream(
           else indeterminateCount += 1;
           states.push(st[0]!);
         }
-        return `${onlineCount}:${absentCount}:${indeterminateCount}:${states.join("")}`;
+        const leaseFp = activeLeaseRow?.[0]
+          ? `${activeLeaseRow[0].count}:${activeLeaseRow[0].maxEpoch}`
+          : "0:0";
+        return `${onlineCount}:${absentCount}:${indeterminateCount}:${states.join("")}:${leaseFp}`;
       } catch (err) {
         if (isMissingRelationError(err)) return "0:0:0:";
         throw err;

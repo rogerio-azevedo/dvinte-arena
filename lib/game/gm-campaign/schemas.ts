@@ -6,6 +6,7 @@ import {
   legacyMapPresetIdOf,
   normalizeMapRef,
 } from "./map-ref";
+import { gmCampaignAbsencePolicySchema } from "./pc-control";
 import type { GmEncounterDraft } from "./types";
 
 export const positionSchema = z.object({
@@ -67,6 +68,7 @@ export const gmCampaignSettingsSchema = z.object({
   fogOfWarDefaultMode: z.enum(["off", "party", "individual"]).optional(),
   enforceIlluminationConcealment: z.boolean().optional(),
   shopPolicy: gmShopPolicySchema.optional(),
+  absenceControlPolicy: gmCampaignAbsencePolicySchema.optional(),
 });
 
 export const createCampaignInputSchema = z.object({
@@ -299,6 +301,10 @@ const gmInterventionSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("skip_turn"),
+    reason: z.string().trim().min(2).max(240),
+  }),
+  z.object({
+    kind: z.literal("decline_pending_aoo"),
     reason: z.string().trim().min(2).max(240),
   }),
 ]);

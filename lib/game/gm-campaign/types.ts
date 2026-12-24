@@ -39,6 +39,12 @@ import type {
   GmSceneCue,
   GmSceneTrap,
 } from "./prep";
+import type {
+  GmCampaignAbsencePolicy,
+  GmMemberAbsencePreference,
+  PublicPcControlLeaseView,
+  ReclaimedPcControlNotice,
+} from "./pc-control";
 import type { GmSessionPresenceState } from "./presence";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
@@ -106,6 +112,8 @@ export interface GmCampaignSettings {
   enforceIlluminationConcealment?: boolean;
   /** Política de loja e disponibilidade de itens controlada pelo mestre (aditivo, Fase 6). */
   shopPolicy?: GmShopPolicySettings;
+  /** Política de controle temporário de herói de jogador ausente (aditivo, fail-closed). */
+  absenceControlPolicy?: GmCampaignAbsencePolicy;
 }
 
 export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
@@ -379,6 +387,9 @@ export interface GmSessionSnapshotBase {
   viewingAsHeroId?: string | null;
   you: string;
   artifactsEnabled?: boolean;
+  pcTemporaryControlEnabled?: boolean;
+  activePcControlLeases?: PublicPcControlLeaseView[];
+  recentlyReclaimedNotices?: ReclaimedPcControlNotice[];
   settings: GmCampaignSettings;
   members: Array<{
     userId: string;
@@ -390,6 +401,8 @@ export interface GmSessionSnapshotBase {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    /** Exposto apenas ao próprio jogador (sua preferência) e ao Mestre; nunca vazado a terceiros. */
+    absencePreference?: GmMemberAbsencePreference;
   }>;
   scene: ProjectedSceneView;
   events: GmEventEntry[];
@@ -524,7 +537,8 @@ export type GmIntervention =
   | { kind: "move_token"; combatantId: string; position: Position; reason: string }
   | { kind: "set_initiative"; combatantId: string; total: number; reason: string }
   | { kind: "reveal_unit"; unitId: string; position?: Position; reason: string }
-  | { kind: "skip_turn"; reason: string };
+  | { kind: "skip_turn"; reason: string }
+  | { kind: "decline_pending_aoo"; reason: string };
 
 export type GmAdHocCheckInput =
   | {

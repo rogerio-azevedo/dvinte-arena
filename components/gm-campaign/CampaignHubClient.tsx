@@ -16,6 +16,15 @@ import {
   type GmMapRef,
   type GmShopPolicySettings,
 } from "@/lib/game/gm-campaign/types";
+import {
+  normalizeCampaignAbsencePolicy,
+  normalizeMemberAbsencePreference,
+  PC_AI_TACTIC_LABELS,
+  PC_RESOURCE_LABELS,
+  type GmCampaignAbsencePolicy,
+  type GmMemberAbsencePreference,
+  type GmPcTacticalPosture,
+} from "@/lib/game/gm-campaign/pc-control";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
@@ -42,6 +51,8 @@ interface CampaignDetail {
   revision: number;
   settings: GmCampaignSettings;
   artifactsEnabled?: boolean;
+  pcTemporaryControlEnabled?: boolean;
+  myAbsencePreference?: GmMemberAbsencePreference;
   role: "gm" | "player";
   you: string;
   privateNotes?: string;
@@ -50,6 +61,7 @@ interface CampaignDetail {
     role: "gm" | "player";
     alias: string;
     joinedAt: string;
+    absencePreference?: GmMemberAbsencePreference;
     hero: {
       id: string;
       name: string;
@@ -1037,6 +1049,268 @@ export function CampaignHubClient({
                 ))}
               </div>
             )}
+          </section>
+
+          {/* Política de Participação e Ausência (Mestre + Opt-in individual do Jogador) */}
+          <section className="space-y-3 rounded-2xl border border-[#3a2a1c] bg-[#221812] p-5 lg:col-span-2">
+            {(() => {
+              const absPolicy = normalizeCampaignAbsencePolicy(
+                detail.settings.absenceControlPolicy,
+              );
+              const myPref = normalizeMemberAbsencePreference(detail.myAbsencePreference);
+
+              async function saveCampaignAbsencePolicy(nextPolicy: GmCampaignAbsencePolicy) {
+                if (!detail) return;
+                setBusy(true);
+                setError(null);
+                try {
+                  await gmFetch(`/api/mesa/${detail.id}`, {
+                    method: "PATCH",
+                    json: {
+                      settings: { ...detail.settings, absenceControlPolicy: nextPolicy },
+                      expectedRevision: detail.revision,
+                    },
+                  });
+                  await load();
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Falha ao salvar política de ausência.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }
+
+              async function saveMyAbsencePref(nextPref: GmMemberAbsencePreference) {
+                if (!detail) return;
+                setBusy(true);
+                setError(null);
+                try {
+                  await gmFetch(`/api/mesa/${detail.id}/absence-preference`, {
+                    method: "PATCH",
+                    json: {
+                      allowGmManual: nextPref.allowGmManual,
+                      allowLocalAi: nextPref.allowLocalAi,
+                      allowExternalCopilot: false,
+                      resources: nextPref.resources,
+                      preferredAiTactic: nextPref.preferredAiTactic,
+                    },
+                  });
+                  await load();
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Falha ao salvar sua preferência.",
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }
+
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-semibold text-[#f0c36a]">
+                        Controle Temporário em Caso de Ausência
+                      </h2>
+                      <p className="text-xs text-[#b9a48a]">
+                        A ausência nunca ativa controle sozinha: exige política ativa da campanha,
+                        autorização explícita do jogador dono e presença comprovadamente ausente na
+                        sessão. A posse da ficha nunca muda.
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        absPolicy.allowTemporaryControl
+                          ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                          : "border-[#3a2a1c] bg-[#18110d] text-[#b9a48a]"
+                      }`}
+                    >
+                      {absPolicy.allowTemporaryControl
+                        ? "Permitido com opt-in do jogador"
+                        : "Desativado (somente Pular turno / Pausar)"}
+                    </span>
+                  </div>
+
+                  {isGm && (
+                    <div className="space-y-2.5 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-4 text-xs">
+                      <p className="font-semibold text-[#d4a054]">Política da campanha (Mestre)</p>
+                      <div className="flex flex-wrap gap-4 text-[#e6d7be]">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={absPolicy.allowTemporaryControl}
+                            onChange={(e) =>
+                              void saveCampaignAbsencePolicy({
+                                ...absPolicy,
+                                allowTemporaryControl: e.target.checked,
+                              })
+                            }
+                            className="accent-[#c45c26]"
+                          />
+                          Permitir controle temporário de PC ausente
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={busy || !absPolicy.allowTemporaryControl}
+                            checked={absPolicy.allowGmManual}
+                            onChange={(e) =>
+                              void saveCampaignAbsencePolicy({
+                                ...absPolicy,
+                                allowGmManual: e.target.checked,
+                              })
+                            }
+                            className="accent-[#c45c26]"
+                          />
+                          Permitir Manual — Mestre
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={busy || !absPolicy.allowTemporaryControl}
+                            checked={absPolicy.allowLocalAi}
+                            onChange={(e) =>
+                              void saveCampaignAbsencePolicy({
+                                ...absPolicy,
+                                allowLocalAi: e.target.checked,
+                              })
+                            }
+                            className="accent-[#c45c26]"
+                          />
+                          Permitir Automático — IA local
+                        </label>
+                      </div>
+                      <p className="text-[11px] text-[#8f7b65]">
+                        Para testar encontros sozinho, use{" "}
+                        <strong>Encontros &amp; Ensaio (Simulação isolada)</strong>.
+                      </p>
+                      {detail.members.filter((m) => m.role === "player").length > 0 && (
+                        <div className="space-y-1 border-t border-[#2c2017] pt-2 text-[11px] text-[#b9a48a]">
+                          <p className="font-medium text-[#d4a054]">Preferências dos jogadores:</p>
+                          {detail.members
+                            .filter((m) => m.role === "player")
+                            .map((m) => {
+                              const p = normalizeMemberAbsencePreference(m.absencePreference);
+                              return (
+                                <p key={m.userId}>
+                                  <strong className="text-[#f3e6d0]">{m.alias}:</strong>{" "}
+                                  {p.allowGmManual ? "Manual OK" : "Manual bloqueado"} ·{" "}
+                                  {p.allowLocalAi ? "IA local OK" : "IA bloqueada"}
+                                </p>
+                              );
+                            })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!isGm && (
+                    <div className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-4 text-xs">
+                      <p className="font-semibold text-[#d4a054]">
+                        Minha autorização quando eu estiver ausente (versão {myPref.policyVersion})
+                      </p>
+                      <div className="flex flex-wrap gap-4 text-[#e6d7be]">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={myPref.allowGmManual}
+                            onChange={(e) =>
+                              void saveMyAbsencePref({
+                                ...myPref,
+                                allowGmManual: e.target.checked,
+                              })
+                            }
+                            className="accent-[#c45c26]"
+                          />
+                          Autorizar Mestre jogar manualmente meu turno
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={myPref.allowLocalAi}
+                            onChange={(e) =>
+                              void saveMyAbsencePref({
+                                ...myPref,
+                                allowLocalAi: e.target.checked,
+                              })
+                            }
+                            className="accent-[#c45c26]"
+                          />
+                          Autorizar IA local conservadora do DVinte
+                        </label>
+                      </div>
+
+                      <div className="space-y-1.5 border-t border-[#2c2017] pt-2.5">
+                        <p className="text-[11px] font-medium text-[#f0c36a]">
+                          Recursos consumíveis opcionais (todos bloqueados por padrão)
+                        </p>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {(
+                            [
+                              ["allowConsumables", "consumables"],
+                              ["allowSpellSlots", "spell_slots"],
+                              ["allowDailyAbilities", "daily_abilities"],
+                              ["allowArtifactPowers", "artifact_powers"],
+                            ] as const
+                          ).map(([field, key]) => (
+                            <label
+                              key={field}
+                              className="flex items-center gap-2 text-[11px] text-[#d6c3a9]"
+                            >
+                              <input
+                                type="checkbox"
+                                disabled={busy}
+                                checked={myPref.resources[field]}
+                                onChange={(e) =>
+                                  void saveMyAbsencePref({
+                                    ...myPref,
+                                    resources: {
+                                      ...myPref.resources,
+                                      [field]: e.target.checked,
+                                    },
+                                  })
+                                }
+                                className="accent-[#c45c26]"
+                              />
+                              {PC_RESOURCE_LABELS[key]}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="flex flex-wrap items-center gap-2 text-[11px] text-[#d6c3a9]">
+                        <span>Tática preferida da IA local:</span>
+                        <select
+                          disabled={busy}
+                          value={myPref.preferredAiTactic}
+                          onChange={(e) =>
+                            void saveMyAbsencePref({
+                              ...myPref,
+                              preferredAiTactic: e.target.value as GmPcTacticalPosture,
+                            })
+                          }
+                          className="rounded border border-[#3a2a1c] bg-[#140f0c] px-2 py-1 text-xs text-[#f3e6d0]"
+                        >
+                          {(Object.keys(PC_AI_TACTIC_LABELS) as GmPcTacticalPosture[]).map((t) => (
+                            <option key={t} value={t}>
+                              {PC_AI_TACTIC_LABELS[t]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <p className="text-[10px] text-[#8f7b65]">
+                        Alterar sua preferência revoga imediatamente qualquer controle temporário
+                        em andamento. Ao retornar à mesa, você retoma o controle automaticamente.
+                      </p>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
 
           {/* Política de Loja da Campanha (Fase 6) */}

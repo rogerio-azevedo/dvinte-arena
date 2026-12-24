@@ -588,6 +588,30 @@ export function applyGmIntervention(
 ): { run: GmEncounterRunData; summary: string; before: Record<string, unknown>; after: Record<string, unknown> } {
   const next = structuredClone(run);
   const combat = next.combat;
+  if (intervention.kind === "decline_pending_aoo") {
+    if (!combat.pendingAoo) {
+      throw new Error("Não há Ataque de Oportunidade pendente para recusar.");
+    }
+    const reactor = combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId);
+    const resolved = applyAction(
+      combat,
+      { type: "decline-aoo", actorId: combat.pendingAoo.reactorId },
+      { revealHpInLog: (t) => t.team === "party" },
+    );
+    const summary = `[Mestre] Recusou Ataque de Oportunidade pendente de ${reactor?.name ?? combat.pendingAoo.reactorId} (${intervention.reason}).`;
+    resolved.log.push({
+      type: "gm-intervention",
+      actorId: combat.pendingAoo.reactorId,
+      message: summary,
+    });
+    next.combat = resolved;
+    return {
+      run: next,
+      summary,
+      before: { pendingAooReactorId: combat.pendingAoo.reactorId },
+      after: { pendingAooReactorId: null },
+    };
+  }
   if (combat.pendingAoo) {
     throw new Error("Resolva ou recuse o Ataque de Oportunidade pendente antes de intervir.");
   }

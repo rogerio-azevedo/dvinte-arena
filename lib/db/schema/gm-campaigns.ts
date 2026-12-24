@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -7,7 +8,17 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type {
+  GmMemberAbsencePreference,
+  GmPcActionKind,
+  GmPcLeaseController,
+  GmPcLeaseScopeKind,
+  GmPcLeaseStatus,
+  GmPcResourceKind,
+  GmPcTacticalPosture,
+} from "@/lib/game/gm-campaign/pc-control";
 import type {
   GmCampaignSettings,
   GmCampaignStatus,
@@ -66,6 +77,7 @@ export const gmMember = pgTable(
     status: text("status").$type<"active" | "revoked">().notNull().default("active"),
     alias: text("alias").notNull(),
     lastSeenAt: time("last_seen_at"),
+    absencePreference: jsonb("absence_preference").$type<GmMemberAbsencePreference | null>(),
     joinedAt: time("joined_at").defaultNow().notNull(),
   },
   (t) => [
@@ -281,5 +293,80 @@ export const gmSessionPresence = pgTable(
       t.lastHeartbeatAt,
     ),
     index("gm_session_presence_heartbeat_idx").on(t.lastHeartbeatAt),
+  ],
+);
+
+/**
+ * Concessão temporária (lease) de controle tático de um PC cujo jogador está comprovadamente ausente.
+ * Nunca altera `gm_hero.owner_id`, nunca concede edição permanente de ficha e permite no máximo
+ * 1 lease ativa por combatente no mesmo encontro (`gm_pc_control_lease_active_unique`).
+ */
+export const gmPcControlLease = pgTable(
+  "gm_pc_control_lease",
+  {
+    id: text("id").primaryKey(),
+    campaignId: text("campaign_id")
+      .notNull()
+      .references(() => gmCampaign.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => gmSession.id, { onDelete: "cascade" }),
+    encounterRunId: text("encounter_run_id")
+      .notNull()
+      .references(() => gmEncounterRun.id, { onDelete: "cascade" }),
+    gmHeroId: text("gm_hero_id")
+      .notNull()
+      .references(() => gmHero.id, { onDelete: "cascade" }),
+    combatantId: text("combatant_id").notNull(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    grantedByGmUserId: text("granted_by_gm_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    controller: text("controller").$type<GmPcLeaseController>().notNull(),
+    authorizedClientId: text("authorized_client_id"),
+    authorizedGrantId: text("authorized_grant_id"),
+    reason: text("reason").notNull(),
+    policyVersion: integer("policy_version").notNull(),
+    scopeKind: text("scope_kind").$type<GmPcLeaseScopeKind>().notNull(),
+    allowedActionKinds: text("allowed_action_kinds")
+      .array()
+      .$type<GmPcActionKind[]>()
+      .notNull(),
+    allowedResourceKinds: text("allowed_resource_kinds")
+      .array()
+      .$type<GmPcResourceKind[]>()
+      .notNull(),
+    aiTactic: text("ai_tactic")
+      .$type<GmPcTacticalPosture>()
+      .notNull()
+      .default("balanced"),
+    startRound: integer("start_round").notNull(),
+    startTurnIndex: integer("start_turn_index").notNull(),
+    maxRound: integer("max_round"),
+    status: text("status").$type<GmPcLeaseStatus>().notNull().default("active"),
+    revocationReason: text("revocation_reason"),
+    revokedByUserId: text("revoked_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    revokedAt: time("revoked_at"),
+    completedAt: time("completed_at"),
+    revision: integer("revision").notNull().default(1),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("gm_pc_control_lease_active_unique")
+      .on(t.encounterRunId, t.combatantId)
+      .where(sql`${t.status} = 'active'`),
+    index("gm_pc_control_lease_session_status_idx").on(t.sessionId, t.status),
+    index("gm_pc_control_lease_owner_status_idx").on(
+      t.campaignId,
+      t.ownerUserId,
+      t.status,
+    ),
+    index("gm_pc_control_lease_expires_idx").on(t.expiresAt),
   ],
 );

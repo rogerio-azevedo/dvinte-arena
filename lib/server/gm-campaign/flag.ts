@@ -1,16 +1,33 @@
-export function isGmCampaignEnabled(): boolean {
-  const raw = process.env.GM_CAMPAIGN_ENABLED?.trim().toLowerCase();
+export function isGmCampaignEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.GM_CAMPAIGN_ENABLED?.trim().toLowerCase();
   if (raw === "false" || raw === "0" || raw === "off") return false;
   if (raw === "true" || raw === "1" || raw === "on") return true;
-  return process.env.NODE_ENV !== "production";
+  return env.NODE_ENV !== "production";
 }
 
-export function isGmArtifactsEnabled(): boolean {
-  if (!isGmCampaignEnabled()) return false;
-  const raw = process.env.GM_ARTIFACTS_ENABLED?.trim().toLowerCase();
+export function isGmArtifactsEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isGmCampaignEnabled(env)) return false;
+  const raw = env.GM_ARTIFACTS_ENABLED?.trim().toLowerCase();
   if (raw === "false" || raw === "0" || raw === "off") return false;
   if (raw === "true" || raw === "1" || raw === "on") return true;
-  return process.env.NODE_ENV !== "production";
+  return env.NODE_ENV !== "production";
+}
+
+/**
+ * Controle temporário de PC de jogador ausente (Manual Mestre / IA local) — fail-closed em TODOS
+ * os ambientes (desligado por padrão até ativação explícita via GM_PC_TEMPORARY_CONTROL_ENABLED=true).
+ * Quando desligado ou em rollback, bloqueia criação e execução de leases sem alterar gmHero.ownerId.
+ */
+export function isGmPcTemporaryControlEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isGmCampaignEnabled(env)) return false;
+  const raw = env.GM_PC_TEMPORARY_CONTROL_ENABLED?.trim().toLowerCase();
+  return raw === "true" || raw === "1" || raw === "on";
 }
 
 export function isGmCampaignAllowedForUser(userId: string, email?: string | null): boolean {
