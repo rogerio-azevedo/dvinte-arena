@@ -13,7 +13,13 @@ import { getCatalogItem } from "@/lib/data/srd";
 import { previewGear } from "@/lib/minis/token-gear";
 import { isKaykitHero } from "@/lib/minis/kaykit";
 
-type PreviewProps = RangeProps & { choosing?: boolean; suggestedBow?: string };
+export type StageLighting = "campfire" | "forge" | "arena";
+
+type PreviewProps = RangeProps & {
+  choosing?: boolean;
+  suggestedBow?: string;
+  lighting?: StageLighting;
+};
 
 export function TokenPreview(props: PreviewProps) {
   return (
@@ -82,10 +88,12 @@ function OriginalPreview({
   tokenId,
   weaponId,
   shield,
+  lighting = "campfire",
 }: {
   tokenId: string;
   weaponId: string;
   shield: boolean;
+  lighting?: StageLighting;
 }) {
   const mountRef = useRef<HTMLDivElement>(null);
 
@@ -93,10 +101,15 @@ function OriginalPreview({
     const mount = mountRef.current;
     if (!mount) return;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x000000, 0);
     renderer.shadowMap.enabled = true;
+    renderer.domElement.dataset.heroStageCanvas = "true";
     renderer.domElement.style.display = "block";
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -107,18 +120,32 @@ function OriginalPreview({
     camera.position.set(0, 0.85, 2.4);
     camera.lookAt(0, 0.55, 0);
 
-    scene.add(new THREE.HemisphereLight(0xf4e4c8, 0x2a1c14, 1.45));
-    const key = new THREE.DirectionalLight(0xfff1d6, 1.7);
+    const palette =
+      lighting === "forge"
+        ? { hemiTop: 0xffd7a8, hemiBottom: 0x3b1e10, key: 0xff9e54, fill: 0x6aa8e8, ground: 0x201510 }
+        : lighting === "arena"
+          ? { hemiTop: 0xf8f0dc, hemiBottom: 0x352a20, key: 0xfff8e6, fill: 0x9bd2f5, ground: 0x1d1915 }
+          : { hemiTop: 0xf4e4c8, hemiBottom: 0x2a1c14, key: 0xffb96c, fill: 0x6b9ac4, ground: 0x1a120e };
+
+    scene.add(new THREE.HemisphereLight(palette.hemiTop, palette.hemiBottom, 1.45));
+    const key = new THREE.DirectionalLight(palette.key, 1.75);
     key.position.set(1.4, 2.4, 1.8);
     key.castShadow = true;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0x8ec8ea, 0.35);
+    const fill = new THREE.DirectionalLight(palette.fill, 0.45);
     fill.position.set(-1.6, 1.2, -1.2);
     scene.add(fill);
+    const ember = new THREE.PointLight(
+      lighting === "arena" ? 0xffe4b5 : 0xff7b29,
+      lighting === "arena" ? 0.4 : 1.4,
+      5,
+    );
+    ember.position.set(0.9, 0.7, 1.2);
+    scene.add(ember);
 
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 32),
-      new THREE.MeshStandardMaterial({ color: 0x1a120e, roughness: 0.9 }),
+      new THREE.CircleGeometry(0.58, 32),
+      new THREE.MeshStandardMaterial({ color: palette.ground, roughness: 0.88 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -163,6 +190,10 @@ function OriginalPreview({
     const tick = () => {
       if (disposed) return;
       const dt = clock.getDelta();
+      if (lighting !== "arena") {
+        const elapsed = clock.elapsedTime;
+        ember.intensity = 1.25 + Math.sin(elapsed * 5.2) * 0.18 + Math.cos(elapsed * 8.7) * 0.08;
+      }
       if (figure) {
         figure.rotation.y += dt * 0.55;
         const motion = figure.userData.motion as FigureMotion | undefined;
@@ -181,7 +212,7 @@ function OriginalPreview({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [tokenId, weaponId, shield]);
+  }, [tokenId, weaponId, shield, lighting]);
 
   return (
     <div

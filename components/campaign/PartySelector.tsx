@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CharacterAvatar } from "@/components/CharacterAvatar";
 import type { CharactersAuthStatus } from "@/lib/client/characters";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
@@ -254,6 +255,14 @@ export function PartySelector({
                     onChange={() => handleToggleMyHero(sourceHero, campaignId)}
                     className="mt-1 h-4 w-4 accent-[#c45c26]"
                   />
+                  <CharacterAvatar
+                    name={displayHero.name}
+                    portrait={displayHero.portrait}
+                    characterId={sourceHero.id}
+                    tokenId={displayHero.tokenId}
+                    size="sm"
+                    shape="rounded"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-semibold text-[#f3e6d0]">
@@ -323,6 +332,14 @@ export function PartySelector({
                   disabled={locked || disableUncheck || disableCheck}
                   onChange={() => toggleHero(hero)}
                   className="mt-1 h-4 w-4 accent-[#c45c26]"
+                />
+                <CharacterAvatar
+                  name={displayHero.name}
+                  portrait={displayHero.portrait}
+                  characterId={hero.id}
+                  tokenId={displayHero.tokenId}
+                  size="sm"
+                  shape="rounded"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">

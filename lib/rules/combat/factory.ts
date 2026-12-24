@@ -20,6 +20,7 @@ export function makeCombatant(input: {
   attacks: AttackProfile[];
   kind?: "pc" | "monster";
   miniId?: string;
+  portrait?: Combatant["portrait"];
   ownerId?: string;
   size?: Size;
   armorBonus?: number;
@@ -89,6 +90,7 @@ export function makeCombatant(input: {
     ownerId: input.ownerId,
     kind: input.kind ?? (input.team === "party" ? "pc" : "monster"),
     miniId: input.miniId,
+    ...(input.portrait ? { portrait: input.portrait } : {}),
     size,
     reachFeet: input.reachFeet ?? (size === "large" ? 10 : 5),
     abilities: input.abilities,

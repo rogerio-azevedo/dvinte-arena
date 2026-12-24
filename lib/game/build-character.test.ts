@@ -249,7 +249,7 @@ describe("combatantFromBuild", () => {
 
   test("uses the class default token when none is chosen", () => {
     const token = combatantFromBuild(fighter, { x: 1, y: 1 });
-    expect(token.miniId).toBe("dvinte-guerreiro");
+    expect(token.miniId).toBe("solar-fighter-m");
   });
 
   test("uses the chosen token", () => {

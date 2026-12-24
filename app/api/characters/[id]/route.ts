@@ -22,7 +22,7 @@ export async function PUT(
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
   const build = (await request.json()) as CharacterBuild;
-  const result = await upsertCharacter(user.id, { ...build, id });
+  const result = await upsertCharacter(user.id, { ...build, id }, { ownerName: user.name });
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
   return Response.json({ character: result.character });
 }

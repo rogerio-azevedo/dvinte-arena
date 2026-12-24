@@ -36,6 +36,8 @@ export function HeroPicker({
     <div className="min-w-0">
       <div className="grid grid-cols-2 gap-2">
         <select
+          id="hero-picker-class"
+          name="heroPickerClass"
           aria-label="Classe visual"
           className={field}
           value={cls}
@@ -49,6 +51,8 @@ export function HeroPicker({
           ))}
         </select>
         <select
+          id="hero-picker-gender"
+          name="heroPickerGender"
           aria-label="Apresentação"
           className={field}
           value={gender}

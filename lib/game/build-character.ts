@@ -16,7 +16,13 @@ import {
   isValidDeityId,
   resolveLoadout,
 } from "@/lib/data/srd";
+import { isGalleryPortraitId } from "@/lib/data/portraits";
 import { defaultTokenForClass, isHeroTokenId } from "@/lib/minis/kaykit";
+import {
+  validatePhysicalProfile,
+  validatePortrait,
+  validateRolledAbilities,
+} from "@/lib/rules/physical";
 import {
   DEFAULT_POINT_BUY_BUDGET,
   POINT_BUY_TIERS,
@@ -161,18 +167,27 @@ function levelScoresError(level: number, levelScores?: Partial<AbilityScores>): 
 
 export function validateBuild(build: CharacterBuild): string[] {
   const errors: string[] = [];
-  const pointBuyBudget = build.pointBuyBudget ?? POINT_BUY_BUDGET;
-  if (!isValidPointBuyBudget(pointBuyBudget)) {
-    errors.push("Nível de campanha inválido para compra de pontos.");
+  if (build.abilityMethod === "rolled-4d6") {
+    const rollErr = validateRolledAbilities(build.baseScores, build.rolledAbilityPool);
+    if (rollErr) errors.push(rollErr);
   } else {
-    try {
-      if (pointBuyTotal(build.baseScores) !== pointBuyBudget) {
-        errors.push(`A compra de pontos deve somar exatamente ${pointBuyBudget}.`);
+    const pointBuyBudget = build.pointBuyBudget ?? POINT_BUY_BUDGET;
+    if (!isValidPointBuyBudget(pointBuyBudget)) {
+      errors.push("Nível de campanha inválido para compra de pontos.");
+    } else {
+      try {
+        if (pointBuyTotal(build.baseScores) !== pointBuyBudget) {
+          errors.push(`A compra de pontos deve somar exatamente ${pointBuyBudget}.`);
+        }
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : "Atributos inválidos");
       }
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : "Atributos inválidos");
     }
   }
+  const profileErr = validatePhysicalProfile(build.profile);
+  if (profileErr) errors.push(profileErr);
+  const portraitErr = validatePortrait(build.portrait, isGalleryPortraitId);
+  if (portraitErr) errors.push(portraitErr);
   if (build.level >= 1 && build.level <= 20) {
     const levelError = levelScoresError(build.level, build.levelScores);
     if (levelError) errors.push(levelError);
@@ -795,6 +810,7 @@ export function combatantFromBuild(
     team: "party",
     ownerId: build.ownerId,
     miniId: build.tokenId ?? defaultTokenForClass(build.classId),
+    portrait: build.portrait,
     position,
     abilities: scores,
     hp,

@@ -1,8 +1,8 @@
 import type { Size } from "@/lib/rules/types";
 import { MONSTERS } from "@/lib/data/srd/monsters";
 import {
+  ALL_HERO_TOKENS,
   CLASS_DEFAULT_TOKEN,
-  HERO_TOKENS,
   KAYKIT_GENERIC_ENEMY,
   MONSTER_TOKENS,
   heroToken,
@@ -158,10 +158,10 @@ function monsterMiniSpec(monsterId: string, size: Size): MiniSpec {
 }
 
 export const MINI_MANIFEST: Record<string, MiniSpec> = {
-  ...Object.fromEntries(HERO_TOKENS.map((token) => [token.id, tokenSpec(token.id)])),
+  ...Object.fromEntries(ALL_HERO_TOKENS.map((token) => [token.id, tokenSpec(token.id)])),
   ...Object.fromEntries(
     Object.entries(CLASS_DEFAULT_TOKEN)
-      .filter(([classId]) => !HERO_TOKENS.some((token) => token.id === classId))
+      .filter(([classId]) => !ALL_HERO_TOKENS.some((token) => token.id === classId))
       .map(([classId, tokenId]) => [classId, tokenSpec(tokenId)]),
   ),
   ...Object.fromEntries(

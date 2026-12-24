@@ -1,50 +1,62 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
-import { character } from "@/lib/db/schema";
+import { character, user as userTable } from "@/lib/db/schema";
 import { validateBuild } from "@/lib/game/build-character";
 import { equipmentForSave } from "@/lib/game/equipment-guard";
+import { sanitizePhysicalProfile } from "@/lib/rules/physical";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "./character-owner";
 
 export { ownsCharacter };
 
-function toBuild(row: typeof character.$inferSelect): CharacterBuild {
-  return { ...row.build, id: row.id, ownerId: row.ownerId };
+function toBuild(
+  row: typeof character.$inferSelect,
+  ownerName?: string | null,
+): CharacterBuild {
+  return {
+    ...row.build,
+    id: row.id,
+    ownerId: row.ownerId,
+    ...(ownerName ? { ownerName } : row.build.ownerName ? { ownerName: row.build.ownerName } : {}),
+  };
 }
 
 export async function listCharacters(userId: string): Promise<CharacterBuild[]> {
   const rows = await db
-    .select()
+    .select({ row: character, ownerName: userTable.name })
     .from(character)
+    .leftJoin(userTable, eq(character.ownerId, userTable.id))
     .where(and(eq(character.ownerId, userId), isNull(character.deletedAt)));
-  return rows.map(toBuild);
+  return rows.map(({ row, ownerName }) => toBuild(row, ownerName));
 }
 
 export async function getCharacter(
   id: string,
   userId: string,
 ): Promise<CharacterBuild | null> {
-  const [row] = await db
-    .select()
+  const [found] = await db
+    .select({ row: character, ownerName: userTable.name })
     .from(character)
+    .leftJoin(userTable, eq(character.ownerId, userTable.id))
     .where(and(eq(character.id, id), isNull(character.deletedAt)));
-  if (!row || !ownsCharacter(row.ownerId, userId)) return null;
-  return toBuild(row);
+  if (!found || !ownsCharacter(found.row.ownerId, userId)) return null;
+  return toBuild(found.row, found.ownerName);
 }
 
 export async function getCharactersByIds(ids: string[]): Promise<CharacterBuild[]> {
   if (ids.length === 0) return [];
   const rows = await db
-    .select()
+    .select({ row: character, ownerName: userTable.name })
     .from(character)
+    .leftJoin(userTable, eq(character.ownerId, userTable.id))
     .where(and(inArray(character.id, ids), isNull(character.deletedAt)));
-  return rows.map(toBuild);
+  return rows.map(({ row, ownerName }) => toBuild(row, ownerName));
 }
 
 export async function upsertCharacter(
   userId: string,
   build: CharacterBuild,
-  options: { legacy?: boolean } = {},
+  options: { legacy?: boolean; ownerName?: string } = {},
 ): Promise<{ ok: true; character: CharacterBuild } | { ok: false; error: string; status: number }> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -55,11 +67,19 @@ export async function upsertCharacter(
     if (existing && !ownsCharacter(existing.ownerId, userId)) {
       return { ok: false, error: "Este personagem pertence a outra conta", status: 403 };
     }
-    const guarded = equipmentForSave(existing ? toBuild(existing) : null, build, options);
+    const sanitizedIncoming: CharacterBuild = {
+      ...build,
+      profile: sanitizePhysicalProfile(build.profile),
+    };
+    const guarded = equipmentForSave(existing ? toBuild(existing) : null, sanitizedIncoming, options);
     if (!guarded.ok) return { ok: false, error: guarded.error, status: 400 };
     const errors = validateBuild(guarded.build);
     if (errors.length) return { ok: false, error: errors[0], status: 400 };
-    const next: CharacterBuild = { ...guarded.build, ownerId: userId };
+    const next: CharacterBuild = {
+      ...guarded.build,
+      ownerId: userId,
+      ...(options.ownerName ? { ownerName: options.ownerName } : {}),
+    };
     const values = {
       id: next.id,
       ownerId: userId,

@@ -165,7 +165,7 @@ describe("CharacterSheet", () => {
     const performToken = vi.fn().mockResolvedValue({ ...hero, tokenId: "solar-fighter-f" });
     render(<CharacterSheet build={hero} editable perform={vi.fn()} performToken={performToken} />);
 
-    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("dvinte-guerreiro");
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("solar-fighter-m");
     fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
 
     const save = screen.getByRole("button", { name: "Salvar token" }) as HTMLButtonElement;
@@ -177,7 +177,7 @@ describe("CharacterSheet", () => {
     expect(save.disabled).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("dvinte-guerreiro");
+    expect(screen.getByTestId("token").getAttribute("data-token")).toBe("solar-fighter-m");
     expect(save.disabled).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: /Guerreira · feminino/ }));
@@ -201,7 +201,7 @@ describe("CharacterSheet", () => {
     render(<CharacterSheet build={hero} editable tokenEditable={false} perform={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Editar token" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Token" }));
-    expect(screen.getByText("Guerreiro DVinte")).toBeTruthy();
+    expect(screen.getByText("Guerreiro · masculino")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Salvar token" })).toBeNull();
   });
 
@@ -410,5 +410,58 @@ describe("CharacterSheet", () => {
     expect(screen.getByRole("button", { name: "Sol" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Força" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Viagem" })).toBeNull();
+  });
+
+  test("displays classic physical traits & ownerName in header and saves profile edits from Perfil tab", async () => {
+    const gaspar: CharacterBuild = {
+      ...hero,
+      id: "gaspar-1",
+      name: "Gaspar Stronghorn",
+      ownerName: "Rogerio Azevedo",
+      classId: "cleric",
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:healing"],
+      profile: {
+        gender: "Masculino",
+        age: 40,
+        heightCm: 175,
+        weightKg: 70,
+        eyes: "Castanhos",
+        hair: "Brancos",
+        skin: "Branca",
+      },
+      portrait: { kind: "gallery", id: "human-cleric-m-elder" },
+    };
+    const performProfile = vi.fn().mockResolvedValue({
+      ...gaspar,
+      profile: { ...gaspar.profile, age: 41 },
+    });
+
+    render(
+      <CharacterSheet
+        build={gaspar}
+        editable
+        perform={vi.fn()}
+        performProfile={performProfile}
+      />,
+    );
+
+    expect(screen.getByText("Rogerio Azevedo")).toBeTruthy();
+    expect(screen.getByText("40 anos")).toBeTruthy();
+    expect(screen.getByText("175 cm")).toBeTruthy();
+    expect(screen.getByText("70 kg")).toBeTruthy();
+    expect(screen.getByText("Brancos")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Perfil" }));
+    fireEvent.change(screen.getByLabelText("Idade (anos)"), { target: { value: "41" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
+
+    expect(performProfile).toHaveBeenCalledWith(
+      "gaspar-1",
+      expect.objectContaining({
+        name: "Gaspar Stronghorn",
+        profile: expect.objectContaining({ age: 41, heightCm: 175 }),
+      }),
+    );
   });
 });

@@ -6,6 +6,44 @@ export type AbilityScores = Record<Ability, number>;
 
 export type PointBuyBudget = 15 | 22 | 25 | 28 | 32;
 
+export type AbilityGenerationMethod = "point-buy" | "rolled-4d6";
+
+export interface RolledAbilityEntry {
+  dice: [number, number, number, number];
+  kept: [number, number, number];
+  dropped: number;
+  total: number;
+}
+
+export interface RolledAbilityPool {
+  rolls: RolledAbilityEntry[];
+  assignments?: Record<Ability, number>;
+}
+
+export interface CharacterPhysicalProfile {
+  gender?: string;
+  age?: number;
+  heightCm?: number;
+  weightKg?: number;
+  eyes?: string;
+  hair?: string;
+  skin?: string;
+  title?: string;
+  distinguishingMarks?: string;
+  biography?: string;
+}
+
+export interface PortraitCrop {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export type CharacterPortrait =
+  | { kind: "gallery"; id: string; crop?: PortraitCrop }
+  | { kind: "upload"; assetKey: string; mimeType: string; crop?: PortraitCrop }
+  | { kind: "token-snapshot"; assetKey?: string; dataUrl?: string; crop?: PortraitCrop };
+
 export type Size =
   | "fine"
   | "diminutive"
@@ -575,6 +613,7 @@ export interface Combatant {
   ownerId?: string;
   kind: "pc" | "monster";
   miniId?: string;
+  portrait?: CharacterPortrait;
   size: Size;
   reachFeet: number;
   abilities: AbilityScores;
@@ -860,6 +899,10 @@ export interface CharacterBuild {
   alignment: Alignment;
   /** Orçamento de compra de pontos por nível de campanha (15, 22, 25, 28 ou 32). Ausente nas fichas antigas (= 25). */
   pointBuyBudget?: PointBuyBudget;
+  /** Método de geração dos atributos base: compra de pontos (padrão) ou rolagem 4d6 descarta menor. */
+  abilityMethod?: AbilityGenerationMethod;
+  /** Registro das 6 rolagens 4d6 quando abilityMethod === "rolled-4d6". */
+  rolledAbilityPool?: RolledAbilityPool;
   baseScores: AbilityScores;
   skillRanks: Record<string, number>;
   feats: string[];
@@ -871,7 +914,13 @@ export interface CharacterBuild {
   spells: string[];
   xp: number;
   ownerId?: string;
+  /** Nome de exibição do jogador dono da ficha (preenchido pelo servidor a partir da conta). */
+  ownerName?: string;
   tokenId?: string;
+  /** Características físicas e biográficas do personagem (idade, gênero, altura, peso, olhos, cabelo, pele, história). */
+  profile?: CharacterPhysicalProfile;
+  /** Retrato 2D do personagem (galeria DVinte, upload customizado no R2 ou captura da miniatura 3D). */
+  portrait?: CharacterPortrait;
   bag?: string[];
   gear?: Partial<Record<GearKey, string>>;
   weaponFocusId?: string;

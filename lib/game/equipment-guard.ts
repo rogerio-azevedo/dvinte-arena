@@ -72,6 +72,8 @@ export function equipmentForSave(
     build: {
       ...incoming,
       pointBuyBudget: existing.pointBuyBudget,
+      abilityMethod: existing.abilityMethod,
+      rolledAbilityPool: existing.rolledAbilityPool,
       bag: existing.bag,
       gear: existing.gear,
       weaponId: existing.weaponId,

@@ -75,7 +75,7 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("fighter", "melee", "longsword")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("cleric", "melee", "mace")).toBe("Melee_1H_Attack_Chop");
     expect(kaykitAttackClip("rogue-hooded", "melee", "dagger")).toBe("Melee_1H_Attack_Stab");
-    expect(kaykitAttackClip("rogue", "melee", "dagger")).toBe("Melee_Dualwield_Attack_Slice");
+    expect(kaykitAttackClip("rogue", "melee", "dagger")).toBe("Melee_1H_Attack_Stab");
     expect(kaykitAttackClip("dvinte-ladino", "melee", "dagger")).toBe("Melee_Dualwield_Attack_Slice");
     expect(kaykitAttackClip("fighter", "melee", "greatsword")).toBe("Melee_2H_Attack_Chop");
     expect(kaykitAttackClip("wizard", "melee", "quarterstaff")).toBe("Melee_2H_Attack_Chop");
@@ -88,7 +88,7 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("dvinte-arqueiro", "ranged", "shortbow")).toBe("Ranged_Bow_Release");
     expect(kaykitAttackClip("rogue", "ranged", "light-crossbow")).toBe("Ranged_2H_Shoot");
     expect(kaykitAttackClip("mage", "ranged-touch", "ray-of-frost")).toBe("Ranged_Magic_Shoot");
-    expect(kaykitAttackClip("wizard", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
+    expect(kaykitAttackClip("wizard", "ranged-touch", "ray-of-frost")).toBe("Ranged_Magic_Shoot");
     expect(kaykitAttackClip("mago-de-safira", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
     expect(kaykitAttackClip("dvinte-mago", "ranged-touch", "ray-of-frost")).toBe("Spell_Cast");
   });
@@ -131,24 +131,29 @@ describe("kaykitAttackClip", () => {
 });
 
 describe("hero tokens", () => {
-  test("lists KayKit and premium options", () => {
+  test("lists Solar (Codex) and KayKit options while keeping legacy tokens resolvable", () => {
     expect(HERO_TOKENS.map((token) => token.id)).toEqual(
       expect.arrayContaining([
+        "solar-fighter-m",
+        "solar-wizard-f",
+        "solar-ranger-m",
         "knight",
         "ranger",
         "mage",
-        "mago-de-safira",
-        "dvinte-guerreiro",
-        "dvinte-arqueiro",
       ]),
     );
+    expect(HERO_TOKENS.some((token) => token.id.startsWith("dvinte-"))).toBe(false);
+    expect(isHeroTokenId("dvinte-guerreiro")).toBe(true);
+    expect(isHeroTokenId("mago-de-safira")).toBe(true);
   });
 
-  test("defaults follow the class and a bow suggests the archer", () => {
+  test("defaults follow the class (Solar) and a bow suggests the Solar archer", () => {
     expect(defaultTokenForClass("fighter")).toBe(CLASS_DEFAULT_TOKEN.fighter);
-    expect(defaultTokenForClass("wizard")).toBe("dvinte-mago");
-    expect(suggestedTokenForWeapon("shortbow", "fighter")).toBe("dvinte-arqueiro");
-    expect(isHeroTokenId("dvinte-mago")).toBe(true);
+    expect(defaultTokenForClass("wizard")).toBe("solar-wizard-m");
+    expect(defaultTokenForClass("wizard", "Feminino")).toBe("solar-wizard-f");
+    expect(suggestedTokenForWeapon("shortbow", "fighter")).toBe("solar-ranger-m");
+    expect(suggestedTokenForWeapon("shortbow", "fighter", "Feminino")).toBe("solar-ranger-f");
+    expect(isHeroTokenId("solar-wizard-m")).toBe(true);
     expect(isHeroTokenId("fighter")).toBe(false);
   });
 

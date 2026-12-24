@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { changeAlignment } from "@/lib/client/alignment";
 import { changeEquipment, type EquipmentCommand } from "@/lib/client/equipment";
 import { changeFeats } from "@/lib/client/feats";
+import { changeProfile } from "@/lib/client/profile";
 import { changeToken } from "@/lib/client/token";
 import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
 import { DEITY_CAUSE_ID, getClericDomain, getDeity } from "@/lib/data/srd";
@@ -18,22 +20,25 @@ import {
   formatClassSummaryPt,
   maxSelectableDomains,
 } from "@/lib/game/multiclass";
+import type { ProfileUpdateInput } from "@/lib/game/profile";
 import { formatCp } from "@/lib/game/shop";
 import { defaultTokenForClass } from "@/lib/minis/kaykit";
 import { abilityModifier } from "@/lib/rules/character";
+import { SIZE_LABEL_PT, ageCategoryPt } from "@/lib/rules/physical";
 import type { Alignment, CharacterBuild, EquipSlot } from "@/lib/rules/types";
 import { BagPanel } from "./BagPanel";
 import { ClassesPanel } from "./ClassesPanel";
 import { FeatsPanel } from "./FeatsPanel";
 import { ItemCompare } from "./ItemCompare";
 import { PaperDoll } from "./PaperDoll";
+import { ProfilePanel } from "./ProfilePanel";
 import { SkillsPanel } from "./SkillsPanel";
 import { SpellsPanel } from "./SpellsPanel";
 import { StatBlock } from "./StatBlock";
 import { TokenPanel } from "./TokenPanel";
 import { UniversalShopPanel } from "@/components/UniversalShopPanel";
 
-type Tab = "bag" | "shop" | "classes" | "feats" | "skills" | "spells" | "token";
+type Tab = "bag" | "shop" | "classes" | "feats" | "skills" | "spells" | "profile" | "token";
 
 export interface SheetCombat {
   hp: number;
@@ -55,6 +60,7 @@ export function CharacterSheet({
   performFeats = changeFeats,
   performAlignment = changeAlignment,
   performToken = changeToken,
+  performProfile = changeProfile,
 }: {
   build: CharacterBuild;
   editable: boolean;
@@ -69,6 +75,7 @@ export function CharacterSheet({
   performFeats?: (id: string, selection: FeatSelection) => Promise<CharacterBuild>;
   performAlignment?: (id: string, alignment: Alignment) => Promise<CharacterBuild>;
   performToken?: (id: string, tokenId: string) => Promise<CharacterBuild>;
+  performProfile?: (id: string, input: ProfileUpdateInput) => Promise<CharacterBuild>;
 }) {
   const [tab, setTab] = useState<Tab>("bag");
   const [selectedSlot, setSelectedSlot] = useState<EquipSlot | null>(null);
@@ -154,78 +161,190 @@ export function CharacterSheet({
   return (
     <section className="grid gap-4 text-[#f3e6d0] lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
       <div className="grid gap-4">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-2xl text-[#d4a054]">{build.name}</h2>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-[#b9a48a]">
+        <header className="grid gap-3 rounded-2xl border border-[#3a2a1c] bg-[#18110c] p-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <button
+                type="button"
+                disabled={!editable}
+                title={editable ? "Editar retrato e características físicas" : build.name}
+                onClick={() => {
+                  if (!editable) return;
+                  setTab("profile");
+                  setError(null);
+                  panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                }}
+                className="group relative shrink-0 disabled:cursor-default"
+              >
+                <CharacterAvatar
+                  name={build.name}
+                  portrait={build.portrait}
+                  characterId={build.id}
+                  tokenId={savedTokenId}
+                  size="lg"
+                  shape="rounded"
+                  framed
+                />
+                {editable && (
+                  <span className="absolute inset-x-1 bottom-1 rounded-md bg-[#140f0c]/85 px-1 py-0.5 text-[10px] font-medium text-[#d4a054] opacity-0 transition group-hover:opacity-100">
+                    Retrato
+                  </span>
+                )}
+              </button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <h2 className="text-2xl font-semibold text-[#d4a054]">{build.name}</h2>
+                  {build.profile?.title && (
+                    <span className="text-xs italic text-[#c9af8c]">“{build.profile.title}”</span>
+                  )}
+                </div>
+                {build.ownerName && (
+                  <p className="text-[11px] uppercase tracking-wider text-[#9b866e]">
+                    Jogador: <span className="text-[#e6d7be]">{build.ownerName}</span>
+                  </p>
+                )}
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-[#b9a48a]">
+                  <p>
+                    {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
+                  </p>
+                  {alignmentEditable && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setError(null);
+                        setAlignmentEditor((current) =>
+                          current?.heroId === build.id
+                            ? null
+                            : { heroId: build.id, alignment: build.alignment },
+                        );
+                      }}
+                      className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
+                    >
+                      {editingAlignment ? "Fechar tendência" : "Editar tendência"}
+                    </button>
+                  )}
+                </div>
+                {(deity || isCauseDeity) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
+                    <span className="text-[#d4a054]">Religião:</span>
+                    <span className="text-[#f0e2c0]">
+                      {deity
+                        ? `${deity.name} (${deity.titlePt} · Arma predileta: ${deity.favoredWeaponPt})`
+                        : "Causa ou Ideal"}
+                    </span>
+                  </div>
+                )}
+                {(activeDomains.length > 0 || selectableDomainLimit > 0) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
+                    <span className="text-[#d4a054]">Domínios:</span>
+                    {activeDomains.length > 0 ? (
+                      activeDomains.map((domId) => {
+                        const def = getClericDomain(domId);
+                        return (
+                          <span
+                            key={domId}
+                            title={def?.grantedPowerPt}
+                            className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[11px] text-[#f0e2c0]"
+                          >
+                            {def?.shortName ?? domId}
+                          </span>
+                        );
+                      })
+                    ) : (
+                      <span className="text-[#9b866e]">nenhum</span>
+                    )}
+                    {editable && selectableDomainLimit > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={openDomainsEditor}
+                        className="rounded-full border border-[#3a2a1c] px-2 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
+                      >
+                        Editar domínios
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="text-right text-sm text-[#f3e6d0]">
               <p>
-                {summary.race.name} {formatClassSummaryPt(build)} · {ALIGNMENT_LABEL[build.alignment]}
+                PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
+                {build.xp.toLocaleString("pt-BR")}
+                {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
               </p>
-              {alignmentEditable && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setError(null);
-                    setAlignmentEditor((current) =>
-                      current?.heroId === build.id
-                        ? null
-                        : { heroId: build.id, alignment: build.alignment },
-                    );
-                  }}
-                  className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
-                >
-                  {editingAlignment ? "Fechar tendência" : "Editar tendência"}
-                </button>
+              {build.abilityMethod === "rolled-4d6" && (
+                <span className="mt-1 inline-block rounded-full border border-[#d4a054]/40 bg-[#2a1c14] px-2 py-0.5 text-[10px] text-[#efc383]">
+                  Atributos rolados (4d6)
+                </span>
               )}
             </div>
-            {(deity || isCauseDeity) && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
-                <span className="text-[#d4a054]">Religião:</span>
-                <span className="text-[#f0e2c0]">
-                  {deity
-                    ? `${deity.name} (${deity.titlePt} · Arma predileta: ${deity.favoredWeaponPt})`
-                    : "Causa ou Ideal"}
-                </span>
-              </div>
-            )}
-            {(activeDomains.length > 0 || selectableDomainLimit > 0) && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#b9a48a]">
-                <span className="text-[#d4a054]">Domínios:</span>
-                {activeDomains.length > 0 ? (
-                  activeDomains.map((domId) => {
-                    const def = getClericDomain(domId);
-                    return (
-                      <span
-                        key={domId}
-                        title={def?.grantedPowerPt}
-                        className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2 py-0.5 text-[11px] text-[#f0e2c0]"
-                      >
-                        {def?.shortName ?? domId}
-                      </span>
-                    );
-                  })
-                ) : (
-                  <span className="text-[#9b866e]">nenhum</span>
-                )}
-                {editable && selectableDomainLimit > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={openDomainsEditor}
-                    className="rounded-full border border-[#3a2a1c] px-2 py-0.5 text-[11px] text-[#d4a054] hover:border-[#d4a054] disabled:opacity-40"
-                  >
-                    Editar domínios
-                  </button>
-                )}
-              </div>
-            )}
           </div>
-          <p className="text-sm text-[#f3e6d0]">
-            PV {combat ? `${combat.hp}/${combat.maxHp}` : summary.hp} · CA {summary.ac} · XP{" "}
-            {build.xp.toLocaleString("pt-BR")}
-            {build.goldCp !== undefined ? ` · ${formatCp(build.goldCp)}` : ""}
-          </p>
+
+          {/* Faixa clássica de Dados Básicos Físicos */}
+          <dl className="grid grid-cols-3 gap-1.5 border-t border-[#2a1f16] pt-2.5 text-[11px] sm:grid-cols-4">
+            <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+              <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Tamanho</dt>
+              <dd className="truncate text-[#f3e6d0]">{SIZE_LABEL_PT[summary.race.size]}</dd>
+            </div>
+            {build.profile?.gender && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Gênero</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.gender}</dd>
+              </div>
+            )}
+            {build.profile?.age !== undefined && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Idade</dt>
+                <dd className="truncate text-[#f3e6d0]" title={ageCategoryPt(build.raceId, build.profile.age)}>
+                  {build.profile.age} anos
+                </dd>
+              </div>
+            )}
+            {build.profile?.heightCm !== undefined && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Altura</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.heightCm} cm</dd>
+              </div>
+            )}
+            {build.profile?.weightKg !== undefined && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Peso</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.weightKg} kg</dd>
+              </div>
+            )}
+            {build.profile?.eyes && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Olhos</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.eyes}</dd>
+              </div>
+            )}
+            {build.profile?.hair && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Cabelo</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.hair}</dd>
+              </div>
+            )}
+            {build.profile?.skin && (
+              <div className="rounded-lg bg-[#140f0c] px-2 py-1">
+                <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Pele</dt>
+                <dd className="truncate text-[#f3e6d0]">{build.profile.skin}</dd>
+              </div>
+            )}
+            {!build.profile && editable && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("profile");
+                  panelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+                }}
+                className="col-span-2 rounded-lg border border-dashed border-[#4a3624] bg-[#140f0c] px-2.5 py-1 text-left text-[11px] text-[#d4a054] hover:border-[#d4a054] sm:col-span-3"
+              >
+                + Preencher idade, altura, peso, olhos, cabelo, pele e retrato
+              </button>
+            )}
+          </dl>
         </header>
         {editingAlignment && (
           <div className="grid gap-2.5 rounded-xl border border-[#3a2a1c] bg-[#140f0c] p-3 text-xs">
@@ -348,6 +467,7 @@ export function CharacterSheet({
               ["feats", "Talentos"],
               ["skills", "Perícias"],
               ["spells", "Magias"],
+              ["profile", "Perfil"],
               ["token", "Token"],
             ] as const
           ).map(([id, label]) => (
@@ -414,6 +534,17 @@ export function CharacterSheet({
             editable={editable}
             openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
+          />
+        )}
+        {tab === "profile" && (
+          <ProfilePanel
+            key={build.id}
+            build={build}
+            editable={editable}
+            busy={busy}
+            onSave={(input) =>
+              save(performProfile(build.id, input), "Não foi possível salvar o perfil.")
+            }
           />
         )}
         {tab === "token" && (

@@ -26,11 +26,11 @@ describe("mini manifest", () => {
     expect(miniSpec("orc-arqueiro")?.url).toBe("/minis/tokens/monsters/orc-arqueiro.glb");
   });
 
-  test("player classes use the default hero tokens", () => {
-    expect(miniSpec("fighter")?.url).toBe("/minis/tokens/heroes/dvinte-guerreiro.glb");
-    expect(miniSpec("cleric")?.url).toBe("/minis/tokens/heroes/dvinte-clerigo.glb");
-    expect(miniSpec("rogue")?.url).toBe("/minis/tokens/heroes/dvinte-ladino.glb");
-    expect(miniSpec("wizard")?.url).toBe("/minis/tokens/heroes/dvinte-mago.glb");
+  test("player classes use the Solar default hero tokens while preserving KayKit and legacy tokens", () => {
+    expect(miniSpec("fighter")?.url).toBe("/minis/solar/fighter-m.glb");
+    expect(miniSpec("cleric")?.url).toBe("/minis/solar/cleric-m.glb");
+    expect(miniSpec("rogue")?.url).toBe("/minis/solar/rogue-m.glb");
+    expect(miniSpec("wizard")?.url).toBe("/minis/solar/wizard-m.glb");
     expect(miniSpec("knight")?.url).toBe(
       "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Knight.glb",
     );
@@ -38,9 +38,11 @@ describe("mini manifest", () => {
       "/minis/KayKit_Adventurers_2.0_FREE/Characters/gltf/Ranger.glb",
     );
     expect(miniSpec("mago-de-safira")?.url).toBe("/minis/tokens/heroes/mago-de-safira.glb");
-    expect(miniSpec("paladin")?.url).toContain("Knight.glb");
-    expect(miniSpec("sorcerer")?.url).toContain("Mage.glb");
+    expect(miniSpec("dvinte-guerreiro")?.url).toBe("/minis/tokens/heroes/dvinte-guerreiro.glb");
+    expect(miniSpec("paladin")?.url).toBe("/minis/solar/paladin-m.glb");
+    expect(miniSpec("sorcerer")?.url).toBe("/minis/solar/sorcerer-m.glb");
     expect(miniSpec("barbarian")?.url).toContain("Barbarian.glb");
+    expect(miniSpec("solar-barbarian-m")?.url).toBe("/minis/solar/barbarian-m.glb");
     for (const cls of CLASSES) {
       expect(miniSpec(cls.id)?.url).toBeTruthy();
     }

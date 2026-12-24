@@ -423,20 +423,20 @@ describe("CampaignClient vertical slice flow", () => {
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledWith("/api/characters", { cache: "no-store" }));
 
     fireEvent.click(screen.getByRole("button", { name: "+ Criar herói no wizard" }));
-    expect(screen.getByRole("heading", { name: "Identidade" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Raça e classe" })).toBeTruthy();
 
-    // Passo 1: Identidade
+    // Passo 1: Nome na barra do estúdio + Raça e classe (Humano Guerreiro padrão)
     fireEvent.change(screen.getByPlaceholderText("Ex.: Lyra Ventoforte"), {
       target: { value: "Kaelen da Vigília" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
-    // Passo 2: Raça e classe (Humano Guerreiro padrão)
-    expect(screen.getByRole("heading", { name: "Raça e classe" })).toBeTruthy();
+    // Passo 2: Fé e tendência
+    expect(screen.getByRole("heading", { name: "Fé e tendência" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     // Passo 3: Atributos
-    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     // Passo 4: Perícias e talentos (Humano Guerreiro Nv 1 precisa de 3 talentos; Vitalidade já vem marcado)
@@ -447,7 +447,7 @@ describe("CampaignClient vertical slice flow", () => {
     // Passo 5: Equipamento
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
-    // Passo 6: Aparência
+    // Passo 6: Retrato e físico
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     // Passo 7: Revisão -> Salvar e adicionar à campanha
@@ -485,7 +485,7 @@ describe("CampaignClient vertical slice flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Usar matriz 15–8" }));
+    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));

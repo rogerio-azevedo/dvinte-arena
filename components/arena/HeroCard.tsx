@@ -1,5 +1,6 @@
 "use client";
 
+import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
@@ -71,10 +72,31 @@ export function HeroCard({
         </p>
       }
     >
-      <div className="w-52">
-        <p className="text-xs text-[#b9a48a]">
-          PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
-        </p>
+      <div className="w-56">
+        <div className="flex items-center gap-2.5">
+          {(actor.portrait || actor.miniId?.startsWith("solar-")) && (
+            <CharacterAvatar
+              name={actor.name}
+              portrait={actor.portrait}
+              characterId={actor.id}
+              tokenId={actor.miniId}
+              size="sm"
+              shape="rounded"
+              framed
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-xs text-[#b9a48a]">
+              PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
+            </p>
+            {attack && (
+              <p className="mt-0.5 truncate text-xs text-[#f3e6d0]">
+                {attack.name} · {attack.damage}
+                {attack.damageBonus ? `+${attack.damageBonus}` : ""}
+              </p>
+            )}
+          </div>
+        </div>
         {elevationFeet > 0 && (
           <p
             role="status"
@@ -101,12 +123,6 @@ export function HeroCard({
             className="mt-1.5 cursor-pointer rounded-lg border border-[#e08a7a]/60 bg-[#4a1c15]/90 px-2 py-1 text-[11px] font-medium text-[#ffe5dc] hover:brightness-110"
           >
             ↓ Caído · −4 ataque · CA {rangedAc} dist.
-          </p>
-        )}
-        {attack && (
-          <p className="mt-1 text-xs text-[#f3e6d0]">
-            {attack.name} · {attack.damage}
-            {attack.damageBonus ? `+${attack.damageBonus}` : ""}
           </p>
         )}
         {slots.length > 0 && (

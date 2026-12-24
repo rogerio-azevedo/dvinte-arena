@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const build = (await request.json()) as CharacterBuild;
-  const result = await upsertCharacter(user.id, build);
+  const result = await upsertCharacter(user.id, build, { ownerName: user.name });
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
   return Response.json({ character: result.character });
 }

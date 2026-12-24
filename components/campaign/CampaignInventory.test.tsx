@@ -163,7 +163,7 @@ describe("CampaignInventory", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir ficha" }));
-    expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("dvinte-clerigo");
+    expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("solar-cleric-m");
     fireEvent.click(screen.getByRole("button", { name: "Editar token" }));
     fireEvent.click(screen.getByRole("button", { name: /Clériga · feminino/ }));
     expect(screen.getByTestId("token-preview").getAttribute("data-token")).toBe("solar-cleric-f");

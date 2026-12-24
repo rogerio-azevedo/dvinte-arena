@@ -45,9 +45,10 @@ export default function Home() {
           href="/characters/new"
           className="rounded-2xl border border-[#3a2a1c] bg-[#221812] p-6 hover:border-[#c45c26]"
         >
-          <h2 className="text-xl text-[#d4a054]">Wizard de personagem</h2>
+          <h2 className="text-xl text-[#d4a054]">Forja de Heróis</h2>
           <p className="mt-2 text-sm leading-6 text-[#b9a48a]">
-            Raça, classe, compra de 25 pontos, talentos e equipamento inicial.
+            Arquétipos, compra de pontos ou 4d6, características físicas, galeria de retratos e
+            miniatura 3D ao vivo.
           </p>
         </Link>
         <Link

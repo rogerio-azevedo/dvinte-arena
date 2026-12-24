@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { showsHpBar } from "@/lib/game/hp-display";
 import { FloatingPanel } from "./FloatingPanel";
 import type { CombatState, Combatant } from "@/lib/rules/types";
@@ -82,13 +83,26 @@ export function InitiativeTracker({
               onMouseEnter={() => onHover(unit.id)}
               onMouseLeave={() => onHover(undefined)}
             >
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
-                  unit.team === "party" ? "bg-[#1d4560]" : "bg-[#5c1f1f]"
-                }`}
-              >
-                {initials(unit.name)}
-              </span>
+              {(unit.kind === "pc" || unit.team === "party") &&
+              (unit.portrait || unit.miniId?.startsWith("solar-")) ? (
+                <CharacterAvatar
+                  name={unit.name}
+                  portrait={unit.portrait}
+                  characterId={unit.id}
+                  tokenId={unit.miniId}
+                  size="xs"
+                  shape="circle"
+                  framed={active}
+                />
+              ) : (
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                    unit.team === "party" ? "bg-[#1d4560]" : "bg-[#5c1f1f]"
+                  }`}
+                >
+                  {initials(unit.name)}
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <p className={`truncate text-sm ${dead ? "line-through" : ""}`}>{unit.name}</p>

@@ -30,6 +30,7 @@ export type RangeProps = {
   shield: boolean;
   classId?: string;
   spells?: string[];
+  lighting?: "campfire" | "forge" | "arena";
 };
 const cast = "Ranged_Magic_Shoot";
 export function SolarRange({
@@ -38,6 +39,7 @@ export function SolarRange({
   shield,
   classId,
   spells,
+  lighting = "campfire",
 }: RangeProps) {
   const role = classId ?? tokenId.split("-")[1];
   const magic = SPELLS.find(
@@ -59,14 +61,26 @@ export function SolarRange({
   const [info, setInfo] = useState("Preparando alvo…");
   useEffect(() => {
     const el = canvas.current!;
-    const renderer = new T.WebGLRenderer({ canvas: el, antialias: true });
-    renderer.setClearColor(0x17151f);
+    const renderer = new T.WebGLRenderer({
+      canvas: el,
+      antialias: true,
+      preserveDrawingBuffer: true,
+    });
+    renderer.setClearColor(
+      lighting === "forge" ? 0x1d130f : lighting === "arena" ? 0x18171d : 0x171315,
+    );
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(-2, 2, 1, -1, 0.01, 60);
-    const sun = new T.DirectionalLight(0xfff2cf, 2.1);
+    const sun = new T.DirectionalLight(
+      lighting === "forge" ? 0xffbb73 : lighting === "arena" ? 0xfff5dc : 0xffdfab,
+      2.15,
+    );
     sun.position.set(-3, 6, 4);
-    const rim = new T.DirectionalLight(0x98ccff, 1.6);
+    const rim = new T.DirectionalLight(
+      lighting === "forge" ? 0xff7733 : lighting === "arena" ? 0x98ccff : 0x8dbce8,
+      1.6,
+    );
     rim.position.set(3, 2, -3);
     scene.add(sun, rim, new T.HemisphereLight(0xffeddc, 0x827c99, 1.7));
     const grid = new T.GridHelper(12, 12, 0x564739, 0x322e38);
@@ -347,11 +361,12 @@ export function SolarRange({
       disposeObject(scene);
       renderer.dispose();
     };
-  }, [tokenId, weaponId, shield, attack, ranged, touch]);
+  }, [tokenId, weaponId, shield, attack, ranged, touch, lighting]);
   return (
     <div>
       <canvas
         aria-label="Miniatura 3D"
+        data-hero-stage-canvas="true"
         className="w-full h-72 cursor-grab touch-pan-y rounded-xl active:cursor-grabbing"
         ref={canvas}
       />

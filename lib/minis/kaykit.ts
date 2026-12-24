@@ -191,6 +191,10 @@ export const HERO_TOKENS: HeroToken[] = [
     scale: 1,
     height: 0.9,
   },
+];
+
+/** Tokens legados mantidos apenas para retrocompatibilidade com fichas antigas já salvas. */
+export const LEGACY_HERO_TOKENS: HeroToken[] = [
   {
     id: "mago-de-safira",
     label: "Mago de Safira",
@@ -253,15 +257,17 @@ export const HERO_TOKENS: HeroToken[] = [
   },
 ];
 
+export const ALL_HERO_TOKENS: HeroToken[] = [...HERO_TOKENS, ...LEGACY_HERO_TOKENS];
+
 export const CLASS_DEFAULT_TOKEN: Record<string, string> = {
-  fighter: "dvinte-guerreiro",
-  cleric: "dvinte-clerigo",
-  rogue: "dvinte-ladino",
-  wizard: "dvinte-mago",
-  ranger: "dvinte-arqueiro",
-  barbarian: "barbarian",
-  paladin: "knight",
-  sorcerer: "mage",
+  fighter: "solar-fighter-m",
+  cleric: "solar-cleric-m",
+  rogue: "solar-rogue-m",
+  wizard: "solar-wizard-m",
+  ranger: "solar-ranger-m",
+  barbarian: "solar-barbarian-m",
+  paladin: "solar-paladin-m",
+  sorcerer: "solar-sorcerer-m",
   bard: "solar-bard-m",
   druid: "solar-druid-m",
   monk: "solar-monk-m",
@@ -311,7 +317,7 @@ const TOKEN_WEAPON: Record<string, string> = {
   barbarian: "battleaxe",
 };
 
-const TOKEN_BY_ID = new Map(HERO_TOKENS.map((token) => [token.id, token]));
+const TOKEN_BY_ID = new Map(ALL_HERO_TOKENS.map((token) => [token.id, token]));
 const MONSTER_TOKEN_BY_ID = new Map(MONSTER_TOKENS.map((token) => [token.id, token]));
 const MONSTER_TOKEN_BY_MONSTER = new Map<string, MonsterToken>(
   MONSTER_TOKENS.flatMap((token) => token.monsterIds.map((monsterId) => [monsterId, token] as const)),
@@ -347,17 +353,37 @@ export function resolveHeroToken(miniId: string | undefined): HeroToken | undefi
   return id ? TOKEN_BY_ID.get(id) : undefined;
 }
 
-export function defaultTokenForClass(classId: string): string {
-  return CLASS_DEFAULT_TOKEN[classId] ?? "knight";
+function genderVariant(gender?: string): "f" | "m" {
+  const folded = (gender ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (folded.startsWith("fem") || folded === "f" || folded.includes("mulher")) return "f";
+  return "m";
+}
+
+export function defaultTokenForClass(classId: string, gender?: string): string {
+  const base = CLASS_DEFAULT_TOKEN[classId] ?? "solar-fighter-m";
+  if (gender && base.startsWith("solar-")) {
+    return `${base.slice(0, -1)}${genderVariant(gender)}`;
+  }
+  return base;
 }
 
 export function isHeroTokenId(tokenId: string | undefined): boolean {
   return tokenId !== undefined && TOKEN_BY_ID.has(tokenId);
 }
 
-export function suggestedTokenForWeapon(weaponId: string | undefined, classId: string): string {
-  if (weaponId === "shortbow" || weaponId === "longbow") return "dvinte-arqueiro";
-  return defaultTokenForClass(classId);
+export function suggestedTokenForWeapon(
+  weaponId: string | undefined,
+  classId: string,
+  gender?: string,
+): string {
+  if (weaponId === "shortbow" || weaponId === "longbow") {
+    return `solar-ranger-${genderVariant(gender)}`;
+  }
+  return defaultTokenForClass(classId, gender);
 }
 
 export function isKaykitHero(miniId: string | undefined): boolean {
