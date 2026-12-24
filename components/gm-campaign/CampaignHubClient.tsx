@@ -97,7 +97,38 @@ function groupForSection(section: HubSection): HubGroup {
   return "prep";
 }
 
-export function CampaignHubClient({ campaignId }: { campaignId: string }) {
+const VALID_HUB_SECTIONS = new Set<HubSection>([
+  "overview",
+  "sessions",
+  "chapters",
+  "world",
+  "journal",
+  "creatures",
+  "encounters",
+  "maps",
+  "session-prep",
+]);
+
+function resolveInitialSection(
+  initialSection?: string,
+  initialMapId?: string,
+): HubSection {
+  if (initialSection && VALID_HUB_SECTIONS.has(initialSection as HubSection)) {
+    return initialSection as HubSection;
+  }
+  if (initialMapId) return "maps";
+  return "overview";
+}
+
+export function CampaignHubClient({
+  campaignId,
+  initialSection,
+  initialMapId,
+}: {
+  campaignId: string;
+  initialSection?: string;
+  initialMapId?: string;
+}) {
   const router = useRouter();
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [overview, setOverview] = useState<GmCampaignOverview | null>(null);
@@ -105,7 +136,9 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [section, setSection] = useState<HubSection>("overview");
+  const [section, setSection] = useState<HubSection>(() =>
+    resolveInitialSection(initialSection, initialMapId),
+  );
   const [mapsSubView, setMapsSubView] = useState<"maps" | "scenes">("maps");
   const [customMaps, setCustomMaps] = useState<GmCustomMapSummary[]>([]);
   const [journalInitialSubView, setJournalInitialSubView] = useState<"entries" | "import">(
@@ -911,7 +944,11 @@ export function CampaignHubClient({ campaignId }: { campaignId: string }) {
           </div>
 
           {mapsSubView === "maps" ? (
-            <MapLibraryPanel campaignId={detail.id} onMapsChanged={loadOverview} />
+            <MapLibraryPanel
+              campaignId={detail.id}
+              initialMapId={initialMapId}
+              onMapsChanged={loadOverview}
+            />
           ) : (
             <SceneCreatorPanel
               campaignId={detail.id}

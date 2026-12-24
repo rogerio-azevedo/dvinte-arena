@@ -9,21 +9,31 @@ export const metadata: Metadata = {
 
 export default function MesaCampaignPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
+  searchParams: Promise<{ section?: string; mapId?: string }>;
 }) {
   return (
     <Suspense fallback={<p className="p-8 text-[#b9a48a]">Carregando campanha...</p>}>
-      <CampaignLoader params={params} />
+      <CampaignLoader params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 async function CampaignLoader({
   params,
+  searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
+  searchParams: Promise<{ section?: string; mapId?: string }>;
 }) {
-  const { campaignId } = await params;
-  return <CampaignHubClient campaignId={campaignId} />;
+  const [{ campaignId }, resolvedSearch] = await Promise.all([params, searchParams]);
+  return (
+    <CampaignHubClient
+      campaignId={campaignId}
+      initialSection={resolvedSearch.section}
+      initialMapId={resolvedSearch.mapId}
+    />
+  );
 }

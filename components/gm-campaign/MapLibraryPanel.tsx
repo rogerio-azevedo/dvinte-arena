@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   MAP_CATEGORY_LABELS,
   mapPortableExportSchema,
@@ -18,13 +18,19 @@ import { gmFetch } from "./client-api";
 
 interface MapLibraryPanelProps {
   campaignId: string;
+  initialMapId?: string | null;
   onMapsChanged?: () => Promise<void>;
 }
 
-export function MapLibraryPanel({ campaignId, onMapsChanged }: MapLibraryPanelProps) {
+export function MapLibraryPanel({
+  campaignId,
+  initialMapId,
+  onMapsChanged,
+}: MapLibraryPanelProps) {
   const [maps, setMaps] = useState<GmCustomMapSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingMap, setEditingMap] = useState<GmCustomMapDetail | null>(null);
+  const initialMapOpenedRef = useRef(false);
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<"all" | GmMapCategory>("all");
@@ -79,6 +85,29 @@ export function MapLibraryPanel({ campaignId, onMapsChanged }: MapLibraryPanelPr
       active = false;
     };
   }, [campaignId, includeArchived]);
+
+  useEffect(() => {
+    if (!initialMapId || initialMapOpenedRef.current) return;
+    initialMapOpenedRef.current = true;
+    let active = true;
+    gmFetch<GmCustomMapDetail>(`/api/mesa/${campaignId}/maps/${initialMapId}`)
+      .then((detail) => {
+        if (!active) return;
+        setEditingMap(detail);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Não foi possível abrir o mapa indicado pelo link.",
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, initialMapId]);
 
   async function openEditor(mapId: string) {
     setBusy(true);

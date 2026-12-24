@@ -22,7 +22,8 @@ import {
 import type { ResolvedGmMap } from "@/lib/game/gm-campaign/map-ref";
 import { GmCampaignError } from "./errors";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type MapStoreTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Tx = MapStoreTx;
 
 async function requireActiveMember(tx: Tx, campaignId: string, userId: string) {
   const [member] = await tx
@@ -228,103 +229,179 @@ export async function getCampaignMapRevision(
   );
 }
 
+export async function createCampaignMapTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  input: z.infer<typeof mapCreateSchema>,
+): Promise<GmCustomMapDetail> {
+  await requireGm(tx, campaignId, userId);
+
+  let draft: GmMapDraft;
+  let category: GmMapCategory = input.category;
+  let description = input.description;
+  let sourcePresetId: string | null = null;
+  let tags = input.tags;
+
+  if (input.mode === "from_preset") {
+    if (!input.sourcePresetId) {
+      throw new GmCampaignError("Informe sourcePresetId para copiar um modelo.", 400);
+    }
+    try {
+      const cloned = mapDraftFromPreset(input.sourcePresetId, input.title);
+      draft = cloned.draft;
+      category = input.category || cloned.category;
+      description = description || cloned.description;
+      sourcePresetId = input.sourcePresetId;
+    } catch (err) {
+      throw new GmCampaignError(
+        err instanceof Error ? err.message : "Modelo de mapa inválido.",
+        400,
+      );
+    }
+  } else if (input.mode === "duplicate") {
+    if (!input.sourceMapId) {
+      throw new GmCampaignError("Informe sourceMapId para duplicar um mapa.", 400);
+    }
+    const [orig] = await tx
+      .select()
+      .from(gmMap)
+      .where(and(eq(gmMap.id, input.sourceMapId), eq(gmMap.campaignId, campaignId)));
+    if (!orig) throw new GmCampaignError("Mapa de origem não encontrado nesta campanha.", 404);
+    draft = structuredClone(orig.draft);
+    draft.title = input.title?.trim() || `${orig.title} (Cópia)`;
+    category = orig.category;
+    description = description || orig.description;
+    sourcePresetId = orig.sourcePresetId;
+    tags = tags.length > 0 ? tags : [...(orig.tags ?? [])];
+  } else if (input.mode === "import_json") {
+    if (!input.draft) {
+      throw new GmCampaignError("Informe o documento draft validado para importação.", 400);
+    }
+    draft = structuredClone(input.draft);
+    if (input.title?.trim()) draft.title = input.title.trim();
+  } else {
+    draft = createBlankMapDraft({
+      title: input.title,
+      width: input.width,
+      height: input.height,
+      floorStyle: input.floorStyle,
+      ambientLight: input.ambientLight,
+    });
+  }
+
+  await sanitizeMapBackgroundTx(tx, campaignId, draft, {
+    stripInvalid: input.mode === "import_json",
+  });
+
+  const compiled = compileMapDraftToArenaMap(draft);
+  if (compiled.errors.length > 0 && input.mode === "import_json") {
+    throw new GmCampaignError(compiled.errors[0]!, 400);
+  }
+
+  const id = randomUUID();
+  const now = new Date();
+  const thumbnailSvg = generateMapThumbnailSvg(draft);
+
+  await tx.insert(gmMap).values({
+    id,
+    campaignId,
+    authorId: userId,
+    title: draft.title,
+    description,
+    category,
+    status: "draft",
+    favorite: false,
+    sourcePresetId,
+    tags,
+    draft,
+    thumbnailSvg,
+    latestRevisionId: null,
+    latestRevisionNumber: 0,
+    revision: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const [created] = await tx.select().from(gmMap).where(eq(gmMap.id, id));
+  return rowToDetail(created!);
+}
+
 export async function createCampaignMap(
   userId: string,
   campaignId: string,
   input: z.infer<typeof mapCreateSchema>,
 ): Promise<GmCustomMapDetail> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
+  return db.transaction((tx) => createCampaignMapTx(tx, userId, campaignId, input));
+}
 
-    let draft: GmMapDraft;
-    let category: GmMapCategory = input.category;
-    let description = input.description;
-    let sourcePresetId: string | null = null;
-    let tags = input.tags;
+export async function updateCampaignMapTx(
+  tx: Tx,
+  userId: string,
+  campaignId: string,
+  mapId: string,
+  input: z.infer<typeof mapPatchSchema>,
+  options?: { validateCompiled?: boolean; requireExpectedRevision?: boolean },
+): Promise<GmCustomMapDetail> {
+  await requireGm(tx, campaignId, userId);
+  const [existing] = await tx
+    .select()
+    .from(gmMap)
+    .where(and(eq(gmMap.id, mapId), eq(gmMap.campaignId, campaignId)))
+    .for("update");
+  if (!existing) throw new GmCampaignError("Mapa não encontrado.", 404);
+  if (options?.requireExpectedRevision && input.expectedRevision === undefined) {
+    throw new GmCampaignError("Informe expectedRevision para atualizar o mapa.", 400);
+  }
+  if (
+    input.expectedRevision !== undefined &&
+    existing.revision !== input.expectedRevision
+  ) {
+    throw new GmCampaignError(
+      "Este mapa foi modificado em outra aba. Recarregue antes de salvar.",
+      409,
+      existing.revision,
+    );
+  }
 
-    if (input.mode === "from_preset") {
-      if (!input.sourcePresetId) {
-        throw new GmCampaignError("Informe sourcePresetId para copiar um modelo.", 400);
-      }
-      try {
-        const cloned = mapDraftFromPreset(input.sourcePresetId, input.title);
-        draft = cloned.draft;
-        category = input.category || cloned.category;
-        description = description || cloned.description;
-        sourcePresetId = input.sourcePresetId;
-      } catch (err) {
-        throw new GmCampaignError(
-          err instanceof Error ? err.message : "Modelo de mapa inválido.",
-          400,
-        );
-      }
-    } else if (input.mode === "duplicate") {
-      if (!input.sourceMapId) {
-        throw new GmCampaignError("Informe sourceMapId para duplicar um mapa.", 400);
-      }
-      const [orig] = await tx
-        .select()
-        .from(gmMap)
-        .where(and(eq(gmMap.id, input.sourceMapId), eq(gmMap.campaignId, campaignId)));
-      if (!orig) throw new GmCampaignError("Mapa de origem não encontrado nesta campanha.", 404);
-      draft = structuredClone(orig.draft);
-      draft.title = input.title?.trim() || `${orig.title} (Cópia)`;
-      category = orig.category;
-      description = description || orig.description;
-      sourcePresetId = orig.sourcePresetId;
-      tags = tags.length > 0 ? tags : [...(orig.tags ?? [])];
-    } else if (input.mode === "import_json") {
-      if (!input.draft) {
-        throw new GmCampaignError("Informe o documento draft validado para importação.", 400);
-      }
-      draft = structuredClone(input.draft);
-      if (input.title?.trim()) draft.title = input.title.trim();
-    } else {
-      draft = createBlankMapDraft({
-        title: input.title,
-        width: input.width,
-        height: input.height,
-        floorStyle: input.floorStyle,
-        ambientLight: input.ambientLight,
-      });
-    }
+  const nextDraft = input.draft
+    ? structuredClone(input.draft)
+    : structuredClone(existing.draft);
+  if (input.title !== undefined) {
+    nextDraft.title = input.title;
+  }
+  const nextTitle = input.title ?? nextDraft.title ?? existing.title;
+  nextDraft.title = nextTitle;
 
-    await sanitizeMapBackgroundTx(tx, campaignId, draft, {
-      stripInvalid: input.mode === "import_json",
-    });
+  await sanitizeMapBackgroundTx(tx, campaignId, nextDraft);
 
-    const compiled = compileMapDraftToArenaMap(draft);
-    if (compiled.errors.length > 0 && input.mode === "import_json") {
+  if (options?.validateCompiled) {
+    const compiled = compileMapDraftToArenaMap(nextDraft);
+    if (compiled.errors.length > 0) {
       throw new GmCampaignError(compiled.errors[0]!, 400);
     }
+  }
 
-    const id = randomUUID();
-    const now = new Date();
-    const thumbnailSvg = generateMapThumbnailSvg(draft);
+  const thumbnailSvg = generateMapThumbnailSvg(nextDraft);
+  const now = new Date();
 
-    await tx.insert(gmMap).values({
-      id,
-      campaignId,
-      authorId: userId,
-      title: draft.title,
-      description,
-      category,
-      status: "draft",
-      favorite: false,
-      sourcePresetId,
-      tags,
-      draft,
+  await tx
+    .update(gmMap)
+    .set({
+      title: nextTitle,
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
+      ...(input.tags !== undefined ? { tags: input.tags } : {}),
+      draft: nextDraft,
       thumbnailSvg,
-      latestRevisionId: null,
-      latestRevisionNumber: 0,
-      revision: 1,
-      createdAt: now,
+      revision: existing.revision + 1,
       updatedAt: now,
-    });
+    })
+    .where(eq(gmMap.id, mapId));
 
-    const [created] = await tx.select().from(gmMap).where(eq(gmMap.id, id));
-    return rowToDetail(created!);
-  });
+  const [updated] = await tx.select().from(gmMap).where(eq(gmMap.id, mapId));
+  return rowToDetail(updated!);
 }
 
 export async function updateCampaignMap(
@@ -333,57 +410,7 @@ export async function updateCampaignMap(
   mapId: string,
   input: z.infer<typeof mapPatchSchema>,
 ): Promise<GmCustomMapDetail> {
-  return db.transaction(async (tx) => {
-    await requireGm(tx, campaignId, userId);
-    const [existing] = await tx
-      .select()
-      .from(gmMap)
-      .where(and(eq(gmMap.id, mapId), eq(gmMap.campaignId, campaignId)))
-      .for("update");
-    if (!existing) throw new GmCampaignError("Mapa não encontrado.", 404);
-    if (
-      input.expectedRevision !== undefined &&
-      existing.revision !== input.expectedRevision
-    ) {
-      throw new GmCampaignError(
-        "Este mapa foi modificado em outra aba. Recarregue antes de salvar.",
-        409,
-        existing.revision,
-      );
-    }
-
-    const nextDraft = input.draft
-      ? structuredClone(input.draft)
-      : structuredClone(existing.draft);
-    if (input.title !== undefined) {
-      nextDraft.title = input.title;
-    }
-    const nextTitle = input.title ?? nextDraft.title ?? existing.title;
-    nextDraft.title = nextTitle;
-
-    await sanitizeMapBackgroundTx(tx, campaignId, nextDraft);
-
-    const thumbnailSvg = generateMapThumbnailSvg(nextDraft);
-    const now = new Date();
-
-    await tx
-      .update(gmMap)
-      .set({
-        title: nextTitle,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.category !== undefined ? { category: input.category } : {}),
-        ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
-        ...(input.tags !== undefined ? { tags: input.tags } : {}),
-        draft: nextDraft,
-        thumbnailSvg,
-        revision: existing.revision + 1,
-        updatedAt: now,
-      })
-      .where(eq(gmMap.id, mapId));
-
-    const [updated] = await tx.select().from(gmMap).where(eq(gmMap.id, mapId));
-    return rowToDetail(updated!);
-  });
+  return db.transaction((tx) => updateCampaignMapTx(tx, userId, campaignId, mapId, input));
 }
 
 export async function publishCampaignMap(

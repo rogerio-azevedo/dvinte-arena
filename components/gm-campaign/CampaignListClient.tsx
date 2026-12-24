@@ -125,13 +125,21 @@ export function CampaignListClient() {
             e conduza a sessão no PC ou celular com IA híbrida e regras 3.5.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="rounded-xl bg-[#c45c26] px-4 py-2.5 text-sm font-medium text-white shadow hover:bg-[#d9692f]"
-        >
-          {showCreate ? "Fechar formulário" : "+ Nova Campanha como Mestre"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/mesa/conexoes-ia"
+            className="rounded-xl border border-[#3a2a1c] bg-[#1a130e] px-3.5 py-2.5 text-sm text-[#d4a054] hover:border-[#d4a054]/60"
+          >
+            Conexões IA (MCP)
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowCreate((v) => !v)}
+            className="rounded-xl bg-[#c45c26] px-4 py-2.5 text-sm font-medium text-white shadow hover:bg-[#d9692f]"
+          >
+            {showCreate ? "Fechar formulário" : "+ Nova Campanha como Mestre"}
+          </button>
+        </div>
       </div>
 
       {error && (
