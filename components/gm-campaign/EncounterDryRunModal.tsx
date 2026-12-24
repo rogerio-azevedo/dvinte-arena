@@ -415,7 +415,7 @@ export function EncounterDryRunModal({
                 SIMULAÇÃO
               </span>
               <h3 className="truncate text-sm font-semibold text-[#f0c36a]">
-                Ensaio isolado · {state.run.title}
+                Ensaio (Dry-run) · {state.run.title}
               </h3>
               <span className="rounded-full border border-emerald-700/60 bg-emerald-950/50 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
                 Snapshots descartáveis · sem salvar na campanha

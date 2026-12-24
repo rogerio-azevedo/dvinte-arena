@@ -1981,30 +1981,29 @@ export async function readGmSessionSnapshot(
       }
 
       const nowMs = Date.now();
-      const [presenceByUser, activePcLeases, recentlyReclaimedNotices] = await Promise.all([
-        loadSessionPresenceMapTx(tx, {
-          campaignId: camp.id,
-          sessionId: sess.id,
-          sessionOpenedAt: sess.openedAt,
-          memberUserIds: members.map((m) => m.userId),
-          nowMs,
-        }),
-        sess.activeRunId
-          ? loadActivePcLeasesForRunTx(tx, {
-              campaignId: camp.id,
-              sessionId: sess.id,
-              encounterRunId: sess.activeRunId,
-            })
-          : Promise.resolve([]),
+      const presenceByUser = await loadSessionPresenceMapTx(tx, {
+        campaignId: camp.id,
+        sessionId: sess.id,
+        sessionOpenedAt: sess.openedAt,
+        memberUserIds: members.map((m) => m.userId),
+        nowMs,
+      });
+      const activePcLeases = sess.activeRunId
+        ? await loadActivePcLeasesForRunTx(tx, {
+            campaignId: camp.id,
+            sessionId: sess.id,
+            encounterRunId: sess.activeRunId,
+          })
+        : [];
+      const recentlyReclaimedNotices =
         member.role !== "gm"
-          ? loadRecentReclaimedNoticesForOwnerTx(tx, {
+          ? await loadRecentReclaimedNoticesForOwnerTx(tx, {
               campaignId: camp.id,
               sessionId: sess.id,
               ownerUserId: userId,
               nowMs,
             })
-          : Promise.resolve([]),
-      ]);
+          : [];
       const artifactsEnabled = isGmArtifactsEnabled();
       const pcTemporaryControlEnabled = isGmPcTemporaryControlEnabled();
       let ownedArtifacts: PlayerOwnedArtifactView[] | undefined;

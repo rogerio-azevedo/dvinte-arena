@@ -206,11 +206,27 @@ function actionLabel(action: CombatAction, combat: CombatState): string {
     case "stand-up":
       return "Levantar-se";
     case "total-defense":
-      return "Defesa total";
+      return "Defesa total (+4 CA)";
     case "withdraw":
       return "Retirada";
     case "rage":
-      return "Fúria";
+      return "Entrar em Fúria";
+    case "smite":
+      return "Destruir o Mal";
+    case "power-attack":
+      return action.amount
+        ? `Ataque Poderoso (−${action.amount} atq / +${action.amount} dano)`
+        : "Ataque Poderoso (Desligar)";
+    case "combat-expertise":
+      return action.amount
+        ? `Especialização (−${action.amount} atq / +${action.amount} CA)`
+        : "Especialização (Desligar)";
+    case "swap-weapon":
+      return action.drop ? "Largar e trocar arma" : "Trocar arma";
+    case "use-item":
+      return `Usar item (${action.itemId ?? "consumível"})`;
+    case "monster-ability":
+      return `Habilidade: ${action.abilityId ?? "especial"}${target ? ` → ${target}` : ""}`;
     case "lay-on-hands":
       return `Impor Mãos ${target ?? ""}`;
     case "stabilize":
@@ -416,10 +432,6 @@ export function SessionTableClient({
           json: { clientTabId: tabId, status, visibilityState },
         });
         if (!stopped && res.reclaimedLeases && res.reclaimedLeases.length > 0) {
-          const names = res.reclaimedLeases.map((r) => r.heroName).join(", ");
-          setToast(
-            `Você retornou à mesa e retomou o controle de ${names}. Ações anteriores resolvidas foram mantidas.`,
-          );
           void loadSnapshot(viewAsPlayer, viewAsHeroId);
         }
       } catch {
@@ -819,14 +831,35 @@ export function SessionTableClient({
       snapshot.encounter &&
       snapshot.encounter.legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
   );
-  const allNonMoveActions = (snapshot.encounter?.legalActions ?? []).filter(
-    (a) =>
-      a.type !== "move" &&
-      a.type !== "five-foot-step" &&
-      a.type !== "face" &&
-      a.type !== "aoo" &&
-      a.type !== "decline-aoo",
-  );
+  const allNonMoveActions = (() => {
+    const seen = new Set<string>();
+    const list: CombatAction[] = [];
+    for (const a of snapshot.encounter?.legalActions ?? []) {
+      if (
+        a.type === "move" ||
+        a.type === "five-foot-step" ||
+        a.type === "face" ||
+        a.type === "aoo" ||
+        a.type === "decline-aoo"
+      ) {
+        continue;
+      }
+      const key = `${a.type}|${a.targetId ?? ""}|${a.attackId ?? ""}|${a.spellId ?? ""}|${a.itemId ?? ""}|${a.abilityId ?? ""}|${a.style ?? ""}|${a.amount ?? ""}|${a.edgeId ?? ""}|${a.defensive ? 1 : 0}|${a.damageMode ?? "lethal"}|${a.restraintKind ?? ""}|${a.escapeMethod ?? ""}|${a.holdId ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(a);
+    }
+    const actionPriority = (t: CombatAction["type"]): number => {
+      if (t === "attack" || t === "full-attack" || t === "charge") return 1;
+      if (t === "cast" || t === "monster-ability" || t === "lay-on-hands" || t === "stabilize") return 2;
+      if (t === "stand-up" || t === "total-defense" || t === "withdraw") return 3;
+      if (t.startsWith("grapple-")) return 4;
+      if (t === "rage" || t === "smite" || t === "use-item" || t === "climb") return 5;
+      if (t === "end-turn") return 6;
+      return 7; // power-attack / combat-expertise / swap-weapon
+    };
+    return list.sort((a, b) => actionPriority(a.type) - actionPriority(b.type));
+  })();
   const hasNonlethalOption = allNonMoveActions.some((a) => a.damageMode === "nonlethal");
   const effectiveDamageMode: "lethal" | "nonlethal" = hasNonlethalOption
     ? attackDamageMode
