@@ -7,7 +7,9 @@ Arquivos-fonte de distribuição em **GLB autocontido**: geometria, materiais, r
 | [Goblin Sucateiro (Batedor)](goblins/README.md) | `goblin-sucateiro.glb` | Pequeno, 1×1 | `Idle`, `Walk`, `Attack`, `Hit`, `Death` |
 | Goblin Guarda | `goblin-guarda.glb` | Pequeno, 1×1 | `Idle`, `Walk`, `Attack`, `Hit`, `Death` |
 | Hobgoblin Capataz | `hobgoblin-capataz.glb` | Médio, 1×1 | `Sword_Shield_Slash` |
-| Quebra-Ferro | `orc-guerreiro.glb` | Médio, 1×1 | `Axe_Heavy_Chop` |
+| [Orc Batedor](orcs/README.md) | `orc-batedor.glb` | Médio, 1×1 | `Axe_Heavy_Chop` |
+| [Orc da Guarda](orcs/README.md) | `orc-guarda.glb` | Médio, 1×1 | `Axe_Heavy_Chop` |
+| [Quebra-Ferro](orcs/README.md) | `orc-guerreiro.glb` | Médio, 1×1 | `Axe_Heavy_Chop` |
 | Olho-de-Breu | `orc-arqueiro.glb` | Médio, 1×1 | `Ranged_Bow_Draw`, `Ranged_Bow_Release` (corda animada) |
 | Racha-Pedra | `ogro-racha-pedra.glb` | Grande, 2×2 | `Club_Heavy_Smash` |
 | [Kobold de Elite](kobolds/README.md) | `kobold-elite.glb` | Pequeno, 1×1 | `Spear_Thrust` |

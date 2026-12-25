@@ -47,7 +47,6 @@ const copper=M("Cobre de vigia",0xaf7040,.42), bronze=M("Latão velho",0x9d8051,
 const leather=M("Couro velho",0x473331), clothBlue=M("Pano azul petróleo",0x3c6875), burgundy=M("Pano carmim",0x7b3035), ink=M("Carvão",0x24222a);
 const Y=new T.Vector3(0,1,0);
 const fromFile=async p=>{const buf=await fs.readFile(p);return loader.parseAsync(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),"");};
-const monsterFile=(s)=>path.join(repo,"public/minis/tokens/monsters",s+".glb");
 const B=(root,n)=>{const x=root.getObjectByName(n.replaceAll(".",""));if(!x)throw Error("Nó desconhecido: "+n);return x;};
 function layered(p,n,layers,m,seg=12){
  const v=[],ix=[];
@@ -104,7 +103,7 @@ function addVariant(meta,scene,clips){scene.name=meta.id;models.push({...meta,sc
  addVariant({id:"guardiao-kobold",name:"Guardião Kobold",chapter:3,size:"small",footprint:"1×1",footprintCells:1,targetHeight:.86,elevation:0,impactCueMs:640,srdReference:"Kobold, 1st-Level Warrior (porte Small); variante visual, sem novo bloco de regras",original:"assets/monsters/kobold.glb",notes:"Elmo segmentado de vigia, penacho azul, tabardo do selo e lança de sílex com flâmula. Estocada da família preservada."}, r,clipsFrom(r,g,{Idle:"Idle_A",Walk:"Walking_A",Attack:"Spear_Thrust",Hit:"Hit_A",Death:"Death_A"}));
 }
 {
- const g=await fromFile(monsterFile("orc-guerreiro")),r=g.scene,c=B(r,"chest"),h=B(r,"head"),hip=B(r,"hips");
+ const g=await fromFile(path.join(repo,"assets/monsters/orc-guerreiro.glb")),r=g.scene,c=B(r,"chest"),h=B(r,"head"),hip=B(r,"hips");
  // Add a second shoulder and a broad segmented hauberk, without replacing the known axe or grip.
  ell(c,"Corselete escuro",[0,.052,.153],[.277,.176,.091],steelDark,13);
  for(let i=0;i<4;i++){
@@ -131,7 +130,7 @@ function addVariant(meta,scene,clips){scene.name=meta.id;models.push({...meta,sc
   const k=a.name==="Attack"?.28:a.name==="Walk"?.18:.06;
   a.tracks.push(rotation(back.name,[0,a.duration*.33,a.duration*.66,a.duration],[[0,0,0],[k,-k*.26,.05],[-k*.23,.06,-.03],[0,0,0]]));
  }
- addVariant({id:"capitao-orc",name:"Capitão Orc",chapter:5,size:"medium",footprint:"1×1",footprintCells:1,targetHeight:1.13,elevation:0,impactCueMs:840,srdReference:"Orc, 1st-Level Warrior (porte Medium); variante visual, sem ficha de capitão criada",original:"public/minis/tokens/monsters/orc-guerreiro.glb",notes:"Corselete de placas, ombreiras reforçadas, meia-capa carmim e cravos de comando. Mantém a machadada pesada reconhecível."},r,clips);
+ addVariant({id:"capitao-orc",name:"Capitão Orc",chapter:5,size:"medium",footprint:"1×1",footprintCells:1,targetHeight:1.13,elevation:0,impactCueMs:840,srdReference:"Orc, 1st-Level Warrior (porte Medium); variante visual, sem ficha de capitão criada",original:"assets/monsters/orc-guerreiro.glb",notes:"Corselete de placas, ombreiras reforçadas, meia-capa carmim e cravos de comando. Mantém a machadada pesada reconhecível."},r,clips);
 }
 function rotation(name,times,v){return new T.QuaternionKeyframeTrack(name+".quaternion",times,v.flatMap(e=>new T.Quaternion().setFromEuler(new T.Euler(...e)).toArray()));}
 async function fromKnight(){

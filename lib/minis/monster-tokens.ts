@@ -198,6 +198,13 @@ export function combatantVisualMiniId(actor: {
     /^valdoria-(?:ch02-tome|ch03-(?:patrol|ronda|guardian))-enemy-[1-9]\d*$/.test(actor.id) &&
     /^Kobold (?:de Elite|Veterano|Ancestral)(?: \d+)?$/.test(actor.name)
   ) return KOBOLD_ELITE_TOKEN.id;
+  if (actor.team === "monsters" && actor.miniId === "orc-1st-level-warrior") {
+    if (/^valdoria-ch05-(camp|gallery)-enemy-[1-9]\d*$/.test(actor.id)) return ORC_BATEDOR_TOKEN.id;
+    if (/^valdoria-ch05-captain-enemy-[1-9]\d*$/.test(actor.id)) return ORC_GUARDA_TOKEN.id;
+    // In the blockade the adaptive roster can also name a weaker scout.
+    if (/^valdoria-ch05-blockade-enemy-[1-9]\d*$/.test(actor.id) && /^Orc Batedor\b/.test(actor.name))
+      return ORC_BATEDOR_TOKEN.id;
+  }
   return actor.miniId;
 }
 
@@ -345,6 +352,26 @@ export const ORC_GUERREIRO_TOKEN: MonsterToken = {
   walkTimeScale: 1.45,
   monsterIds: ["orc-1st-level-warrior", "orc"],
   notes: "Normalizado para 1,053 unidades; golpe pesado de machado (Axe_Heavy_Chop). Distinto do arqueiro.",
+};
+
+export const ORC_BATEDOR_TOKEN: MonsterToken = {
+  ...ORC_GUERREIRO_TOKEN,
+  id: "orc-batedor",
+  label: "Orc Batedor",
+  displayName: "Orc Batedor",
+  url: `${MONSTER_TOKENS_DIR}/orc-batedor.glb`,
+  monsterIds: [],
+  notes: "Batedor da ponte com faixa ocre, couraça de couro e machado de guerra.",
+};
+
+export const ORC_GUARDA_TOKEN: MonsterToken = {
+  ...ORC_GUERREIRO_TOKEN,
+  id: "orc-guarda",
+  label: "Orc da Guarda",
+  displayName: "Orc da Guarda",
+  url: `${MONSTER_TOKENS_DIR}/orc-guarda.glb`,
+  monsterIds: [],
+  notes: "Guarda do capitão com elmo de aço, ombreiras e tabardo azul.",
 };
 
 /**
@@ -936,6 +963,8 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   KOBOLD_TOKEN,
   KOBOLD_ELITE_TOKEN,
   ORC_GUERREIRO_TOKEN,
+  ORC_BATEDOR_TOKEN,
+  ORC_GUARDA_TOKEN,
   ORC_ARQUEIRO_TOKEN,
   MORCEGO_ATROZ_TOKEN,
   OGRO_RACHA_PEDRA_TOKEN,

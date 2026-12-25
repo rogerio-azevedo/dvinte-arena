@@ -60,36 +60,36 @@
       "elevation": 0,
       "impactCueMs": 840,
       "srdReference": "Orc, 1st-Level Warrior (porte Medium); variante visual, sem ficha de capitão criada",
-      "original": "public/minis/tokens/monsters/orc-guerreiro.glb",
+      "original": "assets/monsters/orcs/build.ts",
       "notes": "Corselete de placas, ombreiras reforçadas, meia-capa carmim e cravos de comando. Mantém a machadada pesada reconhecível.",
       "file": "glbs/capitao-orc.glb",
-      "bytes": 727380,
+      "bytes": 663716,
       "bounds": [
-        1.435,
-        1.601,
-        0.619
+        1.578,
+        1.78,
+        1.135
       ],
       "walkTimeScale": 1,
       "clips": {
         "Idle": {
-          "durationMs": 1067,
-          "tracks": 45
+          "durationMs": 2400,
+          "tracks": 13
         },
         "Walk": {
-          "durationMs": 1067,
-          "tracks": 45
+          "durationMs": 1050,
+          "tracks": 19
         },
         "Attack": {
-          "durationMs": 1580,
-          "tracks": 45
+          "durationMs": 1680,
+          "tracks": 17
         },
         "Hit": {
-          "durationMs": 667,
-          "tracks": 45
+          "durationMs": 520,
+          "tracks": 11
         },
         "Death": {
-          "durationMs": 800,
-          "tracks": 46
+          "durationMs": 1340,
+          "tracks": 19
         }
       }
     },
