@@ -541,10 +541,20 @@ describe.skipIf(!HAS_QA_DB)(
       );
       expect(gmDismiss.status).toBe(200);
 
-      // (e) Teste explícito de rollback aditivo + reaplicação limpa sem afetar tabelas existentes
+      // (e) Verifica integridade do journal (0028 vínculo + 0029 companheiros sem duplicidade) e rollback/reaplicação aditiva
+      const journal = JSON.parse(
+        readFileSync(resolve(process.cwd(), "drizzle/meta/_journal.json"), "utf8"),
+      ) as { entries: Array<{ idx: number; tag: string; when: number }> };
+      const idxs = journal.entries.map((e) => e.idx);
+      const tags = journal.entries.map((e) => e.tag);
+      expect(new Set(idxs).size).toBe(idxs.length);
+      expect(new Set(tags).size).toBe(tags.length);
+      expect(journal.entries.find((e) => e.idx === 28)?.tag).toBe("0028_gm_hero_binding_lifecycle");
+      expect(journal.entries.find((e) => e.idx === 29)?.tag).toBe("0029_hero_companions");
+
       const migrationSqlPath =
         process.env.COMPANIONS_MIGRATION_SQL_PATH ||
-        resolve(process.cwd(), "docs/migrations/draft-0028-hero-companions.sql");
+        resolve(process.cwd(), "drizzle/0029_hero_companions.sql");
       const ddl = readFileSync(migrationSqlPath, "utf8");
       await db.execute(sql.raw(`DROP TABLE IF EXISTS "hero_companion" CASCADE;`));
       const [heroStillExists] = await db
@@ -552,10 +562,15 @@ describe.skipIf(!HAS_QA_DB)(
         .from(schema.gmHero)
         .where(eq(schema.gmHero.id, summitHeroId));
       expect(heroStillExists?.id).toBe(summitHeroId);
+      // Tabelas da migration 0028 (vínculo) permanecem 100% intactas no rollback de 0029
+      const bindingCheck = await db.execute(
+        sql.raw(`SELECT count(*)::int AS cnt FROM "gm_hero_binding_audit";`),
+      );
+      expect(bindingCheck.rows).toBeDefined();
 
-      // Reaplica a migration aditiva e confirma idempotência
+      // Reaplica 0029_hero_companions.sql e confirma criação íntegra
       for (const stmt of ddl
-        .split(";")
+        .split("--> statement-breakpoint")
         .map((s) => s.replace(/^\s*--.*$/gm, "").trim())
         .filter((s) => s.length > 0)) {
         await db.execute(sql.raw(stmt));

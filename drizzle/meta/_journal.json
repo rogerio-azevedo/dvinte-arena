@@ -204,6 +204,13 @@
       "when": 1798163228933,
       "tag": "0028_gm_hero_binding_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798208055136,
+      "tag": "0029_hero_companions",
+      "breakpoints": true
     }
   ]
 }
