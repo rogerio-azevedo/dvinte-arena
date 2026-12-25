@@ -252,11 +252,35 @@ function localizeNaturalNamePt(raw: string, index: number, count: number): strin
   return count > 1 ? `${raw.trim()}${side}` : raw.trim();
 }
 
+const DERIVED_ATTACKS_CACHE = new WeakMap<
+  MonsterDef,
+  { attacks: AttackProfile[]; naturalSlots: NaturalSlot[] }
+>();
+
 /**
  * Deriva os ataques naturais e slots da forma a partir do overlay curado (quando disponível)
  * ou da rotina `fullAttackText` do SRD 3.5, respeitando alcance real da criatura e primário/secundário.
  */
 export function deriveTransformedAttacks(monster: MonsterDef): {
+  attacks: AttackProfile[];
+  naturalSlots: NaturalSlot[];
+} {
+  const cached = DERIVED_ATTACKS_CACHE.get(monster);
+  if (cached) {
+    return {
+      attacks: cached.attacks.map((atk) => ({ ...atk })),
+      naturalSlots: cached.naturalSlots.map((slot) => ({ ...slot })),
+    };
+  }
+  const result = computeDerivedTransformedAttacks(monster);
+  DERIVED_ATTACKS_CACHE.set(monster, result);
+  return {
+    attacks: result.attacks.map((atk) => ({ ...atk })),
+    naturalSlots: result.naturalSlots.map((slot) => ({ ...slot })),
+  };
+}
+
+function computeDerivedTransformedAttacks(monster: MonsterDef): {
   attacks: AttackProfile[];
   naturalSlots: NaturalSlot[];
 } {
@@ -397,6 +421,38 @@ export function deriveTransformedSpecialAbilities(
   return specs;
 }
 
+const LEGACY_SHORT_MONSTER_IDS = new Set([
+  "kobold",
+  "goblin",
+  "skeleton",
+  "orc",
+  "zombie",
+  "hobgoblin",
+]);
+
+let cachedCanonicalMonsters: MonsterDef[] | null = null;
+let cachedAnimalMonsters: MonsterDef[] | null = null;
+
+function getCanonicalMonsters(): MonsterDef[] {
+  if (!cachedCanonicalMonsters) {
+    const seen = new Set<string>();
+    cachedCanonicalMonsters = [];
+    for (const monster of MONSTERS) {
+      if (seen.has(monster.id) || LEGACY_SHORT_MONSTER_IDS.has(monster.id)) continue;
+      seen.add(monster.id);
+      cachedCanonicalMonsters.push(monster);
+    }
+  }
+  return cachedCanonicalMonsters;
+}
+
+function getAnimalMonsters(): MonsterDef[] {
+  if (!cachedAnimalMonsters) {
+    cachedAnimalMonsters = getCanonicalMonsters().filter((m) => /^animal\b/i.test(m.type));
+  }
+  return cachedAnimalMonsters;
+}
+
 export function listEligibleTransformationForms(
   actor: Pick<Combatant, "druidLevel" | "level" | "casterLevel" | "familiarWildShapeFormIds">,
   sourceKind: TransformationSourceKind,
@@ -408,16 +464,11 @@ export function listEligibleTransformationForms(
     sourceKind === "polymorph" ? PRIORITY_POLYMORPH_IDS : PRIORITY_WILD_SHAPE_IDS;
   const searchLower = options?.search?.trim().toLowerCase() ?? "";
 
-  const seen = new Set<string>();
+  const candidates =
+    sourceKind === "wild-shape" ? getAnimalMonsters() : getCanonicalMonsters();
   const forms: TransformationFormOption[] = [];
 
-  for (const monster of MONSTERS) {
-    if (seen.has(monster.id)) continue;
-    // Ignora aliases legados curtos (goblin, wolf já é canônico)
-    if (["kobold", "goblin", "skeleton", "orc", "zombie", "hobgoblin"].includes(monster.id)) {
-      continue;
-    }
-    seen.add(monster.id);
+  for (const monster of candidates) {
 
     let elig: TransformationEligibility;
     if (sourceKind === "wild-shape") {

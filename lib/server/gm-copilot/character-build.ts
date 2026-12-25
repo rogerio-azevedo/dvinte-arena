@@ -65,7 +65,6 @@ import {
   formatClassSummaryPt,
   maxSelectableDomains,
   multiclassClassSkills,
-  multiclassHitPoints,
   multiclassProficiencies,
   multiclassSkillBudget,
   totalCharacterLevel,
@@ -99,14 +98,6 @@ import {
   pointBuyTotal,
   xpForLevel,
 } from "@/lib/rules/character";
-import {
-  buildLegacyImportAudit,
-  legacyImportBlueprintSchema,
-  rolledAbilityPoolSchema,
-  validateLegacyImportBuild,
-  type LegacyImportActorContext,
-} from "@/lib/rules/legacy-import";
-import { validateRolledAbilities } from "@/lib/rules/physical";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";

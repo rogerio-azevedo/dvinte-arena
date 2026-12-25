@@ -143,25 +143,25 @@ export const BESTIARIO_LOTE02_TOKENS: MonsterToken[] = [
   lote02Token({
     id: "deinonychus",
     label: "Deinonychus",
-    size: "large",
-    targetHeight: 1.28,
+    size: "medium",
+    targetHeight: 0.92,
     impactCueMs: 470,
     previewYaw: -0.82,
     walkTimeScale: 1.2,
     notes:
-      "Predador bípede emplumado Grande (2×2) com crista rubra, cauda rígida e golpe de garra-foice.",
+      "Predador bípede emplumado Médio (1×1) com crista rubra, cauda rígida e golpe de garra-foice.",
   }),
   lote02Token({
     id: "megaraptor",
     label: "Megaraptor",
-    size: "huge",
-    targetHeight: 1.98,
+    size: "large",
+    targetHeight: 1.48,
     impactCueMs: 540,
     previewYaw: -0.82,
     walkTimeScale: 1.12,
     heavyImpactShake: 0.28,
     notes:
-      "Megaraptor Enorme (3×3) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
+      "Megaraptor Grande (2×2) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
   }),
   lote02Token({
     id: "elasmosaurus",

@@ -84,19 +84,23 @@ describe("Fatia D — Fluxo E2E beta sintético (Mestre + Jogador, prévia fiel 
 
     expect(preview.valid).toBe(true);
     expect(preview.build).toBeDefined();
-    expect(preview.combatantSmoke?.bab).toBe(9); // Druida 8 (+6) + Metamorfo 5 (+3)
-    expect(preview.combatantSmoke?.saves).toEqual({ fort: 12, ref: 6, will: 10 }); // bases 10/3/7 + Con+2/Des+3/Sab+3
-    expect(preview.combatantSmoke?.hp).toBe(111);
-    expect(preview.combatantSmoke?.canonicalHp).toBe(94);
-    expect(preview.combatantSmoke?.hpDivergence).toBe(17);
-    expect(preview.combatantSmoke?.casterLevel).toBe(8);
-    expect(preview.combatantSmoke?.druidWildShapePerDay).toBe(3);
+    // Contrato unificado legado: rascunho com pendências (`allowIncompleteChoices: true`) mantém combatantSmoke === null
+    expect(preview.combatantSmoke).toBeNull();
+    expect(preview.summary?.bab).toBe(9); // Druida 8 (+6) + Metamorfo 5 (+3)
+    expect(preview.summary?.saves).toEqual({ fort: 12, ref: 6, will: 10 }); // bases 10/3/7 + Con+2/Des+3/Sab+3
+    expect(preview.summary?.hp).toBe(111);
+    expect(preview.summary?.canonicalHp).toBe(94);
+    expect(preview.summary?.hpDivergence).toBe(17);
+    const previewCombatant = combatantFromBuild(preview.build!, { x: 0, y: 0 });
+    expect(previewCombatant.casterLevel).toBe(8);
+    expect(previewCombatant.wildShapeUsesMax).toBe(3);
     expect(preview.build?.feats).toEqual([]); // ZERO fabricação de talentos!
     expect(preview.build?.skillRanks).toEqual({}); // ZERO fabricação de perícias!
     expect(preview.build?.legacyImport?.pendingReviewItems).toHaveLength(5);
 
-    // Texto de prévia destaca Metamorfo de Guerra e pendências sem omitir divergência de PV
+    // Texto de prévia destaca rascunho legado incompleto e pendências sem omitir divergência de PV
     const text = formatCharacterPreviewText(preview);
+    expect(text).toContain("RASCUNHO LEGADO INCOMPLETO");
     expect(text).toContain("Summit Sintético (Beta)");
     expect(text).toContain("111");
     expect(text).toContain("94");

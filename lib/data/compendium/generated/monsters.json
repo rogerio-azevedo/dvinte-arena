@@ -2562,7 +2562,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -2602,7 +2603,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -3274,7 +3275,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3314,7 +3316,7 @@
       "will": 5
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsight 120 ft., hold breath, low-light vision"
   },
   {
@@ -3633,7 +3635,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3674,7 +3677,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Distraction, wounding",
     "specialQualitiesText": "Blindsense 20 ft., half damage from slashing and piercing, low-light vision, swarm traits"
   },
@@ -3694,7 +3697,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3734,7 +3738,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -3753,7 +3757,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3794,7 +3799,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -3814,7 +3819,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3855,7 +3861,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -4232,7 +4238,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -4273,7 +4280,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Stampede",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -5963,7 +5970,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -6004,7 +6012,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Ferocity",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -7989,7 +7997,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8029,7 +8038,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsight 120 ft., hold breath, low-light vision"
   },
   {
@@ -8108,7 +8117,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8148,7 +8158,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -8647,7 +8657,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8687,7 +8698,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Trip",
     "specialQualitiesText": "Low-light vision, scent, sprint"
   },
@@ -9311,7 +9322,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -9352,7 +9364,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "controller",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 1d3+4, improved grab",
     "specialQualitiesText": "Scent"
   },
@@ -9373,7 +9385,8 @@
       "bestiario",
       "core",
       "huge",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -9414,7 +9427,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "controller",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 1d8+10, improved grab",
     "specialQualitiesText": "Scent"
   },
@@ -10357,7 +10370,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -10398,7 +10412,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Hold breath, low-light vision"
   },
@@ -10418,7 +10432,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -10459,7 +10474,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Hold breath, low-light vision"
   },
@@ -10658,7 +10673,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -10700,7 +10716,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -11503,7 +11519,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11544,7 +11561,7 @@
       "will": 9
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -11625,7 +11642,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11666,7 +11684,7 @@
       "will": 7
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, pounce, rake 1d6+3",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -11747,7 +11765,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11788,7 +11807,7 @@
       "will": 12
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, swallow whole",
     "specialQualitiesText": "Keen scent"
   },
@@ -11808,7 +11827,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11849,7 +11869,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, pounce, rake 2d4+4",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -13865,7 +13885,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -13905,7 +13926,7 @@
       "will": 4
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -22136,7 +22157,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -22176,7 +22198,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -22195,7 +22217,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -22235,7 +22258,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -23880,7 +23903,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -23921,7 +23945,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab",
     "specialQualitiesText": "Scent"
   },
@@ -23941,7 +23965,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -23982,7 +24007,7 @@
       "will": 12
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce, improved grab, rake 2d6+5",
     "specialQualitiesText": "Scent"
   },
@@ -24061,7 +24086,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24102,7 +24128,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, pounce, rake 1d3+1",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -24240,7 +24266,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24281,7 +24308,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce, improved grab, rake 1d4+2",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -25132,7 +25159,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25174,7 +25202,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -27078,7 +27106,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27118,7 +27147,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -33114,7 +33143,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -33154,7 +33184,7 @@
       "will": 4
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsense, keen scent"
   },
   {
@@ -33173,7 +33203,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -33213,7 +33244,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsense, keen scent"
   },
   {
@@ -33232,7 +33263,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -33272,7 +33304,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsense, keen scent"
   },
   {
@@ -34394,7 +34426,8 @@
       "bestiario",
       "core",
       "huge",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34435,7 +34468,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
   },
@@ -34456,7 +34489,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34497,7 +34531,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
   },
@@ -34518,7 +34552,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34559,7 +34594,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Scent"
   },
@@ -36214,7 +36249,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36255,7 +36291,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "skirmisher",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, pounce, rake 1d8+3",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -36574,7 +36610,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36615,7 +36652,7 @@
       "will": 6
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Powerful charge, trample 2d12+15",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -37114,7 +37151,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37155,7 +37193,7 @@
       "will": 8
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, swallow whole",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -37774,7 +37812,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37814,7 +37853,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -37833,7 +37872,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37873,7 +37913,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {

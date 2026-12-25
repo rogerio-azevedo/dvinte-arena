@@ -11,8 +11,8 @@ Dez miniaturas 3D próprias e autocontidas em GLB (malhas, cores por vértice RG
 | Leão atroz | `dire-lion` | Grande 2×2 | 5 | 1,42 | `claw` | 530 ms |
 | Tigre atroz | `dire-tiger` | Grande 2×2 | 8 | 1,46 | `claw` | 540 ms |
 | Tigre lendário | `legendary-tiger` | Grande 2×2 | 10 | 1,56 | `claw` | 550 ms |
-| Deinonychus | `deinonychus` | Grande 2×2 | 3 | 1,28 | `talons` | 470 ms |
-| Megaraptor | `megaraptor` | Enorme 3×3 | 6 | 1,98 | `talons` | 540 ms |
+| Deinonychus | `deinonychus` | Médio 1×1 | 3 | 0,92 | `talons` | 470 ms |
+| Megaraptor | `megaraptor` | Grande 2×2 | 6 | 1,48 | `talons` | 540 ms |
 | Elasmossauro | `elasmosaurus` | Enorme 3×3 | 7 | 1,78 | `bite` | 560 ms |
 
 ## Reprodução

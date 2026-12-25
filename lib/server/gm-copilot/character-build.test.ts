@@ -486,14 +486,18 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     expect(authorizedA.valid).toBe(true);
     expect(authorizedA.status).toBe("valid_with_warnings");
     expect(authorizedA.previewHash).toBe(authorizedB.previewHash);
-    expect(authorizedA.combatantSmoke?.hp).toBe(111);
-    expect(authorizedA.combatantSmoke?.canonicalHp).toBe(94);
-    expect(authorizedA.combatantSmoke?.hpDivergence).toBe(17);
-    expect(authorizedA.combatantSmoke?.bab).toBe(9);
-    expect(authorizedA.combatantSmoke?.casterLevel).toBe(8);
-    expect(authorizedA.combatantSmoke?.druidWildShapePerDay).toBe(3);
+    // Contrato unificado legado: rascunho incompleto (`allowIncompleteChoices: true`) NÃO gera combatantSmoke executável
+    expect(authorizedA.combatantSmoke).toBeNull();
+    expect(authorizedA.summary?.hp).toBe(111);
+    expect(authorizedA.summary?.canonicalHp).toBe(94);
+    expect(authorizedA.summary?.hpDivergence).toBe(17);
+    expect(authorizedA.summary?.bab).toBe(9);
     // Buffs históricos NÃO aumentam resistências/CA permanentes: Fort 10+2=12, Ref 3+3=6, Von 7+3=10
-    expect(authorizedA.combatantSmoke?.saves).toEqual({ fort: 12, ref: 6, will: 10 });
+    expect(authorizedA.summary?.saves).toEqual({ fort: 12, ref: 6, will: 10 });
+    const smokeCombatant = combatantFromBuild(authorizedA.build!, { x: 0, y: 0 });
+    expect(smokeCombatant.maxHp).toBe(111);
+    expect(smokeCombatant.casterLevel).toBe(8);
+    expect(smokeCombatant.wildShapeUsesMax).toBe(3);
     // Talentos pendentes não foram preenchidos silenciosamente!
     expect(authorizedA.build?.feats).toEqual([]);
     expect(authorizedA.build?.legacyImport?.pendingReviewItems).toHaveLength(5);
@@ -556,9 +560,10 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
       legacyImportActor: { userId: "gm-user-1", campaignId: "camp-test-1" },
     });
     expect(arcaneRes.valid).toBe(true);
-    expect(arcaneRes.combatantSmoke?.hp).toBe(68);
-    expect(arcaneRes.combatantSmoke?.canonicalHp).toBe(66);
-    expect(arcaneRes.combatantSmoke?.hpDivergence).toBe(2);
-    expect(arcaneRes.combatantSmoke?.casterLevel).toBe(13);
+    expect(arcaneRes.combatantSmoke).toBeNull();
+    expect(arcaneRes.summary?.hp).toBe(68);
+    expect(arcaneRes.summary?.canonicalHp).toBe(66);
+    expect(arcaneRes.summary?.hpDivergence).toBe(2);
+    expect(combatantFromBuild(arcaneRes.build!, { x: 0, y: 0 }).casterLevel).toBe(13);
   });
 });

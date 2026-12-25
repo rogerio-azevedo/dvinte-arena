@@ -334,8 +334,8 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Leão atroz\s*Grande/, "dire-lion", "large", "530 ms"],
       [/^Tigre atroz\s*Grande/, "dire-tiger", "large", "540 ms"],
       [/^Tigre lendário\s*Grande/, "legendary-tiger", "large", "550 ms"],
-      [/^Deinonychus\s*Grande/, "deinonychus", "large", "470 ms"],
-      [/^Megaraptor\s*Enorme/, "megaraptor", "huge", "540 ms"],
+      [/^Deinonychus\s*Médio/, "deinonychus", "medium", "470 ms"],
+      [/^Megaraptor\s*Grande/, "megaraptor", "large", "540 ms"],
       [/^Elasmossauro\s*Enorme/, "elasmosaurus", "huge", "560 ms"],
       [/^Guepardo\s*Médio/, "cheetah", "medium", "430 ms"],
     ] as const) {

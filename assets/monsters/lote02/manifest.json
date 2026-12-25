@@ -276,10 +276,10 @@
     "displayName": "Deinonychus",
     "url": "/minis/tokens/monsters/deinonychus.glb",
     "kind": "embedded",
-    "size": "large",
-    "footprintLabel": "Grande · 2×2",
-    "scale": 0.8533333333333334,
-    "targetHeight": 1.28,
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 1.0222222222222221,
+    "targetHeight": 0.92,
     "previewYaw": -0.82,
     "attack": "melee",
     "clips": {
@@ -297,7 +297,7 @@
     "monsterIds": [
       "deinonychus"
     ],
-    "notes": "Predador bípede emplumado Grande (2×2) com crista rubra, cauda rígida e golpe de garra-foice.",
+    "notes": "Predador bípede emplumado Médio (1×1) com crista rubra, cauda rígida e golpe de garra-foice.",
     "bytes": 328560,
     "sha256": "c2d2a328f9a19b495de4e476626b0faa503466fb3c1cc81dee81d16fa51dfad0",
     "seconds": {
@@ -314,10 +314,10 @@
     "displayName": "Megaraptor",
     "url": "/minis/tokens/monsters/megaraptor.glb",
     "kind": "embedded",
-    "size": "huge",
-    "footprintLabel": "Enorme · 3×3",
-    "scale": 0.9209302325581395,
-    "targetHeight": 1.98,
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.9866666666666667,
+    "targetHeight": 1.48,
     "previewYaw": -0.82,
     "attack": "melee",
     "clips": {
@@ -336,7 +336,7 @@
     "monsterIds": [
       "megaraptor"
     ],
-    "notes": "Megaraptor Enorme (3×3) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
+    "notes": "Megaraptor Grande (2×2) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
     "bytes": 330712,
     "sha256": "4d484e82b73780e7820555132df7e493594a816517262b2b518d838206a518a0",
     "seconds": {

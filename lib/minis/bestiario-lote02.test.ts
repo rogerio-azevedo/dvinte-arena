@@ -24,8 +24,8 @@ const CASES = [
   { id: "dire-lion", size: "large", squares: 2, cr: 5, attackId: "claw", cue: 530, family: "feline" },
   { id: "dire-tiger", size: "large", squares: 2, cr: 8, attackId: "claw", cue: 540, family: "feline" },
   { id: "legendary-tiger", size: "large", squares: 2, cr: 10, attackId: "claw", cue: 550, family: "feline" },
-  { id: "deinonychus", size: "large", squares: 2, cr: 3, attackId: "talons", cue: 470, family: "raptor" },
-  { id: "megaraptor", size: "huge", squares: 3, cr: 6, attackId: "talons", cue: 540, family: "raptor" },
+  { id: "deinonychus", size: "medium", squares: 1, cr: 3, attackId: "talons", cue: 470, family: "raptor" },
+  { id: "megaraptor", size: "large", squares: 2, cr: 6, attackId: "talons", cue: 540, family: "raptor" },
   { id: "elasmosaurus", size: "huge", squares: 3, cr: 7, attackId: "bite", cue: 560, family: "plesiosaur" },
 ] as const;
 

@@ -447,9 +447,6 @@ export interface BuildSummary {
   shieldLabel: string;
   bab: number;
   hp: number;
-  canonicalHp?: number;
-  hpDivergence?: number;
-  legacyImport?: LegacyImportAudit;
   ac: number;
   touchAc: number;
   flatFootedAc: number;
