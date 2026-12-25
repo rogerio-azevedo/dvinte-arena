@@ -44,6 +44,36 @@ export function isImmuneToNonlethal(
 }
 
 /**
+ * Imunidade a atordoamento (SRD 3.5 + Imunidade Mórfica do Metamorfo de Guerra Nv 1, somente transformado).
+ */
+export function isImmuneToStun(
+  c: Pick<Combatant, "warshaperLevel" | "activeTransformation" | "undead" | "construct" | "creatureType">,
+): { immune: boolean; reasonPt?: string } {
+  if ((c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
+    return { immune: true, reasonPt: "Imunidade Mórfica (Metamorfo de Guerra)" };
+  }
+  const type = (c.creatureType ?? "").toLowerCase();
+  if (c.undead || type.includes("undead")) return { immune: true, reasonPt: "morto-vivo" };
+  if (c.construct || type.includes("construct")) return { immune: true, reasonPt: "constructo" };
+  if (/ooze|elemental|plant|swarm/i.test(type)) {
+    return { immune: true, reasonPt: "tipo de criatura imune a atordoamento" };
+  }
+  return { immune: false };
+}
+
+/**
+ * Imunidade a acertos críticos (Imunidade Mórfica do Metamorfo de Guerra Nv 1, somente transformado).
+ */
+export function isImmuneToCriticalHits(
+  c: Pick<Combatant, "warshaperLevel" | "activeTransformation">,
+): { immune: boolean; reasonPt?: string } {
+  if ((c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
+    return { immune: true, reasonPt: "Imunidade Mórfica (Metamorfo de Guerra)" };
+  }
+  return { immune: false };
+}
+
+/**
  * Recalcula condições oficiais de PV e dano não letal (SRD 3.5 Injury and Death):
  * - Dano não letal NUNCA reduz PV nem converte para dano letal.
  * - `nonlethalDamage === hp` (com `hp > 0`): `staggered` (cambaleante).
@@ -119,6 +149,7 @@ export function canAct(c: Combatant): boolean {
   return (
     !isOutOfFight(c) &&
     !hasCondition(c, "dazed") &&
+    !hasCondition(c, "stunned") &&
     !hasCondition(c, "paralyzed") &&
     !hasCondition(c, "petrified")
   );

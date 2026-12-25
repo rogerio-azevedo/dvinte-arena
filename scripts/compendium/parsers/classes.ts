@@ -1231,10 +1231,10 @@ export function getDvinteVariantPrestigeClasses(): PrestigeClassEntry[] {
         "Combatente metamorfo (Complete Warrior, pp. 79–81 · 5 níveis) que potencializa a forma alterada com Imunidade Mórfica, Armas Mórficas, Corpo Mórfico (+4 For/+4 Con), Alcance Mórfico (+1,5 m), Cura Mórfica e Multiforme/Forma Instantânea. Não avança conjuração.",
       descriptionPt:
         "Metamorfo de Guerra (Complete Warrior, pp. 79–81, Tabela 2–32 · 5 níveis · d8 PV · BBA 3/4 · Fortitude boa · Reflexos e Vontade ruins · 2 + Int perícias/nível · sem novas proficiências em armas, armaduras ou escudos · não avança conjuração). Seus recursos só se aplicam fora da forma natural. Nv 1: Imunidade Mórfica (imune a atordoamento e acertos críticos) e Armas Mórficas (ação de movimento para manifestar ou trocar arma natural conforme o tamanho, ou elevar em uma categoria de dano arma natural já existente). Nv 2: Corpo Mórfico (+4 Força e +4 Constituição enquanto transformado). Nv 3: Alcance Mórfico (+1,5 m de alcance para ataques naturais sem alterar tamanho). Nv 4: Cura Mórfica (Cura Acelerada 2 enquanto transformado; ação de rodada completa + teste de Concentração CD igual ao dano sofrido recupera 10 PV). Nv 5: Forma Instantânea (para fontes ilimitadas de mudança de forma) ou Multiforme (trocas adicionais como ação padrão dentro da mesma duração de transformação, sem gastar uso extra nem curar novamente).",
-      support: "partial",
-      supportedModes: ["compendium", "sheet", "mesa"],
+      support: "automated",
+      supportedModes: ["compendium", "sheet", "arena", "mesa"],
       limitationsPt:
-        "Progressão (d8, BBA 3/4, Fort boa, perícias, pré-requisitos de BBA +4 e fonte legítima de transformação, sem avanço de conjuração) validada na ficha; motor compartilhado de Forma Selvagem e habilidades mórficas em combate entram nas Fatias B e C.",
+        "Imunidade Mórfica, Armas Mórficas, Corpo Mórfico (+4 For/+4 Con e +2 PV atuais e máximos por DV), Alcance Mórfico (+1,5 m), Cura Mórfica e Multiforme/Forma Instantânea executáveis no motor de combate. Armas Mórficas adota limite explícito de balanceamento MVP do DVinte de 1 slot mórfico ativo por vez (não é teto oficial do livro; arquitetura extensível).",
       relatedIds: ["druid", "polymorph"],
       maxLevels: 5,
       hitDie: 8,

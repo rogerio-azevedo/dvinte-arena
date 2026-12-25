@@ -17,7 +17,9 @@ import {
   hasCondition,
   heal,
   isHelpless,
+  isImmuneToCriticalHits,
   isImmuneToNonlethal,
+  isImmuneToStun,
   isOutOfFight,
   removeCondition,
   syncVitalConditions,
@@ -96,6 +98,16 @@ import {
   tickTransformationGameTime,
   validateTransformationRequest,
 } from "../transformation";
+import {
+  canUseFlashmorph,
+  canUseMorphicHealingFullRound,
+  canUseMultimorph,
+  isWarshaperTransformed,
+  listMorphicWeaponOptions,
+  morphicFastHealingAmount,
+  morphicHealingConcentrationDc,
+  selectMorphicWeaponOnCombatant,
+} from "../warshaper";
 import {
   activeEffectAcDelta,
   activeEffectAttackBonus,
@@ -320,13 +332,14 @@ function isTargetDeniedDex(
   const helpless = isHelpless(target);
   const flat = kind === "flat" || target.flatFooted || hasCondition(target, "flat-footed");
   const blinded = hasCondition(target, "blinded");
+  const stunned = hasCondition(target, "stunned");
   const pinned = hasCondition(target, "pinned");
   const grappledVsThirdParty = Boolean(
     state &&
       isGloballyGrappled(state, target.id) &&
       (!attacker || !isGrapplingWith(state, target.id, attacker.id)),
   );
-  return helpless || blinded || pinned || (flat && !target.uncannyDodge) || grappledVsThirdParty;
+  return helpless || blinded || stunned || pinned || (flat && !target.uncannyDodge) || grappledVsThirdParty;
 }
 
 function exaurirImmunityReason(target: Combatant): string | null {
@@ -372,6 +385,7 @@ function combatantAc(
   const chargingPenalty = hasCondition(target, "charging") ? -2 : 0;
   const ragePenalty = hasCondition(target, "raging") ? -2 : 0;
   const pinnedPenalty = hasCondition(target, "pinned") ? -4 : 0;
+  const stunnedPenalty = hasCondition(target, "stunned") ? -2 : 0;
   const proneMod = hasCondition(target, "prone")
     ? opts.attackRange === "ranged"
       ? 4
@@ -391,6 +405,7 @@ function combatantAc(
       chargingPenalty +
       proneMod +
       pinnedPenalty +
+      stunnedPenalty +
       ragePenalty +
       effDelta.penalty +
       effCover
@@ -406,7 +421,7 @@ function combatantAc(
     dodge: effDodge,
     maxDex: denyDex ? 0 : target.maxDex,
   });
-  return ac + chargingPenalty + proneMod + pinnedPenalty + ragePenalty + effDelta.penalty + effCover;
+  return ac + chargingPenalty + proneMod + pinnedPenalty + stunnedPenalty + ragePenalty + effDelta.penalty + effCover;
 }
 
 function normalizeFacing(value: number): number {
@@ -772,7 +787,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
   const anyonePending = state.combatants.some(
     (c) =>
       (!hasCondition(c, "dead") && c.hp > -10 && !(c.kind === "monster" && c.hp <= 0)) &&
-      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "paralyzed")),
+      (canAct(c) || hasCondition(c, "dying") || hasCondition(c, "disabled") || hasCondition(c, "dazed") || hasCondition(c, "stunned") || hasCondition(c, "paralyzed")),
   );
   if (!anyonePending) return;
   let guard = 0;
@@ -936,6 +951,25 @@ function skipInactive(state: CombatState, rng: Rng): void {
             });
           }
         }
+      } else {
+        const morphicFh = morphicFastHealingAmount(actor);
+        if (morphicFh > 0) {
+          const before = actor.hp;
+          const beforeNl = actor.nonlethalDamage ?? 0;
+          heal(actor, morphicFh);
+          const gained = actor.hp - before;
+          const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+          if (gained > 0 || nlHealed > 0) {
+            log(state, {
+              type: "heal",
+              tag: "morphic-heal",
+              actorId: actor.id,
+              targetId: actor.id,
+              total: Math.max(gained, nlHealed),
+              message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Mórfica (Cura Acelerada ${morphicFh}; ${listedHp(actor)}).`,
+            });
+          }
+        }
       }
     }
     // Dano contínuo (DoT) de efeitos ativos (ex.: Flecha Ácida) antes do tick de expiração.
@@ -964,7 +998,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       if (state.status !== "active") return;
     }
     if (hasCondition(actor, "dead") || !canAct(actor)) {
-      if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed")) {
+      if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned")) {
         stepTurnIndex(state);
         guard += 1;
         continue;
@@ -1034,6 +1068,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
         type: "daze",
         actorId: actor.id,
         message: `${actor.name} está atordoado e perde o turno.`,
+      });
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
+    if (hasCondition(actor, "stunned")) {
+      const expired = tickActiveEffects(actor);
+      if (!expired.some((eff) => eff.conditions.includes("stunned")) && !(actor.activeEffects ?? []).some((eff) => eff.conditions.includes("stunned"))) {
+        removeCondition(actor, "stunned");
+      }
+      log(state, {
+        type: "condition",
+        tag: "stunned",
+        actorId: actor.id,
+        targetId: actor.id,
+        message: `${actor.name} está atordoado (stunned) e perde o turno.`,
       });
       stepTurnIndex(state);
       guard += 1;
@@ -2217,53 +2267,63 @@ function resolveAttack(
 
   let multiplier = 1;
   if (threat) {
-    const confirmRoll = rollD20(rng);
-    const confirm = confirmRoll + attackBonus;
-    const confirmNatural: 1 | 20 | undefined =
-      confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
-    const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
-    if (confirmed) {
-      const fortPct = target.fortificationPercent ?? 0;
-      if (fortPct > 0) {
-        const fortRoll = rollDie(rng, 100);
-        if (fortRoll <= fortPct) {
-          log(state, {
-            type: "info",
-            actorId: target.id,
-            targetId: target.id,
-            dice: [{ sides: 100, value: fortRoll }],
-            dc: fortPct,
-            total: fortRoll,
-            tag: "fortification",
-            message: `Fortificação (${fortPct}%): d% ${fortRoll} ≤ ${fortPct}% — ${target.name} anula o dano crítico!`,
-          });
+    const critImmunity = isImmuneToCriticalHits(target);
+    if (critImmunity.immune) {
+      log(state, {
+        type: "crit-fail",
+        actorId: attacker.id,
+        targetId: target.id,
+        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}).`,
+      });
+    } else {
+      const confirmRoll = rollD20(rng);
+      const confirm = confirmRoll + attackBonus;
+      const confirmNatural: 1 | 20 | undefined =
+        confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
+      const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+      if (confirmed) {
+        const fortPct = target.fortificationPercent ?? 0;
+        if (fortPct > 0) {
+          const fortRoll = rollDie(rng, 100);
+          if (fortRoll <= fortPct) {
+            log(state, {
+              type: "info",
+              actorId: target.id,
+              targetId: target.id,
+              dice: [{ sides: 100, value: fortRoll }],
+              dc: fortPct,
+              total: fortRoll,
+              tag: "fortification",
+              message: `Fortificação (${fortPct}%): d% ${fortRoll} ≤ ${fortPct}% — ${target.name} anula o dano crítico!`,
+            });
+          } else {
+            multiplier = attack.critMultiplier;
+          }
         } else {
           multiplier = attack.critMultiplier;
         }
-      } else {
-        multiplier = attack.critMultiplier;
       }
-    }
-    log(state, {
-      type: confirmed ? "crit" : "crit-fail",
-      actorId: attacker.id,
-      targetId: target.id,
-      dice: [{ sides: 20, value: confirmRoll }],
-      bonus: attackBonus,
-      dc: ac,
-      total: confirm,
-      cover: appliedCover,
-      ...(confirmNatural ? { natural: confirmNatural } : {}),
-      message: critConfirmText({
-        confirmed,
-        d20: confirmRoll,
+      log(state, {
+        type: confirmed ? "crit" : "crit-fail",
+        actorId: attacker.id,
+        targetId: target.id,
+        dice: [{ sides: 20, value: confirmRoll }],
         bonus: attackBonus,
+        dc: ac,
         total: confirm,
-        ac,
         cover: appliedCover,
-        multiplier: attack.critMultiplier,
-      }),
-    });
+        ...(confirmNatural ? { natural: confirmNatural } : {}),
+        message: critConfirmText({
+          confirmed,
+          d20: confirmRoll,
+          bonus: attackBonus,
+          total: confirm,
+          ac,
+          cover: appliedCover,
+          multiplier: attack.critMultiplier,
+        }),
+      });
+    }
   }
 
   const damageSides = parseDice(attack.damage).sides;
@@ -4721,29 +4781,40 @@ function resolveSpellEffect(
         enemy.hp > 0
       ) {
         const sec = effect.secondarySaveCondition;
-        const saved = spellSave(state, castActor, enemy, spell.level, sec.save, rng, spell.school, {
-          sourceLabel: spell.name,
-        });
-        if (!saved) {
-          applyActiveEffect(enemy, {
-            id: `eff-${spell.id}-sec-${enemy.id}-${state.round}-${state.log.length}`,
-            effectSpecId: `spell:${spell.id}:sec`,
-            rulesVersion,
-            sourceActorId: actor.id,
-            appliedRound: state.round,
-            durationRounds: sec.rounds,
-            remainingRounds: sec.rounds,
-            conditions: [sec.condition],
-            label: spell.name,
-            casterLevel: cl,
-            dispellable: true,
-          });
+        const stunImm = sec.condition === "stunned" ? isImmuneToStun(enemy) : { immune: false };
+        if (stunImm.immune) {
           log(state, {
-            type: "daze",
+            type: "info",
             actorId: actor.id,
             targetId: enemy.id,
-            message: `${enemy.name} fica atordoado por ${spell.name}.`,
+            message: `${enemy.name} é imune a atordoamento (${stunImm.reasonPt}).`,
           });
+        } else {
+          const saved = spellSave(state, castActor, enemy, spell.level, sec.save, rng, spell.school, {
+            sourceLabel: spell.name,
+          });
+          if (!saved) {
+            applyActiveEffect(enemy, {
+              id: `eff-${spell.id}-sec-${enemy.id}-${state.round}-${state.log.length}`,
+              effectSpecId: `spell:${spell.id}:sec`,
+              rulesVersion,
+              sourceActorId: actor.id,
+              appliedRound: state.round,
+              durationRounds: sec.rounds,
+              remainingRounds: sec.rounds,
+              conditions: [sec.condition],
+              label: spell.name,
+              casterLevel: cl,
+              dispellable: true,
+            });
+            log(state, {
+              type: sec.condition === "stunned" ? "condition" : "daze",
+              ...(sec.condition === "stunned" ? { tag: "stunned" } : {}),
+              actorId: actor.id,
+              targetId: enemy.id,
+              message: `${enemy.name} fica atordoado por ${spell.name}.`,
+            });
+          }
         }
       }
     }
@@ -6966,9 +7037,37 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
     if (
       !disabledOnly &&
+      !canUseFlashmorph(actor) &&
       (actor.druidLevel ?? 0) >= 5 &&
-      (actor.wildShapeUsesRemaining ?? 0) > 0
+      ((actor.wildShapeUsesRemaining ?? 0) > 0 || canUseMultimorph(actor, "wild-shape"))
     ) {
+      const forms = listEligibleTransformationForms(actor, "wild-shape", { limit: 12 });
+      for (const form of forms) {
+        if (actor.activeTransformation?.formId === form.id) continue;
+        if (!findValidTransformationAnchor(state, actor, form.size)) continue;
+        actions.push({
+          type: "transform",
+          actorId: actor.id,
+          formId: form.id,
+          transformationSource: "wild-shape",
+        });
+      }
+    }
+  }
+
+  // Metamorfo de Guerra Nv 1 (Armas Mórficas) e Nv 5 (Forma Instantânea para fontes ilimitadas): ação de movimento
+  if (canSpendMoveAction(actor) && !disabledOnly) {
+    if (isWarshaperTransformed(actor, 1)) {
+      for (const opt of listMorphicWeaponOptions(actor)) {
+        if (opt.active) continue;
+        actions.push({
+          type: "morphic-weapon",
+          actorId: actor.id,
+          morphicWeaponKind: opt.weaponKind,
+        });
+      }
+    }
+    if (canUseFlashmorph(actor) && (actor.druidLevel ?? 0) >= 5) {
       const forms = listEligibleTransformationForms(actor, "wild-shape", { limit: 12 });
       for (const form of forms) {
         if (actor.activeTransformation?.formId === form.id) continue;
@@ -6991,6 +7090,11 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     (actor.movedFeet ?? 0) === 0 &&
     (!actor.usedMove || actor.fiveFootStepUsed) &&
     (!actor.drewWeapon || hasFeat(actor, "quick-draw"));
+
+  // Metamorfo de Guerra Nv 4 — Cura Mórfica (ação de rodada completa + Concentração CD = dano sofrido)
+  if (canFullAttack && !disabledOnly && canUseMorphicHealingFullRound(actor)) {
+    actions.push({ type: "morphic-heal", actorId: actor.id });
+  }
 
   // Habilidades especiais ativas de monstros (Onda M2/M3: Sopro, Teia, Olhar, Medo, Atropelar, Engolfar).
   if (tacticsV2 && !disabledOnly) {
@@ -7947,17 +8051,6 @@ function applyActionImpl(
     return next;
   }
   if (action.type === "transform") {
-    const canStdTransform =
-      !actor.usedStandard &&
-      !actor.usedFullRound &&
-      !hasCondition(actor, "disabled") &&
-      canAct(actor);
-    if (!canStdTransform) {
-      throw new Error("Sem ação padrão disponível para transformar-se.");
-    }
-    if (!action.formId) {
-      throw new Error("Forma de transformação não informada.");
-    }
     const sourceKind = action.transformationSource ?? "wild-shape";
     if (sourceKind === "gm-adjudicated" && !options.allowGmTransformation) {
       throw new Error("Transformação adjudicada exige autorização explícita do Mestre.");
@@ -7969,7 +8062,25 @@ function applyActionImpl(
     if (!transformTarget) {
       throw new Error("Alvo voluntário inválido para Metamorfose.");
     }
-    if (sourceKind === "polymorph") {
+    const isFlashmorph = canUseFlashmorph(actor) && transformTarget.id === actor.id;
+    const hasTransformAction = isFlashmorph
+      ? canSpendMoveAction(actor) && !hasCondition(actor, "disabled") && canAct(actor)
+      : !actor.usedStandard &&
+        !actor.usedFullRound &&
+        !hasCondition(actor, "disabled") &&
+        canAct(actor);
+    if (!hasTransformAction) {
+      throw new Error(
+        isFlashmorph
+          ? "Sem ação de movimento disponível para Forma Instantânea."
+          : "Sem ação padrão disponível para transformar-se.",
+      );
+    }
+    if (!action.formId) {
+      throw new Error("Forma de transformação não informada.");
+    }
+    const isMultimorphSwap = canUseMultimorph(transformTarget, sourceKind);
+    if (sourceKind === "polymorph" && !isMultimorphSwap) {
       if (!hasPolymorphSpellAvailable(actor)) {
         throw new Error("Metamorfose exige a magia Metamorfose disponível em fonte legítima.");
       }
@@ -7984,10 +8095,15 @@ function applyActionImpl(
       sourceKind,
       formId: action.formId,
       preferredAnchor: action.transformationAnchor,
+      isMultimorphSwap,
       ...(sourceKind === "polymorph"
         ? {
-            casterLevel: actor.casterLevel,
-            casterActorId: actor.id,
+            casterLevel: isMultimorphSwap
+              ? transformTarget.activeTransformation?.sourceLevel ?? actor.casterLevel
+              : actor.casterLevel,
+            casterActorId: isMultimorphSwap
+              ? transformTarget.activeTransformation?.casterActorId ?? actor.id
+              : actor.id,
             verifiedSpellSource: true,
           }
         : {}),
@@ -8000,12 +8116,21 @@ function applyActionImpl(
     if (!applied.ok) {
       throw new Error(applied.error);
     }
-    if (sourceKind === "polymorph") {
+    if (sourceKind === "polymorph" && !isMultimorphSwap) {
       spendPolymorphSpell(actor);
     }
-    spendStandardAction(actor);
+    if (isFlashmorph) {
+      spendStandUp(actor);
+    } else {
+      spendStandardAction(actor);
+    }
     cleanupInvalidHolds(next);
     syncVitalConditions(transformTarget);
+    const modeNote = isFlashmorph
+      ? "Forma Instantânea — ação de movimento"
+      : isMultimorphSwap
+        ? "Multiforme — mesma ativação"
+        : applied.transformation.sourceLabelPt;
     log(next, {
       type: "transform",
       tag: "transform",
@@ -8014,7 +8139,7 @@ function applyActionImpl(
       transformationFormId: applied.transformation.formId,
       transformationActivationId: applied.transformation.activationId,
       transformationRevision: applied.transformation.formRevision,
-      message: `${transformTarget.name} assume a forma de ${applied.transformation.formNamePt} (${applied.transformation.sourceLabelPt}, ${formatTransformationDurationPt(applied.transformation.remainingDurationSeconds)})${applied.healedHp > 0 ? ` e recupera ${applied.healedHp} PV` : ""}.`,
+      message: `${transformTarget.name} assume a forma de ${applied.transformation.formNamePt} (${modeNote}, ${formatTransformationDurationPt(applied.transformation.remainingDurationSeconds)})${applied.healedHp > 0 ? ` e recupera ${applied.healedHp} PV` : ""}.`,
     });
     syncMoveFlag(actor);
     next.actionLog.push(action);
@@ -8024,6 +8149,93 @@ function applyActionImpl(
       advanceTurn(next, rng, false);
       next.rngState = rng.state();
     }
+    return next;
+  }
+  if (action.type === "morphic-weapon") {
+    if (!canSpendMoveAction(actor) || hasCondition(actor, "disabled") || !canAct(actor)) {
+      throw new Error("Sem ação de movimento disponível para Armas Mórficas.");
+    }
+    if (!action.morphicWeaponKind) {
+      throw new Error("Tipo de arma natural não informado para Armas Mórficas.");
+    }
+    const res = selectMorphicWeaponOnCombatant(actor, action.morphicWeaponKind);
+    if (!res.ok) {
+      throw new Error(res.error);
+    }
+    spendStandUp(actor);
+    log(next, {
+      type: "buff",
+      tag: "morphic-weapon",
+      actorId: actor.id,
+      targetId: actor.id,
+      message:
+        res.slot.kind === "upgraded"
+          ? `${actor.name} amplia ${res.slot.name} via Armas Mórficas (${res.slot.damage}; ação de movimento).`
+          : `${actor.name} desenvolve ${res.slot.name} via Armas Mórficas (${res.slot.damage}; ação de movimento).`,
+    });
+    syncMoveFlag(actor);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    checkEnd(next);
+    return next;
+  }
+  if (action.type === "morphic-heal") {
+    const canFull =
+      !actor.usedStandard &&
+      !actor.usedFullRound &&
+      !isSlowed(actor) &&
+      !hasCondition(actor, "staggered") &&
+      !hasCondition(actor, "disabled") &&
+      (actor.movedFeet ?? 0) === 0 &&
+      (!actor.usedMove || actor.fiveFootStepUsed) &&
+      canAct(actor);
+    if (!canFull) {
+      throw new Error("Cura Mórfica ativa exige ação de rodada completa.");
+    }
+    if (!canUseMorphicHealingFullRound(actor)) {
+      throw new Error("Cura Mórfica ativa exige Metamorfo de Guerra Nv 4+, forma alterada e dano sofrido.");
+    }
+    const dc = morphicHealingConcentrationDc(actor);
+    const d20 = rollD20(rng);
+    const bonus = concentrationBonus(actor);
+    const total = d20 + bonus;
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
+    if (total >= dc) {
+      const beforeHp = actor.hp;
+      const beforeNl = actor.nonlethalDamage ?? 0;
+      heal(actor, 10);
+      const gained = actor.hp - beforeHp;
+      const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+      log(next, {
+        type: "heal",
+        tag: "morphic-heal",
+        actorId: actor.id,
+        targetId: actor.id,
+        dice: [{ sides: 20, value: d20 }],
+        bonus,
+        dc,
+        total,
+        message: `${actor.name} usa Cura Mórfica (Concentração ${total} vs CD ${dc}) e recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} (${listedHp(actor)}).`,
+      });
+    } else {
+      log(next, {
+        type: "concentration",
+        tag: "morphic-heal",
+        actorId: actor.id,
+        targetId: actor.id,
+        dice: [{ sides: 20, value: d20 }],
+        bonus,
+        dc,
+        total,
+        message: `${actor.name} falha na Cura Mórfica (Concentração ${total} vs CD ${dc}).`,
+      });
+    }
+    syncMoveFlag(actor);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    checkEnd(next);
     return next;
   }
   const customMove =
@@ -8568,6 +8780,7 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.abilityId ?? "") !== (b.abilityId ?? "")) return false;
   if ((a.formId ?? "") !== (b.formId ?? "")) return false;
   if ((a.transformationSource ?? "") !== (b.transformationSource ?? "")) return false;
+  if ((a.morphicWeaponKind ?? "") !== (b.morphicWeaponKind ?? "")) return false;
   if (a.transformationAnchor || b.transformationAnchor) {
     if (
       !a.transformationAnchor ||

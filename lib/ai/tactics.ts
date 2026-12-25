@@ -1245,6 +1245,21 @@ function scoreAction(
     return { action, score: 0, reasons: ["manterForma"] };
   }
 
+  if (action.type === "morphic-weapon") {
+    const hasAlready = (actor.activeTransformation?.morphicWeapons?.length ?? 0) > 0;
+    if (hasAlready || enemies.length === 0) {
+      return { action, score: 0, reasons: ["armaMorficaAtiva"] };
+    }
+    const preferred = action.morphicWeaponKind === "claw" || action.morphicWeaponKind === "bite" ? 18 : 12;
+    return { action, score: preferred, reasons: ["armasMorficas"] };
+  }
+
+  if (action.type === "morphic-heal") {
+    const missing = Math.max(0, actor.maxHp - actor.hp);
+    const score = missing >= 15 && actor.hp < actor.maxHp * 0.4 ? 26 : 0;
+    return { action, score, reasons: score > 0 ? ["curaMorfica"] : ["pvSuficiente"] };
+  }
+
   if (action.type === "transform") {
     if (actor.activeTransformation) {
       return { action, score: 0, reasons: ["jaTransformado"] };

@@ -807,12 +807,13 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + variante
       "morphic-healing",
       "multimorph",
     ]);
-    // Status honesto na Fatia A: sheet-only (não anunciado como executável em combate antes das Fatias B/C)
+    expect(features.every((f) => f.status === "executable")).toBe(true);
+    // Após Fatias B e C: Metamorfo de Guerra está executável de ponta a ponta no motor de combate
     const wsDef = PRESTIGE_CLASSES.find((p) => p.id === "warshaper")!;
     const wsSupport = describePrestigeClassSupport(wsDef);
-    expect(wsSupport.tier).toBe("sheet-only");
-    expect(wsSupport.engineTier).toBe("sheet-only");
-    expect(wsSupport.blockers.length).toBeGreaterThanOrEqual(2);
+    expect(wsSupport.tier).toBe("executable");
+    expect(wsSupport.engineTier).toBe("executable");
+    expect(wsSupport.blockers).toEqual([]);
 
     const ddDef = PRESTIGE_CLASSES.find((p) => p.id === "dwarven-defender")!;
     expect(describePrestigeClassSupport(ddDef).tier).toBe("catalog-only");

@@ -25,6 +25,10 @@ import {
   formatTransformationDurationPt,
   listEligibleTransformationForms,
 } from "@/lib/rules/transformation";
+import {
+  listMorphicWeaponOptions,
+  morphicHealingConcentrationDc,
+} from "@/lib/rules/warshaper";
 import type { CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
@@ -441,15 +445,27 @@ export function ActionBar({
   const actorBoundVestiges = actor?.boundVestiges ?? [];
   const transformActions = legal.filter((action) => action.type === "transform");
   const revertFormAction = legal.find((action) => action.type === "revert-form");
+  const morphicWeaponActions = legal.filter((action) => action.type === "morphic-weapon");
+  const morphicHealAction = legal.find((action) => action.type === "morphic-heal");
   const activeForm = actor?.activeTransformation;
   const formCastCheck = actor ? canCastSpellInCurrentForm(actor) : { allowed: true };
+  const morphicWeaponOptions =
+    actor && activeForm && (actor.warshaperLevel ?? 0) >= 1
+      ? listMorphicWeaponOptions(actor)
+      : [];
+  const morphicHealDc = actor ? morphicHealingConcentrationDc(actor) : 0;
   const transformForms =
     actor && (transformActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
       ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
       : [];
   const transformableFormIds = new Set(transformActions.map((a) => a.formId).filter(Boolean));
   const hasTransformDrawer = Boolean(
-    actor && (transformActions.length > 0 || revertFormAction || activeForm),
+    actor &&
+      (transformActions.length > 0 ||
+        revertFormAction ||
+        activeForm ||
+        morphicWeaponActions.length > 0 ||
+        morphicHealAction),
   );
   const hasNonlethalToggle =
     Boolean(onDamageMode) && legal.some((action) => action.damageMode === "nonlethal");
@@ -1680,6 +1696,72 @@ export function ActionBar({
               }}
             >
               Voltar à forma natural
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeForm && (actor.warshaperLevel ?? 0) >= 1 && (
+        <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-950/25 px-3 py-2 text-xs text-amber-100">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-300">
+            Metamorfo de Guerra Nv {actor.warshaperLevel}
+          </p>
+          <p className="text-[11px] text-amber-100/85">
+            Imunidade a crítico/atordoamento
+            {(actor.warshaperLevel ?? 0) >= 2 ? " · +4 FOR/+4 CON" : ""}
+            {(actor.warshaperLevel ?? 0) >= 3 ? " · +1,5 m alcance" : ""}
+            {(actor.warshaperLevel ?? 0) >= 4 ? " · Cura Acelerada 2" : ""}
+            {(actor.warshaperLevel ?? 0) >= 5 ? " · Multiforme" : ""}
+          </p>
+          {morphicWeaponOptions.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-[10px] text-amber-200/80">
+                Armas Mórficas (ação de movimento · limite MVP DVinte: 1 slot ativo)
+              </p>
+              <div className="grid grid-cols-2 gap-1">
+                {morphicWeaponOptions.map((opt) => {
+                  const legalOpt = morphicWeaponActions.find(
+                    (a) => a.morphicWeaponKind === opt.weaponKind,
+                  );
+                  return (
+                    <button
+                      key={opt.weaponKind}
+                      type="button"
+                      disabled={disabled || !legalOpt || opt.active}
+                      className={`rounded-lg border px-2 py-1 text-left text-[11px] transition-colors ${
+                        opt.active
+                          ? "border-emerald-400/60 bg-emerald-900/50 text-emerald-100"
+                          : "border-amber-400/30 bg-[#2a1e15] text-[#f3e6d0] hover:bg-[#3a2a1d] disabled:opacity-45"
+                      }`}
+                      onClick={() => {
+                        if (legalOpt) {
+                          onAction(legalOpt);
+                          setDrawer(null);
+                        }
+                      }}
+                    >
+                      <span className="font-medium">{opt.labelPt}</span>{" "}
+                      <span className="text-amber-300">{opt.resultingDamage}</span>
+                      <span className="block text-[10px] opacity-75">
+                        {opt.active ? "Ativa" : opt.mode === "upgraded" ? "Aprimorar" : "Nova arma"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {morphicHealAction && (
+            <button
+              type="button"
+              disabled={disabled}
+              className="w-full rounded-lg border border-emerald-400/45 bg-emerald-900/60 px-2.5 py-1.5 text-xs font-medium text-emerald-100 hover:bg-emerald-800/75 disabled:opacity-45"
+              onClick={() => {
+                onAction(morphicHealAction);
+                setDrawer(null);
+              }}
+            >
+              Cura Mórfica (+10 PV · Concentração CD {morphicHealDc} · rodada completa)
             </button>
           )}
         </div>

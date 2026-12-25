@@ -244,6 +244,7 @@ const conditionEnum = z.enum([
   "sleeping",
   "blinded",
   "dazed",
+  "stunned",
   "paralyzed",
   "petrified",
   "engulfed",

@@ -280,6 +280,9 @@ export function logTag(type: string): string | null {
   if (type === "climb" || type === "climb-fail") return "Escalar";
   if (type === "transform") return "Transformação";
   if (type === "revert-form") return "Forma natural";
+  if (type === "morphic-weapon") return "Armas Mórficas";
+  if (type === "morphic-heal") return "Cura Mórfica";
+  if (type === "stunned") return "Atordoado";
   if (type === "fall") return "Queda";
   if (type === "eldritch-blast") return "Rajada Mística";
   if (type === "hellfire-blast") return "Fogo Infernal";

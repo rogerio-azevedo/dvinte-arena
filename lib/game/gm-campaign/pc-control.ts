@@ -534,6 +534,14 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Retornar à forma natural",
       };
+    case "morphic-weapon":
+    case "morphic-heal":
+      return {
+        actionKind: "maneuvers",
+        resourceKind: "none",
+        alwaysSafeFallback: false,
+        labelPt: "Habilidade mórfica (Metamorfo de Guerra)",
+      };
     case "swap-weapon":
       return {
         actionKind: "weapon_swap",

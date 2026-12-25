@@ -5,6 +5,7 @@ import { druidWildShapeLimits } from "@/lib/game/multiclass";
 import { abilityModifier } from "./character";
 import { hasCondition, heal, syncVitalConditions } from "./conditions";
 import { footprintCells, footprintSupported } from "./terrain";
+import { applyMorphicWeaponOverlay, morphicBodyHpBonusForActor } from "./warshaper";
 import type {
   Ability,
   AbilityScores,
@@ -779,6 +780,7 @@ function applyActiveFormDerivedStats(
   opts: {
     equipmentMelds: boolean;
     sourceKind: TransformationSourceKind;
+    morphicWeapons?: ActiveTransformation["morphicWeapons"];
   },
 ): void {
   // Atributos físicos vêm da forma; atributos mentais preservados da base (descontando gear mesclado se melds)
@@ -797,10 +799,15 @@ function applyActiveFormDerivedStats(
   const physGearDex = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.dex ?? 0);
   const physGearCon = opts.equipmentMelds ? 0 : (baseSnapshot.equipmentAbilityBonuses?.con ?? 0);
 
+  // Metamorfo de Guerra Nv 2 (Corpo Mórfico): +4 FOR e +4 CON somente enquanto transformado
+  const warshaperLevel = actor.warshaperLevel ?? 0;
+  const morphicStrBonus = warshaperLevel >= 2 ? 4 : 0;
+  const morphicConBonus = warshaperLevel >= 2 ? 4 : 0;
+
   actor.abilities = {
-    str: monster.abilities.str + physGearStr,
+    str: monster.abilities.str + physGearStr + morphicStrBonus,
     dex: monster.abilities.dex + physGearDex,
-    con: monster.abilities.con + physGearCon,
+    con: monster.abilities.con + physGearCon + morphicConBonus,
     int: mentalInt,
     wis: mentalWis,
     cha: mentalCha,
@@ -838,9 +845,11 @@ function applyActiveFormDerivedStats(
     };
   }
 
-  // Tamanho, alcance, deslocamento e tipo
+  // Tamanho, alcance (+5 pés do Alcance Mórfico Nv 3 sem alterar tamanho/footprint!), deslocamento e tipo
+  const morphicReachBonus = warshaperLevel >= 3 ? 5 : 0;
+  const effectiveReachFeet = monster.reachFeet + morphicReachBonus;
   actor.size = monster.size;
-  actor.reachFeet = monster.reachFeet;
+  actor.reachFeet = effectiveReachFeet;
   actor.speed = monster.speed;
   actor.creatureType = monster.type;
 
@@ -866,10 +875,17 @@ function applyActiveFormDerivedStats(
     actor.naturalArmor = Math.max(baseSnapshot.naturalArmor, monster.naturalArmor);
   }
 
-  // Ataques naturais e habilidades especiais extraordinárias da forma (SEM qualidades especiais passivas!)
+  // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) e habilidades extraordinárias da forma
   const derivedAttacks = deriveTransformedAttacks(monster);
-  actor.attacks = derivedAttacks.attacks;
-  actor.naturalSlots = derivedAttacks.naturalSlots;
+  const overlaid = applyMorphicWeaponOverlay(
+    derivedAttacks.attacks,
+    derivedAttacks.naturalSlots,
+    monster.size,
+    effectiveReachFeet,
+    opts.morphicWeapons,
+  );
+  actor.attacks = overlaid.attacks;
+  actor.naturalSlots = overlaid.naturalSlots;
   actor.abilitiesSpec = deriveTransformedSpecialAbilities(monster, opts.sourceKind);
 
   // Representação visual 3D (NUNCA altera actor.id, actor.team, actor.ownerId ou actor.name!)
@@ -925,6 +941,19 @@ export function applyTransformationToCombatant(
     healedNonlethal = Math.max(0, beforeNl - (actor.nonlethalDamage ?? 0));
   }
 
+  // Corpo Mórfico (Metamorfo de Guerra Nv 2): +2 PV atuais e máximos por DV (NÃO são PV temporários comuns!).
+  // Aplicado uma única vez ao entrar em estado transformado; jamais empilha em Multiforme ou recarga.
+  const existingMorphicHp = previous?.morphicBodyHpBonus ?? 0;
+  let morphicBodyHpBonus = existingMorphicHp;
+  if (existingMorphicHp <= 0) {
+    const calculatedBonus = morphicBodyHpBonusForActor(actor);
+    if (calculatedBonus > 0) {
+      actor.maxHp += calculatedBonus;
+      actor.hp += calculatedBonus;
+      morphicBodyHpBonus = calculatedBonus;
+    }
+  }
+
   applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     equipmentMelds: validated.equipmentMelds,
     sourceKind: input.sourceKind,
@@ -969,6 +998,7 @@ export function applyTransformationToCombatant(
     sourceLevel: validated.sourceLevel,
     ...(input.casterActorId ? { casterActorId: input.casterActorId } : {}),
     visualAssetStatus: hasFormUniqueVisualAsset(monster.id) ? "unique" : "fallback",
+    ...(morphicBodyHpBonus > 0 ? { morphicBodyHpBonus } : {}),
     baseSnapshot,
   };
 
@@ -998,6 +1028,7 @@ export function hydrateActiveTransformationOnCombatant(
   applyActiveFormDerivedStats(actor, monster, baseSnapshot, {
     equipmentMelds: transformation.equipmentMelds,
     sourceKind: transformation.sourceKind,
+    morphicWeapons: transformation.morphicWeapons,
   });
   if (transformation.morphicBodyHpBonus && transformation.morphicBodyHpBonus > 0) {
     actor.maxHp += transformation.morphicBodyHpBonus;

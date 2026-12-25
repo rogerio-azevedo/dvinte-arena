@@ -77479,10 +77479,11 @@
       "dvinte-variant"
     ],
     "summaryPt": "Combatente metamorfo (Complete Warrior, pp. 79–81 · 5 níveis) que potencializa a forma alterada com Imunidade Mórfica, Armas Mórficas, Corpo Mórfico (+4 For/+4 Con), Alcance Mórfico (+1,5 m), Cura Mórfica e Multiforme/Forma Instantânea. Não avança conjuração.",
-    "support": "partial",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
       "mesa"
     ],
     "priceCp": null,

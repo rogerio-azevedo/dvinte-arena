@@ -203,6 +203,7 @@ export type Condition =
   | "sleeping"
   | "blinded"
   | "dazed"
+  | "stunned"
   | "paralyzed"
   | "petrified"
   | "engulfed"
@@ -337,8 +338,11 @@ export interface CombatZone {
 
 export type TransformationSourceKind = "wild-shape" | "polymorph" | "gm-adjudicated";
 
+export type MorphicWeaponKind = "bite" | "claw" | "gore" | "slam" | "tail" | "sting";
+
 export interface MorphicWeaponSlotState {
   slotId: string;
+  weaponKind: MorphicWeaponKind;
   kind: "new" | "upgraded";
   attackId: string;
   name: string;
@@ -787,7 +791,9 @@ export type CombatActionType =
   | "decline-hellfire-shield"
   | "bind-vestige"
   | "transform"
-  | "revert-form";
+  | "revert-form"
+  | "morphic-weapon"
+  | "morphic-heal";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -853,6 +859,8 @@ export interface CombatAction {
   formId?: string;
   transformationSource?: TransformationSourceKind;
   transformationAnchor?: Position;
+  /** Tipo de arma natural escolhida em Armas Mórficas (`morphic-weapon`). */
+  morphicWeaponKind?: MorphicWeaponKind;
 }
 
 export interface DieRoll {
@@ -1001,6 +1009,8 @@ export interface Combatant {
   druidLevel?: number;
   /** Nível na classe de prestígio Metamorfo de Guerra (Complete Warrior, 1–5). */
   warshaperLevel?: number;
+  /** Verdadeiro apenas para fontes ilimitadas de mudança de forma (habilita Forma Instantânea no Nv 5). */
+  unlimitedShapeshiftSource?: boolean;
   /** Usos restantes e máximos diários de Forma Selvagem. */
   wildShapeUsesRemaining?: number;
   wildShapeUsesMax?: number;

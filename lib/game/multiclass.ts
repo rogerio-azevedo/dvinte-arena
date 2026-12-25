@@ -449,17 +449,17 @@ export function warshaperUnlockedFeatures(
       level: 1,
       id: "morphic-immunities",
       name: "Imunidade Mórfica (Ext)",
-      status: "manual",
+      status: "executable",
       summaryPt:
-        "Imune a atordoamento e acertos críticos somente fora da forma natural (aguarda motor de transformação e combate — Fatias B/C).",
+        "Imune a atordoamento e acertos críticos somente fora da forma natural.",
     },
     {
       level: 1,
       id: "morphic-weapons",
       name: "Armas Mórficas (Sob)",
-      status: "manual",
+      status: "executable",
       summaryPt:
-        "Ação de movimento para manifestar ou trocar arma natural pelo tamanho, ou elevar em 1 categoria de dano uma arma natural já existente (aguarda Fatias B/C).",
+        "Ação de movimento para desenvolver arma natural pelo tamanho ou elevar em +1 categoria de dano uma arma natural já existente (limite MVP DVinte: 1 slot mórfico ativo por vez).",
     },
   ];
   if (warshaperLevel >= 2) {
@@ -467,9 +467,9 @@ export function warshaperUnlockedFeatures(
       level: 2,
       id: "morphic-body",
       name: "Corpo Mórfico +4 For / +4 Con (Sob)",
-      status: "manual",
+      status: "executable",
       summaryPt:
-        "Recebe +4 em Força e +4 em Constituição (+2 PV atuais e máximos por DV, removidos ao reverter) somente enquanto transformado (aguarda Fatias B/C).",
+        "Recebe +4 em Força e +4 em Constituição (+2 PV atuais e máximos por DV, removidos ao reverter) somente enquanto transformado.",
     });
   }
   if (warshaperLevel >= 3) {
@@ -477,9 +477,9 @@ export function warshaperUnlockedFeatures(
       level: 3,
       id: "morphic-reach",
       name: "Alcance Mórfico +1,5 m (Sob)",
-      status: "manual",
+      status: "executable",
       summaryPt:
-        "Estende em +1,5 m (5 pés) o alcance de ataques naturais sem alterar tamanho ou espaço ocupado (aguarda Fatias B/C).",
+        "Estende em +1,5 m (5 pés) o alcance de ataques naturais e área de ameaça sem alterar tamanho ou espaço ocupado.",
     });
   }
   if (warshaperLevel >= 4) {
@@ -487,9 +487,9 @@ export function warshaperUnlockedFeatures(
       level: 4,
       id: "morphic-healing",
       name: "Cura Mórfica (Sob)",
-      status: "manual",
+      status: "executable",
       summaryPt:
-        "Cura Acelerada 2 enquanto transformado; ação de rodada completa + Concentração (CD = dano total sofrido) recupera 10 PV (aguarda Fatias B/C).",
+        "Cura Acelerada 2 no início do turno enquanto transformado; ação de rodada completa + Concentração (CD = dano total sofrido) recupera 10 PV.",
     });
   }
   if (warshaperLevel >= 5) {
@@ -497,10 +497,10 @@ export function warshaperUnlockedFeatures(
       level: 5,
       id: hasUnlimitedSource ? "flashmorph" : "multimorph",
       name: hasUnlimitedSource ? "Forma Instantânea (Sob)" : "Multiforme (Sob)",
-      status: "manual",
+      status: "executable",
       summaryPt: hasUnlimitedSource
-        ? "Muda de forma como ação de movimento (fontes sem limite diário; aguarda Fatias B/C)."
-        : "Muda de forma repetidamente como ação padrão dentro da mesma ativação de transformação, sem gastar novo uso nem curar novamente (aguarda Fatias B/C).",
+        ? "Muda de forma como ação de movimento (fontes sem limite diário)."
+        : "Muda de forma repetidamente como ação padrão dentro da mesma ativação de transformação, sem gastar novo uso nem curar novamente.",
     });
   }
   return features;
@@ -519,10 +519,6 @@ const PRESTIGE_COMBAT_BLOCKERS: Readonly<Record<string, readonly string[]>> = {
   "radiant-servant-of-pelor": ["Cura Potencializada/Maximizada/Suprema e Explosão Positiva ainda em mesa."],
   shadowdancer: ["Esconder-se à Plena Vista, Salto nas Sombras e Sombra invocada ainda não automatizados."],
   thaumaturgist: ["Convocação Aprimorada/Estendida e Aliado Planar ainda em ficha/mesa."],
-  warshaper: [
-    "Motor compartilhado de transformação / Forma Selvagem pendente (Fatia B).",
-    "Habilidades mórficas de combate (Imunidade, Armas, Corpo, Alcance, Cura, Multiforme) pendentes (Fatia C).",
-  ],
 };
 
 /**
@@ -568,7 +564,9 @@ export function describePrestigeClassSupport(def: PrestigeClassDef): PrestigeCla
     summaryPt:
       def.id === "justiciar"
         ? "Executável no motor de combate (Sob Custódia, Exaurir, Agarrar Aprimorado, Ataque Incapacitante, Algemar e Algemar Aprimorado)."
-        : "Executável no motor (progressão, pré-requisitos e recursos principais ativos).",
+        : def.id === "warshaper"
+          ? "Executável no motor de combate (Imunidade Mórfica, Armas Mórficas, Corpo Mórfico, Alcance Mórfico, Cura Mórfica e Multiforme/Forma Instantânea)."
+          : "Executável no motor (progressão, pré-requisitos e recursos principais ativos).",
   };
 }
 

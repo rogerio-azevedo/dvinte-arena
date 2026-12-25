@@ -21,6 +21,7 @@ export function makeCombatant(input: {
   justiciarLevel?: number;
   druidLevel?: number;
   warshaperLevel?: number;
+  unlimitedShapeshiftSource?: boolean;
   wildShapeUsesMax?: number;
   wildShapeUsesRemaining?: number;
   familiarWildShapeFormIds?: string[];
@@ -122,6 +123,7 @@ export function makeCombatant(input: {
     ...(input.justiciarLevel ? { justiciarLevel: input.justiciarLevel } : {}),
     ...(input.druidLevel ? { druidLevel: input.druidLevel } : {}),
     ...(input.warshaperLevel ? { warshaperLevel: input.warshaperLevel } : {}),
+    ...(input.unlimitedShapeshiftSource ? { unlimitedShapeshiftSource: true } : {}),
     ...(input.wildShapeUsesMax !== undefined
       ? {
           wildShapeUsesMax: input.wildShapeUsesMax,

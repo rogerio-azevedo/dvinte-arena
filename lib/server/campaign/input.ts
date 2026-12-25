@@ -65,6 +65,8 @@ const action = z.strictObject({
     "combat-expertise",
     "transform",
     "revert-form",
+    "morphic-weapon",
+    "morphic-heal",
   ]),
   actorId: token,
   actionId: token.optional(),
@@ -92,6 +94,7 @@ const action = z.strictObject({
   formId: token.optional(),
   transformationSource: z.enum(["wild-shape", "polymorph"]).optional(),
   transformationAnchor: pos.optional(),
+  morphicWeaponKind: z.enum(["bite", "claw", "gore", "slam", "tail", "sting"]).optional(),
 });
 export const createInput = z
   .strictObject({

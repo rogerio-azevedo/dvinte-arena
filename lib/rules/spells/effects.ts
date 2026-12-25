@@ -339,7 +339,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     sourceLabelPt: "sônico",
     secondarySaveCondition: {
       save: "fort",
-      condition: "dazed",
+      condition: "stunned",
       rounds: 1,
     },
   },
@@ -485,7 +485,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     maxCasterBonus: 0,
     perCasterLevel: 10,
     maxFlatHeal: 150,
-    clearsConditions: ["fatigued", "shaken", "frightened", "panicked", "dazed", "paralyzed"],
+    clearsConditions: ["fatigued", "shaken", "frightened", "panicked", "dazed", "stunned", "paralyzed"],
     clearsAbilityDamage: true,
   },
   "cause-fear": {

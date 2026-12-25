@@ -38,6 +38,40 @@ function openMap(width = 10, height = 10, walls: string[] = []): ArenaMap {
   };
 }
 
+function makeDruid8Build(opts?: {
+  id?: string;
+  withNaturalSpell?: boolean;
+  withBeltAndArmor?: boolean;
+}): CharacterBuild {
+  return {
+    id: opts?.id ?? "hero-druid8",
+    name: "Druida 8 Teste",
+    raceId: "human",
+    classId: "druid",
+    level: 8,
+    classes: [{ classId: "druid", level: 8 }],
+    deityId: "ehlonna",
+    alignment: "NB",
+    abilityMethod: "point-buy",
+    baseScores: { str: 14, dex: 14, con: 14, int: 12, wis: 16, cha: 8 },
+    levelScores: { wis: 2 },
+    skillRanks: {},
+    feats: opts?.withNaturalSpell ? ["natural-spell"] : [],
+    weaponId: "quarterstaff",
+    armorId: opts?.withBeltAndArmor ? "leather" : null,
+    shieldId: null,
+    gear: opts?.withBeltAndArmor ? { waist: "belt-giant-strength-4" } : undefined,
+    spells: [],
+    grimoire: {
+      preparedSpells: {
+        "1": ["cure-light-wounds"],
+        "2": ["bulls-strength"],
+      },
+    },
+    xp: 28_000,
+  };
+}
+
 function makeDruidWarshaperBuild(opts?: {
   id?: string;
   withNaturalSpell?: boolean;
@@ -201,22 +235,21 @@ describe("Fatia B — Errata SRD 3.5 de dinossauros e catálogo de formas suplem
 });
 
 describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e veneno", () => {
-  test("Forma Selvagem em Fleshraker mescla Cinto +4 FOR e armadura, preserva PV máximos, cura 1 PV/nível e reverte sem drift", () => {
-    const build = makeDruidWarshaperBuild({ withBeltAndArmor: true });
+  test("Forma Selvagem pura (Druida 8) em Fleshraker mescla Cinto +4 FOR e armadura, preserva PV máximos, cura 1 PV/nível e reverte sem drift", () => {
+    const build = makeDruid8Build({ id: "hero-summit", withBeltAndArmor: true });
     const hero = combatantFromBuild(build, { x: 2, y: 2 });
     hero.initiativeBonus = 20;
     expect(hero.druidLevel).toBe(8);
-    expect(hero.warshaperLevel).toBe(5);
+    expect(hero.warshaperLevel).toBeUndefined();
     expect(hero.wildShapeUsesMax).toBe(3);
     expect(hero.wildShapeUsesRemaining).toBe(3);
-    // Com Cinto +4 FOR na forma natural: FOR 16 + 4 = 20
-    expect(hero.abilities.str).toBe(20);
+    // Com Cinto +4 FOR na forma natural: FOR 14 + 4 = 18
+    expect(hero.abilities.str).toBe(18);
     expect(hero.equipmentAbilityBonuses?.str).toBe(4);
     expect(hero.armorBonus).toBe(2); // Couro (leather)
 
     // Ferido antes da transformação (20 PV de dano + 10 contusão)
     const baseMaxHp = hero.maxHp;
-    expect(baseMaxHp).toBe(111); // PV histórico preservado!
     const baseSaves = { ...hero.saves };
     const baseKey = figureLoadoutKey(hero);
     hero.hp = baseMaxHp - 20;
@@ -266,14 +299,14 @@ describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e v
     expect(transformed.abilities.str).toBe(17);
     expect(transformed.abilities.dex).toBe(19);
     expect(transformed.abilities.con).toBe(15);
-    expect(transformed.abilities.wis).toBe(17); // mental preservado
+    expect(transformed.abilities.wis).toBe(18); // mental preservado
     expect(transformed.armorBonus).toBe(0);
     expect(transformed.naturalArmor).toBe(6);
     expect(transformed.activeEffects?.some((e) => e.id === "buff-bull")).toBe(true);
-    // PV máximos NÃO mudam pela CON da forma animal; cura natural recupera 1 PV/nível (13) e limpa contusão
+    // PV máximos NÃO mudam pela CON da forma animal; cura natural recupera 1 PV/nível (8) e reduz contusão em 8
     expect(transformed.maxHp).toBe(baseMaxHp);
-    expect(transformed.hp).toBe(baseMaxHp - 20 + 13);
-    expect(transformed.nonlethalDamage).toBe(0);
+    expect(transformed.hp).toBe(baseMaxHp - 20 + 8);
+    expect(transformed.nonlethalDamage).toBe(2);
     // Metadados de forma e loadout 3D honesto (fallback provisório até chegar GLB próprio)
     expect(transformed.activeTransformation?.formId).toBe("fleshraker");
     expect(transformed.activeTransformation?.remainingDurationSeconds).toBe(8 * 3600);
@@ -291,12 +324,12 @@ describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e v
     const reverted = state.combatants.find((c) => c.id === "hero-summit")!;
     expect(reverted.activeTransformation).toBeUndefined();
     expect(reverted.meldedEquipment).toBe(false);
-    expect(reverted.abilities.str).toBe(20); // Cinto +4 FOR restaurado!
+    expect(reverted.abilities.str).toBe(18); // Cinto +4 FOR restaurado!
     expect(reverted.armorBonus).toBe(2); // Armadura restaurada!
     expect(reverted.saves).toEqual(baseSaves);
     expect(publicAc(reverted)).toBe(baseAc);
     expect(reverted.maxHp).toBe(baseMaxHp);
-    expect(reverted.hp).toBe(baseMaxHp - 7); // Dano restante preservado (sem drift)
+    expect(reverted.hp).toBe(baseMaxHp - 12); // Dano restante preservado (sem drift)
     expect(reverted.wildShapeUsesRemaining).toBe(2); // Uso gasto permanece gasto
     expect(figureLoadoutKey(reverted)).toBe(baseKey);
     expect(state.log.some((e) => e.type === "revert-form")).toBe(true);
@@ -423,8 +456,8 @@ describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e v
     ).toThrow(/não possui usos restantes/i);
   });
 
-  test("Megaraptor (Grande 2×2) altera footprint e loadoutKey, mantendo identidade de herói", () => {
-    const hero = combatantFromBuild(makeDruidWarshaperBuild(), { x: 4, y: 4 });
+  test("Megaraptor (Grande 2×2) altera footprint e loadoutKey, mantendo identidade de herói sem alterar PV máximo em Druida puro", () => {
+    const hero = combatantFromBuild(makeDruid8Build({ id: "hero-summit" }), { x: 4, y: 4 });
     hero.initiativeBonus = 20;
     let state = startCombat({
       seed: 19,
@@ -703,7 +736,7 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
   });
 
   test("Relógio de tempo de jogo (6s/rodada + tempo narrativo), persistência F5/reload sem cura dupla e Fog of War", () => {
-    const build = makeDruidWarshaperBuild({ withBeltAndArmor: true });
+    const build = makeDruid8Build({ id: "hero-summit", withBeltAndArmor: true });
     const hero = combatantFromBuild(build, { x: 2, y: 2 });
     hero.initiativeBonus = 25;
 
@@ -762,7 +795,7 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
     state = applyAction(state, { type: "end-turn", actorId: "enemy-1" });
     const expiredInCombat = state.combatants.find((c) => c.id === "hero-summit")!;
     expect(expiredInCombat.activeTransformation).toBeUndefined();
-    expect(expiredInCombat.abilities.str).toBe(20); // voltou ao Cinto +4 FOR
+    expect(expiredInCombat.abilities.str).toBe(18); // voltou ao Cinto +4 FOR
 
     // Fog of War: unidade oculta transformada nunca vaza na projeção do jogador
     const hiddenEnemy = combatantFromBuild(makeDruidWarshaperBuild({ id: "enemy-druid" }), { x: 7, y: 7 });
