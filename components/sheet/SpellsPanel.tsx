@@ -101,6 +101,9 @@ export function SpellsPanel({
   const hasRadiantBonusDomain = build
     ? classLevelOf(build, "radiant-servant-of-pelor") >= 5
     : false;
+  const contemplativeLevel = build ? classLevelOf(build, "contemplative") : 0;
+  const contemplativeBonusDomains =
+    (contemplativeLevel >= 1 ? 1 : 0) + (contemplativeLevel >= 6 ? 1 : 0);
   const domainChoices = useMemo(() => {
     const base: readonly string[] = deity ? deity.domains : CLERIC_CORE_DOMAINS;
     return [
@@ -331,8 +334,20 @@ export function SpellsPanel({
                 <div className="mt-2 grid gap-2 rounded-lg border border-[#3a2a1c] bg-[#18110c] p-2.5">
                   <p className="text-[10px] text-[#9b866e]">
                     Selecione até {selectableDomainLimit} domínios
-                    {deity ? ` de ${deity.name}` : " de Clérigo"}
-                    {hasRadiantBonusDomain ? " (inclui 3º domínio bônus de Servo Radiante nv 5)" : ""}.
+                    {deity ? ` de ${deity.name}` : " divinos"}
+                    {hasRadiantBonusDomain || contemplativeBonusDomains > 0
+                      ? ` (inclui ${[
+                          hasRadiantBonusDomain ? "+1 de Servo Radiante nv 5" : null,
+                          contemplativeBonusDomains === 1
+                            ? "+1 de Contemplativo nv 1"
+                            : contemplativeBonusDomains >= 2
+                              ? "+2 de Contemplativo nv 1/6"
+                              : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" e ")})`
+                      : ""}
+                    .
                     {classLevelOf(build, "church-inquisitor") >= 1
                       ? " O Domínio da Inquisição já é concedido automaticamente."
                       : ""}

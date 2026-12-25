@@ -637,7 +637,7 @@ function scoreAttackHitValue(
 
   // Onda M3: Veneno pós-acerto valoriza alvos vivos não imunes.
   const poisons = findPoisonAbilities(actor, attack.id);
-  if (poisons.length > 0 && !target.undead && !target.construct) {
+  if (poisons.length > 0 && !target.undead && !target.construct && !target.poisonImmune) {
     value += hitProb * 9 * weights.control;
     reasons.push("veneno");
   }

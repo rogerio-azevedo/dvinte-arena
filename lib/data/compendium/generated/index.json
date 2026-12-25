@@ -16470,6 +16470,37 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "contemplative",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Contemplativo",
+    "nameEn": "Contemplative",
+    "aliases": [
+      "contemplative",
+      "contemplativo"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "divino",
+      "complete-divine",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Místico divino (Complete Divine, pp. 30–32) com +10/10 de conjuração divina, Domínios Adicionais (1º e 6º), Saúde Divina, Mente Escorregadia, Plenitude Divina (4×nv PV/dia), Corpo Divino, Alma Divina (RM 15+nv), Corpo Eterno e União Mística (Extraplanar Nativo, RD 10/mágico).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "contingency",
     "kind": "spell",
     "editionScope": "core",

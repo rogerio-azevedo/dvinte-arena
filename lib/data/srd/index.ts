@@ -14,6 +14,7 @@ export {
   PRESTIGE_CLASSES,
   getPrestigeClass,
   isPrestigeClassId,
+  listKnownGmRitualIds,
 } from "./prestige-classes";
 export type {
   PrestigeClassDef,

@@ -23,6 +23,7 @@ import {
   warshaperUnlockedFeatures,
 } from "@/lib/game/multiclass";
 import { binderUnlockedFeatures, getVestige } from "@/lib/rules/binder";
+import { contemplativeUnlockedFeatures } from "@/lib/rules/contemplative";
 import { greenStarAdeptUnlockedFeatures } from "@/lib/rules/green-star-adept";
 import {
   getWarlockInvocation,
@@ -42,12 +43,15 @@ const GRADE_PT: Record<InvocationGrade, string> = {
 export function ClassesPanel({
   build,
   editable,
+  gmRitualEditable = false,
   onChanged,
   onEditDomains,
   performClass = runCharacterClassCommand,
 }: {
   build: CharacterBuild;
   editable: boolean;
+  /** Somente true quando o Mestre inspeciona ficha de campanha (nunca para jogador comum/ficha global). */
+  gmRitualEditable?: boolean;
   onChanged?: (next: CharacterBuild) => void;
   onEditDomains?: () => void;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
@@ -56,6 +60,7 @@ export function ClassesPanel({
   const [view, setView] = useState<"prestige" | "base">("prestige");
   const [eligibleOnly, setEligibleOnly] = useState(false);
   const [prestigeQuery, setPrestigeQuery] = useState("");
+  const [selectedAdvanceByPrestige, setSelectedAdvanceByPrestige] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
@@ -70,8 +75,10 @@ export function ClassesPanel({
   const warlockRealLvl = classLevelOf(build, "warlock");
   const hellfireLvl = classLevelOf(build, "hellfire-warlock");
   const gsaLvl = classLevelOf(build, "green-star-adept");
+  const contemplativeLvl = classLevelOf(build, "contemplative");
   const warshaperLvl = stack.find((entry) => entry.classId === "warshaper")?.level ?? 0;
   const warshaperFeatures = warshaperUnlockedFeatures(warshaperLvl, build);
+  const contemplativeFeatures = contemplativeUnlockedFeatures(contemplativeLvl);
   const warlockFeatures = warlockProg
     ? warlockUnlockedFeatures(
         warlockRealLvl,
@@ -470,6 +477,43 @@ export function ClassesPanel({
             </ul>
           </div>
         )}
+        {contemplativeFeatures.length > 0 && (
+          <div className="mt-2.5 space-y-1.5 border-t border-[#2a1f16] pt-2">
+            <p className="text-[11px] font-semibold text-[#f0c36a]">
+              Capacidades do Contemplativo (nv {contemplativeLvl})
+            </p>
+            <ul className="grid gap-1">
+              {contemplativeFeatures.map((feat) => (
+                <li
+                  key={feat.id}
+                  className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                >
+                  <div>
+                    <span className="font-medium text-[#f0e2c0]">
+                      Nv {feat.level} · {feat.name}
+                    </span>
+                    <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                      feat.status === "executable"
+                        ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                        : feat.status === "sheet-only"
+                          ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                          : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                    }`}
+                  >
+                    {feat.status === "executable"
+                      ? "Executável"
+                      : feat.status === "sheet-only"
+                        ? "Ficha"
+                        : "Manual"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {feedback && (
@@ -547,6 +591,25 @@ export function ClassesPanel({
             const req = checkPrestigeRequirements(build, p.id);
             const support = describePrestigeClassSupport(p);
             if (eligibleOnly && !req.eligible) return null;
+            const compatibleBaseCasters =
+              p.spellcastingAdvancement === "full-divine"
+                ? progressions.filter((prog) => !prog.isPrestigeOwnList && prog.caster === "divine")
+                : p.spellcastingAdvancement === "full-arcane" ||
+                    p.spellcastingAdvancement === "arcane-from-2nd" ||
+                    p.spellcastingAdvancement === "even-arcane"
+                  ? progressions.filter((prog) => !prog.isPrestigeOwnList && prog.caster === "arcane")
+                  : p.spellcastingAdvancement === "full-any"
+                    ? progressions.filter((prog) => !prog.isPrestigeOwnList)
+                    : [];
+            const existingPrestigeEntry = stack.find((entry) => entry.classId === p.id);
+            const chosenAdvanceId =
+              selectedAdvanceByPrestige[p.id] ??
+              existingPrestigeEntry?.advancesClassId ??
+              compatibleBaseCasters[0]?.sourceClassId;
+            const ritualReq = p.requirements.requiresGmRitualApproval;
+            const ritualApproved = ritualReq
+              ? Boolean(build.gmApprovedRituals?.includes(ritualReq.id))
+              : false;
             return (
               <li
                 key={p.id}
@@ -599,19 +662,46 @@ export function ClassesPanel({
                       ⓘ
                     </button>
                     {editable && (
-                      <button
-                        type="button"
-                        disabled={busy || !req.eligible || totalLvl >= 20}
-                        onClick={() =>
-                          void run(
-                            { action: "add-level", classId: p.id },
-                            `+1 nível em ${p.name}`,
-                          )
-                        }
-                        className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] text-white disabled:opacity-40"
-                      >
-                        +1 Nível
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {compatibleBaseCasters.length > 1 && (
+                          <select
+                            aria-label={`Progressão avançada por ${p.name}`}
+                            value={chosenAdvanceId ?? ""}
+                            onChange={(e) =>
+                              setSelectedAdvanceByPrestige((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value,
+                              }))
+                            }
+                            className="rounded-lg border border-[#3a2a1c] bg-[#18110c] px-2 py-1 text-[10px] text-[#f3e6d0]"
+                          >
+                            {compatibleBaseCasters.map((prog) => (
+                              <option key={prog.sourceClassId} value={prog.sourceClassId}>
+                                Avançar {prog.labelPt}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy || !req.eligible || totalLvl >= 20}
+                          onClick={() =>
+                            void run(
+                              {
+                                action: "add-level",
+                                classId: p.id,
+                                ...(compatibleBaseCasters.length > 1 && chosenAdvanceId
+                                  ? { advancesClassId: chosenAdvanceId }
+                                  : {}),
+                              },
+                              `+1 nível em ${p.name}`,
+                            )
+                          }
+                          className="rounded-full bg-[#c45c26] px-3 py-1 text-[11px] text-white disabled:opacity-40"
+                        >
+                          +1 Nível
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -630,6 +720,29 @@ export function ClassesPanel({
                       {c.met ? "✓" : "○"} {c.labelPt}
                     </span>
                   ))}
+                  {editable &&
+                    gmRitualEditable &&
+                    ritualReq && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(
+                            {
+                              action: "set-ritual-approval",
+                              ritualId: ritualReq.id,
+                              approved: !ritualApproved,
+                            },
+                            ritualApproved
+                              ? `Aprovação narrativa revogada (${p.name})`
+                              : `Aprovação narrativa concedida pelo Mestre (${p.name})`,
+                          )
+                        }
+                        className="rounded-full border border-[#d4a054]/60 bg-[#2a1d12] px-2 py-0.5 text-[10px] text-[#f0c36a] hover:border-[#f0c36a] disabled:opacity-40"
+                      >
+                        {ritualApproved ? "Revogar aprovação GM" : "Aprovar contato/ritual (GM)"}
+                      </button>
+                    )}
                   {editable &&
                     onEditDomains &&
                     p.requirements.requiredDomains &&

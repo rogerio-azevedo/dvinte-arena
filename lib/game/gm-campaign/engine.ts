@@ -141,6 +141,9 @@ export function extractHeroVitals(
     rageRemaining: Math.max(0, Math.floor(combatant.rageRemaining ?? 0)),
     smiteRemaining: Math.max(0, Math.floor(combatant.smiteRemaining ?? 0)),
     layOnHands: Math.max(0, Math.floor(combatant.layOnHands ?? 0)),
+    ...(combatant.divineWholenessRemaining !== undefined
+      ? { divineWholenessRemaining: Math.max(0, Math.floor(combatant.divineWholenessRemaining)) }
+      : {}),
     ...(combatant.fiendishResilienceRemaining !== undefined
       ? { fiendishResilienceRemaining: Math.max(0, Math.floor(combatant.fiendishResilienceRemaining)) }
       : {}),
@@ -377,6 +380,15 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
       combatant.layOnHands = Math.min(
         combatant.layOnHands,
         Math.max(0, vitals.dailyClassResources.layOnHands),
+      );
+    }
+    if (
+      typeof vitals.dailyClassResources.divineWholenessRemaining === "number" &&
+      combatant.divineWholenessRemaining !== undefined
+    ) {
+      combatant.divineWholenessRemaining = Math.min(
+        combatant.divineWholenessMax ?? combatant.divineWholenessRemaining,
+        Math.max(0, vitals.dailyClassResources.divineWholenessRemaining),
       );
     }
     if (

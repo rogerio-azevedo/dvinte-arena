@@ -120,6 +120,42 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint={`Até ${summary.druidWildShapeMaxHours ?? 0} h por uso (baseado no nível de Druida)`}
           />
         )}
+        {(summary.spellResistance ?? 0) > 0 && (
+          <Stat
+            label="Resistência à Magia"
+            value={`RM ${summary.spellResistance}`}
+            hint={
+              (summary.contemplativeLevel ?? 0) >= 7
+                ? `Alma Divina (15 + ${summary.contemplativeLevel} nv Contemplativo)`
+                : "Resistência passiva ativa contra magias sujeitas a RM"
+            }
+          />
+        )}
+        {(summary.divineWholenessMax ?? 0) > 0 && (
+          <Stat
+            label="Plenitude Divina"
+            value={`${summary.divineWholenessMax} PV/dia`}
+            hint={`Cura própria distribuível (4 × ${summary.contemplativeLevel} nv Contemplativo)`}
+          />
+        )}
+        {(summary.contemplativeLevel ?? 0) >= 1 && (
+          <Stat
+            label="Contemplativo"
+            value={
+              summary.creatureType === "Outsider (Native)"
+                ? "Extraplanar (Nativo)"
+                : `Nv ${summary.contemplativeLevel}`
+            }
+            hint={[
+              summary.diseaseImmune ? "Saúde Divina (imune a doenças)" : null,
+              summary.slipperyMind ? "Mente Escorregadia" : null,
+              summary.poisonImmune ? "Corpo Divino (imune a venenos)" : null,
+              summary.eternalBody ? "Corpo Eterno (mesa)" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        )}
         {summary.canonicalHp !== undefined &&
           summary.hpDivergence !== undefined &&
           summary.hpDivergence !== 0 && (

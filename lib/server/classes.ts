@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
-import { CLASSES, isPrestigeClassId } from "@/lib/data/srd";
+import { CLASSES, isPrestigeClassId, listKnownGmRitualIds } from "@/lib/data/srd";
 import { baseClassAlignmentError } from "@/lib/game/alignment";
 import {
   checkPrestigeRequirements,
@@ -23,8 +23,18 @@ export const ClassLevelCommandSchema = z.discriminatedUnion("action", [
     action: z.literal("remove-level"),
     classId: z.string().min(1),
   }),
+  z.object({
+    action: z.literal("set-ritual-approval"),
+    ritualId: z.string().trim().min(1).max(60),
+    approved: z.boolean(),
+  }),
 ]);
 export type ClassLevelCommand = z.infer<typeof ClassLevelCommandSchema>;
+
+export interface ClassLevelCommandOptions {
+  /** Somente true para o Mestre da campanha (nunca para ficha global ou jogador comum). */
+  allowGmRitualApproval?: boolean;
+}
 
 export type ClassLevelResult =
   | { ok: true; build: CharacterBuild }
@@ -36,7 +46,64 @@ export type ClassLevelResult =
 export function applyClassLevelCommand(
   current: CharacterBuild,
   command: ClassLevelCommand,
+  options?: ClassLevelCommandOptions,
 ): ClassLevelResult {
+  if (command.action === "set-ritual-approval") {
+    if (!options?.allowGmRitualApproval) {
+      return {
+        ok: false,
+        error: "Apenas o Mestre da campanha pode conceder ou revogar aprovações narrativas/rituais.",
+        status: 403,
+      };
+    }
+    const knownRituals = listKnownGmRitualIds();
+    if (!knownRituals.includes(command.ritualId)) {
+      return {
+        ok: false,
+        error: `Aprovação narrativa/ritual desconhecida: ${command.ritualId}`,
+        status: 400,
+      };
+    }
+    const prev = current.gmApprovedRituals ?? [];
+    if (command.approved) {
+      const nextRituals = prev.includes(command.ritualId) ? prev : [...prev, command.ritualId];
+      return {
+        ok: true,
+        build: {
+          ...current,
+          gmApprovedRituals: nextRituals,
+        },
+      };
+    }
+    const nextRituals = prev.filter((id) => id !== command.ritualId);
+    const candidate: CharacterBuild = {
+      ...current,
+      gmApprovedRituals: nextRituals.length > 0 ? nextRituals : undefined,
+    };
+    const stackForCheck = normalizedClasses(candidate);
+    for (let i = 0; i < stackForCheck.length; i += 1) {
+      const entry = stackForCheck[i]!;
+      if (!isPrestigeClassId(entry.classId)) continue;
+      const prior = stackForCheck.slice(0, i);
+      const priorLevel = prior.reduce((sum, item) => sum + item.level, 0);
+      const withoutThisPrestige: CharacterBuild = {
+        ...candidate,
+        classId: prior[0]?.classId ?? candidate.classId,
+        level: priorLevel,
+        classes: prior,
+      };
+      const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId);
+      if (!recheck.eligible) {
+        return {
+          ok: false,
+          error: `Remova os níveis de ${entry.classId} antes de revogar esta aprovação narrativa (${recheck.missing[0]}).`,
+          status: 400,
+        };
+      }
+    }
+    return { ok: true, build: candidate };
+  }
+
   const stack = normalizedClasses(current).map((entry) => ({ ...entry }));
   const currentTotal = totalCharacterLevel(current);
 

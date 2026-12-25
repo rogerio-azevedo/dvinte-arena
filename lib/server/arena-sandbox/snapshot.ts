@@ -108,6 +108,9 @@ export function sanitizeOfficialPlayableBuild(
     ...(source.legacyImport
       ? { legacyImport: structuredClone(source.legacyImport) }
       : {}),
+    ...(source.gmApprovedRituals
+      ? { gmApprovedRituals: [...source.gmApprovedRituals] }
+      : {}),
     ...(source.rulesVersion ? { rulesVersion: source.rulesVersion } : {}),
   };
   return clean;

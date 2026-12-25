@@ -103,7 +103,7 @@ export const GrimoireCommandSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("set-domains"),
-    domains: z.array(z.string().min(1)).max(3),
+    domains: z.array(z.string().min(1)).max(5),
   }),
   z.object({
     action: z.literal("rest"),
@@ -175,7 +175,10 @@ function resolveSpellForProgression(
     return { circle: spell.levelsByList[prog.listId]!, viaDomain: false };
   }
   const domains = effectiveDomains(build);
-  if (prog.listId === "cleric" && domains.length > 0) {
+  const canUseDomainSpells =
+    prog.listId === "cleric" ||
+    (prog.caster === "divine" && classLevelOf(build, "contemplative") >= 1);
+  if (canUseDomainSpells && domains.length > 0) {
     for (const dom of domains) {
       if (spell.levelsByList[dom] !== undefined) {
         return { circle: spell.levelsByList[dom]!, viaDomain: true };
@@ -219,7 +222,11 @@ export function applyGrimoireCommand(
   if (command.action === "set-domains") {
     const maxDomains = maxSelectableDomains(current);
     if (maxDomains <= 0) {
-      return { ok: false, error: "Apenas Clérigos escolhem domínios divinos.", status: 400 };
+      return {
+        ok: false,
+        error: "Apenas Clérigos ou Contemplativos escolhem domínios divinos.",
+        status: 400,
+      };
     }
     const unique = [...new Set(command.domains)];
     if (unique.length > maxDomains) {

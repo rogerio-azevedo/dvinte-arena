@@ -504,12 +504,12 @@ describe("skill and finesse feats", () => {
     expect(trickery.skills.find((s) => s.id === "hide")?.classSkill).toBe(true);
     expect(trickery.skills.find((s) => s.id === "knowledge-nature")?.classSkill).toBe(true);
 
-    // Rejects domains on non-Clerics, duplicates, >2 domains, or invalid IDs
+    // Rejects domains on non-Clerics/non-Contemplatives, duplicates, >2 domains, or invalid IDs
     expect(validateBuild({ ...fighter, domains: ["domain:sun"] })).toContain(
-      "Apenas Clérigos escolhem domínios divinos.",
+      "Apenas Clérigos ou Contemplativos escolhem domínios divinos.",
     );
     expect(validateBuild({ ...cleric, domains: ["domain:sun", "domain:sun"] })).toContain(
-      "Escolha domínios diferentes para o Clérigo.",
+      "Escolha domínios diferentes para o personagem.",
     );
     expect(
       validateBuild({ ...cleric, domains: ["domain:sun", "domain:healing", "domain:war"] }),

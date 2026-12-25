@@ -42,6 +42,7 @@ import {
   binderUnlockedFeatures,
   getVestige,
 } from "@/lib/rules/binder";
+import { contemplativeUnlockedFeatures } from "@/lib/rules/contemplative";
 import { greenStarAdeptUnlockedFeatures } from "@/lib/rules/green-star-adept";
 import {
   hellfireInfusionUsesPerDay,
@@ -328,11 +329,11 @@ export function validateBuild(build: CharacterBuild): string[] {
     if (build.domains && build.domains.length > 0) {
       const maxDomains = maxSelectableDomains(build);
       if (maxDomains <= 0) {
-        errors.push("Apenas Clérigos escolhem domínios divinos.");
+        errors.push("Apenas Clérigos ou Contemplativos escolhem domínios divinos.");
       } else {
         const uniqueDomains = new Set(build.domains);
         if (uniqueDomains.size !== build.domains.length) {
-          errors.push("Escolha domínios diferentes para o Clérigo.");
+          errors.push("Escolha domínios diferentes para o personagem.");
         } else if (build.domains.length > maxDomains) {
           errors.push(`Você pode escolher no máximo ${maxDomains} domínios divinos.`);
         } else {
@@ -505,6 +506,15 @@ export interface BuildSummary {
   druidWildShapeMaxHours?: number;
   warshaperLevel?: number;
   warshaperFeatures?: PrestigeFeatureStatus[];
+  contemplativeLevel?: number;
+  contemplativeFeatures?: ClassFeatureStatus[];
+  spellResistance?: number;
+  divineWholenessMax?: number;
+  creatureType?: string;
+  diseaseImmune?: boolean;
+  poisonImmune?: boolean;
+  slipperyMind?: boolean;
+  eternalBody?: boolean;
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -550,7 +560,7 @@ function weaponMatchesFocus(build: CharacterBuild, weaponId: string): boolean {
 }
 
 function warDomainFocusMatches(build: CharacterBuild, weaponId: string): boolean {
-  if (classLevelOf(build, "cleric") <= 0) return false;
+  if (maxSelectableDomains(build) <= 0) return false;
   if (!effectiveDomains(build).includes("domain:war")) return false;
   const deity = getDeity(build.deityId);
   if (!deity) return false;
@@ -833,6 +843,9 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const wildShape = druidWildShapeLimits(druidLevel);
   const warshaperLevel = classLevelOf(build, "warshaper");
   const warshaperFeatures = warshaperUnlockedFeatures(warshaperLevel, build);
+  const contemplativeLevel = classLevelOf(build, "contemplative");
+  const contemplativeFeatures =
+    contemplativeLevel > 0 ? contemplativeUnlockedFeatures(contemplativeLevel) : undefined;
   return {
     race,
     cls,
@@ -910,6 +923,20 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
         }
       : {}),
     ...(warshaperLevel > 0 ? { warshaperLevel, warshaperFeatures } : {}),
+    ...(contemplativeLevel > 0 ? { contemplativeLevel, contemplativeFeatures } : {}),
+    ...(prestigePassives.spellResistance > 0
+      ? { spellResistance: prestigePassives.spellResistance }
+      : {}),
+    ...(prestigePassives.divineWholenessMax > 0
+      ? { divineWholenessMax: prestigePassives.divineWholenessMax }
+      : {}),
+    ...(prestigePassives.creatureTypeOverride
+      ? { creatureType: prestigePassives.creatureTypeOverride }
+      : {}),
+    ...(prestigePassives.diseaseImmune ? { diseaseImmune: true } : {}),
+    ...(prestigePassives.poisonImmune ? { poisonImmune: true } : {}),
+    ...(prestigePassives.slipperyMind ? { slipperyMind: true } : {}),
+    ...(prestigePassives.eternalBody ? { eternalBody: true } : {}),
   };
 }
 
@@ -1229,7 +1256,7 @@ export function combatantFromBuild(
       : {}),
     useRope: useRopeSkill?.total,
     restraints,
-    creatureType: prestigePassives.isConstruct ? "Construct" : "Humanoid",
+    creatureType: prestigePassives.creatureTypeOverride ?? "Humanoid",
     construct: prestigePassives.isConstruct,
     bab,
     attacks: [attack],
@@ -1391,6 +1418,24 @@ export function combatantFromBuild(
   const gsaLvl = classLevelOf(build, "green-star-adept");
   if (gsaLvl > 0) {
     combatant.greenStarAdeptLevel = gsaLvl;
+  }
+  const contemplativeLvl = classLevelOf(build, "contemplative");
+  if (contemplativeLvl > 0) {
+    combatant.contemplativeLevel = contemplativeLvl;
+    if (prestigePassives.diseaseImmune) combatant.diseaseImmune = true;
+    if (prestigePassives.poisonImmune) combatant.poisonImmune = true;
+    if (prestigePassives.slipperyMind) combatant.slipperyMind = true;
+    if (prestigePassives.divineWholenessMax > 0) {
+      combatant.divineWholenessMax = prestigePassives.divineWholenessMax;
+      combatant.divineWholenessRemaining = prestigePassives.divineWholenessMax;
+    }
+    if (prestigePassives.eternalBody) combatant.eternalBody = true;
+    if (prestigePassives.spellResistance > 0) {
+      combatant.spellResistance = Math.max(
+        combatant.spellResistance ?? 0,
+        prestigePassives.spellResistance,
+      );
+    }
   }
   return combatant;
 }

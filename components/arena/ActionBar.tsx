@@ -357,6 +357,7 @@ export function ActionBar({
   const spells = readySpells(actor);
   const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
+  const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const items = legal.filter((action) => action.type === "use-item");
   const escapeGrapple = legal.find(
@@ -508,6 +509,7 @@ export function ActionBar({
       (can("rage") ||
         can("smite") ||
         layOnHands ||
+        divineWholeness ||
         monsterAbilities.length > 0 ||
         fiendishResilienceAction ||
         hellfireInfusionAction ||
@@ -951,6 +953,25 @@ export function ActionBar({
             >
               <span className="font-medium">Cura pelas Mãos</span>
               <span className="text-xs text-[#f8cfc4]">Ação padrão</span>
+            </button>
+          )}
+          {divineWholeness && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-[#d4a054]/45 bg-[#4d3414] px-3 text-left text-sm text-white hover:bg-[#66451b] ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(divineWholeness);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Plenitude Divina</span>
+              <span className="text-xs text-[#f6deb0]">
+                {actor.divineWholenessRemaining ?? 0}
+                {actor.divineWholenessMax ? `/${actor.divineWholenessMax}` : ""} PV · Cura própria
+              </span>
             </button>
           )}
           {monsterAbilities.map((action, idx) => {

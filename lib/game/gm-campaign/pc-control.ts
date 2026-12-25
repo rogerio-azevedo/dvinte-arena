@@ -520,6 +520,7 @@ export function classifyCombatAction(
     case "rage":
     case "smite":
     case "lay-on-hands":
+    case "divine-wholeness":
     case "transform":
       return {
         actionKind: "daily_abilities",

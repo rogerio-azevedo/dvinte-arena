@@ -783,6 +783,7 @@ function parsePrestigeRequirements(sec: string): PrestigeClassEntry["requirement
 
 export function getDvinteVariantPrestigeClasses(): PrestigeClassEntry[] {
   const church = LEGACY_PRESTIGE_BY_ID.get("church-inquisitor");
+  const contemplative = LEGACY_PRESTIGE_BY_ID.get("contemplative");
   const justiciar = LEGACY_PRESTIGE_BY_ID.get("justiciar");
   const radiant = LEGACY_PRESTIGE_BY_ID.get("radiant-servant-of-pelor");
   const warshaper = LEGACY_PRESTIGE_BY_ID.get("warshaper");
@@ -869,6 +870,81 @@ export function getDvinteVariantPrestigeClasses(): PrestigeClassEntry[] {
         { level: 8, features: ["Imune a Possessão (Ext)"] },
         { level: 9, features: ["Discernir Mentiras 3/dia (SM)"] },
         { level: 10, features: ["Descobrir a Verdade (Sob)"] },
+      ],
+    }),
+    PrestigeClassEntrySchema.parse({
+      id: "contemplative",
+      kind: "prestige-class",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Contemplativo",
+      nameEn: "Contemplative",
+      aliases: ["contemplative", "contemplativo"],
+      tags: [
+        "classe-de-prestigio",
+        "prestige-class",
+        "conjurador",
+        "divino",
+        "complete-divine",
+        "dvinte-variant",
+      ],
+      source: {
+        collection:
+          "Suplemento D&D 3.5 — Complete Divine, pp. 30–32 (apenas regras mecânicas em texto próprio)",
+        file: "lib/data/srd/prestige-classes.ts",
+        anchor: "contemplative",
+        commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+        license: "non-ogl-supplement-mechanics",
+        oglStatus: "mechanics-only-non-ogl",
+      },
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Místico divino (Complete Divine, pp. 30–32) com +10/10 de conjuração divina, Domínios Adicionais (1º e 6º), Saúde Divina, Mente Escorregadia, Plenitude Divina (4×nv PV/dia), Corpo Divino, Alma Divina (RM 15+nv), Corpo Eterno e União Mística (Extraplanar Nativo, RD 10/mágico).",
+      descriptionPt:
+        "Contemplativo (Complete Divine, pp. 30–32, Tabela 2–6 · 10 níveis · d6 PV · BBA 1/2 · Fortitude e Reflexos ruins · Vontade boa · 2 + Int perícias/nível · sem novas proficiências). Avança +1 nível de conjuração divina existente em todos os 10 níveis sem avançar Expulsar Mortos-Vivos. Não impõe tendência própria (mantendo eventuais restrições das demais classes da ficha) e exige 13 graduações em Conhecimento (Religião) na entrada, conjuração divina de 1º círculo e contato direto com a divindade patrona, servo direto ou ser iluminado reconhecido pelo Mestre. Concede Domínio Adicional no 1º e no 6º níveis (ampliando opções permitidas pela divindade/tendência sem adicionar espaço extra de domínio por círculo), Saúde Divina (1º — imunidade a doenças naturais e mágicas), Mente Escorregadia (2º — 1 nova resistência após 1 rodada contra encantamento que venceu o teste inicial), Plenitude Divina (3º — cura própria distribuível de até 4 × níveis na classe por dia), Corpo Divino (5º — imunidade a venenos), Alma Divina (7º — RM 15 + níveis de Contemplativo), Corpo Eterno (9º — sem futuras penalidades de idade ou envelhecimento mágico, sem retroagir penalidades existentes) e União Mística (10º — tratado como Extraplanar Nativo e RD 10/mágico).",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "arena", "mesa"],
+      limitationsPt:
+        "Executáveis no motor: pré-requisitos na entrada com aprovação narrativa auditada do Mestre (contemplative-divine-contact), conjuração divina 10/10, Domínios Adicionais (1º e 6º sem espaço extra por domínio), Saúde Divina (1º), Mente Escorregadia (2º), Plenitude Divina persistida por descanso (3º), Corpo Divino (5º), Alma Divina RM 15+nv (7º) e União Mística Extraplanar Nativo + RD 10/mágico (10º). Ficha/manual: Corpo Eterno (9º — regras de idade em mesa) e poderes concedidos de domínio sem automação própria.",
+      relatedIds: ["cleric", "druid", "church-inquisitor", "radiant-servant-of-pelor"],
+      maxLevels: 10,
+      hitDie: 6,
+      bab: "half",
+      saves: { fort: "poor", ref: "poor", will: "good" },
+      skillPointsPerLevel: 2,
+      classSkills: contemplative?.classSkills ?? [
+        "concentration",
+        "craft",
+        "diplomacy",
+        "heal",
+        "intimidate",
+        "knowledge-religion",
+        "profession",
+        "sense-motive",
+        "spellcraft",
+      ],
+      requirements: {
+        alignmentPt: "Qualquer (não revoga restrições de tendência de outras classes da ficha).",
+        skills: [{ skillId: "knowledge-religion", ranks: 13 }],
+        feats: [],
+        spellcastingPt: "Capaz de conjurar magias divinas de 1º círculo.",
+        otherPt: [
+          "Especial: Contato direto com a divindade patrona, servo direto ou ser iluminado que represente sua tendência (aprovação narrativa auditada do Mestre: contemplative-divine-contact).",
+        ],
+      },
+      spellcastingAdvancement: "full-divine",
+      featuresByLevel: [
+        { level: 1, features: ["Domínio Adicional (1º)", "Saúde Divina (Ext)"] },
+        { level: 2, features: ["Mente Escorregadia (Ext)"] },
+        { level: 3, features: ["Plenitude Divina (4×nv PV/dia) (Sob)"] },
+        { level: 4, features: ["+1 nível de conjuração divina"] },
+        { level: 5, features: ["Corpo Divino (imune a venenos) (Ext)"] },
+        { level: 6, features: ["Domínio Adicional (6º)"] },
+        { level: 7, features: ["Alma Divina (RM 15 + nv Contemplativo) (Sob)"] },
+        { level: 8, features: ["+1 nível de conjuração divina"] },
+        { level: 9, features: ["Corpo Eterno (Ext)"] },
+        { level: 10, features: ["União Mística (Extraplanar Nativo, RD 10/mágico) (Ext)"] },
       ],
     }),
     PrestigeClassEntrySchema.parse({

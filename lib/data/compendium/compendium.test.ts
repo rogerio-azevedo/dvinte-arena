@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2603);
+    expect(entries.length).toBe(2604);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -97,7 +97,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
-    expect(getPrestigeClassShard()).toHaveLength(21);
+    expect(getPrestigeClassShard()).toHaveLength(22);
     expect(getRaceShard()).toHaveLength(7);
     expect(getConditionShard()).toHaveLength(37);
     expect(getRuleShard()).toHaveLength(41);
@@ -111,6 +111,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "binder",
       "hellfire-warlock",
       "green-star-adept",
+      "contemplative",
       "leather-soulfire",
       "skin-of-ectoplasmic-armor",
       "bracers-of-shield-legacy",
@@ -394,6 +395,21 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(radiantServant.spellcastingAdvancement).toBe("full-divine");
       expect(radiantServant.hitDie).toBe(6);
     }
+    const contemplative = resolveCompendiumEntry("contemplative", "prestige-class");
+    expect(contemplative.editionScope).toBe("dvinte-variant");
+    expect(contemplative.support).toBe("partial");
+    if (contemplative.kind === "prestige-class") {
+      expect(contemplative.spellcastingAdvancement).toBe("full-divine");
+      expect(contemplative.hitDie).toBe(6);
+      expect(contemplative.bab).toBe("half");
+      expect(contemplative.saves).toEqual({ fort: "poor", ref: "poor", will: "good" });
+    }
+    expect(searchCompendium({ query: "contemplative", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "contemplative",
+    );
+    expect(searchCompendium({ query: "contemplativo", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "contemplative",
+    );
     expect(searchCompendium({ query: "church inquisitor", kinds: ["prestige-class"] }).items[0]?.id).toBe(
       "church-inquisitor",
     );

@@ -66,6 +66,7 @@ export function CharacterSheet({
   featsEditable = editable,
   alignmentEditable = editable,
   tokenEditable = editable,
+  gmRitualEditable = false,
   combat,
   party,
   campaignArtifacts,
@@ -88,6 +89,8 @@ export function CharacterSheet({
   featsEditable?: boolean;
   alignmentEditable?: boolean;
   tokenEditable?: boolean;
+  /** Somente true quando o Mestre inspeciona ficha de campanha (aprovação narrativa/ritual). */
+  gmRitualEditable?: boolean;
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
   /** Artefatos de campanha possuídos pelo herói (integrados ao inventário existente, sem inventário paralelo). */
@@ -551,6 +554,7 @@ export function CharacterSheet({
           <ClassesPanel
             build={build}
             editable={permanentEditable}
+            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
             performClass={performClass}
             onChanged={onChanged}
             onEditDomains={permanentEditable && selectableDomainLimit > 0 ? openDomainsEditor : undefined}

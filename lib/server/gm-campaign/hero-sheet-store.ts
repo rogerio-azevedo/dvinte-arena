@@ -258,7 +258,9 @@ export async function runCampaignHeroClasses(
           );
         }
       }
-      const result = applyClassLevelCommand(hero.build, command);
+      const result = applyClassLevelCommand(hero.build, command, {
+        allowGmRitualApproval: isGm,
+      });
       if (!result.ok) {
         throw new GmCampaignError(result.error, result.status ?? 400);
       }

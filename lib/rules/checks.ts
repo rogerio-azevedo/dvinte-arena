@@ -18,9 +18,9 @@ export const SAVE_LABEL: Record<SaveType, string> = {
 };
 
 export interface SaveContext {
-  source?: "spell" | "trap" | "poison" | "ability";
+  source?: "spell" | "trap" | "poison" | "ability" | "disease";
   school?: string;
-  descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison";
+  descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
   sourceLabel?: string;
   halfOnSave?: boolean;
   evasionEligible?: boolean;
@@ -48,6 +48,8 @@ export function immunityReasonForSave(
     | "freedomOfMovement"
     | "deathAndNegativeEnergyImmune"
     | "fearAuraSuppressRadiusFeet"
+    | "diseaseImmune"
+    | "poisonImmune"
   >,
   ctx: SaveContext = {},
 ): string | null {
@@ -81,7 +83,13 @@ export function immunityReasonForSave(
     if (target.undead) return "morto-vivo imune a efeitos mentais";
     if (target.construct) return "constructo imune a efeitos mentais";
   }
+  if (ctx.descriptor === "disease" || ctx.source === "disease") {
+    if (target.diseaseImmune) return "Saúde Divina (imune a doenças naturais e mágicas)";
+    if (target.undead) return "morto-vivo imune a doença";
+    if (target.construct) return "constructo imune a doença";
+  }
   if (ctx.descriptor === "poison" || ctx.source === "poison") {
+    if (target.poisonImmune) return "Corpo Divino (imune a venenos)";
     if (target.undead) return "morto-vivo imune a veneno";
     if (target.construct) return "constructo imune a veneno";
   }

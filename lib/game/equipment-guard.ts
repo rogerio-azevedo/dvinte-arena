@@ -23,6 +23,7 @@ function legacyBuild(incoming: CharacterBuild): { ok: true; build: CharacterBuil
     ok: true,
     build: {
       ...incoming,
+      gmApprovedRituals: undefined,
       bag: undefined,
       gear: undefined,
       secondaryWeaponId: undefined,
@@ -47,6 +48,13 @@ export function equipmentForSave(
       return {
         ok: false,
         error: "Importação legada é autorizada somente para o Mestre no elenco da campanha.",
+      };
+    }
+    if (incoming.gmApprovedRituals && incoming.gmApprovedRituals.length > 0) {
+      return {
+        ok: false,
+        error:
+          "Aprovações narrativas/rituais de prestígio exigem autorização auditada do Mestre da campanha.",
       };
     }
     if (options.legacy) return legacyBuild(incoming);
@@ -81,6 +89,7 @@ export function equipmentForSave(
       abilityMethod: existing.abilityMethod,
       rolledAbilityPool: existing.rolledAbilityPool,
       legacyImport: existing.legacyImport,
+      gmApprovedRituals: existing.gmApprovedRituals,
       bag: existing.bag,
       gear: existing.gear,
       weaponId: existing.weaponId,

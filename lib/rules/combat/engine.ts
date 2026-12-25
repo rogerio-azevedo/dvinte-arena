@@ -1011,6 +1011,85 @@ function skipInactive(state: CombatState, rng: Rng): void {
       checkEnd(state);
       if (state.status !== "active") return;
     }
+    // Mente Escorregadia (Contemplativo nv 2+): 1 rodada após falhar contra Encantamento, concede uma única nova tentativa de Vontade contra a mesma CD.
+    if (
+      actor.slipperyMind &&
+      actor.activeEffects &&
+      actor.activeEffects.length > 0 &&
+      !hasCondition(actor, "dead") &&
+      actor.hp > -10 &&
+      !(actor.kind === "monster" && actor.hp <= 0)
+    ) {
+      const slipperyEligible = actor.activeEffects.filter(
+        (eff) =>
+          eff.school === "enchantment" &&
+          !eff.slipperyMindUsed &&
+          typeof eff.dc === "number" &&
+          state.round >= eff.appliedRound + 1,
+      );
+      if (slipperyEligible.length > 0) {
+        const brokenIds = new Set<string>();
+        for (const eff of slipperyEligible) {
+          eff.slipperyMindUsed = true;
+          const res = resolveSavingThrow(
+            rng,
+            actor,
+            "will",
+            eff.dc!,
+            {
+              source: "spell",
+              school: "enchantment",
+              sourceLabel: `${eff.label ?? eff.effectSpecId} (Mente Escorregadia)`,
+            },
+            {
+              actorId: eff.sourceActorId ?? actor.id,
+              naturalAuto: isChecksV3(state),
+              dynamic: isChecksV3(state),
+              rulesVersion: effectiveRulesVersion(state),
+            },
+          );
+          log(state, {
+            type: "save",
+            actorId: eff.sourceActorId ?? actor.id,
+            targetId: actor.id,
+            saveType: "will",
+            dice: res.outcome.dice,
+            bonus: res.bonus,
+            dc: eff.dc!,
+            total: res.total,
+            modifiers: res.modifiers,
+            natural: res.natural,
+            check: res.outcome,
+            message: res.passed
+              ? `${actor.name} ativa Mente Escorregadia e se liberta de ${eff.label ?? eff.effectSpecId} (Vontade ${res.total} contra CD ${eff.dc}).`
+              : `${actor.name} falha na tentativa extra de Mente Escorregadia contra ${eff.label ?? eff.effectSpecId} (Vontade ${res.total} contra CD ${eff.dc}).`,
+          });
+          if (res.passed) {
+            brokenIds.add(eff.id);
+          }
+        }
+        if (brokenIds.size > 0) {
+          const removed = actor.activeEffects.filter((e) => brokenIds.has(e.id));
+          actor.activeEffects = actor.activeEffects.filter((e) => !brokenIds.has(e.id));
+          const stillHeld = new Set<string>();
+          for (const e of actor.activeEffects) {
+            for (const c of e.conditions) stillHeld.add(c);
+          }
+          for (const e of removed) {
+            for (const c of e.conditions) {
+              if (!stillHeld.has(c)) removeCondition(actor, c);
+            }
+            log(state, {
+              type: "condition-end",
+              actorId: actor.id,
+              targetId: actor.id,
+              message: `${actor.name} encerra ${e.label ?? e.effectSpecId} via Mente Escorregadia.`,
+            });
+          }
+          syncVitalConditions(actor);
+        }
+      }
+    }
     if (hasCondition(actor, "dead") || !canAct(actor)) {
       if (!hasCondition(actor, "paralyzed") && !hasCondition(actor, "dazed") && !hasCondition(actor, "stunned")) {
         stepTurnIndex(state);
@@ -4959,8 +5038,22 @@ function resolveSpellEffect(
           continue;
         }
         hd -= victimHd;
-        addCondition(victim, "sleeping");
-        addCondition(victim, "unconscious");
+        const sleepDur = Math.max(1, cl * 10);
+        applyActiveEffect(victim, {
+          id: `eff-${spell.id}-${victim.id}-${state.round}-${state.log.length}`,
+          effectSpecId: effect.effectId,
+          rulesVersion,
+          sourceActorId: actor.id,
+          appliedRound: state.round,
+          durationRounds: sleepDur,
+          remainingRounds: sleepDur,
+          conditions: ["sleeping", "unconscious"],
+          dc: spellDc(castActor, spell.level, spell.school),
+          label: effect.label,
+          casterLevel: cl,
+          dispellable: true,
+          school: spell.school,
+        });
         log(state, { type: "sleep", actorId: actor.id, targetId: victim.id, message: `${victim.name} adormece.` });
         log(state, { type: "down", targetId: victim.id, message: `${victim.name} caiu, dormindo.` });
         if (hd <= 0) break;
@@ -6716,6 +6809,14 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
       actions.push({ type: "lay-on-hands", actorId: actor.id, targetId: ally.id });
     }
   }
+  if (
+    canStandard &&
+    !globallyGrappled &&
+    (actor.divineWholenessRemaining ?? 0) > 0 &&
+    (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)
+  ) {
+    actions.push({ type: "divine-wholeness", actorId: actor.id });
+  }
   if (!disabledOnly && !actor.usedFullRound && !globallyGrappled) {
     const swapIds = [
       ...(actor.spareWeapons ?? []).map((weapon) => weapon.itemId),
@@ -8388,6 +8489,17 @@ function applyActionImpl(
   const match =
     customMove ??
     legal.find((candidate) => actionsEqual(candidate, action)) ??
+    (action.type === "divine-wholeness" &&
+    legal.some(
+      (candidate) =>
+        candidate.type === "divine-wholeness" && candidate.actorId === action.actorId,
+    ) &&
+    action.amount !== undefined &&
+    Number.isInteger(action.amount) &&
+    action.amount >= 1 &&
+    action.amount <= (actor.divineWholenessRemaining ?? 0)
+      ? action
+      : undefined) ??
     (validateCustomNaturalSequence(next, actor, action) ? action : undefined);
   if (!match && action.type !== "end-turn") {
     throw new Error(`Ação ilegal: ${action.type}`);
@@ -8650,6 +8762,34 @@ function applyActionImpl(
         });
       }
     }
+    spendStandardAction(actor);
+  } else if (action.type === "divine-wholeness") {
+    const pool = actor.divineWholenessRemaining ?? 0;
+    if (pool <= 0) {
+      throw new Error("Sem reserva restante de Plenitude Divina.");
+    }
+    const need = Math.max(Math.max(0, actor.maxHp - actor.hp), actor.nonlethalDamage ?? 0);
+    const requested =
+      typeof action.amount === "number" && action.amount > 0
+        ? Math.floor(action.amount)
+        : need;
+    const amount = Math.min(pool, need, requested);
+    if (amount <= 0) {
+      throw new Error("Plenitude Divina só pode curar ferimentos próprios.");
+    }
+    actor.divineWholenessRemaining = pool - amount;
+    const beforeNl = actor.nonlethalDamage ?? 0;
+    heal(actor, amount);
+    const nlHealed = Math.max(0, beforeNl - (actor.nonlethalDamage ?? 0));
+    log(next, {
+      type: "heal",
+      actorId: actor.id,
+      targetId: actor.id,
+      dice: [{ sides: 1, value: 1 }],
+      bonus: amount - 1,
+      total: amount,
+      message: `${actor.name} usa Plenitude Divina e recupera ${amount} PV (${listedHp(actor)} · restante: ${actor.divineWholenessRemaining} PV/dia)${nlHealed > 0 ? ` e ${nlHealed} não letal` : ""}.`,
+    });
     spendStandardAction(actor);
   } else if (action.type === "power-attack") {
     const amount = action.amount ?? 0;

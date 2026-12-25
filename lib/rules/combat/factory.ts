@@ -110,6 +110,13 @@ export function makeCombatant(input: {
   boundVestiges?: Combatant["boundVestiges"];
   hasNoConScore?: boolean;
   immuneToAbilityDamage?: boolean;
+  contemplativeLevel?: number;
+  diseaseImmune?: boolean;
+  poisonImmune?: boolean;
+  slipperyMind?: boolean;
+  divineWholenessRemaining?: number;
+  divineWholenessMax?: number;
+  eternalBody?: boolean;
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -241,6 +248,19 @@ export function makeCombatant(input: {
     ...(input.boundVestiges?.length ? { boundVestiges: input.boundVestiges.map((p) => ({ ...p })) } : {}),
     ...(input.hasNoConScore ? { hasNoConScore: true } : {}),
     ...(input.immuneToAbilityDamage ? { immuneToAbilityDamage: true } : {}),
+    ...(input.contemplativeLevel !== undefined ? { contemplativeLevel: input.contemplativeLevel } : {}),
+    ...(input.diseaseImmune ? { diseaseImmune: true } : {}),
+    ...(input.poisonImmune ? { poisonImmune: true } : {}),
+    ...(input.slipperyMind ? { slipperyMind: true } : {}),
+    ...(input.divineWholenessMax !== undefined
+      ? {
+          divineWholenessMax: input.divineWholenessMax,
+          divineWholenessRemaining: input.divineWholenessRemaining ?? input.divineWholenessMax,
+        }
+      : input.divineWholenessRemaining !== undefined
+        ? { divineWholenessRemaining: input.divineWholenessRemaining }
+        : {}),
+    ...(input.eternalBody ? { eternalBody: true } : {}),
     powerAttack: 0,
     combatExpertise: 0,
     cleavesUsed: 0,

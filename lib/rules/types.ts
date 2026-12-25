@@ -237,8 +237,8 @@ export type CheckSpec =
       evasionEligible?: boolean;
       naturalAuto?: boolean;
       school?: string;
-      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison";
-      source?: "spell" | "trap" | "poison" | "ability";
+      descriptor?: "fear" | "sleep" | "mind-affecting" | "paralysis" | "poison" | "disease";
+      source?: "spell" | "trap" | "poison" | "ability" | "disease";
     }
   | {
       kind: "skill";
@@ -315,6 +315,8 @@ export interface ActiveEffect {
   escapeDc?: number;
   /** ID do dono quando este efeito foi compartilhado via Compartilhar Magias (encerra se sair de 5 pés). */
   sharedFromOwnerId?: string;
+  /** Mente Escorregadia (Contemplativo 2+): marca se a tentativa extra contra este encantamento já foi consumida. */
+  slipperyMindUsed?: boolean;
 }
 
 export interface CombatConsumable {
@@ -435,6 +437,7 @@ export interface HeroVitals {
     rageRemaining?: number;
     smiteRemaining?: number;
     layOnHands?: number;
+    divineWholenessRemaining?: number;
     fiendishResilienceRemaining?: number;
     hellfireInfusionRemaining?: number;
   };
@@ -767,6 +770,7 @@ export type CombatActionType =
   | "rage"
   | "smite"
   | "lay-on-hands"
+  | "divine-wholeness"
   | "stabilize"
   | "stand-up"
   | "face"
@@ -1141,6 +1145,19 @@ export interface Combatant {
   naberiusLastHealedRound?: number;
   /** Nível de Adepto da Estrela Verde para Unnatural Metabolism / Fortification / Emerald Perfection. */
   greenStarAdeptLevel?: number;
+  /** Nível e capacidades de Contemplativo (Complete Divine, pp. 30–32). */
+  contemplativeLevel?: number;
+  /** Imunidade a doenças naturais e mágicas (ex.: Saúde Divina do Contemplativo nv 1). */
+  diseaseImmune?: boolean;
+  /** Imunidade a venenos de todos os tipos (ex.: Corpo Divino do Contemplativo nv 5). */
+  poisonImmune?: boolean;
+  /** Mente Escorregadia (Contemplativo nv 2): 1 nova resistência 1 rodada após falhar contra encantamento. */
+  slipperyMind?: boolean;
+  /** Reserva diária de Plenitude Divina (Contemplativo nv 3: 4 × níveis de Contemplativo PV/dia, somente cura própria). */
+  divineWholenessRemaining?: number;
+  divineWholenessMax?: number;
+  /** Corpo Eterno (Contemplativo nv 9): sem futuras penalidades de idade ou envelhecimento mágico (ficha/mesa). */
+  eternalBody?: boolean;
   /** Pontos de vida temporários (Ajuda, Toque Vampírico, etc.), absorvidos antes dos PV reais. */
   tempHp?: number;
   /** Imunidades, vulnerabilidades (+50%) e resistências elementais (Fase 5). */

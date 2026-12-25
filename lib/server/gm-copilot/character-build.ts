@@ -6,6 +6,8 @@ import {
   FEATS,
   RACES,
   SKILLS,
+  clericDomainDeityError,
+  domainAlignmentError,
   getCatalogItem,
   getFeat,
   getPrestigeClass,
@@ -13,6 +15,8 @@ import {
   isPrestigeClassId,
   isSelectableClericDomain,
   isValidDeityId,
+  listKnownGmRitualIds,
+  selectableDomainsForCleric,
   type CatalogItem,
 } from "@/lib/data/srd";
 import {
@@ -116,7 +120,7 @@ import type {
   LegacyImportAudit,
   PointBuyBudget,
 } from "@/lib/rules/types";
-import { dailyGrimoireSlots } from "@/lib/server/grimoire";
+import { VARIANT_DOMAIN_SPELLS, dailyGrimoireSlots } from "@/lib/server/grimoire";
 import { VALID_FAVORED_ENEMIES } from "./character-catalog";
 
 const HTML_OR_SCRIPT_PATTERN = /<\s*\/?\s*[a-z][^>]*>|javascript:|data:text\/html/i;
@@ -351,7 +355,7 @@ export const characterBlueprintSchema = z
     skillFocusId: z.string().trim().min(1).max(50).optional(),
     divineMetamagicFeatId: z.string().trim().min(1).max(60).optional(),
     favoredEnemy: z.string().trim().min(1).max(40).optional(),
-    domains: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
+    domains: z.array(z.string().trim().min(1).max(40)).max(5).optional(),
     spells: z.array(z.string().trim().min(1).max(80)).max(80).optional(),
     grimoire: grimoireInputSchema.optional(),
     languages: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
@@ -683,14 +687,19 @@ function resolveCompendiumSpellCircle(
   spell: SpellEntry,
   prog: ActiveCasterProgression,
   domains: readonly string[] | undefined,
+  allowDivineDomains = false,
 ): number | null {
   if (spell.levelsByList[prog.listId] !== undefined) {
     return spell.levelsByList[prog.listId]!;
   }
-  if (prog.listId === "cleric" && domains?.length) {
+  if ((prog.listId === "cleric" || (allowDivineDomains && prog.caster === "divine")) && domains?.length) {
     for (const dom of domains) {
       if (spell.levelsByList[dom] !== undefined) {
         return spell.levelsByList[dom]!;
+      }
+      const variantCircle = VARIANT_DOMAIN_SPELLS[dom]?.[spell.id];
+      if (variantCircle !== undefined) {
+        return variantCircle;
       }
     }
   }
@@ -1470,9 +1479,16 @@ function autoPopulateGrimoire(
   if (slots.every((s) => s <= 0)) return undefined;
 
   const allSpells = getSpellShard();
+  const autoDomains = effectiveDomains(build);
+  const allowDivineDomains = classLevelOf(build, "contemplative") >= 1;
   const eligibleByCircle = new Map<number, SpellEntry[]>();
   for (const spell of allSpells) {
-    const circle = resolveCompendiumSpellCircle(spell, primary, build.domains);
+    const circle = resolveCompendiumSpellCircle(
+      spell,
+      primary,
+      autoDomains,
+      allowDivineDomains,
+    );
     if (circle === null || circle < 0 || circle >= slots.length) continue;
     if ((slots[circle] ?? 0) <= 0) continue;
     const arr = eligibleByCircle.get(circle) ?? [];
@@ -1507,7 +1523,12 @@ function autoPopulateGrimoire(
       });
       continue;
     }
-    const circle = resolveCompendiumSpellCircle(entry, primary, build.domains);
+    const circle = resolveCompendiumSpellCircle(
+      entry,
+      primary,
+      autoDomains,
+      allowDivineDomains,
+    );
     if (circle === null) {
       unsupportedOut.push({
         kind: "spell",
@@ -1597,6 +1618,8 @@ export interface CompileCharacterBlueprintOptions {
   seed?: number;
   /** Somente true em fluxos autorizados pelo Mestre (ex.: preview GM / elenco da campanha). */
   allowLegacyImport?: boolean;
+  /** Somente true quando o Mestre autoriza aprovações narrativas/rituais de prestígio (ex.: starmetal-infusion, contemplative-divine-contact). */
+  allowGmRitualApproval?: boolean;
   /** Identidade auditada do Mestre e campanha autorizando a importação legada. */
   legacyImportActor?: LegacyImportActorContext;
 }
@@ -1940,8 +1963,8 @@ export function compileAndValidateCharacterBlueprint(
       errors.push({
         field: "domains",
         code: "DOMAINS_REQUIRE_CLERIC",
-        message: "Domínios só podem ser escolhidos por personagens com níveis de Clérigo.",
-        suggestion: "Remova domains ou inclua níveis de cleric na ficha.",
+        message: "Domínios só podem ser escolhidos por personagens com níveis de Clérigo ou Contemplativo.",
+        suggestion: "Remova domains ou inclua níveis de cleric ou contemplative na ficha.",
       });
     } else {
       const uniqueDomains = Array.from(new Set(blueprint.domains));
@@ -1949,7 +1972,7 @@ export function compileAndValidateCharacterBlueprint(
         errors.push({
           field: "domains",
           code: "DUPLICATE_DOMAIN",
-          message: "Não repita o mesmo domínio de Clérigo.",
+          message: "Não repita o mesmo domínio divino.",
           suggestion: `Escolha até ${maxDomains} domínios distintos.`,
         });
       }
@@ -1969,20 +1992,47 @@ export function compileAndValidateCharacterBlueprint(
             message: `Domínio inválido ou não selecionável para esta classe: "${dom}".`,
             suggestion: "Consulte get_character_catalog(category='domains').",
           });
+          continue;
+        }
+        const domAlignErr = domainAlignmentError(dom, alignment);
+        if (domAlignErr) {
+          errors.push({
+            field: "domains",
+            code: "DOMAIN_ALIGNMENT_CONFLICT",
+            message: domAlignErr,
+          });
+          continue;
+        }
+        const domDeityErr = clericDomainDeityError(dom, blueprint.deityId, hasRadiantBonus);
+        if (domDeityErr) {
+          errors.push({
+            field: "domains",
+            code: "DOMAIN_DEITY_CONFLICT",
+            message: domDeityErr,
+          });
         }
       }
       if (uniqueDomains.length > 0) domains = uniqueDomains;
     }
   } else if (blueprint.mode === "auto" && maxDomains > 0) {
-    const autoDoms = Array.from(
-      new Set([
-        ...autoRequiredDomains,
-        "domain:war",
-        "domain:protection",
-        ...(hasRadiantBonus ? ["domain:glory"] : []),
-      ]),
-    )
-      .filter((dom) => isSelectableClericDomain(dom, hasRadiantBonus))
+    const allowedPool = selectableDomainsForCleric(
+      blueprint.deityId,
+      alignment,
+      hasRadiantBonus,
+    );
+    const preferredOrder = [
+      ...autoRequiredDomains,
+      ...(hasRadiantBonus ? ["domain:glory", "domain:purification"] : []),
+      "domain:war",
+      "domain:protection",
+      ...allowedPool,
+    ];
+    const autoDoms = Array.from(new Set(preferredOrder))
+      .filter(
+        (dom) =>
+          isSelectableClericDomain(dom, hasRadiantBonus) &&
+          allowedPool.includes(dom),
+      )
       .slice(0, maxDomains);
     domains = autoDoms;
   }
@@ -2344,9 +2394,40 @@ export function compileAndValidateCharacterBlueprint(
   const warlockInvocations = blueprint.warlockInvocations
     ? [...blueprint.warlockInvocations]
     : undefined;
-  const gmApprovedRituals = blueprint.gmApprovedRituals
-    ? [...blueprint.gmApprovedRituals]
+  const rawGmRituals = blueprint.gmApprovedRituals
+    ? Array.from(new Set(blueprint.gmApprovedRituals))
     : undefined;
+  const ritualApprovalAuthorized = Boolean(
+    options?.allowGmRitualApproval ||
+      options?.allowLegacyImport ||
+      options?.legacyImportActor,
+  );
+  let gmApprovedRituals: string[] | undefined;
+  if (rawGmRituals && rawGmRituals.length > 0) {
+    if (!ritualApprovalAuthorized) {
+      errors.push({
+        field: "gmApprovedRituals",
+        code: "GM_RITUAL_APPROVAL_NOT_AUTHORIZED",
+        message:
+          "Aprovações narrativas/rituais de prestígio exigem autorização auditada do Mestre.",
+        suggestion:
+          "Solicite aprovação do Mestre na campanha/MCP ou remova gmApprovedRituals.",
+      });
+    } else {
+      const knownRituals = new Set(listKnownGmRitualIds());
+      const unknown = rawGmRituals.filter((id) => !knownRituals.has(id));
+      if (unknown.length > 0) {
+        errors.push({
+          field: "gmApprovedRituals",
+          code: "UNKNOWN_GM_RITUAL",
+          message: `Aprovação narrativa/ritual desconhecida: ${unknown.join(", ")}.`,
+          suggestion: `IDs válidos: ${Array.from(knownRituals).join(", ")}.`,
+        });
+      } else {
+        gmApprovedRituals = rawGmRituals;
+      }
+    }
+  }
   const invokingForValidation = effectiveInvokingProgression({
     ...partialCore,
     supplementRulings: blueprint.supplementRulings,
@@ -2855,6 +2936,7 @@ export function compileAndValidateCharacterBlueprint(
       const knownSpells = blueprint.grimoire.knownSpells ?? [];
       const preparedSpells = blueprint.grimoire.preparedSpells ?? {};
       const isWizard = primaryProgression.listId === "wizard";
+      const allowDivineDomains = classLevelOf(candidateBuild, "contemplative") >= 1;
 
       for (const sId of spellbook) {
         const sp = findCompendiumEntry(sId, "spell");
@@ -2867,7 +2949,12 @@ export function compileAndValidateCharacterBlueprint(
           });
           continue;
         }
-        const circle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
+        const circle = resolveCompendiumSpellCircle(
+          sp,
+          primaryProgression,
+          resolvedDomains,
+          allowDivineDomains,
+        );
         if (circle === null) {
           errors.push({
             field: "grimoire.spellbook",
@@ -2916,7 +3003,12 @@ export function compileAndValidateCharacterBlueprint(
               });
               continue;
             }
-            const circle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
+            const circle = resolveCompendiumSpellCircle(
+              sp,
+              primaryProgression,
+              resolvedDomains,
+              allowDivineDomains,
+            );
             if (circle === null) {
               errors.push({
                 field: "grimoire.knownSpells",
@@ -2962,7 +3054,12 @@ export function compileAndValidateCharacterBlueprint(
             });
             continue;
           }
-          const nativeCircle = resolveCompendiumSpellCircle(sp, primaryProgression, resolvedDomains);
+          const nativeCircle = resolveCompendiumSpellCircle(
+            sp,
+            primaryProgression,
+            resolvedDomains,
+            allowDivineDomains,
+          );
           if (nativeCircle === null) {
             errors.push({
               field: `grimoire.preparedSpells.${circleKey}`,

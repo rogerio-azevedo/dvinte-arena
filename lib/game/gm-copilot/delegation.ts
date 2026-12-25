@@ -153,6 +153,7 @@ export const delegatedCombatActionSchema = z
       "rage",
       "smite",
       "lay-on-hands",
+      "divine-wholeness",
       "stabilize",
       "stand-up",
       "face",
@@ -339,6 +340,8 @@ export function describeLegalAction(
       return "Preparar Destruir o Mal";
     case "lay-on-hands":
       return `Impor Mãos em ${targetName ?? "alvo"}`;
+    case "divine-wholeness":
+      return "Plenitude Divina (cura própria)";
     case "stabilize":
       return `Estabilizar ${targetName ?? "alvo"}`;
     case "grapple-start":

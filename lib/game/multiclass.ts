@@ -20,6 +20,17 @@ import {
   maxVestigeLevelForBinderLevel,
 } from "@/lib/rules/binder";
 import {
+  contemplativeBonusDomainSlots,
+  contemplativeDivineWholenessMax,
+  contemplativeHasDivineBody,
+  contemplativeHasDivineHealth,
+  contemplativeHasEternalBody,
+  contemplativeHasMysticUnion,
+  contemplativeHasSlipperyMind,
+  contemplativeMysticUnionDr,
+  contemplativeSpellResistance,
+} from "@/lib/rules/contemplative";
+import {
   greenStarAdeptAdamantineDr,
   greenStarAdeptEvenAdvancementLevels,
   greenStarAdeptExtraCasterLevelBeyondEven,
@@ -240,8 +251,12 @@ export function effectiveDomains(
 export function maxSelectableDomains(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
 ): number {
-  if (classLevelOf(build, "cleric") <= 0) return 0;
-  return 2 + (classLevelOf(build, "radiant-servant-of-pelor") >= 5 ? 1 : 0);
+  const clericBase = classLevelOf(build, "cleric") > 0 ? 2 : 0;
+  const radiantBonus = classLevelOf(build, "radiant-servant-of-pelor") >= 5 ? 1 : 0;
+  const contemplativeBonus = contemplativeBonusDomainSlots(
+    classLevelOf(build, "contemplative"),
+  );
+  return clericBase + radiantBonus + contemplativeBonus;
 }
 
 export function multiclassClassSkills(
@@ -291,7 +306,7 @@ export function multiclassProficiencies(
     if (def.shield) shield = true;
   }
 
-  if (classLevelOf(build, "cleric") > 0 && effectiveDomains(build).includes("domain:war")) {
+  if (maxSelectableDomains(build) > 0 && effectiveDomains(build).includes("domain:war")) {
     const deity = getDeity(build.deityId);
     if (deity?.favoredWeaponId) {
       extraWeaponProficiencies.add(deity.favoredWeaponId);
@@ -566,7 +581,9 @@ export function describePrestigeClassSupport(def: PrestigeClassDef): PrestigeCla
         ? "Executável no motor de combate (Sob Custódia, Exaurir, Agarrar Aprimorado, Ataque Incapacitante, Algemar e Algemar Aprimorado)."
         : def.id === "warshaper"
           ? "Executável no motor de combate (Imunidade Mórfica, Armas Mórficas, Corpo Mórfico, Alcance Mórfico, Cura Mórfica e Multiforme/Forma Instantânea)."
-          : "Executável no motor (progressão, pré-requisitos e recursos principais ativos).",
+          : def.id === "contemplative"
+            ? "Executável no motor (Domínios Adicionais nv 1/6, conjuração divina 10/10, Saúde Divina, Mente Escorregadia, Plenitude Divina, Corpo Divino, Alma Divina RM 15+nv e União Mística Extraplanar Nativo/RD 10/mágico; Corpo Eterno em ficha/mesa)."
+            : "Executável no motor (progressão, pré-requisitos e recursos principais ativos).",
   };
 }
 
@@ -775,6 +792,13 @@ export function prestigePassiveBonuses(
   unnaturalMetabolismBonus: number;
   isConstruct: boolean;
   constructBonusHp: number;
+  spellResistance: number;
+  creatureTypeOverride?: string;
+  diseaseImmune: boolean;
+  poisonImmune: boolean;
+  slipperyMind: boolean;
+  divineWholenessMax: number;
+  eternalBody: boolean;
 } {
   const dd = classLevelOf(build, "dragon-disciple");
   const abilityMods: Partial<AbilityScores> = {};
@@ -821,6 +845,15 @@ export function prestigePassiveBonuses(
       sourceLabel: `Adepto da Estrela Verde ${gsa}`,
     });
   }
+  const contemplative = classLevelOf(build, "contemplative");
+  const contemplativeDr = contemplativeMysticUnionDr(contemplative);
+  if (contemplativeDr > 0) {
+    damageReductions.push({
+      amount: contemplativeDr,
+      bypass: "magic",
+      sourceLabel: `Contemplativo ${contemplative} (União Mística)`,
+    });
+  }
 
   const hfw = classLevelOf(build, "hellfire-warlock");
   const fireResistanceBonus = hellfireFireResistance(hfw);
@@ -828,6 +861,17 @@ export function prestigePassiveBonuses(
   const unnaturalMetabolismBonus = greenStarAdeptUnnaturalMetabolismBonus(gsa);
   const isConstruct = greenStarAdeptIsConstruct(gsa);
   const constructBonusHp = isConstruct ? 20 : 0;
+  const spellResistance = contemplativeSpellResistance(contemplative);
+  const creatureTypeOverride = isConstruct
+    ? "Construct"
+    : contemplativeHasMysticUnion(contemplative)
+      ? "Outsider (Native)"
+      : undefined;
+  const diseaseImmune = contemplativeHasDivineHealth(contemplative);
+  const poisonImmune = contemplativeHasDivineBody(contemplative);
+  const slipperyMind = contemplativeHasSlipperyMind(contemplative);
+  const divineWholenessMax = contemplativeDivineWholenessMax(contemplative);
+  const eternalBody = contemplativeHasEternalBody(contemplative);
 
   const def = classLevelOf(build, "dwarven-defender");
   const defenderAc = def > 0 ? 1 + Math.floor((def - 1) / 3) : 0;
@@ -878,6 +922,13 @@ export function prestigePassiveBonuses(
     unnaturalMetabolismBonus,
     isConstruct,
     constructBonusHp,
+    spellResistance,
+    ...(creatureTypeOverride ? { creatureTypeOverride } : {}),
+    diseaseImmune,
+    poisonImmune,
+    slipperyMind,
+    divineWholenessMax,
+    eternalBody,
   };
 }
 

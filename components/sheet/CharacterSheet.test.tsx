@@ -464,4 +464,85 @@ describe("CharacterSheet", () => {
       }),
     );
   });
+
+  test("displays Contemplative stats, honest feature badges, 4-domain selector, and restricts GM ritual approval toggle to GM mode", async () => {
+    const contemplativeHero: CharacterBuild = {
+      ...hero,
+      id: "contemplative-pelor-1",
+      name: "Serafim",
+      classId: "cleric",
+      level: 20,
+      alignment: "NB",
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:healing", "domain:good", "domain:strength"],
+      baseScores: { str: 10, dex: 10, con: 14, int: 10, wis: 16, cha: 12 },
+      levelScores: { wis: 5 },
+      skillRanks: { "knowledge-religion": 13, concentration: 13 },
+      feats: ["extra-turning", "extend-spell", "persistent-spell", "divine-metamagic", "iron-will"],
+      weaponId: "mace",
+      gmApprovedRituals: ["contemplative-divine-contact"],
+      classes: [
+        { classId: "cleric", level: 10 },
+        { classId: "contemplative", level: 10 },
+      ],
+    };
+
+    render(<CharacterSheet build={contemplativeHero} editable perform={vi.fn()} />);
+
+    // StatBlock displays RM 25, Plenitude Divina 40 PV/dia, Extraplanar (Nativo), RD 10/magic
+    expect(screen.getByText("RM 25")).toBeTruthy();
+    expect(screen.getByText("40 PV/dia")).toBeTruthy();
+    expect(screen.getByText("Extraplanar (Nativo)")).toBeTruthy();
+    expect(screen.getByText("RD 10/magic")).toBeTruthy();
+
+    // ClassesPanel displays Contemplative features with honest badges (Corpo Eterno -> Ficha) and hides GM ritual toggle for regular players
+    fireEvent.click(screen.getByRole("button", { name: "Classes" }));
+    expect(screen.getByText("Capacidades do Contemplativo (nv 10)")).toBeTruthy();
+    expect(screen.getByText(/Nv 9 · Corpo Eterno/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Aprovar contato\/ritual|Revogar aprovação GM/i })).toBeNull();
+
+    // SpellsPanel shows 4/4 selectable domains helper text for Contemplativo nv 1/6
+    fireEvent.click(screen.getByRole("button", { name: "Magias" }));
+    fireEvent.click(screen.getByRole("button", { name: /Escolher domínios \(4\/4\)/i }));
+    expect(screen.getByText(/inclui \+2 de Contemplativo nv 1\/6/i)).toBeTruthy();
+
+    // GM mode (gmRitualEditable=true) shows ritual approval button and dispatches set-ritual-approval
+    cleanup();
+    const cleric10: CharacterBuild = {
+      ...contemplativeHero,
+      id: "cleric-10-gm",
+      level: 10,
+      domains: ["domain:sun", "domain:healing"],
+      gmApprovedRituals: undefined,
+      classes: [
+        { classId: "cleric", level: 9 },
+        { classId: "druid", level: 1 },
+      ],
+    };
+    const performClass = vi.fn().mockResolvedValue({
+      ...cleric10,
+      gmApprovedRituals: ["contemplative-divine-contact"],
+    });
+    render(
+      <CharacterSheet
+        build={cleric10}
+        editable
+        gmRitualEditable
+        perform={vi.fn()}
+        performClass={performClass}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Classes" }));
+    fireEvent.change(screen.getByLabelText("Buscar classe de prestígio"), {
+      target: { value: "Contemplativo" },
+    });
+    // Dual divine base classes expose progression selector
+    expect(screen.getByLabelText("Progressão avançada por Contemplativo")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Aprovar contato/ritual (GM)" }));
+    expect(performClass).toHaveBeenCalledWith("cleric-10-gm", {
+      action: "set-ritual-approval",
+      ritualId: "contemplative-divine-contact",
+      approved: true,
+    });
+  });
 });

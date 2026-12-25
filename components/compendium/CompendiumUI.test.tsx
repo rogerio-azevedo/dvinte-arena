@@ -89,6 +89,24 @@ describe("Compêndio UI — cálculos contextuais, verbete e painel lateral", ()
     expect(screen.getByText(/\+1 nível de conjurador divino existente/i)).toBeTruthy();
     expect(screen.getByText(/Expulsão Adicional/i)).toBeTruthy();
     expect(screen.getByText(/Perícias de Classe/i)).toBeTruthy();
+
+    cleanup();
+
+    const contemplative = resolveCompendiumEntry("contemplative", "prestige-class");
+    render(
+      <CompendiumEntryView
+        data={{
+          entry: contemplative,
+          related: [],
+          rulesVersion: "3.5-srd-v1",
+          oglNoticePt: OGL_NOTICE_PT,
+        }}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Contemplativo" })).toBeTruthy();
+    expect(screen.getByText("Variante DVinte")).toBeTruthy();
+    expect(screen.getAllByText(/contemplative-divine-contact/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/União Mística/i).length).toBeGreaterThan(0);
   });
 
   test("painel lateral abre a partir da ficha de magias com CD calculada, favoritos, links cruzados e fecha com Escape", async () => {

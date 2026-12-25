@@ -875,6 +875,7 @@ export async function runCreateCombatNpcDraft(
 
         const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
           seed: input.seed,
+          allowGmRitualApproval: true,
         });
         if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
           throw new McpDomainValidationError(
@@ -1071,6 +1072,7 @@ export async function runAttachNpcBuildDraft(
 
         const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
           seed: input.seed,
+          allowGmRitualApproval: true,
         });
         if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
           throw new McpDomainValidationError(
@@ -1418,6 +1420,7 @@ export async function runReviseCombatNpcDraft(
         if (input.blueprint) {
           compiledResult = compileAndValidateCharacterBlueprint(input.blueprint, {
             seed: input.seed,
+            allowGmRitualApproval: true,
           });
           if (!compiledResult.valid || !compiledResult.build) {
             throw new McpDomainValidationError(

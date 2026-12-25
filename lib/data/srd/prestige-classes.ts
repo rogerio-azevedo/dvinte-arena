@@ -1,4 +1,8 @@
 import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types";
+import {
+  CONTEMPLATIVE_RITUAL_ID,
+  CONTEMPLATIVE_RITUAL_LABEL_PT,
+} from "@/lib/rules/contemplative";
 import { KNOWLEDGE_SKILL_IDS } from "./classes";
 
 export type PrestigeSpellAdvancement =
@@ -371,6 +375,48 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
     },
     summaryPt:
       "Inquisidor divino (Complete Divine) com +10/10 de conjuração divina, Domínio da Inquisição (+4 em dissipação), Perfurar Ilusão/Disfarce, Forçar Metamorfose e imunidade a encantamentos, compulsões e possessão.",
+  },
+  {
+    id: "contemplative",
+    name: "Contemplativo",
+    aliases: ["Contemplative", "Contemplativo"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Divine",
+    sourceRefPt: "pp. 30–32",
+    supportTier: "executable",
+    maxLevels: 10,
+    hitDie: 6,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "concentration",
+      "craft",
+      "diplomacy",
+      "heal",
+      "intimidate",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "full-divine",
+    requirements: {
+      skills: [{ skillId: "knowledge-religion", ranks: 13 }],
+      minDivineCircle: 1,
+      requiresGmRitualApproval: {
+        id: CONTEMPLATIVE_RITUAL_ID,
+        labelPt: CONTEMPLATIVE_RITUAL_LABEL_PT,
+      },
+      specialNotePt:
+        "Sem restrição própria de tendência (não revoga restrições de outras classes na ficha). Exige contato direto com a divindade patrona, servo direto ou ser iluminado reconhecido pelo Mestre (aprovação auditada). Sem novas proficiências; não avança Expulsar Mortos-Vivos.",
+    },
+    summaryPt:
+      "Místico divino (Complete Divine, pp. 30–32) com +10/10 de conjuração divina, Domínios Adicionais (1º e 6º), Saúde Divina, Mente Escorregadia, Plenitude Divina (4×nv PV/dia), Corpo Divino, Alma Divina (RM 15+nv), Corpo Eterno e União Mística (Extraplanar Nativo, RD 10/mágico).",
   },
   {
     id: "dragon-disciple",
@@ -945,4 +991,10 @@ export function isPrestigeClassId(id: string): boolean {
 
 export function getPrestigeClass(id: string): PrestigeClassDef | null {
   return PRESTIGE_MAP.get(id) ?? null;
+}
+
+export function listKnownGmRitualIds(): string[] {
+  return PRESTIGE_CLASSES.map((p) => p.requirements.requiresGmRitualApproval?.id).filter(
+    (id): id is string => Boolean(id),
+  );
 }

@@ -4322,6 +4322,7 @@ function SessionTableLive({
                     featsEditable={!encounter}
                     alignmentEditable={!encounter}
                     tokenEditable={!encounter}
+                    gmRitualEditable={!encounter}
                     combat={
                       liveCombatant
                         ? {

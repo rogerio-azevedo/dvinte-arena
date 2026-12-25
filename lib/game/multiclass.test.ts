@@ -45,7 +45,7 @@ const baseHero: CharacterBuild = {
 
 describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + variantes Complete Divine / Complete Warrior / Complete Arcane / Fiendish Codex II)", () => {
   test("registra as 15 Classes de Prestígio do SRD 3.5 + variantes validadas (Complete Divine, Complete Warrior, Complete Arcane, Fiendish Codex II)", () => {
-    expect(PRESTIGE_CLASSES).toHaveLength(21);
+    expect(PRESTIGE_CLASSES).toHaveLength(22);
     const ids = PRESTIGE_CLASSES.map((p) => p.id).sort();
     expect(ids).toEqual([
       "arcane-archer",
@@ -54,6 +54,7 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + variante
       "assassin",
       "blackguard",
       "church-inquisitor",
+      "contemplative",
       "dragon-disciple",
       "duelist",
       "dwarven-defender",

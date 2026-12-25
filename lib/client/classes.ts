@@ -5,7 +5,8 @@ import type { CharacterBuild } from "@/lib/rules/types";
 
 export type ClassLevelCommandInput =
   | { action: "add-level"; classId: string; advancesClassId?: string }
-  | { action: "remove-level"; classId: string };
+  | { action: "remove-level"; classId: string }
+  | { action: "set-ritual-approval"; ritualId: string; approved: boolean };
 
 export async function runCharacterClassCommand(
   characterId: string,
