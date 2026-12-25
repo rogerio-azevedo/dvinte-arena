@@ -1,8 +1,12 @@
 import type { MonsterToken } from "./monster-tokens";
 
 // Visual selectors only. A form and its companion must not share the same miniId.
-function shape(id: string, label: string, troll = false): MonsterToken {
-  const height = troll ? 1.69 : 0.83;
+function shape(
+  id: string,
+  label: string,
+  height: number,
+  troll = false,
+): MonsterToken {
   return {
     id,
     label,
@@ -36,7 +40,7 @@ function shape(id: string, label: string, troll = false): MonsterToken {
   };
 }
 export const TRANSFORMATION_TOKENS = [
-  shape("fleshraker", "Fleshraker"),
-  shape("fleshraker-dino", "Dino Sauro"),
-  shape("cave-troll", "Troll das Cavernas", true),
+  shape("fleshraker", "Fleshraker", 0.88),
+  shape("fleshraker-dino", "Dino Sauro", 0.83),
+  shape("cave-troll", "Troll das Cavernas", 1.69, true),
 ];

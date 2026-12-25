@@ -4,11 +4,11 @@ As três miniaturas usam o registro visual de `lib/minis/transformacoes.ts`. Par
 
 | Uso | miniId | Ocupação | Altura em casas | Identificação |
 | --- | --- | --- | --- | --- |
-| Summit em forma de Fleshraker | `fleshraker` | Médio 1×1 | 0,83 | Verde jade, espinhos alaranjados e garras escuras |
+| Summit em forma de Fleshraker | `fleshraker` | Médio 1×1 | 0,88 | Verde jade, espinhos alaranjados e garras escuras |
 | Companheiro Dino Sauro | `fleshraker-dino` | Médio 1×1 | 0,83 | Âmbar com listras claras, espinhos marfim e lenço azul |
 | Troll das Cavernas | `cave-troll` | Grande 2×2 | 1,69 | Pele rochosa violeta, presas e braços pesados |
 
-As bases pertencem ao tabuleiro. O porte determina a ocupação mesmo quando a cauda ou as garras se projetam além do anel. O registro combina a escala do porte com o fator individual de altura. Evite reaplicar o fator ao resultado de `loadFigure`.
+A forma de Summit é cerca de 6% maior que Dino. A diferença é visual e se aplica pelo registro, mantendo o mesmo rig e a mesma base de 1×1. As bases pertencem ao tabuleiro. O porte determina a ocupação mesmo quando a cauda ou as garras se projetam além do anel. O registro combina a escala do porte com o fator individual de altura. Evite reaplicar o fator ao resultado de `loadFigure`.
 
 ## Integração
 

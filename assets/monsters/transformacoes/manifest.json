@@ -8,8 +8,8 @@
     "url": "/minis/tokens/monsters/fleshraker.glb",
     "size": "medium",
     "footprintLabel": "Médio · 1×1",
-    "targetHeight": 0.83,
-    "scale": 0.9222222222222222,
+    "targetHeight": 0.88,
+    "scale": 0.9777777777777777,
     "previewYaw": -0.93,
     "clips": {
       "idle": "Idle",

@@ -28,7 +28,8 @@ test("keeps the SRD troll and the three visual selectors separate", () => {
     const spec = miniSpec(token.id)!;
     expect(spec.url).toBe(token.url);
     expect(spec.height).toBe(sizeScale(token.size));
-    expect(spec.height * spec.scale).toBeCloseTo(troll ? 1.69 : 0.83);
+    expect(spec.height * spec.scale).toBeCloseTo(token.targetHeight);
+    if (troll) expect(token.targetHeight).toBe(1.69);
     for (const [key, clip] of Object.entries(token.attackClips.byId!)) {
       expect(kaykitAttackClip(token.id, "natural", key)).toBe(clip);
     }
@@ -155,6 +156,10 @@ test("Summit and Dino share the same rig and motion, with independent playback a
     const [summit, dino] = await Promise.all(
       [a, b].map((token) => loadFigure(token.id, "party", "D", 0.9)),
     );
+    const height = (figure: T.Object3D) =>
+      new T.Box3().setFromObject(figure).getSize(new T.Vector3()).y;
+    expect(height(summit)).toBeCloseTo(0.88, 3);
+    expect(height(dino)).toBeCloseTo(0.83, 3);
     const x = summit.userData.motion as FigureMotion,
       y = dino.userData.motion as FigureMotion;
     expect(x.mixer).not.toBe(y.mixer);
