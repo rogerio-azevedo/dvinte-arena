@@ -184,6 +184,12 @@ export function combatantVisualMiniId(actor: {
     actor.id === "valdoria-ch03-ronda-enemy-1" &&
     (actor.name === CONTRAMESTRE_KOBOLD_TOKEN.label || actor.name === `${CONTRAMESTRE_KOBOLD_TOKEN.label} 1`)
   ) return CONTRAMESTRE_KOBOLD_TOKEN.id;
+  if (
+    actor.team === "monsters" &&
+    actor.miniId === "goblin-1st-level-warrior" &&
+    // A equipe adaptativa pode chamar os guardas apenas de "Goblin".
+    /^valdoria-ch02-capataz-enemy-[1-9]\d*$/.test(actor.id)
+  ) return GOBLIN_GUARDA_TOKEN.id;
   return actor.miniId;
 }
 
@@ -249,7 +255,7 @@ export const GOBLIN_SUCATEIRO_TOKEN: MonsterToken = {
     idle: "Idle",
     walk: "Walk",
     hit: "Hit",
-    // GLB atual não inclui clipe Death; queda usa fallback controlado de tombamento no tabuleiro.
+    death: "Death",
   },
   attackClips: {
     melee: "Attack",
@@ -257,7 +263,17 @@ export const GOBLIN_SUCATEIRO_TOKEN: MonsterToken = {
   impactCueMs: 460,
   walkTimeScale: 1.25,
   monsterIds: ["goblin-1st-level-warrior", "goblin"],
-  notes: "Facão de sucata; sem clipe Death dedicado (usa fallback suave de queda no tabuleiro).",
+  notes: "Batedor do moinho com capuz, óculos de sucata, maça de espinhos e broquel.",
+};
+
+export const GOBLIN_GUARDA_TOKEN: MonsterToken = {
+  ...GOBLIN_SUCATEIRO_TOKEN,
+  id: "goblin-guarda",
+  label: "Goblin Guarda",
+  displayName: "Goblin Guarda",
+  url: `${MONSTER_TOKENS_DIR}/goblin-guarda.glb`,
+  monsterIds: [],
+  notes: "Guarda do moinho com elmo de crista, escudo octogonal e maça de espinhos.",
 };
 
 export const KOBOLD_TOKEN: MonsterToken = {
@@ -898,6 +914,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   LOBO_ATROZ_TOKEN,
   LORD_WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
+  GOBLIN_GUARDA_TOKEN,
   KOBOLD_TOKEN,
   ORC_GUERREIRO_TOKEN,
   ORC_ARQUEIRO_TOKEN,

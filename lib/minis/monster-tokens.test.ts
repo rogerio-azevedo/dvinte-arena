@@ -93,10 +93,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 485 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(485);
+  test("registers all 486 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(486);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(485);
+    expect(new Set(ids).size).toBe(486);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -164,7 +164,7 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(resolveMonsterToken("goblin-1st-level-warrior")).toBe(GOBLIN_SUCATEIRO_TOKEN);
     expect(resolveMonsterToken("goblin")).toBe(GOBLIN_SUCATEIRO_TOKEN);
     expect(miniSpec("goblin")?.url).toBe("/minis/tokens/monsters/goblin-sucateiro.glb");
-    expect(monsterMotionClips("goblin").death).toEqual([]);
+    expect(monsterMotionClips("goblin").death).toContain("Death");
 
     // Kobold
     expect(resolveMonsterToken("kobold-1st-level-warrior")).toBe(KOBOLD_TOKEN);
