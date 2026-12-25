@@ -397,4 +397,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 05 beasts, elephant, and manta ray with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Símio atroz\s*Grande/, "dire-ape", "large", "520 ms"],
+      [/^Texugo atroz\s*Médio/, "dire-badger", "medium", "445 ms"],
+      [/^Javali atroz\s*Grande/, "dire-boar", "large", "525 ms"],
+      [/^Doninha atroz\s*Médio/, "dire-weasel", "medium", "415 ms"],
+      [/^Carcaju atroz\s*Grande/, "dire-wolverine", "large", "495 ms"],
+      [/^Cão de montaria\s*Médio/, "dog-riding", "medium", "445 ms"],
+      [/^Elefante\s*Enorme/, "elephant", "huge", "590 ms"],
+      [/^Hiena\s*Médio/, "hyena", "medium", "440 ms"],
+      [/^Lagarto monitor\s*Médio/, "lizard-monitor", "medium", "455 ms"],
+      [/^Raia-manta\s*Grande/, "manta-ray", "large", "480 ms"],
+      [/^Elefante\s*Enorme/, "elephant", "huge", "590 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

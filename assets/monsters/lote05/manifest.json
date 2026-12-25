@@ -1,0 +1,386 @@
+[
+  {
+    "id": "dire-ape",
+    "label": "Símio atroz",
+    "displayName": "Símio atroz",
+    "url": "/minis/tokens/monsters/dire-ape.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.08,
+    "targetHeight": 1.62,
+    "previewYaw": -0.64,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 520,
+    "walkTimeScale": 1,
+    "heavyImpactShake": 0.26,
+    "monsterIds": [
+      "dire-ape"
+    ],
+    "notes": "Símio atroz pré-histórico Grande (2×2) com cristas ósseas, presas longas, garras curvas e patada dupla.",
+    "bytes": 369564,
+    "sha256": "958990f624b7e013c6cf578b8eb5347b8a7bb1d97867f0ecf3e15b73b6246181",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 1.04,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-badger",
+    "label": "Texugo atroz",
+    "displayName": "Texugo atroz",
+    "url": "/minis/tokens/monsters/dire-badger.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.6888888888888889,
+    "targetHeight": 0.62,
+    "previewYaw": -0.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 445,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "dire-badger"
+    ],
+    "notes": "Texugo atroz Médio (1×1) com máscara facial listrada preto-e-branco, espinhos ósseos e garras escavadoras.",
+    "bytes": 355868,
+    "sha256": "98beaf4216fdba49922341b295ff5324681f318ef2fed952ab06f377afd01455",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.89,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-boar",
+    "label": "Javali atroz",
+    "displayName": "Javali atroz",
+    "url": "/minis/tokens/monsters/dire-boar.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.8266666666666667,
+    "targetHeight": 1.24,
+    "previewYaw": -0.74,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 525,
+    "walkTimeScale": 1.04,
+    "heavyImpactShake": 0.26,
+    "monsterIds": [
+      "dire-boar"
+    ],
+    "notes": "Javali atroz Grande (2×2) couraçado com crista eriçada, esporões nos ombros e enormes presas duplas.",
+    "bytes": 306132,
+    "sha256": "c3bd8a88f00ddec33882803385a043e9ed2c603039f122397d3ed4452a8537d3",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 1.05,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-weasel",
+    "label": "Doninha atroz",
+    "displayName": "Doninha atroz",
+    "url": "/minis/tokens/monsters/dire-weasel.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.6,
+    "targetHeight": 0.54,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 415,
+    "walkTimeScale": 1.22,
+    "monsterIds": [
+      "dire-weasel"
+    ],
+    "notes": "Doninha atroz esguia Média (1×1) castanho-ruiva com garganta clara, cauda longa e bote veloz.",
+    "bytes": 352164,
+    "sha256": "b88c51eaca8a5e9988c2c85f3d9a4ae2aef5cec6d24d6539cb0ee8ba8aa10183",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.8300000000000001,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-wolverine",
+    "label": "Carcaju atroz",
+    "displayName": "Carcaju atroz",
+    "url": "/minis/tokens/monsters/dire-wolverine.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.7066666666666667,
+    "targetHeight": 1.06,
+    "previewYaw": -0.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 495,
+    "walkTimeScale": 1.04,
+    "heavyImpactShake": 0.22,
+    "monsterIds": [
+      "dire-wolverine"
+    ],
+    "notes": "Carcaju atroz Grande (2×2) de pelagem chocolate com faixas laterais douradas, espinhos e garras longas.",
+    "bytes": 357536,
+    "sha256": "7407bbf843e91301427e8fa9e9d7f7612f7138b53c0eb3106e798503888795d5",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.99,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dog-riding",
+    "label": "Cão de montaria",
+    "displayName": "Cão de montaria",
+    "url": "/minis/tokens/monsters/dog-riding.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.8666666666666667,
+    "targetHeight": 0.78,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 445,
+    "walkTimeScale": 1.15,
+    "monsterIds": [
+      "dog-riding"
+    ],
+    "notes": "Mastim de montaria Médio (1×1) tigrado com coleira de couro, pequena sela e bote de mordida.",
+    "bytes": 361864,
+    "sha256": "1fcfd1d2a5888d7522c63fb64d8a97d5461b01edb3b744955640f971183c52d3",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.89,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "elephant",
+    "label": "Elefante",
+    "displayName": "Elefante",
+    "url": "/minis/tokens/monsters/elephant.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 1.013953488372093,
+    "targetHeight": 2.18,
+    "previewYaw": -0.74,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 590,
+    "walkTimeScale": 0.9,
+    "heavyImpactShake": 0.36,
+    "monsterIds": [
+      "elephant"
+    ],
+    "notes": "Elefante Enorme (3×3) com orelhas amplas, tromba articulada sinuosa, presas de marfim e chifrada.",
+    "bytes": 501192,
+    "sha256": "6076814fd7a70b0477a3f91a524455f5dd13fee8c1b29d6096e32999f2e67220",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 1.18,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "hyena",
+    "label": "Hiena",
+    "displayName": "Hiena",
+    "url": "/minis/tokens/monsters/hyena.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.8444444444444444,
+    "targetHeight": 0.76,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 440,
+    "walkTimeScale": 1.16,
+    "monsterIds": [
+      "hyena"
+    ],
+    "notes": "Hiena Média (1×1) de dorso inclinado, crina escura, manchas e mandíbula robusta em bote.",
+    "bytes": 412436,
+    "sha256": "b4abea92f7d0907965fbc2f1581d269562f29e9a2f60c0eb0effd0bc81de8011",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.88,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "lizard-monitor",
+    "label": "Lagarto monitor",
+    "displayName": "Lagarto monitor",
+    "url": "/minis/tokens/monsters/lizard-monitor.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.5777777777777778,
+    "targetHeight": 0.52,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 455,
+    "walkTimeScale": 1.04,
+    "monsterIds": [
+      "lizard-monitor"
+    ],
+    "notes": "Lagarto monitor (Komodo) Médio (1×1) de escamas oliva-ardósia, língua bifurcada e cauda comprida.",
+    "bytes": 350144,
+    "sha256": "8c20c8bc5d368b774c98f3d7e372c795bb70d85ef7ddc8fa2699389aada46d49",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.06,
+      "Attack": 0.91,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "manta-ray",
+    "label": "Raia-manta",
+    "displayName": "Raia-manta",
+    "url": "/minis/tokens/monsters/manta-ray.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.37333333333333335,
+    "targetHeight": 0.56,
+    "previewYaw": -0.8,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 480,
+    "walkTimeScale": 1.04,
+    "monsterIds": [
+      "manta-ray"
+    ],
+    "notes": "Raia-manta Grande (2×2) em nado visual com grandes asas peitorais ondulantes, lobos cefálicos e cauda chicote.",
+    "bytes": 164136,
+    "sha256": "180289e5f7c16ea4001bf4daa6d9c3516906cfa9b8427929a14c25d98527f7b6",
+    "seconds": {
+      "Idle": 2.7,
+      "Walk": 1.44,
+      "Attack": 0.96,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  }
+]
