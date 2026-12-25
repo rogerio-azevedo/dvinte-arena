@@ -93,7 +93,11 @@ test("all nine standard color variants retain the Codex rig, clips, exact ages a
     expect(changed).toBeLessThan(original.count);
     expect(recolored.scene.getObjectByName("Spell_Origin")).toBeDefined();
   }
-  expect(resolveMonsterToken("force-dragon-adult")).toBeUndefined();
+  // Lote 46: Dragão da Força agora tem um GLB próprio, não pode reutilizar o rig/alias dos cromáticos/metálicos Codex.
+  const force = resolveMonsterToken("force-dragon-adult");
+  expect(force?.id).toBe("force-dragon-adult");
+  expect(force?.url).toBe("/minis/tokens/monsters/force-dragon-adult.glb");
+  expect(DRAGON_COLOR_TOKENS.some((token) => token.id === force?.id || token.url === force?.url)).toBe(false);
   expect(resolveMonsterToken("prismatic-dragon-adult")).toBeUndefined();
 }, 30000);
 
