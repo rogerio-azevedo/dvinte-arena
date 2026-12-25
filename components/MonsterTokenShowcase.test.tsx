@@ -953,4 +953,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 24 dragons, elementals, and assassin vine with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Tartaruga-dragão\s*Enorme/, "dragon-turtle", "huge", "560 ms"],
+      [/^Dragão da força filhote\s*Enorme/, "force-dragon-wyrmling", "huge", "565 ms"],
+      [/^Protetor dourado \(lammasu celestial meio-dragão\)\s*Grande/, "golden-protector-celestial-half-dragon-lammasu", "large", "520 ms"],
+      [/^Pseudodragão\s*Miúdo/, "pseudodragon", "tiny", "410 ms"],
+      [/^Belker\s*Grande/, "belker", "large", "515 ms"],
+      [/^Crysmal\s*Pequeno/, "crysmal", "small", "430 ms"],
+      [/^Espreitador invisível\s*Grande/, "invisible-stalker", "large", "510 ms"],
+      [/^Magmin\s*Pequeno/, "magmin", "small", "435 ms"],
+      [/^Thoqqua\s*Médio/, "thoqqua", "medium", "445 ms"],
+      [/^Vinha assassina\s*Grande/, "assassin-vine", "large", "505 ms"],
+      [/^Tartaruga-dragão\s*Enorme/, "dragon-turtle", "huge", "560 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

@@ -780,4 +780,30 @@ describe("MonsterCatalog", () => {
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
   });
+
+  test("switches directly across all 10 Lote 24 dragon, elemental, and assassin vine tokens as unique animated tokens", () => {
+    const ids = [
+      "dragon-turtle",
+      "force-dragon-wyrmling",
+      "golden-protector-celestial-half-dragon-lammasu",
+      "pseudodragon",
+      "belker",
+      "crysmal",
+      "invisible-stalker",
+      "magmin",
+      "thoqqua",
+      "assassin-vine",
+    ];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(10);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

@@ -1,0 +1,302 @@
+[
+  {
+    "id": "dragon-turtle",
+    "size": "huge",
+    "targetHeight": 1.92,
+    "url": "/minis/tokens/monsters/dragon-turtle.glb",
+    "bytes": 148908,
+    "sha256": "9c58885db0cda147e8f0b6b285f4c2b488e3ddd235c62abd04adb1f542c0f0e8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.28
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-wyrmling",
+    "size": "huge",
+    "targetHeight": 2.15,
+    "url": "/minis/tokens/monsters/force-dragon-wyrmling.glb",
+    "bytes": 263344,
+    "sha256": "5552871a59f55ee6cd9e2501d619fa259b2a38a9563df4bd8f578148ff431eff",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "golden-protector-celestial-half-dragon-lammasu",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/golden-protector-celestial-half-dragon-lammasu.glb",
+    "bytes": 276088,
+    "sha256": "90580816e17bb996313b3840b00bf79974d6592778f5dd664902b57122fe5351",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "pseudodragon",
+    "size": "tiny",
+    "targetHeight": 0.46,
+    "url": "/minis/tokens/monsters/pseudodragon.glb",
+    "bytes": 266628,
+    "sha256": "bb1bf89a434fbb3cab6a0fabc6bc8e63f387153fecaa669ded4a45f8b2ce5679",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "belker",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/belker.glb",
+    "bytes": 91624,
+    "sha256": "810e8b9d4ae8df4e6e33dc1e166aad7537427fe244280f0cb3c9e31fe13e9c19",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.38
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "crysmal",
+    "size": "small",
+    "targetHeight": 0.68,
+    "url": "/minis/tokens/monsters/crysmal.glb",
+    "bytes": 251728,
+    "sha256": "279e995ca635fcb4ac08145ef35149c23df49505d8633dd9f89cfdce3b0ae8a7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "invisible-stalker",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/invisible-stalker.glb",
+    "bytes": 65024,
+    "sha256": "6c3b3dba078e220e3381a46799088cad494343853886d02f5f45ac814a4d0c87",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.32
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "magmin",
+    "size": "small",
+    "targetHeight": 0.74,
+    "url": "/minis/tokens/monsters/magmin.glb",
+    "bytes": 117656,
+    "sha256": "7afe2a107ff5da5a8472d55f9a41f0ac2b78e6fecdb916af2d5178bce0105012",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.02
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "thoqqua",
+    "size": "medium",
+    "targetHeight": 0.88,
+    "url": "/minis/tokens/monsters/thoqqua.glb",
+    "bytes": 74060,
+    "sha256": "44596e1656de56e422f08bf439dc831ab9d92b2407002b3cfbe8af17f6c4ea6a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "assassin-vine",
+    "size": "large",
+    "targetHeight": 1.48,
+    "url": "/minis/tokens/monsters/assassin-vine.glb",
+    "bytes": 215160,
+    "sha256": "69152fc2f6c02faedd68cf18429215086f603ecc44a83cf7d22fed8731cf57b2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
