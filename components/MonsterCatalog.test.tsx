@@ -806,4 +806,30 @@ describe("MonsterCatalog", () => {
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
   });
+
+  test("switches directly across all 10 Lote 25 plant, ooze, and dryad tokens as unique animated tokens", () => {
+    const ids = [
+      "phantom-fungus",
+      "shrieker",
+      "tendriculos",
+      "treant",
+      "udoroot",
+      "violet-fungus",
+      "black-pudding",
+      "elder-black-pudding",
+      "gray-ooze",
+      "dryad",
+    ];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(10);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

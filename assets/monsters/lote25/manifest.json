@@ -1,0 +1,312 @@
+[
+  {
+    "id": "phantom-fungus",
+    "label": "Fungo fantasma",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/phantom-fungus.glb",
+    "bytes": 104668,
+    "sha256": "229cba6094407d7c289e756a22b89a0d7d28ed08753545d7e7f1d983895f1f55",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "shrieker",
+    "label": "Gritador",
+    "size": "medium",
+    "targetHeight": 0.94,
+    "url": "/minis/tokens/monsters/shrieker.glb",
+    "bytes": 144388,
+    "sha256": "8ac79c5e4aaf4210b63293245229be488e381d4e678be0fc883fda321e3f5400",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "tendriculos",
+    "label": "Tendriculos",
+    "size": "huge",
+    "targetHeight": 2.22,
+    "url": "/minis/tokens/monsters/tendriculos.glb",
+    "bytes": 137780,
+    "sha256": "3bc3508e71772a8cb25501495e28d6b94b3ace3e33504722bbffac4edbecb379",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "treant",
+    "label": "Ente",
+    "size": "huge",
+    "targetHeight": 2.38,
+    "url": "/minis/tokens/monsters/treant.glb",
+    "bytes": 171492,
+    "sha256": "a4e4578b871d29fa04dd4a2cc408ac2690979d9c9e54afcffcd0c9ff91fc34ec",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "udoroot",
+    "label": "Udoroot",
+    "size": "huge",
+    "targetHeight": 2.08,
+    "url": "/minis/tokens/monsters/udoroot.glb",
+    "bytes": 350856,
+    "sha256": "7df7fd00d24e960901159c8803d47b6f1e5a00eb9696e018fd1cc833bf1083a3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "violet-fungus",
+    "label": "Fungo violeta",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/violet-fungus.glb",
+    "bytes": 152048,
+    "sha256": "0a4e943871550d9df178af8a0a720e04b8f681d08c4df1e529970e2fdb465a92",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "black-pudding",
+    "label": "Pudim negro",
+    "size": "huge",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/black-pudding.glb",
+    "bytes": 145372,
+    "sha256": "19e417fa2db175d1f19a5046db349377ae5c03abfbf1996aa636f602488b8912",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "elder-black-pudding",
+    "label": "Pudim negro ancião",
+    "size": "gargantuan",
+    "targetHeight": 2.48,
+    "url": "/minis/tokens/monsters/elder-black-pudding.glb",
+    "bytes": 211404,
+    "sha256": "16c7f1dba5d315f3468e9287e752f60cad1c9d83db03ced2bb4b23ed2faae68f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.18
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "gray-ooze",
+    "label": "Gosma cinzenta",
+    "size": "medium",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/gray-ooze.glb",
+    "bytes": 55680,
+    "sha256": "becef5df1cc2f4688b4c510459dc9c7074841527520ec9d45ebb78168111dbf7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "dryad",
+    "label": "Dríade",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/dryad.glb",
+    "bytes": 173596,
+    "sha256": "82ac322400a37f297fc26d73d2da3ea5a845b83a0ca13f1a36b6cb698ed2fac8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]
