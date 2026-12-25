@@ -332,9 +332,9 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     };
     const ws = allPrestige.items.find((p) => p.id === "warshaper");
     expect(ws).toBeDefined();
-    expect(ws?.supportStatus).toBe("sheet-only");
-    expect(ws?.supportTier).toBe("sheet-only");
-    expect(ws?.blockers.length).toBeGreaterThan(0);
+    expect(ws?.supportStatus).toBe("executable");
+    expect(ws?.supportTier).toBe("executable");
+    expect(ws?.blockers).toEqual([]);
 
     const execOnly = queryCharacterCatalog(
       characterCatalogFilterSchema.parse({
@@ -343,7 +343,7 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
         limit: 40,
       }),
     ) as { items: Array<{ id: string }> };
-    expect(execOnly.items.some((p) => p.id === "warshaper")).toBe(false);
+    expect(execOnly.items.some((p) => p.id === "warshaper")).toBe(true);
     expect(execOnly.items.some((p) => p.id === "justiciar")).toBe(true);
 
     // 2. Equipamento expõe Cinto da Força do Gigante +4 e armaduras de couro de dragão para Druida (filtrando metálicas)
@@ -409,8 +409,8 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     expect(dhRes.build?.inventoryInstances?.some((i) => i.itemId === "breastplate--mat-dragonhide")).toBe(
       true,
     );
-    expect(dhRes.supportBreakdown.sheetOnly.some((s) => s.id === "warshaper")).toBe(true);
-    expect(dhRes.supportBreakdown.executable.some((s) => s.id === "warshaper")).toBe(false);
+    expect(dhRes.supportBreakdown.sheetOnly.some((s) => s.id === "warshaper")).toBe(false);
+    expect(dhRes.supportBreakdown.executable.some((s) => s.id === "warshaper")).toBe(true);
   });
 
   it("Contrato único de importação legada GM: bloqueia sem autorização, rejeita burla de pré-requisito e valida fixtures sintéticos (Summit e conjurador estilo Baltazar)", () => {

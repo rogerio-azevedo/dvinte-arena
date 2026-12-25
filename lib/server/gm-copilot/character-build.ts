@@ -3108,6 +3108,8 @@ export function compileAndValidateCharacterBlueprint(
             note: manualParts.join("; ") + ".",
           });
         }
+      } else if (pDef.id === "warshaper") {
+        // Todas as 6 capacidades de combate do Metamorfo de Guerra (Nv 1–5) estão executáveis no motor.
       } else if (support.tier === "executable" && pDef.requirements.specialNotePt) {
         supportBreakdown.sheetOnly.push({
           kind: "class",

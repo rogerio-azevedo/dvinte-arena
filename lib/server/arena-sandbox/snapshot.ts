@@ -101,6 +101,9 @@ export function sanitizeOfficialPlayableBuild(
     ...(source.inventoryInstances
       ? { inventoryInstances: structuredClone(source.inventoryInstances) }
       : {}),
+    ...(source.legacyImport
+      ? { legacyImport: structuredClone(source.legacyImport) }
+      : {}),
     ...(source.rulesVersion ? { rulesVersion: source.rulesVersion } : {}),
   };
   return clean;
