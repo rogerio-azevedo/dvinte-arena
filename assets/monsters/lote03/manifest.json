@@ -1,0 +1,389 @@
+[
+  {
+    "id": "tyrannosaurus",
+    "label": "Tiranossauro",
+    "displayName": "Tiranossauro",
+    "url": "/minis/tokens/monsters/tyrannosaurus.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 1.0604651162790697,
+    "targetHeight": 2.28,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 580,
+    "walkTimeScale": 0.92,
+    "heavyImpactShake": 0.36,
+    "monsterIds": [
+      "tyrannosaurus"
+    ],
+    "notes": "Tiranossauro Enorme (3×3) bípede com mandíbula maciça, braços curtos e investida de mordida.",
+    "bytes": 421948,
+    "sha256": "db07a9e4c2b020edc487635b1ad748f2839864a45893cb4b64758cc9579536f4",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.16,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "triceratops",
+    "label": "Tricerátops",
+    "displayName": "Tricerátops",
+    "url": "/minis/tokens/monsters/triceratops.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.8,
+    "targetHeight": 1.72,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 570,
+    "walkTimeScale": 0.94,
+    "heavyImpactShake": 0.34,
+    "monsterIds": [
+      "triceratops"
+    ],
+    "notes": "Tricerátops Enorme (3×3) quadrúpede blindado com escudo ósseo, três chifres e chifrada frontal.",
+    "bytes": 483404,
+    "sha256": "ce47028ceff6a5cd32a31e514119a29aacd560eb0eb0259bbd493473782f7a1d",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.1400000000000001,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "shark-medium",
+    "label": "Tubarão médio",
+    "displayName": "Tubarão médio",
+    "url": "/minis/tokens/monsters/shark-medium.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.6,
+    "targetHeight": 0.54,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 430,
+    "walkTimeScale": 1.15,
+    "monsterIds": [
+      "shark-medium"
+    ],
+    "notes": "Tubarão Médio (1×1) de recife em nado visual sinuoso com barbatana dorsal e bote de mordida.",
+    "bytes": 151376,
+    "sha256": "8f6e79e8ee75572344af70409f21b517c09a61914c152c66b43f85ba6313b2c6",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.12,
+      "Attack": 0.86,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "shark-large",
+    "label": "Tubarão grande",
+    "displayName": "Tubarão grande",
+    "url": "/minis/tokens/monsters/shark-large.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.5866666666666667,
+    "targetHeight": 0.88,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 475,
+    "walkTimeScale": 1.08,
+    "heavyImpactShake": 0.14,
+    "monsterIds": [
+      "shark-large"
+    ],
+    "notes": "Tubarão Grande (2×2) rajado em nado visual com dorso musculoso e bote de mandíbula.",
+    "bytes": 187360,
+    "sha256": "b2c501493e162d76dae979200ef410942b92cba12dc76dce356d43fc3b3e7199",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.12,
+      "Attack": 0.9500000000000001,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "shark-huge",
+    "label": "Tubarão enorme",
+    "displayName": "Tubarão enorme",
+    "url": "/minis/tokens/monsters/shark-huge.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.6232558139534884,
+    "targetHeight": 1.34,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 530,
+    "walkTimeScale": 1,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "shark-huge"
+    ],
+    "notes": "Grande tubarão branco Enorme (3×3) em nado visual com mandíbula serrilhada e barbatana alta.",
+    "bytes": 152624,
+    "sha256": "094e892b250c3dbe4c483dc4edc2abd3a8d09d8ba7078a6f2104eb6945566a44",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.12,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "dire-shark",
+    "label": "Tubarão atroz",
+    "displayName": "Tubarão atroz",
+    "url": "/minis/tokens/monsters/dire-shark.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.7255813953488373,
+    "targetHeight": 1.56,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 560,
+    "walkTimeScale": 0.96,
+    "heavyImpactShake": 0.32,
+    "monsterIds": [
+      "dire-shark"
+    ],
+    "notes": "Megalodonte/Tubarão atroz pré-histórico Enorme (3×3) com cristas ósseas dorsais e fileiras duplas de presas.",
+    "bytes": 159100,
+    "sha256": "1008c0f513c0288f46fd87e111c14e73b06795cf49b2175eec69d478fb328448",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.12,
+      "Attack": 1.12,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "snake-medium-viper",
+    "label": "Víbora média",
+    "displayName": "Víbora média",
+    "url": "/minis/tokens/monsters/snake-medium-viper.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.6888888888888889,
+    "targetHeight": 0.62,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 420,
+    "walkTimeScale": 1.15,
+    "monsterIds": [
+      "snake-medium-viper"
+    ],
+    "notes": "Víbora esmeralda Média (1×1) enrodilhada pronta para o bote com presas de veneno e língua bifurcada.",
+    "bytes": 227380,
+    "sha256": "f3e82c5967dc991950fbb386241e7141d873a84ad6f056f577655aaa3c4bfe42",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 0.84,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "constrictor-snake",
+    "label": "Cobra constritora",
+    "displayName": "Cobra constritora",
+    "url": "/minis/tokens/monsters/constrictor-snake.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.7333333333333334,
+    "targetHeight": 0.66,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 460,
+    "walkTimeScale": 1,
+    "monsterIds": [
+      "constrictor-snake"
+    ],
+    "notes": "Cobra constritora Média (1×1) espessa de padrão bronze-chocolate em espiral muscular com bote.",
+    "bytes": 226820,
+    "sha256": "70e0db974bb335748cdce2a6c0b1515cd6473db5781fe1e014ffbde4ceb95bd1",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 0.92,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "snake-large-viper",
+    "label": "Víbora grande",
+    "displayName": "Víbora grande",
+    "url": "/minis/tokens/monsters/snake-large-viper.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.6933333333333334,
+    "targetHeight": 1.04,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 480,
+    "walkTimeScale": 1.08,
+    "heavyImpactShake": 0.14,
+    "monsterIds": [
+      "snake-large-viper"
+    ],
+    "notes": "Víbora Grande (2×2) ocre-obsidiana com capelo estreito, escamas losangulares e bote veloz.",
+    "bytes": 233136,
+    "sha256": "240e9a04c210649fee64c7077a9dd688a4cadd9496c929adfbfd24f162243e64",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 0.96,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  },
+  {
+    "id": "snake-huge-viper",
+    "label": "Víbora enorme",
+    "displayName": "Víbora enorme",
+    "url": "/minis/tokens/monsters/snake-huge-viper.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.7348837209302326,
+    "targetHeight": 1.58,
+    "previewYaw": -0.66,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 530,
+    "walkTimeScale": 1.02,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "snake-huge-viper"
+    ],
+    "notes": "Víbora colossal Enorme (3×3) carmesim-ébano com capelo expandido, crista dourada e presas curvas.",
+    "bytes": 234640,
+    "sha256": "442744df4767cc4d74e1002e2d5ec789c7c49ad906bf2eb6979cb6967c2c543d",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.42
+    }
+  }
+]

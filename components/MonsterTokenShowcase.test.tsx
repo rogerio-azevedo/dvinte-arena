@@ -341,4 +341,32 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("switches directly across Lote 03 dinosaurs, sharks, and snakes with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Tiranossauro\s*Enorme/, "tyrannosaurus", "huge", "580 ms"],
+      [/^Tricerátops\s*Enorme/, "triceratops", "huge", "570 ms"],
+      [/^Tubarão médio\s*Médio/, "shark-medium", "medium", "430 ms"],
+      [/^Tubarão grande\s*Grande/, "shark-large", "large", "475 ms"],
+      [/^Tubarão enorme\s*Enorme/, "shark-huge", "huge", "530 ms"],
+      [/^Tubarão atroz\s*Enorme/, "dire-shark", "huge", "560 ms"],
+      [/^Víbora média\s*Médio/, "snake-medium-viper", "medium", "420 ms"],
+      [/^Cobra constritora\s*Médio/, "constrictor-snake", "medium", "460 ms"],
+      [/^Víbora grande\s*Grande/, "snake-large-viper", "large", "480 ms"],
+      [/^Víbora enorme\s*Enorme/, "snake-huge-viper", "huge", "530 ms"],
+      [/^Tiranossauro\s*Enorme/, "tyrannosaurus", "huge", "580 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
