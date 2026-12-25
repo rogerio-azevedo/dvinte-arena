@@ -705,4 +705,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 16 giant insects and vermin swarms with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Formiga gigante operária\s*Médio/, "giant-ant-worker", "medium", "435 ms"],
+      [/^Formiga gigante rainha\s*Grande/, "giant-ant-queen", "large", "495 ms"],
+      [/^Formiga gigante soldado\s*Médio/, "giant-ant-soldier", "medium", "455 ms"],
+      [/^Enxame de centopeias\s*Diminuto/, "centipede-swarm", "diminutive", "410 ms"],
+      [/^Abelha gigante\s*Médio/, "giant-bee", "medium", "445 ms"],
+      [/^Besouro-bombardeiro gigante\s*Médio/, "giant-bombardier-beetle", "medium", "450 ms"],
+      [/^Louva-a-deus gigante\s*Grande/, "giant-praying-mantis", "large", "500 ms"],
+      [/^Besouro-veado gigante\s*Grande/, "giant-stag-beetle", "large", "505 ms"],
+      [/^Vespa gigante\s*Grande/, "giant-wasp", "large", "490 ms"],
+      [/^Enxame de gafanhotos\s*Diminuto/, "locust-swarm", "diminutive", "415 ms"],
+      [/^Louva-a-deus gigante\s*Grande/, "giant-praying-mantis", "large", "500 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

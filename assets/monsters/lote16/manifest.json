@@ -1,0 +1,302 @@
+[
+  {
+    "id": "giant-ant-worker",
+    "size": "medium",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/giant-ant-worker.glb",
+    "bytes": 116596,
+    "sha256": "727513d31745e05e36219c1546fb15dabc67d4244839e9dd9fc4e0be704e659c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-ant-queen",
+    "size": "large",
+    "targetHeight": 1.08,
+    "url": "/minis/tokens/monsters/giant-ant-queen.glb",
+    "bytes": 123868,
+    "sha256": "fb69790df19387f361d7abb1e1b20e38bcc69d7444d4ece91fce118cc8c07a28",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-ant-soldier",
+    "size": "medium",
+    "targetHeight": 0.8,
+    "url": "/minis/tokens/monsters/giant-ant-soldier.glb",
+    "bytes": 116584,
+    "sha256": "39eeb8d2f88e5448ff279dd7fc2fd3c48ef9c386ba8357d704923f1354aae5a7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "centipede-swarm",
+    "size": "diminutive",
+    "targetHeight": 0.42,
+    "url": "/minis/tokens/monsters/centipede-swarm.glb",
+    "bytes": 131416,
+    "sha256": "5c188aecf904cb62f05be7d16a3ef2198f60393a9e969e9d9d4ee68da05955c6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-bee",
+    "size": "medium",
+    "targetHeight": 0.88,
+    "url": "/minis/tokens/monsters/giant-bee.glb",
+    "bytes": 111796,
+    "sha256": "31cc1ef6d0ac224d160183260bfb54848190f09d823e48e49f1473a11389d016",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.56
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-bombardier-beetle",
+    "size": "medium",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/giant-bombardier-beetle.glb",
+    "bytes": 99584,
+    "sha256": "1646e5c5518a7996ff392c3a6bd1a80b05f1130fe4cc6de0c41dc3555a60a7a7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-praying-mantis",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/giant-praying-mantis.glb",
+    "bytes": 96248,
+    "sha256": "baebbdb8637ae06906f2d03ab7d0c9e145ef5f9a7fd6e45a018997e821f42723",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-stag-beetle",
+    "size": "large",
+    "targetHeight": 1.12,
+    "url": "/minis/tokens/monsters/giant-stag-beetle.glb",
+    "bytes": 95748,
+    "sha256": "92e17f58122c1ce025dd94b96a1f6eff5a176a433842f827b9d5684b9e66b842",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "giant-wasp",
+    "size": "large",
+    "targetHeight": 1.38,
+    "url": "/minis/tokens/monsters/giant-wasp.glb",
+    "bytes": 111796,
+    "sha256": "9ea7129eb2546a60f6c1bc853e071a21dc443f33ff347b4a5f406179ed534cf5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.56
+      },
+      {
+        "name": "Attack",
+        "duration": 0.98
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "locust-swarm",
+    "size": "diminutive",
+    "targetHeight": 0.56,
+    "url": "/minis/tokens/monsters/locust-swarm.glb",
+    "bytes": 241112,
+    "sha256": "c670172a5aecc35799228ebc988d37040355dee78fae6b990b8d26feacf732fe",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
