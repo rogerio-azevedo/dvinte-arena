@@ -1630,4 +1630,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 45 fey, gloom, mu spore, treant elder, genius loci, and devastation vermin with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Caçador grisalho\s*Médio/, "hoary-hunter", "medium", "450 ms"],
+      [/^Leshay\s*Médio/, "leshay", "medium", "445 ms"],
+      [/^Gloom\s*Médio/, "gloom", "medium", "440 ms"],
+      [/^Esporo mu\s*Colossal/, "mu-spore", "colossal", "560 ms"],
+      [/^Ente ancião\s*Colossal/, "treant-elder", "colossal", "565 ms"],
+      [/^Gênio do lugar\s*Colossal/, "genius-loci", "colossal", "555 ms"],
+      [/^Besouro da devastação\s*Colossal/, "devastation-beetle", "colossal", "560 ms"],
+      [/^Centopeia da devastação\s*Colossal/, "devastation-centipede", "colossal", "555 ms"],
+      [/^Escorpião da devastação\s*Colossal/, "devastation-scorpion", "colossal", "560 ms"],
+      [/^Aranha da devastação\s*Colossal/, "devastation-spider", "colossal", "555 ms"],
+      [/^Caçador grisalho\s*Médio/, "hoary-hunter", "medium", "450 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

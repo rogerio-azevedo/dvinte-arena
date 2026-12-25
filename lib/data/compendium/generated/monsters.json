@@ -11051,7 +11051,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11092,7 +11093,7 @@
       "will": 42
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Trample 30d10+24, acid cloud",
     "specialQualitiesText": "Darkvision 300 ft., spell resistance 60, damage reduction 20/-"
   },
@@ -11112,7 +11113,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11153,7 +11155,7 @@
       "will": 42
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Darkvision 300 ft., spell resistance 50, damage reduction 10/-"
   },
@@ -11173,7 +11175,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11214,7 +11217,7 @@
       "will": 42
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Improved grab, squeeze, poison",
     "specialQualitiesText": "Darkvision 300 ft., spell resistance 50, damage reduction 15/-"
   },
@@ -11234,7 +11237,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11275,7 +11279,7 @@
       "will": 42
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Darkvision 300 ft., spell resistance 50, damage reduction 10/-"
   },
@@ -17125,7 +17129,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -17166,7 +17171,7 @@
       "will": 30
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Enslave, improved grab, constrict 4d10+30",
     "specialQualitiesText": "Blindsight 200 ft., fast healing 50, ooze traits"
   },
@@ -18168,7 +18173,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -18209,7 +18215,7 @@
       "will": 21
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Fear gaze, sneak attack +13d6",
     "specialQualitiesText": "Blindsight 60 ft., opportunist, quiescence, spell-like abilities, spell resistance 35, damage reduction 10/epic"
   },
@@ -22035,7 +22041,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -22076,7 +22083,7 @@
       "will": 31
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities",
     "specialQualitiesText": "Cold immunity, fire vulnerability, spell resistance 36, damage reduction 10/epic and cold iron"
   },
@@ -24354,7 +24361,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24395,7 +24403,7 @@
       "will": 35
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Gaze, spell-like abilities, leShay weapons",
     "specialQualitiesText": "Superior two-weapon fighting, damage reduction 15/epic and cold iron, elf traits, immune to poison and disease, low-light vision, spell resistance 42, fast healing 10"
   },
@@ -27292,7 +27300,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27333,7 +27342,7 @@
       "will": 20
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spore cough, improved grab, swallow whole",
     "specialQualitiesText": "Acid resistance 20, blindsight 210 ft., damage reduction 10/epic, fast healing 10, plant traits, sticky"
   },
@@ -36895,7 +36904,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36936,7 +36946,7 @@
       "will": 33
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Animate trees, trample, triple Damage against objects, spell-like abilities",
     "specialQualitiesText": "Plant traits, spell resistance 29, damage reduction 10/-"
   },

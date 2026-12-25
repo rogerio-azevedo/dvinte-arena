@@ -20806,7 +20806,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 50 · Vermin · PV 578 · CA 72 · BBA +96.",
     "support": "reference",
@@ -20838,7 +20839,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 39 · Vermin · PV 577 · CA 55 · BBA +96.",
     "support": "reference",
@@ -20870,7 +20872,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 42 · Vermin · PV 577 · CA 60 · BBA +96.",
     "support": "reference",
@@ -20902,7 +20905,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 41 · Vermin · PV 577 · CA 58 · BBA +96.",
     "support": "reference",
@@ -29366,7 +29370,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 30 · Ooze · PV 386 · CA 0 · BBA +52.",
     "support": "reference",
@@ -30198,7 +30203,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 25 · Monstrous Humanoid · PV 337 · CA 40 · BBA +25.",
     "support": "reference",
@@ -34948,7 +34954,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 25 · Fey · PV 759 · CA 46 · BBA +23.",
     "support": "reference",
@@ -39909,7 +39916,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 28 · Fey · PV 825 · CA 52 · BBA +25.",
     "support": "reference",
@@ -45444,7 +45452,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 21 · Plant · PV 472 · CA 27 · BBA +26.",
     "support": "reference",
@@ -73506,7 +73515,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 25 · Plant · PV 1105 · CA 41 · BBA +37.",
     "support": "reference",

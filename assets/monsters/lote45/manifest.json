@@ -1,0 +1,312 @@
+[
+  {
+    "id": "hoary-hunter",
+    "label": "Caçador grisalho",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/hoary-hunter.glb",
+    "bytes": 79828,
+    "sha256": "5dbe80cf89ff4a395a78304463f0ea61a1b3af825f6f4a1f657a7bd705c8998d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "leshay",
+    "label": "Leshay",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/leshay.glb",
+    "bytes": 87248,
+    "sha256": "016c869f219c2cf84141624f0bbe4842465b6a5b976fdb852b39ba07dc26c1ac",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "gloom",
+    "label": "Gloom",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/gloom.glb",
+    "bytes": 83668,
+    "sha256": "1c4f3202f2ecd55909c38fac040a898648b6428cf511c4b054c919ab5aeefb30",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "mu-spore",
+    "label": "Esporo mu",
+    "size": "colossal",
+    "targetHeight": 4.05,
+    "url": "/minis/tokens/monsters/mu-spore.glb",
+    "bytes": 145004,
+    "sha256": "62f5b37350f4b99ff436ee4cfd06c6066c53c3c0d1c5f9664f9076fa2aaadeac",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "treant-elder",
+    "label": "Ente ancião",
+    "size": "colossal",
+    "targetHeight": 4.2,
+    "url": "/minis/tokens/monsters/treant-elder.glb",
+    "bytes": 94876,
+    "sha256": "acaea8ec940ad7f7601ef12b5bdaa0aed7a4fe046324f87676200cbf735554b5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "genius-loci",
+    "label": "Gênio do lugar",
+    "size": "colossal",
+    "targetHeight": 3.75,
+    "url": "/minis/tokens/monsters/genius-loci.glb",
+    "bytes": 61252,
+    "sha256": "e8cc4b8ce1918790579132d55397e3edacd37f8faea939f96feaaf6eae09510b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "devastation-beetle",
+    "label": "Besouro da devastação",
+    "size": "colossal",
+    "targetHeight": 3.85,
+    "url": "/minis/tokens/monsters/devastation-beetle.glb",
+    "bytes": 89376,
+    "sha256": "e0f45f972b045909796be96b39bb5f0bb1b1f155d183c36b27b005387b0db548",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "devastation-centipede",
+    "label": "Centopeia da devastação",
+    "size": "colossal",
+    "targetHeight": 3.9,
+    "url": "/minis/tokens/monsters/devastation-centipede.glb",
+    "bytes": 100364,
+    "sha256": "93ca0a28817c32f32b46244df468d49c3d51a5093284512cf849a265c9aae934",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "devastation-scorpion",
+    "label": "Escorpião da devastação",
+    "size": "colossal",
+    "targetHeight": 3.95,
+    "url": "/minis/tokens/monsters/devastation-scorpion.glb",
+    "bytes": 103080,
+    "sha256": "e9c51764d719a1e7b123be13b78957451a8321173777be5765b12999c772ba1d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "devastation-spider",
+    "label": "Aranha da devastação",
+    "size": "colossal",
+    "targetHeight": 3.9,
+    "url": "/minis/tokens/monsters/devastation-spider.glb",
+    "bytes": 79948,
+    "sha256": "1d5c31bb55ec0cbaf52039bca8f01d84dc071048cc09147b34005709700acddf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]
