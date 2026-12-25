@@ -593,4 +593,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 12 wolf, boar, bear, and tiger lycanthropes with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Lobisomem em forma de lobo\s*Médio/, "werewolf-wolf-form", "medium", "435 ms"],
+      [/^Licantropo-javali em forma de javali\s*Médio/, "wereboar-boar-form", "medium", "445 ms"],
+      [/^Licantropo-javali em forma humana\s*Médio/, "wereboar-human-form", "medium", "465 ms"],
+      [/^Licantropo-javali em forma híbrida\s*Médio/, "wereboar-hybrid-form", "medium", "475 ms"],
+      [/^Licantropo-urso em forma de urso\s*Grande/, "werebear-bear-form", "large", "505 ms"],
+      [/^Licantropo-urso em forma humana\s*Médio/, "werebear-human-form", "medium", "485 ms"],
+      [/^Licantropo-urso em forma híbrida\s*Grande/, "werebear-hybrid-form", "large", "525 ms"],
+      [/^Licantropo-tigre em forma humana\s*Médio/, "weretiger-human-form", "medium", "470 ms"],
+      [/^Licantropo-tigre em forma híbrida\s*Grande/, "weretiger-hybrid-form", "large", "500 ms"],
+      [/^Licantropo-tigre em forma de tigre\s*Grande/, "weretiger-tiger-form", "large", "485 ms"],
+      [/^Lobisomem em forma de lobo\s*Médio/, "werewolf-wolf-form", "medium", "435 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

@@ -1,0 +1,302 @@
+[
+  {
+    "id": "werewolf-wolf-form",
+    "size": "medium",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/werewolf-wolf-form.glb",
+    "bytes": 270612,
+    "sha256": "8e01f2cf4da8a66b0d12ab059d11aa5d866519c3176f16fd67203c1b551ecdf7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wereboar-boar-form",
+    "size": "medium",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/wereboar-boar-form.glb",
+    "bytes": 262788,
+    "sha256": "4097f384e1980afc53ce4a1ba7cf0eaa7a0a4969bd39a8f0e1534fe9c01b2abf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wereboar-human-form",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/wereboar-human-form.glb",
+    "bytes": 172264,
+    "sha256": "35ebed5fe306221dd1a8228deacc0687b14f4583b0320f577d7d434039c9f328",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wereboar-hybrid-form",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/wereboar-hybrid-form.glb",
+    "bytes": 169000,
+    "sha256": "b9ddde4e0a9b8b1b24f2c7e61eb2bec71aad46721de157744ddb44f0efd7cfe0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "werebear-bear-form",
+    "size": "large",
+    "targetHeight": 1.32,
+    "url": "/minis/tokens/monsters/werebear-bear-form.glb",
+    "bytes": 276796,
+    "sha256": "d78b1f7dec60b0688a4a5c93dbc89e296577c5311cc9fee4ecf8cb9942f34e54",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "werebear-human-form",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/werebear-human-form.glb",
+    "bytes": 165000,
+    "sha256": "a2dfa50cbea60d0d5b61bae541e4b34e5bb7c3a29074ec0270e0671d3f95a983",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "werebear-hybrid-form",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/werebear-hybrid-form.glb",
+    "bytes": 171896,
+    "sha256": "3a9709bb1059d284877dd9b5a8107edfe57a92a61d07514133e7e4dbb74e8fed",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "weretiger-human-form",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/weretiger-human-form.glb",
+    "bytes": 144364,
+    "sha256": "b9b1ec72a3b8279e2971466378c5c839d9f773c3465fcabecc38d1bf6b9f0233",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "weretiger-hybrid-form",
+    "size": "large",
+    "targetHeight": 1.58,
+    "url": "/minis/tokens/monsters/weretiger-hybrid-form.glb",
+    "bytes": 197708,
+    "sha256": "d2fc80e0e28874d8820156d21331679604004409e3208687194d8116a243d218",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "weretiger-tiger-form",
+    "size": "large",
+    "targetHeight": 1.18,
+    "url": "/minis/tokens/monsters/weretiger-tiger-form.glb",
+    "bytes": 304524,
+    "sha256": "79d15deba2360122a8146a9e63e8d682a89fd8a693c0681e066c960ecacd6fa1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
