@@ -29,11 +29,11 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "043d3126d3f70b93efd201b939cdeb60cf28f7ef537f718b50b460704df118e0",
+  "contentSha256": "9ced80f8023748aa6565db1025ed8065f658857e6c9f90a2324b6c68ecc58502",
   "countsByKind": {
     "monster": 684,
     "equipment-ability": 75,
-    "spell": 608,
+    "spell": 613,
     "goods": 192,
     "feat": 112,
     "magic-item": 588,
@@ -50,14 +50,14 @@
     "rule": 41
   },
   "countsBySupport": {
-    "automated": 417,
-    "partial": 131,
+    "automated": 420,
+    "partial": 135,
     "manual": 59,
-    "reference": 1997
+    "reference": 1995
   },
   "countsByTranslation": {
-    "reviewed-pt": 1245,
-    "structured-pt": 1359,
+    "reviewed-pt": 1251,
+    "structured-pt": 1358,
     "en-fallback": 0
   },
   "explicitExclusions": [

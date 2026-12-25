@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2604);
+    expect(entries.length).toBe(2609);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -93,7 +93,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getPotionShard()).toHaveLength(85);
     expect(getMagicItemShard()).toHaveLength(588);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
-    expect(getSpellShard()).toHaveLength(608);
+    expect(getSpellShard()).toHaveLength(613);
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
@@ -119,6 +119,11 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "tooth-of-dahlver-nar",
       "crown-of-flames",
       "banner-of-the-storms-eye",
+      "righteous-wrath-of-the-faithful",
+      "recitation",
+      "vigor-mass-lesser",
+      "spikes",
+      "luminous-armor-greater",
     ]);
 
     for (const entry of entries) {
@@ -146,8 +151,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
-  test("subconjunto leve de runtime (104 entradas) é idêntico às entradas canônicas dos shards completos", () => {
-    expect(rawLegacySubset).toHaveLength(104);
+  test("subconjunto leve de runtime (111 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(111);
     for (const row of rawLegacySubset) {
       const canonical = resolveCompendiumEntry(row.id);
       expect(row).toEqual(canonical);
@@ -213,7 +218,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       }
     }
 
-    expect(SPELLS).toHaveLength(62);
+    expect(SPELLS).toHaveLength(69);
     const visionSpellIds = new Set(["light", "darkvision", "darkness", "see-invisibility", "daylight"]);
     for (const spell of SPELLS) {
       const comp = resolveCompendiumEntry(spell.id, "spell");
@@ -245,9 +250,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getCatalogItem("rope")?.price).toBe(1);
   });
 
-  test("608 magias cobrem círculos 0–9, 7 listas base, assassino/algoz, 22 domínios e herança de derivadas", () => {
+  test("613 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
-    expect(spells).toHaveLength(608);
+    expect(spells).toHaveLength(613);
 
     // Todos os círculos 0..9 presentes
     for (let circle = 0; circle <= 9; circle += 1) {
@@ -273,15 +278,35 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       expect(hit.total).toBeGreaterThanOrEqual(9);
     }
 
-    // Apenas as 57 magias do motor recebem selo automated/partial; as 551 demais são honestamente reference
+    // Apenas as 64 magias do motor recebem selo automated/partial; as 549 demais são honestamente reference
     const supportedSpells = spells.filter((s) => s.support === "automated" || s.support === "partial");
-    expect(supportedSpells).toHaveLength(57);
+    expect(supportedSpells).toHaveLength(64);
     expect(resolveCompendiumEntry("touch-of-fatigue", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("shield", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("scorching-ray", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("lightning-bolt", "spell").support).toBe("automated");
     expect(resolveCompendiumEntry("fireball", "spell").support).toBe("partial");
+    expect(resolveCompendiumEntry("magic-vestment", "spell").support).toBe("partial");
+    expect(resolveCompendiumEntry("magic-circle-against-evil", "spell").support).toBe("partial");
+    expect(resolveCompendiumEntry("righteous-wrath-of-the-faithful", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("recitation", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("vigor-mass-lesser", "spell").support).toBe("automated");
+    expect(resolveCompendiumEntry("spikes", "spell").support).toBe("partial");
+    expect(resolveCompendiumEntry("luminous-armor-greater", "spell").support).toBe("partial");
     expect(resolveCompendiumEntry("wish", "spell").support).toBe("reference");
+
+    // Busca bilíngue e aliases PT-BR (incluindo "roupa encantada" -> Vestimenta Mágica e domínios variantes)
+    expect(searchCompendium({ query: "roupa encantada", kinds: ["spell"] }).items[0]?.id).toBe(
+      "magic-vestment",
+    );
+    const purif = searchCompendium({ kinds: ["spell"], spellList: "domain:purification", pageSize: 20 });
+    expect(purif.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining(["recitation", "righteous-wrath-of-the-faithful", "sunburst"]),
+    );
+    const inq = searchCompendium({ kinds: ["spell"], spellList: "domain:inquisition", pageSize: 20 });
+    expect(inq.total).toBe(9);
+    const glory = searchCompendium({ kinds: ["spell"], spellList: "domain:glory", pageSize: 20 });
+    expect(glory.total).toBe(7);
 
     // Herança de magias derivadas (Greater / Mass)
     const massCure = resolveCompendiumEntry("cure-light-wounds-mass", "spell") as SpellEntry;
@@ -668,7 +693,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
   test("auditoria automatizada reflete os saneamentos da Fase 1C", () => {
     const audit = runPhase0Audit(SRD_CACHE_DIR);
     expect(audit.currentInventory.weapons).toBe(11);
-    expect(audit.currentInventory.spells).toBe(62);
+    expect(audit.currentInventory.spells).toBe(69);
     expect(audit.monsters.rawJsonCount).toBe(681);
     expect(audit.monsters.parsedCount).toBe(680);
     expect(audit.monsters.droppedCount).toBe(1);

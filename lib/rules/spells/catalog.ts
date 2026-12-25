@@ -19,6 +19,10 @@ export interface SpellDef {
   save?: "ref" | "will" | "fort";
   /** Nível de círculo por lista conjuradora SRD 3.5 (todas as 9 listas + domínios). */
   levelsByList?: Record<string, number>;
+  /** Descritores da magia (ex.: good, evil, light, mind-affecting). */
+  descriptors?: string[];
+  /** Magia Santificada (Book of Exalted Deeds): exige conjurador preparado de tendência Bondosa. */
+  sanctified?: boolean;
   /** Componentes de conjuração 3.5 (padrão: verbal e gestual). */
   components?: {
     verbal?: boolean;
@@ -90,7 +94,21 @@ export const PHASE5_SPELL_IDS = [
   "neutralize-poison",
 ] as const;
 
-export const ENGINE_SPELL_IDS = [...LEGACY_SPELL_IDS, ...PHASE5_SPELL_IDS] as const;
+export const SUPPLEMENT_BUFF_SPELL_IDS = [
+  "magic-vestment",
+  "magic-circle-against-evil",
+  "righteous-wrath-of-the-faithful",
+  "recitation",
+  "vigor-mass-lesser",
+  "spikes",
+  "luminous-armor-greater",
+] as const;
+
+export const ENGINE_SPELL_IDS = [
+  ...LEGACY_SPELL_IDS,
+  ...PHASE5_SPELL_IDS,
+  ...SUPPLEMENT_BUFF_SPELL_IDS,
+] as const;
 
 export const VISION_SPELL_IDS = [
   "light",

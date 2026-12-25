@@ -119,6 +119,10 @@ import {
 import {
   activeEffectAcDelta,
   activeEffectAttackBonus,
+  activeEffectCritRange,
+  activeEffectFastHealing,
+  activeEffectMeleeAttackerPenalty,
+  activeEffectMeleeDamageBonus,
   adjustDamageForType,
   applyAbilityDamage,
   collectBurstCells,
@@ -139,6 +143,7 @@ import {
   isDifficultTerrainCell,
   isSlowed,
   listActiveMonsterAbilities,
+  magicCircleEvilBonus,
   markAbilityUsed,
   noteRegenSuppression,
   releaseEngulfedBy,
@@ -232,6 +237,7 @@ import { resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
   AbilitySpec,
+  ActiveEffect,
   AiDifficulty,
   AooMode,
   ArenaMap,
@@ -392,7 +398,9 @@ function combatantAc(
       ? 4
       : -4
     : 0;
-  const effDeflection = Math.max(target.deflection, effDelta.deflectionBonus);
+  const circleDeflection = magicCircleEvilBonus(opts.state, target, attacker);
+  const effDeflection = Math.max(target.deflection, effDelta.deflectionBonus, circleDeflection);
+  const effLuck = effDelta.luckBonus;
   const effDex = denyDex ? Math.min(0, dexMod) : Math.min(dexMod, target.maxDex ?? dexMod);
   const effDodge = denyDex ? 0 : dodge;
   const effCover = cover >= 99 ? 0 : cover;
@@ -402,6 +410,7 @@ function combatantAc(
       effDex +
       SIZE_ATTACK_MOD[target.size] +
       effDeflection +
+      effLuck +
       effDodge +
       chargingPenalty +
       proneMod +
@@ -412,17 +421,36 @@ function combatantAc(
       effCover
     );
   }
+  const enhancedWornArmor =
+    target.armorBonus +
+    Math.max(0, effDelta.armorEnhancementBonus - (target.wornArmorEnhancement ?? 0));
+  const wornShield = target.weaponTwoHanded ? 0 : (target.wornShieldBonus ?? 0);
+  const enhancedWornShield =
+    wornShield > 0
+      ? wornShield +
+        Math.max(0, effDelta.shieldEnhancementBonus - (target.wornShieldEnhancement ?? 0))
+      : 0;
   const ac = armorClass({
     dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
     size: target.size,
-    armorBonus: Math.max(target.armorBonus, effDelta.armorBonus),
-    shieldBonus: target.shieldBonus,
+    armorBonus: Math.max(enhancedWornArmor, effDelta.armorBonus),
+    shieldBonus: Math.max(target.shieldBonus, enhancedWornShield),
     naturalArmor: Math.max(target.naturalArmor, effDelta.naturalArmorBonus),
     deflection: effDeflection,
     dodge: effDodge,
     maxDex: denyDex ? 0 : target.maxDex,
   });
-  return ac + chargingPenalty + proneMod + pinnedPenalty + stunnedPenalty + ragePenalty + effDelta.penalty + effCover;
+  return (
+    ac +
+    effLuck +
+    chargingPenalty +
+    proneMod +
+    pinnedPenalty +
+    stunnedPenalty +
+    ragePenalty +
+    effDelta.penalty +
+    effCover
+  );
 }
 
 function normalizeFacing(value: number): number {
@@ -822,7 +850,39 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "dying")) {
-      if (isChecksV3(state)) {
+      const dyingSpellFh =
+        !actor.construct && !actor.undead && actor.hp > -10 ? activeEffectFastHealing(actor) : 0;
+      if (dyingSpellFh > 0) {
+        const before = actor.hp;
+        const beforeNl = actor.nonlethalDamage ?? 0;
+        heal(actor, dyingSpellFh);
+        if (before < 0 && actor.hp < 0) {
+          removeCondition(actor, "dying");
+          addCondition(actor, "stable");
+        } else {
+          removeCondition(actor, "dying");
+          removeCondition(actor, "stable");
+        }
+        const gained = actor.hp - before;
+        const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+        if (gained > 0 || nlHealed > 0) {
+          log(state, {
+            type: "heal",
+            tag: "spell-fast-healing",
+            actorId: actor.id,
+            targetId: actor.id,
+            total: Math.max(gained, nlHealed),
+            message: `${actor.name} estabiliza e recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Acelerada mágica (${dyingSpellFh}; ${listedHp(actor)}).`,
+          });
+        }
+        if (!canAct(actor)) {
+          const expired = tickActiveEffects(actor);
+          resolveEndOfEffectSacrifices(state, actor, expired, rng);
+          stepTurnIndex(state);
+          guard += 1;
+          continue;
+        }
+      } else if (isChecksV3(state)) {
         const res = resolveDyingStabilizeCheck(rng, actor, effectiveRulesVersion(state));
         if (res.stabilized) {
           removeCondition(actor, "dying");
@@ -907,9 +967,38 @@ function skipInactive(state: CombatState, rng: Rng): void {
       continue;
     }
     if (hasCondition(actor, "stable") || hasCondition(actor, "sleeping") || hasCondition(actor, "unconscious") || hasCondition(actor, "petrified")) {
-      stepTurnIndex(state);
-      guard += 1;
-      continue;
+      const inactiveSpellFh =
+        !hasCondition(actor, "petrified") &&
+        !actor.construct &&
+        !actor.undead &&
+        actor.hp > -10 &&
+        (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)
+          ? activeEffectFastHealing(actor)
+          : 0;
+      if (inactiveSpellFh > 0) {
+        const before = actor.hp;
+        const beforeNl = actor.nonlethalDamage ?? 0;
+        heal(actor, inactiveSpellFh);
+        const gained = actor.hp - before;
+        const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+        if (gained > 0 || nlHealed > 0) {
+          log(state, {
+            type: "heal",
+            tag: "spell-fast-healing",
+            actorId: actor.id,
+            targetId: actor.id,
+            total: Math.max(gained, nlHealed),
+            message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Acelerada mágica (${inactiveSpellFh}; ${listedHp(actor)}).`,
+          });
+        }
+      }
+      if (!canAct(actor)) {
+        const expired = tickActiveEffects(actor);
+        resolveEndOfEffectSacrifices(state, actor, expired, rng);
+        stepTurnIndex(state);
+        guard += 1;
+        continue;
+      }
     }
     if (state.zones?.length) {
       state.zones = state.zones.filter(
@@ -918,14 +1007,22 @@ function skipInactive(state: CombatState, rng: Rng): void {
           (z.expiresRound === state.round && z.sourceActorId !== actor.id),
       );
     }
-    // Regeneração e Cura Acelerada no início do turno do monstro (Onda M3).
-    if (!hasCondition(actor, "dead") && actor.hp > 0 && (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)) {
-      const fastHeal = findFastHealingAbility(actor);
-      const regen = findRegenerationAbility(actor);
-      if (fastHeal?.effect.healAmount) {
+    // Regeneração e Cura Acelerada no início do turno (monstro, Cura Mórfica ou magia como Vigor Menor em Massa).
+    if (
+      !hasCondition(actor, "dead") &&
+      actor.hp > -10 &&
+      (actor.hp < actor.maxHp || (actor.nonlethalDamage ?? 0) > 0)
+    ) {
+      const fastHeal = actor.hp > 0 ? findFastHealingAbility(actor) : null;
+      const regen = actor.hp > 0 ? findRegenerationAbility(actor) : null;
+      const morphicFh = actor.hp > 0 ? morphicFastHealingAmount(actor) : 0;
+      const spellFh = !actor.construct && !actor.undead ? activeEffectFastHealing(actor) : 0;
+      const monsterFh = fastHeal?.effect.healAmount ?? 0;
+
+      if (monsterFh > 0 && monsterFh >= morphicFh && monsterFh >= spellFh && fastHeal) {
         const before = actor.hp;
         const beforeNl = actor.nonlethalDamage ?? 0;
-        heal(actor, fastHeal.effect.healAmount);
+        heal(actor, monsterFh);
         const gained = actor.hp - before;
         const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
         if (gained > 0 || nlHealed > 0) {
@@ -938,7 +1035,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
             message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Acelerada (${listedHp(actor)}).`,
           });
         }
-      } else if (regen?.effect.healAmount) {
+      } else if (regen?.effect.healAmount && regen.effect.healAmount >= spellFh) {
         if ((actor.regenSuppressedUntilRound ?? 0) >= state.round) {
           actor.regenSuppressedUntilRound = undefined;
           log(state, {
@@ -965,24 +1062,44 @@ function skipInactive(state: CombatState, rng: Rng): void {
             });
           }
         }
-      } else {
-        const morphicFh = morphicFastHealingAmount(actor);
-        if (morphicFh > 0) {
-          const before = actor.hp;
-          const beforeNl = actor.nonlethalDamage ?? 0;
-          heal(actor, morphicFh);
-          const gained = actor.hp - before;
-          const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
-          if (gained > 0 || nlHealed > 0) {
-            log(state, {
-              type: "heal",
-              tag: "morphic-heal",
-              actorId: actor.id,
-              targetId: actor.id,
-              total: Math.max(gained, nlHealed),
-              message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Mórfica (Cura Acelerada ${morphicFh}; ${listedHp(actor)}).`,
-            });
-          }
+      } else if (morphicFh > 0 && morphicFh >= spellFh) {
+        const before = actor.hp;
+        const beforeNl = actor.nonlethalDamage ?? 0;
+        heal(actor, morphicFh);
+        const gained = actor.hp - before;
+        const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+        if (gained > 0 || nlHealed > 0) {
+          log(state, {
+            type: "heal",
+            tag: "morphic-heal",
+            actorId: actor.id,
+            targetId: actor.id,
+            total: Math.max(gained, nlHealed),
+            message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Mórfica (Cura Acelerada ${morphicFh}; ${listedHp(actor)}).`,
+          });
+        }
+      } else if (spellFh > 0) {
+        const before = actor.hp;
+        const beforeNl = actor.nonlethalDamage ?? 0;
+        heal(actor, spellFh);
+        if (before < 0 && actor.hp >= 0) {
+          removeCondition(actor, "dying");
+          removeCondition(actor, "stable");
+        } else if (before < 0 && actor.hp < 0) {
+          removeCondition(actor, "dying");
+          addCondition(actor, "stable");
+        }
+        const gained = actor.hp - before;
+        const nlHealed = beforeNl - (actor.nonlethalDamage ?? 0);
+        if (gained > 0 || nlHealed > 0) {
+          log(state, {
+            type: "heal",
+            tag: "spell-fast-healing",
+            actorId: actor.id,
+            targetId: actor.id,
+            total: Math.max(gained, nlHealed),
+            message: `${actor.name} recupera ${gained} PV${nlHealed > 0 ? ` e ${nlHealed} contusão` : ""} por Cura Acelerada mágica (${spellFh}; ${listedHp(actor)}).`,
+          });
         }
       }
     }
@@ -1151,6 +1268,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           message: `${actor.name} recuperou os movimentos (${eff.label ?? eff.effectSpecId} encerrou).`,
         });
       }
+      resolveEndOfEffectSacrifices(state, actor, expired, rng);
       stepTurnIndex(state);
       guard += 1;
       continue;
@@ -1171,6 +1289,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
       if (!expired.some((eff) => eff.conditions.includes("stunned")) && !(actor.activeEffects ?? []).some((eff) => eff.conditions.includes("stunned"))) {
         removeCondition(actor, "stunned");
       }
+      resolveEndOfEffectSacrifices(state, actor, expired, rng);
       log(state, {
         type: "condition",
         tag: "stunned",
@@ -1182,7 +1301,8 @@ function skipInactive(state: CombatState, rng: Rng): void {
       guard += 1;
       continue;
     }
-    for (const eff of tickActiveEffects(actor)) {
+    const expiredEffects = tickActiveEffects(actor);
+    for (const eff of expiredEffects) {
       log(state, {
         type: "condition-end",
         actorId: actor.id,
@@ -1190,6 +1310,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
         message: `Efeito encerrado em ${actor.name}: ${eff.label ?? eff.effectSpecId}.`,
       });
     }
+    resolveEndOfEffectSacrifices(state, actor, expiredEffects, rng);
     if (hasCondition(actor, "raging")) {
       actor.rageRounds -= 1;
       if (actor.rageRounds <= 0) endRage(state, actor);
@@ -1229,6 +1350,37 @@ function skipInactive(state: CombatState, rng: Rng): void {
       message: `Vez de ${actor.name}.`,
     });
     break;
+  }
+}
+
+function resolveEndOfEffectSacrifices(
+  state: CombatState,
+  target: Combatant,
+  removed: readonly ActiveEffect[],
+  rng: Rng,
+): void {
+  for (const eff of removed) {
+    if (!eff.sacrificeOnEnd) continue;
+    const caster =
+      (eff.sourceActorId
+        ? state.combatants.find((c) => c.id === eff.sourceActorId)
+        : undefined) ?? target;
+    if (!caster || hasCondition(caster, "dead") || caster.hp <= -10) continue;
+    const rolled = rollDice(rng, eff.sacrificeOnEnd.dice);
+    const amount = Math.max(1, rolled.total);
+    const dmgRes = applyAbilityDamage(caster, eff.sacrificeOnEnd.ability, amount);
+    const abilityLabel = eff.sacrificeOnEnd.ability.toUpperCase();
+    log(state, {
+      type: "damage",
+      tag: "sanctified-sacrifice",
+      actorId: caster.id,
+      targetId: caster.id,
+      total: dmgRes.applied,
+      message: `Sacrifício de ${eff.label ?? eff.effectSpecId}: ${caster.name} sofre ${dmgRes.applied} de dano de ${abilityLabel} ao término da magia (${abilityLabel} efetivo ${dmgRes.remainingScore}).`,
+    });
+    if (dmgRes.died || dmgRes.paralyzed) {
+      checkEnd(state);
+    }
   }
 }
 
@@ -1912,6 +2064,7 @@ function tryPostHitSaveEffect(
         sourceLabel: `${attacker.name} · ${spec.name}`,
         immuneCreatureTypes: onFail?.immuneCreatureTypes,
         immuneRaces: onFail?.immuneRaces,
+        magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
       },
       {
         actorId: attacker.id,
@@ -2042,6 +2195,7 @@ function tryPostHitPoison(
         descriptor: "poison",
         sourceLabel: `${attacker.name} · ${spec.name}`,
         immuneCreatureTypes: ["undead", "construct"],
+        magicCircleEvilBonus: magicCircleEvilBonus(state, target, attacker),
       },
       {
         actorId: attacker.id,
@@ -2205,7 +2359,8 @@ function resolveAttack(
   const flank = !ranged ? flankingBonus(state, attacker, target) : 0;
   const higherGround = higherGroundMeleeBonus(state.map, attacker.position, target.position, attack.kind);
   const charge = opts.charge ? 2 : 0;
-  const bless = activeEffectAttackBonus(attacker);
+  const bless = activeEffectAttackBonus(attacker, attack);
+  const targetGlarePenalty = !ranged ? activeEffectMeleeAttackerPenalty(target) : 0;
   const pointBlank = attack.kind === "ranged" && dist <= 30 && attacker.feats.includes("point-blank-shot") ? 1 : 0;
   const favored =
     attacker.favoredEnemy && creatureTypesMatch(attacker.favoredEnemy, target.creatureType) ? 2 : 0;
@@ -2227,6 +2382,7 @@ function resolveAttack(
     higherGround +
     charge +
     bless +
+    targetGlarePenalty +
     pointBlank +
     favored +
     smite -
@@ -2247,6 +2403,7 @@ function resolveAttack(
     charge,
     bless,
   });
+  if (targetGlarePenalty) modifiers.push({ label: "brilho (Armadura Luminosa)", value: targetGlarePenalty });
   if (higherGround) modifiers.push({ label: "terreno elevado", value: higherGround });
   if (pointBlank) modifiers.push({ label: "Tiro certeiro", value: 1 });
   if (favored) modifiers.push({ label: "Inimigo predileto", value: 2 });
@@ -2268,7 +2425,8 @@ function resolveAttack(
     state,
     attackRange: ranged ? "ranged" : "melee",
   });
-  const threat = d20 >= attack.critRange;
+  const effectiveCritRange = activeEffectCritRange(attacker, attack);
+  const threat = d20 >= effectiveCritRange;
   const autoHit = d20 === 20;
   const autoMiss = d20 === 1;
   const hits = !autoMiss && (autoHit || total >= ac);
@@ -2443,6 +2601,7 @@ function resolveAttack(
       : isTacticsV2(state) && attack.strMultiplier !== undefined && strMod >= 0
         ? Math.floor(strMod * attack.strMultiplier)
         : strMod;
+  const spellMeleeDamage = !ranged ? activeEffectMeleeDamageBonus(attacker, attack) : 0;
   for (let i = 0; i < multiplier; i++) {
     const rolled = rollDice(rng, attack.damage);
     const favoredDamage = favored ? 2 : 0;
@@ -2451,7 +2610,14 @@ function resolveAttack(
     damageDice.push(...diceFromRolls(damageSides, rolled.rolls));
     damage += Math.max(
       1,
-      rolled.total + attack.damageBonus + effectiveStrDamage + pointBlank + favoredDamage + smiteDamage + powerDamage,
+      rolled.total +
+        attack.damageBonus +
+        effectiveStrDamage +
+        pointBlank +
+        favoredDamage +
+        smiteDamage +
+        powerDamage +
+        spellMeleeDamage,
     );
   }
 
@@ -3065,7 +3231,7 @@ function resolveFullAttack(
     return;
   }
   const rapid = style === "rapid-shot" && hasFeat(actor, "rapid-shot") && isRangedAttack(attack);
-  const hasteBonus = hasHasteExtraAttack(actor);
+  const hasteBonus = hasHasteExtraAttack(actor, attack.kind);
   const penalties =
     isTacticsV2(state) && attack.kind === "natural" ? [0] : iterativePenalties(actor.bab);
   if (rapid) penalties.push(0);
@@ -4148,6 +4314,7 @@ function spellSave(
       source: "spell",
       school,
       sourceLabel: ctx?.sourceLabel ?? label,
+      magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
       ...ctx,
     },
     {
@@ -4458,16 +4625,128 @@ function resolveSpellEffect(
   }
 
   if (effect.kind === "buff") {
-    const durationRounds = effect.fixedRounds ?? Math.max(1, (effect.roundsPerCl ?? 10) * cl);
-    const recipients = effect.alliesInRadiusFeet
-      ? state.combatants.filter(
-          (c) =>
-            c.team === actor.team &&
-            !hasCondition(c, "dead") &&
-            c.hp > -10 &&
-            combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
-        )
-      : [state.combatants.find((c) => c.id === action.targetId) ?? actor];
+    const durationRounds = effect.baseRoundsPlusPerCl
+      ? Math.min(effect.baseRoundsPlusPerCl.maxRounds, effect.baseRoundsPlusPerCl.base + cl)
+      : (effect.fixedRounds ?? Math.max(1, (effect.roundsPerCl ?? 10) * cl));
+
+    if (effect.requiresGoodCasterAndTarget && actor.alignment && !actor.alignment.endsWith("B")) {
+      throw new Error(`${spell.name} é uma magia Santificada e exige conjurador de tendência Bondosa.`);
+    }
+
+    const primaryTarget = state.combatants.find((c) => c.id === action.targetId) ?? actor;
+
+    if (
+      effect.requiresGoodCasterAndTarget &&
+      primaryTarget.alignment &&
+      !primaryTarget.alignment.endsWith("B")
+    ) {
+      throw new Error(`${spell.name} só pode ser conjurada sobre um alvo de tendência Bondosa.`);
+    }
+
+    if (effect.requiresWoodenMeleeWeapon) {
+      const primaryMelee = primaryTarget.attacks.find((a) => a.kind === "melee");
+      if (!primaryMelee || primaryMelee.woodenWeapon === false) {
+        throw new Error(
+          `${spell.name} exige uma arma corpo a corpo de madeira equipada (ex.: bordão, clava, clava grande).`,
+        );
+      }
+    }
+
+    // Vestimenta Mágica: resolve alvo armadura/roupa vs escudo e bônus de melhoria +1/4 NC (máx. +5).
+    if (effect.magicVestment) {
+      const vestmentBonus = Math.min(
+        effect.magicVestment.maxBonus,
+        Math.floor(cl / effect.magicVestment.stepCl),
+      );
+      if (vestmentBonus <= 0) {
+        throw new Error(`${spell.name} requer nível de conjurador 4 ou superior.`);
+      }
+      const hasEquippedShield =
+        !primaryTarget.weaponTwoHanded &&
+        ((primaryTarget.wornShieldBonus ?? 0) > 0 || Boolean(primaryTarget.shieldItemId));
+      const existingArmorVestment = (primaryTarget.activeEffects ?? []).find(
+        (e) => e.effectSpecId === "spell:magic-vestment:armor",
+      );
+      let slotTarget: "armor" | "shield" = "armor";
+      if (action.magicVestmentTarget === "shield") {
+        if (!hasEquippedShield) {
+          throw new Error(`${primaryTarget.name} não está empunhando um escudo para Vestimenta Mágica.`);
+        }
+        slotTarget = "shield";
+      } else if (action.magicVestmentTarget === "armor") {
+        slotTarget = "armor";
+      } else if (
+        existingArmorVestment &&
+        (existingArmorVestment.armorEnhancementBonus ?? 0) >= vestmentBonus &&
+        hasEquippedShield
+      ) {
+        slotTarget = "shield";
+      }
+
+      const specId =
+        slotTarget === "shield" ? "spell:magic-vestment:shield" : "spell:magic-vestment:armor";
+      const slotLabel = slotTarget === "shield" ? "escudo" : "armadura/roupa";
+      applyActiveEffect(primaryTarget, {
+        id: `eff-${spell.id}-${slotTarget}-${primaryTarget.id}-${state.round}-${state.log.length}`,
+        effectSpecId: specId,
+        rulesVersion,
+        sourceActorId: actor.id,
+        appliedRound: state.round,
+        durationRounds,
+        remainingRounds: durationRounds,
+        conditions: [],
+        label: `${effect.label} (${slotLabel} +${vestmentBonus})`,
+        casterLevel: cl,
+        dispellable: true,
+        school: spell.school,
+        bonusType: "enhancement",
+        ...(slotTarget === "shield"
+          ? { shieldEnhancementBonus: vestmentBonus }
+          : { armorEnhancementBonus: vestmentBonus }),
+      });
+      log(state, {
+        type: "buff",
+        actorId: actor.id,
+        targetId: primaryTarget.id,
+        message: `${primaryTarget.name} recebe ${effect.label} em ${slotLabel} (+${vestmentBonus} melhoria).`,
+      });
+      return;
+    }
+
+    let recipients: Combatant[];
+    if (effect.maxAlliesDivisor) {
+      const maxTargets = Math.max(1, Math.floor(cl / effect.maxAlliesDivisor));
+      const spreadFeet = effect.allySpreadFeet ?? 30;
+      const eligible = state.combatants.filter(
+        (c) =>
+          c.team === actor.team &&
+          !hasCondition(c, "dead") &&
+          c.hp > -10 &&
+          !c.construct &&
+          !c.undead &&
+          combatDistanceFeet(state, actor, c) <= spell.rangeFeet &&
+          combatDistanceFeet(state, primaryTarget, c) <= spreadFeet,
+      );
+      eligible.sort((a, b) => {
+        if (a.id === primaryTarget.id) return -1;
+        if (b.id === primaryTarget.id) return 1;
+        const missingDiff = b.maxHp - b.hp - (a.maxHp - a.hp);
+        if (missingDiff !== 0) return missingDiff;
+        return combatDistanceFeet(state, primaryTarget, a) - combatDistanceFeet(state, primaryTarget, b);
+      });
+      recipients = eligible.slice(0, maxTargets);
+      if (recipients.length === 0) recipients = [primaryTarget];
+    } else if (effect.alliesInRadiusFeet) {
+      recipients = state.combatants.filter(
+        (c) =>
+          c.team === actor.team &&
+          !hasCondition(c, "dead") &&
+          c.hp > -10 &&
+          combatDistanceFeet(state, actor, c) <= effect.alliesInRadiusFeet!,
+      );
+    } else {
+      recipients = [primaryTarget];
+    }
 
     const deflectionBonus = effect.deflectionBase
       ? effect.deflectionStep
@@ -4488,8 +4767,12 @@ function resolveSpellEffect(
         : effect.naturalArmorBase
       : undefined;
 
+    const computedMeleeDamageBonus = effect.meleeDamagePerCl
+      ? Math.min(effect.meleeDamagePerCl.maxBonus, cl)
+      : effect.meleeDamageBonus;
+
     for (const target of recipients) {
-      if (effect.armorBonus) {
+      if (effect.armorBonus && spell.id === "mage-armor") {
         target.armorBonus = Math.max(target.armorBonus, effect.armorBonus);
       }
       if (effect.shieldBonus) {
@@ -4516,6 +4799,26 @@ function resolveSpellEffect(
         const granted = rolled.total + Math.min(effect.tempHpMaxCl ?? 10, cl);
         target.tempHp = Math.max(target.tempHp ?? 0, granted);
       }
+
+      const sameDeity = Boolean(
+        effect.sameDeityAlliesBonus &&
+          actor.deityId &&
+          target.deityId &&
+          actor.deityId === target.deityId,
+      );
+      const effAttackBonus =
+        sameDeity && effect.sameDeityAlliesBonus?.attackBonus !== undefined
+          ? effect.sameDeityAlliesBonus.attackBonus
+          : effect.attackBonus;
+      const effLuckAcBonus =
+        sameDeity && effect.sameDeityAlliesBonus?.luckAcBonus !== undefined
+          ? effect.sameDeityAlliesBonus.luckAcBonus
+          : effect.luckAcBonus;
+      const effSaveBonus =
+        sameDeity && effect.sameDeityAlliesBonus?.saveBonus !== undefined
+          ? effect.sameDeityAlliesBonus.saveBonus
+          : effect.saveBonus;
+
       applyActiveEffect(target, {
         id: `eff-${spell.id}-${target.id}-${state.round}-${state.log.length}`,
         effectSpecId: effect.effectId,
@@ -4525,21 +4828,33 @@ function resolveSpellEffect(
         durationRounds,
         remainingRounds: durationRounds,
         conditions: [],
-        label: effect.label,
+        label: sameDeity ? `${effect.label} (mesma divindade)` : effect.label,
         casterLevel: cl,
         dispellable: true,
         school: spell.school,
+        ...(effect.bonusType ? { bonusType: effect.bonusType } : {}),
         ...(effect.blocksMagicMissile ? { blocksMagicMissile: true } : {}),
-        ...(effect.attackBonus ? { attackBonus: effect.attackBonus } : {}),
+        ...(effAttackBonus ? { attackBonus: effAttackBonus } : {}),
+        ...(effect.meleeAttackBonus ? { meleeAttackBonus: effect.meleeAttackBonus } : {}),
+        ...(computedMeleeDamageBonus ? { meleeDamageBonus: computedMeleeDamageBonus } : {}),
         ...(effect.acBonus ? { acBonus: effect.acBonus } : {}),
+        ...(effLuckAcBonus ? { luckAcBonus: effLuckAcBonus } : {}),
         ...(deflectionBonus ? { deflectionBonus } : {}),
         ...(naturalArmorBonus ? { naturalArmorBonus } : {}),
         ...(effect.armorBonus ? { armorBonus: effect.armorBonus } : {}),
-        ...(effect.saveBonus && effect.legacyFeat !== "resistance" ? { saveBonus: effect.saveBonus } : {}),
+        ...(effSaveBonus && effect.legacyFeat !== "resistance" ? { saveBonus: effSaveBonus } : {}),
         ...(effect.fearSaveBonus ? { fearSaveBonus: effect.fearSaveBonus } : {}),
         ...(effect.refBonus ? { refBonus: effect.refBonus } : {}),
         ...(effect.speedBonus ? { speedBonus: effect.speedBonus } : {}),
         ...(effect.extraAttack ? { extraAttack: true } : {}),
+        ...(effect.extraMeleeAttack ? { extraMeleeAttack: true } : {}),
+        ...(effect.fastHealing ? { fastHealing: effect.fastHealing } : {}),
+        ...(effect.meleeAttackerPenalty ? { meleeAttackerPenalty: effect.meleeAttackerPenalty } : {}),
+        ...(effect.sacrificeOnEnd ? { sacrificeOnEnd: { ...effect.sacrificeOnEnd } } : {}),
+        ...(effect.doublesWeaponCritRange ? { doublesWeaponCritRange: true } : {}),
+        ...(effect.magicCircleAgainstEvilRadiusFeet
+          ? { magicCircleAgainstEvilRadiusFeet: effect.magicCircleAgainstEvilRadiusFeet }
+          : {}),
         ...(effect.abilityBonus && spell.id !== "bulls-strength" ? { abilityBonus: { ...effect.abilityBonus } } : {}),
       });
     }
@@ -4576,16 +4891,25 @@ function resolveSpellEffect(
       ? ` (+${deflectionBonus})`
       : naturalArmorBonus
         ? ` (+${naturalArmorBonus} natural)`
-        : effect.legacyFeat === "blessed"
-          ? " (+1 ataque e vs medo)"
-          : "";
+        : effect.fastHealing
+          ? ` (Cura Acelerada ${effect.fastHealing}, ${recipients.length} alvo${recipients.length > 1 ? "s" : ""})`
+          : computedMeleeDamageBonus && effect.meleeAttackBonus
+            ? ` (+${effect.meleeAttackBonus} ataque / +${computedMeleeDamageBonus} dano corpo a corpo)`
+            : effect.magicCircleAgainstEvilRadiusFeet
+              ? " (aura 3 m: +2 deflexão e +2 resistência vs Mal)"
+              : effect.meleeAttackerPenalty
+                ? ` (+${effect.armorBonus ?? 0} armadura e ${effect.meleeAttackerPenalty} ataques corpo a corpo contra o alvo)`
+                : effect.legacyFeat === "blessed"
+                  ? " (+1 ataque e vs medo)"
+                  : "";
     log(state, {
       type: "buff",
       actorId: actor.id,
-      targetId: effect.alliesInRadiusFeet ? undefined : firstTarget.id,
-      message: effect.alliesInRadiusFeet
-        ? `O grupo recebe ${effect.label}${summaryNote}.`
-        : `${firstTarget.name} recebe ${effect.label}${summaryNote}.`,
+      targetId: effect.alliesInRadiusFeet || effect.maxAlliesDivisor ? undefined : firstTarget.id,
+      message:
+        effect.alliesInRadiusFeet || effect.maxAlliesDivisor
+          ? `O grupo recebe ${effect.label}${summaryNote}.`
+          : `${firstTarget.name} recebe ${effect.label}${summaryNote}.`,
     });
     return;
   }
@@ -5274,6 +5598,7 @@ function resolveSpellEffect(
           if (!stillHeld.has(c)) removeCondition(target, c);
         }
       }
+      resolveEndOfEffectSacrifices(state, target, removed, rng);
     }
     return;
   }
@@ -6178,6 +6503,7 @@ function resolveMonsterAbility(
           sourceLabel: `${actor.name} · ${spec.name}`,
           halfOnSave: spec.effect.onSave === "half",
           evasionEligible: saveType === "ref" && spec.effect.onSave === "half",
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
         },
         { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
       );
@@ -6331,6 +6657,7 @@ function resolveMonsterAbility(
         source: "ability",
         sourceLabel: `${actor.name} · ${spec.name}`,
         immuneCreatureTypes: spec.effect.onFail?.immuneCreatureTypes ?? ["construct", "undead"],
+        magicCircleEvilBonus: magicCircleEvilBonus(state, target, actor),
       },
       { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
     );
@@ -6407,6 +6734,7 @@ function resolveMonsterAbility(
           source: "ability",
           descriptor: "fear",
           sourceLabel: `${actor.name} · ${spec.name}`,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
         },
         { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
       );
@@ -6481,7 +6809,13 @@ function resolveMonsterAbility(
         victim,
         "ref",
         dc,
-        { source: "ability", sourceLabel: `${actor.name} · ${spec.name}`, halfOnSave: true, evasionEligible: false },
+        {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          halfOnSave: true,
+          evasionEligible: false,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        },
         { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
       );
       const raw = res.passed ? Math.floor(rolled.total / 2) : rolled.total;
@@ -6522,7 +6856,11 @@ function resolveMonsterAbility(
         victim,
         "ref",
         dc,
-        { source: "ability", sourceLabel: `${actor.name} · ${spec.name}` },
+        {
+          source: "ability",
+          sourceLabel: `${actor.name} · ${spec.name}`,
+          magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+        },
         { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
       );
       const escapeSq = res.passed ? findFreeAdjacentSquare(state, dest, victim) : null;
@@ -6582,7 +6920,13 @@ function resolveMonsterAbility(
           victim,
           "fort",
           pDc,
-          { source: "ability", descriptor: "paralysis", sourceLabel: `${actor.name} · Paralisia`, immuneCreatureTypes: ["undead", "construct"] },
+          {
+            source: "ability",
+            descriptor: "paralysis",
+            sourceLabel: `${actor.name} · Paralisia`,
+            immuneCreatureTypes: ["undead", "construct"],
+            magicCircleEvilBonus: magicCircleEvilBonus(state, victim, actor),
+          },
           { actorId: actor.id, naturalAuto: true, rulesVersion, dynamic: true },
         );
         if (!pRes.passed && !pRes.immune) {
@@ -7420,7 +7764,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         const allowIterative = !(tacticsV2 && attack.kind === "natural");
         if (
           (allowIterative && iterativePenalties(actor.bab).length > 1) ||
-          hasHasteExtraAttack(actor) ||
+          hasHasteExtraAttack(actor, attack.kind) ||
           (ranged && hasFeat(actor, "rapid-shot"))
         ) {
           if (attack.defaultNonlethal && !ranged && attack.kind !== "touch") {

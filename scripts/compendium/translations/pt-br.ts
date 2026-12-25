@@ -504,6 +504,7 @@ export const SPELL_NAMES_PT: Readonly<Record<string, string>> = {
   "hold-person-mass": "Imobilizar Pessoa em Massa",
   "lightning-bolt": "Relâmpago",
   "magic-circle-against-evil": "Círculo Mágico contra o Mal",
+  "magic-vestment": "Vestimenta Mágica",
   "neutralize-poison": "Neutralizar Veneno",
   prayer: "Oração",
   "protection-from-energy": "Proteção contra Energia",
@@ -729,6 +730,51 @@ export const TRANSLATIONS_PT_BR: Readonly<Record<string, EntryTranslationPt>> = 
       savingThrowTextPt: "Reflexos reduz à metade",
       spellResistanceTextPt: "Sim",
       materialTextPt: "Uma pequena esfera de guano de morcego e enxofre.",
+    },
+  },
+  "magic-vestment": {
+    namePt: "Vestimenta Mágica",
+    aliases: [
+      "vestimenta magica",
+      "vestimenta mágica",
+      "roupa encantada",
+      "magic vestment",
+    ],
+    summaryPt:
+      "Concede +1 de melhoria a cada 4 NC (máx. +5) na CA de armadura, roupa comum ou escudo tocado (1 hora/NC).",
+    descriptionPt:
+      "Imbui uma armadura, escudo ou conjunto de roupas comuns (tratado como armadura de bônus base 0) com bônus de melhoria de +1 a cada 4 níveis de conjurador (máximo +5 no 20º nível) por 1 hora/NC. Não acumula com melhoria pré-existente na mesma peça; pode ser lançada separadamente sobre armadura/roupa e sobre escudo.",
+    status: "reviewed-pt",
+    wave: 1,
+    spellExtra: {
+      castingTimePt: "1 ação padrão",
+      rangeTextPt: "Toque",
+      targetingTextPt: "Armadura, roupa comum ou escudo tocado",
+      durationTextPt: "1 hora/nível",
+      savingThrowTextPt: "Vontade anula (inofensivo, objeto)",
+      spellResistanceTextPt: "Sim (inofensivo, objeto)",
+    },
+  },
+  "magic-circle-against-evil": {
+    namePt: "Círculo Mágico contra o Mal",
+    aliases: [
+      "circulo magico contra o mal",
+      "círculo mágico contra o mal",
+      "magic circle against evil",
+    ],
+    summaryPt:
+      "Aura de 3 m ao redor do alvo: +2 deflexão na CA e +2 resistência nos TRs contra criaturas Malignas (10 min/NC).",
+    descriptionPt:
+      "Irradia uma barreira móvel de 3 m (10 pés) de raio a partir da criatura tocada por 10 minutos/NC. O alvo e todos os aliados na área recebem +2 de bônus de deflexão na CA e +2 de bônus de resistência em testes de resistência contra ataques e efeitos de criaturas Malignas, além de proteção contra controle mental contínuo e barreira contra criaturas invocadas Malignas.",
+    status: "reviewed-pt",
+    wave: 1,
+    spellExtra: {
+      castingTimePt: "1 ação padrão",
+      rangeTextPt: "Toque",
+      targetingTextPt: "Emanação de 3 m (10 pés) a partir da criatura tocada",
+      durationTextPt: "10 minutos/nível",
+      savingThrowTextPt: "Vontade anula (inofensivo)",
+      spellResistanceTextPt: "Não (veja texto)",
     },
   },
 };

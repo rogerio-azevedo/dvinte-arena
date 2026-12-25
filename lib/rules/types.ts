@@ -282,6 +282,14 @@ export interface CheckOutcome {
   rulesVersion?: CombatRuleVersion;
 }
 
+export type ActiveEffectBonusType =
+  | "morale"
+  | "luck"
+  | "enhancement"
+  | "resistance"
+  | "deflection"
+  | "untyped";
+
 export interface ActiveEffect {
   id: string;
   effectSpecId: string;
@@ -297,18 +305,30 @@ export interface ActiveEffect {
   casterLevel?: number;
   dispellable?: boolean;
   school?: string;
+  bonusType?: ActiveEffectBonusType;
   blocksMagicMissile?: boolean;
   attackBonus?: number;
+  meleeAttackBonus?: number;
+  meleeDamageBonus?: number;
   acBonus?: number;
+  luckAcBonus?: number;
   deflectionBonus?: number;
   naturalArmorBonus?: number;
   armorBonus?: number;
+  armorEnhancementBonus?: number;
+  shieldEnhancementBonus?: number;
   saveBonus?: number;
   fearSaveBonus?: number;
   refBonus?: number;
   speedBonus?: number;
   slowed?: boolean;
   extraAttack?: boolean;
+  extraMeleeAttack?: boolean;
+  fastHealing?: number;
+  meleeAttackerPenalty?: number;
+  sacrificeOnEnd?: { ability: Ability; dice: string };
+  doublesWeaponCritRange?: boolean;
+  magicCircleAgainstEvilRadiusFeet?: number;
   abilityBonus?: Partial<AbilityScores>;
   dotDamageDice?: string;
   dotDamageType?: DamageType;
@@ -673,6 +693,12 @@ export interface AttackProfile {
   twoHanded?: boolean;
   /** Besta: única arma à distância utilizável enquanto caído (SRD 3.5). */
   crossbow?: boolean;
+  /** Bônus de melhoria mágico pré-existente da arma (para não empilhar com Espinhos/Arma Mágica). */
+  enhancementBonus?: number;
+  /** Margem de ameaça já dobrada por Afiada ou Sucesso Decisivo Aprimorado (não acumula com Espinhos). */
+  critRangeAlreadyDoubled?: boolean;
+  /** Indica se a arma corpo a corpo é de madeira (elegível para Espinhos). */
+  woodenWeapon?: boolean;
   /** Identificador do membro natural (ex.: tentaculo-esq) quando curado. */
   slotId?: string;
   /** Primário (sem penalidade) ou secundário (-5 ou -2 com Multiattack). */
@@ -842,6 +868,8 @@ export interface CombatAction {
   sequence?: FullAttackSequenceStep[];
   /** Identificador da aresta em ações de escalada (climb). */
   edgeId?: string;
+  /** Alvo explícito de Vestimenta Mágica: armadura/roupa ou escudo. */
+  magicVestmentTarget?: "armor" | "shield";
   /** Escalada acelerada (metade do deslocamento terrestre, −5 no teste). */
   accelerated?: boolean;
   /** Revisão esperada do TerrainLayout para autoridade/concorrência. */
@@ -1085,7 +1113,9 @@ export interface Combatant {
     position: Position;
   }[];
   shieldItemId?: string | null;
+  wornArmorEnhancement?: number;
   wornShieldBonus?: number;
+  wornShieldEnhancement?: number;
   spellShieldBonus?: number;
   consumables?: string[];
   usedItems?: string[];

@@ -135,7 +135,7 @@ export function SpellsPanel({
       add(prog.listId, prog.labelPt);
     }
     for (const dom of activeDomains) {
-      if ((CLERIC_CORE_DOMAINS as readonly string[]).includes(dom)) {
+      if ((CLERIC_CORE_DOMAINS as readonly string[]).includes(dom) || getClericDomain(dom)) {
         add(dom, formatSpellListPt(dom));
       }
     }

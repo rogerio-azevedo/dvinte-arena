@@ -435,6 +435,14 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "dispel-magic",
   "remove-fear",
   "neutralize-poison",
+  // Buffs táticos SRD 3.5 e magias suplementares prioritárias (Spell Compendium / Book of Exalted Deeds)
+  "magic-vestment",
+  "magic-circle-against-evil",
+  "righteous-wrath-of-the-faithful",
+  "recitation",
+  "vigor-mass-lesser",
+  "spikes",
+  "luminous-armor-greater",
 ]);
 
 export function writeCompendiumArtifacts(

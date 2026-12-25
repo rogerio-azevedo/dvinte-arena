@@ -993,6 +993,23 @@ function weaponSpecialAbilitiesForItem(
   };
 }
 
+const WOODEN_MELEE_WEAPON_IDS = new Set([
+  "club",
+  "greatclub",
+  "quarterstaff",
+  "nunchaku",
+]);
+
+function isWoodenMeleeWeapon(build: CharacterBuild, itemId: string, baseWeaponId: string): boolean {
+  if (WOODEN_MELEE_WEAPON_IDS.has(baseWeaponId)) return true;
+  if (itemId.includes("--mat-darkwood")) return true;
+  const inst = build.inventoryInstances?.find(
+    (entry) => entry.instanceId === itemId || entry.itemId === itemId,
+  );
+  if (inst?.composition?.materialId === "darkwood") return true;
+  return false;
+}
+
 function attackFromItem(build: CharacterBuild, itemId: string): {
   itemId: string;
   attack: AttackProfile;
@@ -1003,6 +1020,8 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
   const { race, weapon } = summary;
   const damage = race.size === "small" ? weapon.damageSmall : weapon.damageMedium;
   const special = weaponSpecialAbilitiesForItem(focused, itemId);
+  const improvedCrit =
+    focused.feats.includes("improved-critical") && weaponMatchesFocus(focused, weapon.id);
   // SRD 3.5: Afiada (Keen) e Sucesso Decisivo Aprimorado NÃO acumulam.
   const critRange =
     special.keen
@@ -1027,6 +1046,11 @@ function attackFromItem(build: CharacterBuild, itemId: string): {
       light: weapon.light,
       twoHanded: weapon.twoHanded,
       crossbow: weapon.crossbow,
+      ...(summary.weaponDamage > 0 ? { enhancementBonus: summary.weaponDamage } : {}),
+      ...(special.keen || improvedCrit ? { critRangeAlreadyDoubled: true } : {}),
+      ...(weapon.kind === "melee"
+        ? { woodenWeapon: isWoodenMeleeWeapon(focused, itemId, weapon.id) }
+        : {}),
       ...(special.extraDamage ? { extraDamage: special.extraDamage } : {}),
       ...(special.elementalCommandWord ? { elementalCommandWord: true } : {}),
       magical: Boolean(getCatalogItem(itemId)?.magical || special.magicalFromInstance) || undefined,
@@ -1331,7 +1355,9 @@ export function combatantFromBuild(
   combatant.weaponItemId = build.weaponId;
   combatant.weaponTwoHanded = weapon.twoHanded;
   combatant.shieldItemId = build.shieldId;
+  combatant.wornArmorEnhancement = loadout.armorEnhancement;
   combatant.wornShieldBonus = summary.shieldBonus;
+  combatant.wornShieldEnhancement = loadout.shieldEnhancement;
   combatant.spellShieldBonus = 0;
   const spareWeapons: NonNullable<Combatant["spareWeapons"]> = [];
   if (build.secondaryWeaponId) {

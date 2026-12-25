@@ -17,6 +17,7 @@ export function spellEntryToSubstitutionInfo(entry: SpellEntry): SubstitutionSpe
     nameEn: entry.nameEn,
     school: entry.school,
     descriptors: [...entry.descriptors],
+    ...(entry.tags.includes("sanctified") ? { sanctified: true } : {}),
     levelsByList: { ...entry.levelsByList },
     components: { ...entry.components },
     castingTimePt: entry.castingTimePt,

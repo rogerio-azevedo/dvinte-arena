@@ -31,5 +31,27 @@ describe("spell catalog", () => {
     expect(byId["darkness"]).toMatchObject({ level: 2, target: "ally", classes: ["wizard", "sorcerer", "cleric"] });
     expect(byId["see-invisibility"]).toMatchObject({ level: 2, target: "self", classes: ["wizard", "sorcerer"] });
     expect(byId["daylight"]).toMatchObject({ level: 3, target: "ally", classes: ["wizard", "sorcerer", "cleric"] });
+
+    // Buffs táticos SRD 3.5 e magias suplementares prioritárias (Spell Compendium / Book of Exalted Deeds)
+    expect(byId["magic-vestment"]).toMatchObject({ level: 3, target: "ally", classes: ["cleric"] });
+    expect(byId["magic-circle-against-evil"]).toMatchObject({
+      level: 3,
+      target: "ally",
+      classes: ["wizard", "sorcerer", "cleric"],
+    });
+    expect(byId["righteous-wrath-of-the-faithful"]).toMatchObject({
+      level: 5,
+      target: "self",
+      classes: ["cleric"],
+    });
+    expect(byId["recitation"]).toMatchObject({ level: 4, target: "self", classes: ["cleric"] });
+    expect(byId["vigor-mass-lesser"]).toMatchObject({ level: 3, target: "ally", classes: ["cleric"] });
+    expect(byId["spikes"]).toMatchObject({ level: 3, target: "ally", classes: ["cleric"] });
+    expect(byId["luminous-armor-greater"]).toMatchObject({
+      level: 4,
+      target: "ally",
+      classes: ["wizard", "cleric"],
+      sanctified: true,
+    });
   });
 });

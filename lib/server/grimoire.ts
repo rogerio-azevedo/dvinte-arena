@@ -53,6 +53,8 @@ export const VARIANT_DOMAIN_SPELLS: Readonly<Record<string, Readonly<Record<stri
     gate: 9,
   },
   "domain:purification": {
+    recitation: 3,
+    "righteous-wrath-of-the-faithful": 7,
     sunburst: 8,
   },
 };
@@ -170,15 +172,14 @@ function resolveSpellForProgression(
   spell: SpellEntry,
   prog: ActiveCasterProgression,
   build: CharacterBuild,
+  opts: { preferDomain?: boolean } = {},
 ): { circle: number; viaDomain: boolean } | null {
-  if (spell.levelsByList[prog.listId] !== undefined) {
-    return { circle: spell.levelsByList[prog.listId]!, viaDomain: false };
-  }
-  const domains = effectiveDomains(build);
-  const canUseDomainSpells =
-    prog.listId === "cleric" ||
-    (prog.caster === "divine" && classLevelOf(build, "contemplative") >= 1);
-  if (canUseDomainSpells && domains.length > 0) {
+  const findDomainHit = (): { circle: number; viaDomain: boolean } | null => {
+    const domains = effectiveDomains(build);
+    const canUseDomainSpells =
+      prog.listId === "cleric" ||
+      (prog.caster === "divine" && classLevelOf(build, "contemplative") >= 1);
+    if (!canUseDomainSpells || domains.length === 0) return null;
     for (const dom of domains) {
       if (spell.levelsByList[dom] !== undefined) {
         return { circle: spell.levelsByList[dom]!, viaDomain: true };
@@ -188,8 +189,16 @@ function resolveSpellForProgression(
         return { circle: variantCircle, viaDomain: true };
       }
     }
+    return null;
+  };
+  if (opts.preferDomain) {
+    const domainHit = findDomainHit();
+    if (domainHit) return domainHit;
   }
-  return null;
+  if (spell.levelsByList[prog.listId] !== undefined) {
+    return { circle: spell.levelsByList[prog.listId]!, viaDomain: false };
+  }
+  return findDomainHit();
 }
 
 function pickProgression(
@@ -301,6 +310,17 @@ export function applyGrimoireCommand(
     return { ok: false, error: `Magia desconhecida no compêndio: ${command.spellId}`, status: 400 };
   }
 
+  const isSanctified = spellEntry.tags.includes("sanctified");
+  if ((command.action === "learn" || command.action === "prepare") && isSanctified) {
+    if (!current.alignment.endsWith("B")) {
+      return {
+        ok: false,
+        error: `${spellEntry.namePt} é uma magia Santificada e exige personagem de tendência Bondosa (LB, NB ou CB).`,
+        status: 400,
+      };
+    }
+  }
+
   const summary = summarizeBuild(current);
 
   if (command.action === "learn") {
@@ -409,7 +429,9 @@ export function applyGrimoireCommand(
         status: 400,
       };
     }
-    const circleHit = resolveSpellForProgression(spellEntry, prog, current);
+    const circleHit = resolveSpellForProgression(spellEntry, prog, current, {
+      preferDomain: Boolean(command.domainSlot),
+    });
     if (!circleHit) {
       return {
         ok: false,

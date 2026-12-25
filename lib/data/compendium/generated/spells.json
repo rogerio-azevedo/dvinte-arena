@@ -3590,7 +3590,8 @@
     "school": "transmutation",
     "descriptors": [],
     "levelsByList": {
-      "paladin": 1
+      "paladin": 1,
+      "domain:glory": 2
     },
     "components": {
       "verbal": true,
@@ -10818,7 +10819,8 @@
     "school": "divination",
     "descriptors": [],
     "levelsByList": {
-      "cleric": 1
+      "cleric": 1,
+      "domain:inquisition": 1
     },
     "baseSpellId": "detect-evil",
     "components": {
@@ -11552,7 +11554,8 @@
       "bard": 2,
       "domain:knowledge": 2,
       "sorcerer": 2,
-      "wizard": 2
+      "wizard": 2,
+      "domain:inquisition": 3
     },
     "components": {
       "verbal": true,
@@ -11717,7 +11720,8 @@
     ],
     "levelsByList": {
       "cleric": 7,
-      "domain:law": 7
+      "domain:law": 7,
+      "domain:inquisition": 7
     },
     "components": {
       "verbal": true,
@@ -12117,7 +12121,8 @@
     "descriptors": [],
     "levelsByList": {
       "cleric": 4,
-      "paladin": 3
+      "paladin": 3,
+      "domain:inquisition": 4
     },
     "components": {
       "verbal": true,
@@ -13113,7 +13118,8 @@
     "descriptors": [],
     "levelsByList": {
       "sorcerer": 0,
-      "wizard": 0
+      "wizard": 0,
+      "domain:glory": 1
     },
     "components": {
       "verbal": true,
@@ -18276,7 +18282,8 @@
     "levelsByList": {
       "cleric": 9,
       "sorcerer": 9,
-      "wizard": 9
+      "wizard": 9,
+      "domain:glory": 9
     },
     "components": {
       "verbal": true,
@@ -18449,7 +18456,8 @@
       "bard": 6,
       "cleric": 6,
       "sorcerer": 6,
-      "wizard": 6
+      "wizard": 6,
+      "domain:inquisition": 6
     },
     "components": {
       "verbal": true,
@@ -21802,7 +21810,8 @@
       "good"
     ],
     "levelsByList": {
-      "domain:good": 4
+      "domain:good": 4,
+      "domain:glory": 4
     },
     "components": {
       "verbal": true,
@@ -21884,7 +21893,8 @@
       "good"
     ],
     "levelsByList": {
-      "paladin": 4
+      "paladin": 4,
+      "domain:glory": 5
     },
     "components": {
       "verbal": true,
@@ -22794,7 +22804,8 @@
     "descriptors": [],
     "levelsByList": {
       "sorcerer": 9,
-      "wizard": 9
+      "wizard": 9,
+      "domain:inquisition": 9
     },
     "components": {
       "verbal": true,
@@ -25761,6 +25772,108 @@
     }
   },
   {
+    "id": "luminous-armor-greater",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Armadura Luminosa Maior",
+    "nameEn": "Luminous Armor, Greater",
+    "aliases": [
+      "luminous armor, greater",
+      "greater luminous armor",
+      "luminous armor greater",
+      "armadura luminosa maior",
+      "armadura luminosa"
+    ],
+    "tags": [
+      "magia",
+      "abjuration",
+      "good",
+      "light",
+      "sanctified",
+      "circulo-4",
+      "book-of-exalted-deeds",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Book of Exalted Deeds, p. 102 (Magia Santificada 4; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "luminous-armor-greater",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Santificada 4 (apenas conjuradores preparados Bondosos): +8 de armadura na CA, luz como Luz do Dia, −4 em ataques corpo a corpo contra o alvo; sacrifício de 1d3 FOR ao término (1 hora/NC).",
+    "descriptionPt": "Abjuração [Bem, Luz] — Magia Santificada de 4º círculo (Book of Exalted Deeds, p. 102; acessível a conjuradores preparados de tendência Bondosa). Envolve uma criatura Bondosa tocada numa couraça de luz pura por 1 hora/NC (D), concedendo +8 de bônus de armadura na CA (sem penalidade de armadura nem falha arcana; não acumula com outra armadura), irradiando luz equivalente a Luz do Dia (18 m claro / 36 m penumbra) e impondo −4 de penalidade nas jogadas de ataque corpo a corpo de oponentes contra o alvo devido ao brilho intenso. Ao encerrar ou ser dissipada, o conjurador sofre o sacrifício de 1d3 pontos de dano de Força.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Restrição de conjurador/alvo Bondoso, +8 de armadura na CA, −4 nas jogadas de ataque corpo a corpo contra o alvo, iluminação equivalente a Luz do Dia (18 m / 36 m) e sacrifício de 1d3 de dano de Força ao expirar/dissipar são automáticos; interação específica com ataques de toque incorpóreos e atacantes cegos/imunes a ofuscamento ficam a critério do Mestre.",
+    "effectRef": "spell.abjuration.luminous-armor-greater",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "abjuration",
+    "descriptors": [
+      "good",
+      "light"
+    ],
+    "levelsByList": {
+      "cleric": 4,
+      "druid": 4,
+      "wizard": 4,
+      "paladin": 4,
+      "ranger": 4
+    },
+    "components": {
+      "verbal": false,
+      "somatic": false,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false,
+      "materialTextPt": "Sacrifício (Santificada): 1d3 de dano de Força no conjurador ao término da magia."
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "1 criatura Bondosa tocada"
+    },
+    "duration": {
+      "kind": "hours",
+      "perLevel": true,
+      "dismissible": true,
+      "textPt": "1 hora/nível (D)"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
     "id": "mage-armor",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -26592,8 +26705,9 @@
     "namePt": "Círculo Mágico contra o Mal",
     "nameEn": "Magic Circle Against Evil",
     "aliases": [
-      "magic circle against evil",
-      "círculo mágico contra o mal"
+      "circulo magico contra o mal",
+      "círculo mágico contra o mal",
+      "magic circle against evil"
     ],
     "tags": [
       "magia",
@@ -26613,15 +26727,19 @@
       "status": "reviewed-pt",
       "wave": 1
     },
-    "summaryPt": "Abjuração [Bem] · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "descriptionPt": "Círculo Mágico contra o Mal (Abjuração [Bem]). Tempo: 1 ação padrão. Alcance: Toque. Duração: 10 min./level. Teste de resistência: Vontade anula (inofensivo). RM: Não.",
+    "summaryPt": "Aura de 3 m ao redor do alvo: +2 deflexão na CA e +2 resistência nos TRs contra criaturas Malignas (10 min/NC).",
+    "descriptionPt": "Irradia uma barreira móvel de 3 m (10 pés) de raio a partir da criatura tocada por 10 minutos/NC. O alvo e todos os aliados na área recebem +2 de bônus de deflexão na CA e +2 de bônus de resistência em testes de resistência contra ataques e efeitos de criaturas Malignas, além de proteção contra controle mental contínuo e barreira contra criaturas invocadas Malignas.",
     "descriptionEn": "All creatures within the area gain the effects of a protection from evil spell, and no nongood summoned creatures can enter the area either. You must overcome a creature’s spell resistance in order to keep it at bay (as in the third function of protection from evil), but the deflection and resistance bonuses and the protection from mental control apply regardless of enemies’ spell resistance. This spell has an alternative version that you may choose when casting it. A magic circle against evil can be focused inward rather than outward. When focused inward, the spell binds a nongood called creature (such as those called by the lesser planar binding, planar binding, and greater planar binding spells) for a maximum of 24 hours per caster level, provided that you cast the spell that calls the creature within 1 round of casting the magic circle. The creature cannot cross the circle’s boundaries. If a creature too large to fit into the spell’s area is the subject of the spell, the spell acts as a normal protection from evil spell for that creature only. A magic circle leaves much to be desired as a trap. If the circle of powdered silver laid down in the process of spellcasting is broken, the effect immediately ends. The trapped creature can do nothing that disturbs the circle, directly or indirectly, but other creatures can. If the called creature has spell resistance, it can test the trap once a day. If you fail to overcome its spell resistance, the creature breaks free, destroying the circle. A creature capable of any form of dimensional travel (astral projection, blink, dimension door, etherealness, gate, plane shift, shadow walk, teleport, and similar abilities) can simply leave the circle through that means. You can prevent the creature’s extradimensional escape by casting a dimensional anchor spell on it, but you must cast the spell before the creature acts. If you are successful, the anchor effect lasts as long as the magic circle does. The creature cannot reach across the magic circle, but its ranged attacks (ranged weapons, spells, magical abilities, and the like) can. The creature can attack any target it can reach with its ranged attacks except for the circle itself. You can add a special diagram (a two-dimensional bounded figure with no gaps along its circumference, augmented with various magical sigils) to make the magic circle more secure. Drawing the diagram by hand takes 10 minutes and requires a DC 20 Spellcraft check. You do not know the result of this check. If the check fails, the diagram is ineffective. You can take 10 when drawing the diagram if you are under no particular time pressure to complete the task. This task also takes 10 full minutes. If time is no factor at all, and you devote 3 hours and 20 minutes to the task, you can take 20. A successful diagram allows you to cast a dimensional anchor spell on the magic circle during the round before casting any summoning spell. The anchor holds any called creatures in the magic circle for 24 hours per caster level. A creature cannot use its spell resistance against a magic circle prepared with a diagram, and none of its abilities or attacks can cross the diagram. If the creature tries a Charisma check to break free of the trap (see the lesser planar binding spell), the DC increases by 5. The creature is immediately released if anything disturbs the diagram—even a straw laid across it. However, the creature itself cannot disturb the diagram either directly or indirectly, as noted above. This spell is not cumulative with protection from evil and vice versa. Arcane Material Component: A little powdered silver with which you trace a 3-footdiameter circle on the floor (or ground) around the creature to be warded.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Aura de 3 m ao redor do alvo com +2 de deflexão na CA e +2 de resistência nos TRs contra criaturas Malignas (identificadas pela tendência ou morto-vivo/subtipo Evil, sem empilhar com deflexão/resistência maiores) é automática; barreira contra criaturas invocadas, supressão de controle mental contínuo e diagrama invertido ficam a critério do Mestre.",
+    "effectRef": "spell.abjuration.magic-circle-against-evil",
     "relatedIds": [],
     "kind": "spell",
     "school": "abjuration",
@@ -26653,13 +26771,13 @@
       "kind": "area",
       "shape": "emanation",
       "radiusFeet": 10,
-      "textPt": "10-ft.-radius emanation from touched creature"
+      "textPt": "Emanação de 3 m (10 pés) a partir da criatura tocada"
     },
     "duration": {
       "kind": "minutes",
       "perLevel": true,
       "dismissible": false,
-      "textPt": "10 min./level"
+      "textPt": "10 minutos/nível"
     },
     "savingThrow": {
       "save": "will",
@@ -26668,7 +26786,11 @@
     },
     "spellResistance": {
       "applies": false,
-      "textPt": "Não"
+      "textPt": "Não (veja texto)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
     }
   },
   {
@@ -27347,9 +27469,12 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "core",
-    "namePt": "Magic Vestment",
+    "namePt": "Vestimenta Mágica",
     "nameEn": "Magic Vestment",
     "aliases": [
+      "vestimenta magica",
+      "vestimenta mágica",
+      "roupa encantada",
       "magic vestment"
     ],
     "tags": [
@@ -27366,18 +27491,22 @@
       "oglStatus": "open-game-content"
     },
     "translation": {
-      "status": "structured-pt",
-      "wave": 2
+      "status": "reviewed-pt",
+      "wave": 1
     },
-    "summaryPt": "Transmutação · 1 ação padrão · Alcance: Toque · Resistência: Vontade anula (inofensivo).",
-    "descriptionPt": "Magic Vestment (Transmutação). Tempo: 1 ação padrão. Alcance: Toque. Duração: 1 hour/level. Teste de resistência: Vontade anula (inofensivo). RM: Sim (inofensivo).",
+    "summaryPt": "Concede +1 de melhoria a cada 4 NC (máx. +5) na CA de armadura, roupa comum ou escudo tocado (1 hora/NC).",
+    "descriptionPt": "Imbui uma armadura, escudo ou conjunto de roupas comuns (tratado como armadura de bônus base 0) com bônus de melhoria de +1 a cada 4 níveis de conjurador (máximo +5 no 20º nível) por 1 hora/NC. Não acumula com melhoria pré-existente na mesma peça; pode ser lançada separadamente sobre armadura/roupa e sobre escudo.",
     "descriptionEn": "You imbue a suit of armor or a shield with an enhancement bonus of +1 per four caster levels (maximum +5 at 20th level). An outfit of regular clothing counts as armor that grants no AC bonus for the purpose of this spell.",
-    "support": "reference",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
+    "limitationsPt": "Melhoria +1 a cada 4 NC (máx. +5) aplicada em armadura/roupa ou escudo sem empilhar com melhoria pré-existente (alterna automaticamente para o escudo na segunda conjuração sobre o mesmo alvo ou via escolha explícita) é automática; aplicação em peças soltas no chão fica para arbitragem do Mestre.",
+    "effectRef": "spell.transmutation.magic-vestment",
     "relatedIds": [],
     "kind": "spell",
     "school": "transmutation",
@@ -27403,23 +27532,27 @@
     },
     "targeting": {
       "kind": "target",
-      "textPt": "Armor or shield touched"
+      "textPt": "Armadura, roupa comum ou escudo tocado"
     },
     "duration": {
       "kind": "hours",
       "perLevel": true,
       "dismissible": false,
-      "textPt": "1 hour/level"
+      "textPt": "1 hora/nível"
     },
     "savingThrow": {
       "save": "will",
       "effect": "harmless",
-      "textPt": "Vontade anula (inofensivo)"
+      "textPt": "Vontade anula (inofensivo, objeto)"
     },
     "spellResistance": {
       "applies": true,
       "harmless": true,
-      "textPt": "Sim (inofensivo)"
+      "textPt": "Sim (inofensivo, objeto)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
     }
   },
   {
@@ -34483,6 +34616,97 @@
     }
   },
   {
+    "id": "recitation",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Recitação",
+    "nameEn": "Recitation",
+    "aliases": [
+      "recitation",
+      "recitacao",
+      "recitação"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-3",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 170 (orig. Complete Divine, p. 176; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "recitation",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Aliados a até 18 m ganham +2 de sorte em CA, ataques e TRs (+3 se venerarem a mesma divindade do conjurador; 1 rodada/NC).",
+    "descriptionPt": "Conjuração (Criação) (Spell Compendium, p. 170). Todos os aliados numa explosão de 18 m (60 pés) centrada no conjurador recebem +2 de bônus de sorte na CA (inclusive toque e surpresa), nas jogadas de ataque e em todos os testes de resistência. Aliados que veneram a mesma divindade patrona do conjurador recebem +3 de bônus de sorte em vez de +2. Duração: 1 rodada/NC.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.recitation",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "creation",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 4,
+      "domain:purification": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 60,
+      "textPt": "18 m (60 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "burst",
+      "radiusFeet": 60,
+      "textPt": "Explosão de 18 m (60 pés) de raio centrada em você"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "textPt": "1 rodada/nível"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
     "id": "reduce-animal",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -36430,6 +36654,101 @@
     }
   },
   {
+    "id": "righteous-wrath-of-the-faithful",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Ira Justa dos Fiéis",
+    "nameEn": "Righteous Wrath of the Faithful",
+    "aliases": [
+      "righteous wrath of the faithful",
+      "ira justa dos fieis",
+      "ira justa dos fiéis",
+      "rwotf"
+    ],
+    "tags": [
+      "magia",
+      "enchantment",
+      "mind-affecting",
+      "circulo-5",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, pp. 177–178 (orig. Complete Divine, p. 178; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "righteous-wrath-of-the-faithful",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Aliados a até 9 m ganham +3 de moral em ataques e dano corpo a corpo e +1 ataque corpo a corpo extra no ataque total (1 rodada/NC).",
+    "descriptionPt": "Encantamento (Compulsão) [Afeta a Mente] (Spell Compendium, pp. 177–178). Todos os aliados numa explosão de 9 m (30 pés) centrada no conjurador recebem +3 de bônus de moral em jogadas de ataque corpo a corpo e de dano corpo a corpo, além de 1 ataque corpo a corpo adicional no maior BBA ao realizar um ataque total (não acumula com Velocidade e não causa fadiga ao encerrar). Duração: 1 rodada/NC.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.enchantment.righteous-wrath-of-the-faithful",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "enchantment",
+    "subschool": "compulsion",
+    "descriptors": [
+      "mind-affecting"
+    ],
+    "levelsByList": {
+      "cleric": 5,
+      "domain:purification": 7
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": true,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 30,
+      "textPt": "9 m (30 pés)"
+    },
+    "targeting": {
+      "kind": "area",
+      "shape": "burst",
+      "radiusFeet": 30,
+      "textPt": "Aliados em explosão de 9 m (30 pés) centrada em você"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "textPt": "1 rodada/nível"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "self",
+      "rangeFeet": 0
+    }
+  },
+  {
     "id": "rope-trick",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -37295,7 +37614,8 @@
     "descriptors": [],
     "levelsByList": {
       "cleric": 3,
-      "domain:sun": 3
+      "domain:sun": 3,
+      "domain:glory": 3
     },
     "components": {
       "verbal": true,
@@ -38925,7 +39245,8 @@
     ],
     "levelsByList": {
       "cleric": 8,
-      "domain:law": 8
+      "domain:law": 8,
+      "domain:inquisition": 8
     },
     "components": {
       "verbal": true,
@@ -41769,6 +42090,95 @@
     }
   },
   {
+    "id": "spikes",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Espinhos",
+    "nameEn": "Spikes",
+    "aliases": [
+      "spikes",
+      "espinhos"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-3",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 202 (orig. Complete Divine, p. 181; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "spikes",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Arma corpo a corpo de madeira ganha +2 melhoria no ataque, +1/NC (máx. +10) melhoria no dano e dobra a margem de crítico (1 hora/NC).",
+    "descriptionPt": "Transmutação (Spell Compendium, p. 202). Faz brotar espinhos mágicos em uma arma corpo a corpo de madeira tocada (como bordão, clava ou clava grande) por 1 hora/NC. A arma causa dano de concussão e perfuração, recebe +2 de bônus de melhoria nas jogadas de ataque, +1 por nível de conjurador (máximo +10) de bônus de melhoria no dano (sem acumular com melhoria pré-existente) e dobra sua margem de ameaça de crítico (não acumula com Afiada nem Sucesso Decisivo Aprimorado).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "+2 de melhoria no ataque, +1/NC (máx. +10) de melhoria no dano sem empilhar com melhoria pré-existente da arma e dobra da margem de crítico (sem acumular com Afiada/Sucesso Decisivo Aprimorado) são automáticos; avaliação de RD física dupla concussão/perfuração e conjuração em armas soltas no chão ficam a critério do Mestre.",
+    "effectRef": "spell.transmutation.spikes",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 3,
+      "druid": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": true,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false,
+      "materialTextPt": "Um pequeno espinho."
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "touch",
+      "baseFeet": 5,
+      "textPt": "Toque"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Arma corpo a corpo de madeira tocada"
+    },
+    "duration": {
+      "kind": "hours",
+      "perLevel": true,
+      "textPt": "1 hora/nível"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo, objeto)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo, objeto)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 5
+    }
+  },
+  {
     "id": "spiritual-weapon",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -44452,7 +44862,8 @@
     ],
     "levelsByList": {
       "druid": 7,
-      "domain:sun": 7
+      "domain:sun": 7,
+      "domain:glory": 7
     },
     "components": {
       "verbal": true,
@@ -44537,7 +44948,8 @@
       "druid": 8,
       "sorcerer": 8,
       "wizard": 8,
-      "domain:sun": 8
+      "domain:sun": 8,
+      "domain:purification": 8
     },
     "components": {
       "verbal": true,
@@ -47241,7 +47653,8 @@
       "druid": 7,
       "domain:knowledge": 5,
       "sorcerer": 6,
-      "wizard": 6
+      "wizard": 6,
+      "domain:inquisition": 5
     },
     "components": {
       "verbal": true,
@@ -48096,6 +48509,96 @@
     "spellResistance": {
       "applies": false,
       "textPt": "Não"
+    }
+  },
+  {
+    "id": "vigor-mass-lesser",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Vigor Menor em Massa",
+    "nameEn": "Vigor, Mass Lesser",
+    "aliases": [
+      "vigor, mass lesser",
+      "mass lesser vigor",
+      "vigor mass lesser",
+      "vigor menor em massa"
+    ],
+    "tags": [
+      "magia",
+      "conjuration",
+      "circulo-3",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 229 (orig. Complete Divine, p. 186; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "vigor-mass-lesser",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Concede Cura Acelerada 1 a até 1 aliado a cada 2 NC por 10 + 1 rodada/NC (máx. 25 rodadas).",
+    "descriptionPt": "Conjuração (Cura) (Spell Compendium, p. 229). Até uma criatura viva a cada 2 níveis de conjurador (nenhuma a mais de 9 m entre si, dentro de 6 m de alcance) recebe Cura Acelerada 1 (recupera 1 PV no início de cada turno, sem acumular com outras fontes de cura acelerada). Duração: 10 rodadas + 1 rodada/NC (máximo 25 rodadas).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "spell.conjuration.vigor-mass-lesser",
+    "relatedIds": [],
+    "kind": "spell",
+    "school": "conjuration",
+    "subschool": "healing",
+    "descriptors": [],
+    "levelsByList": {
+      "cleric": 3,
+      "druid": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": false,
+      "divineFocus": false,
+      "xpCost": false
+    },
+    "castingTimePt": "1 ação padrão",
+    "range": {
+      "kind": "fixed",
+      "baseFeet": 20,
+      "textPt": "6 m (20 pés)"
+    },
+    "targeting": {
+      "kind": "target",
+      "textPt": "Até 1 criatura a cada 2 níveis (máx. 9 m entre si)"
+    },
+    "duration": {
+      "kind": "rounds",
+      "perLevel": true,
+      "textPt": "10 rodadas + 1 rodada/nível (máx. 25 rodadas)"
+    },
+    "savingThrow": {
+      "save": "will",
+      "effect": "harmless",
+      "textPt": "Vontade anula (inofensivo)"
+    },
+    "spellResistance": {
+      "applies": true,
+      "harmless": true,
+      "textPt": "Sim (inofensivo)"
+    },
+    "legacyCombat": {
+      "target": "ally",
+      "rangeFeet": 20
     }
   },
   {
@@ -50195,7 +50698,8 @@
     ],
     "levelsByList": {
       "cleric": 2,
-      "paladin": 2
+      "paladin": 2,
+      "domain:inquisition": 2
     },
     "components": {
       "verbal": true,

@@ -1090,11 +1090,15 @@ export function collectSpellLightSources(
           active: true,
           colorHex: preset.colorHex,
         });
-      } else if (spec === "spell:daylight") {
+      } else if (spec === "spell:daylight" || spec === "spell:luminous-armor-greater") {
         const preset = LIGHT_SOURCE_PRESETS["spell-daylight"];
+        const label =
+          spec === "spell:luminous-armor-greater"
+            ? `Armadura Luminosa Maior (${c.name})`
+            : `${preset.label} (${c.name})`;
         out.push({
           id: `spell-daylight:${c.id}:${eff.id}`,
-          label: `${preset.label} (${c.name})`,
+          label,
           kind: "spell-daylight",
           anchor: { kind: "actor", actorId: c.id },
           brightFeet: preset.brightFeet,

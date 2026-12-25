@@ -17,6 +17,7 @@ export interface SubstitutionSpellInfo {
   nameEn?: string;
   school: string;
   descriptors: string[];
+  sanctified?: boolean;
   levelsByList: Record<string, number>;
   components: {
     verbal: boolean;
@@ -111,7 +112,8 @@ export function spellInfoFromEngineCatalog(spellId: string): SubstitutionSpellIn
     id: def.id,
     namePt: def.name,
     school: def.school,
-    descriptors: [],
+    descriptors: [...(def.descriptors ?? [])],
+    ...(def.sanctified ? { sanctified: true } : {}),
     levelsByList,
     components: {
       verbal: def.components?.verbal !== false,
@@ -404,6 +406,14 @@ export function validateSpellSubstitution(input: {
       ok: false,
       code: "ability-too-low",
       error: `Atributo de conjuração insuficiente (${effectiveScore}; requer ${10 + targetCircle} para o ${targetCircle}º círculo).`,
+    };
+  }
+
+  if (targetSpell.sanctified && (!actor.alignment || !actor.alignment.endsWith("B"))) {
+    return {
+      ok: false,
+      code: "alignment-opposed",
+      error: `${targetSpell.namePt} é uma magia Santificada e exige conjurador de tendência Bondosa (LB, NB ou CB).`,
     };
   }
 

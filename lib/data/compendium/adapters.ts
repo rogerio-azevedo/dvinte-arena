@@ -234,6 +234,8 @@ export function compendiumSpellToLegacySpellDef(entry: SpellEntry): SpellDef {
     description: entry.summaryPt,
     classes,
     levelsByList: { ...entry.levelsByList },
+    ...(entry.descriptors.length > 0 ? { descriptors: [...entry.descriptors] } : {}),
+    ...(entry.tags.includes("sanctified") ? { sanctified: true } : {}),
     ...(entry.legacyCombat?.shape ? { shape: entry.legacyCombat.shape } : {}),
     ...(entry.legacyCombat?.radiusFeet !== undefined
       ? { radiusFeet: entry.legacyCombat.radiusFeet }

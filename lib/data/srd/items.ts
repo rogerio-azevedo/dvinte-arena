@@ -250,7 +250,9 @@ export interface Loadout {
   shieldLabel: string;
   abilities: Partial<Record<Ability, number>>;
   armorBonus: number;
+  armorEnhancement: number;
   shieldBonus: number;
+  shieldEnhancement: number;
   natural: number;
   deflection: number;
   resistance: number;
@@ -408,7 +410,9 @@ export function resolveLoadout(build: {
     shieldLabel: shield.id === "none" ? shield.name : (shieldItem?.name ?? shield.name),
     abilities,
     armorBonus: Math.max(armor.armorBonus + bonusAmount(armorItem, "enhancement"), extraArmor),
+    armorEnhancement: bonusAmount(armorItem, "enhancement"),
     shieldBonus: Math.max(shield.armorBonus + bonusAmount(shieldItem, "enhancement"), extraShield),
+    shieldEnhancement: bonusAmount(shieldItem, "enhancement"),
     natural,
     deflection,
     resistance,

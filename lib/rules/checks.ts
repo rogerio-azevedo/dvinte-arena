@@ -26,6 +26,8 @@ export interface SaveContext {
   evasionEligible?: boolean;
   immuneCreatureTypes?: string[];
   immuneRaces?: string[];
+  /** Bônus de resistência condicional da aura Círculo Mágico contra o Mal (+2 vs criaturas Malignas). */
+  magicCircleEvilBonus?: number;
 }
 
 export function canUseEvasion(
@@ -209,14 +211,26 @@ export function effectiveSaveBreakdown(
     modifiers.push({ label: "Metabolismo Inatural", value: gsaMetab });
   }
 
-  // Bônus / penalidades de efeitos ativos (Bênção vs medo, Heroísmo, Velocidade, Lentidão, Perdição, Oração).
-  let activeSaveBonus = 0;
+  // Bônus / penalidades de efeitos ativos (Bênção vs medo, Heroísmo, Velocidade, Lentidão, Perdição, Oração, Recitação).
+  let moraleSaveMax = 0;
+  let luckSaveMax = 0;
+  let resistanceSaveMax = 0;
+  let untypedSaveSum = 0;
   let activeRefBonus = 0;
   let activeFearBonus = 0;
   let hasSlow = false;
   let hasBlessEffect = false;
   for (const eff of target.activeEffects ?? []) {
-    if (eff.saveBonus) activeSaveBonus += eff.saveBonus;
+    if (eff.saveBonus) {
+      if (eff.saveBonus < 0) untypedSaveSum += eff.saveBonus;
+      else if (eff.bonusType === "morale") moraleSaveMax = Math.max(moraleSaveMax, eff.saveBonus);
+      else if (eff.bonusType === "luck") luckSaveMax = Math.max(luckSaveMax, eff.saveBonus);
+      else if (eff.bonusType === "resistance") {
+        resistanceSaveMax = Math.max(resistanceSaveMax, eff.saveBonus);
+      } else {
+        untypedSaveSum += eff.saveBonus;
+      }
+    }
     if (eff.refBonus) activeRefBonus += eff.refBonus;
     if (eff.fearSaveBonus) {
       activeFearBonus = Math.max(activeFearBonus, eff.fearSaveBonus);
@@ -224,8 +238,24 @@ export function effectiveSaveBreakdown(
     }
     if (eff.slowed) hasSlow = true;
   }
+  const existingResistance = (target.saveParts?.[save] ?? []).reduce(
+    (maxVal, part) =>
+      part.label.toLowerCase().includes("resist") ? Math.max(maxVal, part.value) : maxVal,
+    target.feats.includes("resistance") ? 1 : 0,
+  );
+  const netResistanceEffect = Math.max(0, resistanceSaveMax - existingResistance);
+  const activeSaveBonus = moraleSaveMax + luckSaveMax + netResistanceEffect + untypedSaveSum;
   if (activeSaveBonus !== 0) {
     modifiers.push({ label: "efeitos ativos", value: activeSaveBonus });
+  }
+  if (ctx.magicCircleEvilBonus && ctx.magicCircleEvilBonus > 0) {
+    const netCircleResistance = Math.max(
+      0,
+      ctx.magicCircleEvilBonus - Math.max(existingResistance, resistanceSaveMax),
+    );
+    if (netCircleResistance > 0) {
+      modifiers.push({ label: "Círculo Mágico contra o Mal", value: netCircleResistance });
+    }
   }
   if (save === "ref" && activeRefBonus !== 0) {
     modifiers.push({ label: "velocidade", value: activeRefBonus });

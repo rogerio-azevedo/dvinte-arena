@@ -626,7 +626,7 @@ export function UniversalShopPanel({
               aria-label="Buscar na Loja Universal"
               placeholder={
                 tab === "scrolls"
-                  ? "Buscar entre as 608 magias para pergaminho (PT ou EN)..."
+                  ? "Buscar magias do compêndio para pergaminho (PT ou EN)..."
                   : "Buscar item na loja (PT ou EN)..."
               }
               value={query}

@@ -13,6 +13,8 @@ import {
 import type {
   Ability,
   AbilitySpec,
+  AttackKind,
+  AttackProfile,
   CombatAction,
   CombatState,
   Combatant,
@@ -105,41 +107,176 @@ export function isDifficultTerrainCell(state: CombatState, pos: Position): boole
   return false;
 }
 
-export function activeEffectAttackBonus(actor: Combatant): number {
-  let total = 0;
+export function isEvilCombatant(c: Pick<Combatant, "alignment" | "undead" | "creatureType"> | null | undefined): boolean {
+  if (!c) return false;
+  if (c.alignment) return c.alignment.endsWith("M");
+  if (c.undead) return true;
+  if (c.creatureType && /\bevil\b|malign/i.test(c.creatureType)) return true;
+  return false;
+}
+
+/**
+ * Aura de Círculo Mágico contra o Mal (3 m / 10 pés): concede +2 (deflexão na CA e resistência nos TRs)
+ * para o portador e aliados dentro do raio contra criaturas Malignas.
+ */
+export function magicCircleEvilBonus(
+  state: CombatState | undefined,
+  target: Combatant,
+  source: Combatant | null | undefined,
+): number {
+  if (!state || !isEvilCombatant(source)) return 0;
+  for (const unit of state.combatants) {
+    if (unit.team !== target.team || hasCondition(unit, "dead") || unit.hp <= -10) continue;
+    for (const eff of unit.activeEffects ?? []) {
+      const radius = eff.magicCircleAgainstEvilRadiusFeet;
+      if (!radius || radius <= 0) continue;
+      if (unit.id === target.id || combatDistanceFeet(state, unit, target) <= radius) {
+        return 2;
+      }
+    }
+  }
+  return 0;
+}
+
+export function activeEffectAttackBonus(
+  actor: Combatant,
+  attack?: Pick<AttackProfile, "kind" | "enhancementBonus">,
+): number {
+  const isMelee = !attack || attack.kind === "melee" || attack.kind === "natural" || attack.kind === "touch";
+  const weaponEnh = attack?.enhancementBonus ?? 0;
+  let moraleMax = 0;
+  let luckMax = 0;
+  let enhancementNetMax = 0;
+  let untypedAndPenalties = 0;
   let hasBlessEffect = false;
+
+  const accumulate = (val: number, type: string | undefined) => {
+    if (val < 0) {
+      untypedAndPenalties += val;
+      return;
+    }
+    if (type === "morale") moraleMax = Math.max(moraleMax, val);
+    else if (type === "luck") luckMax = Math.max(luckMax, val);
+    else if (type === "enhancement") {
+      enhancementNetMax = Math.max(enhancementNetMax, Math.max(0, val - weaponEnh));
+    } else {
+      untypedAndPenalties += val;
+    }
+  };
+
   for (const eff of actor.activeEffects ?? []) {
-    if (eff.attackBonus) total += eff.attackBonus;
-    if (eff.slowed) total -= 1;
+    if (eff.attackBonus) accumulate(eff.attackBonus, eff.bonusType);
+    if (isMelee && eff.meleeAttackBonus) accumulate(eff.meleeAttackBonus, eff.bonusType);
+    if (eff.slowed) untypedAndPenalties -= 1;
     if (eff.effectSpecId === "spell:bless") hasBlessEffect = true;
   }
   if (!hasBlessEffect && actor.feats.includes("blessed")) {
-    total += 1;
+    moraleMax = Math.max(moraleMax, 1);
   }
-  return total;
+  return moraleMax + luckMax + enhancementNetMax + untypedAndPenalties;
+}
+
+export function activeEffectMeleeDamageBonus(
+  actor: Combatant,
+  attack: Pick<AttackProfile, "kind" | "enhancementBonus">,
+): number {
+  if (attack.kind !== "melee" && attack.kind !== "natural") return 0;
+  const weaponEnh = attack.enhancementBonus ?? 0;
+  let moraleMax = 0;
+  let luckMax = 0;
+  let enhancementNetMax = 0;
+  let untypedAndPenalties = 0;
+  for (const eff of actor.activeEffects ?? []) {
+    const val = eff.meleeDamageBonus;
+    if (!val) continue;
+    if (val < 0) {
+      untypedAndPenalties += val;
+    } else if (eff.bonusType === "morale") {
+      moraleMax = Math.max(moraleMax, val);
+    } else if (eff.bonusType === "luck") {
+      luckMax = Math.max(luckMax, val);
+    } else if (eff.bonusType === "enhancement") {
+      enhancementNetMax = Math.max(enhancementNetMax, Math.max(0, val - weaponEnh));
+    } else {
+      untypedAndPenalties += val;
+    }
+  }
+  return moraleMax + luckMax + enhancementNetMax + untypedAndPenalties;
+}
+
+export function activeEffectCritRange(
+  actor: Combatant,
+  attack: Pick<AttackProfile, "kind" | "critRange" | "critRangeAlreadyDoubled">,
+): number {
+  if (attack.kind !== "melee" || attack.critRangeAlreadyDoubled) return attack.critRange;
+  const doubled = Boolean(actor.activeEffects?.some((eff) => eff.doublesWeaponCritRange));
+  if (!doubled) return attack.critRange;
+  return Math.max(15, 2 * attack.critRange - 21);
+}
+
+export function activeEffectMeleeAttackerPenalty(target: Combatant): number {
+  let worst = 0;
+  for (const eff of target.activeEffects ?? []) {
+    if (eff.meleeAttackerPenalty && eff.meleeAttackerPenalty < worst) {
+      worst = eff.meleeAttackerPenalty;
+    }
+  }
+  return worst;
+}
+
+export function activeEffectFastHealing(actor: Combatant): number {
+  let maxHeal = 0;
+  for (const eff of actor.activeEffects ?? []) {
+    if (eff.fastHealing && eff.fastHealing > maxHeal) {
+      maxHeal = eff.fastHealing;
+    }
+  }
+  return maxHeal;
 }
 
 export function activeEffectAcDelta(target: Combatant): {
   dodgeBonus: number;
+  luckBonus: number;
   deflectionBonus: number;
   naturalArmorBonus: number;
   armorBonus: number;
+  armorEnhancementBonus: number;
+  shieldEnhancementBonus: number;
   penalty: number;
 } {
   let dodgeBonus = 0;
+  let luckBonus = 0;
   let deflectionBonus = 0;
   let naturalArmorBonus = 0;
   let armorBonus = 0;
+  let armorEnhancementBonus = 0;
+  let shieldEnhancementBonus = 0;
   let penalty = 0;
   for (const eff of target.activeEffects ?? []) {
     if (eff.acBonus && eff.acBonus > 0) dodgeBonus += eff.acBonus;
     else if (eff.acBonus && eff.acBonus < 0) penalty += eff.acBonus;
+    if (eff.luckAcBonus && eff.luckAcBonus > 0) luckBonus = Math.max(luckBonus, eff.luckAcBonus);
     if (eff.deflectionBonus) deflectionBonus = Math.max(deflectionBonus, eff.deflectionBonus);
     if (eff.naturalArmorBonus) naturalArmorBonus = Math.max(naturalArmorBonus, eff.naturalArmorBonus);
     if (eff.armorBonus) armorBonus = Math.max(armorBonus, eff.armorBonus);
+    if (eff.armorEnhancementBonus) {
+      armorEnhancementBonus = Math.max(armorEnhancementBonus, eff.armorEnhancementBonus);
+    }
+    if (eff.shieldEnhancementBonus) {
+      shieldEnhancementBonus = Math.max(shieldEnhancementBonus, eff.shieldEnhancementBonus);
+    }
     if (eff.slowed) penalty -= 1;
   }
-  return { dodgeBonus, deflectionBonus, naturalArmorBonus, armorBonus, penalty };
+  return {
+    dodgeBonus,
+    luckBonus,
+    deflectionBonus,
+    naturalArmorBonus,
+    armorBonus,
+    armorEnhancementBonus,
+    shieldEnhancementBonus,
+    penalty,
+  };
 }
 
 export function hasMagicMissileShield(target: Combatant): boolean {
@@ -147,8 +284,11 @@ export function hasMagicMissileShield(target: Combatant): boolean {
   return Boolean(target.activeEffects?.some((eff) => eff.blocksMagicMissile));
 }
 
-export function hasHasteExtraAttack(actor: Combatant): boolean {
-  return Boolean(actor.activeEffects?.some((eff) => eff.extraAttack));
+export function hasHasteExtraAttack(actor: Combatant, attackKind?: AttackKind): boolean {
+  const isMelee = !attackKind || attackKind === "melee" || attackKind === "natural";
+  return Boolean(
+    actor.activeEffects?.some((eff) => eff.extraAttack || (isMelee && eff.extraMeleeAttack)),
+  );
 }
 
 export function isSlowed(actor: Combatant): boolean {

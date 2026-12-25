@@ -1,4 +1,4 @@
-import type { Ability, Condition, DamageType, SaveType } from "../types";
+import type { Ability, ActiveEffectBonusType, Condition, DamageType, SaveType } from "../types";
 
 export type SpellEffectFamily =
   | { kind: "magic-missile" }
@@ -20,7 +20,14 @@ export type SpellEffectFamily =
       /** Duração em rodadas por NC (ou fixa). */
       roundsPerCl?: number;
       fixedRounds?: number;
+      /** Duração com base + 1 rodada/NC limitada a teto (ex.: Vigor Menor em Massa: 10 + NC, máx. 25). */
+      baseRoundsPlusPerCl?: { base: number; maxRounds: number };
       alliesInRadiusFeet?: number;
+      /** Limite de aliados afetados por 1 a cada N níveis de conjurador (ex.: Vigor Menor em Massa). */
+      maxAlliesDivisor?: number;
+      /** Raio máximo de dispersão entre aliados a partir do alvo primário (ex.: 30 pés). */
+      allySpreadFeet?: number;
+      bonusType?: ActiveEffectBonusType;
       armorBonus?: number;
       shieldBonus?: number;
       blocksMagicMissile?: boolean;
@@ -31,12 +38,38 @@ export type SpellEffectFamily =
       naturalArmorStep?: { startCl: number; every: number; maxBonus: number };
       abilityBonus?: Partial<Record<Ability, number>>;
       attackBonus?: number;
+      meleeAttackBonus?: number;
+      meleeDamageBonus?: number;
+      /** Dano corpo a corpo por melhoria que escala +1/NC até um teto (ex.: Espinhos máx. +10). */
+      meleeDamagePerCl?: { maxBonus: number };
       acBonus?: number;
+      luckAcBonus?: number;
       saveBonus?: number;
       fearSaveBonus?: number;
       refBonus?: number;
       speedBonus?: number;
       extraAttack?: boolean;
+      extraMeleeAttack?: boolean;
+      fastHealing?: number;
+      /** Bônus aumentado quando aliado venera a mesma divindade do conjurador (ex.: Recitação +3). */
+      sameDeityAlliesBonus?: {
+        attackBonus?: number;
+        luckAcBonus?: number;
+        saveBonus?: number;
+      };
+      /** Vestimenta Mágica: +1 de melhoria a cada N NC (máx. +5) em armadura/roupa ou escudo. */
+      magicVestment?: { stepCl: number; maxBonus: number };
+      /** Aura de Círculo Mágico contra o Mal (raio em pés a partir do alvo). */
+      magicCircleAgainstEvilRadiusFeet?: number;
+      /** Penalidade em ataques corpo a corpo contra o portador (ex.: Armadura Luminosa Maior −4). */
+      meleeAttackerPenalty?: number;
+      /** Sacrifício de dano de atributo no conjurador ao encerrar/dissipar (ex.: Santificadas). */
+      sacrificeOnEnd?: { ability: Ability; dice: string };
+      /** Magia Santificada: exige conjurador e alvo Bondosos (quando tendência está informada). */
+      requiresGoodCasterAndTarget?: boolean;
+      /** Espinhos: dobra a margem de ameaça da arma corpo a corpo de madeira. */
+      doublesWeaponCritRange?: boolean;
+      requiresWoodenMeleeWeapon?: boolean;
       tempHpDice?: string;
       tempHpMaxCl?: number;
       legacyFeat?: "blessed" | "resistance";
@@ -161,6 +194,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Bênção",
     roundsPerCl: 10,
     alliesInRadiusFeet: 50,
+    bonusType: "morale",
     attackBonus: 1,
     fearSaveBonus: 1,
     legacyFeat: "blessed",
@@ -456,6 +490,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:heroism",
     label: "Heroísmo",
     roundsPerCl: 100,
+    bonusType: "morale",
     attackBonus: 2,
     saveBonus: 2,
   },
@@ -464,6 +499,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     effectId: "spell:aid",
     label: "Ajuda",
     roundsPerCl: 10,
+    bonusType: "morale",
     attackBonus: 1,
     fearSaveBonus: 1,
     tempHpDice: "1d8",
@@ -475,6 +511,7 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Oração",
     roundsPerCl: 1,
     alliesInRadiusFeet: 40,
+    bonusType: "luck",
     attackBonus: 1,
     saveBonus: 1,
     enemyPenalty: { attackBonus: -1, saveBonus: -1 },
@@ -578,6 +615,80 @@ export const SPELL_EFFECTS: Readonly<Record<string, SpellEffectFamily>> = {
     label: "Neutralizar Veneno",
     clearsConditions: [],
     clearsPoisonEffects: true,
+  },
+
+  // === Buffs táticos SRD 3.5 e magias suplementares prioritárias ===
+  "magic-vestment": {
+    kind: "buff",
+    effectId: "spell:magic-vestment",
+    label: "Vestimenta Mágica",
+    roundsPerCl: 600,
+    bonusType: "enhancement",
+    magicVestment: { stepCl: 4, maxBonus: 5 },
+  },
+  "magic-circle-against-evil": {
+    kind: "buff",
+    effectId: "spell:magic-circle-against-evil",
+    label: "Círculo Mágico contra o Mal",
+    roundsPerCl: 100,
+    magicCircleAgainstEvilRadiusFeet: 10,
+  },
+  "righteous-wrath-of-the-faithful": {
+    kind: "buff",
+    effectId: "spell:righteous-wrath-of-the-faithful",
+    label: "Ira Justa dos Fiéis",
+    roundsPerCl: 1,
+    alliesInRadiusFeet: 30,
+    bonusType: "morale",
+    meleeAttackBonus: 3,
+    meleeDamageBonus: 3,
+    extraMeleeAttack: true,
+  },
+  recitation: {
+    kind: "buff",
+    effectId: "spell:recitation",
+    label: "Recitação",
+    roundsPerCl: 1,
+    alliesInRadiusFeet: 60,
+    bonusType: "luck",
+    attackBonus: 2,
+    luckAcBonus: 2,
+    saveBonus: 2,
+    sameDeityAlliesBonus: {
+      attackBonus: 3,
+      luckAcBonus: 3,
+      saveBonus: 3,
+    },
+  },
+  "vigor-mass-lesser": {
+    kind: "buff",
+    effectId: "spell:vigor-mass-lesser",
+    label: "Vigor Menor em Massa",
+    baseRoundsPlusPerCl: { base: 10, maxRounds: 25 },
+    maxAlliesDivisor: 2,
+    allySpreadFeet: 30,
+    fastHealing: 1,
+  },
+  spikes: {
+    kind: "buff",
+    effectId: "spell:spikes",
+    label: "Espinhos",
+    roundsPerCl: 600,
+    bonusType: "enhancement",
+    meleeAttackBonus: 2,
+    meleeDamagePerCl: { maxBonus: 10 },
+    doublesWeaponCritRange: true,
+    requiresWoodenMeleeWeapon: true,
+  },
+  "luminous-armor-greater": {
+    kind: "buff",
+    effectId: "spell:luminous-armor-greater",
+    label: "Armadura Luminosa Maior",
+    roundsPerCl: 600,
+    armorBonus: 8,
+    meleeAttackerPenalty: -4,
+    sacrificeOnEnd: { ability: "str", dice: "1d3" },
+    requiresGoodCasterAndTarget: true,
   },
 };
 
