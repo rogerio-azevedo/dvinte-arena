@@ -921,4 +921,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 23 final aberrations with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Devorador de intelecto\s*Pequeno/, "intellect-devourer", "small", "425 ms"],
+      [/^Phasm\s*Médio/, "phasm", "medium", "455 ms"],
+      [/^Monstro da ferrugem\s*Médio/, "rust-monster", "medium", "445 ms"],
+      [/^Skum\s*Médio/, "skum", "medium", "455 ms"],
+      [/^Naga espiritual\s*Grande/, "spirit-naga", "large", "515 ms"],
+      [/^Ladrão temporal\s*Grande/, "temporal-filcher", "large", "510 ms"],
+      [/^Come-pensamentos\s*Pequeno/, "thought-eater", "small", "430 ms"],
+      [/^Mata-pensamentos\s*Enorme/, "thought-slayer", "huge", "560 ms"],
+      [/^Naga da água\s*Grande/, "water-naga", "large", "515 ms"],
+      [/^Fogo-fátuo\s*Pequeno/, "will-o-wisp", "small", "420 ms"],
+      [/^Monstro da ferrugem\s*Médio/, "rust-monster", "medium", "445 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

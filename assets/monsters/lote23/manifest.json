@@ -1,0 +1,302 @@
+[
+  {
+    "id": "intellect-devourer",
+    "size": "small",
+    "targetHeight": 0.64,
+    "url": "/minis/tokens/monsters/intellect-devourer.glb",
+    "bytes": 216100,
+    "sha256": "8a6fb83592ef2451bd5d0e08f6e0871bc688873a071119e58310a860b4a9ee8a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "phasm",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/phasm.glb",
+    "bytes": 66948,
+    "sha256": "0ec21de283221c166054d6758778c14d348aed8e85bdfd316863b60bc70f41ac",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.16
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "rust-monster",
+    "size": "medium",
+    "targetHeight": 0.86,
+    "url": "/minis/tokens/monsters/rust-monster.glb",
+    "bytes": 264196,
+    "sha256": "5b81b2086896a9f5d6654fffaebe045b86187c141736e867b0d2cba9e1a32e67",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "skum",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/skum.glb",
+    "bytes": 126548,
+    "sha256": "dd5fa8d764bd49dfbfcdc93382081946502e2a93db5df837f51c70f1e7a2b3a2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "spirit-naga",
+    "size": "large",
+    "targetHeight": 1.6,
+    "url": "/minis/tokens/monsters/spirit-naga.glb",
+    "bytes": 91652,
+    "sha256": "a3e8a6d747f2816a5c57142fcc942995f7ddf05c9ce06661ac5a5a5fc0335adf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "temporal-filcher",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/temporal-filcher.glb",
+    "bytes": 87328,
+    "sha256": "5c8625a1509bc7b439b1005c4586a11dc8b28139a4289c29a2350aca99292cbb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.02
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "thought-eater",
+    "size": "small",
+    "targetHeight": 0.68,
+    "url": "/minis/tokens/monsters/thought-eater.glb",
+    "bytes": 108076,
+    "sha256": "0b1a965e80573cd5ffd007fb24e816c26dd14e91c6b72e5f097f505bc826910a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "thought-slayer",
+    "size": "huge",
+    "targetHeight": 2.1,
+    "url": "/minis/tokens/monsters/thought-slayer.glb",
+    "bytes": 245116,
+    "sha256": "98a3fc3ee29ef5128bc3cd457f5595bd91751468b366e3c343fe81c1bbb8c1c5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.14
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "water-naga",
+    "size": "large",
+    "targetHeight": 1.58,
+    "url": "/minis/tokens/monsters/water-naga.glb",
+    "bytes": 98876,
+    "sha256": "8a31db2ee798dfc97cc1e371d3841565d6c3f95167e9f6110ec101416b2b369f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "will-o-wisp",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/will-o-wisp.glb",
+    "bytes": 69700,
+    "sha256": "f6c863f598c1b186ff87e8996817a20c8d47a91db0366fb6d7ad43fdad2d7d90",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
