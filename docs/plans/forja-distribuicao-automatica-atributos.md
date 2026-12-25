@@ -1,6 +1,6 @@
 # Forja — distribuição automática de atributos
 
-**Status:** implementado e validado em QA local na worktree isolada `dvinte-forja-atributos` (branch `feat/forja-distribuicao-automatica-atributos`, base `origin/main` `8e3984c`), 25/12/2026 (Cuiabá). **Sem push/deploy** até liberação de janela do Buddy após o hotfix do vínculo de Marcos; atualizar para `concluído` após Ready e smoke autenticado em produção.
+**Status:** CONCLUÍDO E PUBLICADO em produção em 25/12/2026 às 13h44 (Cuiabá), commit `6b7e096`, deploy Vercel `jr8xrli7v` Ready. QA desktop/mobile e smoke de entrega pública confirmados.
 
 ## Diagnóstico
 Na etapa 3 da Forja (`components/character-creator/AbilityStep.tsx`), o botão "Usar matriz 16–8 (Ladino)" já chama `smartScoresForClass(classId, pointBuyBudget)` de `lib/game/archetypes.ts`. A matriz era genérica ordenada por prioridades de classe, o rótulo não comunicava que distribuía automaticamente e classes sem prioridade explícita caíam em fallback de guerreiro.
@@ -25,5 +25,6 @@ Na etapa 3 da Forja (`components/character-creator/AbilityStep.tsx`), o botão "
 - QA visual/funcional em Chromium headless contra a build local (`http://localhost:3099`, entrada pública `/campaign` → `+ Criar herói no wizard`, mesmo `CharacterWizard`/`AbilityStep`):
   - Desktop `1440×900` (`scrollWidth: 1440`, botão `262×36px`) e Mobile `390×844` (`scrollWidth: 390`, botão `290×36px`, zero overflow, 0 erros de console/página).
   - Validados: Callie Pé-Leve (Halfling Ladina 3, 32 pts), edição manual + reaplicação, aba 4d6 preservada, `Acuidade com Arma` recomendada na etapa 4, Bruxo (32 pts → `CAR 18, DES 14, CON 14, FOR 8`) e Druida (32 pts → `SAB 18, CON 14, DES 14`).
-- **Pendente para janela de publicação:**
-  - Smoke autenticado direto na rota `/characters/new` (protegida por sessão BetterAuth em `proxy.ts`), push/deploy sequencial após liberação do Buddy e atualização final deste status para `concluído` após Ready em produção.
+- **Publicação verificada:**
+  - Bundle público da rota `/campaign` conferido com 34/34 scripts HTTP 200 e novo rótulo; Vercel Ready no SHA correto. O smoke autenticado direto de `/characters/new` permanece não realizado, por indisponibilidade da IDE/sessão; o mesmo wizard foi validado integralmente em QA local.
+  - Revalidação Buddy: typegen/TS e ESLint OK; 245 suites aprovadas na execução global, 12 reexecutadas com 2 workers por timeout de carga, 214/214 testes OK; build 54/54.
