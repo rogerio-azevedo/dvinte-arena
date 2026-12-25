@@ -29702,7 +29702,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -29743,7 +29744,7 @@
       "will": 21
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 2d8+26, fear aura, improved grab, spell-like abilities, summon devil",
     "specialQualitiesText": "Damage reduction 15/good and silver, darkvision 60 ft., immunity to fire and poison, acid resistance 10, cold resistance 10, regeneration 5, see in darkness, spell resistance 32, telepathy 100 ft."
   },
@@ -30854,7 +30855,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30895,7 +30897,7 @@
       "will": 8
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constant insight, improved grab, rend 4d8+25, rotting constriction",
     "specialQualitiesText": "Damage reduction 5/epic, spell resistance 30acid resistance 20, electricity resistance 20, regeneration 5, scent, spell-like abilities, darkvision 90 ft."
   },
@@ -36623,7 +36625,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36664,7 +36667,7 @@
       "will": 21
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Oversized weapon, spell-like abilities",
     "specialQualitiesText": "Damage reduction 15/lawful, darkvision 60 ft., spell resistance 32"
   },
@@ -36684,7 +36687,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36725,7 +36729,7 @@
       "will": 50
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, spells",
     "specialQualitiesText": "Damage reduction 20/epic, spell resistance 40"
   },
@@ -37352,7 +37356,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37393,7 +37398,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, spells, trumpet",
     "specialQualitiesText": "Aura of menace, damage reduction 10/evil, darkvision 60 ft., immunity to electricity and petrification, magic circle against evil, spell resistance 29, teleport, tongues"
   },
@@ -37773,7 +37778,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37814,7 +37820,7 @@
       "will": 41
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Confusion aura, spell-like abilities, Wisdom drain",
     "specialQualitiesText": "Blindsight 500 ft., damage reduction 10/epic and good, electricity resistance 30, fast healing 20, regeneration 5, spell resistance 39"
   },
@@ -39798,7 +39804,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -39838,7 +39845,7 @@
       "will": 13
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Alternate form, wolf empathy, low-light vision, scent"
   },
   {
@@ -39857,7 +39864,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -39898,7 +39906,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Curse of lycanthropy",
     "specialQualitiesText": "Alternate form, wolf empathy, damage reduction 10/silver, low-light vision, scent"
   },
@@ -41574,7 +41582,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -41615,7 +41624,7 @@
       "will": 39
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rend 4d8+42, cold, spell-like abilities, breath weapon, summon white dragon, Constitution drain",
     "specialQualitiesText": "Abomination traits, cold immunity, fire vulnerability, dire winter, fast healing 30, regeneration 30, spell resistance 48, damage reduction 20/good and epic and adamantine"
   },

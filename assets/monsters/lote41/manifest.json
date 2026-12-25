@@ -1,0 +1,281 @@
+[
+  {
+    "id": "pit-fiend",
+    "label": "Diabo do fosso",
+    "size": "large",
+    "targetHeight": 1.88,
+    "url": "/minis/tokens/monsters/pit-fiend.glb",
+    "bytes": 142600,
+    "sha256": "d1187328a9a2d8c463e37bfee315cd0281bf4bfc07019273a844a81fa4fcbf00",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "pseudonatural-troll",
+    "label": "Troll pseudonatural",
+    "size": "large",
+    "targetHeight": 1.74,
+    "url": "/minis/tokens/monsters/pseudonatural-troll.glb",
+    "bytes": 149004,
+    "sha256": "4892b3bce2aface6eab80cf0810bf8a1afeaed0a3d01bee3408700098b0a1233",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "titan",
+    "label": "Titã",
+    "size": "huge",
+    "targetHeight": 2.42,
+    "url": "/minis/tokens/monsters/titan.glb",
+    "bytes": 128216,
+    "sha256": "77ba9bb9b0c468030df32d8916edae235ae3bf20e57c5a3b9fc1283242517035",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "titan-elder",
+    "label": "Titã ancião",
+    "size": "colossal",
+    "targetHeight": 4.1,
+    "url": "/minis/tokens/monsters/titan-elder.glb",
+    "bytes": 137572,
+    "sha256": "ce8ef4f16c0f36ad4942a3fd1e6ce7de4b15484287c6eb2de48b6d25eb9f3958",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "trumpet-archon",
+    "label": "Arconte da trombeta",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/trumpet-archon.glb",
+    "bytes": 101148,
+    "sha256": "c816b853399fd5a787f3f6e2f9e04e6ce0b720ba021106ada12b0679b073749f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "uvuudaum",
+    "label": "Uvuudaum",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/uvuudaum.glb",
+    "bytes": 76636,
+    "sha256": "06a174c5c8d471719161a5292cc00882ebf2c197473ae556b8cb9b1398dbbf69",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "xixecal",
+    "label": "Xixecal",
+    "size": "colossal",
+    "targetHeight": 4.15,
+    "url": "/minis/tokens/monsters/xixecal.glb",
+    "bytes": 66720,
+    "sha256": "96996799501d8b0712c9b9b56c640f05a1db249d88e12d4e55b132b4ce974f32",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "werewolf-lord-human-form",
+    "label": "Senhor lobisomem em forma humana",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/werewolf-lord-human-form.glb",
+    "bytes": 131468,
+    "sha256": "1a81af3ec84aa60335f08a4e2bf4f6526d63540da56cd786affa8ee688192211",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "werewolf-lord-hybrid-form",
+    "label": "Senhor lobisomem em forma híbrida",
+    "size": "large",
+    "targetHeight": 1.7,
+    "url": "/minis/tokens/monsters/werewolf-lord-hybrid-form.glb",
+    "bytes": 120448,
+    "sha256": "50ac2bbeb6495cb327dca135460b534b2ec817917e64f7595bac46bb92fdcf4b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

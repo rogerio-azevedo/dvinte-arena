@@ -49443,7 +49443,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 20 · Outsider · PV 225 · CA 40 · BBA +18.",
     "support": "reference",
@@ -53511,7 +53512,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 21 · Outsider · PV 114 · CA 51 · BBA +4.",
     "support": "reference",
@@ -71713,7 +71715,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 21 · Outsider · PV 370 · CA 39 · BBA +20.",
     "support": "reference",
@@ -71745,7 +71748,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 30 · Outsider · PV 1015 · CA 58 · BBA +70.",
     "support": "reference",
@@ -73636,7 +73640,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 14 · Outsider · PV 126 · CA 27 · BBA +12.",
     "support": "reference",
@@ -74309,7 +74314,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 27 · Outsider · PV 817 · CA 52 · BBA +38.",
     "support": "reference",
@@ -79097,7 +79103,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 14 · Humanoid · PV 132 · CA 26 · BBA +14.",
     "support": "automated",
@@ -79129,7 +79136,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 14 · Humanoid · PV 132 · CA 19 · BBA +14.",
     "support": "reference",
@@ -80528,7 +80536,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 36 · Outsider · PV 325 · CA 58 · BBA +72.",
     "support": "reference",
