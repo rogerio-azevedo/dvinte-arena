@@ -345,8 +345,14 @@ test("maps greater-barghest to Large 2x2 scale while preserving unrelated fiends
   expect(spec.height * spec.scale).toBeCloseTo(1.35, 2);
   expect(kaykitAttackClip("greater-barghest", "natural", "bite")).toBe("Attack");
 
-  // Unrelated fiends/canines remain generic
-  for (const untouchedId of ["nessian-warhound", "yeth-hound", "hellcat", "hound-archon"]) {
+  // Lote 31 outsiders now resolve to their own dedicated models (never aliased to barghest/hellhound)
+  for (const ownId of ["hellcat", "hound-archon"]) {
+    expect(resolveMonsterToken(ownId)?.id).toBe(ownId);
+    expect(miniSpec(ownId)?.url).toBe(`/minis/tokens/monsters/${ownId}.glb`);
+  }
+
+  // Unrelated outsiders outside CR 1-13 remain generic
+  for (const untouchedId of ["balor", "angel-astral-deva"]) {
     expect(resolveMonsterToken(untouchedId)).toBeUndefined();
     expect(miniSpec(untouchedId)?.url).toBe(KAYKIT_GENERIC_ENEMY);
   }

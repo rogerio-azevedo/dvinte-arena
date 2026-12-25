@@ -1,0 +1,312 @@
+[
+  {
+    "id": "hellcat",
+    "label": "Gato infernal",
+    "size": "large",
+    "targetHeight": 1.32,
+    "url": "/minis/tokens/monsters/hellcat.glb",
+    "bytes": 120872,
+    "sha256": "1f08044f1e50138087205034182ab3025f4c1795a3d6800d580ef5198d0601ab",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "hezrou",
+    "label": "Hezrou",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/hezrou.glb",
+    "bytes": 109636,
+    "sha256": "646b40b53bb68c03470e34a037428932429b1258ecc53ac9b8c42abe864c9a79",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "hound-archon",
+    "label": "Arconte canino",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/hound-archon.glb",
+    "bytes": 111652,
+    "sha256": "1bd7c3e42ef9b64d2eff723fcaac8003abbb875d4218d6e033bdc2573655b959",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "howler",
+    "label": "Uivador",
+    "size": "large",
+    "targetHeight": 1.38,
+    "url": "/minis/tokens/monsters/howler.glb",
+    "bytes": 110728,
+    "sha256": "e0091977a539c5e0d775dd75fcfaf99566a1e1937d487840cf7df47fe267d18a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "ice-devil",
+    "label": "Diabo do gelo",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/ice-devil.glb",
+    "bytes": 102712,
+    "sha256": "c577dc4549239427a4021cfdb70a5cd4d5db74f6382ffa43be3ce19e2f8165c7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "imp",
+    "label": "Diabrete",
+    "size": "tiny",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/imp.glb",
+    "bytes": 84448,
+    "sha256": "ecc905f32e8c6bc2e37ce470eeb8f1fe1ba1fbcc93031df8ad65472ffdfcbae4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "janni",
+    "label": "Jann",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/janni.glb",
+    "bytes": 118296,
+    "sha256": "d451756d904a76bc50ff754bca780adcc651c9451c95c4a1fda8235874d3a761",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "lantern-archon",
+    "label": "Arconte da lanterna",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/lantern-archon.glb",
+    "bytes": 150032,
+    "sha256": "c9a7fa71d53979e6a97137410e8ffe8170d82761cdc93a91f5101b06e57dc95a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "leonal",
+    "label": "Leonal",
+    "size": "medium",
+    "targetHeight": 1.06,
+    "url": "/minis/tokens/monsters/leonal.glb",
+    "bytes": 113120,
+    "sha256": "1a87c83ceee7753cb0c52d0853f809eb51a749c827e9129468213b07292d353d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "lillend",
+    "label": "Lillend",
+    "size": "large",
+    "targetHeight": 1.62,
+    "url": "/minis/tokens/monsters/lillend.glb",
+    "bytes": 147424,
+    "sha256": "79bfd920571f6798ddbb5ea4111c7b04d2c2f666d75f2c857ea1633528349004",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]

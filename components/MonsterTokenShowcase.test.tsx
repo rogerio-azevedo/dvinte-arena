@@ -31,6 +31,16 @@ vi.mock("next/dynamic", () => ({
 
 afterEach(cleanup);
 
+function findButton(label: string | RegExp): HTMLButtonElement {
+  const buttons = Array.from(document.querySelectorAll("button"));
+  const match =
+    typeof label === "string"
+      ? buttons.find((btn) => (btn.textContent ?? "").trim() === label)
+      : buttons.find((btn) => label.test((btn.textContent ?? "").trim()));
+  if (!match) throw new Error(`Button not found: ${String(label)}`);
+  return match;
+}
+
 describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
   test("switches directly between new GLBs and targets the correct animation actor", () => {
     render(<MonsterTokenShowcase />);
@@ -297,17 +307,17 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Urso lendário/, "legendary-bear", "large", "560 ms"],
       [/Cavalo leve/, "horse-light", "large", "510 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe("natural");
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -329,14 +339,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Elasmossauro\s*Enorme/, "elasmosaurus", "huge", "560 ms"],
       [/^Guepardo\s*Médio/, "cheetah", "medium", "430 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -357,14 +367,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Víbora enorme\s*Enorme/, "snake-huge-viper", "huge", "530 ms"],
       [/^Tiranossauro\s*Enorme/, "tyrannosaurus", "huge", "580 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -385,14 +395,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Crocodilo gigante\s*Enorme/, "crocodile-giant", "huge", "540 ms"],
       [/^Símio\s*Grande/, "ape", "large", "495 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -413,14 +423,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Raia-manta\s*Grande/, "manta-ray", "large", "480 ms"],
       [/^Elefante\s*Enorme/, "elephant", "huge", "590 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -441,14 +451,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Hidra de seis cabeças\s*Enorme/, "six-headed-hydra", "huge", "520 ms"],
       [/^Polvo\s*Pequeno/, "octopus", "small", "440 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -469,14 +479,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Androsfinge\s*Grande/, "androsphinx", "large", "525 ms"],
       [/^Androsfinge\s*Grande/, "androsphinx", "large", "525 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -497,14 +507,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Saqueador etéreo\s*Médio/, "ethereal-marauder", "medium", "465 ms"],
       [/^Aranea\s*Médio/, "aranea", "medium", "450 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -525,14 +535,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Krenshar\s*Médio/, "krenshar", "medium", "440 ms"],
       [/^Kraken\s*Imenso/, "kraken", "gargantuan", "600 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -553,14 +563,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Gato marinho\s*Grande/, "sea-cat", "large", "495 ms"],
       [/^Lamia\s*Grande/, "lamia", "large", "485 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -581,14 +591,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Lobisomem em forma híbrida\s*Médio/, "werewolf-hybrid-form", "medium", "470 ms"],
       [/^Lagarto elétrico\s*Pequeno/, "shocker-lizard", "small", "420 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -609,14 +619,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Licantropo-tigre em forma de tigre\s*Grande/, "weretiger-tiger-form", "large", "485 ms"],
       [/^Lobisomem em forma de lobo\s*Médio/, "werewolf-wolf-form", "medium", "435 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -637,14 +647,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Gigante das colinas licantropo-javali atroz em forma de gigante\s*Grande/, "hill-giant-dire-wereboar-giant-form", "large", "535 ms"],
       [/^Gnoll\s*Médio/, "gnoll", "medium", "470 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -665,14 +675,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Centopeia monstruosa enorme\s*Enorme/, "monstrous-centipede-huge", "huge", "525 ms"],
       [/^Ettin\s*Grande/, "ettin", "large", "530 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -693,14 +703,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Aranha monstruosa colossal\s*Colossal/, "monstrous-spider-colossal", "colossal", "620 ms"],
       [/^Escorpião monstruoso colossal\s*Colossal/, "monstrous-scorpion-colossal", "colossal", "630 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -721,14 +731,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Enxame de gafanhotos\s*Diminuto/, "locust-swarm", "diminutive", "415 ms"],
       [/^Louva-a-deus gigante\s*Grande/, "giant-praying-mantis", "large", "500 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -749,14 +759,14 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Esqueleto de ettin\s*Grande/, "ettin-skeleton", "large", "530 ms"],
       [/^Devorador\s*Grande/, "devourer", "large", "520 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
     }
   });
@@ -1164,6 +1174,38 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Ghaele\s*Médio/, "ghaele", "medium", "455 ms"],
       [/^Glabrezu\s*Enorme/, "glabrezu", "huge", "575 ms"],
       [/^Couatl psiônico\s*Grande/, "couatl-psionic", "large", "515 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 31 outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Gato infernal\s*Grande/, "hellcat", "large", "500 ms"],
+      [/^Hezrou\s*Grande/, "hezrou", "large", "525 ms"],
+      [/^Arconte canino\s*Médio/, "hound-archon", "medium", "455 ms"],
+      [/^Uivador\s*Grande/, "howler", "large", "505 ms"],
+      [/^Diabo do gelo\s*Grande/, "ice-devil", "large", "530 ms"],
+      [/^Diabrete\s*Miúdo/, "imp", "tiny", "405 ms"],
+      [/^Jann\s*Médio/, "janni", "medium", "450 ms"],
+      [/^Arconte da lanterna\s*Pequeno/, "lantern-archon", "small", "420 ms"],
+      [/^Leonal\s*Médio/, "leonal", "medium", "455 ms"],
+      [/^Lillend\s*Grande/, "lillend", "large", "520 ms"],
+      [/^Gato infernal\s*Grande/, "hellcat", "large", "500 ms"],
     ] as const) {
       fireEvent.click(findBtn(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
