@@ -1,0 +1,312 @@
+[
+  {
+    "id": "frost-giant-jarl-8th-level-blackguard",
+    "label": "Jarl gigante do gelo guarda negro de 8º nível",
+    "size": "large",
+    "targetHeight": 1.88,
+    "url": "/minis/tokens/monsters/frost-giant-jarl-8th-level-blackguard.glb",
+    "bytes": 108544,
+    "sha256": "4c8cc84a17e568e94c3bb06b0ee0f9d1c31840b4fd8bd0e8f0743112e9cb399e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "atropal",
+    "label": "Atropal",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/atropal.glb",
+    "bytes": 84824,
+    "sha256": "24384d25c903a68f10e99736f906e0d300773a1f685270e3069d2236a8c7ad1e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "demilich",
+    "label": "Demilich",
+    "size": "diminutive",
+    "targetHeight": 0.44,
+    "url": "/minis/tokens/monsters/demilich.glb",
+    "bytes": 86348,
+    "sha256": "d363acfda2aaef98db747f5b4a15ed82ebb5e46b6ef39a6d6fad6c670ba108d6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "hunefer",
+    "label": "Hunefer",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/hunefer.glb",
+    "bytes": 115160,
+    "sha256": "898cfbdc0689c340b927d25c8969db1c774e3ffc19c73981e288d4f5acb87aec",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "lavawight",
+    "label": "Aparição de lava",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/lavawight.glb",
+    "bytes": 70408,
+    "sha256": "3e8525122a4cad1cdb476db0d034248383e71517916f3ed442fec6ad445ea961",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "mummy-lord-10th-level-cleric",
+    "label": "Senhor múmia clérigo de 10º nível",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/mummy-lord-10th-level-cleric.glb",
+    "bytes": 114908,
+    "sha256": "abac1c0bfe77e5e4df409505a301c96ce827404d6b61a2c96ff43cc7bf433644",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "nightcrawler",
+    "label": "Rastejador noturno",
+    "size": "gargantuan",
+    "targetHeight": 2.95,
+    "url": "/minis/tokens/monsters/nightcrawler.glb",
+    "bytes": 81636,
+    "sha256": "0ad72aef16d4bfa70ba73c2ecc1c500129254140d0f0e278ac77ebdef1a1c440",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.08
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "nightwalker",
+    "label": "Andarilho noturno",
+    "size": "huge",
+    "targetHeight": 2.42,
+    "url": "/minis/tokens/monsters/nightwalker.glb",
+    "bytes": 57188,
+    "sha256": "4384466545f7b0b5fe4fd3dceff454ae2a42a82203859da4771c7c6b3e82847a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "nightwing",
+    "label": "Asa noturna",
+    "size": "huge",
+    "targetHeight": 2.24,
+    "url": "/minis/tokens/monsters/nightwing.glb",
+    "bytes": 72328,
+    "sha256": "5f8580c650f615ce1e412e798da41f2f0406e77b66577d09ee884bd51b3759ec",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "shadow-of-the-void",
+    "label": "Sombra do vazio",
+    "size": "large",
+    "targetHeight": 1.7,
+    "url": "/minis/tokens/monsters/shadow-of-the-void.glb",
+    "bytes": 52848,
+    "sha256": "f9bf294ee72edabf0635279cb3cc94f572a8599cdf09be1d1feb4a63c464be0d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.96
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

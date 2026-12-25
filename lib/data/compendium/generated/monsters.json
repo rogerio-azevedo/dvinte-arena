@@ -2823,7 +2823,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -2864,7 +2865,7 @@
       "will": 43
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constitution drain, energy drain (2d4 negative levels, Fort DC 59), spell-like abilities, Summon Nightcrawler",
     "specialQualitiesText": "Abomination traits, undead traits, rebuke/command undead, regeneration 20, spell resistance 42, damage reduction 15/good and epic and silver, negative energy aura"
   },
@@ -10865,7 +10866,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -10906,7 +10908,7 @@
       "will": 17
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Trap the soul, fear aura, paralyzing touch, 21st-level wizard spellcaster, Perfect Automatic Still Spell, spell-like abilities",
     "specialQualitiesText": "Magic immunity, phylactery transference, turn resistance +20, damage reduction 15/Epic and bludgeoning, undead traits, acid resistance 20, fire resistance 20, sonic resistance 20, immune to cold, electricity, polymorph, and mind-affecting attacks."
   },
@@ -16869,7 +16871,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -16910,7 +16913,7 @@
       "will": 13
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rock throwing, smite good, sneak attack +2d6",
     "specialQualitiesText": "Aura of despair, aura of evil, command undead, dark blessing, detect good, immunity to cold, low-light vision, poison use, fire resistance 10, rock catching, vulnerability to fire"
   },
@@ -22817,7 +22820,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -22858,7 +22862,7 @@
       "will": 41
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Despair, hunefer rot, spell-like abilities",
     "specialQualitiesText": "Blindsight 300 ft., damage reduction 10/-, fast healing 30, spell resistance 37, undead traits, fire vulnerability"
   },
@@ -24036,7 +24040,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24077,7 +24082,7 @@
       "will": 24
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rend 6d8+31, blazefire, spell-like abilities",
     "specialQualitiesText": "Undead traits, fire subtype, heat aura, spell resistance 34, damage reduction 10/-, fiery hardness"
   },
@@ -27459,7 +27464,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27500,7 +27506,7 @@
       "will": 20
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Despair, mummy rot, rebuke undead, spells",
     "specialQualitiesText": "Damage reduction 5/-, darkvision 60 ft., fire resistance 10, undead traits, vulnerability to fire"
   },
@@ -27821,7 +27827,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27862,7 +27869,7 @@
       "will": 23
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Desecrating aura, energy drain, spell-like abilities, poison, summon undead, swallow whole",
     "specialQualitiesText": "Aversion to daylight, damage reduction 15/silver and magic, darkvision 60 ft., immunity to cold, spell resistance 31, telepathy 100 ft, tremorsense 60 ft., undead traits"
   },
@@ -28004,7 +28011,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -28045,7 +28053,7 @@
       "will": 19
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Crush item, desecrating aura, evil gaze, spell-like abilities, summon undead",
     "specialQualitiesText": "Aversion to daylight, damage reduction 15/silver and magic, darkvision 60 ft., immunity to cold, spell resistance 29, telepathy 100 ft., undead traits"
   },
@@ -28064,7 +28072,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -28105,7 +28114,7 @@
       "will": 17
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Desecrating aura, magic drain, spell-like abilities, summon undead",
     "specialQualitiesText": "Aversion to daylight, damage reduction 15/silver and magic, darkvision 60 ft., immunity to cold, spell resistance 27, telepathy 100 ft., undead traits"
   },
@@ -33247,7 +33256,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -33288,7 +33298,7 @@
       "will": 26
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Blightfire, create spawn, spell-like abilities",
     "specialQualitiesText": "Undead traits, incorporeal traits, turn resistance +6, cold subtype, cold aura, spell resistance 36, damage reduction 10/epic"
   },

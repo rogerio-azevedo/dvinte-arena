@@ -1534,4 +1534,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 42 frost giant jarl and epic undead with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Jarl gigante do gelo guarda negro de 8º nível\s*Grande/, "frost-giant-jarl-8th-level-blackguard", "large", "505 ms"],
+      [/^Atropal\s*Grande/, "atropal", "large", "485 ms"],
+      [/^Demilich\s*Diminuto/, "demilich", "diminutive", "410 ms"],
+      [/^Hunefer\s*Médio/, "hunefer", "medium", "455 ms"],
+      [/^Aparição de lava\s*Médio/, "lavawight", "medium", "450 ms"],
+      [/^Senhor múmia clérigo de 10º nível\s*Médio/, "mummy-lord-10th-level-cleric", "medium", "455 ms"],
+      [/^Rastejador noturno\s*Imenso/, "nightcrawler", "gargantuan", "540 ms"],
+      [/^Andarilho noturno\s*Enorme/, "nightwalker", "huge", "520 ms"],
+      [/^Asa noturna\s*Enorme/, "nightwing", "huge", "515 ms"],
+      [/^Sombra do vazio\s*Grande/, "shadow-of-the-void", "large", "480 ms"],
+      [/^Jarl gigante do gelo guarda negro de 8º nível\s*Grande/, "frost-giant-jarl-8th-level-blackguard", "large", "505 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
