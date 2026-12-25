@@ -56,22 +56,22 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       { label: /Esqueleto da Vigília/, token: "esqueleto-da-vigilia", mini: "human-warrior-skeleton", attack: "Attack", kind: "melee", size: "medium" },
     ];
     for (const entry of [...cases, cases[0]]) {
-      fireEvent.click(screen.getByRole("button", { name: entry.label }));
+      fireEvent.click(findButton(entry.label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${entry.token}`);
       expect(board.getAttribute("data-mini")).toBe(entry.mini);
       expect(board.getAttribute("data-size")).toBe(entry.size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(entry.kind);
       expect(screen.getByRole("status").textContent).toContain(entry.attack);
-      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
-    fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
+    fireEvent.click(findButton("Fallback genérico"));
     expect(board.getAttribute("data-mini")).toBe("aasimar-1st-level-warrior");
-    fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
+    fireEvent.click(findButton(/Aranha Gigante/));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
 
@@ -84,25 +84,25 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Gelatina Ocre/, "ochre-jelly", "large", 742],
       [/Gárgula/, "gargoyle", "medium", 834],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
       if (size === "huge") expect(JSON.parse(board.getAttribute("data-position")!)).toEqual({ x: 3, y: 1 });
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "gargula" } });
-    expect(screen.getByRole("button", { name: /Gárgula.*Voo/ })).toBeTruthy();
+    expect(findButton(/Gárgula.*Voo/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gelatina Ocre/ })).toBeNull();
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Porte" }), { target: { value: "huge" } });
-    expect(screen.getByRole("button", { name: /Cubo Gelatinoso/ })).toBeTruthy();
+    expect(findButton(/Cubo Gelatinoso/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gárgula/ })).toBeNull();
   });
 
@@ -116,21 +116,21 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Espectro/, "espectro", "spectre", "medium", 770],
       [/Guardião Kobold/, "guardiao-kobold", "guardiao-kobold", "small", 640],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "guardiao" } });
-    expect(screen.getByRole("button", { name: /Guardião Kobold/ })).toBeTruthy();
+    expect(findButton(/Guardião Kobold/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Kobold Escama de Cobre/ })).toBeNull();
   });
 
@@ -143,20 +143,20 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Guardião do Abismo/, "guardiao-do-abismo", "huge", "natural", 1434],
       [/Sineiro Corrompido/, "sineiro-corrompido", "medium", "ranged-touch", 928],
     ] as const) {
-      const card = screen.getByRole("button", { name: label });
+      const card = findButton(label);
       expect(card.textContent).toContain("Arte de campanha");
       fireEvent.click(card);
       expect(board.getAttribute("data-mini")).toBe(id);
       expect(board.getAttribute("data-size")).toBe(size);
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
       if (kind === "ranged-touch") expect(screen.getByRole("status").textContent).toContain("Spell_Origin");
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -166,11 +166,11 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     render(<MonsterTokenShowcase />);
     const board = screen.getByTestId("showcase-board");
     fireEvent.change(screen.getByRole("searchbox", { name: "Buscar miniatura" }), { target: { value: "mimico" } });
-    fireEvent.click(screen.getByRole("button", { name: /Mímico de Caixote/ }));
+    fireEvent.click(findButton(/Mímico de Caixote/));
     expect(board.getAttribute("data-mini")).toBe("mimic");
     expect(board.getAttribute("data-size")).toBe("large");
     expect(screen.getByRole("status").textContent).toContain("(Idle)");
-    fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+    fireEvent.click(findButton("Atacar"));
     expect(board.getAttribute("data-fx-kind")).toBe("natural");
     expect(screen.getByRole("status").textContent).toContain("638 ms");
     expect(screen.getByText(/Disguise, Reveal \(na ficha\)/)).toBeTruthy();
@@ -186,19 +186,19 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Minotauro da Passagem/, "minotauro-da-passagem", "minotaur", "large", "melee", 486],
       [/Bugbear Mercenário/, "bugbear-mercenario", "bugbear", "medium", "melee", 467],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(screen.getByRole("status").textContent).toContain(`${cue} ms`);
-      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -214,22 +214,22 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Monte ambulante/, "monte-ambulante", "shambling-mound", "large", "natural", "519 ms"],
       [/Coruja-urso/, "coruja-urso", "owlbear", "large", "natural", "441 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(screen.getByRole("status").textContent).toContain(cue);
       if (kind === "ranged") {
         expect(screen.getByRole("status").textContent).toContain("Arrow_Origin");
       }
-      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -245,19 +245,19 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Mohrg/, "mohrg", "mohrg", "medium", "natural", "412 ms"],
       [/Múmia/, "mumia", "mummy", "medium", "natural", "509 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -273,19 +273,19 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/Vrock/, "vrock", "vrock", "large", "natural", "461 ms"],
       [/Cão Infernal/, "cao-infernal", "hellhound", "medium", "natural", "426 ms"],
     ] as const) {
-      fireEvent.click(screen.getByRole("button", { name: label }));
+      fireEvent.click(findButton(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
       expect(board.getAttribute("data-mini")).toBe(miniId);
       expect(board.getAttribute("data-size")).toBe(size);
-      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      fireEvent.click(findButton("Mover"));
       expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      fireEvent.click(findButton("Atacar"));
       expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
       expect(board.getAttribute("data-fx-kind")).toBe(kind);
       expect(screen.getByRole("status").textContent).toContain(cue);
-      fireEvent.click(screen.getByRole("button", { name: "Reagir (Hit)" }));
+      fireEvent.click(findButton("Reagir (Hit)"));
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
-      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      fireEvent.click(findButton("Morrer"));
       expect(board.getAttribute("data-killed")).toBe("true");
       expect(screen.getByRole("status").textContent).toContain("Death");
     }
@@ -1297,6 +1297,38 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Gavião\s*Miúdo/, "hawk", "tiny", "415 ms"],
       [/^Lagarto\s*Miúdo/, "lizard", "tiny", "410 ms"],
       [/^Babuíno\s*Médio/, "baboon", "medium", "430 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 35 animals with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Macaco\s*Miúdo/, "monkey", "tiny", "415 ms"],
+      [/^Coruja\s*Miúdo/, "owl", "tiny", "420 ms"],
+      [/^Pônei\s*Médio/, "pony", "medium", "450 ms"],
+      [/^Pônei de guerra\s*Médio/, "pony-war", "medium", "455 ms"],
+      [/^Boto\s*Médio/, "porpoise", "medium", "440 ms"],
+      [/^Rato\s*Miúdo/, "rat", "tiny", "405 ms"],
+      [/^Corvo\s*Miúdo/, "raven", "tiny", "415 ms"],
+      [/^Víbora pequena\s*Pequeno/, "snake-small-viper", "small", "425 ms"],
+      [/^Víbora minúscula\s*Miúdo/, "snake-tiny-viper", "tiny", "405 ms"],
+      [/^Sapo\s*Diminuto/, "toad", "diminutive", "400 ms"],
+      [/^Macaco\s*Miúdo/, "monkey", "tiny", "415 ms"],
     ] as const) {
       fireEvent.click(findBtn(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);

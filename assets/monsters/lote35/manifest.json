@@ -1,0 +1,312 @@
+[
+  {
+    "id": "monkey",
+    "label": "Macaco",
+    "size": "tiny",
+    "targetHeight": 0.44,
+    "url": "/minis/tokens/monsters/monkey.glb",
+    "bytes": 133416,
+    "sha256": "cec3f728f21b65fd5a41485e6f04cc7ef00bbd3fd99c0367fc3eb14b935d717b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "owl",
+    "label": "Coruja",
+    "size": "tiny",
+    "targetHeight": 0.46,
+    "url": "/minis/tokens/monsters/owl.glb",
+    "bytes": 171248,
+    "sha256": "a3f3d361c1ed5c43252ca7595ea61a28fc6b077e98058a98d694a40f5bd6e7bc",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "pony",
+    "label": "Pônei",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/pony.glb",
+    "bytes": 106332,
+    "sha256": "d2ce52f039b8f5d68c360fa5a4f820bd100d3ca0d317368e0c630f067c344d8e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "pony-war",
+    "label": "Pônei de guerra",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/pony-war.glb",
+    "bytes": 133064,
+    "sha256": "ac3b560a3f81a09bdf83fd2d09487983784b7cc2e71211ef99adcb2cf59f9ead",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "porpoise",
+    "label": "Boto",
+    "size": "medium",
+    "targetHeight": 0.62,
+    "url": "/minis/tokens/monsters/porpoise.glb",
+    "bytes": 89960,
+    "sha256": "83f5323ca5e0e54e60fe09b75d20275ea603d1e028d6c17157061e4e66815381",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "rat",
+    "label": "Rato",
+    "size": "tiny",
+    "targetHeight": 0.3,
+    "url": "/minis/tokens/monsters/rat.glb",
+    "bytes": 117780,
+    "sha256": "85e91aef9b79c6888965cf7e1339a561a4e77da7875145eb7187d33806019155",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.81
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "raven",
+    "label": "Corvo",
+    "size": "tiny",
+    "targetHeight": 0.44,
+    "url": "/minis/tokens/monsters/raven.glb",
+    "bytes": 127228,
+    "sha256": "f1030b04dca3851fc6d73174d6ade91007c4a6439f2735b329e830e43df0a542",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "snake-small-viper",
+    "label": "Víbora pequena",
+    "size": "small",
+    "targetHeight": 0.46,
+    "url": "/minis/tokens/monsters/snake-small-viper.glb",
+    "bytes": 60896,
+    "sha256": "c291ab52734ac5c563f229c54c673add46e7696988cab98973ad56a62d2d7376",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "snake-tiny-viper",
+    "label": "Víbora minúscula",
+    "size": "tiny",
+    "targetHeight": 0.34,
+    "url": "/minis/tokens/monsters/snake-tiny-viper.glb",
+    "bytes": 60896,
+    "sha256": "4852f74c710eeed26ea3b03c83f940ae0717bc22c80bd23500f56adf2df0e621",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.81
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "toad",
+    "label": "Sapo",
+    "size": "diminutive",
+    "targetHeight": 0.3,
+    "url": "/minis/tokens/monsters/toad.glb",
+    "bytes": 168988,
+    "sha256": "6533d422079f59c8021251b8ef2b6bb75e967db3b81b794f7161d32593aeff6f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.8
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  }
+]

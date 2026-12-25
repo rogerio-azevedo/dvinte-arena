@@ -25,6 +25,7 @@ import {
   deriveTransformedAttacks,
   deriveTransformedSpecialAbilities,
   formatTransformationDurationPt,
+  hasFormUniqueVisualAsset,
   isEligiblePolymorphForm,
   isEligibleWildShapeForm,
   listEligibleTransformationForms,
@@ -323,11 +324,11 @@ describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e v
     expect(kaykitAttackClip("fleshraker", "natural", "bite")).toBe("Bite");
     expect(kaykitAttackClip("fleshraker", "natural", "tail")).toBe("Tail");
     expect(kaykitAttackClip("cave-troll", "natural", "bite")).toBe("Bite");
-    // Forma sem GLB próprio continua sinalizando honestamente "fallback"
-    const fallbackForms = listEligibleTransformationForms(hero, "wild-shape").filter(
-      (f) => f.visualAssetStatus === "fallback",
-    );
-    expect(fallbackForms.length).toBeGreaterThan(0);
+    // Todas as formas elegíveis de Forma Selvagem (Druida 8) agora possuem GLB próprio; IDs não registrados seguem retornando falso
+    const eligibleWildShape = listEligibleTransformationForms(hero, "wild-shape");
+    expect(eligibleWildShape.length).toBeGreaterThan(0);
+    expect(eligibleWildShape.every((f) => f.visualAssetStatus === "unique")).toBe(true);
+    expect(hasFormUniqueVisualAsset("unregistered-form-sentinel")).toBe(false);
     expect(figureLoadoutKey(transformed)).not.toBe(baseKey);
     expect(state.log.some((e) => e.type === "transform" && e.transformationFormId === "fleshraker")).toBe(
       true,
