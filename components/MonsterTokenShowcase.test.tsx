@@ -509,4 +509,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 09 frost worm, girallon, gorgon, kraken, and magical beasts with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Verme do gelo\s*Enorme/, "frost-worm", "huge", "560 ms"],
+      [/^Girallon\s*Grande/, "girallon", "large", "505 ms"],
+      [/^Górgona\s*Grande/, "gorgon", "large", "530 ms"],
+      [/^Glutão cinzento\s*Enorme/, "gray-glutton", "huge", "545 ms"],
+      [/^Rasgador cinzento\s*Grande/, "gray-render", "large", "525 ms"],
+      [/^Enxame de vespas infernais\s*Diminuto/, "hellwasp-swarm", "diminutive", "420 ms"],
+      [/^Hipogrifo\s*Grande/, "hippogriff", "large", "490 ms"],
+      [/^Corcel grisalho\s*Grande/, "hoary-steed", "large", "515 ms"],
+      [/^Kraken\s*Imenso/, "kraken", "gargantuan", "600 ms"],
+      [/^Krenshar\s*Médio/, "krenshar", "medium", "440 ms"],
+      [/^Kraken\s*Imenso/, "kraken", "gargantuan", "600 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

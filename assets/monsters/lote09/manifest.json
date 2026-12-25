@@ -1,0 +1,322 @@
+[
+  {
+    "id": "frost-worm",
+    "label": "Verme do gelo",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/frost-worm.glb",
+    "targetHeight": 1.92,
+    "impactCueMs": 560,
+    "bytes": 109388,
+    "sha256": "f0e111bb483aa62ceb80058656dda26570e307ec272213a291ca8f3dfa6712be",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "girallon",
+    "label": "Girallon",
+    "size": "large",
+    "url": "/minis/tokens/monsters/girallon.glb",
+    "targetHeight": 1.62,
+    "impactCueMs": 505,
+    "bytes": 190696,
+    "sha256": "4028026b7d195b77c36c5806e06abb1e3855967e02ab7d8c4f140d5415762f50",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gorgon",
+    "label": "Górgona",
+    "size": "large",
+    "url": "/minis/tokens/monsters/gorgon.glb",
+    "targetHeight": 1.46,
+    "impactCueMs": 530,
+    "bytes": 295268,
+    "sha256": "15d5b9cd7f1244de8a910ad9c76ebfdd64bfd077e86b41423ed0efefd3307166",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gray-glutton",
+    "label": "Glutão cinzento",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/gray-glutton.glb",
+    "targetHeight": 1.72,
+    "impactCueMs": 545,
+    "bytes": 278692,
+    "sha256": "cc34cbc8fbb4f1d7801893ab6de11f402103e91aa33a14e1d7e7174b865f9692",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gray-render",
+    "label": "Rasgador cinzento",
+    "size": "large",
+    "url": "/minis/tokens/monsters/gray-render.glb",
+    "targetHeight": 1.68,
+    "impactCueMs": 525,
+    "bytes": 179804,
+    "sha256": "79b2f90752fa48d383232264461ca6707736a4fc8c9d8f642189b2759c7fa14e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "hellwasp-swarm",
+    "label": "Enxame de vespas infernais",
+    "size": "diminutive",
+    "url": "/minis/tokens/monsters/hellwasp-swarm.glb",
+    "targetHeight": 0.44,
+    "impactCueMs": 420,
+    "bytes": 311356,
+    "sha256": "a3057e9ed723c6c3e3de1356ed263ae421611603eac52dc0e6c48e58b917568c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "hippogriff",
+    "label": "Hipogrifo",
+    "size": "large",
+    "url": "/minis/tokens/monsters/hippogriff.glb",
+    "targetHeight": 1.54,
+    "impactCueMs": 490,
+    "bytes": 314192,
+    "sha256": "3f6f2c067cd67a7468c3196c6f1e1e6834ed1e0536b82406d5e6772055ce9232",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.98
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "hoary-steed",
+    "label": "Corcel grisalho",
+    "size": "large",
+    "url": "/minis/tokens/monsters/hoary-steed.glb",
+    "targetHeight": 1.6,
+    "impactCueMs": 515,
+    "bytes": 261924,
+    "sha256": "5d7b096a0fdf2eed0b387f0550efefa545c759c9f7fef1179bcaae299c4e85d2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "kraken",
+    "label": "Kraken",
+    "size": "gargantuan",
+    "url": "/minis/tokens/monsters/kraken.glb",
+    "targetHeight": 2.38,
+    "impactCueMs": 600,
+    "bytes": 258480,
+    "sha256": "6cb8fcd8c2c57ee9d70b5b574ad045647d326484b1a8cb6188b78099babeee7e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.2
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "krenshar",
+    "label": "Krenshar",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/krenshar.glb",
+    "targetHeight": 0.72,
+    "impactCueMs": 440,
+    "bytes": 278136,
+    "sha256": "cf8fc6581675440823ad7d110cd89c2d959d1660646aa0a5c8466ef651ab1067",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
