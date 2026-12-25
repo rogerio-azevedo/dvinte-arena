@@ -93,10 +93,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 187 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(187);
+  test("registers all 197 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(197);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(187);
+    expect(new Set(ids).size).toBe(197);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -355,7 +355,7 @@ describe("Integrated Buddy monster GLB registry", () => {
   });
 
   test("unmapped monsters keep Skeleton_Minion fallback and catalog reports supported SRD unique entries", () => {
-    expect(miniSpec("gnoll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("aasimar-1st-level-warrior")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("zombie")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("human-warrior-skeleton")?.url).toBe(ESQUELETO_DA_VIGILIA_TOKEN.url);
     expect(miniSpec("bugbear")?.url).toBe(BUGBEAR_MERCENARIO_TOKEN.url);
@@ -375,8 +375,8 @@ describe("Integrated Buddy monster GLB registry", () => {
     expect(miniSpec("greater-barghest")?.url).toBe(BARGHEST_TOKEN.url);
     expect(miniSpec("chain-devil")?.url).toBe(DIABO_DAS_CORRENTES_TOKEN.url);
     expect(miniSpec("vrock")?.url).toBe(VROCK_TOKEN.url);
-    expect(isKaykitMonster("gnoll")).toBe(true);
-    expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
+    expect(isKaykitMonster("aasimar-1st-level-warrior")).toBe(true);
+    expect(kaykitLoadout("aasimar-1st-level-warrior", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });

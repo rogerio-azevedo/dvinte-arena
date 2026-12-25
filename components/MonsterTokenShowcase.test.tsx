@@ -60,7 +60,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(screen.getByRole("button", { name: "Fallback genérico" }));
-    expect(board.getAttribute("data-mini")).toBe("gnoll");
+    expect(board.getAttribute("data-mini")).toBe("aasimar-1st-level-warrior");
     fireEvent.click(screen.getByRole("button", { name: /Aranha Gigante/ }));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
@@ -608,6 +608,34 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Licantropo-tigre em forma híbrida\s*Grande/, "weretiger-hybrid-form", "large", "500 ms"],
       [/^Licantropo-tigre em forma de tigre\s*Grande/, "weretiger-tiger-form", "large", "485 ms"],
       [/^Lobisomem em forma de lobo\s*Médio/, "werewolf-wolf-form", "medium", "435 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 13 humanoids and hill giant dire wereboar forms with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Blue psion de 1º nível \(telepata\)\s*Pequeno/, "blue-1st-level-psion-telepath", "small", "430 ms"],
+      [/^Drow guerreiro de 1º nível\s*Médio/, "drow-1st-level-warrior", "medium", "455 ms"],
+      [/^Duergar guerreiro de 1º nível\s*Médio/, "duergar-1st-level-warrior", "medium", "465 ms"],
+      [/^Gnoll\s*Médio/, "gnoll", "medium", "470 ms"],
+      [/^Adepto goblin\s*Pequeno/, "goblin-adept", "small", "420 ms"],
+      [/^Homem-lagarto\s*Médio/, "lizardfolk", "medium", "465 ms"],
+      [/^Svirfneblin guerreiro de 1º nível\s*Pequeno/, "svirfneblin-1st-level-warrior", "small", "440 ms"],
+      [/^Troglodita\s*Médio/, "troglodyte", "medium", "460 ms"],
+      [/^Gigante das colinas licantropo-javali atroz em forma de javali atroz\s*Grande/, "hill-giant-dire-wereboar-dire-boar-form", "large", "510 ms"],
+      [/^Gigante das colinas licantropo-javali atroz em forma de gigante\s*Grande/, "hill-giant-dire-wereboar-giant-form", "large", "535 ms"],
+      [/^Gnoll\s*Médio/, "gnoll", "medium", "470 ms"],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name: label }));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);

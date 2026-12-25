@@ -1,0 +1,302 @@
+[
+  {
+    "id": "blue-1st-level-psion-telepath",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/blue-1st-level-psion-telepath.glb",
+    "bytes": 153552,
+    "sha256": "ea597b426802c28a388b68beadcf0af7378b9a655e17da5fa0b161f6a81533b3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "drow-1st-level-warrior",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/drow-1st-level-warrior.glb",
+    "bytes": 166576,
+    "sha256": "778b2a9a680f09399b8e11fc580f802bae0b5da9817c3fd44afb6543c307c2f1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "duergar-1st-level-warrior",
+    "size": "medium",
+    "targetHeight": 0.84,
+    "url": "/minis/tokens/monsters/duergar-1st-level-warrior.glb",
+    "bytes": 172320,
+    "sha256": "16d217777e784e1c027d2a64d3808c220cf82cbf9276a1aea403638bcc781bbe",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gnoll",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/gnoll.glb",
+    "bytes": 180864,
+    "sha256": "2fb6a6bfecd1eaae845ab9422f4b1d63ad7650ecb39915193459fe5b2a868ede",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "goblin-adept",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/goblin-adept.glb",
+    "bytes": 155588,
+    "sha256": "c4fed6a81ff69a4089792f176afa11b9ccace31c8a71337bc3377f6bcf8dc77f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "lizardfolk",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/lizardfolk.glb",
+    "bytes": 159788,
+    "sha256": "66b552f1e352e2dca8aa6b8d203696d8b436f65d29357e6fec241c2cdf452118",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "svirfneblin-1st-level-warrior",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/svirfneblin-1st-level-warrior.glb",
+    "bytes": 172352,
+    "sha256": "4c570e33cf059053092f8826d6f73d0efac3a218bb89d5ef84370f42f0e23325",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "troglodyte",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/troglodyte.glb",
+    "bytes": 145972,
+    "sha256": "fe3bbbeb35093175ed0fbc49712cd03b7ae9287481606e2ab024a6ec1cd59e6e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.92
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "hill-giant-dire-wereboar-dire-boar-form",
+    "size": "large",
+    "targetHeight": 1.38,
+    "url": "/minis/tokens/monsters/hill-giant-dire-wereboar-dire-boar-form.glb",
+    "bytes": 263880,
+    "sha256": "82184b4980362c60a3044a1c1fbb71d95772aee467ebbf3269d212e57fdb402a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "hill-giant-dire-wereboar-giant-form",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/hill-giant-dire-wereboar-giant-form.glb",
+    "bytes": 143900,
+    "sha256": "6addcf9560e7ed4507562c0d087cb5e70a7c811bff197c09c3adea66cc462152",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.07
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]

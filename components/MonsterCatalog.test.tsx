@@ -494,4 +494,30 @@ describe("MonsterCatalog", () => {
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
   });
+
+  test("switches directly across all 10 Lote 13 humanoids and hill giant dire wereboar forms as unique animated tokens", () => {
+    const ids = [
+      "blue-1st-level-psion-telepath",
+      "drow-1st-level-warrior",
+      "duergar-1st-level-warrior",
+      "gnoll",
+      "goblin-adept",
+      "lizardfolk",
+      "svirfneblin-1st-level-warrior",
+      "troglodyte",
+      "hill-giant-dire-wereboar-dire-boar-form",
+      "hill-giant-dire-wereboar-giant-form",
+    ];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(10);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

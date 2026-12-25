@@ -45,14 +45,15 @@ describe("kaykitLoadout", () => {
   });
 
   test("generic monsters carry the skeleton blade and shield while embedded monsters keep their own weapons", () => {
-    expect(kaykitLoadout("gnoll", "claw", false)).toEqual({
+    expect(kaykitLoadout("aasimar-1st-level-warrior", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("gnoll", "scimitar", false)).toEqual({
+    expect(kaykitLoadout("aasimar-1st-level-warrior", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
+    expect(kaykitLoadout("gnoll", "battleaxe", false)).toBeNull();
     expect(kaykitLoadout("goblin", "spear", false)).toBeNull();
     expect(kaykitLoadout("wolf", "bite", false)).toBeNull();
     expect(kaykitLoadout("bugbear", "morningstar", true)).toBeNull();
@@ -126,7 +127,8 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("greater-barghest", "natural", "bite")).toBe("Attack");
     expect(kaykitAttackClip("chain-devil", "melee", "chain")).toBe("Attack");
     expect(kaykitAttackClip("vrock", "natural", "claw")).toBe("Attack");
-    expect(kaykitAttackClip("gnoll", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
+    expect(kaykitAttackClip("gnoll", "melee", "battleaxe")).toBe("Attack");
+    expect(kaykitAttackClip("aasimar-1st-level-warrior", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 

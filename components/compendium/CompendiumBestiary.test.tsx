@@ -224,12 +224,12 @@ describe("CompendiumEntryView — sub-abas de monstro, lazy 3D e honestidade de 
     expect(screen.getAllByText(/Manual \/ Mestre/i).length).toBeGreaterThan(0);
   });
 
-  test("criatura de modelo genérico (Gnoll) exibe rótulo genérico explícito", async () => {
-    render(<CompendiumEntryView data={makeMonsterPayload("gnoll")} monsterView="token" />);
+  test("criatura de modelo genérico (Aasimar guerreiro de 1º nível) exibe rótulo genérico explícito", async () => {
+    render(<CompendiumEntryView data={makeMonsterPayload("aasimar-1st-level-warrior")} monsterView="token" />);
 
     expect(screen.getByTestId("monster-token-badge").textContent).toBe("Modelo genérico");
     const preview = await screen.findByTestId("mock-monster-token-preview");
-    expect(preview.getAttribute("data-monster")).toBe("gnoll");
+    expect(preview.getAttribute("data-monster")).toBe("aasimar-1st-level-warrior");
     expect(preview.getAttribute("data-token-status")).toBe("generic");
   });
 });

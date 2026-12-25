@@ -305,6 +305,6 @@ test("preserves all four Codex legendary beast tokens alongside this batch witho
     expect(miniSpec(codexId)?.url).toBe(`/minis/tokens/monsters/${codexId}.glb`);
     expect(catalog.find((e) => e.id === codexId)?.token).toBe("unique");
   }
-  expect(resolveMonsterToken("gnoll")).toBeUndefined();
-  expect(miniSpec("gnoll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+  expect(resolveMonsterToken("aasimar-1st-level-warrior")).toBeUndefined();
+  expect(miniSpec("aasimar-1st-level-warrior")?.url).toBe(KAYKIT_GENERIC_ENEMY);
 });

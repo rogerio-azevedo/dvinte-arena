@@ -157,7 +157,8 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
       ["Dragão Vermelho adulto", "red-dragon-adult", "unique"],
       ["Cão Infernal", "hellhound", "unique"],
       ["Vrock", "vrock", "unique"],
-      ["Gnoll", "gnoll", "generic"],
+      ["Gnoll", "gnoll", "unique"],
+      ["Aasimar guerreiro de 1º nível", "aasimar-1st-level-warrior", "generic"],
       ["Gigante do fogo", "fire-giant", "unique"],
       ["Elemental do fogo médio", "fire-elemental-medium", "unique"],
     ] as const) {
