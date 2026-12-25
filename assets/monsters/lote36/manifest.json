@@ -1,0 +1,312 @@
+[
+  {
+    "id": "weasel",
+    "label": "Doninha",
+    "size": "tiny",
+    "targetHeight": 0.3,
+    "url": "/minis/tokens/monsters/weasel.glb",
+    "bytes": 122272,
+    "sha256": "f9a9b1db0865e429a30e24ff76f012afe01097c614e379ca1403c716ac78b832",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "giant-fire-beetle",
+    "label": "Besouro de fogo gigante",
+    "size": "small",
+    "targetHeight": 0.42,
+    "url": "/minis/tokens/monsters/giant-fire-beetle.glb",
+    "bytes": 115228,
+    "sha256": "e2cfac4a965067de292be88f6926c45fed8fdf459f7d4bf61ae0abd0c6c00a5a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-medium",
+    "label": "Centopeia monstruosa média",
+    "size": "medium",
+    "targetHeight": 0.52,
+    "url": "/minis/tokens/monsters/monstrous-centipede-medium.glb",
+    "bytes": 169700,
+    "sha256": "1c709b9aa796a1f72954c0465edf31c7605c9ba94dcdf10f7639b69498ca4bc2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-small",
+    "label": "Centopeia monstruosa pequena",
+    "size": "small",
+    "targetHeight": 0.4,
+    "url": "/minis/tokens/monsters/monstrous-centipede-small.glb",
+    "bytes": 143828,
+    "sha256": "3eae0ec7d4c35bd0f86c55f42d4a3d8f490daf5019da996aa23346efaa6e7a8d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-tiny",
+    "label": "Centopeia monstruosa minúscula",
+    "size": "tiny",
+    "targetHeight": 0.28,
+    "url": "/minis/tokens/monsters/monstrous-centipede-tiny.glb",
+    "bytes": 117912,
+    "sha256": "7825662509417a87651ba952b2c7c3356e7224c7a9958e0750095f49c4bf6b15",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-small",
+    "label": "Escorpião monstruoso pequeno",
+    "size": "small",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-small.glb",
+    "bytes": 115984,
+    "sha256": "ce424df4eeec14ff173d7bc5433e4ee7a8e6b585c65e0cf4ea0164f321426a07",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-tiny",
+    "label": "Escorpião monstruoso minúsculo",
+    "size": "tiny",
+    "targetHeight": 0.34,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-tiny.glb",
+    "bytes": 115980,
+    "sha256": "3234a838befc67abe5e1f86bb7f2cb44d639686305c3b7d7e3f4d0fe6760b412",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-spider-small",
+    "label": "Aranha monstruosa pequena",
+    "size": "small",
+    "targetHeight": 0.46,
+    "url": "/minis/tokens/monsters/monstrous-spider-small.glb",
+    "bytes": 119308,
+    "sha256": "34aec8cb6d2e4b37688d3d98af3868cac059813df6e726fae4d3210fb5a2e7fc",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "monstrous-spider-tiny",
+    "label": "Aranha monstruosa minúscula",
+    "size": "tiny",
+    "targetHeight": 0.32,
+    "url": "/minis/tokens/monsters/monstrous-spider-tiny.glb",
+    "bytes": 119328,
+    "sha256": "ec0c23375e044b85903c2f23d91e8dda18e7229c85d545bee07ac4ae71810204",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "dwarf-1st-level-warrior",
+    "label": "Anão guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/dwarf-1st-level-warrior.glb",
+    "bytes": 184728,
+    "sha256": "096846bff88a949842a69b829a6da481c5d0013892483dd619f05fbc5bed9727",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  }
+]

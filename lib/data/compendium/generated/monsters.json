@@ -13119,7 +13119,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -13160,7 +13161,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Dwarf traits",
     "specialQualitiesText": "Darkvision 60 ft., dwarf traits"
   },
@@ -17655,7 +17656,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -17695,7 +17697,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Darkvision 60 ft., vermin traits"
   },
   {
@@ -26188,7 +26190,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26229,7 +26232,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Darkvision 60 ft., vermin traits"
   },
@@ -26249,7 +26252,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26290,7 +26294,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Darkvision 60 ft., vermin traits"
   },
@@ -26310,7 +26314,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26351,7 +26356,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison",
     "specialQualitiesText": "Darkvision 60 ft., vermin traits"
   },
@@ -26681,7 +26686,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26722,7 +26728,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 1d3-1, improved grab, poison",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
   },
@@ -26742,7 +26748,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -26783,7 +26790,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Constrict 1d2-4, improved grab, poison",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
   },
@@ -27116,7 +27123,8 @@
       "bestiario",
       "core",
       "small",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27157,7 +27165,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "controller",
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
   },
@@ -27177,7 +27185,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27218,7 +27227,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Poison, web",
     "specialQualitiesText": "Darkvision 60 ft., tremorsense 60 ft., vermin traits"
   },
@@ -38768,7 +38777,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -38809,7 +38819,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Attach",
     "specialQualitiesText": "Low-light vision, scent"
   },

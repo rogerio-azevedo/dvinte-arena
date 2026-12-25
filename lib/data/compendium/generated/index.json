@@ -23262,7 +23262,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 6 · CA 16 · BBA +1.",
     "support": "reference",
@@ -29621,7 +29622,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/3 · Vermin · PV 4 · CA 16 · BBA +0.",
     "support": "automated",
@@ -44306,7 +44308,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Vermin · PV 4 · CA 14 · BBA +0.",
     "support": "reference",
@@ -44338,7 +44341,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/4 · Vermin · PV 2 · CA 14 · BBA +0.",
     "support": "reference",
@@ -44370,7 +44374,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/8 · Vermin · PV 1 · CA 14 · BBA +0.",
     "support": "reference",
@@ -44567,7 +44572,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Vermin · PV 6 · CA 14 · BBA +0.",
     "support": "reference",
@@ -44599,7 +44605,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/4 · Vermin · PV 4 · CA 14 · BBA +0.",
     "support": "reference",
@@ -44799,7 +44806,8 @@
       "bestiario",
       "core",
       "small",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Vermin · PV 4 · CA 14 · BBA +0.",
     "support": "automated",
@@ -44831,7 +44839,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/4 · Vermin · PV 2 · CA 15 · BBA +0.",
     "support": "reference",
@@ -78425,7 +78434,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/4 · Animal · PV 2 · CA 14 · BBA +0.",
     "support": "reference",

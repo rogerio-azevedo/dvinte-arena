@@ -1342,4 +1342,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 36 weasel, vermin, and dwarf with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Doninha\s*Miúdo/, "weasel", "tiny", "410 ms"],
+      [/^Besouro de fogo gigante\s*Pequeno/, "giant-fire-beetle", "small", "430 ms"],
+      [/^Centopeia monstruosa média\s*Médio/, "monstrous-centipede-medium", "medium", "440 ms"],
+      [/^Centopeia monstruosa pequena\s*Pequeno/, "monstrous-centipede-small", "small", "425 ms"],
+      [/^Centopeia monstruosa minúscula\s*Miúdo/, "monstrous-centipede-tiny", "tiny", "410 ms"],
+      [/^Escorpião monstruoso pequeno\s*Pequeno/, "monstrous-scorpion-small", "small", "435 ms"],
+      [/^Escorpião monstruoso minúsculo\s*Miúdo/, "monstrous-scorpion-tiny", "tiny", "415 ms"],
+      [/^Aranha monstruosa pequena\s*Pequeno/, "monstrous-spider-small", "small", "430 ms"],
+      [/^Aranha monstruosa minúscula\s*Miúdo/, "monstrous-spider-tiny", "tiny", "410 ms"],
+      [/^Anão guerreiro de 1º nível\s*Médio/, "dwarf-1st-level-warrior", "medium", "455 ms"],
+      [/^Doninha\s*Miúdo/, "weasel", "tiny", "410 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
