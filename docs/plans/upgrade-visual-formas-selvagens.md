@@ -28,3 +28,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 - [Lote 02 · 3 modelos](wildshape/02.png) — Diferencia as penas caudais e os traços dos raptores e refina o elasmossauro.
 
 - [Lote 05 · 10 modelos](wildshape/05.png) — Refina as feras atrozes, a musculatura dos canídeos, a raia e o elefante.
+
+- [Lote 04 · 7 modelos](wildshape/04.png) — Refaz as espiras da constritora gigante e os volumes de seis animais terrestres.

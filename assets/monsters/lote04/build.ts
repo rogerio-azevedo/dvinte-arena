@@ -1,3 +1,5 @@
+import { coil } from "../wildshape/coil";
+import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -23,8 +25,8 @@ function optimizeGeometry(root: T.Group) {
 }
 
 function buildGiantConstrictor(): Lote04Rig {
-  const brush = sculpt();
-  const { rock, rod, curl, finish } = brush;
+  const brush = anatomy("giant-constrictor");
+  const { rock, rod, finish } = brush;
 
   const scaleCol = 0x5c6936;
   const patternCol = 0x2a2417;
@@ -48,12 +50,7 @@ function buildGiantConstrictor(): Lote04Rig {
     coilPts.push([Math.cos(ang) * rad, y, Math.sin(ang) * rad - 0.06 * sc]);
     coilRadii.push(g * (0.48 + Math.sin(f * PI) * 0.65));
   }
-  curl(body, scaleCol, coilPts, coilRadii);
-  for (let i = 2; i < steps - 1; i += 2) {
-    const p = coilPts[i]!;
-    const r = coilRadii[i]!;
-    rock(body, patternCol, [p[0], p[1] + r * 0.72, p[2]], [r * 0.9, r * 0.42, r * 0.9], [0, 0, 0], true);
-  }
+  coil(body, coilPts, coilRadii, scaleCol, patternCol, belly);
 
   const startPt = coilPts[coilPts.length - 1]!;
   const neckSpecs = [
@@ -119,7 +116,7 @@ function buildGiantConstrictor(): Lote04Rig {
 }
 
 function buildApe(): Lote04Rig {
-  const brush = sculpt();
+  const brush = anatomy("ape");
   const { rock, rod, finish } = brush;
 
   const fur = 0x2f2d33;
@@ -463,7 +460,7 @@ function buildBatSwarm(): Lote04Rig {
 }
 
 function buildUngulate(id: "bison" | "boar" | "camel"): Lote04Rig {
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, box, rod, finish } = brush;
 
   const root = new T.Group();
@@ -638,7 +635,7 @@ function buildQuadHoofLegs(
 }
 
 function buildCrocodile(giant: boolean): Lote04Rig {
-  const brush = sculpt();
+  const brush = anatomy(giant ? "crocodile-giant" : "crocodile");
   const { rock, box, rod, lit, finish } = brush;
 
   const sc = giant ? 1.45 : 0.92;

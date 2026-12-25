@@ -28,8 +28,8 @@
       "constrictor-snake-giant"
     ],
     "notes": "Anaconda constritora Enorme (3×3) de anéis espessos oliva-bronze e bote de mordida.",
-    "bytes": 238444,
-    "sha256": "cc700c1d205d5e9a7614a401dfea6dacccd8d390929378ec789730dada47d20d",
+    "bytes": 211824,
+    "sha256": "3a2fb995c0746eac03af3ac13ba39ccc4fe5afb5011a923a3fc4eaf297d97f99",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -67,8 +67,8 @@
       "ape"
     ],
     "notes": "Grande símios (gorila) Grande (2×2) de ombros largos, apoio nos nós dos dedos e patada dupla.",
-    "bytes": 393712,
-    "sha256": "fa2c42d887c0858a61286c0fb8eb9074d6873964c15d7b1a1fce2d5c9b9d06c5",
+    "bytes": 388548,
+    "sha256": "138f256977a67423fc27244cbd02b92c76c9719c737fab65e5db93e8a40fea9c",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -184,8 +184,8 @@
       "bison"
     ],
     "notes": "Bisão Grande (2×2) de corcova lanosa maciça, barba escura, chifres curvos e chifrada frontal.",
-    "bytes": 312996,
-    "sha256": "70b394317bdf2c33bcd47c8b606c1f15ce8352b58a965aeee23a19ef7ca31ce5",
+    "bytes": 367516,
+    "sha256": "2e4c50984fa11e62a5d7bf34cce3ae36ea48b9d5514c6f4f41faeb32a4596f66",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -222,8 +222,8 @@
       "boar"
     ],
     "notes": "Javali selvagem Médio (1×1) de crina eriçada, presas curvas de marfim e investida de chifrada.",
-    "bytes": 298644,
-    "sha256": "7ea8eff142dad32bea6e163bee2645c08579b149e40b19ac1e3b04196969b4ec",
+    "bytes": 332136,
+    "sha256": "9bcabe5a7fad4dd73f4bc1f047882212ec29866ce2a91e0c4808f4f6b0ee679b",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -299,8 +299,8 @@
       "camel"
     ],
     "notes": "Dromedário Grande (2×2) de corcova única, manta desértica, pescoço curvo e mordida frontal.",
-    "bytes": 326452,
-    "sha256": "28c81ebdab579f1d522063724d49a1550135a94e9e5fc2094c1fe997368ed1b8",
+    "bytes": 360992,
+    "sha256": "063a23cabcbad5b76b57c4c1ce512ef1b555c8537a918d9d681b05c25aad8c6b",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -337,8 +337,8 @@
       "crocodile"
     ],
     "notes": "Crocodilo Médio (1×1) de placas dorsais blindadas, cauda longa e bote de mandíbula.",
-    "bytes": 482288,
-    "sha256": "8eaa0ab26f58c9aa6763570257f6d27034295a8b7d22bc203ea95ae157d81d0a",
+    "bytes": 420824,
+    "sha256": "540c0a626f22bfa3506536ee2daa621e53da0cf9fee5fdb359225cbb8356437b",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -376,8 +376,8 @@
       "crocodile-giant"
     ],
     "notes": "Crocodilo pré-histórico Enorme (3×3) com osteodermas pronunciados, presas salientes e bote.",
-    "bytes": 486500,
-    "sha256": "ffe1e0e7b4b1dd20f09ff1e94e8d287a45b8aa29e0d2304d4f46f94d19e65299",
+    "bytes": 448764,
+    "sha256": "c7a44d7d3ac209bdce7aa996fd524c93e805f5283e3b908d152876e0fdf50c14",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
