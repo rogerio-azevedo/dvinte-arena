@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,7 +37,7 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, impac
 
 // 1. WEASEL — Slender agile cinnamon-russet & cream Tiny mustelid with black-tipped tail (no dire spines!)
 function buildWeasel(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("weasel");
   const fur = 0x9b5426;
   const cream = 0xf2e6cf;
   const tip = 0x201816;

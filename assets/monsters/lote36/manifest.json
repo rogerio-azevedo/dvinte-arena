@@ -5,8 +5,8 @@
     "size": "tiny",
     "targetHeight": 0.3,
     "url": "/minis/tokens/monsters/weasel.glb",
-    "bytes": 122272,
-    "sha256": "f9a9b1db0865e429a30e24ff76f012afe01097c614e379ca1403c716ac78b832",
+    "bytes": 81780,
+    "sha256": "4426eb5af257369ea8417290500992edd4ae0f575b0cdeb6a914a13d34707e8d",
     "clips": [
       {
         "name": "Idle",

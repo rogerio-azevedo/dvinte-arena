@@ -40,3 +40,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 - [Lote 34 · 8 modelos](wildshape/34.png) — Detalha a plumagem do falcão e os volumes de sete animais pequenos.
 
 - [Lote 35 · 9 modelos](wildshape/35.png) — Diferencia asas de coruja e corvo, serpentes, pôneis e outros animais.
+
+- [Lote 36 · 1 modelos](wildshape/36.png) — Refina o corpo e as patas da doninha.
