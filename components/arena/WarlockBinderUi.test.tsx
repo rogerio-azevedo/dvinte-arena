@@ -20,7 +20,11 @@ const OPEN_MAP: ArenaMap = { width: 14, height: 10, walls: [] };
 function makeBaltazarInCombat(opts?: { conDamage?: number; noCon?: boolean; armedShield?: boolean }) {
   const compiled = compileAndValidateCharacterBlueprint(
     buildBaltazarCandidateExecutableBlueprint(),
-    { seed: 2701 },
+    {
+      seed: 2701,
+      allowLegacyImport: true,
+      legacyImportActor: { userId: "gm-test", campaignId: "camp-test" },
+    },
   );
   const build = compiled.build!;
   const baltazar = combatantFromBuild(build, { x: 5, y: 5 });

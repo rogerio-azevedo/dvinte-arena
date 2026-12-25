@@ -4024,6 +4024,17 @@ export async function executeGmSessionCommand(
         }
         for (const hero of heroes) {
           const fresh = initialHeroVitals(hero.build, nowIso);
+          // D&D 3.5: 1 noite de descanso recupera 1 ponto de dano de atributo por atributo danificado;
+          // dreno permanente (`abilityDrain`) nunca é apagado automaticamente por descanso comum.
+          let nextAbilityDamage: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>> | undefined;
+          if (hero.vitals.abilityDamage) {
+            const healed: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>> = {};
+            for (const [ab, val] of Object.entries(hero.vitals.abilityDamage)) {
+              const rem = Math.max(0, (val ?? 0) - 1);
+              if (rem > 0) healed[ab as "str" | "dex" | "con" | "int" | "wis" | "cha"] = rem;
+            }
+            if (Object.keys(healed).length > 0) nextAbilityDamage = healed;
+          }
           const updated = {
             ...hero.vitals,
             ...(cmd.fullHeal
@@ -4033,6 +4044,7 @@ export async function executeGmSessionCommand(
             spentPreparedEntryIds: [],
             spentSpontaneousSlots: undefined,
             dailyClassResources: undefined,
+            abilityDamage: nextAbilityDamage,
             spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
             updatedAt: nowIso,
           };
@@ -4725,7 +4737,6 @@ export async function executeGmSessionCommand(
         break;
       }
 
-<<<<<<< HEAD
       case "gm_request_check": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode pedir testes aos jogadores.", 403);
         if (cmd.mode === "save" && !cmd.saveType) {

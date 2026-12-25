@@ -116,8 +116,9 @@ export function validatePurchase(build: CharacterBuild): string | null {
   }
   const standardBudget = budgetCp(build.classId, build.level);
   const gmOverrideGp =
-    build.legacyImport?.authorizedByGm &&
-    build.legacyImport.gmApprovedWealthOverrideGp !== undefined
+    build.abilityMethod === "gm-legacy-import" &&
+    Boolean(build.legacyImport?.authorizedByUserId) &&
+    build.legacyImport?.gmApprovedWealthOverrideGp !== undefined
       ? build.legacyImport.gmApprovedWealthOverrideGp
       : null;
   const budget =

@@ -6,7 +6,32 @@ export type AbilityScores = Record<Ability, number>;
 
 export type PointBuyBudget = 15 | 22 | 25 | 28 | 32;
 
-export type AbilityGenerationMethod = "point-buy" | "rolled-4d6" | "gm-legacy";
+export type AbilityGenerationMethod = "point-buy" | "rolled-4d6" | "gm-legacy-import";
+
+export type LegacyPendingArea =
+  | "abilities"
+  | "hp"
+  | "class-order"
+  | "feats"
+  | "skills"
+  | "languages"
+  | "spells"
+  | "invocations"
+  | "vestige"
+  | "equipment"
+  | "forms"
+  | "companion"
+  | "portrait"
+  | "ruling"
+  | "other";
+
+export interface LegacyPendingReviewItem {
+  area: LegacyPendingArea;
+  summary: string;
+  id?: string;
+  candidateNotePt?: string;
+  blockingPublish?: boolean;
+}
 
 export interface LegacyDivergenceRecord {
   field: string;
@@ -16,25 +41,6 @@ export interface LegacyDivergenceRecord {
   notePt: string;
 }
 
-export interface LegacyPendingConfirmation {
-  id: string;
-  category:
-    | "class-order"
-    | "abilities"
-    | "hp-method"
-    | "feats"
-    | "skills"
-    | "languages"
-    | "invocations"
-    | "vestige"
-    | "equipment"
-    | "portrait"
-    | "ruling";
-  summaryPt: string;
-  candidateNotePt?: string;
-  blockingPublish: boolean;
-}
-
 export interface LegacyHistoricalBuff {
   namePt: string;
   legacyNotationPt: string;
@@ -42,18 +48,27 @@ export interface LegacyHistoricalBuff {
   notePt: string;
 }
 
-export interface LegacyImportMetadata {
+/**
+ * Contrato compartilhado de auditoria para importação controlada de fichas legadas por GM
+ * (ex.: Summit Porter, Baltazar Magiceye). Nunca habilita bypass de pré-requisitos ou point-buy de jogadores.
+ */
+export interface LegacyImportAudit {
   schemaVersion: 1;
-  sourceSystem: "dvinte-legacy";
-  sourceCharacterId: string;
-  sourceLabelPt: string;
-  authorizedByGm: boolean;
-  campaignId?: string;
+  sourceSystem: string;
+  sourceRef?: string;
+  sourceLabelPt?: string;
+  authorizedByUserId: string;
+  authorizedCampaignId: string;
+  authorizedAt: string;
   playerLabel?: string;
-  reasonPt: string;
-  importedAtIso?: string;
+  abilityPolicy: "rolled-4d6" | "legacy-declared";
+  abilityAuditNote: string;
+  canonicalMaxHp: number;
   /** PV histórico preservado sem sobrescrever destrutivamente (ex.: Baltazar 76, Summit 111). */
-  historicalHp?: number;
+  historicalMaxHp?: number;
+  /** Diferença fixa dos dados de vida rolados (historicalMaxHp - canonicalMaxHp no momento da importação). */
+  hpDivergence?: number;
+  hpDivergenceReason?: string;
   /** Patrimônio histórico autorizado explicitamente pelo Mestre quando supera WBL padrão. */
   gmApprovedWealthOverrideGp?: number;
   /** Observações legadas (ex.: XP "45" sem unidade confirmada, CA histórica 31, BBA anotado 10). */
@@ -67,16 +82,18 @@ export interface LegacyImportMetadata {
     will?: number;
     wealthGp?: number;
   };
+  /** Buffs/efeitos ativos observados na ficha antiga apenas para registro histórico (não aplicados como bônus permanentes). */
+  historicalBuffNotes?: string[];
   /** Buffs de cena/grupo que estavam cadastrados como equipamento no legado (NUNCA ativados por padrão). */
   historicalBuffs?: LegacyHistoricalBuff[];
   /** Itens ou anotações legadas não automatizadas ou aguardando confirmação de origem. */
   legacyAnnotations?: string[];
   /** Divergências explícitas observadas vs calculadas. */
   divergences?: LegacyDivergenceRecord[];
+  /** Permite rascunho de importação legada sem preencher silenciosamente talentos/perícias ausentes no legado. */
+  allowIncompleteChoices?: boolean;
   /** Pendências explícitas aguardando confirmação do jogador ou Mestre. */
-  pendingConfirmations?: LegacyPendingConfirmation[];
-  /** Indica se a ficha é um rascunho catalog-only / incompleto (bloqueado de combate automático até confirmação). */
-  draftIncomplete?: boolean;
+  pendingReviewItems: LegacyPendingReviewItem[];
 }
 
 export interface BoundVestigePact {
@@ -334,7 +351,13 @@ export interface HeroVitals {
     rageRemaining?: number;
     smiteRemaining?: number;
     layOnHands?: number;
+    fiendishResilienceRemaining?: number;
+    hellfireInfusionRemaining?: number;
   };
+  /** Dano temporário de atributo persistido entre encontros até descanso/cura (ex.: Fogo Infernal). */
+  abilityDamage?: Partial<AbilityScores>;
+  /** Dreno permanente de atributo persistido até Restauração/Naberius 1/hora. */
+  abilityDrain?: Partial<AbilityScores>;
   /** Cursor idempotente interno para conciliar consumíveis gastos sem duplicar entre ações do mesmo encontro. */
   consumableSyncCursor?: {
     runKey: string;
@@ -1308,6 +1331,6 @@ export interface CharacterBuild {
     /** Custo de CON do Fogo Infernal em Glaive Mística (por ativação completa vs por ataque individual). */
     hellfireGlaiveCostPolicy?: "per-activation" | "per-attack";
   };
-  /** Metadados auditados do contrato comum de importação de ficha legada (exclusivo GM). */
-  legacyImport?: LegacyImportMetadata;
+  /** Auditoria explícita de importação legada autorizada pelo Mestre (nunca mutável por jogador). */
+  legacyImport?: LegacyImportAudit;
 }

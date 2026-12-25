@@ -55,6 +55,10 @@ import type { DamageReductionEntry, RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import {
+  effectiveMaxHpWithLegacy,
+  validateLegacyImportBuild,
+} from "@/lib/rules/legacy-import";
 import type {
   Ability,
   AbilityScores,
@@ -63,12 +67,12 @@ import type {
   CombatCasterProgressionSnapshot,
   CombatPreparedSpellEntry,
   Combatant,
+  LegacyImportAudit,
   Position,
 } from "@/lib/rules/types";
 import { alignmentRestrictionForBuild } from "./alignment";
 import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
-import { validateGmLegacyAbilities } from "./legacy-import";
 import {
   classLevelOf,
   effectiveBinderProgression,
@@ -193,13 +197,39 @@ function levelScoresError(level: number, levelScores?: Partial<AbilityScores>): 
 
 export function validateBuild(build: CharacterBuild): string[] {
   const errors: string[] = [];
-  if (build.abilityMethod === "rolled-4d6") {
+  if (build.abilityMethod === "gm-legacy-import") {
+    try {
+      const loadout = resolveLoadout(build);
+      const baseAndGearScores = addScores(abilityScoresFor(build), loadout.abilities);
+      const unarmoredNoShield = loadout.armor.id === "none" && loadout.shield.id === "none";
+      const prestigePassives = prestigePassiveBonuses(build, baseAndGearScores, unarmoredNoShield);
+      const finalScores = addScores(baseAndGearScores, prestigePassives.abilityMods);
+      const conMod = prestigePassives.isConstruct ? 0 : abilityModifier(finalScores.con);
+      const toughnessCount = build.feats.filter((id) => id === "toughness").length;
+      const canonicalHp =
+        multiclassHitPoints(build, conMod, toughnessCount) + prestigePassives.constructBonusHp;
+      errors.push(
+        ...validateLegacyImportBuild(
+          build,
+          canonicalHp,
+          conMod,
+          toughnessCount,
+          prestigePassives.constructBonusHp,
+        ),
+      );
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : "Importação legada inválida.");
+    }
+  } else if (build.abilityMethod === "rolled-4d6") {
+    if (build.legacyImport !== undefined) {
+      errors.push("Metadados legacyImport exigem abilityMethod='gm-legacy-import'.");
+    }
     const rollErr = validateRolledAbilities(build.baseScores, build.rolledAbilityPool);
     if (rollErr) errors.push(rollErr);
-  } else if (build.abilityMethod === "gm-legacy") {
-    const legacyErr = validateGmLegacyAbilities(build.baseScores, build.legacyImport);
-    if (legacyErr) errors.push(legacyErr);
   } else {
+    if (build.legacyImport !== undefined) {
+      errors.push("Metadados legacyImport exigem abilityMethod='gm-legacy-import'.");
+    }
     const pointBuyBudget = build.pointBuyBudget ?? POINT_BUY_BUDGET;
     if (!isValidPointBuyBudget(pointBuyBudget)) {
       errors.push("Nível de campanha inválido para compra de pontos.");
@@ -444,7 +474,9 @@ export interface BuildSummary {
   streetSavvyBonus?: number;
   justiciarFeatures?: JusticiarFeatureStatus[];
   calculatedHp: number;
-  historicalHpPreserved?: number;
+  canonicalHp?: number;
+  hpDivergence?: number;
+  legacyImport?: LegacyImportAudit;
   invokingProgression?: ActiveInvokingProgression;
   binderProgression?: ActiveBinderProgression;
   warlockFeatures?: ClassFeatureStatus[];
@@ -591,17 +623,14 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
         }),
       );
   const effectiveConModForHp = prestigePassives.isConstruct ? 0 : abilityModifier(scores.con);
-  const calculatedHp =
+  const canonicalHp =
     multiclassHitPoints(
       build,
       effectiveConModForHp,
       build.feats.filter((id) => id === "toughness").length,
     ) + prestigePassives.constructBonusHp;
-  const historicalHpPreserved =
-    build.legacyImport?.authorizedByGm && build.legacyImport.historicalHp !== undefined
-      ? build.legacyImport.historicalHp
-      : undefined;
-  const hp = historicalHpPreserved ?? calculatedHp;
+  const resolvedHp = effectiveMaxHpWithLegacy(build, canonicalHp);
+  const hp = resolvedHp.hp;
   const racialSave = race.id === "halfling" ? 1 : 0;
   const paladinLevel = classLevelOf(build, "paladin");
   const divineGrace =
@@ -804,8 +833,14 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     shieldLabel: loadout.shieldLabel,
     bab,
     hp,
-    calculatedHp,
-    ...(historicalHpPreserved !== undefined ? { historicalHpPreserved } : {}),
+    calculatedHp: canonicalHp,
+    ...(resolvedHp.isHistorical
+      ? {
+          canonicalHp: resolvedHp.canonicalHp,
+          hpDivergence: resolvedHp.hpDivergence,
+        }
+      : {}),
+    ...(build.legacyImport ? { legacyImport: build.legacyImport } : {}),
     ac: totalOf(acParts),
     touchAc,
     flatFootedAc,

@@ -56098,8 +56098,8 @@
     "support": "automated",
     "supportedModes": [
       "compendium",
-      "shop",
       "sheet",
+      "shop",
       "arena",
       "story",
       "mesa"

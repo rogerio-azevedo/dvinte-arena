@@ -311,11 +311,16 @@ export async function runCreateRosterHeroDraft(
       execute: async (tx, grant) => {
         const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
           seed: input.seed,
+          allowLegacyImport: true,
+          legacyImportActor: {
+            userId: principal.userId,
+            campaignId: grant.campaignId,
+          },
         });
-        if (compiled.valid && compiled.build?.legacyImport?.draftIncomplete) {
+        if (compiled.valid && compiled.build?.legacyImport?.allowIncompleteChoices) {
           throw new McpDomainValidationError(
             "LEGACY_DRAFT_INCOMPLETE",
-            "Este rascunho de importação legada está marcado como incompleto (draftIncomplete=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
+            "Este rascunho de importação legada está marcado como incompleto (allowIncompleteChoices=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
             {
               legacyReconciliation: compiled.legacyReconciliation,
               warnings: compiled.warnings,
@@ -447,11 +452,16 @@ export async function runReviseRosterHeroDraft(
         if (input.blueprint) {
           compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
             seed: input.seed,
+            allowLegacyImport: true,
+            legacyImportActor: {
+              userId: principal.userId,
+              campaignId: grant.campaignId,
+            },
           });
-          if (compiled.valid && compiled.build?.legacyImport?.draftIncomplete) {
+          if (compiled.valid && compiled.build?.legacyImport?.allowIncompleteChoices) {
             throw new McpDomainValidationError(
               "LEGACY_DRAFT_INCOMPLETE",
-              "Este rascunho de importação legada está marcado como incompleto (draftIncomplete=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
+              "Este rascunho de importação legada está marcado como incompleto (allowIncompleteChoices=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
               {
                 legacyReconciliation: compiled.legacyReconciliation,
                 warnings: compiled.warnings,

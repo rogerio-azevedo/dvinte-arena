@@ -50,19 +50,27 @@ import {
   type ActiveCasterProgression,
 } from "@/lib/game/multiclass";
 import {
-  legacyImportMetadataSchema,
+  buildLegacyImportAudit,
+  legacyImportBlueprintSchema,
   reconcileLegacyImport,
-  validateGmLegacyAbilities,
+  rolledAbilityPoolSchema,
+  validateLegacyImportBuild,
+  type LegacyImportActorContext,
   type LegacyReconciliationReport,
-} from "@/lib/game/legacy-import";
+} from "@/lib/rules/legacy-import";
 import { getVestige } from "@/lib/rules/binder";
 import { getWarlockInvocation, validateWarlockInvocationsSelection } from "@/lib/rules/warlock";
-import { sanitizePhysicalProfile, validatePhysicalProfile } from "@/lib/rules/physical";
+import {
+  sanitizePhysicalProfile,
+  validatePhysicalProfile,
+  validateRolledAbilities,
+} from "@/lib/rules/physical";
 import { budgetCp, ownedIds, priceCp, spentCp } from "@/lib/game/shop";
 import { defaultTokenForClass, isHeroTokenId, suggestedTokenForWeapon } from "@/lib/minis/kaykit";
 import {
   DEFAULT_POINT_BUY_BUDGET,
   abilityIncreasesAt,
+  abilityModifier,
   applyLevelScores,
   applyRacialScores,
   isValidPointBuyBudget,
@@ -74,6 +82,7 @@ import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
 import type {
   Ability,
+  AbilityGenerationMethod,
   AbilityScores,
   Alignment,
   AttackKind,
@@ -83,6 +92,7 @@ import type {
   Combatant,
   GearKey,
   GrimoireSpellSnapshot,
+  LegacyImportAudit,
   PointBuyBudget,
 } from "@/lib/rules/types";
 import { dailyGrimoireSlots } from "@/lib/server/grimoire";
@@ -284,7 +294,9 @@ export const characterBlueprintSchema = z
     level: z.number().int().min(1).max(20),
     classes: z.array(classStackEntrySchema).min(1).max(5).optional(),
     alignment: z.enum(ALIGNMENT_VALUES).optional(),
-    abilityMethod: z.enum(["point-buy", "rolled-4d6", "gm-legacy"]).optional(),
+    abilityMethod: z.enum(["point-buy", "rolled-4d6", "gm-legacy-import"]).optional(),
+    rolledAbilityPool: rolledAbilityPoolSchema.optional(),
+    legacyImport: legacyImportBlueprintSchema.optional(),
     pointBuyBudget: z
       .union([
         z.literal(15),
@@ -333,7 +345,6 @@ export const characterBlueprintSchema = z
     slotlessGear: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
     bag: z.array(z.string().trim().min(1).max(80)).max(24).optional(),
     profile: physicalProfileInputSchema.optional(),
-    legacyImport: legacyImportMetadataSchema.optional(),
     tokenId: z.string().trim().min(1).max(100).optional(),
   })
   .strict();
@@ -393,6 +404,8 @@ export interface CompiledCharacterResult {
     classSummary: string;
     tacticalRole: string;
     tokenId: string;
+    canonicalHp?: number;
+    hpDivergence?: number;
   } | null;
   budget: {
     budgetGp: number;
@@ -1299,13 +1312,21 @@ function autoPopulateGrimoire(
   };
 }
 
+export interface CompileCharacterBlueprintOptions {
+  seed?: number;
+  /** Somente true em fluxos autorizados pelo Mestre (ex.: preview GM / elenco da campanha). */
+  allowLegacyImport?: boolean;
+  /** Identidade auditada do Mestre e campanha autorizando a importação legada. */
+  legacyImportActor?: LegacyImportActorContext;
+}
+
 /**
  * Compila (modo auto ou custom) e valida integralmente uma ficha D&D 3.5 pelo motor real do DVinte.
  * Não persiste nada no banco; executa smoke test real com `summarizeBuild` + `combatantFromBuild`.
  */
 export function compileAndValidateCharacterBlueprint(
   blueprint: CharacterBlueprint,
-  options?: { seed?: number },
+  options?: CompileCharacterBlueprintOptions,
 ): CompiledCharacterResult {
   const manifest = getCompendiumManifest();
   const seed = options?.seed ?? deterministicSeedFromBlueprint(blueprint);
@@ -1468,8 +1489,36 @@ export function compileAndValidateCharacterBlueprint(
     });
   }
 
-  // 3. Compra de pontos, método gm-legacy auditado e aumentos por nível
-  const abilityMethod = blueprint.abilityMethod ?? "point-buy";
+  // 3. Método de atributos (compra de pontos, rolagem 4d6 ou importação legada GM) e aumentos por nível
+  const abilityMethod: AbilityGenerationMethod =
+    blueprint.abilityMethod ??
+    (blueprint.legacyImport
+      ? "gm-legacy-import"
+      : blueprint.rolledAbilityPool
+        ? "rolled-4d6"
+        : "point-buy");
+  const isLegacyImport =
+    abilityMethod === "gm-legacy-import" || blueprint.legacyImport !== undefined;
+  const legacyAuthorized = Boolean(
+    isLegacyImport && options?.allowLegacyImport && options.legacyImportActor,
+  );
+  if (isLegacyImport && !legacyAuthorized) {
+    errors.push({
+      field: "legacyImport",
+      code: "LEGACY_IMPORT_NOT_AUTHORIZED",
+      message:
+        "Importação legada é autorizada somente para o Mestre no contexto de campanha/elenco.",
+      suggestion:
+        "Use o modo padrão point-buy/rolled-4d6 ou execute via ferramenta autorizada do Mestre com identidade auditada.",
+    });
+  } else if (isLegacyImport && !blueprint.legacyImport) {
+    errors.push({
+      field: "legacyImport",
+      code: "MISSING_LEGACY_IMPORT_AUDIT",
+      message: 'abilityMethod="gm-legacy-import" exige o objeto legacyImport com origem e justificativa auditável.',
+    });
+  }
+
   const pointBuyBudget: PointBuyBudget = blueprint.pointBuyBudget;
   if (abilityMethod === "point-buy" && !isValidPointBuyBudget(pointBuyBudget)) {
     errors.push({
@@ -1488,11 +1537,11 @@ export function compileAndValidateCharacterBlueprint(
   let baseScores: AbilityScores;
   if (blueprint.baseScores) {
     baseScores = { ...blueprint.baseScores };
-  } else if (blueprint.mode === "custom" || abilityMethod === "gm-legacy") {
+  } else if (blueprint.mode === "custom" || isLegacyImport) {
     errors.push({
       field: "baseScores",
       code: "MISSING_BASE_SCORES",
-      message: 'Modo "custom" ou "gm-legacy" exige baseScores explícitos.',
+      message: 'Modo "custom" ou "gm-legacy-import" exige baseScores explícitos.',
       suggestion: `Informe baseScores válidos (ou use mode="auto" com point-buy).`,
     });
     baseScores = autoBuildScores(blueprint.classId, pointBuyBudget, blueprint.role);
@@ -1500,28 +1549,17 @@ export function compileAndValidateCharacterBlueprint(
     baseScores = autoBuildScores(blueprint.classId, pointBuyBudget, blueprint.role);
   }
 
-  if (abilityMethod === "gm-legacy") {
-    const legacyErr = validateGmLegacyAbilities(baseScores, blueprint.legacyImport);
-    if (legacyErr) {
+  if (abilityMethod === "rolled-4d6") {
+    const rollErr = validateRolledAbilities(baseScores, blueprint.rolledAbilityPool);
+    if (rollErr) {
       errors.push({
-        field: "legacyImport",
-        code: "LEGACY_IMPORT_UNAUTHORIZED",
-        message: legacyErr,
-        suggestion:
-          "Importação legada é exclusiva do Mestre e exige legacyImport.authorizedByGm=true com sourceCharacterId e justificativa.",
+        field: "rolledAbilityPool",
+        code: "INVALID_ROLLED_ABILITIES",
+        message: rollErr,
+        suggestion: "Informe as 6 rolagens 4d6 correspondentes aos valores de baseScores.",
       });
     }
-  } else if (abilityMethod === "rolled-4d6") {
-    for (const [ab, val] of Object.entries(baseScores)) {
-      if (!Number.isInteger(val) || val < 3 || val > 18) {
-        errors.push({
-          field: `baseScores.${ab}`,
-          code: "INVALID_ABILITY_SCORES",
-          message: `Atributo rolado inválido (${ab.toUpperCase()}=${String(val)}): deve ficar entre 3 e 18.`,
-        });
-      }
-    }
-  } else {
+  } else if (abilityMethod === "point-buy") {
     try {
       const spentPoints = pointBuyTotal(baseScores);
       if (spentPoints !== pointBuyBudget) {
@@ -1540,14 +1578,18 @@ export function compileAndValidateCharacterBlueprint(
         suggestion: "Todos os atributos base devem ficar entre 8 e 18 na compra de pontos.",
       });
     }
-  }
-
-  if (blueprint.legacyImport && !blueprint.legacyImport.authorizedByGm) {
-    errors.push({
-      field: "legacyImport.authorizedByGm",
-      code: "LEGACY_IMPORT_UNAUTHORIZED",
-      message: "legacyImport exige autorização explícita do Mestre (authorizedByGm=true).",
-    });
+  } else if (isLegacyImport && blueprint.legacyImport) {
+    if (blueprint.legacyImport.abilityPolicy === "rolled-4d6") {
+      const rollErr = validateRolledAbilities(baseScores, blueprint.rolledAbilityPool);
+      if (rollErr) {
+        errors.push({
+          field: "rolledAbilityPool",
+          code: "INVALID_ROLLED_ABILITIES",
+          message: rollErr,
+          suggestion: 'Informe rolledAbilityPool compatível ou use abilityPolicy="legacy-declared".',
+        });
+      }
+    }
   }
 
   const sanitizedProfile = sanitizePhysicalProfile(blueprint.profile);
@@ -1900,8 +1942,7 @@ export function compileAndValidateCharacterBlueprint(
 
   const standardWealthBudgetCp = budgetCp(blueprint.classId, blueprint.level);
   const approvedLegacyWealthGp =
-    blueprint.legacyImport?.authorizedByGm &&
-    blueprint.legacyImport.gmApprovedWealthOverrideGp !== undefined
+    legacyAuthorized && blueprint.legacyImport?.gmApprovedWealthOverrideGp !== undefined
       ? blueprint.legacyImport.gmApprovedWealthOverrideGp
       : null;
   const totalWealthBudgetCp =
@@ -2028,7 +2069,7 @@ export function compileAndValidateCharacterBlueprint(
   }
 
   const allowIncompleteLegacyFeats = Boolean(
-    blueprint.legacyImport?.authorizedByGm && blueprint.legacyImport.draftIncomplete,
+    legacyAuthorized && blueprint.legacyImport?.allowIncompleteChoices,
   );
   if (feats.length !== requiredFeatSlots && !allowIncompleteLegacyFeats) {
     errors.push({
@@ -2096,7 +2137,6 @@ export function compileAndValidateCharacterBlueprint(
     ...(warlockInvocations ? { warlockInvocations } : {}),
     ...(gmApprovedRituals ? { gmApprovedRituals } : {}),
     ...(blueprint.supplementRulings ? { supplementRulings: blueprint.supplementRulings } : {}),
-    ...(blueprint.legacyImport ? { legacyImport: blueprint.legacyImport } : {}),
     weaponId: weaponId || "quarterstaff",
     armorId,
     shieldId,
@@ -2357,7 +2397,7 @@ export function compileAndValidateCharacterBlueprint(
       : defaultTokenForClass(blueprint.classId);
   }
 
-  // Monta build candidato para validar/popular Grimório 0º–9º
+  // Monta build candidato para validar/popular Grimório 0º–9º e auditar importação legada
   const candidateBuild: CharacterBuild = {
     id: `npc_preview_${seed.toString(36)}`,
     name: blueprint.name,
@@ -2368,7 +2408,8 @@ export function compileAndValidateCharacterBlueprint(
     ...(domains ? { domains } : {}),
     alignment,
     ...(abilityMethod !== "point-buy" ? { abilityMethod } : {}),
-    pointBuyBudget,
+    ...(abilityMethod === "point-buy" ? { pointBuyBudget } : {}),
+    ...(blueprint.rolledAbilityPool ? { rolledAbilityPool: blueprint.rolledAbilityPool } : {}),
     baseScores,
     ...(levelScores ? { levelScores } : {}),
     skillRanks,
@@ -2395,9 +2436,52 @@ export function compileAndValidateCharacterBlueprint(
     ...(blueprint.binderState ? { binderState: blueprint.binderState } : {}),
     ...(gmApprovedRituals ? { gmApprovedRituals } : {}),
     ...(blueprint.supplementRulings ? { supplementRulings: blueprint.supplementRulings } : {}),
-    ...(blueprint.legacyImport ? { legacyImport: blueprint.legacyImport } : {}),
     rulesVersion: manifest.rulesVersion,
   };
+
+  // Auditoria de importação legada (somente quando autorizada pelo Mestre no servidor)
+  if (legacyAuthorized && blueprint.legacyImport && options?.legacyImportActor) {
+    try {
+      const preLegacySummary = summarizeBuild(candidateBuild);
+      const toughnessCount = feats.filter((id) => id === "toughness").length;
+      const conModForHp = preLegacySummary.hasNoConScore
+        ? 0
+        : abilityModifier(preLegacySummary.scores.con);
+      const constructBonusHp = preLegacySummary.hasNoConScore ? 20 : 0;
+      const canonicalMaxHp = preLegacySummary.calculatedHp;
+      const legacyImportAudit: LegacyImportAudit = buildLegacyImportAudit(
+        blueprint.legacyImport,
+        options.legacyImportActor,
+        canonicalMaxHp,
+      );
+      candidateBuild.legacyImport = legacyImportAudit;
+      const legacyErrors = validateLegacyImportBuild(
+        candidateBuild,
+        canonicalMaxHp,
+        conModForHp,
+        toughnessCount,
+        constructBonusHp,
+      );
+      for (const msg of legacyErrors) {
+        errors.push({
+          field: "legacyImport",
+          code: "INVALID_LEGACY_IMPORT",
+          message: msg,
+        });
+      }
+      if (legacyImportAudit.pendingReviewItems.length > 0) {
+        warnings.push(
+          `Pendências de revisão do legado (${legacyImportAudit.pendingReviewItems.length}): ${legacyImportAudit.pendingReviewItems.map((p) => `[${p.area}] ${p.summary}`).join("; ")}.`,
+        );
+      }
+    } catch (err) {
+      errors.push({
+        field: "legacyImport",
+        code: "INVALID_LEGACY_IMPORT",
+        message: err instanceof Error ? err.message : "Importação legada inválida.",
+      });
+    }
+  }
 
   // Valida ou popula Grimório 0º–9º
   if (blueprint.grimoire) {
@@ -2802,7 +2886,7 @@ export function compileAndValidateCharacterBlueprint(
     warnings.length > 0 ||
     supportBreakdown.sheetOnly.length > 0 ||
     supportBreakdown.unsupported.length > 0;
-  const isDraftIncomplete = Boolean(candidateBuild.legacyImport?.draftIncomplete);
+  const isDraftIncomplete = Boolean(candidateBuild.legacyImport?.allowIncompleteChoices);
 
   return {
     status: hasWarningsOrPartial ? "valid_with_warnings" : "valid",
@@ -2845,6 +2929,8 @@ export function compileAndValidateCharacterBlueprint(
             blueprint.role ??
             (combatant.casterLevel > 0 ? "caster" : summary.weapon.kind === "ranged" ? "archer" : "soldier"),
           tokenId: candidateBuild.tokenId ?? defaultTokenForClass(candidateBuild.classId),
+          ...(summary.canonicalHp !== undefined ? { canonicalHp: summary.canonicalHp } : {}),
+          ...(summary.hpDivergence !== undefined ? { hpDivergence: summary.hpDivergence } : {}),
         },
     budget: {
       budgetGp: totalWealthBudgetCp / 100,
@@ -2886,7 +2972,13 @@ export function formatCharacterPreviewText(
     `${label} (${result.status}) — ${b.name}: ${s.race.name}, ${c.classSummary} (${b.alignment})`,
     `PV ${c.hp} · CA ${c.ac} (Toque ${c.touchAc} / Surpreso ${c.flatFootedAc}) · BBA +${c.bab} · Inic ${c.initiative >= 0 ? `+${c.initiative}` : c.initiative} · Desl ${c.speed} pés`,
     `Resistências: Fort ${c.saves.fort >= 0 ? `+${c.saves.fort}` : c.saves.fort} · Ref ${c.saves.ref >= 0 ? `+${c.saves.ref}` : c.saves.ref} · Von ${c.saves.will >= 0 ? `+${c.saves.will}` : c.saves.will}`,
-    `Atributos finais: FOR ${s.scores.str} · DES ${s.scores.dex} · CON ${s.scores.con} · INT ${s.scores.int} · SAB ${s.scores.wis} · CAR ${s.scores.cha} (compra ${b.pointBuyBudget ?? 25} pts)`,
+    `Atributos finais: FOR ${s.scores.str} · DES ${s.scores.dex} · CON ${s.scores.con} · INT ${s.scores.int} · SAB ${s.scores.wis} · CAR ${s.scores.cha} (${
+      b.abilityMethod === "gm-legacy-import"
+        ? `importação legada GM: ${b.legacyImport?.abilityPolicy ?? "legacy-declared"}`
+        : b.abilityMethod === "rolled-4d6"
+          ? "rolagem 4d6"
+          : `compra ${b.pointBuyBudget ?? 25} pts`
+    })`,
     `Ataque principal: ${c.primaryAttack.name} (${c.primaryAttack.attackBonus >= 0 ? `+${c.primaryAttack.attackBonus}` : c.primaryAttack.attackBonus}, ${c.primaryAttack.damage}${c.primaryAttack.damageBonus >= 0 ? `+${c.primaryAttack.damageBonus}` : c.primaryAttack.damageBonus})`,
     `Defesas: ${s.armorLabel}${s.shield.id !== "none" ? ` + ${s.shieldLabel}` : ""}${c.secondaryWeapon ? ` · Secundária: ${c.secondaryWeapon}` : ""}`,
     `Talentos (${b.feats.length}): ${b.feats.map((id) => getFeat(id).name).join(", ")}`,

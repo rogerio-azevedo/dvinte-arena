@@ -1,5 +1,6 @@
 import { getRace } from "@/lib/data/srd/races";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
+import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
@@ -137,7 +138,22 @@ export function extractHeroVitals(
     rageRemaining: Math.max(0, Math.floor(combatant.rageRemaining ?? 0)),
     smiteRemaining: Math.max(0, Math.floor(combatant.smiteRemaining ?? 0)),
     layOnHands: Math.max(0, Math.floor(combatant.layOnHands ?? 0)),
+    ...(combatant.fiendishResilienceRemaining !== undefined
+      ? { fiendishResilienceRemaining: Math.max(0, Math.floor(combatant.fiendishResilienceRemaining)) }
+      : {}),
+    ...(combatant.hellfireInfusionRemaining !== undefined
+      ? { hellfireInfusionRemaining: Math.max(0, Math.floor(combatant.hellfireInfusionRemaining)) }
+      : {}),
   };
+
+  const abilityDamage =
+    combatant.abilityDamage && Object.keys(combatant.abilityDamage).length > 0
+      ? { ...combatant.abilityDamage }
+      : undefined;
+  const abilityDrain =
+    combatant.abilityDrain && Object.keys(combatant.abilityDrain).length > 0
+      ? { ...combatant.abilityDrain }
+      : undefined;
 
   return {
     currentHp: combatant.hp,
@@ -148,6 +164,8 @@ export function extractHeroVitals(
     spentPreparedEntryIds: mergedSpent,
     ...(spentSpontaneousSlots ? { spentSpontaneousSlots } : {}),
     dailyClassResources,
+    ...(abilityDamage ? { abilityDamage } : {}),
+    ...(abilityDrain ? { abilityDrain } : {}),
     ...(previousVitals?.consumableSyncCursor
       ? { consumableSyncCursor: { ...previousVitals.consumableSyncCursor } }
       : {}),
@@ -249,6 +267,15 @@ export function reconcileCombatConsumablesOnBuild(
 
 export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVitals | null): void {
   if (!vitals) return;
+  if (vitals.abilityDamage && Object.keys(vitals.abilityDamage).length > 0) {
+    combatant.abilityDamage = { ...vitals.abilityDamage };
+  }
+  if (vitals.abilityDrain && Object.keys(vitals.abilityDrain).length > 0) {
+    combatant.abilityDrain = { ...vitals.abilityDrain };
+  }
+  if (combatant.abilityDamage?.con || combatant.abilityDrain?.con) {
+    syncConHpFromAbilityShift(combatant);
+  }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));
   for (const cond of vitals.conditions) {
@@ -306,6 +333,24 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
       combatant.layOnHands = Math.min(
         combatant.layOnHands,
         Math.max(0, vitals.dailyClassResources.layOnHands),
+      );
+    }
+    if (
+      typeof vitals.dailyClassResources.fiendishResilienceRemaining === "number" &&
+      combatant.fiendishResilienceRemaining !== undefined
+    ) {
+      combatant.fiendishResilienceRemaining = Math.min(
+        combatant.fiendishResilienceRemaining,
+        Math.max(0, vitals.dailyClassResources.fiendishResilienceRemaining),
+      );
+    }
+    if (
+      typeof vitals.dailyClassResources.hellfireInfusionRemaining === "number" &&
+      combatant.hellfireInfusionRemaining !== undefined
+    ) {
+      combatant.hellfireInfusionRemaining = Math.min(
+        combatant.hellfireInfusionRemaining,
+        Math.max(0, vitals.dailyClassResources.hellfireInfusionRemaining),
       );
     }
   }

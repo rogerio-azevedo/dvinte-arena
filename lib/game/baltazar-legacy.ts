@@ -1,5 +1,6 @@
 import type { CharacterBlueprint } from "@/lib/server/gm-copilot/character-build";
-import type { LegacyImportMetadata } from "@/lib/rules/types";
+import type { LegacyImportBlueprintInput } from "@/lib/rules/legacy-import";
+import type { LegacyPendingArea } from "@/lib/rules/types";
 
 export interface BaltazarPendingConfirmation {
   id: string;
@@ -193,7 +194,7 @@ export const BALTAZAR_PENDING_CONFIRMATIONS: readonly BaltazarPendingConfirmatio
 
 const CATEGORY_MAP: Record<
   BaltazarPendingConfirmation["category"],
-  NonNullable<LegacyImportMetadata["pendingConfirmations"]>[number]["category"]
+  LegacyPendingArea
 > = {
   progression: "class-order",
   invocations: "invocations",
@@ -204,22 +205,23 @@ const CATEGORY_MAP: Record<
   identity: "portrait",
 };
 
-export function buildBaltazarLegacyMetadata(opts?: {
-  draftIncomplete?: boolean;
-  reasonPt?: string;
-}): LegacyImportMetadata {
-  const draftIncomplete = opts?.draftIncomplete ?? true;
+export function buildBaltazarLegacyBlueprintInput(opts?: {
+  allowIncompleteChoices?: boolean;
+  abilityAuditNote?: string;
+}): LegacyImportBlueprintInput {
+  const allowIncompleteChoices = opts?.allowIncompleteChoices ?? true;
   return {
-    schemaVersion: 1,
     sourceSystem: "dvinte-legacy",
-    sourceCharacterId: BALTAZAR_LEGACY_OBSERVED.sourceCharacterId,
+    sourceRef: `characterview/${BALTAZAR_LEGACY_OBSERVED.sourceCharacterId}`,
     sourceLabelPt: "Ficha legada #27 — Baltazar Magiceye (Marcos Paz)",
-    authorizedByGm: true,
     playerLabel: BALTAZAR_LEGACY_OBSERVED.playerName,
-    reasonPt:
-      opts?.reasonPt ??
+    abilityPolicy: "legacy-declared",
+    abilityAuditNote:
+      opts?.abilityAuditNote ??
       "Importação legada de Baltazar Magiceye (#27) — patrimônio histórico 114.660 PO, PV históricos 76 e atributos rolados preservados para revisão do Mestre Rogério e Marcos Paz.",
-    historicalHp: BALTAZAR_LEGACY_OBSERVED.historicalHp,
+    historicalMaxHp: BALTAZAR_LEGACY_OBSERVED.historicalHp,
+    hpDivergenceReason:
+      "PV históricos 76 preservados de rolagens de dados de vida da mesa legada #27 (delta fixo aplicado sobre a média SRD).",
     gmApprovedWealthOverrideGp: 115_000,
     observedSnapshot: {
       bab: BALTAZAR_LEGACY_OBSERVED.historicalBab,
@@ -254,26 +256,26 @@ export function buildBaltazarLegacyMetadata(opts?: {
     legacyAnnotations: [
       BALTAZAR_LEGACY_OBSERVED.historicalClassFeatureSeparatedFromInventory,
     ],
-    pendingConfirmations: BALTAZAR_PENDING_CONFIRMATIONS.map((c) => ({
+    allowIncompleteChoices,
+    pendingReviewItems: BALTAZAR_PENDING_CONFIRMATIONS.map((c) => ({
       id: c.id,
-      category: CATEGORY_MAP[c.category],
-      summaryPt: `[${c.owner}] ${c.questionPt}`.slice(0, 395),
+      area: CATEGORY_MAP[c.category],
+      summary: `[${c.owner}] ${c.questionPt}`.slice(0, 395),
       candidateNotePt: c.observedHintPt.slice(0, 395),
       blockingPublish: c.blockingRosterRegistration,
     })),
-    draftIncomplete,
   };
 }
 
 /**
- * Rascunho legado HONESTO (draftIncomplete=true):
+ * Rascunho legado HONESTO (allowIncompleteChoices=true):
  * reflete somente os fatos observados em #27 + pré-requisitos mínimos marcados como pendentes,
  * bloqueado de publicação como ficha executável até confirmação de Marcos Paz e do Mestre.
  */
 export function buildBaltazarLegacyDraftBlueprint(): CharacterBlueprint {
   return {
     mode: "custom",
-    abilityMethod: "gm-legacy",
+    abilityMethod: "gm-legacy-import",
     pointBuyBudget: 32,
     name: BALTAZAR_LEGACY_OBSERVED.name,
     raceId: BALTAZAR_LEGACY_OBSERVED.raceId,
@@ -333,7 +335,7 @@ export function buildBaltazarLegacyDraftBlueprint(): CharacterBlueprint {
       hair: BALTAZAR_LEGACY_OBSERVED.profile.hair,
       skin: BALTAZAR_LEGACY_OBSERVED.profile.skin,
     },
-    legacyImport: buildBaltazarLegacyMetadata({ draftIncomplete: true }),
+    legacyImport: buildBaltazarLegacyBlueprintInput({ allowIncompleteChoices: true }),
   };
 }
 
@@ -396,9 +398,9 @@ export function buildBaltazarCandidateExecutableBlueprint(overrides?: {
       hellfireGlaiveCostPolicy: overrides?.hellfireGlaiveCostPolicy ?? "per-activation",
       ectoplasmicSkinAsfAppliesToWarlock: overrides?.ectoplasmicSkinAsfAppliesToWarlock ?? false,
     },
-    legacyImport: buildBaltazarLegacyMetadata({
-      draftIncomplete: false,
-      reasonPt:
+    legacyImport: buildBaltazarLegacyBlueprintInput({
+      allowIncompleteChoices: false,
+      abilityAuditNote:
         "FIXTURE CANDIDATA SINTÉTICA PARA TESTE/HOMOLOGAÇÃO — NÃO CADASTRAR EM PRODUÇÃO ANTES DA CONFIRMAÇÃO DE MARCOS PAZ.",
     }),
   };

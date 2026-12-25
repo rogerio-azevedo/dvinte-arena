@@ -19901,12 +19901,13 @@
     "support": "automated",
     "supportedModes": [
       "compendium",
-      "shop",
       "sheet",
+      "shop",
       "arena",
       "story",
       "mesa"
     ],
+    "effectRef": "effect.passive.freedom-of-movement",
     "relatedIds": [],
     "kind": "magic-item",
     "category": "ring",
@@ -19923,15 +19924,14 @@
       ]
     },
     "casterLevel": 7,
-    "activation": "command-word",
+    "activation": "continuous",
     "prerequisites": {
       "feats": [
         "forge-ring"
       ],
       "spells": []
     },
-    "bonuses": [],
-    "effectRef": "effect.passive.freedom-of-movement"
+    "bonuses": []
   },
   {
     "id": "ring-friend-shield-pair",

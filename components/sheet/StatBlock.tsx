@@ -113,13 +113,13 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint="Imune a dano de atributo; bloqueia Fogo Infernal"
           />
         )}
-        {summary.historicalHpPreserved !== undefined &&
-          summary.calculatedHp !== undefined &&
-          summary.historicalHpPreserved !== summary.calculatedHp && (
+        {summary.canonicalHp !== undefined &&
+          summary.hpDivergence !== undefined &&
+          summary.hpDivergence !== 0 && (
             <Stat
-              label="PV Histórico vs. Calculado"
-              value={`${summary.historicalHpPreserved} (calc. ${summary.calculatedHp})`}
-              hint="PV histórico preservado sob importação legada autorizada pelo Mestre"
+              label="PV Histórico vs. SRD"
+              value={`${summary.hp} (SRD ${summary.canonicalHp}, ${summary.hpDivergence >= 0 ? `+${summary.hpDivergence}` : summary.hpDivergence})`}
+              hint="PV histórico preservado por delta de rolagem sob importação legada autorizada pelo Mestre"
             />
           )}
       </div>

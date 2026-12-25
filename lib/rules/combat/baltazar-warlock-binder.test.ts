@@ -8,6 +8,10 @@ import {
 } from "@/lib/game/baltazar-legacy";
 import { combatantFromBuild, summarizeBuild, validateBuild } from "@/lib/game/build-character";
 import {
+  applyHeroVitalsToCombatant,
+  extractHeroVitals,
+} from "@/lib/game/gm-campaign/engine";
+import {
   checkPrestigeRequirements,
   effectiveArcaneCasterLevel,
   effectiveInvokingProgression,
@@ -69,9 +73,15 @@ function makeTarget(overrides: Partial<Parameters<typeof makeCombatant>[0]> = {}
   });
 }
 
+const GM_LEGACY_OPTS = {
+  seed: 2701,
+  allowLegacyImport: true,
+  legacyImportActor: { userId: "gm-rogerio", campaignId: "camp-cinzas" },
+} as const;
+
 function compiledBaltazar(overrides?: Parameters<typeof buildBaltazarCandidateExecutableBlueprint>[0]) {
   const bp = buildBaltazarCandidateExecutableBlueprint(overrides);
-  const compiled = compileAndValidateCharacterBlueprint(bp, { seed: 2701 });
+  const compiled = compileAndValidateCharacterBlueprint(bp, GM_LEGACY_OPTS);
   expect(compiled.valid, JSON.stringify(compiled.errors)).toBe(true);
   expect(compiled.build).not.toBeNull();
   expect(compiled.summary).not.toBeNull();
@@ -133,10 +143,24 @@ describe("Fatia F — Baltazar D&D 3.5 Math, Progression & Prerequisites", () =>
     expect(combatant.hasNoConScore).toBeFalsy();
     expect(combatant.fortificationPercent ?? 0).toBe(0);
 
-    // Historical HP preserved (76) with calculated HP exposed transparently
+    // Historical HP preserved (76) via CON-delta formula (hpDivergence) with canonical SRD HP exposed transparently
     expect(summary.hp).toBe(76);
-    expect(summary.historicalHpPreserved).toBe(76);
-    expect(summary.calculatedHp).toBeGreaterThan(0);
+    expect(summary.canonicalHp).toBeGreaterThan(0);
+    expect(summary.hpDivergence).toBe(76 - summary.canonicalHp!);
+    expect(summary.calculatedHp).toBe(summary.canonicalHp);
+
+    // CON shift compatibility (e.g., removing/re-equipping Amulet of Health +2 or Morphic Body +4 CON):
+    // HP moves by exact CON-mod * HD and reverts back to 76 with ZERO drift!
+    const withoutAmulet = { ...build, gear: { ...build.gear, neck: undefined } };
+    const summaryWithoutAmulet = summarizeBuild(withoutAmulet);
+    expect(summaryWithoutAmulet.scores.con).toBe(13); // +1 mod instead of +2
+    expect(summaryWithoutAmulet.hp).toBe(76 - 13);
+    const withPlus4Con = { ...build, baseScores: { ...build.baseScores, con: build.baseScores.con + 4 } };
+    const summaryPlus4Con = summarizeBuild(withPlus4Con);
+    expect(summaryPlus4Con.scores.con).toBe(19); // +4 mod instead of +2 -> +26 HP
+    expect(summaryPlus4Con.hp).toBe(76 + 26);
+    // Reverted back to base build -> exact 76
+    expect(summarizeBuild(build).hp).toBe(76);
 
     // Reconciliation explicitly flags legacy BAB +10 vs rules +8
     expect(compiled.legacyReconciliation?.divergences.some((d) => d.field === "bab")).toBe(true);
@@ -994,22 +1018,19 @@ describe("Eldritch Glaive, Hellfire Warlock, Binder/Naberius & Multi-DR", () => 
     expect(hasCondition(baltazar, "blinded")).toBe(false);
   });
 
-  test("Legacy Import Contract: blocks unauthorized gm-legacy, excludes incomplete draft from combatantSmoke, preserves sandbox isolation, and reports Marcos confirmations", () => {
-    // 1) Unauthorized gm-legacy blocked
+  test("Legacy Import Contract: blocks unauthorized gm-legacy-import, excludes incomplete draft from combatantSmoke, preserves sandbox isolation, persists Warlock/CON HeroVitals, and reports Marcos confirmations", () => {
+    // 1) Unauthorized gm-legacy-import blocked when server-side allowLegacyImport/legacyImportActor are missing
     const draftBp = buildBaltazarLegacyDraftBlueprint();
-    const unauth = compileAndValidateCharacterBlueprint(
-      {
-        ...draftBp,
-        legacyImport: { ...draftBp.legacyImport!, authorizedByGm: false },
-      },
-      { seed: 27 },
-    );
+    const unauth = compileAndValidateCharacterBlueprint(draftBp, { seed: 27 });
     expect(unauth.valid).toBe(false);
+    expect(unauth.errors.some((e) => e.code === "LEGACY_IMPORT_NOT_AUTHORIZED")).toBe(true);
 
     // 2) Honest incomplete draft compiles for preview/reconciliation ONLY with combatantSmoke === null
-    const draftPreview = compileAndValidateCharacterBlueprint(draftBp, { seed: 27 });
-    expect(draftPreview.valid).toBe(true);
+    const draftPreview = compileAndValidateCharacterBlueprint(draftBp, GM_LEGACY_OPTS);
+    expect(draftPreview.valid, JSON.stringify(draftPreview.errors)).toBe(true);
     expect(draftPreview.combatantSmoke).toBeNull();
+    expect(draftPreview.build?.legacyImport?.authorizedByUserId).toBe("gm-rogerio");
+    expect(draftPreview.build?.legacyImport?.authorizedCampaignId).toBe("camp-cinzas");
     expect(draftPreview.build?.legacyImport?.historicalBuffs).toHaveLength(3);
     expect(draftPreview.build?.legacyImport?.historicalBuffs?.every((b) => !b.activeByDefault)).toBe(true);
     expect(BALTAZAR_LEGACY_OBSERVED.historicalInventoryTotalGp).toBe(114_660);
@@ -1038,10 +1059,24 @@ describe("Eldritch Glaive, Hellfire Warlock, Binder/Naberius & Multi-DR", () => 
       type: "fiendish-resilience",
       actorId: sandboxCombatant.id,
     });
-    expect(afterResilience.combatants.find((c) => c.id === sandboxCombatant.id)!.abilityDamage?.con).toBe(1);
-    expect(afterResilience.combatants.find((c) => c.id === sandboxCombatant.id)!.fiendishResilienceRemaining).toBe(0);
+    const mutated = afterResilience.combatants.find((c) => c.id === sandboxCombatant.id)!;
+    expect(mutated.abilityDamage?.con).toBe(1);
+    expect(mutated.fiendishResilienceRemaining).toBe(0);
     // Original build untouched!
     expect(JSON.stringify(officialBuild)).toBe(snapshotBefore);
+
+    // 3b) Fatia 4 HeroVitals persistence round-trip preserves Warlock daily uses + CON damage/drain
+    applyCombatantAbilityDrain(mutated, "con", 2);
+    const persistedVitals = extractHeroVitals(mutated, "2026-12-24T20:30:00.000Z");
+    expect(persistedVitals.dailyClassResources?.fiendishResilienceRemaining).toBe(0);
+    expect(persistedVitals.abilityDamage?.con).toBe(1);
+    expect(persistedVitals.abilityDrain?.con).toBe(2);
+    const nextEncounterCombatant = combatantFromBuild(structuredClone(officialBuild), { x: 4, y: 5 });
+    applyHeroVitalsToCombatant(nextEncounterCombatant, persistedVitals);
+    expect(nextEncounterCombatant.fiendishResilienceRemaining).toBe(0);
+    expect(nextEncounterCombatant.abilityDamage?.con).toBe(1);
+    expect(nextEncounterCombatant.abilityDrain?.con).toBe(2);
+    expect(nextEncounterCombatant.maxHp).toBe(mutated.maxHp);
 
     // 4) API/Engine rejects tampered payloads (non-warlock attempting eldritch-blast or hellfire)
     const plainFighter = makeCombatant({

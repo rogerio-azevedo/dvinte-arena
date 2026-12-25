@@ -240,6 +240,11 @@ export async function runPreviewCharacterBuild(
 
     const result = compileAndValidateCharacterBlueprint(input.blueprint, {
       seed: input.seed,
+      allowLegacyImport: true,
+      legacyImportActor: {
+        userId: principal.userId,
+        campaignId: grant.campaignId,
+      },
     });
 
     await writeCopilotAuditLog({
