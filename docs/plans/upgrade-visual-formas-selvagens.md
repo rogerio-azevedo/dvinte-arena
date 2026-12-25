@@ -41,4 +41,16 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 
 - [Lote 35 · 9 modelos](wildshape/35.png) — Diferencia asas de coruja e corvo, serpentes, pôneis e outros animais.
 
-- [Lote 36 · 1 modelos](wildshape/36.png) — Refina o corpo e as patas da doninha.
+- [Lote 36 · 1 modelo](wildshape/36.png) — Refina o corpo e as patas da doninha.
+
+### Verificação local
+
+O resolvedor e o CSV coincidiram por ID nos dois perfis. Das 53 formas do Summit, 44 receberam alterações e 9 foram mantidas. No conjunto de 76, os totais são 66 e 10. O Dino Sauro independente permaneceu idêntico à base. Os lotes foram separados em 7741581, d84586b, f6e5a51, 75302c9, 08ef8cc, e9a4b36, 389aea2, 6623461, 344f4f8 e 27cfc08, nessa ordem.
+
+[Compare repouso, deslocamento e impacto](wildshape/poses.png). As capturas usam o GLTFLoader e WebGL em Chrome isolado sobre grade, com iluminação fixa. O estilo continua estilizado. Os ursos e a águia receberam perfis desenhados por seção. Os outros lotes reaproveitam os esqueletos e proporções de cada espécie e refinam geometria e materiais por família. Há articulações visíveis e peças rígidas, especialmente arreios e armaduras. A coloração é por vértice, sem imagens de textura externas. Preservaram-se as regras e o registro. A lista da barra continua limitada às primeiras 24 opções pelo próprio componente.
+
+Para repetir a auditoria, execute `node_modules/.bin/tsx assets/monsters/wildshape/verify.ts`. O script verifica os IDs, a escala registrada, os hashes, o cabeçalho e o comprimento de cada arquivo, os materiais, os cinco clipes básicos, os limites no meio de cada animação e a presença das prévias. Os geradores ficam nos diretórios de lote em `assets/monsters`. O lote 02 inclui também felinos protegidos. Para esta entrega a geração foi filtrada para os dois raptores e o elasmossauro.
+
+Passaram 148 testes em 14 arquivos, incluindo os lotes 01 a 06 e 34 a 36, registro, KayKit, transformação e ActionBar. A barra real em jsdom disparou as ações no motor local. O urso polar no modo desktop e a águia no modo móvel trocaram o modelo e voltaram à forma natural. A verificação não incluiu uma partida conectada, a sessão real nem produção. A publicação e a validação em produção ficam com Buddy.
+
+O build de produção local (`npm run build`), o TypeScript (`tsc --noEmit`), o ESLint nos arquivos alterados e a auditoria dos 76 GLBs passaram. O teste de regras foi repetido após completar o nível de conjurador da fixture de Druida 20 e passou nos 15 casos.

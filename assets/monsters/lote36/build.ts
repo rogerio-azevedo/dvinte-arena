@@ -12,7 +12,7 @@ import { BESTIARIO_LOTE36_TOKENS } from "../../../lib/minis/bestiario-lote36";
 const OUT_DIR = resolve(process.cwd(), "public/minis/tokens/monsters");
 const MANIFEST_PATH = resolve(process.cwd(), "assets/monsters/lote36/manifest.json");
 const SIDES = [-1, 1] as const;
-const { sin, cos, PI } = Math;
+const { sin, PI } = Math;
 const smooth = (v: number) => T.MathUtils.smoothstep(v, 0, 1);
 const bell = (t: number, a: number, b: number, c: number) =>
   smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));

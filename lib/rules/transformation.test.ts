@@ -985,9 +985,10 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
 describe("Miniaturas em Forma Selvagem", () => {
   test("o catálogo oferece modelos próprios nos dois perfis", () => {
     const summit = combatantFromBuild(makeDruidWarshaperBuild(), { x: 2, y: 2 });
+    const druid20 = { level: 20, druidLevel: 20, casterLevel: 20 };
     for (const [actor, count] of [
       [summit, 53],
-      [{ ...summit, level: 20, druidLevel: 20, warshaperLevel: undefined }, 76],
+      [druid20, 76],
     ] as const) {
       const forms = listEligibleTransformationForms(actor, "wild-shape");
       expect(forms).toHaveLength(count);

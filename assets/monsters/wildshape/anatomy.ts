@@ -1,6 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { sculpt, vec, type Point } from "../forja/sculpt";
+import { sculpt, vec } from "../forja/sculpt";
 
 // The original species-specific joint hierarchy supplies all measurements.
 // Work in each joint's local coordinates so the exported clips keep their pivots.
@@ -62,7 +62,7 @@ export function anatomy(id: string): ReturnType<typeof sculpt> {
     const g=new T.SphereGeometry(1,trunk?24:major?14:fine?6:9,trunk?14:major?9:fine?4:6);
     const pos=g.getAttribute("position");
     for(let j=0;j<pos.count;j++){
-      let x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j);
+      let x=pos.getX(j),y=pos.getY(j); const z=pos.getZ(j);
       if(trunk){
         const shoulders=Math.exp(-14*(z-.45)**2);
         const haunch=Math.exp(-20*(z+.58)**2);
