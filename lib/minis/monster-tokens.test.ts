@@ -93,10 +93,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 167 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(167);
+  test("registers all 177 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(177);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(167);
+    expect(new Set(ids).size).toBe(177);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);

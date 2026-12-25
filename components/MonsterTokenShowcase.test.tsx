@@ -565,4 +565,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 11 magical beasts and rat/wolf lycanthropes with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Lagarto elétrico\s*Pequeno/, "shocker-lizard", "small", "420 ms"],
+      [/^Come-aranhas\s*Grande/, "spider-eater", "large", "500 ms"],
+      [/^Unicórnio\s*Grande/, "unicorn", "large", "505 ms"],
+      [/^Lobo invernal\s*Grande/, "winter-wolf", "large", "495 ms"],
+      [/^Yrthak\s*Enorme/, "yrthak", "huge", "560 ms"],
+      [/^Licantropo-rato em forma de rato atroz\s*Pequeno/, "wererat-dire-rat-form", "small", "415 ms"],
+      [/^Licantropo-rato em forma humana\s*Médio/, "wererat-human-form", "medium", "445 ms"],
+      [/^Licantropo-rato em forma híbrida\s*Médio/, "wererat-hybrid-form", "medium", "455 ms"],
+      [/^Lobisomem em forma humana\s*Médio/, "werewolf-human-form", "medium", "465 ms"],
+      [/^Lobisomem em forma híbrida\s*Médio/, "werewolf-hybrid-form", "medium", "470 ms"],
+      [/^Lagarto elétrico\s*Pequeno/, "shocker-lizard", "small", "420 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

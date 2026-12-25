@@ -1,0 +1,302 @@
+[
+  {
+    "id": "shocker-lizard",
+    "size": "small",
+    "targetHeight": 0.56,
+    "url": "/minis/tokens/monsters/shocker-lizard.glb",
+    "bytes": 275836,
+    "sha256": "03e17eb46b030e64641c9589ca6f26849c9ae359a3ee9b7dbb0e5da3095cade7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "spider-eater",
+    "size": "large",
+    "targetHeight": 1.48,
+    "url": "/minis/tokens/monsters/spider-eater.glb",
+    "bytes": 185064,
+    "sha256": "f74807ac21489a1fbf715f063e269a0cd67c12156c7c6e50be12efa55c306d94",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "unicorn",
+    "size": "large",
+    "targetHeight": 1.62,
+    "url": "/minis/tokens/monsters/unicorn.glb",
+    "bytes": 247192,
+    "sha256": "216dbebd2d01c0c4e9ab507636172a0aa91c0b794ca3fb246d40e76a2e4c4edb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "winter-wolf",
+    "size": "large",
+    "targetHeight": 1.24,
+    "url": "/minis/tokens/monsters/winter-wolf.glb",
+    "bytes": 266012,
+    "sha256": "0b302f7b9111392e1d0ac0ded7b1d3e1ea74f1a751d876f33476081a9a0abd92",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "yrthak",
+    "size": "huge",
+    "targetHeight": 2.08,
+    "url": "/minis/tokens/monsters/yrthak.glb",
+    "bytes": 200936,
+    "sha256": "146ecc0ca8cb7e0aaccb2bc48a4a8290b7d42c592b14678149689d3ec09b7a5c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wererat-dire-rat-form",
+    "size": "small",
+    "targetHeight": 0.58,
+    "url": "/minis/tokens/monsters/wererat-dire-rat-form.glb",
+    "bytes": 282344,
+    "sha256": "6efbd122e792b89f8f247de4be02b39817eebb7b751c658c2257fbbb70cd40c7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wererat-human-form",
+    "size": "medium",
+    "targetHeight": 0.94,
+    "url": "/minis/tokens/monsters/wererat-human-form.glb",
+    "bytes": 165980,
+    "sha256": "0d68b26c69db1972fc04b5c5476f856ab7b7e7a62857592025d40ebd99187846",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wererat-hybrid-form",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/wererat-hybrid-form.glb",
+    "bytes": 181180,
+    "sha256": "7abdb4e72262c6e344c3ef09df3366b0641a560b8c3e38b69228858a6d050bde",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "werewolf-human-form",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/werewolf-human-form.glb",
+    "bytes": 164796,
+    "sha256": "c09c764dc8878bf6f2136333f69fccf07f99621cb43ce342b69b9b694dd3228e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "werewolf-hybrid-form",
+    "size": "medium",
+    "targetHeight": 1.06,
+    "url": "/minis/tokens/monsters/werewolf-hybrid-form.glb",
+    "bytes": 156432,
+    "sha256": "d139101ca8759cc9aeb7652d25878ae30f353af51cbd129f4a71725225859c0e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
