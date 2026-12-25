@@ -1219,4 +1219,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 32 outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Mercane\s*Grande/, "mercane", "large", "520 ms"],
+      [/^Cão de guerra nessiano\s*Grande/, "nessian-warhound", "large", "505 ms"],
+      [/^Bruxa noturna\s*Médio/, "night-hag", "medium", "450 ms"],
+      [/^Pesadelo\s*Grande/, "nightmare", "large", "515 ms"],
+      [/^Pesadelo cauchemar\s*Enorme/, "nightmare-cauchemar", "huge", "565 ms"],
+      [/^Quasit\s*Miúdo/, "quasit", "tiny", "405 ms"],
+      [/^Rakshasa\s*Médio/, "rakshasa", "medium", "450 ms"],
+      [/^Rast\s*Médio/, "rast", "medium", "445 ms"],
+      [/^Ravid\s*Médio/, "ravid", "medium", "450 ms"],
+      [/^Mastim sombrio\s*Médio/, "shadow-mastiff", "medium", "440 ms"],
+      [/^Mercane\s*Grande/, "mercane", "large", "520 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

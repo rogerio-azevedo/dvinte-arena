@@ -1,0 +1,312 @@
+[
+  {
+    "id": "mercane",
+    "label": "Mercane",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/mercane.glb",
+    "bytes": 85164,
+    "sha256": "15869162c3efe19f366093d1591e745e59cbba0421860a453475d64222ee55ee",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "nessian-warhound",
+    "label": "Cão de guerra nessiano",
+    "size": "large",
+    "targetHeight": 1.4,
+    "url": "/minis/tokens/monsters/nessian-warhound.glb",
+    "bytes": 127744,
+    "sha256": "01aa7694d2302e05bc80c1800d0a86144b174c4bd3d6b74e895d72c71c853da4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "night-hag",
+    "label": "Bruxa noturna",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/night-hag.glb",
+    "bytes": 77224,
+    "sha256": "8f17031d5838ebcd17fa7ec1a65c366d125e38c7a7a219517ddb5aa485e76ed4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "nightmare",
+    "label": "Pesadelo",
+    "size": "large",
+    "targetHeight": 1.54,
+    "url": "/minis/tokens/monsters/nightmare.glb",
+    "bytes": 161428,
+    "sha256": "6dbb2c9802211ce41b86819d02a0ea3a6da1b3bfc3af774de3463f557776999c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "nightmare-cauchemar",
+    "label": "Pesadelo cauchemar",
+    "size": "huge",
+    "targetHeight": 2.24,
+    "url": "/minis/tokens/monsters/nightmare-cauchemar.glb",
+    "bytes": 163532,
+    "sha256": "07d06b80898b7dd7e1ac20c107c11fddc783bb61cf553b2b9700e91145fdc91d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "quasit",
+    "label": "Quasit",
+    "size": "tiny",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/quasit.glb",
+    "bytes": 86860,
+    "sha256": "856501ec50c4d1055b362ee9f1a701d886f2bf4b0b170be64dc849d707173459",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "rakshasa",
+    "label": "Rakshasa",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/rakshasa.glb",
+    "bytes": 114600,
+    "sha256": "1e2c4f0a94da8e214ad0402d0a1ee9964c5f0f9e8dc7d3961be46e2cd5637bf5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "rast",
+    "label": "Rast",
+    "size": "medium",
+    "targetHeight": 0.94,
+    "url": "/minis/tokens/monsters/rast.glb",
+    "bytes": 116156,
+    "sha256": "54aeff3e1f83fa66ba84f584306733d5b1ffd2744ea9f02ee0a45e9b61a419e8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "ravid",
+    "label": "Ravid",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/ravid.glb",
+    "bytes": 72976,
+    "sha256": "d2ee0e7f681f87417789a3895d4b629133a0df0a21d159b60352cc64e50c15d9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "shadow-mastiff",
+    "label": "Mastim sombrio",
+    "size": "medium",
+    "targetHeight": 0.86,
+    "url": "/minis/tokens/monsters/shadow-mastiff.glb",
+    "bytes": 131300,
+    "sha256": "d900270cd06485d902a23ee0daf78ec731547924d4529915a1dcaadf7bb2fd35",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]
