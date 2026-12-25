@@ -12,3 +12,4 @@ export * from "./gm-campaign-world-map";
 export * from "./gm-campaign-artifacts";
 export * from "./gm-hero-binding";
 export * from "./gm-copilot";
+export * from "./companions";

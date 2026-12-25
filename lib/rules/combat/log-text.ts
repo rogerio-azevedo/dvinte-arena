@@ -282,6 +282,7 @@ export function logTag(type: string): string | null {
   if (type === "revert-form") return "Forma natural";
   if (type === "morphic-weapon") return "Armas Mórficas";
   if (type === "morphic-heal") return "Cura Mórfica";
+  if (type === "command-companion") return "Companheiro";
   if (type === "stunned") return "Atordoado";
   if (type === "fall") return "Queda";
   if (type === "eldritch-blast") return "Rajada Mística";

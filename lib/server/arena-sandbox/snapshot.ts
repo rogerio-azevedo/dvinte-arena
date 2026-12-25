@@ -10,6 +10,10 @@ import {
 } from "@/lib/game/arena-sandbox";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import type { CharacterBuild, GearKey, HeroVitals } from "@/lib/rules/types";
+import {
+  SANDBOX_COMPANION_PREFIX,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
 
 const GEAR_KEYS: readonly GearKey[] = [
   "head",
@@ -309,6 +313,86 @@ export function buildContainsSandboxArtifacts(build: CharacterBuild): boolean {
     return true;
   }
   return false;
+}
+
+export interface SandboxCompanionSnapshot {
+  sourceCompanionId: string;
+  sourceOwnerEntityId: string;
+  companion: AnimalCompanionRecord;
+}
+
+export function isSandboxCompanionId(id: string | null | undefined): boolean {
+  return typeof id === "string" && id.startsWith(SANDBOX_COMPANION_PREFIX);
+}
+
+/**
+ * Cria um snapshot completamente isolado do companheiro animal junto com seu dono na Arena Sandbox:
+ * - Novo ID `sbx_comp_<uuid>` vinculado ao `sandboxOwnerId` (nunca ao ID oficial da campanha).
+ * - Remove `campaignId` e notas privadas de campanha.
+ * - Preserva `sourceCompanionId` separadamente para auditoria de run, sem jamais propagar XP,
+ *   saque, morte, ferimentos ou buffs de volta à ficha oficial da campanha.
+ */
+export function buildSandboxCompanionSnapshot(input: {
+  sourceCompanion: AnimalCompanionRecord;
+  sandboxOwnerId: string;
+  ownerId: string;
+  sandboxCompanionId?: string;
+}): SandboxCompanionSnapshot {
+  if (!isSandboxInstanceId(input.sandboxOwnerId)) {
+    throw new Error("Identificador de dono sandbox inválido para snapshot de companheiro.");
+  }
+  const companionId =
+    input.sandboxCompanionId ?? `${SANDBOX_COMPANION_PREFIX}${randomUUID()}`;
+  if (!isSandboxCompanionId(companionId)) {
+    throw new Error("Identificador de companheiro sandbox inválido.");
+  }
+  const nowIso = new Date().toISOString();
+  const clean: AnimalCompanionRecord = {
+    id: companionId,
+    ownerContext: input.sourceCompanion.ownerContext,
+    ownerEntityId: input.sandboxOwnerId,
+    ownerUserId: input.ownerId,
+    kind: input.sourceCompanion.kind,
+    name: input.sourceCompanion.name,
+    speciesId: input.sourceCompanion.speciesId,
+    miniId: input.sourceCompanion.miniId,
+    status: "active",
+    knownTricks: [...input.sourceCompanion.knownTricks],
+    bonusTricks: [...input.sourceCompanion.bonusTricks],
+    feats: [...input.sourceCompanion.feats],
+    skillRanks: { ...input.sourceCompanion.skillRanks },
+    ...(input.sourceCompanion.bardingArmorId !== undefined
+      ? { bardingArmorId: input.sourceCompanion.bardingArmorId }
+      : {}),
+    ...(input.sourceCompanion.allowedGearNotes
+      ? { allowedGearNotes: [...input.sourceCompanion.allowedGearNotes] }
+      : {}),
+    ...(input.sourceCompanion.legacyAudit
+      ? { legacyAudit: structuredClone(input.sourceCompanion.legacyAudit) }
+      : {}),
+    // Arena Sandbox inicia com PV cheios e sem condições transitórias de sessão
+    vitals: {
+      currentHp: input.sourceCompanion.vitals.maxHp,
+      maxHp: input.sourceCompanion.vitals.maxHp,
+      nonlethalDamage: 0,
+      conditions: [],
+      updatedAt: nowIso,
+    },
+    revision: 0,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  return {
+    sourceCompanionId: input.sourceCompanion.id,
+    sourceOwnerEntityId: input.sourceCompanion.ownerEntityId,
+    companion: clean,
+  };
+}
+
+export function companionContainsSandboxArtifacts(
+  record: Pick<AnimalCompanionRecord, "id" | "ownerEntityId">,
+): boolean {
+  return isSandboxCompanionId(record.id) || isSandboxInstanceId(record.ownerEntityId);
 }
 
 export { remapItemId };

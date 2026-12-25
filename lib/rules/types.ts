@@ -313,6 +313,8 @@ export interface ActiveEffect {
   dotDamageDice?: string;
   dotDamageType?: DamageType;
   escapeDc?: number;
+  /** ID do dono quando este efeito foi compartilhado via Compartilhar Magias (encerra se sair de 5 pés). */
+  sharedFromOwnerId?: string;
 }
 
 export interface CombatConsumable {
@@ -793,7 +795,8 @@ export type CombatActionType =
   | "transform"
   | "revert-form"
   | "morphic-weapon"
-  | "morphic-heal";
+  | "morphic-heal"
+  | "command-companion";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -858,6 +861,9 @@ export interface CombatAction {
   /** Campos de transformação / forma temporária (`transform`). */
   formId?: string;
   transformationSource?: TransformationSourceKind;
+  /** Campos de comando de companheiro animal (`command-companion`) e Compartilhar Magias (`cast`). */
+  trickId?: string;
+  shareWithCompanion?: boolean;
   transformationAnchor?: Position;
   /** Tipo de arma natural escolhida em Armas Mórficas (`morphic-weapon`). */
   morphicWeaponKind?: MorphicWeaponKind;
@@ -1035,6 +1041,16 @@ export interface Combatant {
   equipmentAbilityBonuses?: Partial<AbilityScores>;
   /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
   activeTransformation?: ActiveTransformation;
+  /** Campos de companheiro animal / Elo / Compartilhar Magias. */
+  knownTricks?: string[];
+  hasCompanionLink?: boolean;
+  hasShareSpells?: boolean;
+  handleAnimal?: number;
+  activeCompanionCommand?: {
+    trickId: string;
+    targetId?: string;
+    issuedRound: number;
+  };
   /** Modificador real de Usar Cordas da ficha (para Algemar e CD de Arte da Fuga +10). */
   useRope?: number;
   /** Amarras possuídas em inventário para Algemar (corda, corrente, algemas). */

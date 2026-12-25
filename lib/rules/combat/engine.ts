@@ -88,6 +88,12 @@ import {
   type SubstitutionSpellInfo,
 } from "./artifact-substitution";
 import {
+  dedupeCombatantsByCompanion,
+  evaluateCompanionCommand,
+  syncSharedSpellsDistance,
+  type AnimalCompanionTrickId,
+} from "../companions";
+import {
   COMBAT_ROUND_SECONDS,
   applyTransformationToCombatant,
   canCastSpellInCurrentForm,
@@ -547,6 +553,16 @@ function isCombatantActiveInFight(c: Combatant): boolean {
 }
 
 function checkEnd(state: CombatState): void {
+  const expiredShared = syncSharedSpellsDistance(state);
+  for (const item of expiredShared) {
+    const unit = state.combatants.find((c) => c.id === item.companionId);
+    log(state, {
+      type: "info",
+      actorId: item.companionId,
+      tag: "share-spells-expired",
+      message: `Compartilhar Magias encerrado em ${unit?.name ?? item.companionId}: ${item.effectLabel} expirou por afastamento além de 5 pés do dono.`,
+    });
+  }
   const partyConscious = state.combatants.some(
     (c) => c.team === "party" && isCombatantActiveInFight(c),
   );
@@ -638,7 +654,10 @@ export function startCombat(input: {
     round: 1,
     turnIndex: 0,
     initiative: [],
-    combatants: structuredClone([...input.party, ...input.monsters]),
+    combatants: structuredClone([
+      ...dedupeCombatantsByCompanion(input.party),
+      ...dedupeCombatantsByCompanion(input.monsters),
+    ]),
     map: structuredClone(input.map),
     log: [],
     status: "active",
@@ -8173,6 +8192,59 @@ function applyActionImpl(
         res.slot.kind === "upgraded"
           ? `${actor.name} amplia ${res.slot.name} via Armas Mórficas (${res.slot.damage}; ação de movimento).`
           : `${actor.name} desenvolve ${res.slot.name} via Armas Mórficas (${res.slot.damage}; ação de movimento).`,
+    });
+    syncMoveFlag(actor);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    checkEnd(next);
+    return next;
+  }
+  if (action.type === "command-companion") {
+    const companion = next.combatants.find(
+      (c) =>
+        c.id === action.targetId &&
+        c.companionMeta?.ownerCombatantId === actor.id &&
+        !hasCondition(c, "dead") &&
+        c.hp > -10,
+    );
+    if (!companion) {
+      throw new Error("Companheiro animal alvo inválido ou não vinculado a este combatente.");
+    }
+    const trickId = (action.trickId ?? "defend") as AnimalCompanionTrickId;
+    const evaluation = evaluateCompanionCommand({
+      owner: actor,
+      companion,
+      trickId,
+      d20: rollDie(rng, 20),
+    });
+    if (evaluation.actionCost === "move") {
+      if (!canSpendMoveAction(actor)) {
+        throw new Error("Forçar truque não conhecido exige ação de movimento disponível.");
+      }
+      spendStandUp(actor);
+    } else if (evaluation.actionCost === "full-round") {
+      if (actor.usedStandard || actor.usedFullRound || (actor.movedFeet ?? 0) > 0) {
+        throw new Error("Forçar truque sem Elo exige ação de rodada completa.");
+      }
+      actor.usedStandard = true;
+      actor.usedFullRound = true;
+      spendStandUp(actor);
+    }
+    if (evaluation.succeeded) {
+      companion.activeCompanionCommand = {
+        trickId,
+        issuedRound: next.round,
+      };
+    }
+    log(next, {
+      type: "command-companion",
+      actorId: actor.id,
+      targetId: companion.id,
+      dice: [{ sides: 20, value: evaluation.roll }],
+      bonus: evaluation.totalBonus,
+      dc: evaluation.dc,
+      total: evaluation.total,
+      message: evaluation.summaryPt,
     });
     syncMoveFlag(actor);
     next.actionLog.push(action);

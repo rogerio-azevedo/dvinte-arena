@@ -542,6 +542,13 @@ export function classifyCombatAction(
         alwaysSafeFallback: false,
         labelPt: "Habilidade mórfica (Metamorfo de Guerra)",
       };
+    case "command-companion":
+      return {
+        actionKind: "maneuvers",
+        resourceKind: "none",
+        alwaysSafeFallback: false,
+        labelPt: "Comandar companheiro animal",
+      };
     case "swap-weapon":
       return {
         actionKind: "weapon_swap",
