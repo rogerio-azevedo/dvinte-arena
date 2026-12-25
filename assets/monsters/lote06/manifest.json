@@ -1,0 +1,338 @@
+[
+  {
+    "id": "octopus",
+    "label": "Polvo",
+    "size": "small",
+    "url": "/minis/tokens/monsters/octopus.glb",
+    "targetHeight": 0.42,
+    "impactCueMs": 440,
+    "bytes": 581404,
+    "sha256": "f7cab2b8df06d3b9c553f18a0482cbecd3f17f7e64fd570ccd89b61e0c02e1e2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "octopus-giant",
+    "label": "Polvo gigante",
+    "size": "large",
+    "url": "/minis/tokens/monsters/octopus-giant.glb",
+    "targetHeight": 1.12,
+    "impactCueMs": 520,
+    "bytes": 610236,
+    "sha256": "16140de5c67653fbb451b1b8671ee61a0e34531db7147817f4d69c0d2228ec42",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "orca",
+    "label": "Orca",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/orca.glb",
+    "targetHeight": 1.36,
+    "impactCueMs": 530,
+    "bytes": 183988,
+    "sha256": "0cf472579c98d76a2a1a9be054137a38e23fe79fe115bebd6428811de8309668",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "rat-swarm",
+    "label": "Enxame de ratos",
+    "size": "tiny",
+    "url": "/minis/tokens/monsters/rat-swarm.glb",
+    "targetHeight": 0.34,
+    "impactCueMs": 410,
+    "bytes": 334796,
+    "sha256": "0aa962293ed22773556026e615b23836a41f865080d52a33bef90bf2bb13bfe8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "rhinoceros",
+    "label": "Rinoceronte",
+    "size": "large",
+    "url": "/minis/tokens/monsters/rhinoceros.glb",
+    "targetHeight": 1.38,
+    "impactCueMs": 540,
+    "bytes": 384912,
+    "sha256": "2bcc7eb4030c0244fa058b142f9e7f891f77bfe4543affd250c86c5be8cf2012",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.08
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "roc",
+    "label": "Roca",
+    "size": "gargantuan",
+    "url": "/minis/tokens/monsters/roc.glb",
+    "targetHeight": 2.65,
+    "impactCueMs": 580,
+    "bytes": 211256,
+    "sha256": "18407dc7e7eb426ec7ffb6bdffc32de95cc4aba3409dde4c17a489c3c0df242d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.68
+      },
+      {
+        "name": "Attack",
+        "duration": 1.16
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "squid",
+    "label": "Lula",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/squid.glb",
+    "targetHeight": 0.56,
+    "impactCueMs": 450,
+    "bytes": 253324,
+    "sha256": "6f1f416773142d91e9b99eb6c1f6b602bdf80d18d6e0427ed67d5ee5f46cf018",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "squid-giant",
+    "label": "Lula gigante",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/squid-giant.glb",
+    "targetHeight": 1.48,
+    "impactCueMs": 560,
+    "bytes": 278484,
+    "sha256": "6420614f12baa1a83eb67bf964c211bd6ac35e22666ddf1454ccdd5bf52b204a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "wolverine",
+    "label": "Carcaju",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/wolverine.glb",
+    "targetHeight": 0.62,
+    "impactCueMs": 445,
+    "bytes": 309524,
+    "sha256": "dc0e20d3b64743fb4d98471e30d5ec42fc773e556dda49961c7750d0bcb34473",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "six-headed-hydra",
+    "label": "Hidra de seis cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/six-headed-hydra.glb",
+    "targetHeight": 2.18,
+    "impactCueMs": 520,
+    "bytes": 1491552,
+    "sha256": "e4df996b346ed352dc6fbb0ee3622fb85ed3c2ad8c890a7206ddc0763225b35b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack_Head6",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack_Head2",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack_Head5",
+        "duration": 1.04
+      }
+    ]
+  }
+]

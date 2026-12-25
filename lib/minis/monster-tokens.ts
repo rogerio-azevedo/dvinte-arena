@@ -4,6 +4,7 @@ import { BESTIARIO_LOTE02_TOKENS } from "./bestiario-lote02";
 import { BESTIARIO_LOTE03_TOKENS } from "./bestiario-lote03";
 import { BESTIARIO_LOTE04_TOKENS } from "./bestiario-lote04";
 import { BESTIARIO_LOTE05_TOKENS } from "./bestiario-lote05";
+import { BESTIARIO_LOTE06_TOKENS } from "./bestiario-lote06";
 import { CRIATURAS_MITICAS_TOKENS } from "./criaturas-miticas";
 import { EXTRAPLANARES_TOKENS } from "./extraplanares";
 import { LEGENDARY_BEASTS } from "./feras";
@@ -882,4 +883,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...BESTIARIO_LOTE03_TOKENS,
   ...BESTIARIO_LOTE04_TOKENS,
   ...BESTIARIO_LOTE05_TOKENS,
+  ...BESTIARIO_LOTE06_TOKENS,
 ];

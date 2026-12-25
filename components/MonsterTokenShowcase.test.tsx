@@ -425,4 +425,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 06 aquatic, swarm, rhino, roc, wolverine, and 6-headed hydra with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Polvo\s*Pequeno/, "octopus", "small", "440 ms"],
+      [/^Polvo gigante\s*Grande/, "octopus-giant", "large", "520 ms"],
+      [/^Orca\s*Enorme/, "orca", "huge", "530 ms"],
+      [/^Enxame de ratos\s*Miúdo/, "rat-swarm", "tiny", "410 ms"],
+      [/^Rinoceronte\s*Grande/, "rhinoceros", "large", "540 ms"],
+      [/^Roca\s*Imenso/, "roc", "gargantuan", "580 ms"],
+      [/^Lula\s*Médio/, "squid", "medium", "450 ms"],
+      [/^Lula gigante\s*Enorme/, "squid-giant", "huge", "560 ms"],
+      [/^Carcaju\s*Médio/, "wolverine", "medium", "445 ms"],
+      [/^Hidra de seis cabeças\s*Enorme/, "six-headed-hydra", "huge", "520 ms"],
+      [/^Polvo\s*Pequeno/, "octopus", "small", "440 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
