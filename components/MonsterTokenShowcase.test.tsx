@@ -1145,4 +1145,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 30 outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Couatl psiônico\s*Grande/, "couatl-psionic", "large", "515 ms"],
+      [/^Djinn\s*Grande/, "djinni", "large", "520 ms"],
+      [/^Dretch\s*Pequeno/, "dretch", "small", "425 ms"],
+      [/^Ifrit\s*Grande/, "efreeti", "large", "530 ms"],
+      [/^Erínia\s*Médio/, "erinyes", "medium", "450 ms"],
+      [/^Formiano mirmarcha\s*Grande/, "formian-myrmarch", "large", "515 ms"],
+      [/^Formiano feitor\s*Médio/, "formian-taskmaster", "medium", "455 ms"],
+      [/^Formiano guerreiro\s*Médio/, "formian-warrior", "medium", "450 ms"],
+      [/^Ghaele\s*Médio/, "ghaele", "medium", "455 ms"],
+      [/^Glabrezu\s*Enorme/, "glabrezu", "huge", "575 ms"],
+      [/^Couatl psiônico\s*Grande/, "couatl-psionic", "large", "515 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

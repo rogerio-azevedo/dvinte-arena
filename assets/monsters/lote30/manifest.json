@@ -1,0 +1,312 @@
+[
+  {
+    "id": "couatl-psionic",
+    "label": "Couatl psiônico",
+    "size": "large",
+    "targetHeight": 1.58,
+    "url": "/minis/tokens/monsters/couatl-psionic.glb",
+    "bytes": 148828,
+    "sha256": "621da3c8e43ad38266e63517f238ee44f98203ac223cdf77bc3fc651d9038bad",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "djinni",
+    "label": "Djinn",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/djinni.glb",
+    "bytes": 120760,
+    "sha256": "e38d8086012ffd3b5324ce24e3ac3f9ed4915970596f1d9e72abfa0911a4a7e9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "dretch",
+    "label": "Dretch",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/dretch.glb",
+    "bytes": 92484,
+    "sha256": "fbbc38b73d31168cc9453bf69a272ed890fe2e26dfad59d271bbe5fe251816be",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "efreeti",
+    "label": "Ifrit",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/efreeti.glb",
+    "bytes": 108768,
+    "sha256": "ad0c4db7374c0dd4f408c3d95c6dcb7631b9d4ede0e2107382d08bb8aa4e7fcb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "erinyes",
+    "label": "Erínia",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/erinyes.glb",
+    "bytes": 143492,
+    "sha256": "ff7e9b8c4eb4d6688c0d7764a4d26fb0b448e9559f2ec130f1c222e61d00979d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "formian-myrmarch",
+    "label": "Formiano mirmarcha",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/formian-myrmarch.glb",
+    "bytes": 112716,
+    "sha256": "0726260ed30a48fa9cf3a7a8d2880da1124c48de6025bffb4fb5f8efd92ffca2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "formian-taskmaster",
+    "label": "Formiano feitor",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/formian-taskmaster.glb",
+    "bytes": 119636,
+    "sha256": "c1b99f1ec7a78a6bddce7244a1f3df957757faed0094e72e1a5f8731e4b2c4b8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "formian-warrior",
+    "label": "Formiano guerreiro",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/formian-warrior.glb",
+    "bytes": 104932,
+    "sha256": "3474c95952f80de667635d9a015d5e53deef28707a379b052328bdce188ecd0e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "ghaele",
+    "label": "Ghaele",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/ghaele.glb",
+    "bytes": 182684,
+    "sha256": "b90e7cd6d34098e1bd6ad2a93ed59c7c1ed5d07421d464417c9480968f508304",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "glabrezu",
+    "label": "Glabrezu",
+    "size": "huge",
+    "targetHeight": 2.32,
+    "url": "/minis/tokens/monsters/glabrezu.glb",
+    "bytes": 123188,
+    "sha256": "8c3972ec0401eecf25e57d9446b24ff6909549e12f6a6a662c057624086ffd6f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]
