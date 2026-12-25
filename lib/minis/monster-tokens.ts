@@ -196,6 +196,19 @@ export const LOBO_ATROZ_TOKEN: MonsterToken = {
   notes: "Nuca arqueada, pelagem escura e presas longas. Bote pesado com a mesma ficha Grande do Lobo Atroz.",
 };
 
+const LORD_WOLF_TOKEN: MonsterToken = {
+  ...LOBO_ATROZ_TOKEN,
+  id: "werewolf-lord-dire-wolf-form",
+  label: "Senhor lobisomem em forma de lobo atroz",
+  displayName: "Senhor lobisomem em forma de lobo atroz",
+  url: `${MONSTER_TOKENS_DIR}/werewolf-lord-dire-wolf-form.glb`,
+  targetHeight: 1.32,
+  scale: 1.32 / 1.5,
+  previewYaw: -0.72,
+  monsterIds: ["werewolf-lord-dire-wolf-form"],
+  notes: "Juba negra, marcas rubras e mordida pesada aos 512 ms. Variante quadrúpede Grande.",
+};
+
 export const ESQUELETO_DA_VIGILIA_TOKEN: MonsterToken = {
   id: "esqueleto-da-vigilia",
   label: "Esqueleto da Vigília",
@@ -876,6 +889,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   WOLF_TOKEN,
   LOBO_ALFA_TOKEN,
   LOBO_ATROZ_TOKEN,
+  LORD_WOLF_TOKEN,
   GOBLIN_SUCATEIRO_TOKEN,
   KOBOLD_TOKEN,
   ORC_GUERREIRO_TOKEN,

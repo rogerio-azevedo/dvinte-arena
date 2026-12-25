@@ -1,3 +1,4 @@
+import { buildWolf } from "../lobo/rig";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -24,7 +25,7 @@ interface QuadLegRig {
 
 interface AnimalRig {
   id: string;
-  kind: "wolf" | "boar" | "bear" | "tiger";
+  kind: "boar" | "bear" | "tiger";
   root: T.Group;
   body: T.Group;
   neck: T.Group;
@@ -43,7 +44,7 @@ function linkLimb(n: T.Group, a: T.Vector3, b: T.Vector3) {
   n.quaternion.setFromUnitVectors(UP, v.normalize());
 }
 
-function buildAnimal(kind: "wolf" | "boar" | "bear" | "tiger", id: string): AnimalRig {
+function buildAnimal(kind: "boar" | "bear" | "tiger", id: string): AnimalRig {
   const { rock, rod, lit, finish } = sculpt();
   const root = new T.Group();
   root.name = "Root";
@@ -57,19 +58,17 @@ function buildAnimal(kind: "wolf" | "boar" | "bear" | "tiger", id: string): Anim
   const bl = (kind === "tiger" ? 0.6 : kind === "boar" ? 0.48 : 0.56) * sc;
 
   const coat =
-    kind === "wolf" ? 0x5c5854 : kind === "boar" ? 0x6c4230 : kind === "bear" ? 0x5e3b24 : 0xe48828;
+    kind === "boar" ? 0x6c4230 : kind === "bear" ? 0x5e3b24 : 0xe48828;
   const dark =
-    kind === "wolf" ? 0x2c2a28 : kind === "boar" ? 0x32221a : kind === "bear" ? 0x342014 : 0x1e1816;
+    kind === "boar" ? 0x32221a : kind === "bear" ? 0x342014 : 0x1e1816;
   const belly =
-    kind === "wolf" ? 0xb4afa6 : kind === "boar" ? 0x865c48 : kind === "bear" ? 0x7c5438 : 0xf4ead4;
+    kind === "boar" ? 0x865c48 : kind === "bear" ? 0x7c5438 : 0xf4ead4;
   const eyeCol = lit(kind === "boar" ? 0xff4c24 : 0xffcc2a);
 
   rock(body, coat, [0, 0, 0], [bw, bh, bl], [0, 0, 0], true);
   rock(body, belly, [0, -bh * 0.42, 0], [bw * 0.82, bh * 0.48, bl * 0.82], [0, 0, 0], true);
 
-  if (kind === "wolf") {
-    rock(body, dark, [0, bh * 0.52, 0.04 * sc], [bw * 0.9, bh * 0.52, bl * 0.72], [0, 0, 0], true);
-  } else if (kind === "boar") {
+  if (kind === "boar") {
     for (let i = 0; i < 4; i++) {
       rod(body, dark, [0, bh * 0.75, (0.28 - i * 0.18) * sc], [0, bh * 1.4, (0.2 - i * 0.18) * sc], 0.04 * sc, 0.01 * sc, 4);
     }
@@ -112,9 +111,9 @@ function buildAnimal(kind: "wolf" | "boar" | "bear" | "tiger", id: string): Anim
     tail.push(t0);
   } else {
     const t0 = joint(body, "Tail0", [0, 0.04 * sc, -bl * 0.82]);
-    rod(t0, coat, [0, 0, 0], [0, -0.06 * sc, -0.28 * sc], (kind === "wolf" ? 0.08 : 0.044) * sc, (kind === "wolf" ? 0.065 : 0.036) * sc, 6);
+    rod(t0, coat, [0, 0, 0], [0, -0.06 * sc, -0.28 * sc], 0.044 * sc, 0.036 * sc, 6);
     const t1 = joint(t0, "Tail1", [0, -0.06 * sc, -0.28 * sc]);
-    rod(t1, dark, [0, 0, 0], [0, -0.06 * sc, -0.28 * sc], (kind === "wolf" ? 0.065 : 0.036) * sc, 0.02 * sc, 6);
+    rod(t1, dark, [0, 0, 0], [0, -0.06 * sc, -0.28 * sc], 0.036 * sc, 0.02 * sc, 6);
     tail.push(t0, t1);
   }
 
@@ -392,8 +391,7 @@ const BIPED_CONFIGS: Record<string, BipedConfig> = {
   },
 };
 
-const ANIMAL_KINDS: Record<string, "wolf" | "boar" | "bear" | "tiger"> = {
-  "werewolf-wolf-form": "wolf",
+const ANIMAL_KINDS: Record<string, "boar" | "bear" | "tiger"> = {
   "wereboar-boar-form": "boar",
   "werebear-bear-form": "bear",
   "weretiger-tiger-form": "tiger",
@@ -415,7 +413,9 @@ async function main() {
     let root: T.Group;
     let clips: T.AnimationClip[];
     const bipedCfg = BIPED_CONFIGS[token.id];
-    if (bipedCfg) {
+    if (token.id === "werewolf-wolf-form") {
+      ({ root, clips } = buildWolf("lycan", token.impactCueMs!));
+    } else if (bipedCfg) {
       const rig = buildBiped(bipedCfg);
       root = rig.root;
       clips = animateBiped(rig, token.impactCueMs ?? 475);

@@ -1,3 +1,4 @@
+import { buildWolf } from "../lobo/rig";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -26,109 +27,6 @@ function groundRoot(root: T.Group) {
   root.updateMatrixWorld(true);
   const box = new T.Box3().setFromObject(root, true);
   if (Number.isFinite(box.min.y)) for (const c of root.children) c.position.y -= box.min.y;
-}
-
-function buildWolfSkeleton(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = 0.85;
-  const bone = 0xe6dec8;
-  const dark = 0xb5aa92;
-  const eyeMat = lit(0x6aff72);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.56 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-
-  // Spine + ribcage + pelvis
-  rod(body, bone, [0, 0.06 * sc, -0.44 * sc], [0, 0.08 * sc, 0.44 * sc], 0.055 * sc, 0.062 * sc, 6);
-  rock(body, bone, [0, 0.02 * sc, -0.38 * sc], [0.16 * sc, 0.1 * sc, 0.14 * sc], [0, 0, 0], true);
-  for (let i = 0; i < 5; i++) {
-    const z = (0.36 - i * 0.12) * sc;
-    const rw = (0.16 + (i === 1 ? 0.03 : 0)) * sc;
-    for (const s of SIDES) {
-      rod(body, bone, [0, 0.08 * sc, z], [s * rw, -0.04 * sc, z], 0.02 * sc, 0.015 * sc, 4);
-      rod(body, bone, [s * rw, -0.04 * sc, z], [s * 0.04 * sc, -0.16 * sc, z + 0.02 * sc], 0.015 * sc, 0.011 * sc, 4);
-    }
-  }
-
-  const neck = joint(body, "Neck", [0, 0.08 * sc, 0.44 * sc]);
-  rod(neck, bone, [0, 0, 0], [0, 0.18 * sc, 0.24 * sc], 0.05 * sc, 0.044 * sc, 5);
-  rock(neck, bone, [0, 0.22 * sc, 0.34 * sc], [0.115 * sc, 0.11 * sc, 0.15 * sc], [0, 0, 0], true);
-  rod(neck, bone, [0, 0.21 * sc, 0.44 * sc], [0, 0.17 * sc, 0.62 * sc], 0.068 * sc, 0.036 * sc, 5);
-  for (const s of SIDES) {
-    rod(neck, dark, [s * 0.08 * sc, 0.3 * sc, 0.28 * sc], [s * 0.12 * sc, 0.4 * sc, 0.24 * sc], 0.024 * sc, 0.005 * sc, 4);
-    rock(neck, eyeMat, [s * 0.062 * sc, 0.25 * sc, 0.43 * sc], [0.024 * sc, 0.02 * sc, 0.018 * sc], [0, 0, 0], true);
-  }
-  const jaw = joint(neck, "Jaw", [0, 0.14 * sc, 0.36 * sc]);
-  rod(jaw, dark, [0, 0, 0], [0, -0.02 * sc, 0.24 * sc], 0.045 * sc, 0.022 * sc, 5);
-
-  const tail = joint(body, "Tail", [0, 0.06 * sc, -0.46 * sc]);
-  rod(tail, bone, [0, 0, 0], [0, -0.1 * sc, -0.42 * sc], 0.032 * sc, 0.01 * sc, 5);
-
-  const legDefs = [
-    { name: "FR", side: -1, front: true, hip: [-0.17 * sc, -0.02 * sc, 0.3 * sc] as Point, foot: [-0.18 * sc, 0, 0.32 * sc] as Point },
-    { name: "FL", side: 1, front: true, hip: [0.17 * sc, -0.02 * sc, 0.3 * sc] as Point, foot: [0.18 * sc, 0, 0.32 * sc] as Point },
-    { name: "BR", side: -1, front: false, hip: [-0.17 * sc, -0.02 * sc, -0.34 * sc] as Point, foot: [-0.18 * sc, 0, -0.36 * sc] as Point },
-    { name: "BL", side: 1, front: false, hip: [0.17 * sc, -0.02 * sc, -0.34 * sc] as Point, foot: [0.18 * sc, 0, -0.36 * sc] as Point },
-  ].map((d) => {
-    const upper = joint(root, `LegUp${d.name}`);
-    const lower = joint(root, `LegLow${d.name}`);
-    const foot = joint(root, `Foot${d.name}`);
-    rod(upper, bone, [0, 0, 0], [0, 1, 0], 0.042 * sc, 0.03 * sc, 5);
-    rod(lower, bone, [0, 0, 0], [0, 1, 0], 0.03 * sc, 0.022 * sc, 5);
-    rock(foot, dark, [0, 0.024 * sc, 0.04 * sc], [0.045 * sc, 0.024 * sc, 0.08 * sc], [0, 0, 0], true);
-    return { ...d, footRest: d.foot, upper, lower, foot };
-  });
-
-  finish();
-  optimizeBipedGeometry(root);
-
-  function pose(name: string, t: number) {
-    const idle = name === "Idle";
-    const walk = name === "Walk";
-    const attack = name === "Attack";
-    const hit = name === "Hit";
-    const death = name === "Death";
-    const u = idle || walk ? t * 2 * PI : 0;
-    const bell = (a: number, b: number, c: number) => smooth((t - a) / (b - a)) * smooth((c - t) / (c - b));
-    const load = attack ? bell(0, 0.24, 0.45) : 0;
-    const strike = attack ? bell(0.24, 0.5, 0.84) : 0;
-    const flinch = hit ? bell(0, 0.28, 1.0) : 0;
-    const fall = death ? smooth((t - 0.1) / 0.78) : 0;
-
-    body.position.set(0, bodyY + (idle ? 0.02 * sin(u) * sc : walk ? Math.abs(sin(u)) * 0.05 * sc : 0) - 0.04 * flinch * sc - fall * (bodyY - 0.14 * sc), (0.42 * strike - 0.14 * load - 0.1 * flinch) * sc);
-    body.rotation.set(-0.22 * load + 0.24 * strike - 0.14 * flinch + 0.16 * fall, 0, flinch * 0.16 + 1.44 * fall);
-    body.scale.set(1, 1 - fall * 0.36, 1);
-    neck.rotation.set(-0.22 * load + 0.34 * strike + 0.06 * sin(u) * (1 - fall) + 0.35 * fall, 0.1 * sin(u) * (1 - fall), 0);
-    jaw.rotation.x = 0.08 + 0.62 * strike + 0.15 * fall;
-    tail.rotation.set(0.1 * sin(u) * (1 - fall), 0.28 * sin(u) * (1 - fall), 0);
-
-    body.updateMatrixWorld(true);
-    for (const l of legDefs) {
-      const a = V(l.hip).applyMatrix4(body.matrix);
-      const b = V(l.footRest);
-      const ph = u + (l.front ? 0 : PI) + (l.side > 0 ? PI : 0);
-      if (walk) {
-        b.y += Math.max(0, sin(ph)) * 0.16 * sc;
-        b.z -= cos(ph) * 0.22 * sc;
-      }
-      if (attack && l.front) {
-        b.y += 0.18 * sc * strike;
-        b.z += 0.26 * sc * strike;
-      }
-      b.x += l.side * fall * 0.3 * sc;
-      const m = a.clone().lerp(b, 0.5);
-      m.z += (l.front ? -0.1 : -0.12) * sc;
-      linkLimb(l.upper, a, m);
-      linkLimb(l.lower, m, b);
-      l.foot.position.copy(b);
-      l.foot.rotation.set(0, 0, fall * 1.1);
-    }
-    groundRoot(root);
-  }
-
-  return { root, clips: bakeUndeadClips(root, pose, { Idle: 2.6, Walk: 0.96, Attack: impactCueMs * 0.002, Hit: 0.52, Death: 1.4 }) };
 }
 
 function buildWyvernZombie(impactCueMs: number) {
@@ -921,7 +819,7 @@ function buildAnimatedSiegeRamColossal(impactCueMs: number) {
 type BuildResult = { root: T.Group; clips: T.AnimationClip[] };
 
 const BUILDERS: Record<string, (cue: number) => BuildResult> = {
-  "wolf-skeleton": (cue) => buildWolfSkeleton(cue),
+  "wolf-skeleton": (cue) => buildWolf("skeleton", cue),
   wraith: (cue) =>
     buildSpectralUndead(
       {

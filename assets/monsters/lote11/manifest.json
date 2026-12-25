@@ -94,28 +94,28 @@
     "size": "large",
     "targetHeight": 1.24,
     "url": "/minis/tokens/monsters/winter-wolf.glb",
-    "bytes": 266012,
-    "sha256": "0b302f7b9111392e1d0ac0ded7b1d3e1ea74f1a751d876f33476081a9a0abd92",
+    "bytes": 354252,
+    "sha256": "f636fc9da8e83cb8675a4b0a80665b77ddc922709ebfa06540c5cb2b6649a783",
     "clips": [
       {
         "name": "Idle",
-        "duration": 2.6
+        "duration": 2
       },
       {
         "name": "Walk",
-        "duration": 1.06
+        "duration": 0.94
       },
       {
         "name": "Attack",
-        "duration": 0.99
+        "duration": 1.211
       },
       {
         "name": "Hit",
-        "duration": 0.52
+        "duration": 0.45
       },
       {
         "name": "Death",
-        "duration": 1.4
+        "duration": 1.18
       }
     ]
   },

@@ -4,28 +4,28 @@
     "size": "medium",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/wolf-skeleton.glb",
-    "bytes": 251520,
-    "sha256": "669bfaafcf9254c64c7f3f47374e51bd6fec7c84cbdaf7caa5c6c48bd1bbe6dc",
+    "bytes": 309960,
+    "sha256": "68080778a85c91e7db5caae811d29b6b9867bdfd9ebad85c28e517b18bd5082c",
     "clips": [
       {
         "name": "Idle",
-        "duration": 2.6
+        "duration": 2
       },
       {
         "name": "Walk",
-        "duration": 0.96
+        "duration": 0.94
       },
       {
         "name": "Attack",
-        "duration": 0.86
+        "duration": 1.052
       },
       {
         "name": "Hit",
-        "duration": 0.52
+        "duration": 0.45
       },
       {
         "name": "Death",
-        "duration": 1.4
+        "duration": 1.18
       }
     ]
   },

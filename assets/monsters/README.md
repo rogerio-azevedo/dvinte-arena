@@ -28,8 +28,20 @@ O kobold reaproveita o rig e clipes-base do KayKit com malha e equipamento origi
 
 Ver [fontes, originais GLB, escala, clipes e créditos](batch1/README.md) e [manifesto](batch1/batch1-manifest.json). Hobgoblin, Carniçal e Aranha (Média/Grande) são registrados nas fichas SRD existentes, sem alteração de regras.
 
-## Lobo cinzento
+## Família de lobos
 
-Execute `node --import tsx assets/monsters/lobo/build.ts` na raiz para gerar `assets/monsters/lobo.glb` e a cópia pública. A miniatura `lobo-cinzento` atende à ficha `wolf` e mantém altura de 0,702 unidade e base Média de 1×1. O Lobo Alfa e o Lobo Atroz usam outros arquivos.
+Execute `node --import tsx assets/monsters/lobo/build.ts` na raiz para gerar as sete miniaturas públicas e a cópia de distribuição do Cinzento. O gerador também atualiza os manifestos dos lotes 11, 12 e 19 e o hash do Atroz no lote 5. As entradas individuais desses lotes usam a mesma fonte.
 
-A cabeça, mandíbula, orelhas, quatro segmentos da cauda e quatro patas têm articulações próprias. O marcador `Bite_Contact` indica o alcance da mordida. Em `Attack` a mandíbula abre até 296 ms e fecha aos 380 ms. O pivô `Root` permanece fixo durante os cinco clipes.
+| Miniatura | Ficha ou seletor | Porte | Altura em casas | Mordida |
+| --- | --- | --- | --- | --- |
+| Cinzento | `wolf` | Médio 1×1 | 0,702 | 380 ms |
+| Alfa da Estrada | `lobo-alfa` | Médio 1×1 | 0,87 | 380 ms |
+| Lobisomem em forma de lobo | `werewolf-wolf-form` | Médio 1×1 | 0,78 | 435 ms |
+| Esqueleto de lobo | `wolf-skeleton` | Médio 1×1 | 0,76 | 430 ms |
+| Atroz | `dire-wolf` | Grande 2×2 | 1,14 | 512 ms |
+| Invernal | `winter-wolf` | Grande 2×2 | 1,24 | 495 ms |
+| Senhor lobisomem em forma de lobo atroz | `werewolf-lord-dire-wolf-form` | Grande 2×2 | 1,32 | 512 ms |
+
+O Alfa usa a ficha do Cinzento com seleção exclusiva de campanha. O Senhor em forma atroz usa a cadência do Atroz e altura própria para destacar a silhueta. O gelo e as marcas luminosas são detalhes visuais. As formas humanas e híbridas continuam independentes.
+
+A malha de cada variante é construída em `lobo/rig.ts`, com pelagem e adornos em `variants.ts` e ossos em `skeleton.ts`. A cabeça, a mandíbula, a cauda e as patas usam as mesmas articulações. As orelhas dos lobos vivos também são articuladas. O pivô `Root` permanece fixo nos cinco clipes. O marcador `Bite_Contact` acompanha o focinho. A origem dos tempos de contato é o registro do token. Os GLBs são autônomos e usam normais planas reconstruídas pelo leitor glTF para economizar vértices.

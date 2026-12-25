@@ -1,5 +1,5 @@
 import * as T from "three";
-import type { WolfRig } from "./build";
+import type { WolfRig } from "./rig";
 const { sin, cos, PI } = Math;
 const up = new T.Vector3(0, 1, 0);
 const smooth = (x: number) => T.MathUtils.smoothstep(x, 0, 1);
@@ -10,6 +10,7 @@ function link(n: T.Group, a: T.Vector3, b: T.Vector3) {
   n.quaternion.setFromUnitVectors(up, d.normalize());
 }
 export function animate({
+  form,
   root,
   body,
   head,
@@ -19,6 +20,15 @@ export function animate({
   tail,
   legs,
 }: WolfRig) {
+  const carriage = {
+    alpha: [0.72, 0.82, 0.89, 0.81],
+    skeleton: [-0.87, -0.51, 0.08, 0.63],
+    lycan: [-0.54, -0.26, 0.14, 0.45],
+    lord: [0.21, 0.23, 0.21, -0.05],
+    frost: [-0.26, -0.25, -0.17, 0.04],
+    dire: [-0.54, -0.26, 0.12, 0.17],
+    gray: [-0.397, -0.184, 0.079, 0.079],
+  }[form];
   function pose(name: string, t: number, duration: number) {
     const loop = (t / duration) * 2 * PI,
       walk = name === "Walk",
@@ -60,8 +70,14 @@ export function animate({
       0.093 * sin(phase) - 0.37 * fall,
       0,
     );
+    const alert =
+      (form === "alpha" ? 0.26 : form === "skeleton" ? 0.12 : 0) *
+      (1 - bite) *
+      (1 - fall);
+    neck.rotation.x -= alert;
     head.rotation.set(
-      0.016 -
+      0.016 +
+        alert -
         0.037 * breath -
         0.135 * open -
         0.16 * bite -
@@ -84,11 +100,14 @@ export function animate({
     });
     tail.forEach((n, i) => {
       n.rotation.set(
-        (i === 0 ? -0.397 : i === 1 ? -0.184 : 0.079) +
+        carriage[i] +
           0.075 * sin(phase - i * 0.55) +
           0.138 * bite +
           0.112 * fall,
-        0.131 * sin(phase - i * 0.53) + 0.11 * hit - 0.093 * fall,
+        0.131 * sin(phase - i * 0.53) +
+          0.11 * hit -
+          0.093 * fall +
+          (form === "skeleton" ? 0.32 : 0),
         0,
       );
     });

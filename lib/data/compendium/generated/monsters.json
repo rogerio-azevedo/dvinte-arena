@@ -39687,7 +39687,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -39728,7 +39729,7 @@
       "will": 11
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Curse of lycanthropy, trip",
     "specialQualitiesText": "Alternate form, wolf empathy, damage reduction 10/silver, low-light vision, scent"
   },

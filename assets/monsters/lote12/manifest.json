@@ -4,28 +4,28 @@
     "size": "medium",
     "targetHeight": 0.78,
     "url": "/minis/tokens/monsters/werewolf-wolf-form.glb",
-    "bytes": 270612,
-    "sha256": "8e01f2cf4da8a66b0d12ab059d11aa5d866519c3176f16fd67203c1b551ecdf7",
+    "bytes": 350144,
+    "sha256": "dda3cfdb75e51c9dd9050ae8c5d07a04bf6369d65eec2298ac37389f0e29f4d9",
     "clips": [
       {
         "name": "Idle",
-        "duration": 2.6
+        "duration": 2
       },
       {
         "name": "Walk",
-        "duration": 1.06
+        "duration": 0.94
       },
       {
         "name": "Attack",
-        "duration": 0.87
+        "duration": 1.065
       },
       {
         "name": "Hit",
-        "duration": 0.52
+        "duration": 0.45
       },
       {
         "name": "Death",
-        "duration": 1.4
+        "duration": 1.18
       }
     ]
   },

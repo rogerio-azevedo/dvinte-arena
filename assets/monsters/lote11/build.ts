@@ -1,3 +1,4 @@
+import { buildWolf } from "../lobo/rig";
 import * as T from "three";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -232,54 +233,6 @@ function buildUnicorn(): Lote11BeastRig {
   return { id: "unicorn", family: "quad", root, body, neck, head, tail, quadLegs, spiderLegs: [], wings: [], bodyY, collapseY: 0.16 * sc, collapseRoll: 0.14 };
 }
 
-function buildWinterWolf(): Lote11BeastRig {
-  const { rock, rod, lit, finish } = sculpt();
-  const sc = 1.12;
-  const fur = 0xe6eff8;
-  const ice = 0x9ec8e8;
-  const dark = 0x4b6278;
-  const eyeCol = lit(0x4cf6ff);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const bodyY = 0.5 * sc;
-  const body = joint(root, "Body", [0, bodyY, 0]);
-  const bw = 0.23 * sc;
-  const bh = 0.22 * sc;
-  const bl = 0.56 * sc;
-
-  rock(body, fur, [0, 0, 0], [bw, bh, bl], [0, 0, 0], true);
-  rock(body, ice, [0, 0.12 * sc, bl * 0.36], [bw * 1.12, bh * 0.85, 0.28 * sc], [0, 0, 0], true);
-  for (let i = 0; i < 3; i++) {
-    rod(body, ice, [0, bh * 0.9, (0.3 - i * 0.22) * sc], [0, bh * 1.5, (0.18 - i * 0.22) * sc], 0.038 * sc, 0.008 * sc, 4);
-  }
-
-  const neck = joint(body, "Neck", [0, 0.1 * sc, bl * 0.72]);
-  rod(neck, fur, [0, 0, 0], [0, 0.22 * sc, 0.2 * sc], 0.16 * sc, 0.125 * sc, 7);
-  const head = joint(neck, "Head", [0, 0.22 * sc, 0.2 * sc]);
-  rock(head, fur, [0, 0.02 * sc, 0.06 * sc], [0.135 * sc, 0.12 * sc, 0.15 * sc], [0, 0, 0], true);
-  rod(head, fur, [0, 0, 0.14 * sc], [0, -0.02 * sc, 0.32 * sc], 0.08 * sc, 0.048 * sc, 6);
-  rock(head, dark, [0, 0, 0.33 * sc], [0.032 * sc, 0.024 * sc, 0.022 * sc], [0, 0, 0], true);
-  for (const s of SIDES) {
-    rod(head, fur, [s * 0.085 * sc, 0.1 * sc, 0], [s * 0.115 * sc, 0.24 * sc, -0.02 * sc], 0.036 * sc, 0.008 * sc, 5);
-    rock(head, eyeCol, [s * 0.072 * sc, 0.06 * sc, 0.15 * sc], [0.022 * sc, 0.016 * sc, 0.014 * sc], [0, 0, 0], true);
-  }
-  const jaw = joint(head, "Jaw", [0, -0.04 * sc, 0.08 * sc]);
-  rod(jaw, ice, [0, -0.02 * sc, 0], [0, -0.03 * sc, 0.22 * sc], 0.062 * sc, 0.036 * sc, 5);
-
-  const tail: T.Group[] = [];
-  const t0 = joint(body, "Tail0", [0, 0.04 * sc, -bl * 0.8]);
-  rod(t0, fur, [0, 0, 0], [0, -0.08 * sc, -0.26 * sc], 0.085 * sc, 0.068 * sc, 6);
-  const t1 = joint(t0, "Tail1", [0, -0.08 * sc, -0.26 * sc]);
-  rod(t1, ice, [0, 0, 0], [0, -0.1 * sc, -0.24 * sc], 0.068 * sc, 0.024 * sc, 6);
-  tail.push(t0, t1);
-
-  const quadLegs = addQuadLegs(root, rock, rod, fur, dark, sc, bw, bh, bl, 0.065 * sc, 0.76);
-  finish();
-  optimizeBipedGeometry(root);
-  return { id: "winter-wolf", family: "quad", root, body, neck, head, jaw, tail, quadLegs, spiderLegs: [], wings: [], bodyY, collapseY: 0.15 * sc, collapseRoll: 0.14 };
-}
-
 function buildYrthak(): Lote11BeastRig {
   const { rock, rod, plate, finish } = sculpt();
   const sc = 1.24;
@@ -501,7 +454,6 @@ const BEAST_BUILDERS: Record<string, () => Lote11BeastRig> = {
   "shocker-lizard": buildShockerLizard,
   "spider-eater": buildSpiderEater,
   unicorn: buildUnicorn,
-  "winter-wolf": buildWinterWolf,
   yrthak: buildYrthak,
   "wererat-dire-rat-form": buildDireRat,
 };
@@ -522,7 +474,9 @@ async function main() {
     let root: T.Group;
     let clips: T.AnimationClip[];
     const bipedCfg = BIPED_CONFIGS[token.id];
-    if (bipedCfg) {
+    if (token.id === "winter-wolf") {
+      ({ root, clips } = buildWolf("frost", token.impactCueMs!));
+    } else if (bipedCfg) {
       const rig = buildBiped(bipedCfg);
       root = rig.root;
       clips = animateBiped(rig, token.impactCueMs ?? 460);
