@@ -42,7 +42,7 @@ describe("Bestiário Global — Lote 04 (fauna terrestre, marinha e enxame)", ()
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
     expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("cat")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

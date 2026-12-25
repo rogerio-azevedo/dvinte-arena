@@ -1278,4 +1278,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 34 animals with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Babuíno\s*Médio/, "baboon", "medium", "430 ms"],
+      [/^Texugo\s*Pequeno/, "badger", "small", "435 ms"],
+      [/^Morcego\s*Diminuto/, "bat", "diminutive", "420 ms"],
+      [/^Gato\s*Miúdo/, "cat", "tiny", "415 ms"],
+      [/^Rato atroz\s*Pequeno/, "dire-rat", "small", "425 ms"],
+      [/^Cão\s*Pequeno/, "dog", "small", "430 ms"],
+      [/^Burro\s*Médio/, "donkey", "medium", "450 ms"],
+      [/^Águia\s*Pequeno/, "eagle", "small", "435 ms"],
+      [/^Gavião\s*Miúdo/, "hawk", "tiny", "415 ms"],
+      [/^Lagarto\s*Miúdo/, "lizard", "tiny", "410 ms"],
+      [/^Babuíno\s*Médio/, "baboon", "medium", "430 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

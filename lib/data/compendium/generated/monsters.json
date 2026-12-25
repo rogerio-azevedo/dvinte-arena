@@ -3180,7 +3180,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3220,7 +3221,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -3238,7 +3239,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3279,7 +3281,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rage",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -3601,7 +3603,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3641,7 +3644,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Blindsense 20 ft., low-light vision"
   },
   {
@@ -8212,7 +8215,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8252,7 +8256,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -11767,7 +11771,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -11808,7 +11813,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Disease",
     "specialQualitiesText": "Low-light vision, scent"
   },
@@ -12199,7 +12204,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -12239,7 +12245,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -12317,7 +12323,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -12357,7 +12364,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
@@ -13172,7 +13179,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -13212,7 +13220,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision"
   },
   {
@@ -21262,7 +21270,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21302,7 +21311,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision"
   },
   {
@@ -24548,7 +24557,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24588,7 +24598,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Low-light vision"
   },
   {

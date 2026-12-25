@@ -74,7 +74,7 @@ describe("Bestiário Global — Lote 28 (tojanida anciã, 3 xorns, 3 salamandras
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
     expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("cat")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

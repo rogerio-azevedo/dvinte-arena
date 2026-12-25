@@ -69,7 +69,7 @@ describe("Bestiário Global — Lote 33 final (5 extraplanares — 325/325)", ()
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
     expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("cat")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

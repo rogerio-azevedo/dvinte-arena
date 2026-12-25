@@ -1,0 +1,312 @@
+[
+  {
+    "id": "baboon",
+    "label": "Babuíno",
+    "size": "medium",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/baboon.glb",
+    "bytes": 171572,
+    "sha256": "ad63ece7746bdb91c979a0249d135cc77181850bdaa291e534c9aaedfc8a6f85",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "badger",
+    "label": "Texugo",
+    "size": "small",
+    "targetHeight": 0.44,
+    "url": "/minis/tokens/monsters/badger.glb",
+    "bytes": 145148,
+    "sha256": "c721baf78f09a5cd8e4360422d184aca7e8b092777b8fbfdb937108c512e4054",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "bat",
+    "label": "Morcego",
+    "size": "diminutive",
+    "targetHeight": 0.4,
+    "url": "/minis/tokens/monsters/bat.glb",
+    "bytes": 121020,
+    "sha256": "a8c3c99304ed3fdcb185211da602b215d169fd30053bc032a842160a34fe27a9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "cat",
+    "label": "Gato",
+    "size": "tiny",
+    "targetHeight": 0.44,
+    "url": "/minis/tokens/monsters/cat.glb",
+    "bytes": 156464,
+    "sha256": "b901a2f7402f85576c711173d6cdbefef9051e750c780799a09bc59fc0f9d2eb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "dire-rat",
+    "label": "Rato atroz",
+    "size": "small",
+    "targetHeight": 0.5,
+    "url": "/minis/tokens/monsters/dire-rat.glb",
+    "bytes": 130336,
+    "sha256": "02aa251d9b25aaaf875b026de6bc77361950ddee55419215491fc4df211dbf0f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "dog",
+    "label": "Cão",
+    "size": "small",
+    "targetHeight": 0.56,
+    "url": "/minis/tokens/monsters/dog.glb",
+    "bytes": 142280,
+    "sha256": "288bb0ec91ef7ee2aefd5658b64e613c366b427140bb8987f147fef9536f7696",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "donkey",
+    "label": "Burro",
+    "size": "medium",
+    "targetHeight": 0.9,
+    "url": "/minis/tokens/monsters/donkey.glb",
+    "bytes": 121496,
+    "sha256": "e29aa28ec0666439d4e46e5f2185d2472035b98b792022c1669d75c541e7711d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "eagle",
+    "label": "Águia",
+    "size": "small",
+    "targetHeight": 0.7,
+    "url": "/minis/tokens/monsters/eagle.glb",
+    "bytes": 122436,
+    "sha256": "b54321193a09c477e361ac457de60ae5e2b93b78bc4f96f0ea2735194f0a99c8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "hawk",
+    "label": "Gavião",
+    "size": "tiny",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/hawk.glb",
+    "bytes": 153836,
+    "sha256": "c651be49ead942bb299b01a956670edb94691ae26f046a51ecd29219386bf538",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  },
+  {
+    "id": "lizard",
+    "label": "Lagarto",
+    "size": "tiny",
+    "targetHeight": 0.34,
+    "url": "/minis/tokens/monsters/lizard.glb",
+    "bytes": 139504,
+    "sha256": "f804a3405f4037af371f8c3f2f20a294db24ad2aa61dd5419110e0de7a22422f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.02
+      }
+    ]
+  }
+]
