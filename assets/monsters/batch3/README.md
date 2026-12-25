@@ -4,7 +4,7 @@ Lote de arte isolado: quatro miniaturas com proporção de tabuleiro, sem altera
 
 | Miniatura | Capítulo | Porte / base | Altura visual | Ataque / cue |
 | --- | ---: | --- | ---: | --- |
-| Guardião Kobold | 3 | Pequeno / 1×1 | 0,86 u | Estocada de sílex, 640 ms; preserva a animação do Kobold de origem |
+| Guardião Kobold | 3 | Pequeno / 1×1 | 0,86 u | [Estocada de sílex, 640 ms](../kobolds/README.md) |
 | Capitão Orc | 5 | Médio / 1×1 | 1,13 u | Machadada pesada, 840 ms; preserva o golpe do Quebra-Ferro |
 | Zumbi Humano | 10 | Médio / 1×1 | 0,94 u | Pancada de mão, 875 ms; passada arrastada e sem gore |
 | Espectro | 10 | Médio / 1×1 | 1,00 u + 0,22 u de elevação | Toque incorpóreo, 770 ms; voo suave sem pernas visíveis |
@@ -21,6 +21,7 @@ Na raiz do projeto:
 
 ```sh
 node assets/monsters/batch3/scripts/build-batch3.mjs
+node --import tsx assets/monsters/kobolds/build.ts
 node assets/monsters/batch3/scripts/validate-batch3.mjs
 npm test
 ```
@@ -29,7 +30,7 @@ npm test
 
 ## Fontes e créditos
 
-Geometrias, materiais e acessórios próprios do DVinte. O Guardião e o Capitão adaptam o Kobold Escama de Cobre e o Quebra-Ferro existentes (`public/minis/tokens/monsters/kobold.glb`, `orc-guerreiro.glb`), ambos originais do DVinte. Zumbi e Espectro usam o rig vazio de **KayKit Adventurers 2.0 Free**, animações derivadas de **KayKit Character Animations 1.1** e modelagem autoral. Ambos os pacotes de Kay Lousberg são CC0 1.0:
+Geometrias, materiais e acessórios próprios do DVinte. A montagem inicial usa o Kobold histórico e o Quebra-Ferro do DVinte. O segundo comando gera o Guardião atual com o rig da família de kobolds e atualiza o manifesto. Zumbi e Espectro usam o rig vazio de **KayKit Adventurers 2.0 Free**, animações derivadas de **KayKit Character Animations 1.1** e modelagem autoral. Ambos os pacotes de Kay Lousberg são CC0 1.0:
 
 - https://kaylousberg.com/game-assets/characters-adventurers
 - https://kaylousberg.com/game-assets/character-animations

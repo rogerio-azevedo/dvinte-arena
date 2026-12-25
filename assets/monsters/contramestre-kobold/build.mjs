@@ -9,7 +9,7 @@ globalThis.FileReader ??= class {
 };
 const repo = new URL("../../../", import.meta.url);
 const loader = new GLTFLoader();
-const source = await readFile(new URL("public/minis/tokens/monsters/kobold.glb",repo));
+const source = await readFile(new URL("assets/monsters/kobold.glb",repo));
 const g = await loader.parseAsync(source.buffer.slice(source.byteOffset,source.byteOffset+source.byteLength),"");
 const r = g.scene;
 r.name="Contramestre_Kobold";

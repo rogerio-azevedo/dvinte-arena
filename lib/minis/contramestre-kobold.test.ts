@@ -5,7 +5,7 @@ import { buildCampaignChapterCombat, planCampaignEncounter } from "@/lib/campaig
 import { buildPilotRoster } from "@/lib/campaign/party";
 import { getCampaignChapter } from "@/lib/campaign/valdoria";
 import { resolveMonsterToken, kaykitAttackClip } from "./kaykit";
-import { combatantVisualMiniId, CONTRAMESTRE_KOBOLD_TOKEN, GUARDIAO_KOBOLD_TOKEN, KOBOLD_TOKEN } from "./monster-tokens";
+import { combatantVisualMiniId, CONTRAMESTRE_KOBOLD_TOKEN, GUARDIAO_KOBOLD_TOKEN, KOBOLD_ELITE_TOKEN, KOBOLD_TOKEN } from "./monster-tokens";
 
 describe("visual do Contramestre Kobold",()=>{
  it("preserva ficha, plano/snapshot, guardas e o Guardião em todas as dificuldades",()=>{
@@ -32,7 +32,10 @@ describe("visual do Contramestre Kobold",()=>{
     expect(kaykitAttackClip(visual,"melee","spear")).toBe("Attack");
     expect(CONTRAMESTRE_KOBOLD_TOKEN.impactCueMs).toBe(640);
     expect(resolveMonsterToken(combatantVisualMiniId({...leader,id:"other-enemy-1"}))).toBe(KOBOLD_TOKEN);
-    expect(enemies.filter(c=>c.id!==leader.id).every(c=>resolveMonsterToken(combatantVisualMiniId(c))===KOBOLD_TOKEN)).toBe(true);
+    for(const guard of enemies.filter(c=>c.id!==leader.id)){
+      const elite=/^Kobold (de Elite|Veterano|Ancestral)/.test(guard.name);
+      expect(resolveMonsterToken(combatantVisualMiniId(guard))).toBe(elite?KOBOLD_ELITE_TOKEN:KOBOLD_TOKEN);
+    }
     expect(JSON.stringify({combat,plan})).toBe(serialized);
    }
   }

@@ -10,7 +10,8 @@ Arquivos-fonte de distribuição em **GLB autocontido**: geometria, materiais, r
 | Quebra-Ferro | `orc-guerreiro.glb` | Médio, 1×1 | `Axe_Heavy_Chop` |
 | Olho-de-Breu | `orc-arqueiro.glb` | Médio, 1×1 | `Ranged_Bow_Draw`, `Ranged_Bow_Release` (corda animada) |
 | Racha-Pedra | `ogro-racha-pedra.glb` | Grande, 2×2 | `Club_Heavy_Smash` |
-| Kobold Escama de Cobre | `kobold.glb` | Pequeno, 1×1 | `Spear_Thrust` (lança) |
+| [Kobold de Elite](kobolds/README.md) | `kobold-elite.glb` | Pequeno, 1×1 | `Spear_Thrust` |
+| [Kobold Escama de Cobre](kobolds/README.md) | `kobold.glb` | Pequeno, 1×1 | `Spear_Thrust` (lança) |
 | Lobo Cinzento | `lobo.glb` | Médio, 1×1 | `Walk` quadrúpede, `Attack` (bote e mordida) |
 | Morcego Atroz | `morcego-atroz.glb` | Grande, 2×2 | `Walk` com voo, `Attack` (mergulho e mordida) |
 

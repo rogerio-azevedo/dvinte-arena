@@ -16,36 +16,36 @@
       "elevation": 0,
       "impactCueMs": 640,
       "srdReference": "Kobold, 1st-Level Warrior (porte Small); variante visual, sem novo bloco de regras",
-      "original": "public/minis/tokens/monsters/kobold.glb",
+      "original": "assets/monsters/kobolds/build.ts",
       "notes": "Elmo segmentado de vigia, penacho azul, tabardo do selo e lança de sílex com flâmula. Estocada da família preservada.",
       "file": "glbs/guardiao-kobold.glb",
-      "bytes": 595956,
+      "bytes": 452424,
       "bounds": [
-        1.666,
-        1.694,
-        1.114
+        1.165,
+        1.512,
+        1.489
       ],
       "walkTimeScale": 1,
       "clips": {
         "Idle": {
-          "durationMs": 1067,
-          "tracks": 47
+          "durationMs": 2400,
+          "tracks": 17
         },
         "Walk": {
-          "durationMs": 1067,
-          "tracks": 47
+          "durationMs": 980,
+          "tracks": 19
         },
         "Attack": {
-          "durationMs": 1600,
-          "tracks": 47
+          "durationMs": 1280,
+          "tracks": 13
         },
         "Hit": {
-          "durationMs": 667,
-          "tracks": 47
+          "durationMs": 520,
+          "tracks": 9
         },
         "Death": {
-          "durationMs": 800,
-          "tracks": 48
+          "durationMs": 1340,
+          "tracks": 19
         }
       }
     },

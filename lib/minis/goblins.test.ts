@@ -27,6 +27,10 @@ test.each([false, true])(
       });
       for (const actor of combat.combatants) {
         const visual = combatantVisualMiniId(actor);
+        if (actor.miniId === "kobold-1st-level-warrior") {
+          expect(visual).toBe(actor.name.startsWith("Kobold de Elite") ? "kobold-elite" : actor.miniId);
+          continue;
+        }
         if (actor.team !== "monsters" || actor.miniId !== "goblin-1st-level-warrior") {
           expect(visual).toBe(actor.miniId);
           continue;

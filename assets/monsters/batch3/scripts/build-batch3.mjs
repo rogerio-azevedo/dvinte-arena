@@ -77,7 +77,7 @@ const clipsFrom=(root,g,names)=>Object.entries(names).map(([name,old])=>clean(g.
 const models=[];
 function addVariant(meta,scene,clips){scene.name=meta.id;models.push({...meta,scene,clips});}
 {
- const g=await fromFile(monsterFile("kobold")),r=g.scene;
+ const g=await fromFile(path.join(repo,"assets/monsters/kobold.glb")),r=g.scene;
  // Preserve copper snout, horns, paw stance, tail tracks and right-hand spear.
  const h=B(r,"head"),c=B(r,"chest"),hip=B(r,"hips");
  const helm=group(h,"Capacete_do_Guardiao",[0,.175,-.010]);
@@ -101,7 +101,7 @@ function addVariant(meta,scene,clips){scene.name=meta.id;models.push({...meta,sc
   tube(spear,"Aro de vigia",[0,0,.25],[0,0,.36],.025,.024,copper,8);
   prism(spear,"Flâmula do Guardião",[[0,0],[.19,.028],[.156,-.042],[.198,-.089],[0,-.083]],.010,clothBlue,[0,0,.408],[1.30,0,0]);
  }
- addVariant({id:"guardiao-kobold",name:"Guardião Kobold",chapter:3,size:"small",footprint:"1×1",footprintCells:1,targetHeight:.86,elevation:0,impactCueMs:640,srdReference:"Kobold, 1st-Level Warrior (porte Small); variante visual, sem novo bloco de regras",original:"public/minis/tokens/monsters/kobold.glb",notes:"Elmo segmentado de vigia, penacho azul, tabardo do selo e lança de sílex com flâmula. Estocada da família preservada."}, r,clipsFrom(r,g,{Idle:"Idle_A",Walk:"Walking_A",Attack:"Spear_Thrust",Hit:"Hit_A",Death:"Death_A"}));
+ addVariant({id:"guardiao-kobold",name:"Guardião Kobold",chapter:3,size:"small",footprint:"1×1",footprintCells:1,targetHeight:.86,elevation:0,impactCueMs:640,srdReference:"Kobold, 1st-Level Warrior (porte Small); variante visual, sem novo bloco de regras",original:"assets/monsters/kobold.glb",notes:"Elmo segmentado de vigia, penacho azul, tabardo do selo e lança de sílex com flâmula. Estocada da família preservada."}, r,clipsFrom(r,g,{Idle:"Idle_A",Walk:"Walking_A",Attack:"Spear_Thrust",Hit:"Hit_A",Death:"Death_A"}));
 }
 {
  const g=await fromFile(monsterFile("orc-guerreiro")),r=g.scene,c=B(r,"chest"),h=B(r,"head"),hip=B(r,"hips");

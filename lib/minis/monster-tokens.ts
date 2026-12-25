@@ -190,6 +190,12 @@ export function combatantVisualMiniId(actor: {
     // A equipe adaptativa pode chamar os guardas apenas de "Goblin".
     /^valdoria-ch02-capataz-enemy-[1-9]\d*$/.test(actor.id)
   ) return GOBLIN_GUARDA_TOKEN.id;
+  if (
+    actor.team === "monsters" &&
+    actor.miniId === "kobold-1st-level-warrior" &&
+    /^valdoria-(?:ch02-tome|ch03-(?:patrol|ronda|guardian))-enemy-[1-9]\d*$/.test(actor.id) &&
+    /^Kobold (?:de Elite|Veterano|Ancestral)(?: \d+)?$/.test(actor.name)
+  ) return KOBOLD_ELITE_TOKEN.id;
   return actor.miniId;
 }
 
@@ -301,6 +307,16 @@ export const KOBOLD_TOKEN: MonsterToken = {
   walkTimeScale: 1.5,
   monsterIds: ["kobold-1st-level-warrior", "kobold"],
   notes: "Estocada com lança de sílex (Spear_Thrust).",
+};
+
+export const KOBOLD_ELITE_TOKEN: MonsterToken = {
+  ...KOBOLD_TOKEN,
+  id: "kobold-elite",
+  label: "Kobold de Elite",
+  displayName: "Kobold de Elite",
+  url: `${MONSTER_TOKENS_DIR}/kobold-elite.glb`,
+  monsterIds: [],
+  notes: "Lanceiro de elite com escamas de obsidiana, ombreiras de bronze e crista dourada.",
 };
 
 export const ORC_GUERREIRO_TOKEN: MonsterToken = {
@@ -916,6 +932,7 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   GOBLIN_SUCATEIRO_TOKEN,
   GOBLIN_GUARDA_TOKEN,
   KOBOLD_TOKEN,
+  KOBOLD_ELITE_TOKEN,
   ORC_GUERREIRO_TOKEN,
   ORC_ARQUEIRO_TOKEN,
   MORCEGO_ATROZ_TOKEN,
