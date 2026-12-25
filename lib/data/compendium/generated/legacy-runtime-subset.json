@@ -945,6 +945,154 @@
     }
   },
   {
+    "id": "belt-giant-strength-4",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cinto da Força do Gigante +4",
+    "nameEn": "Belt of giant Strength +4",
+    "aliases": [
+      "belt of giant strength +4",
+      "cinto da força do gigante +4",
+      "belt-of-giant-strength-4"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "waist"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#belt-of-giant-strength",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+4 de aprimoramento em Força. (Cintura)",
+    "descriptionPt": "Cinto da Força do Gigante +4. Item maravilhoso (Cintura). Preço de mercado: 16,000 gp; NC 10º; aura de Transmutação moderada.",
+    "descriptionEn": "This wide belt is made of thick leather and studded with iron. The belt adds to the wearer’s Strength score in the form of an enhancement bonus of +4 or +6. Moderate transmutation; CL 10th; Craft Wondrous Item, _bull’s strength;_ Price 16,000 gp (+4), 36,000 gp (+6);Weight 1 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "waist",
+    "price": {
+      "kind": "priced",
+      "amountCp": 1600000
+    },
+    "weightLb": 1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 10,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 4,
+        "ability": "str"
+      }
+    ]
+  },
+  {
+    "id": "belt-giant-strength-6",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Cinto da Força do Gigante +6",
+    "nameEn": "Belt of giant Strength +6",
+    "aliases": [
+      "belt of giant strength +6",
+      "cinto da força do gigante +6",
+      "belt-of-giant-strength-6"
+    ],
+    "tags": [
+      "item-magico",
+      "maravilhoso",
+      "waist"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "magic-items/magic-items-v-wondrous-items.md",
+      "anchor": "wondrous-item-descriptions#belt-of-giant-strength",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "+6 de aprimoramento em Força. (Cintura)",
+    "descriptionPt": "Cinto da Força do Gigante +6. Item maravilhoso (Cintura). Preço de mercado: 36,000 gp; NC 10º; aura de Transmutação moderada.",
+    "descriptionEn": "This wide belt is made of thick leather and studded with iron. The belt adds to the wearer’s Strength score in the form of an enhancement bonus of +4 or +6. Moderate transmutation; CL 10th; Craft Wondrous Item, _bull’s strength;_ Price 16,000 gp (+4), 36,000 gp (+6);Weight 1 lb.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "shop",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "effectRef": "bonus.passive.ability",
+    "relatedIds": [],
+    "kind": "magic-item",
+    "category": "wondrous",
+    "slot": "waist",
+    "price": {
+      "kind": "priced",
+      "amountCp": 3600000
+    },
+    "weightLb": 1,
+    "aura": {
+      "strength": "moderate",
+      "schools": [
+        "transmutation"
+      ]
+    },
+    "casterLevel": 10,
+    "activation": "continuous",
+    "prerequisites": {
+      "feats": [
+        "craft-wondrous-item"
+      ],
+      "spells": []
+    },
+    "bonuses": [
+      {
+        "target": "ability",
+        "bonusType": "enhancement",
+        "amount": 6,
+        "ability": "str"
+      }
+    ]
+  },
+  {
     "id": "bless",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",

@@ -362,7 +362,7 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "rope",
   "rations",
   "torch",
-  // 11 itens mágicos legados
+  // 13 itens mágicos no subconjunto de runtime (11 legados + Cintos da Força do Gigante +4/+6)
   "ring-protection-1",
   "ring-force-shield",
   "amulet-natural-armor-1",
@@ -374,6 +374,8 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "gloves-dexterity-2",
   "headband-intellect-2",
   "boots-striding",
+  "belt-giant-strength-4",
+  "belt-giant-strength-6",
   // 27 magias legadas
   "magic-missile",
   "sleep",

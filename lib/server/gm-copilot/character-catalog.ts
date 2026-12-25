@@ -16,13 +16,18 @@ import {
   SCHOOL_PT,
   foldSearchText,
 } from "@/lib/data/compendium/glossary";
-import { getCompendiumManifest } from "@/lib/data/compendium/query";
+import {
+  findCompendiumEntry,
+  getCompendiumManifest,
+  resolveComposedProtectionById,
+} from "@/lib/data/compendium/query";
 import { getSpellShard } from "@/lib/data/compendium/shards";
 import {
   SPELL_SCHOOLS,
   isStackableFeat,
   spellSchoolsInGame,
 } from "@/lib/game/feats";
+import { describePrestigeClassSupport } from "@/lib/game/multiclass";
 import { HERO_TOKENS } from "@/lib/minis/kaykit";
 import { POINT_BUY_TIERS } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
@@ -133,7 +138,7 @@ export const ENGINE_CHARACTER_LIMITATIONS = [
   "Talentos marcados como 'unsupported' (effect='none', ex.: Liderança) não possuem efeito no motor e não são aceitos na ficha mecânica; registre o conceito nas notas/papel narrativo do NPC.",
   "Talentos 'sheet-only' aplicam bônus numéricos reais na ficha (CA/perícias/testes/expulsão), mas efeitos narrativos especiais não automatizam sozinhos.",
   "Magias do Grimório 0º–9º (608 magias SRD) podem ser preparadas/conhecidas na ficha com validação real de lista e espaços; apenas magias marcadas como 'executable' executam efeitos automáticos no motor tático de combate (as demais são 'sheet-only' para resolução manual do Mestre).",
-  "Classes de Prestígio calculam BBA, resistências, PV, perícias, progressão de conjuração, ataque furtivo e passivos oficiais; Justiciar executa captura não letal/Algemar, Bruxo/Hellfire Warlock executam Rajada Mística, Glaive Mística, Fogo Infernal, Resiliência Infernal e Escudo Infernal (com consentimento explícito), Pactuante/Naberius executa Pacto de Alma e Recuperação Acelerada de Atributos, e Adepto da Estrela Verde aplica Rigor, RD/adamantina, Fortificação e NC Aprimorado (capacidades marcadas 'manual'/'sheet-only' ficam para adjudicação do Mestre).",
+  "Classes de Prestígio exibem status explícito por classe ('executable', 'sheet-only' ou 'catalog-only'/'unsupported'); Justiciar executa captura não letal/Algemar, Metamorfo de Guerra executa poderes mórficos sobre Forma Selvagem/transformações, Bruxo/Hellfire Warlock executam Rajada Mística, Glaive Mística, Fogo Infernal, Resiliência Infernal e Escudo Infernal (com consentimento explícito), Pactuante/Naberius executa Pacto de Alma e Recuperação Acelerada de Atributos, e Adepto da Estrela Verde aplica Rigor, RD/adamantina, Fortificação e NC Aprimorado (capacidades marcadas 'manual'/'sheet-only' ficam para adjudicação do Mestre).",
   "Entradas marcadas como 'catalog-only' ou rascunhos legados incompletos não entram como combate executável automático.",
   "Orçamento de equipamento de criação segue a Tabela de Riqueza por Nível SRD 3.5 (wealthForLevel); excedentes legados exigem autorização explícita do Mestre via legacyImport.",
 ] as const;
@@ -280,14 +285,7 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         matchesSearch(searchFolded, [p.id, p.name, p.summaryPt, ...(p.aliases ?? [])]),
     )
       .map((p) => {
-        const unsupportedRequiredFeats = (p.requirements.feats ?? []).filter((fId) => {
-          const def = FEATS.find((f) => f.id === fId);
-          return !def || def.effect === "none";
-        });
-        const supportStatus: EngineSupportTier =
-          unsupportedRequiredFeats.length > 0
-            ? "unsupported"
-            : (p.supportTier ?? "executable");
+        const support = describePrestigeClassSupport(p);
         return {
           id: p.id,
           name: p.name,
@@ -302,10 +300,12 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           spellcastingAdvancement: p.spellcastingAdvancement,
           requirements: p.requirements,
           summaryPt: p.summaryPt,
-          supportStatus,
-          ...(unsupportedRequiredFeats.length > 0
+          supportStatus: support.engineTier as EngineSupportTier,
+          supportTier: support.tier,
+          blockers: support.blockers,
+          ...(support.blockers.length > 0
             ? {
-                limitation: `Bloqueada no motor até implementação do(s) talento(s) pré-requisito: ${unsupportedRequiredFeats.join(", ")}.`,
+                limitation: support.summaryPt,
               }
             : {}),
         };
@@ -523,7 +523,44 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         : null;
     const maxGp = cls && filter.level ? wealthForLevel(cls.id, filter.level) : null;
 
-    const filtered = allEquipment
+    const dragonhideCatalogItems = [
+      "hide--mat-dragonhide",
+      "breastplate--mat-dragonhide",
+      "banded-mail--mat-dragonhide",
+      "half-plate--mat-dragonhide",
+      "full-plate--mat-dragonhide",
+    ]
+      .map((composedId) => {
+        const composed = resolveComposedProtectionById(composedId);
+        if (!composed) return null;
+        const armorKind =
+          composed.effectiveCategory === "light" ||
+          composed.effectiveCategory === "medium" ||
+          composed.effectiveCategory === "heavy"
+            ? composed.effectiveCategory
+            : undefined;
+        return {
+          id: composedId,
+          name: composed.namePt,
+          slot: "armor" as const,
+          price: composed.totalPriceCp / 100,
+          magical: composed.magical,
+          proficiency: undefined,
+          twoHanded: false,
+          armorKind,
+          baseId: composed.baseId,
+          summary: `+${composed.armorOrShieldBonus} de armadura na CA (DES máx ${composed.maxDex ?? "—"}, pen. ${composed.checkPenalty}). Não metálica (compatível com Druida).`,
+          nonMetallic: true,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const combinedEquipment = [
+      ...allEquipment.map((item) => ({ ...item, nonMetallic: false })),
+      ...dragonhideCatalogItems,
+    ];
+
+    const filtered = combinedEquipment
       .filter((item) => {
         if (filter.equipmentSlot && item.slot !== filter.equipmentSlot) return false;
         if (maxGp !== null && item.price > maxGp) return false;
@@ -541,6 +578,10 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
             if (cls.armorProficiency === "none") return false;
             if (cls.armorProficiency === "light" && item.armorKind !== "light") return false;
             if (cls.armorProficiency === "medium" && item.armorKind === "heavy") return false;
+            if (cls.id === "druid" && !item.nonMetallic) {
+              const comp = findCompendiumEntry(baseId, "armor");
+              if (comp?.kind === "armor" && comp.materialBase === "metal") return false;
+            }
           }
           if (item.slot === "shield" && !cls.shield) return false;
         }

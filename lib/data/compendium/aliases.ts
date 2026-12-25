@@ -1,4 +1,13 @@
-import type { EquipmentComposition } from "./schema";
+import type { EquipmentComposition, SpecialMaterialId } from "./schema";
+
+const VALID_SPECIAL_MATERIALS = new Set<SpecialMaterialId>([
+  "adamantine",
+  "darkwood",
+  "dragonhide",
+  "cold-iron",
+  "mithral",
+  "alchemical-silver",
+]);
 
 export class UnknownCompendiumEntryError extends Error {
   readonly requestedId: string;
@@ -35,6 +44,10 @@ export const LEGACY_ID_ALIASES: Readonly<Record<string, string>> = {
   "potion-of-cure-moderate-wounds": "potion-cure-moderate",
   "potion-of-cure-serious-wounds": "potion-cure-serious",
   // Itens mágicos legados / sinônimos SRD
+  "belt-of-giant-strength-4": "belt-giant-strength-4",
+  "belt-of-giant-strength-+4": "belt-giant-strength-4",
+  "belt-of-giant-strength-6": "belt-giant-strength-6",
+  "belt-of-giant-strength-+6": "belt-giant-strength-6",
   "cloak-of-resistance-1": "cloak-resistance-1",
   "cloak-of-resistance-+1": "cloak-resistance-1",
   "boots-of-striding-and-springing": "boots-striding",
@@ -79,7 +92,8 @@ export function normalizeCompendiumId(id: string): string {
 }
 
 /**
- * Reconhece IDs compostos legados (`mw-<base>` e `plus<1..5>-<base>`)
+ * Reconhece IDs compostos legados (`mw-<base>` e `plus<1..5>-<base>`) e o formato canônico
+ * de composição (`<base>--mat-<material>[--mw|--plus<1..5>][--ab-<habilidade>]...`)
  * para evitar explosão cartesiana mantendo compatibilidade integral com saves antigos.
  */
 export function parseLegacyComposedId(id: string): EquipmentComposition | null {
@@ -100,6 +114,41 @@ export function parseLegacyComposedId(id: string): EquipmentComposition | null {
       masterwork: true,
       enhancement: Number(plus[1]),
       specialAbilityIds: [],
+    };
+  }
+  if (normalized.includes("--")) {
+    const [rawBase, ...tokens] = normalized.split("--");
+    if (!rawBase || tokens.length === 0) return null;
+    let masterwork = false;
+    let materialId: SpecialMaterialId | undefined;
+    let enhancement = 0;
+    const specialAbilityIds: string[] = [];
+
+    for (const token of tokens) {
+      if (token === "mw") {
+        masterwork = true;
+      } else if (token.startsWith("mat-")) {
+        const candidate = token.slice(4) as SpecialMaterialId;
+        if (!VALID_SPECIAL_MATERIALS.has(candidate)) return null;
+        if (materialId) return null;
+        materialId = candidate;
+      } else if (/^plus[1-5]$/.test(token)) {
+        if (enhancement > 0) return null;
+        enhancement = Number(token.slice(4));
+        masterwork = true;
+      } else if (token.startsWith("ab-") && token.length > 3) {
+        specialAbilityIds.push(token.slice(3));
+      } else {
+        return null;
+      }
+    }
+
+    return {
+      baseId: normalizeCompendiumId(rawBase),
+      masterwork,
+      ...(materialId ? { materialId } : {}),
+      enhancement,
+      specialAbilityIds,
     };
   }
   return null;

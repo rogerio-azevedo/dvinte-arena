@@ -21,6 +21,8 @@ const LEGACY_WONDROUS_IDS = [
   "gloves-dexterity-2",
   "headband-intellect-2",
   "boots-striding",
+  "belt-giant-strength-4",
+  "belt-giant-strength-6",
 ] as const;
 
 const WONDROUS: CatalogItem[] = LEGACY_WONDROUS_IDS.map((id) =>

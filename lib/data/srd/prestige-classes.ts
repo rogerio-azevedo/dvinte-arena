@@ -43,6 +43,8 @@ export interface PrestigeClassRequirements {
   minAnyCircle?: number;
   requiresSpontaneousArcane?: boolean;
   requiresMartialWeaponProficiency?: boolean;
+  /** Exige fonte real de alteração de forma (Forma Selvagem de Druida 5+, magia Metamorfose, subtipo metamorfo ou Mudar Forma). */
+  requiresShapeshiftSource?: boolean;
   minSneakDice?: number;
   specialNotePt?: string;
 }
@@ -897,6 +899,41 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       specialNotePt: "Capaz de conjurar Aliado Planar Menor (4º círculo divino).",
     },
     summaryPt: "Invocador planar (+5/5 conjuração) com Convocação Aprimorada, Convocação Estendida e Aliado Planar.",
+  },
+  {
+    id: "warshaper",
+    name: "Metamorfo de Guerra",
+    aliases: ["Warshaper", "Metamorfo de Guerra", "O Metamorfo de Guerra"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Warrior",
+    maxLevels: 5,
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "poor",
+    will: "poor",
+    skillPoints: 2,
+    classSkills: [
+      "balance",
+      "climb",
+      "concentration",
+      "craft",
+      "disguise",
+      "escape-artist",
+      "jump",
+      "swim",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_5,
+    spellcastingAdvancement: "none",
+    requirements: {
+      minBab: 4,
+      requiresShapeshiftSource: true,
+      specialNotePt:
+        "Exige fonte real de transformação (Forma Selvagem de Druida 5+, magia Metamorfose, subtipo metamorfo ou Mudar Forma). Efeitos puramente cosméticos ou Alterar Forma insuficiente não qualificam. Sem novas proficiências em armas, armaduras ou escudos; não avança conjuração.",
+    },
+    summaryPt:
+      "Combatente metamorfo (Complete Warrior, pp. 79–81 · 5 níveis) que aprimora a forma transformada: Imunidade Mórfica (crítico e atordoamento), Armas Mórficas, Corpo Mórfico (+4 For/+4 Con), Alcance Mórfico (+1,5 m), Cura Mórfica (Cura Acelerada 2 / 10 PV) e Multiforme/Forma Instantânea. Não avança conjuração.",
   },
 ];
 

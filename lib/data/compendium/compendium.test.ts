@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2600);
+    expect(entries.length).toBe(2601);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -97,7 +97,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
-    expect(getPrestigeClassShard()).toHaveLength(20);
+    expect(getPrestigeClassShard()).toHaveLength(21);
     expect(getRaceShard()).toHaveLength(7);
     expect(getConditionShard()).toHaveLength(37);
     expect(getRuleShard()).toHaveLength(41);
@@ -145,8 +145,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
-  test("subconjunto leve de runtime (102 entradas) é idêntico às entradas canônicas dos shards completos", () => {
-    expect(rawLegacySubset).toHaveLength(102);
+  test("subconjunto leve de runtime (104 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(104);
     for (const row of rawLegacySubset) {
       const canonical = resolveCompendiumEntry(row.id);
       expect(row).toEqual(canonical);
@@ -337,7 +337,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(findCompendiumEntry("bard", "class")?.kind).toBe("class");
     expect(findCompendiumEntry("monk", "class")?.kind).toBe("class");
 
-    // Todas as 15 classes de prestígio abertas do SRD 3.5 + 2 variantes do Complete Divine
+    // Todas as 15 classes de prestígio abertas do SRD 3.5 + variantes Complete Divine / Complete Warrior
     const prestigeIds = getPrestigeClassShard().map((p) => p.id);
     for (const expectedId of [
       "arcane-archer",
@@ -352,14 +352,30 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "eldritch-knight",
       "hierophant",
       "horizon-walker",
+      "justiciar",
       "loremaster",
       "mystic-theurge",
       "radiant-servant-of-pelor",
       "shadowdancer",
       "thaumaturgist",
+      "warshaper",
     ]) {
       expect(prestigeIds).toContain(expectedId);
     }
+    const warshaper = resolveCompendiumEntry("warshaper", "prestige-class");
+    expect(warshaper.editionScope).toBe("dvinte-variant");
+    if (warshaper.kind === "prestige-class") {
+      expect(warshaper.maxLevels).toBe(5);
+      expect(warshaper.hitDie).toBe(8);
+      expect(warshaper.spellcastingAdvancement).toBe("none");
+      expect(warshaper.saves).toEqual({ fort: "good", ref: "poor", will: "poor" });
+    }
+    expect(searchCompendium({ query: "metamorfo de guerra", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "warshaper",
+    );
+    expect(searchCompendium({ query: "warshaper", kinds: ["prestige-class"] }).items[0]?.id).toBe(
+      "warshaper",
+    );
     const mysticTheurge = resolveCompendiumEntry("mystic-theurge", "prestige-class");
     if (mysticTheurge.kind === "prestige-class") {
       expect(mysticTheurge.spellcastingAdvancement).toBe("dual-arcane-divine");
@@ -587,6 +603,12 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(darkwoodShield.checkPenalty).toBe(0);
 
     expect(resolveComposedProtectionById("plus2-full-plate")?.totalPriceCp).toBe(565_000);
+    const dragonhideBreastplate = resolveComposedProtectionById("breastplate--mat-dragonhide");
+    expect(dragonhideBreastplate?.totalPriceCp).toBe(70_000);
+    expect(dragonhideBreastplate?.armorOrShieldBonus).toBe(5);
+    expect(dragonhideBreastplate?.checkPenalty).toBe(-3);
+    expect(getCatalogItem("belt-giant-strength-4")?.price).toBe(16_000);
+    expect(getCatalogItem("belt-giant-strength-6")?.price).toBe(36_000);
 
     const fireball = resolveCompendiumEntry("fireball") as SpellEntry;
     const scroll = composeScroll(fireball, { tradition: "arcane", spellLevel: 3 });

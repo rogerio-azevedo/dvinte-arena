@@ -785,6 +785,7 @@ export function getDvinteVariantPrestigeClasses(): PrestigeClassEntry[] {
   const church = LEGACY_PRESTIGE_BY_ID.get("church-inquisitor");
   const justiciar = LEGACY_PRESTIGE_BY_ID.get("justiciar");
   const radiant = LEGACY_PRESTIGE_BY_ID.get("radiant-servant-of-pelor");
+  const warshaper = LEGACY_PRESTIGE_BY_ID.get("warshaper");
 
   return [
     PrestigeClassEntrySchema.parse({
@@ -1197,6 +1198,75 @@ export function getDvinteVariantPrestigeClasses(): PrestigeClassEntry[] {
         { level: 8, features: ["RD 8/adamantina", "Metabolismo Inatural +6", "+1 conjuração/invocação arcana"] },
         { level: 9, features: ["RD 9/adamantina", "Fortificação 75%"] },
         { level: 10, features: ["Perfeição Esmeralda (Construto, sem CON, Fortificação 100%)", "Rigor (+6 FOR, −2 DES, +4 Arm. Nat.)", "RD 10/adamantina", "+1 conjuração/invocação arcana"] },
+      ],
+    }),
+    PrestigeClassEntrySchema.parse({
+      id: "warshaper",
+      kind: "prestige-class",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Metamorfo de Guerra",
+      nameEn: "Warshaper",
+      aliases: ["warshaper", "metamorfo de guerra", "o metamorfo de guerra"],
+      tags: [
+        "classe-de-prestigio",
+        "prestige-class",
+        "marcial",
+        "metamorfose",
+        "forma-selvagem",
+        "complete-warrior",
+        "dvinte-variant",
+      ],
+      source: {
+        collection: "Variante DVinte (Complete Warrior, pp. 79–81)",
+        file: "lib/data/srd/prestige-classes.ts",
+        anchor: "warshaper",
+        commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+        license: SRD_UPSTREAM_SOURCE.license,
+        oglStatus: "open-game-content",
+      },
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Combatente metamorfo (Complete Warrior, pp. 79–81 · 5 níveis) que potencializa a forma alterada com Imunidade Mórfica, Armas Mórficas, Corpo Mórfico (+4 For/+4 Con), Alcance Mórfico (+1,5 m), Cura Mórfica e Multiforme/Forma Instantânea. Não avança conjuração.",
+      descriptionPt:
+        "Metamorfo de Guerra (Complete Warrior, pp. 79–81, Tabela 2–32 · 5 níveis · d8 PV · BBA 3/4 · Fortitude boa · Reflexos e Vontade ruins · 2 + Int perícias/nível · sem novas proficiências em armas, armaduras ou escudos · não avança conjuração). Seus recursos só se aplicam fora da forma natural. Nv 1: Imunidade Mórfica (imune a atordoamento e acertos críticos) e Armas Mórficas (ação de movimento para manifestar ou trocar arma natural conforme o tamanho, ou elevar em uma categoria de dano arma natural já existente). Nv 2: Corpo Mórfico (+4 Força e +4 Constituição enquanto transformado). Nv 3: Alcance Mórfico (+1,5 m de alcance para ataques naturais sem alterar tamanho). Nv 4: Cura Mórfica (Cura Acelerada 2 enquanto transformado; ação de rodada completa + teste de Concentração CD igual ao dano sofrido recupera 10 PV). Nv 5: Forma Instantânea (para fontes ilimitadas de mudança de forma) ou Multiforme (trocas adicionais como ação padrão dentro da mesma duração de transformação, sem gastar uso extra nem curar novamente).",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "mesa"],
+      limitationsPt:
+        "Progressão (d8, BBA 3/4, Fort boa, perícias, pré-requisitos de BBA +4 e fonte legítima de transformação, sem avanço de conjuração) validada na ficha; motor compartilhado de Forma Selvagem e habilidades mórficas em combate entram nas Fatias B e C.",
+      relatedIds: ["druid", "polymorph"],
+      maxLevels: 5,
+      hitDie: 8,
+      bab: "three-quarter",
+      saves: { fort: "good", ref: "poor", will: "poor" },
+      skillPointsPerLevel: 2,
+      classSkills: warshaper?.classSkills ?? [
+        "balance",
+        "climb",
+        "concentration",
+        "craft",
+        "disguise",
+        "escape-artist",
+        "jump",
+        "swim",
+      ],
+      requirements: {
+        minBab: 4,
+        skills: [],
+        feats: [],
+        otherPt: [
+          "Capacidade real de alterar a forma (Forma Selvagem de Druida 5+, magia Metamorfose, subtipo metamorfo ou Mudar Forma); efeitos cosméticos ou Alterar Forma insuficiente não qualificam.",
+          "Sem proficiências adicionais em armas, armaduras ou escudos; não avança conjuração.",
+        ],
+      },
+      spellcastingAdvancement: "none",
+      featuresByLevel: [
+        { level: 1, features: ["Imunidade Mórfica (Ext)", "Armas Mórficas (Sob)"] },
+        { level: 2, features: ["Corpo Mórfico +4 For / +4 Con (Sob)"] },
+        { level: 3, features: ["Alcance Mórfico +1,5 m (Sob)"] },
+        { level: 4, features: ["Cura Mórfica — Cura Acelerada 2 / 10 PV (Sob)"] },
+        { level: 5, features: ["Forma Instantânea / Multiforme (Sob)"] },
       ],
     }),
   ];

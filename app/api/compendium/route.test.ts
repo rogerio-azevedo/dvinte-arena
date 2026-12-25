@@ -22,9 +22,9 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2600);
+    expect(data.meta?.totalEntries).toBe(2601);
     expect(data.meta?.countsByKind.spell).toBe(608);
-    expect(data.meta?.countsByKind["prestige-class"]).toBe(20);
+    expect(data.meta?.countsByKind["prestige-class"]).toBe(21);
     expect(data.meta?.countsByKind.monster).toBe(682);
 
     // Filtro por lista + círculo de magia (Assassino 4º círculo)
@@ -113,6 +113,12 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const rsopData = (await rsopRes.json()) as CompendiumEntryApiResponse;
     expect(rsopData.entry.namePt).toBe("Servo Radiante de Pelor");
     expect(rsopData.related.some((r) => r.id === "extra-turning")).toBe(true);
+
+    const wsRes = await callEntry("warshaper", "?kind=prestige-class");
+    expect(wsRes.status).toBe(200);
+    const wsData = (await wsRes.json()) as CompendiumEntryApiResponse;
+    expect(wsData.entry.namePt).toBe("Metamorfo de Guerra");
+    expect(wsData.related.some((r) => r.id === "druid")).toBe(true);
 
     // 404 estrito sem fallback silencioso
     const missingRes = await callEntry("item-totalmente-inexistente");

@@ -4,6 +4,9 @@ import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import { equipItem } from "@/lib/game/inventory";
 import {
   checkPrestigeRequirements,
+  describePrestigeClassSupport,
+  druidWildShapeLimits,
+  druidWildShapeUsesPerDay,
   effectiveCasterProgressions,
   effectiveDomains,
   formatClassSummaryPt,
@@ -11,7 +14,13 @@ import {
   multiclassBab,
   multiclassBaseSaves,
   multiclassBonusFeatCount,
+  multiclassClassSkills,
+  multiclassHitPoints,
+  multiclassProficiencies,
+  multiclassSkillBudget,
   multiclassSneakDice,
+  resolveShapeshiftSources,
+  warshaperUnlockedFeatures,
 } from "@/lib/game/multiclass";
 import { applyClassLevelCommand } from "@/lib/server/classes";
 import { applyGrimoireCommand, dailyGrimoireSlots } from "@/lib/server/grimoire";
@@ -34,9 +43,9 @@ const baseHero: CharacterBuild = {
   xp: 3000,
 };
 
-describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Complete Divine + 1 Complete Warrior)", () => {
+describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + variantes Complete Divine / Complete Warrior / Complete Arcane / Fiendish Codex II)", () => {
   test("registra as 15 Classes de Prestígio do SRD 3.5 + variantes validadas (Complete Divine, Complete Warrior, Complete Arcane, Fiendish Codex II)", () => {
-    expect(PRESTIGE_CLASSES).toHaveLength(20);
+    expect(PRESTIGE_CLASSES).toHaveLength(21);
     const ids = PRESTIGE_CLASSES.map((p) => p.id).sort();
     expect(ids).toEqual([
       "arcane-archer",
@@ -59,6 +68,7 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Comple
       "radiant-servant-of-pelor",
       "shadowdancer",
       "thaumaturgist",
+      "warshaper",
     ]);
   });
 
@@ -648,5 +658,165 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Comple
     expect(rsopProg.effectiveTableLevel).toBe(16);
     expect(rsopProg.casterLevel).toBe(16);
     expect(rsopProg.maxUnlockedCircle).toBe(8);
+  });
+
+  test("Metamorfo de Guerra (Complete Warrior, pp. 79–81): valida pré-requisitos antes da entrada, limite de 5 níveis, progressão pura e status honesto", () => {
+    const druidBase: CharacterBuild = {
+      ...baseHero,
+      name: "Druida Teste",
+      classId: "druid",
+      level: 4,
+      alignment: "NB",
+      baseScores: { str: 14, dex: 14, con: 14, int: 12, wis: 16, cha: 8 },
+      skillRanks: { concentration: 7, "knowledge-nature": 7 },
+      feats: ["combat-casting", "improved-initiative", "dodge"],
+      weaponId: "quarterstaff",
+      armorId: "leather",
+      shieldId: null,
+      classes: [{ classId: "druid", level: 4 }],
+    };
+
+    // Druida 4: sem Forma Selvagem e BBA +3 (< +4) -> bloqueado
+    const druid4Check = checkPrestigeRequirements(druidBase, "warshaper");
+    expect(druid4Check.eligible).toBe(false);
+    expect(druid4Check.missing.some((m) => m.includes("BBA +4"))).toBe(true);
+    expect(druid4Check.missing.some((m) => m.includes("Alterar forma"))).toBe(true);
+
+    // Druida 5: tem Forma Selvagem (1/dia), mas BBA ainda +3 -> bloqueado!
+    const druid5: CharacterBuild = {
+      ...druidBase,
+      level: 5,
+      classes: [{ classId: "druid", level: 5 }],
+    };
+    expect(druidWildShapeUsesPerDay(5)).toBe(1);
+    expect(resolveShapeshiftSources(druid5).qualified).toBe(true);
+    const druid5Check = checkPrestigeRequirements(druid5, "warshaper");
+    expect(druid5Check.eligible).toBe(false);
+    expect(druid5Check.missing.some((m) => m.includes("BBA +4"))).toBe(true);
+
+    // Guerreiro 5: BBA +5, mas sem fonte real de transformação -> bloqueado!
+    const fighter5: CharacterBuild = {
+      ...druidBase,
+      classId: "fighter",
+      level: 5,
+      classes: [{ classId: "fighter", level: 5 }],
+    };
+    expect(checkPrestigeRequirements(fighter5, "warshaper").eligible).toBe(false);
+
+    // Guerreiro 1 / Mago 7 com apenas Disfarçar-se / Alterar-se (insuficientes!) -> bloqueado!
+    const cosmeticCaster: CharacterBuild = {
+      ...baseHero,
+      classId: "fighter",
+      level: 8,
+      classes: [
+        { classId: "fighter", level: 1 },
+        { classId: "wizard", level: 7 },
+      ],
+      grimoire: {
+        spellbook: ["disguise-self", "alter-self"],
+      },
+    };
+    expect(multiclassBab(cosmeticCaster)).toBe(4);
+    expect(checkPrestigeRequirements(cosmeticCaster, "warshaper").eligible).toBe(false);
+
+    // Guerreiro 1 / Mago 7 com magia Metamorfose (polymorph, 4º círculo) -> elegível!
+    const polyCaster: CharacterBuild = {
+      ...cosmeticCaster,
+      grimoire: {
+        spellbook: ["polymorph"],
+      },
+    };
+    expect(checkPrestigeRequirements(polyCaster, "warshaper").eligible).toBe(true);
+
+    // Druida 8: BBA +6 e Forma Selvagem 3/dia (8h, P/M/G, até 8 DV) -> entra legalmente!
+    const druid8: CharacterBuild = {
+      ...druidBase,
+      level: 8,
+      classes: [{ classId: "druid", level: 8 }],
+    };
+    expect(druidWildShapeLimits(8)).toEqual({
+      usesPerDay: 3,
+      maxHoursPerUse: 8,
+      maxHitDice: 8,
+      allowedSizes: ["small", "medium", "large"],
+    });
+    expect(checkPrestigeRequirements(druid8, "warshaper").eligible).toBe(true);
+
+    // Druida 8 / Metamorfo de Guerra 5 (nível 13 — reconciliação exata do plano):
+    const druid8Warshaper5: CharacterBuild = {
+      ...druid8,
+      level: 13,
+      baseScores: { str: 16, dex: 16, con: 14, int: 12, wis: 17, cha: 8 },
+      classes: [
+        { classId: "druid", level: 8 },
+        { classId: "warshaper", level: 5 },
+      ],
+    };
+    expect(multiclassBab(druid8Warshaper5)).toBe(9); // Druida 8 (+6) + Metamorfo 5 (+3) = +9/+4
+    expect(multiclassBaseSaves(druid8Warshaper5)).toEqual({ fort: 10, ref: 3, will: 7 });
+    // Resistências finais no corpo natural (CON +2, DES +3, SAB +3, sem itens/buffs): Fort +12, Ref +6, Von +10
+    const summary = summarizeBuild(druid8Warshaper5);
+    expect(summary.saves).toEqual({ fort: 12, ref: 6, will: 10 });
+    expect(summary.hp).toBe(94); // 13 níveis de d8 + CON +2: 8+2 + 12*(5+2) = 94
+    expect(multiclassHitPoints(druid8Warshaper5, 2, 0)).toBe(94);
+
+    // Não avança conjuração de Druida: segue efetivo 8 (até 4º círculo), não 13!
+    const progs = effectiveCasterProgressions(druid8Warshaper5);
+    expect(progs).toHaveLength(1);
+    expect(progs[0]!.listId).toBe("druid");
+    expect(progs[0]!.effectiveTableLevel).toBe(8);
+    expect(progs[0]!.casterLevel).toBe(8);
+    expect(progs[0]!.maxUnlockedCircle).toBe(4);
+
+    // Perícias de classe (inclui as 8 do Metamorfo) e orçamento de pontos (2 + INT/nível no Metamorfo)
+    const skills = multiclassClassSkills(druid8Warshaper5);
+    for (const expectedSkill of [
+      "balance",
+      "climb",
+      "concentration",
+      "craft",
+      "disguise",
+      "escape-artist",
+      "jump",
+      "swim",
+    ]) {
+      expect(skills.has(expectedSkill)).toBe(true);
+    }
+    // Humano INT 12 (+1): Druida 1 (5*4+4=24) + Druida 2..8 (7*(5+1)=42) + Metamorfo 1..5 (5*(3+1)=20) = 86
+    expect(multiclassSkillBudget(druid8Warshaper5, 12, 4)).toBe(86);
+
+    // Nenhuma nova proficiência concedida pelo Metamorfo de Guerra
+    const prof = multiclassProficiencies(druid8Warshaper5);
+    expect(prof.weaponProficiency).toBe("simple");
+    expect(prof.armorProficiency).toBe("medium");
+
+    // Limite máximo de 5 níveis bloqueia o 6º nível
+    const sixthAttempt = applyClassLevelCommand(druid8Warshaper5, {
+      action: "add-level",
+      classId: "warshaper",
+    });
+    expect(sixthAttempt.ok).toBe(false);
+
+    // Capacidades desbloqueadas no nível 5 incluem Multiforme (não Forma Instantânea, pois Druida tem usos limitados)
+    const features = warshaperUnlockedFeatures(5, druid8Warshaper5);
+    expect(features.map((f) => f.id)).toEqual([
+      "morphic-immunities",
+      "morphic-weapons",
+      "morphic-body",
+      "morphic-reach",
+      "morphic-healing",
+      "multimorph",
+    ]);
+    // Status honesto na Fatia A: sheet-only (não anunciado como executável em combate antes das Fatias B/C)
+    const wsDef = PRESTIGE_CLASSES.find((p) => p.id === "warshaper")!;
+    const wsSupport = describePrestigeClassSupport(wsDef);
+    expect(wsSupport.tier).toBe("sheet-only");
+    expect(wsSupport.engineTier).toBe("sheet-only");
+    expect(wsSupport.blockers.length).toBeGreaterThanOrEqual(2);
+
+    const ddDef = PRESTIGE_CLASSES.find((p) => p.id === "dwarven-defender")!;
+    expect(describePrestigeClassSupport(ddDef).tier).toBe("catalog-only");
+    const justDef = PRESTIGE_CLASSES.find((p) => p.id === "justiciar")!;
+    expect(describePrestigeClassSupport(justDef).tier).toBe("executable");
   });
 });

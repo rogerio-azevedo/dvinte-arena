@@ -12,6 +12,7 @@ import { CLASSES, PRESTIGE_CLASSES } from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
   classLevelOf,
+  describePrestigeClassSupport,
   effectiveBinderProgression,
   effectiveCasterProgressions,
   effectiveInvokingProgression,
@@ -19,6 +20,7 @@ import {
   multiclassBab,
   resolveClassStack,
   totalCharacterLevel,
+  warshaperUnlockedFeatures,
 } from "@/lib/game/multiclass";
 import { binderUnlockedFeatures, getVestige } from "@/lib/rules/binder";
 import { greenStarAdeptUnlockedFeatures } from "@/lib/rules/green-star-adept";
@@ -68,6 +70,8 @@ export function ClassesPanel({
   const warlockRealLvl = classLevelOf(build, "warlock");
   const hellfireLvl = classLevelOf(build, "hellfire-warlock");
   const gsaLvl = classLevelOf(build, "green-star-adept");
+  const warshaperLvl = stack.find((entry) => entry.classId === "warshaper")?.level ?? 0;
+  const warshaperFeatures = warshaperUnlockedFeatures(warshaperLvl, build);
   const warlockFeatures = warlockProg
     ? warlockUnlockedFeatures(
         warlockRealLvl,
@@ -429,6 +433,43 @@ export function ClassesPanel({
             </ul>
           </div>
         )}
+        {warshaperFeatures.length > 0 && (
+          <div className="mt-2.5 space-y-1.5 border-t border-[#2a1f16] pt-2">
+            <p className="text-[11px] font-semibold text-[#d4a054]">
+              Capacidades do Metamorfo de Guerra (nv {warshaperLvl})
+            </p>
+            <ul className="grid gap-1">
+              {warshaperFeatures.map((feat) => (
+                <li
+                  key={feat.id}
+                  className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                >
+                  <div>
+                    <span className="font-medium text-[#f0e2c0]">
+                      Nv {feat.level} · {feat.name}
+                    </span>
+                    <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                      feat.status === "executable"
+                        ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                        : feat.status === "sheet-only"
+                          ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                          : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                    }`}
+                  >
+                    {feat.status === "executable"
+                      ? "Executável"
+                      : feat.status === "sheet-only"
+                        ? "Ficha"
+                        : "Manual"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       {feedback && (
@@ -504,6 +545,7 @@ export function ClassesPanel({
             return hay.some((item) => item.includes(q));
           }).map((p) => {
             const req = checkPrestigeRequirements(build, p.id);
+            const support = describePrestigeClassSupport(p);
             if (eligibleOnly && !req.eligible) return null;
             return (
               <li
@@ -519,11 +561,32 @@ export function ClassesPanel({
                           {p.sourceLabelPt ?? "Complete Divine"}
                         </span>
                       )}
+                      <span
+                        className={`rounded-full border px-2 py-0 text-[10px] ${
+                          support.tier === "executable"
+                            ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                            : support.tier === "sheet-only"
+                              ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                              : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                        }`}
+                        title={support.summaryPt}
+                      >
+                        {support.tier === "executable"
+                          ? "Combate ativo"
+                          : support.tier === "sheet-only"
+                            ? "Ficha/Manual"
+                            : "Só catálogo"}
+                      </span>
                       <span className="text-[10px] text-[#9b866e]">
                         d{p.hitDie} · {p.maxLevels} níveis · BBA {BAB_LABEL_PT[p.bab]}
                       </span>
                     </div>
                     <p className="mt-1 text-[11px] text-[#b9a48a]">{p.summaryPt}</p>
+                    {support.blockers.length > 0 && (
+                      <p className="mt-0.5 text-[10px] text-amber-300/90">
+                        {support.blockers[0]}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">

@@ -312,12 +312,264 @@ export function multiclassSneakDice(
   return dice;
 }
 
-export interface JusticiarFeatureStatus {
+export interface PrestigeFeatureStatus {
   level: number;
   id: string;
   name: string;
   status: "executable" | "sheet-only" | "manual";
   summaryPt: string;
+}
+
+export type JusticiarFeatureStatus = PrestigeFeatureStatus;
+
+export type PrestigeSupportTier = "catalog-only" | "sheet-only" | "executable";
+
+export interface PrestigeClassSupportReport {
+  tier: PrestigeSupportTier;
+  engineTier: "executable" | "sheet-only" | "unsupported";
+  blockers: string[];
+  summaryPt: string;
+}
+
+export interface ShapeshiftSource {
+  kind: "wild-shape" | "polymorph-spell" | "bear-form" | "shapechanger-trait";
+  labelPt: string;
+  unlimited: boolean;
+}
+
+export interface ShapeshiftResolution {
+  qualified: boolean;
+  sources: ShapeshiftSource[];
+}
+
+/** Usos diários oficiais de Forma Selvagem do Druida (PHB 3.5, Tabela 3–8). */
+export function druidWildShapeUsesPerDay(druidLevel: number): number {
+  if (druidLevel < 5) return 0;
+  if (druidLevel === 5) return 1;
+  if (druidLevel <= 7) return 2;
+  if (druidLevel <= 9) return 3;
+  if (druidLevel <= 13) return 4;
+  if (druidLevel <= 17) return 5;
+  return 6;
+}
+
+/** Limites de tamanho, DV e duração da Forma Selvagem do Druida (PHB 3.5, pp. 30–32). */
+export function druidWildShapeLimits(druidLevel: number): {
+  usesPerDay: number;
+  maxHoursPerUse: number;
+  maxHitDice: number;
+  allowedSizes: readonly ("tiny" | "small" | "medium" | "large" | "huge")[];
+} | null {
+  const usesPerDay = druidWildShapeUsesPerDay(druidLevel);
+  if (usesPerDay <= 0) return null;
+  const allowedSizes: ("tiny" | "small" | "medium" | "large" | "huge")[] =
+    druidLevel >= 15
+      ? ["tiny", "small", "medium", "large", "huge"]
+      : druidLevel >= 11
+        ? ["tiny", "small", "medium", "large"]
+        : druidLevel >= 8
+          ? ["small", "medium", "large"]
+          : ["small", "medium"];
+  return {
+    usesPerDay,
+    maxHoursPerUse: druidLevel,
+    maxHitDice: druidLevel,
+    allowedSizes,
+  };
+}
+
+/**
+ * Resolve fontes legítimas de alteração de forma para pré-requisitos (ex.: Metamorfo de Guerra).
+ * Rejeita efeitos puramente cosméticos (Disfarçar-se / Alterar-se) e avalia estritamente a ficha fornecida.
+ */
+export function resolveShapeshiftSources(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "grimoire" | "spells">,
+): ShapeshiftResolution {
+  const sources: ShapeshiftSource[] = [];
+
+  const druidLvl = classLevelOf(build, "druid");
+  if (druidLvl >= 5) {
+    const uses = druidWildShapeUsesPerDay(druidLvl);
+    sources.push({
+      kind: "wild-shape",
+      labelPt: `Forma Selvagem (Druida ${druidLvl}, ${uses}/dia)`,
+      unlimited: false,
+    });
+  }
+
+  // Acesso real à magia Metamorfose (4º círculo arcano: Mago/Feiticeiro)
+  const progressions = effectiveCasterProgressions(build);
+  const canCastArcane4 = progressions.some(
+    (p) =>
+      (p.listId === "wizard" || p.listId === "sorcerer") &&
+      p.maxUnlockedCircle >= 4,
+  );
+  if (canCastArcane4) {
+    const knownOrPrepared = new Set<string>([
+      ...(build.spells ?? []),
+      ...(build.grimoire?.spellbook ?? []),
+      ...(build.grimoire?.knownSpells ?? []),
+      ...Object.values(build.grimoire?.preparedSpells ?? {}).flat(),
+    ]);
+    if (knownOrPrepared.has("polymorph")) {
+      sources.push({
+        kind: "polymorph-spell",
+        labelPt: "Magia Metamorfose (4º círculo)",
+        unlimited: false,
+      });
+    }
+  }
+
+  // Gancho extensível para classes futuras (ex.: Guerreiro Urso)
+  if (classLevelOf(build, "bear-warrior") >= 1) {
+    sources.push({
+      kind: "bear-form",
+      labelPt: "Forma de Urso (Guerreiro Urso)",
+      unlimited: false,
+    });
+  }
+
+  return {
+    qualified: sources.length > 0,
+    sources,
+  };
+}
+
+/** Capacidades oficiais do Metamorfo de Guerra (Complete Warrior, pp. 79–81) com status honesto de execução. */
+export function warshaperUnlockedFeatures(
+  warshaperLevel: number,
+  build?: Pick<CharacterBuild, "classId" | "level" | "classes" | "grimoire" | "spells">,
+): PrestigeFeatureStatus[] {
+  if (warshaperLevel <= 0) return [];
+  const hasUnlimitedSource = build
+    ? resolveShapeshiftSources(build).sources.some((s) => s.unlimited)
+    : false;
+  const features: PrestigeFeatureStatus[] = [
+    {
+      level: 1,
+      id: "morphic-immunities",
+      name: "Imunidade Mórfica (Ext)",
+      status: "manual",
+      summaryPt:
+        "Imune a atordoamento e acertos críticos somente fora da forma natural (aguarda motor de transformação e combate — Fatias B/C).",
+    },
+    {
+      level: 1,
+      id: "morphic-weapons",
+      name: "Armas Mórficas (Sob)",
+      status: "manual",
+      summaryPt:
+        "Ação de movimento para manifestar ou trocar arma natural pelo tamanho, ou elevar em 1 categoria de dano uma arma natural já existente (aguarda Fatias B/C).",
+    },
+  ];
+  if (warshaperLevel >= 2) {
+    features.push({
+      level: 2,
+      id: "morphic-body",
+      name: "Corpo Mórfico +4 For / +4 Con (Sob)",
+      status: "manual",
+      summaryPt:
+        "Recebe +4 em Força e +4 em Constituição (+2 PV atuais e máximos por DV, removidos ao reverter) somente enquanto transformado (aguarda Fatias B/C).",
+    });
+  }
+  if (warshaperLevel >= 3) {
+    features.push({
+      level: 3,
+      id: "morphic-reach",
+      name: "Alcance Mórfico +1,5 m (Sob)",
+      status: "manual",
+      summaryPt:
+        "Estende em +1,5 m (5 pés) o alcance de ataques naturais sem alterar tamanho ou espaço ocupado (aguarda Fatias B/C).",
+    });
+  }
+  if (warshaperLevel >= 4) {
+    features.push({
+      level: 4,
+      id: "morphic-healing",
+      name: "Cura Mórfica (Sob)",
+      status: "manual",
+      summaryPt:
+        "Cura Acelerada 2 enquanto transformado; ação de rodada completa + Concentração (CD = dano total sofrido) recupera 10 PV (aguarda Fatias B/C).",
+    });
+  }
+  if (warshaperLevel >= 5) {
+    features.push({
+      level: 5,
+      id: hasUnlimitedSource ? "flashmorph" : "multimorph",
+      name: hasUnlimitedSource ? "Forma Instantânea (Sob)" : "Multiforme (Sob)",
+      status: "manual",
+      summaryPt: hasUnlimitedSource
+        ? "Muda de forma como ação de movimento (fontes sem limite diário; aguarda Fatias B/C)."
+        : "Muda de forma repetidamente como ação padrão dentro da mesma ativação de transformação, sem gastar novo uso nem curar novamente (aguarda Fatias B/C).",
+    });
+  }
+  return features;
+}
+
+const PRESTIGE_COMBAT_BLOCKERS: Readonly<Record<string, readonly string[]>> = {
+  "arcane-archer": ["Flechas imbuídas/mágicas ainda não automatizadas no motor de combate."],
+  "arcane-trickster": ["Ladinagem à Distância e Furtivo Improvisado ainda não automatizados em combate."],
+  archmage: ["Escolhas de Alta Arcana com sacrifício permanente de espaço ainda não automatizadas."],
+  assassin: ["Ataque Mortal e uso de venenos ainda não automatizados no motor de combate."],
+  "church-inquisitor": ["Perfurar Ilusão/Disfarce, Forçar Metamorfose e imunidades em combate ainda em mesa."],
+  "dragon-disciple": ["Garras/mordida dracônica, arma de sopro e voo ainda não automatizados em combate."],
+  duelist: ["Golpe Preciso, Mobilidade Aprimorada e Aparar ainda não automatizados em combate."],
+  hierophant: ["Habilidades especiais de canalização de Hierofante ainda não automatizadas em combate."],
+  loremaster: ["Seleção mecânica de Segredos do Mestre do Conhecimento ainda em ficha/mesa."],
+  "radiant-servant-of-pelor": ["Cura Potencializada/Maximizada/Suprema e Explosão Positiva ainda em mesa."],
+  shadowdancer: ["Esconder-se à Plena Vista, Salto nas Sombras e Sombra invocada ainda não automatizados."],
+  thaumaturgist: ["Convocação Aprimorada/Estendida e Aliado Planar ainda em ficha/mesa."],
+  warshaper: [
+    "Motor compartilhado de transformação / Forma Selvagem pendente (Fatia B).",
+    "Habilidades mórficas de combate (Imunidade, Armas, Corpo, Alcance, Cura, Multiforme) pendentes (Fatia C).",
+  ],
+};
+
+/**
+ * Classifica honestamente o nível real de suporte de cada Classe de Prestígio:
+ * - `catalog-only`: bloqueada por pré-requisito não implementado no motor (ex.: talento effect='none').
+ * - `sheet-only`: progressão, BBA, saves, PV, perícias e passivos válidos na ficha, mas recursos principais de combate ainda não automatizados.
+ * - `executable`: recursos principais funcionam de ponta a ponta no motor de combate.
+ */
+export function describePrestigeClassSupport(def: PrestigeClassDef): PrestigeClassSupportReport {
+  const unsupportedRequiredFeats = (def.requirements.feats ?? []).filter((fId) => {
+    const feat = FEATS.find((f) => f.id === fId);
+    return !feat || feat.effect === "none";
+  });
+
+  if (unsupportedRequiredFeats.length > 0) {
+    const featNames = unsupportedRequiredFeats.map(
+      (id) => FEATS.find((f) => f.id === id)?.name ?? id,
+    );
+    return {
+      tier: "catalog-only",
+      engineTier: "unsupported",
+      blockers: [
+        `Talento(s) pré-requisito ainda não suportado(s) no motor: ${featNames.join(", ")} (${unsupportedRequiredFeats.join(", ")}).`,
+      ],
+      summaryPt: `Apenas catálogo — bloqueada até implementação do(s) talento(s): ${featNames.join(", ")}.`,
+    };
+  }
+
+  const combatBlockers = PRESTIGE_COMBAT_BLOCKERS[def.id];
+  if (combatBlockers && combatBlockers.length > 0) {
+    return {
+      tier: "sheet-only",
+      engineTier: "sheet-only",
+      blockers: [...combatBlockers],
+      summaryPt: `Ficha e progressão validadas; combate automático pendente (${combatBlockers.join(" ")}).`,
+    };
+  }
+
+  return {
+    tier: "executable",
+    engineTier: "executable",
+    blockers: [],
+    summaryPt:
+      def.id === "justiciar"
+        ? "Executável no motor de combate (Sob Custódia, Exaurir, Agarrar Aprimorado, Ataque Incapacitante, Algemar e Algemar Aprimorado)."
+        : "Executável no motor (progressão, pré-requisitos e recursos principais ativos).",
+  };
 }
 
 /** Dados extras de Exaurir (Nonlethal Strike) do Justiciar: +1d6 (1º), +2d6 (4º), +3d6 (7º), +4d6 (10º). */
@@ -1143,6 +1395,18 @@ export function checkPrestigeRequirements(
     checks.push({
       labelPt: req.requiresGmRitualApproval.labelPt,
       met,
+    });
+  }
+
+  if (req.requiresShapeshiftSource) {
+    const shapeshift = hasEntryClasses
+      ? resolveShapeshiftSources(entryBuild)
+      : { qualified: false, sources: [] };
+    checks.push({
+      labelPt: shapeshift.qualified
+        ? `Alterar forma: ${shapeshift.sources.map((s) => s.labelPt).join(", ")}`
+        : "Alterar forma: Forma Selvagem (Druida 5+), magia Metamorfose ou equivalente",
+      met: shapeshift.qualified,
     });
   }
 

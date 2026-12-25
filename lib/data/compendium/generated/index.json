@@ -77391,6 +77391,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "warshaper",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Metamorfo de Guerra",
+    "nameEn": "Warshaper",
+    "aliases": [
+      "warshaper",
+      "metamorfo de guerra",
+      "o metamorfo de guerra"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "marcial",
+      "metamorfose",
+      "forma-selvagem",
+      "complete-warrior",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Combatente metamorfo (Complete Warrior, pp. 79–81 · 5 níveis) que potencializa a forma alterada com Imunidade Mórfica, Armas Mórficas, Corpo Mórfico (+4 For/+4 Con), Alcance Mórfico (+1,5 m), Cura Mórfica e Multiforme/Forma Instantânea. Não avança conjuração.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "warship",
     "kind": "goods",
     "category": "transport",
