@@ -54,3 +54,5 @@ Para repetir a auditoria, execute `node_modules/.bin/tsx assets/monsters/wildsha
 Passaram 148 testes em 14 arquivos, incluindo os lotes 01 a 06 e 34 a 36, registro, KayKit, transformação e ActionBar. A barra real em jsdom disparou as ações no motor local. O urso polar no modo desktop e a águia no modo móvel trocaram o modelo e voltaram à forma natural. A verificação não incluiu uma partida conectada, a sessão real nem produção. A publicação e a validação em produção ficam com Buddy.
 
 O build de produção local (`npm run build`), o TypeScript (`tsc --noEmit`), o ESLint nos arquivos alterados e a auditoria dos 76 GLBs passaram. O teste de regras foi repetido após completar o nível de conjurador da fixture de Druida 20 e passou nos 15 casos.
+
+O build gerou 55/55 páginas e registrou mensagens BetterAuthError por ausência de BETTER_AUTH_SECRET na worktree isolada. Nenhum segredo foi copiado e a autenticação não foi validada. A comparação final com 030a005 confirmou que a lista dos 66 GLBs alterados corresponde exatamente aos IDs marcados como refeitos no CSV.
