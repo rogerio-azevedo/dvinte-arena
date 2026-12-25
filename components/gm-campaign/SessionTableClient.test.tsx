@@ -981,4 +981,48 @@ describe("SessionTableClient — apresentação 3D de dados e efeitos em combate
       expect(card.textContent).toContain("RESISTIU");
     });
   });
+
+  test("mobile 390px — Fatias 3/4: GM abre BottomSheet e inspeciona ficha ao vivo sem quebrar controles de lease", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+
+    const combat = makeCombatFixture({
+      constructPos: { x: 3, y: 2 },
+      log: [{ seq: 0, type: "turn", actorId: "c1", message: "Vez de Construto Astral 1." }],
+    });
+    const snap = makeSnapshot("gm", 50, combat, {
+      legalActions: getLegalActions(combat, "c1"),
+    }) as GmSessionSnapshot;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => snap,
+      })),
+    );
+
+    render(<SessionTableClient campaignId="camp-1" sessionId="sess-1" />);
+    await waitFor(() => expect(screen.getByTestId("mock-board-3d")).toBeTruthy());
+
+    const dock = screen.getByLabelText("Controles de combate móveis");
+    fireEvent.click(within(dock).getByRole("button", { name: /^Iniciativa$/i }));
+    const sheet = await screen.findByRole("dialog", { name: "Iniciativa & Dano" });
+
+    // Botão Ficha no BottomSheet mobile abre modal de inspeção do Mestre
+    const fichaButtons = within(sheet).getAllByRole("button", { name: /^Ficha$/i });
+    expect(fichaButtons.length).toBeGreaterThan(0);
+    fireEvent.click(fichaButtons[0]!);
+
+    const inspectModal = await screen.findByTestId("gm-inspect-sheet-modal");
+    expect(inspectModal.textContent).toContain("Inspeção do Mestre");
+  });
 });

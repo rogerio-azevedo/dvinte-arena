@@ -1065,6 +1065,7 @@ function SessionTableLive({
         setShowMySheetModal(false);
         setGmInspectedId(null);
         setShowTransferModal(false);
+        setLeaseModalTarget(null);
         return;
       }
       if (
@@ -1072,6 +1073,7 @@ function SessionTableLive({
         !event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&
+        !leaseModalTarget &&
         snapshot.viewerRole === "player" &&
         myHeroId
       ) {
@@ -1081,7 +1083,7 @@ function SessionTableLive({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [snapshot.viewerRole, myHeroId]);
+  }, [snapshot.viewerRole, myHeroId, leaseModalTarget]);
 
   const sendCombatAction = useCallback(
     (action: CombatAction) => {
@@ -3514,53 +3516,68 @@ function SessionTableLive({
                           {c.conditions.length > 0 && ` · ${formatConditionsPt(c.conditions)}`}
                         </p>
                       </div>
-                      {isGmUi && c.team === "party" && c.ownerId && unitLease && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleRevokeOrReclaimLease(unitLease.id, "revoke");
-                          }}
-                          className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200"
-                        >
-                          Devolver
-                        </button>
-                      )}
-                      {!isGmUi && c.ownerId === snapshot.you && unitLease && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleRevokeOrReclaimLease(unitLease.id, "reclaim");
-                          }}
-                          className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
-                        >
-                          Retomar
-                        </button>
-                      )}
-                      {isGmUi && !(c.team === "party" && c.ownerId) && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void sendCommand({
-                              type: "set_unit_control",
-                              combatantId: c.id,
-                              control: mode === "manual" ? "auto" : "manual",
-                            });
-                          }}
-                          className={`rounded px-2 py-1 text-[10px] font-medium ${
-                            mode === "manual"
-                              ? "bg-[#c45c26] text-white"
-                              : "bg-sky-900/60 text-sky-200"
-                          }`}
-                        >
-                          {mode === "manual" ? "Manual" : "IA"}
-                        </button>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1">
+                        {isGmUi && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMobileSheet(null);
+                              setGmInspectedId(c.id);
+                            }}
+                            className="rounded border border-[#3a2a1c] bg-[#221812] px-2 py-1 text-[10px] font-medium text-[#f0c36a]"
+                          >
+                            Ficha
+                          </button>
+                        )}
+                        {isGmUi && c.team === "party" && c.ownerId && unitLease && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleRevokeOrReclaimLease(unitLease.id, "revoke");
+                            }}
+                            className="shrink-0 rounded border border-red-700/60 bg-red-950/40 px-2 py-1 text-[10px] font-medium text-red-200"
+                          >
+                            Devolver
+                          </button>
+                        )}
+                        {!isGmUi && c.ownerId === snapshot.you && unitLease && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleRevokeOrReclaimLease(unitLease.id, "reclaim");
+                            }}
+                            className="shrink-0 rounded bg-emerald-700 px-2 py-1 text-[10px] font-semibold text-white"
+                          >
+                            Retomar
+                          </button>
+                        )}
+                        {isGmUi && !(c.team === "party" && c.ownerId) && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void sendCommand({
+                                type: "set_unit_control",
+                                combatantId: c.id,
+                                control: mode === "manual" ? "auto" : "manual",
+                              });
+                            }}
+                            className={`rounded px-2 py-1 text-[10px] font-medium ${
+                              mode === "manual"
+                                ? "bg-[#c45c26] text-white"
+                                : "bg-sky-900/60 text-sky-200"
+                            }`}
+                          >
+                            {mode === "manual" ? "Manual" : "IA"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
