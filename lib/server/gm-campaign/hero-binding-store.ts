@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
   arena,
@@ -234,6 +234,28 @@ export function validateRosterBuildForBinding(
   }
 
   return { valid: true, legacyIncomplete: false, errors: [] };
+}
+
+async function countOrphanedClosedSessionRunsTx(tx: Tx, campaignId: string): Promise<number> {
+  const rows = await tx
+    .select({ id: gmEncounterRun.id })
+    .from(gmEncounterRun)
+    .innerJoin(
+      gmSession,
+      and(
+        eq(gmSession.id, gmEncounterRun.sessionId),
+        eq(gmSession.campaignId, campaignId),
+      ),
+    )
+    .where(
+      and(
+        eq(gmEncounterRun.campaignId, campaignId),
+        ne(gmEncounterRun.status, "finished"),
+        eq(gmSession.phase, "closed"),
+        isNotNull(gmSession.closedAt),
+      ),
+    );
+  return rows.length;
 }
 
 async function collectRuntimeBlockersTx(
@@ -1077,6 +1099,14 @@ export async function previewHeroRosterBinding(
         now,
       });
       blockers.push(...runtimeBlockers);
+      const hasOpenSessionBlocker = runtimeBlockers.some(
+        (b) => b.code === "ACTIVE_COMBAT" || b.code === "ACTIVE_SESSION",
+      );
+      const hasActiveRunBlocker = runtimeBlockers.some((b) => b.code === "ACTIVE_ENCOUNTER_RUN");
+      const orphanedClosedSessionRunsCount =
+        !hasOpenSessionBlocker && hasActiveRunBlocker
+          ? await countOrphanedClosedSessionRunsTx(tx, campaignId)
+          : 0;
 
       const heldArtifacts = activeHero
         ? await listHolderArtifactsInTx(tx, campaignId, "hero", activeHero.id)
@@ -1092,6 +1122,7 @@ export async function previewHeroRosterBinding(
         canProceed: blockers.length === 0,
         requiresArtifactDecision: heldArtifacts.length > 0,
         blockers,
+        ...(orphanedClosedSessionRunsCount > 0 ? { orphanedClosedSessionRunsCount } : {}),
         member: {
           userId: targetMember.userId,
           alias: targetMember.alias,
@@ -1274,7 +1305,17 @@ export async function unlinkCampaignHeroFromMember(
     });
     if (blockers.length > 0) {
       const first = blockers[0]!;
-      throw new GmCampaignError(first.message, 409, undefined, first.code, { blockers });
+      const hasOpenSessionBlocker = blockers.some(
+        (b) => b.code === "ACTIVE_COMBAT" || b.code === "ACTIVE_SESSION",
+      );
+      const orphanedClosedSessionRunsCount =
+        !hasOpenSessionBlocker && blockers.some((b) => b.code === "ACTIVE_ENCOUNTER_RUN")
+          ? await countOrphanedClosedSessionRunsTx(tx, campaignId)
+          : 0;
+      throw new GmCampaignError(first.message, 409, undefined, first.code, {
+        blockers,
+        ...(orphanedClosedSessionRunsCount > 0 ? { orphanedClosedSessionRunsCount } : {}),
+      });
     }
 
     let returnedArtifactInstanceIds: string[] = [];

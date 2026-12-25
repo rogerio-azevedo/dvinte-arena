@@ -7,6 +7,7 @@ import {
   requireHeroBindingEnabled,
   unlinkCampaignHeroFromMember,
 } from "@/lib/server/gm-campaign/hero-binding-store";
+import { repairOrphanedEncounterRunsForCampaign } from "@/lib/server/gm-campaign/store";
 
 type Context = { params: Promise<{ campaignId: string }> };
 
@@ -44,6 +45,13 @@ export function POST(request: Request, ctx: Context) {
         previousHeroArtifactsPolicy: input.previousHeroArtifactsPolicy,
         reason: input.reason,
         idempotencyKey: input.idempotencyKey,
+      });
+    }
+
+    if (input.action === "repair_orphaned_runs") {
+      return repairOrphanedEncounterRunsForCampaign(userId, cid, {
+        idempotencyKey: input.idempotencyKey,
+        reason: input.reason,
       });
     }
 

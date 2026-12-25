@@ -51,10 +51,17 @@ export const gmHeroUnlinkInputSchema = z.object({
   idempotencyKey: idempotencyKeySchema,
 });
 
+export const gmHeroRepairOrphanedRunsInputSchema = z.object({
+  action: z.literal("repair_orphaned_runs"),
+  reason: z.string().trim().max(240).optional(),
+  idempotencyKey: idempotencyKeySchema,
+});
+
 export const gmHeroBindingActionSchema = z.discriminatedUnion("action", [
   gmHeroBindingPreviewInputSchema,
   gmHeroBindRosterInputSchema,
   gmHeroUnlinkInputSchema,
+  gmHeroRepairOrphanedRunsInputSchema,
 ]);
 
 export const gmHeroBindingInviteCreateSchema = z.object({
@@ -127,6 +134,8 @@ export interface HeroBindingPreviewResult {
   canProceed: boolean;
   requiresArtifactDecision: boolean;
   blockers: Array<{ code: string; message: string }>;
+  /** Quantidade de encontros órfãos ligados exclusivamente a sessões já encerradas (reparáveis com auditoria). */
+  orphanedClosedSessionRunsCount?: number;
   member: {
     userId: string;
     alias: string;

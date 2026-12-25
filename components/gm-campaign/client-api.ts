@@ -5,6 +5,8 @@ export class GmApiClientError extends Error {
     message: string,
     readonly status: number,
     readonly currentRevision?: number,
+    readonly code?: string,
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "GmApiClientError";
@@ -38,12 +40,16 @@ export async function gmFetch<T>(
   const data = (await res.json().catch(() => ({}))) as {
     error?: string;
     currentRevision?: number;
+    code?: string;
+    details?: Record<string, unknown>;
   };
   if (!res.ok) {
     throw new GmApiClientError(
       data.error ?? `Erro ao comunicar com o servidor (${res.status}).`,
       res.status,
       data.currentRevision,
+      data.code,
+      data.details,
     );
   }
   return data as T;

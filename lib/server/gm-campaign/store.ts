@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { chooseAiAooReaction, playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { db } from "@/lib/db/client";
@@ -22,6 +22,7 @@ import {
   gmEncounterRun,
   gmEvent,
   gmHero,
+  gmImportBatch,
   gmInvite,
   gmMap,
   gmMember,
@@ -5347,6 +5348,64 @@ export async function executeGmSessionCommand(
       case "close_session": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode encerrar a sessão.", 403);
         nextPhase = "closed";
+        nextActiveRunId = null;
+        nextPausedReason = null;
+
+        // Finaliza transacionalmente qualquer encontro ativo/pausado desta sessão com desfecho
+        // neutro ("custom"), preservando 100% do histórico sem inventar vitória/derrota/recompensa.
+        const openSessionRuns = await tx
+          .select()
+          .from(gmEncounterRun)
+          .where(
+            and(
+              eq(gmEncounterRun.campaignId, campaignId),
+              eq(gmEncounterRun.sessionId, sessionId),
+              ne(gmEncounterRun.status, "finished"),
+            ),
+          )
+          .for("update");
+        const closedEncounterRunIds: string[] = [];
+        for (const runRow of openSessionRuns) {
+          const run = structuredClone(runRow.data);
+          run.outcome = "custom";
+          run.outcomeNote =
+            run.outcomeNote?.trim() ||
+            "Encontro encerrado pelo mestre ao fechar a sessão (sem conclusão de vitória/derrota nem recompensa automática).";
+          await syncCombatHeroVitals(tx, campaignId, run, nowIso);
+          await tx
+            .update(gmEncounterRun)
+            .set({ status: "finished", data: run, updatedAt: now })
+            .where(eq(gmEncounterRun.id, runRow.id));
+          await completeActiveDelegationsInTx(tx, { encounterRunId: runRow.id }, now);
+          await closeActivePcLeasesTx(tx, {
+            campaignId,
+            sessionId,
+            encounterRunId: runRow.id,
+            status: "revoked",
+            reason: "session_closed",
+            actorUserId: userId,
+            now,
+          });
+          closedEncounterRunIds.push(runRow.id);
+          await appendEvent(tx, {
+            campaignId,
+            sessionId,
+            visibility: "public",
+            kind: "combat",
+            actorUserId: userId,
+            summary: `Encontro "${run.title}" encerrado pelo mestre ao fechar a sessão (desfecho: custom; histórico preservado, sem recompensa automática).`,
+            payload: {
+              encounterRunId: runRow.id,
+              previousStatus: runRow.status,
+              outcome: "custom",
+              closedBySessionClose: true,
+            },
+          });
+        }
+        if (closedEncounterRunIds.length > 0) {
+          extraReceipt.closedEncounterRunIds = closedEncounterRunIds;
+        }
+
         await tx
           .update(gmSessionPlan)
           .set({ status: "closed", updatedAt: now })
@@ -5384,7 +5443,10 @@ export async function executeGmSessionCommand(
           visibility: "public",
           kind: "system",
           actorUserId: userId,
-          summary: "Sessão encerrada pelo mestre. Progresso preservado.",
+          summary:
+            closedEncounterRunIds.length > 0
+              ? `Sessão encerrada pelo mestre (${closedEncounterRunIds.length} encontro(s) em andamento/pausado(s) encerrado(s) com histórico preservado).`
+              : "Sessão encerrada pelo mestre. Progresso preservado.",
         });
         break;
       }
@@ -5425,4 +5487,308 @@ export async function executeGmSessionCommand(
 
     return receipt;
   });
+}
+
+export interface RepairedOrphanedRunSummary {
+  runId: string;
+  sessionId: string;
+  sessionTitle: string;
+  encounterTitle: string;
+  previousStatus: string;
+  clearedSessionActiveRunId: boolean;
+}
+
+export interface RepairOrphanedEncounterRunsReceipt {
+  ok: true;
+  idempotentReplay: boolean;
+  campaignId: string;
+  repairedCount: number;
+  clearedStaleSessionPointersCount: number;
+  repairedRuns: RepairedOrphanedRunSummary[];
+  repairedAt: string;
+}
+
+/**
+ * Reparo transacional, auditado e idempotente para `gm_encounter_run` órfãs legadas
+ * vinculadas EXCLUSIVAMENTE a sessões comprovadamente encerradas (`phase = 'closed'` AND `closed_at IS NOT NULL`)
+ * desta campanha.
+ *
+ * Invariantes de segurança:
+ * - Nunca toca sessões abertas, em combate ou pausadas (não relaxa guarda de combate ativo).
+ * - Nunca reabre sessão encerrada nem altera `closed_at`.
+ * - Nunca exclui dados nem inventa vitória/derrota/recompensa (registra `outcome = 'custom'`).
+ * - Isolamento estrito por `campaignId` (nunca afeta outras campanhas).
+ */
+export async function repairOrphanedEncounterRunsForCampaign(
+  gmUserId: string,
+  campaignId: string,
+  input: {
+    idempotencyKey: string;
+    reason?: string;
+  },
+): Promise<RepairOrphanedEncounterRunsReceipt> {
+  const scopedKey = `repair-orphaned-runs:${input.idempotencyKey}`;
+  const reasonTrimmed = input.reason?.trim() || undefined;
+  const payloadHash = sha256(
+    JSON.stringify({
+      action: "repair_orphaned_runs",
+      campaignId,
+      reason: reasonTrimmed ?? null,
+    }),
+  );
+
+  try {
+    return await db.transaction(async (tx) => {
+      await requireGm(tx, campaignId, gmUserId);
+
+      const [camp] = await tx
+        .select({ id: gmCampaign.id, status: gmCampaign.status })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, campaignId));
+      if (!camp || camp.status === "archived") {
+        throw new GmCampaignError("Campanha arquivada ou indisponível.", 404);
+      }
+
+      const [prior] = await tx
+        .select()
+        .from(gmImportBatch)
+        .where(
+          and(
+            eq(gmImportBatch.campaignId, campaignId),
+            eq(gmImportBatch.actorId, gmUserId),
+            eq(gmImportBatch.idempotencyKey, scopedKey),
+          ),
+        );
+      if (prior) {
+        if (prior.payloadHash !== payloadHash) {
+          throw new GmCampaignError(
+            "Chave de idempotência de reparo reutilizada com parâmetros diferentes.",
+            409,
+            undefined,
+            "IDEMPOTENCY_CONFLICT",
+          );
+        }
+        return {
+          ...(prior.receipt as unknown as RepairOrphanedEncounterRunsReceipt),
+          idempotentReplay: true,
+        };
+      }
+
+      const now = new Date();
+      const nowIso = now.toISOString();
+
+      // Seleciona EXCLUSIVAMENTE runs não finalizadas ligadas a sessões comprovadamente encerradas desta campanha
+      const orphanedRows = await tx
+        .select({
+          run: gmEncounterRun,
+          sessionId: gmSession.id,
+          sessionTitle: gmSession.title,
+          sessionActiveRunId: gmSession.activeRunId,
+          sessionClosedAt: gmSession.closedAt,
+        })
+        .from(gmEncounterRun)
+        .innerJoin(
+          gmSession,
+          and(
+            eq(gmSession.id, gmEncounterRun.sessionId),
+            eq(gmSession.campaignId, campaignId),
+          ),
+        )
+        .where(
+          and(
+            eq(gmEncounterRun.campaignId, campaignId),
+            ne(gmEncounterRun.status, "finished"),
+            eq(gmSession.phase, "closed"),
+            isNotNull(gmSession.closedAt),
+          ),
+        )
+        .for("update");
+
+      const repairedRuns: RepairedOrphanedRunSummary[] = [];
+      const clearedSessionIds = new Set<string>();
+
+      for (const row of orphanedRows) {
+        const nextData = structuredClone(row.run.data);
+        const previousOutcome = nextData.outcome ?? null;
+        nextData.outcome = "custom";
+        nextData.outcomeNote =
+          nextData.outcomeNote?.trim() ||
+          "Reparo auditado de encontro órfão legado vinculado a sessão comprovadamente encerrada (sem vitória/derrota nem recompensa automática).";
+
+        await tx
+          .update(gmEncounterRun)
+          .set({
+            status: "finished",
+            data: nextData,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(gmEncounterRun.id, row.run.id),
+              eq(gmEncounterRun.campaignId, campaignId),
+            ),
+          );
+
+        let clearedPointer = false;
+        if (row.sessionActiveRunId === row.run.id) {
+          await tx
+            .update(gmSession)
+            .set({
+              activeRunId: null,
+              pausedReason: null,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(gmSession.id, row.sessionId),
+                eq(gmSession.campaignId, campaignId),
+                eq(gmSession.phase, "closed"),
+                isNotNull(gmSession.closedAt),
+              ),
+            );
+          clearedPointer = true;
+          clearedSessionIds.add(row.sessionId);
+        }
+
+        await completeActiveDelegationsInTx(tx, { encounterRunId: row.run.id }, now);
+        await closeActivePcLeasesTx(tx, {
+          campaignId,
+          sessionId: row.sessionId,
+          encounterRunId: row.run.id,
+          status: "revoked",
+          reason: "session_closed",
+          actorUserId: gmUserId,
+          now,
+        });
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId: row.sessionId,
+          visibility: "public",
+          kind: "system",
+          actorUserId: gmUserId,
+          summary: `Reparo auditado: encontro órfão "${nextData.title}" (status anterior: ${row.run.status}) vinculado à sessão encerrada "${row.sessionTitle}" foi finalizado com desfecho custom (histórico preservado, sem recompensa).`,
+          payload: {
+            auditKind: "repair_orphaned_encounter_runs",
+            runId: row.run.id,
+            encounterId: row.run.encounterId,
+            previousStatus: row.run.status,
+            previousOutcome,
+            outcome: "custom",
+            clearedSessionActiveRunId: clearedPointer,
+            sessionClosedAt: row.sessionClosedAt ? row.sessionClosedAt.toISOString() : null,
+            idempotencyKey: input.idempotencyKey,
+            ...(reasonTrimmed ? { reason: reasonTrimmed } : {}),
+          },
+        });
+
+        repairedRuns.push({
+          runId: row.run.id,
+          sessionId: row.sessionId,
+          sessionTitle: row.sessionTitle,
+          encounterTitle: nextData.title,
+          previousStatus: row.run.status,
+          clearedSessionActiveRunId: clearedPointer,
+        });
+      }
+
+      // Limpa também eventuais ponteiros `active_run_id` residuais em sessões comprovadamente encerradas
+      // que já apontam para uma run com status 'finished' (sem tocar sessões abertas).
+      const staleClosedSessions = await tx
+        .select({
+          id: gmSession.id,
+          title: gmSession.title,
+          activeRunId: gmSession.activeRunId,
+        })
+        .from(gmSession)
+        .innerJoin(
+          gmEncounterRun,
+          and(
+            eq(gmEncounterRun.id, gmSession.activeRunId),
+            eq(gmEncounterRun.campaignId, campaignId),
+          ),
+        )
+        .where(
+          and(
+            eq(gmSession.campaignId, campaignId),
+            eq(gmSession.phase, "closed"),
+            isNotNull(gmSession.closedAt),
+            isNotNull(gmSession.activeRunId),
+            eq(gmEncounterRun.status, "finished"),
+          ),
+        )
+        .for("update");
+
+      let clearedStaleSessionPointersCount = 0;
+      for (const stale of staleClosedSessions) {
+        if (clearedSessionIds.has(stale.id)) continue;
+        await tx
+          .update(gmSession)
+          .set({ activeRunId: null, pausedReason: null, updatedAt: now })
+          .where(
+            and(
+              eq(gmSession.id, stale.id),
+              eq(gmSession.campaignId, campaignId),
+              eq(gmSession.phase, "closed"),
+              isNotNull(gmSession.closedAt),
+            ),
+          );
+        clearedStaleSessionPointersCount += 1;
+      }
+
+      const receipt: RepairOrphanedEncounterRunsReceipt = {
+        ok: true,
+        idempotentReplay: false,
+        campaignId,
+        repairedCount: repairedRuns.length,
+        clearedStaleSessionPointersCount,
+        repairedRuns,
+        repairedAt: nowIso,
+      };
+
+      await tx.insert(gmImportBatch).values({
+        id: randomUUID(),
+        campaignId,
+        actorId: gmUserId,
+        idempotencyKey: scopedKey,
+        payloadHash,
+        receipt: receipt as unknown as Record<string, unknown>,
+      });
+
+      return receipt;
+    });
+  } catch (err) {
+    const code =
+      err && typeof err === "object"
+        ? ((err as { code?: unknown; cause?: { code?: unknown } }).code ??
+          (err as { cause?: { code?: unknown } }).cause?.code)
+        : undefined;
+    if (code === "23505") {
+      const [existing] = await db
+        .select()
+        .from(gmImportBatch)
+        .where(
+          and(
+            eq(gmImportBatch.campaignId, campaignId),
+            eq(gmImportBatch.actorId, gmUserId),
+            eq(gmImportBatch.idempotencyKey, scopedKey),
+          ),
+        );
+      if (existing) {
+        if (existing.payloadHash !== payloadHash) {
+          throw new GmCampaignError(
+            "Chave de idempotência de reparo reutilizada com parâmetros diferentes.",
+            409,
+            undefined,
+            "IDEMPOTENCY_CONFLICT",
+          );
+        }
+        return {
+          ...(existing.receipt as unknown as RepairOrphanedEncounterRunsReceipt),
+          idempotentReplay: true,
+        };
+      }
+    }
+    throw err;
+  }
 }

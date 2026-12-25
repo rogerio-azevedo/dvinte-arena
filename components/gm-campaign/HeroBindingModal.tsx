@@ -66,8 +66,12 @@ export function HeroBindingModal({
     error: string | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [repairBusy, setRepairBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repairFeedback, setRepairFeedback] = useState<string | null>(null);
   const [unlinkNeedsArtifactDecision, setUnlinkNeedsArtifactDecision] = useState(false);
+  const [unlinkOrphanedRunsCount, setUnlinkOrphanedRunsCount] = useState(0);
+  const [previewNonce, setPreviewNonce] = useState(0);
   const [createdInvite, setCreatedInvite] = useState<CreatedBindingInvite | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -75,7 +79,10 @@ export function HeroBindingModal({
     () => playerMembers.find((m) => m.userId === targetUserId) ?? null,
     [playerMembers, targetUserId],
   );
-  const previewKey = mode === "unlink" || !targetUserId || !rosterId ? null : `${targetUserId}:${rosterId}`;
+  const previewKey =
+    mode === "unlink" || !targetUserId || !rosterId
+      ? null
+      : `${targetUserId}:${rosterId}:${previewNonce}`;
   const preview = previewKey && previewState?.key === previewKey ? previewState.data : null;
   const previewError = previewKey && previewState?.key === previewKey ? previewState.error : null;
   const loadingPreview = Boolean(previewKey && previewState?.key !== previewKey);
@@ -123,6 +130,40 @@ export function HeroBindingModal({
     mode === "unlink"
       ? unlinkNeedsArtifactDecision && artifactsPolicy === "block"
       : Boolean(preview?.requiresArtifactDecision && artifactsPolicy === "block");
+
+  async function handleRepairOrphanedRuns() {
+    if (repairBusy || busy) return;
+    setRepairBusy(true);
+    setError(null);
+    setRepairFeedback(null);
+    try {
+      const res = await gmFetch<{
+        ok: true;
+        repairedCount: number;
+        clearedStaleSessionPointersCount: number;
+      }>(`/api/mesa/${campaignId}/hero-binding`, {
+        method: "POST",
+        json: {
+          action: "repair_orphaned_runs",
+          reason: "Reparo solicitado pelo Mestre na tela de vínculo após sessão encerrada.",
+          idempotencyKey: newIdempotencyKey("repair_orphan"),
+        },
+      });
+      setUnlinkOrphanedRunsCount(0);
+      setRepairFeedback(
+        res.repairedCount > 0
+          ? `${res.repairedCount} encontro(s) órfão(s) de sessão já encerrada finalizado(s) com auditoria (desfecho custom, sem recompensa).`
+          : "Nenhum encontro órfão pendente em sessões encerradas.",
+      );
+      setPreviewNonce((n) => n + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao reparar encontro órfão de sessão encerrada.",
+      );
+    } finally {
+      setRepairBusy(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -214,6 +255,10 @@ export function HeroBindingModal({
       if (err instanceof GmApiClientError && err.status === 409) {
         if (err.message.toLowerCase().includes("artefato")) {
           setUnlinkNeedsArtifactDecision(true);
+        }
+        const details = err.details as { orphanedClosedSessionRunsCount?: number } | undefined;
+        if (err.code === "ACTIVE_ENCOUNTER_RUN" && (details?.orphanedClosedSessionRunsCount ?? 0) > 0) {
+          setUnlinkOrphanedRunsCount(details?.orphanedClosedSessionRunsCount ?? 0);
         }
       }
       setError(err instanceof Error ? err.message : "Falha ao executar operação.");
@@ -351,6 +396,33 @@ export function HeroBindingModal({
                     </ul>
                   </div>
 
+                  {unlinkOrphanedRunsCount > 0 && (
+                    <div className="space-y-2 rounded-xl border border-amber-700/60 bg-amber-950/35 p-3 text-xs text-amber-200">
+                      <p>
+                        Detectado(s) <strong>{unlinkOrphanedRunsCount}</strong> encontro(s) órfão(s)
+                        preso(s) em sessão já encerrada (bug legado). O reparo auditado finaliza
+                        somente encontros de sessões comprovadamente fechadas com desfecho{" "}
+                        <code>custom</code>, preservando histórico e sem recompensa automática.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={repairBusy || busy}
+                        onClick={() => void handleRepairOrphanedRuns()}
+                        className="rounded-lg border border-amber-400/70 bg-amber-900/50 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-900/80 disabled:opacity-50"
+                      >
+                        {repairBusy
+                          ? "Reparando..."
+                          : "Reparar encontro órfão de sessão encerrada"}
+                      </button>
+                    </div>
+                  )}
+
+                  {repairFeedback && (
+                    <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 p-3 text-xs text-emerald-200">
+                      {repairFeedback}
+                    </div>
+                  )}
+
                   {unlinkNeedsArtifactDecision && (
                     <label className="flex flex-col gap-1 text-xs text-amber-200">
                       Decisão obrigatória sobre artefatos portados por {selectedMember.hero.name}
@@ -480,13 +552,39 @@ export function HeroBindingModal({
                     {preview && (
                       <div className="space-y-3">
                         {preview.blockers.length > 0 && (
-                          <div className="space-y-1 rounded-xl border border-red-700/60 bg-red-950/40 p-3 text-xs text-red-200">
+                          <div className="space-y-2 rounded-xl border border-red-700/60 bg-red-950/40 p-3 text-xs text-red-200">
                             <p className="font-semibold">Bloqueios encontrados:</p>
                             <ul className="list-disc space-y-0.5 pl-4">
                               {preview.blockers.map((b) => (
                                 <li key={b.code}>{b.message}</li>
                               ))}
                             </ul>
+                            {(preview.orphanedClosedSessionRunsCount ?? 0) > 0 && (
+                              <div className="mt-2 space-y-1.5 rounded-lg border border-amber-600/60 bg-amber-950/50 p-2.5 text-amber-100">
+                                <p className="text-[11px]">
+                                  Encontrado(s) {preview.orphanedClosedSessionRunsCount} encontro(s)
+                                  órfão(s) ligado(s) exclusivamente a sessão já encerrada. Você pode
+                                  finalizá-lo(s) com auditoria (desfecho <code>custom</code>, sem
+                                  recompensa e preservando histórico).
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={repairBusy || busy}
+                                  onClick={() => void handleRepairOrphanedRuns()}
+                                  className="rounded-lg border border-amber-400/70 bg-amber-900/60 px-3 py-1.5 text-xs font-semibold text-amber-50 hover:bg-amber-900/90 disabled:opacity-50"
+                                >
+                                  {repairBusy
+                                    ? "Reparando..."
+                                    : "Reparar encontro órfão de sessão encerrada"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {repairFeedback && (
+                          <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 p-3 text-xs text-emerald-200">
+                            {repairFeedback}
                           </div>
                         )}
 

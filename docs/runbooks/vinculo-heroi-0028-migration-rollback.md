@@ -57,3 +57,11 @@ FROM gm_hero;
 ```
 - Se todos os valores forem `0`: sistema em Etapa 1 (rollback pré-ativação permitido).
 - Se qualquer valor for `> 0`: sistema em Etapa 2 (**usar exclusivamente kill-switch `GM_HERO_BINDING_ENABLED=false` mantendo binário 0028-aware + schema 0028**).
+
+---
+
+## Reparo seguro de `ACTIVE_ENCOUNTER_RUN` órfão de sessão já encerrada
+- A guarda `ACTIVE_ENCOUNTER_RUN` em `hero-binding-store.ts` **nunca** é relaxada para combates ativos/pausados em sessões abertas.
+- Sessões encerradas antes do hotfix de `close_session` (25/12/2026) podem ter deixado uma `gm_encounter_run` com `status <> 'finished'` e `gm_session.active_run_id` preenchido mesmo com `gm_session.phase = 'closed'` e `closed_at IS NOT NULL`.
+- **Fluxo oficial (sem SQL direto em produção):** acionar `POST /api/mesa/[campaignId]/hero-binding` com `{ action: "repair_orphaned_runs", idempotencyKey }` (ou o botão **"Reparar encontro órfão de sessão encerrada"** exibido automaticamente no `HeroBindingModal` somente quando não há sessão aberta e o bloqueio é de órfão em sessão fechada). O reparo finaliza apenas runs de sessões comprovadamente fechadas daquela campanha com `outcome = 'custom'`, preserva histórico e `closed_at`, encerra leases/delegações remanescentes, grava auditoria em `gm_event` e é 100% idempotente via `gm_import_batch`.
+- **Escopo piloto por campanha:** definir `GM_HERO_BINDING_CAMPAIGN_ALLOWLIST=<campaignId>` limita o recurso exclusivamente às campanhas autorizadas.
