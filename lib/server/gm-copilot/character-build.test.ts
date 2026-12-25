@@ -319,4 +319,246 @@ describe("Copiloto MCP — Catálogo e Motor de Fichas D&D 3.5", () => {
     expect(prereqError!.message).toContain("Rastrear");
     expect(prereqError!.message).toContain("Obter Informação");
   });
+
+  it("Metamorfo de Guerra + equipamentos compostos (Cinto da Força do Gigante +4 e Couro de Dragão): catálogo honesto e bloqueio de armadura metálica para Druida", () => {
+    // 1. Catálogo expõe warshaper como sheet-only com bloqueios explícitos (e fora de onlyExecutable)
+    const allPrestige = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "prestige_classes",
+        limit: 40,
+      }),
+    ) as {
+      items: Array<{ id: string; supportStatus: string; supportTier: string; blockers: string[] }>;
+    };
+    const ws = allPrestige.items.find((p) => p.id === "warshaper");
+    expect(ws).toBeDefined();
+    expect(ws?.supportStatus).toBe("sheet-only");
+    expect(ws?.supportTier).toBe("sheet-only");
+    expect(ws?.blockers.length).toBeGreaterThan(0);
+
+    const execOnly = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "prestige_classes",
+        onlyExecutable: true,
+        limit: 40,
+      }),
+    ) as { items: Array<{ id: string }> };
+    expect(execOnly.items.some((p) => p.id === "warshaper")).toBe(false);
+    expect(execOnly.items.some((p) => p.id === "justiciar")).toBe(true);
+
+    // 2. Equipamento expõe Cinto da Força do Gigante +4 e armaduras de couro de dragão para Druida (filtrando metálicas)
+    const waistItems = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "equipment",
+        equipmentSlot: "waist",
+        search: "gigante",
+      }),
+    ) as { items: Array<{ id: string; priceGp: number }> };
+    expect(waistItems.items.some((i) => i.id === "belt-giant-strength-4" && i.priceGp === 16_000)).toBe(
+      true,
+    );
+
+    const druidArmors = queryCharacterCatalog(
+      characterCatalogFilterSchema.parse({
+        category: "equipment",
+        classId: "druid",
+        level: 13,
+        equipmentSlot: "armor",
+        limit: 40,
+      }),
+    ) as { items: Array<{ id: string }> };
+    expect(druidArmors.items.some((i) => i.id === "breastplate--mat-dragonhide")).toBe(true);
+    expect(druidArmors.items.some((i) => i.id === "breastplate")).toBe(false);
+
+    // 3. Druida tentando vestir armadura metálica comum é bloqueado; peitoral de couro de dragão + cinto +4 são aceitos!
+    const metalDruid = characterBlueprintSchema.parse({
+      name: "Druida Metal Bloqueado",
+      mode: "auto",
+      raceId: "human",
+      classId: "druid",
+      level: 8,
+      alignment: "NB",
+      pointBuyBudget: 28,
+      armorId: "breastplate",
+    });
+    const metalRes = compileAndValidateCharacterBlueprint(metalDruid, { seed: 901 });
+    expect(metalRes.valid).toBe(false);
+    expect(metalRes.errors.some((e) => e.code === "DRUID_METAL_ARMOR_FORBIDDEN")).toBe(true);
+
+    const dragonhideDruid = characterBlueprintSchema.parse({
+      name: "Druida Metamorfo Auto",
+      mode: "auto",
+      raceId: "human",
+      classId: "druid",
+      level: 13,
+      classes: [
+        { classId: "druid", level: 8 },
+        { classId: "warshaper", level: 5 },
+      ],
+      deityId: "ehlonna",
+      alignment: "NB",
+      pointBuyBudget: 32,
+      armorId: "breastplate--mat-dragonhide",
+      gear: { waist: "belt-giant-strength-4" },
+    });
+    const dhRes = compileAndValidateCharacterBlueprint(dragonhideDruid, { seed: 902 });
+    expect(dhRes.valid).toBe(true);
+    expect(dhRes.combatantSmoke?.bab).toBe(9);
+    expect(dhRes.combatantSmoke?.casterLevel).toBe(8);
+    expect(dhRes.combatantSmoke?.druidWildShapePerDay).toBe(3);
+    expect(dhRes.build?.inventoryInstances?.some((i) => i.itemId === "breastplate--mat-dragonhide")).toBe(
+      true,
+    );
+    expect(dhRes.supportBreakdown.sheetOnly.some((s) => s.id === "warshaper")).toBe(true);
+    expect(dhRes.supportBreakdown.executable.some((s) => s.id === "warshaper")).toBe(false);
+  });
+
+  it("Contrato único de importação legada GM: bloqueia sem autorização, rejeita burla de pré-requisito e valida fixtures sintéticos (Summit e conjurador estilo Baltazar)", () => {
+    const syntheticSummit = characterBlueprintSchema.parse({
+      name: "Fixture Metamorfo Legado",
+      mode: "custom",
+      raceId: "human",
+      classId: "druid",
+      level: 13,
+      classes: [
+        { classId: "druid", level: 8 },
+        { classId: "warshaper", level: 5 },
+      ],
+      deityId: "ehlonna",
+      alignment: "NB",
+      abilityMethod: "gm-legacy-import",
+      baseScores: { str: 16, dex: 16, con: 14, int: 12, wis: 14, cha: 8 },
+      levelScores: { wis: 3 },
+      feats: [],
+      skillRanks: {},
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      gear: { waist: "belt-giant-strength-4" },
+      legacyImport: {
+        sourceSystem: "dvinte-legacy",
+        sourceRef: "characterview/synthetic-fixture",
+        abilityPolicy: "legacy-declared",
+        abilityAuditNote: "Atributos rolados na campanha legada (acima de 32 pts); distribuição exata dos 3 aumentos pendente.",
+        historicalMaxHp: 111,
+        hpDivergenceReason: "PV rolados por nível no legado (111 PV vs. média SRD 94 PV).",
+        historicalBuffNotes: [
+          "Recitação (+2 ataque, CA e resistências)",
+          "Vigor Menor em Massa",
+          "Círculo Mágico contra o Mal (+2 legado)",
+          "Ira Justa dos Fiéis (+3 ataque/dano)",
+        ],
+        allowIncompleteChoices: true,
+        pendingReviewItems: [
+          { area: "equipment", summary: "Armadura de Dragão (+6 CA, DES máx +4, pen 3, 12 kg) aguarda revisão do Mestre." },
+          { area: "other", summary: "Origem do dano sônico (+1d6) em ataques naturais aguarda confirmação." },
+          { area: "feats", summary: "Talentos originais não constam no snapshot legado." },
+          { area: "skills", summary: "Graduações de perícias não constam no snapshot legado." },
+          { area: "forms", summary: "Formas animais familiares e companheiro animal pendentes." },
+        ],
+      },
+    });
+
+    // 1. Sem autorização GM -> REJEITADO!
+    const unauthorized = compileAndValidateCharacterBlueprint(syntheticSummit, { seed: 1301 });
+    expect(unauthorized.valid).toBe(false);
+    expect(unauthorized.errors.some((e) => e.code === "LEGACY_IMPORT_NOT_AUTHORIZED")).toBe(true);
+
+    // 2. Com autorização GM -> ACEITO com auditoria, PV histórico 111 (canônico 94), buffs só em notas e previewHash determinístico!
+    const authorizedA = compileAndValidateCharacterBlueprint(syntheticSummit, {
+      seed: 1301,
+      allowLegacyImport: true,
+      legacyImportActor: {
+        userId: "gm-user-1",
+        campaignId: "camp-test-1",
+        authorizedAt: "2026-12-24T18:00:00.000Z",
+      },
+    });
+    const authorizedB = compileAndValidateCharacterBlueprint(syntheticSummit, {
+      seed: 1301,
+      allowLegacyImport: true,
+      legacyImportActor: {
+        userId: "gm-user-1",
+        campaignId: "camp-test-1",
+        authorizedAt: "2026-12-24T18:05:00.000Z",
+      },
+    });
+    expect(authorizedA.valid).toBe(true);
+    expect(authorizedA.status).toBe("valid_with_warnings");
+    expect(authorizedA.previewHash).toBe(authorizedB.previewHash);
+    expect(authorizedA.combatantSmoke?.hp).toBe(111);
+    expect(authorizedA.combatantSmoke?.canonicalHp).toBe(94);
+    expect(authorizedA.combatantSmoke?.hpDivergence).toBe(17);
+    expect(authorizedA.combatantSmoke?.bab).toBe(9);
+    expect(authorizedA.combatantSmoke?.casterLevel).toBe(8);
+    expect(authorizedA.combatantSmoke?.druidWildShapePerDay).toBe(3);
+    // Buffs históricos NÃO aumentam resistências/CA permanentes: Fort 10+2=12, Ref 3+3=6, Von 7+3=10
+    expect(authorizedA.combatantSmoke?.saves).toEqual({ fort: 12, ref: 6, will: 10 });
+    // Talentos pendentes não foram preenchidos silenciosamente!
+    expect(authorizedA.build?.feats).toEqual([]);
+    expect(authorizedA.build?.legacyImport?.pendingReviewItems).toHaveLength(5);
+
+    // 3. Mesmo autorizado, importação legada NUNCA burla pré-requisitos de PrC (Druida 4 / Metamorfo 1 falha!)
+    const illegalPrC = characterBlueprintSchema.parse({
+      ...syntheticSummit,
+      level: 5,
+      classes: [
+        { classId: "druid", level: 4 },
+        { classId: "warshaper", level: 1 },
+      ],
+      levelScores: { wis: 1 },
+      legacyImport: {
+        ...syntheticSummit.legacyImport!,
+        historicalMaxHp: 40,
+      },
+    });
+    const illegalRes = compileAndValidateCharacterBlueprint(illegalPrC, {
+      seed: 1302,
+      allowLegacyImport: true,
+      legacyImportActor: { userId: "gm-user-1", campaignId: "camp-test-1" },
+    });
+    expect(illegalRes.valid).toBe(false);
+    expect(illegalRes.errors.some((e) => e.code === "PRESTIGE_PREREQUISITE_FAILED")).toBe(true);
+
+    // 4. Contrato único reutilizável para outro herói legado (ex.: conjurador arcano estilo Baltazar)
+    const syntheticArcaneLegacy = characterBlueprintSchema.parse({
+      name: "Fixture Arcano Legado",
+      mode: "custom",
+      raceId: "human",
+      classId: "sorcerer",
+      level: 13,
+      alignment: "LN",
+      abilityMethod: "gm-legacy-import",
+      baseScores: { str: 10, dex: 14, con: 14, int: 14, wis: 12, cha: 18 },
+      levelScores: { cha: 3 },
+      feats: ["improved-initiative", "spell-focus"],
+      spellFocusSchool: "evocation",
+      skillRanks: { concentration: 16, spellcraft: 16 },
+      weaponId: "quarterstaff",
+      armorId: null,
+      shieldId: null,
+      legacyImport: {
+        sourceSystem: "dvinte-legacy",
+        sourceRef: "characterview/synthetic-arcane",
+        abilityPolicy: "legacy-declared",
+        abilityAuditNote: "Atributos rolados na mesa legada (conjurador arcano).",
+        historicalMaxHp: 68,
+        hpDivergenceReason: "PV rolados (68 PV vs. média SRD 66 PV).",
+        allowIncompleteChoices: true,
+        pendingReviewItems: [
+          { area: "feats", summary: "4 talentos restantes aguardam confirmação do jogador." },
+        ],
+      },
+    });
+    const arcaneRes = compileAndValidateCharacterBlueprint(syntheticArcaneLegacy, {
+      seed: 1303,
+      allowLegacyImport: true,
+      legacyImportActor: { userId: "gm-user-1", campaignId: "camp-test-1" },
+    });
+    expect(arcaneRes.valid).toBe(true);
+    expect(arcaneRes.combatantSmoke?.hp).toBe(68);
+    expect(arcaneRes.combatantSmoke?.canonicalHp).toBe(66);
+    expect(arcaneRes.combatantSmoke?.hpDivergence).toBe(2);
+    expect(arcaneRes.combatantSmoke?.casterLevel).toBe(13);
+  });
 });

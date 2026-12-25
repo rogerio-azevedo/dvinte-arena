@@ -75,6 +75,7 @@ import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
 import {
   classLevelOf,
+  druidWildShapeLimits,
   effectiveBinderProgression,
   effectiveCasterProgressions,
   effectiveDomains,
@@ -92,7 +93,9 @@ import {
   totalCharacterLevel,
   type ActiveBinderProgression,
   type ActiveInvokingProgression,
+  warshaperUnlockedFeatures,
   type JusticiarFeatureStatus,
+  type PrestigeFeatureStatus,
 } from "./multiclass";
 
 export { POINT_BUY_TIERS, isValidPointBuyBudget };
@@ -444,6 +447,9 @@ export interface BuildSummary {
   shieldLabel: string;
   bab: number;
   hp: number;
+  canonicalHp?: number;
+  hpDivergence?: number;
+  legacyImport?: LegacyImportAudit;
   ac: number;
   touchAc: number;
   flatFootedAc: number;
@@ -497,6 +503,10 @@ export interface BuildSummary {
     glaiveTouchBonus?: number;
     iterativeBonuses: number[];
   };
+  druidWildShapePerDay?: number;
+  druidWildShapeMaxHours?: number;
+  warshaperLevel?: number;
+  warshaperFeatures?: PrestigeFeatureStatus[];
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -821,6 +831,10 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
         iterativeBonuses,
       }
     : undefined;
+  const druidLevel = classLevelOf(build, "druid");
+  const wildShape = druidWildShapeLimits(druidLevel);
+  const warshaperLevel = classLevelOf(build, "warshaper");
+  const warshaperFeatures = warshaperUnlockedFeatures(warshaperLevel, build);
   return {
     race,
     cls,
@@ -891,6 +905,13 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     ...(prestigePassives.isConstruct ? { hasNoConScore: true } : {}),
     ...(invokingProgression ? { warlockInvocationAsf: loadout.warlockInvocationAsf } : {}),
     ...(loadout.freedomOfMovement ? { freedomOfMovement: true } : {}),
+    ...(wildShape
+      ? {
+          druidWildShapePerDay: wildShape.usesPerDay,
+          druidWildShapeMaxHours: wildShape.maxHoursPerUse,
+        }
+      : {}),
+    ...(warshaperLevel > 0 ? { warshaperLevel, warshaperFeatures } : {}),
   };
 }
 

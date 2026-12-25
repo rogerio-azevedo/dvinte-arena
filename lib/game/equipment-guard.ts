@@ -43,6 +43,12 @@ export function equipmentForSave(
   options: { legacy?: boolean } = {},
 ): { ok: true; build: CharacterBuild } | { ok: false; error: string } {
   if (!existing) {
+    if (incoming.abilityMethod === "gm-legacy-import" || incoming.legacyImport !== undefined) {
+      return {
+        ok: false,
+        error: "Importação legada é autorizada somente para o Mestre no elenco da campanha.",
+      };
+    }
     if (options.legacy) return legacyBuild(incoming);
     if (incoming.goldCp === undefined) {
       return { ok: false, error: "A criação precisa do dinheiro da compra." };
@@ -74,6 +80,7 @@ export function equipmentForSave(
       pointBuyBudget: existing.pointBuyBudget,
       abilityMethod: existing.abilityMethod,
       rolledAbilityPool: existing.rolledAbilityPool,
+      legacyImport: existing.legacyImport,
       bag: existing.bag,
       gear: existing.gear,
       weaponId: existing.weaponId,

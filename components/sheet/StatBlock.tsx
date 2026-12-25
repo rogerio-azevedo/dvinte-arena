@@ -113,6 +113,13 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint="Imune a dano de atributo; bloqueia Fogo Infernal"
           />
         )}
+        {(summary.druidWildShapePerDay ?? 0) > 0 && (
+          <Stat
+            label="Forma Selvagem"
+            value={`${summary.druidWildShapePerDay}/dia`}
+            hint={`Até ${summary.druidWildShapeMaxHours ?? 0} h por uso (baseado no nível de Druida)`}
+          />
+        )}
         {summary.canonicalHp !== undefined &&
           summary.hpDivergence !== undefined &&
           summary.hpDivergence !== 0 && (

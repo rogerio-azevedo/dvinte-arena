@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   CLASSES,
+  DEITY_CAUSE_ID,
   FEATS,
   RACES,
   SKILLS,
@@ -11,9 +12,27 @@ import {
   getRace,
   isPrestigeClassId,
   isSelectableClericDomain,
+  isValidDeityId,
+  type CatalogItem,
 } from "@/lib/data/srd";
-import { findCompendiumEntry, getCompendiumManifest } from "@/lib/data/compendium/query";
-import type { SpellEntry } from "@/lib/data/compendium/schema";
+import {
+  compendiumMagicItemToLegacyCatalogItem,
+  toLegacySlot,
+  typedBonusesToLegacyItemBonuses,
+} from "@/lib/data/compendium/adapters";
+import { parseLegacyComposedId } from "@/lib/data/compendium/aliases";
+import {
+  findCompendiumEntry,
+  getCompendiumManifest,
+  resolveComposedProtectionById,
+  resolveComposedWeaponById,
+} from "@/lib/data/compendium/query";
+import {
+  InventoryItemInstanceSchema,
+  type InventoryItemInstance,
+  type ResolvedInstanceSnapshot,
+  type SpellEntry,
+} from "@/lib/data/compendium/schema";
 import { getSpellShard } from "@/lib/data/compendium/shards";
 import {
   combatantFromBuild,
@@ -37,6 +56,8 @@ import { POINT_BUY_ARRAYS } from "@/lib/game/generate-character";
 import {
   checkPrestigeRequirements,
   classLevelOf,
+  describePrestigeClassSupport,
+  druidWildShapeUsesPerDay,
   effectiveBinderProgression,
   effectiveCasterProgressions,
   effectiveDomains,
@@ -44,6 +65,7 @@ import {
   formatClassSummaryPt,
   maxSelectableDomains,
   multiclassClassSkills,
+  multiclassHitPoints,
   multiclassProficiencies,
   multiclassSkillBudget,
   totalCharacterLevel,
@@ -65,7 +87,7 @@ import {
   validatePhysicalProfile,
   validateRolledAbilities,
 } from "@/lib/rules/physical";
-import { budgetCp, ownedIds, priceCp, spentCp } from "@/lib/game/shop";
+import { budgetCp, priceCp } from "@/lib/game/shop";
 import { defaultTokenForClass, isHeroTokenId, suggestedTokenForWeapon } from "@/lib/minis/kaykit";
 import {
   DEFAULT_POINT_BUY_BUDGET,
@@ -77,6 +99,14 @@ import {
   pointBuyTotal,
   xpForLevel,
 } from "@/lib/rules/character";
+import {
+  buildLegacyImportAudit,
+  legacyImportBlueprintSchema,
+  rolledAbilityPoolSchema,
+  validateLegacyImportBuild,
+  type LegacyImportActorContext,
+} from "@/lib/rules/legacy-import";
+import { validateRolledAbilities } from "@/lib/rules/physical";
 import { createRng, type Rng } from "@/lib/rules/dice";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
@@ -293,6 +323,7 @@ export const characterBlueprintSchema = z
     classId: z.string().trim().min(1).max(40),
     level: z.number().int().min(1).max(20),
     classes: z.array(classStackEntrySchema).min(1).max(5).optional(),
+    deityId: z.string().trim().min(1).max(40).optional(),
     alignment: z.enum(ALIGNMENT_VALUES).optional(),
     abilityMethod: z.enum(["point-buy", "rolled-4d6", "gm-legacy-import"]).optional(),
     rolledAbilityPool: rolledAbilityPoolSchema.optional(),
@@ -406,6 +437,7 @@ export interface CompiledCharacterResult {
     tokenId: string;
     canonicalHp?: number;
     hpDivergence?: number;
+    druidWildShapePerDay?: number;
   } | null;
   budget: {
     budgetGp: number;
@@ -584,10 +616,20 @@ function canonicalSerialize(value: unknown): string {
 }
 
 export function computeBuildPreviewHash(build: CharacterBuild): string {
-  const { id: _ignoredId, ownerId: _ignoredOwner, ...rest } = build;
+  const { id: _ignoredId, ownerId: _ignoredOwner, legacyImport, ...rest } = build;
   void _ignoredId;
   void _ignoredOwner;
-  return createHash("sha256").update(canonicalSerialize(rest)).digest("hex");
+  const normalizedLegacy = legacyImport
+    ? { ...legacyImport, authorizedAt: undefined }
+    : undefined;
+  return createHash("sha256")
+    .update(
+      canonicalSerialize({
+        ...rest,
+        ...(normalizedLegacy ? { legacyImport: normalizedLegacy } : {}),
+      }),
+    )
+    .digest("hex");
 }
 
 function deterministicSeedFromBlueprint(blueprint: CharacterBlueprint): number {
@@ -882,12 +924,222 @@ function autoAssignFeats(
   return chosen;
 }
 
-function isWeaponProficientForBuild(
+interface ResolvedBlueprintEquipment {
+  item: CatalogItem;
+  priceCp: number;
+  isMetalArmor: boolean;
+  instance?: InventoryItemInstance;
+}
+
+function resolveBlueprintEquipmentItem(
+  rawId: string | null | undefined,
+  boundSlot: string,
+  rulesVersion: string,
+): ResolvedBlueprintEquipment | null {
+  if (!rawId || rawId === "none") return null;
+  const direct = getCatalogItem(rawId);
+  if (direct) {
+    const baseArmorId = direct.baseId ?? direct.id;
+    const compArmor =
+      direct.slot === "armor" ? findCompendiumEntry(baseArmorId, "armor") : null;
+    const isMetalArmor =
+      direct.slot === "armor" &&
+      compArmor?.kind === "armor" &&
+      compArmor.materialBase === "metal";
+    return {
+      item: direct,
+      priceCp: Math.round(direct.price * 100),
+      isMetalArmor,
+    };
+  }
+
+  // Resolve composições SRD 3.5 (ex.: breastplate--mat-dragonhide, breastplate--mat-dragonhide--plus1)
+  const composedProt = resolveComposedProtectionById(rawId);
+  if (composedProt) {
+    const baseEntry = findCompendiumEntry(composedProt.baseId);
+    if (baseEntry && (baseEntry.kind === "armor" || baseEntry.kind === "shield")) {
+      const parsedComp = parseLegacyComposedId(rawId) ?? {
+        baseId: composedProt.baseId,
+        masterwork: composedProt.masterwork,
+        ...(composedProt.materialId ? { materialId: composedProt.materialId } : {}),
+        enhancement: composedProt.enhancement,
+        specialAbilityIds: [],
+      };
+      const isShield = baseEntry.kind === "shield";
+      const armorKind: ResolvedInstanceSnapshot["armorKind"] = isShield
+        ? "shield"
+        : composedProt.effectiveCategory === "light" ||
+            composedProt.effectiveCategory === "medium" ||
+            composedProt.effectiveCategory === "heavy"
+          ? composedProt.effectiveCategory
+          : baseEntry.armorCategory;
+      const snapshot: ResolvedInstanceSnapshot = {
+        namePt: composedProt.namePt,
+        slot: isShield ? "shield" : "armor",
+        summaryPt: `+${composedProt.armorOrShieldBonus} de ${isShield ? "escudo" : "armadura"} na CA${composedProt.notesPt.length ? ` · ${composedProt.notesPt.join("; ")}` : ""}.`,
+        magical: composedProt.magical,
+        priceCp: composedProt.totalPriceCp,
+        weightLb: composedProt.weightLb,
+        support: baseEntry.support,
+        bonuses: composedProt.bonuses,
+        baseId: baseEntry.id,
+        armorKind,
+        armorStats: {
+          armorBonus: composedProt.armorOrShieldBonus,
+          maxDex: composedProt.maxDex,
+          checkPenalty: composedProt.checkPenalty,
+          spellFailure: composedProt.spellFailure,
+        },
+      };
+      const instance = InventoryItemInstanceSchema.parse({
+        instanceId: `comp:${boundSlot}:${rawId}`,
+        itemId: rawId,
+        quantity: 1,
+        composition: parsedComp,
+        resolved: snapshot,
+        identified: true,
+        origin: "gm",
+        boundSlot,
+        rulesVersion,
+      });
+      const isMetalArmor =
+        !isShield &&
+        baseEntry.materialBase === "metal" &&
+        composedProt.materialId !== "dragonhide";
+      return {
+        item: {
+          id: rawId,
+          name: snapshot.namePt,
+          slot: isShield ? "shield" : "armor",
+          summary: snapshot.summaryPt,
+          price: composedProt.totalPriceCp / 100,
+          magical: composedProt.magical,
+          armorKind: armorKind && armorKind !== "extra" ? armorKind : undefined,
+          baseId: baseEntry.id,
+          bonuses: typedBonusesToLegacyItemBonuses(composedProt.bonuses),
+        },
+        priceCp: composedProt.totalPriceCp,
+        isMetalArmor,
+        instance,
+      };
+    }
+  }
+
+  const composedWeap = resolveComposedWeaponById(rawId);
+  if (composedWeap) {
+    const baseEntry = findCompendiumEntry(composedWeap.baseId, "weapon");
+    if (baseEntry && baseEntry.kind === "weapon" && baseEntry.proficiency !== "exotic") {
+      const parsedComp = parseLegacyComposedId(rawId) ?? {
+        baseId: composedWeap.baseId,
+        masterwork: composedWeap.masterwork,
+        ...(composedWeap.materialId ? { materialId: composedWeap.materialId } : {}),
+        enhancement: composedWeap.enhancement,
+        specialAbilityIds: [],
+      };
+      const damageMedium = baseEntry.damageBySize.medium?.split("/")[0] ?? "1d4";
+      const damageSmall = baseEntry.damageBySize.small?.split("/")[0] ?? damageMedium;
+      const snapshot: ResolvedInstanceSnapshot = {
+        namePt: composedWeap.namePt,
+        slot: "weapon",
+        summaryPt: `${damageMedium}, ${baseEntry.attackKind === "ranged" ? "distância" : "corpo a corpo"}${composedWeap.notesPt.length ? ` · ${composedWeap.notesPt.join("; ")}` : ""}.`,
+        magical: composedWeap.magical,
+        priceCp: composedWeap.totalPriceCp,
+        weightLb: composedWeap.weightLb,
+        support: baseEntry.support,
+        bonuses: composedWeap.bonuses,
+        baseId: baseEntry.id,
+        twoHanded: baseEntry.properties.twoHanded,
+        proficiency: baseEntry.proficiency,
+        weaponStats: {
+          kind: baseEntry.attackKind,
+          damageMedium,
+          damageSmall,
+          damageType: baseEntry.damageTypes[0] ?? "bludgeoning",
+          critRange: baseEntry.critRange,
+          critMultiplier: baseEntry.critMultiplier,
+          rangeIncrement: baseEntry.rangeIncrementFeet,
+          ...(baseEntry.properties.light ? { light: true } : {}),
+          ...(baseEntry.properties.finesse ? { finesse: true } : {}),
+          ...(baseEntry.properties.crossbow ? { crossbow: true } : {}),
+        },
+      };
+      const instance = InventoryItemInstanceSchema.parse({
+        instanceId: `comp:${boundSlot}:${rawId}`,
+        itemId: rawId,
+        quantity: 1,
+        composition: parsedComp,
+        resolved: snapshot,
+        identified: true,
+        origin: "gm",
+        boundSlot,
+        rulesVersion,
+      });
+      return {
+        item: {
+          id: rawId,
+          name: snapshot.namePt,
+          slot: "weapon",
+          summary: snapshot.summaryPt,
+          price: composedWeap.totalPriceCp / 100,
+          magical: composedWeap.magical,
+          twoHanded: baseEntry.properties.twoHanded,
+          proficiency: baseEntry.proficiency,
+          baseId: baseEntry.id,
+          bonuses: typedBonusesToLegacyItemBonuses(composedWeap.bonuses),
+        },
+        priceCp: composedWeap.totalPriceCp,
+        isMetalArmor: false,
+        instance,
+      };
+    }
+  }
+
+  // Fallback seguro para itens mágicos automatizados precificados do Compêndio SRD (ex.: outros itens maravilhosos)
+  const compEntry = findCompendiumEntry(rawId);
+  if (
+    compEntry &&
+    compEntry.kind === "magic-item" &&
+    compEntry.support === "automated" &&
+    compEntry.price.kind === "priced"
+  ) {
+    const legacy = compendiumMagicItemToLegacyCatalogItem(compEntry);
+    const snapshot: ResolvedInstanceSnapshot = {
+      namePt: compEntry.namePt,
+      slot: compEntry.slot,
+      summaryPt: compEntry.summaryPt,
+      magical: true,
+      priceCp: compEntry.price.amountCp,
+      weightLb: compEntry.weightLb,
+      support: compEntry.support,
+      bonuses: compEntry.bonuses,
+      ...(compEntry.baseId ? { baseId: compEntry.baseId } : {}),
+    };
+    const instance = InventoryItemInstanceSchema.parse({
+      instanceId: `comp:${boundSlot}:${compEntry.id}`,
+      itemId: compEntry.id,
+      quantity: 1,
+      resolved: snapshot,
+      identified: true,
+      origin: "gm",
+      boundSlot,
+      rulesVersion,
+    });
+    return {
+      item: { ...legacy, slot: toLegacySlot(compEntry.slot) },
+      priceCp: compEntry.price.amountCp,
+      isMetalArmor: false,
+      instance,
+    };
+  }
+
+  return null;
+}
+
+function isWeaponItemProficientForBuild(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
-  itemId: string,
+  item: CatalogItem,
 ): boolean {
-  const item = getCatalogItem(itemId);
-  if (!item || item.slot !== "weapon") return false;
+  if (item.slot !== "weapon") return false;
   const prof = multiclassProficiencies(build);
   const baseId = item.baseId ?? item.id;
   if (item.proficiency === "simple") return true;
@@ -897,18 +1149,35 @@ function isWeaponProficientForBuild(
   return prof.extraWeaponProficiencies.has(baseId);
 }
 
+function isArmorItemProficientForBuild(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+  item: CatalogItem,
+): boolean {
+  if (item.slot !== "armor") return false;
+  const prof = multiclassProficiencies(build);
+  if (prof.armorProficiency === "none") return false;
+  if (prof.armorProficiency === "light") return item.armorKind === "light";
+  if (prof.armorProficiency === "medium") return item.armorKind !== "heavy";
+  return true;
+}
+
+function isWeaponProficientForBuild(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+  itemId: string,
+): boolean {
+  const item = getCatalogItem(itemId);
+  if (!item) return false;
+  return isWeaponItemProficientForBuild(build, item);
+}
+
 function isArmorProficientForBuild(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
   itemId: string | null | undefined,
 ): boolean {
   if (!itemId || itemId === "none") return true;
   const item = getCatalogItem(itemId);
-  if (!item || item.slot !== "armor") return false;
-  const prof = multiclassProficiencies(build);
-  if (prof.armorProficiency === "none") return false;
-  if (prof.armorProficiency === "light") return item.armorKind === "light";
-  if (prof.armorProficiency === "medium") return item.armorKind !== "heavy";
-  return true;
+  if (!item) return false;
+  return isArmorItemProficientForBuild(build, item);
 }
 
 function isShieldProficientForBuild(
@@ -989,6 +1258,7 @@ function autoAssignEquipment(
     classLevelOf(build, "monk") > 0 ||
     classLevelOf(build, "wizard") > 0 ||
     classLevelOf(build, "sorcerer") > 0;
+  const isDruid = classLevelOf(build, "druid") > 0;
   let baseArmorId: string | null =
     blueprint.armorId !== undefined
       ? blueprint.armorId
@@ -996,6 +1266,9 @@ function autoAssignEquipment(
         ? prefs.preferredArmorId
         : (() => {
             if (monkOrArcane || prof.armorProficiency === "none") return null;
+            if (isDruid) {
+              return budget >= 70_000 * 2 ? "breastplate--mat-dragonhide" : "leather";
+            }
             if (prof.armorProficiency === "heavy") {
               return budget >= priceCp("full-plate") * 2 ? "full-plate" : "chain-shirt";
             }
@@ -1005,7 +1278,11 @@ function autoAssignEquipment(
             return budget >= priceCp("chain-shirt") * 2 ? "chain-shirt" : "leather";
           })();
 
-  if (baseArmorId && !isArmorProficientForBuild(build, baseArmorId)) {
+  if (
+    baseArmorId &&
+    baseArmorId !== "breastplate--mat-dragonhide" &&
+    !isArmorProficientForBuild(build, baseArmorId)
+  ) {
     baseArmorId = null;
   }
 
@@ -1016,7 +1293,9 @@ function autoAssignEquipment(
       : prefs?.preferredShieldId !== undefined
         ? prefs.preferredShieldId
         : wantsShield && !weaponIsTwoHanded
-          ? "heavy-steel"
+          ? isDruid
+            ? "light-wooden"
+            : "heavy-steel"
           : null;
 
   if (weaponIsTwoHanded || !isShieldProficientForBuild(build, baseShieldId)) {
@@ -1024,8 +1303,14 @@ function autoAssignEquipment(
   }
 
   // Garante custo mínimo dentro do orçamento em nível 1
+  const safeItemCost = (id: string | null | undefined): number => {
+    if (!id || id === "none") return 0;
+    if (getCatalogItem(id)) return priceCp(id);
+    const composed = resolveComposedProtectionById(id) ?? resolveComposedWeaponById(id);
+    return composed ? composed.totalPriceCp : 0;
+  };
   const currentCoreCost = (w: string, a: string | null, s: string | null) =>
-    priceCp(w) + (a ? priceCp(a) : 0) + (s ? priceCp(s) : 0);
+    safeItemCost(w) + safeItemCost(a) + safeItemCost(s);
 
   if (currentCoreCost(baseWeaponId, baseArmorId, baseShieldId) > budget) {
     if (baseArmorId && priceCp(baseWeaponId) + priceCp("leather") <= budget) {
@@ -1065,8 +1350,13 @@ function autoAssignEquipment(
     if (armorId && blueprint.armorId === undefined && prefs?.preferredArmorId === undefined) {
       const rawArmor = getCatalogItem(armorId)?.baseId ?? armorId;
       for (let plus = Math.min(desiredPlus, 3); plus >= 1; plus -= 1) {
-        const cand = `plus${plus}-${rawArmor}`;
-        if (getCatalogItem(cand) && currentCoreCost(weaponId, cand, shieldId) <= budget * 0.65) {
+        const cand = armorId.includes("--mat-")
+          ? `${armorId}--plus${plus}`
+          : `plus${plus}-${rawArmor}`;
+        const canResolve = armorId.includes("--mat-")
+          ? Boolean(resolveComposedProtectionById(cand))
+          : Boolean(getCatalogItem(cand));
+        if (canResolve && currentCoreCost(weaponId, cand, shieldId) <= budget * 0.65) {
           armorId = cand;
           break;
         }
@@ -1602,6 +1892,25 @@ export function compileAndValidateCharacterBlueprint(
     });
   }
 
+  if (blueprint.deityId !== undefined) {
+    if (!isValidDeityId(blueprint.deityId)) {
+      errors.push({
+        field: "deityId",
+        code: "UNKNOWN_DEITY",
+        message: `Divindade desconhecida: "${blueprint.deityId}".`,
+      });
+    } else if (
+      blueprint.deityId === DEITY_CAUSE_ID &&
+      classLevelOf({ classId: blueprint.classId, level: blueprint.level, classes: classStack }, "cleric") <= 0
+    ) {
+      errors.push({
+        field: "deityId",
+        code: "INVALID_DEITY_CAUSE",
+        message: "Devoção a uma Causa ou Ideal é exclusiva de Clérigos.",
+      });
+    }
+  }
+
   const maxLevelIncreases = abilityIncreasesAt(blueprint.level);
   let levelScores: Partial<AbilityScores> | undefined;
   if (blueprint.levelScores) {
@@ -1791,8 +2100,17 @@ export function compileAndValidateCharacterBlueprint(
     goldCp = 0;
   }
 
-  // Validação estrita de equipamento (ambos os modos!)
-  const weaponItem = weaponId ? getCatalogItem(weaponId) : null;
+  // Validação estrita de equipamento (ambos os modos; suporta itens compostos SRD 3.5 certificados no servidor)
+  const certifiedInstances: InventoryItemInstance[] = [];
+  const itemPriceByKey = new Map<string, number>();
+  const registerResolved = (slotKey: string, res: ResolvedBlueprintEquipment) => {
+    itemPriceByKey.set(`${slotKey}:${res.item.id}`, res.priceCp);
+    if (res.instance) certifiedInstances.push(res.instance);
+  };
+  const hasDruidLevels = classLevelOf(partialCore, "druid") > 0;
+
+  const resolvedWeapon = resolveBlueprintEquipmentItem(weaponId, "weapon", manifest.rulesVersion);
+  const weaponItem = resolvedWeapon?.item ?? null;
   if (!weaponItem || weaponItem.slot !== "weapon") {
     errors.push({
       field: "weaponId",
@@ -1802,17 +2120,24 @@ export function compileAndValidateCharacterBlueprint(
         : "Escolha uma weaponId válida no catálogo.",
       suggestion: "Consulte get_character_catalog(category='equipment', equipmentSlot='weapon').",
     });
-  } else if (!isWeaponProficientForBuild(partialCore, weaponId)) {
+  } else if (!isWeaponItemProficientForBuild(partialCore, weaponItem)) {
     errors.push({
       field: "weaponId",
       code: "WEAPON_NOT_PROFICIENT",
       message: `A combinação de classes não possui proficiência com "${weaponItem.name}" (${weaponId}).`,
       suggestion: "Escolha uma arma simples ou uma arma permitida pela classe.",
     });
+  } else if (resolvedWeapon) {
+    registerResolved("weapon", resolvedWeapon);
   }
 
   if (secondaryWeaponId) {
-    const secItem = getCatalogItem(secondaryWeaponId);
+    const resolvedSec = resolveBlueprintEquipmentItem(
+      secondaryWeaponId,
+      "weapon2",
+      manifest.rulesVersion,
+    );
+    const secItem = resolvedSec?.item ?? null;
     if (!secItem || secItem.slot !== "weapon") {
       errors.push({
         field: "secondaryWeaponId",
@@ -1820,39 +2145,54 @@ export function compileAndValidateCharacterBlueprint(
         message: `Arma secundária inválida: "${secondaryWeaponId}".`,
         suggestion: "Consulte get_character_catalog(category='equipment', equipmentSlot='weapon').",
       });
-    } else if (!isWeaponProficientForBuild(partialCore, secondaryWeaponId)) {
+    } else if (!isWeaponItemProficientForBuild(partialCore, secItem)) {
       errors.push({
         field: "secondaryWeaponId",
         code: "SECONDARY_WEAPON_NOT_PROFICIENT",
         message: `Sem proficiência na arma secundária "${secItem.name}".`,
         suggestion: "Escolha uma arma secundária proficiente ou remova secondaryWeaponId.",
       });
+    } else if (resolvedSec) {
+      registerResolved("weapon2", resolvedSec);
     }
   }
 
   if (armorId && armorId !== "none") {
-    const armorItem = getCatalogItem(armorId);
+    const resolvedArmor = resolveBlueprintEquipmentItem(armorId, "armor", manifest.rulesVersion);
+    const armorItem = resolvedArmor?.item ?? null;
     if (!armorItem || armorItem.slot !== "armor") {
       errors.push({
         field: "armorId",
         code: "INVALID_ARMOR",
         message: `Armadura inválida: "${armorId}".`,
-        suggestion: "Consulte get_character_catalog(category='equipment', equipmentSlot='armor').",
+        suggestion:
+          "Consulte get_character_catalog(category='equipment', equipmentSlot='armor') ou use composição válida (ex.: breastplate--mat-dragonhide).",
       });
-    } else if (!isArmorProficientForBuild(partialCore, armorId)) {
+    } else if (!isArmorItemProficientForBuild(partialCore, armorItem)) {
       errors.push({
         field: "armorId",
         code: "ARMOR_NOT_PROFICIENT",
         message: `Sem proficiência para usar a armadura "${armorItem.name}".`,
         suggestion: "Escolha uma armadura compatível com a proficiência da classe ou armorId=null.",
       });
+    } else if (hasDruidLevels && resolvedArmor?.isMetalArmor) {
+      errors.push({
+        field: "armorId",
+        code: "DRUID_METAL_ARMOR_FORBIDDEN",
+        message: `Druida não pode vestir armadura metálica ("${armorItem.name}") sem violar votos druídicos.`,
+        suggestion:
+          "Use armadura não metálica (ex.: leather, padded, hide--mat-dragonhide ou breastplate--mat-dragonhide).",
+      });
+    } else if (resolvedArmor) {
+      registerResolved("armor", resolvedArmor);
     }
   } else {
     armorId = null;
   }
 
   if (shieldId && shieldId !== "none") {
-    const shieldItem = getCatalogItem(shieldId);
+    const resolvedShield = resolveBlueprintEquipmentItem(shieldId, "shield", manifest.rulesVersion);
+    const shieldItem = resolvedShield?.item ?? null;
     if (!shieldItem || shieldItem.slot !== "shield") {
       errors.push({
         field: "shieldId",
@@ -1860,7 +2200,7 @@ export function compileAndValidateCharacterBlueprint(
         message: `Escudo inválido: "${shieldId}".`,
         suggestion: "Consulte get_character_catalog(category='equipment', equipmentSlot='shield').",
       });
-    } else if (!isShieldProficientForBuild(partialCore, shieldId)) {
+    } else if (!multiclassProficiencies(partialCore).shield) {
       errors.push({
         field: "shieldId",
         code: "SHIELD_NOT_PROFICIENT",
@@ -1874,6 +2214,8 @@ export function compileAndValidateCharacterBlueprint(
         message: `Arma de duas mãos ("${weaponItem.name}") não pode ser usada com escudo ("${shieldItem.name}").`,
         suggestion: "Troque para uma arma de uma mão ou defina shieldId=null.",
       });
+    } else if (resolvedShield) {
+      registerResolved("shield", resolvedShield);
     }
   } else {
     shieldId = null;
@@ -1890,7 +2232,8 @@ export function compileAndValidateCharacterBlueprint(
         });
         continue;
       }
-      const item = getCatalogItem(itemId);
+      const resolvedGear = resolveBlueprintEquipmentItem(itemId, slotKey, manifest.rulesVersion);
+      const item = resolvedGear?.item ?? null;
       const expectedSlot = GEAR_KEY_TO_ITEM_SLOT[slotKey as GearKey];
       if (!item) {
         errors.push({
@@ -1906,18 +2249,28 @@ export function compileAndValidateCharacterBlueprint(
           message: `"${item.name}" pertence ao slot "${item.slot}", não "${slotKey}".`,
           suggestion: `Mova "${itemId}" para o slot correto.`,
         });
+      } else if (resolvedGear) {
+        registerResolved(`gear-${slotKey}`, resolvedGear);
       }
     }
   }
 
-  for (const bagItemId of bag) {
-    if (!getCatalogItem(bagItemId)) {
+  for (let bagIdx = 0; bagIdx < bag.length; bagIdx += 1) {
+    const bagItemId = bag[bagIdx]!;
+    const resolvedBag = resolveBlueprintEquipmentItem(
+      bagItemId,
+      `bag-${bagIdx}`,
+      manifest.rulesVersion,
+    );
+    if (!resolvedBag) {
       errors.push({
         field: "bag",
         code: "UNKNOWN_BAG_ITEM",
         message: `Item desconhecido na mochila: "${bagItemId}".`,
         suggestion: "Consulte get_character_catalog(category='equipment').",
       });
+    } else {
+      registerResolved(`bag-${bagIdx}`, resolvedBag);
     }
   }
 
@@ -1956,16 +2309,26 @@ export function compileAndValidateCharacterBlueprint(
   );
   if (allEquipValid) {
     try {
-      const ids = ownedIds({
-        weaponId,
-        secondaryWeaponId,
-        armorId,
-        shieldId,
-        gear,
-        slotlessGear,
-        bag,
-      });
-      totalSpentCp = spentCp(ids);
+      const priceForSlot = (slotKey: string, id: string | null | undefined): number => {
+        if (!id || id === "none") return 0;
+        const resolvedPrice = itemPriceByKey.get(`${slotKey}:${id}`);
+        if (resolvedPrice !== undefined) return resolvedPrice;
+        return priceCp(id);
+      };
+      totalSpentCp =
+        priceForSlot("weapon", weaponId) +
+        priceForSlot("weapon2", secondaryWeaponId) +
+        priceForSlot("armor", armorId) +
+        priceForSlot("shield", shieldId) +
+        Object.entries(gear ?? {}).reduce(
+          (sum, [slotKey, id]) => sum + priceForSlot(`gear-${slotKey}`, id),
+          0,
+        ) +
+        (slotlessGear ?? []).reduce(
+          (sum, id, idx) => sum + priceForSlot(`slotless-${idx}`, id),
+          0,
+        ) +
+        bag.reduce((sum, id, idx) => sum + priceForSlot(`bag-${idx}`, id), 0);
       if (totalSpentCp > totalWealthBudgetCp) {
         errors.push({
           field: "equipment",
@@ -2071,7 +2434,7 @@ export function compileAndValidateCharacterBlueprint(
   const allowIncompleteLegacyFeats = Boolean(
     legacyAuthorized && blueprint.legacyImport?.allowIncompleteChoices,
   );
-  if (feats.length !== requiredFeatSlots && !allowIncompleteLegacyFeats) {
+  if (feats.length > requiredFeatSlots || (feats.length !== requiredFeatSlots && !allowIncompleteLegacyFeats)) {
     errors.push({
       field: "feats",
       code: "FEAT_SLOT_COUNT_MISMATCH",
@@ -2405,6 +2768,7 @@ export function compileAndValidateCharacterBlueprint(
     classId: blueprint.classId,
     level: blueprint.level,
     ...(classesField ? { classes: classesField } : {}),
+    ...(blueprint.deityId ? { deityId: blueprint.deityId } : {}),
     ...(domains ? { domains } : {}),
     alignment,
     ...(abilityMethod !== "point-buy" ? { abilityMethod } : {}),
@@ -2426,6 +2790,7 @@ export function compileAndValidateCharacterBlueprint(
     ...(gear ? { gear } : {}),
     ...(slotlessGear.length > 0 ? { slotlessGear } : {}),
     bag,
+    ...(certifiedInstances.length > 0 ? { inventoryInstances: certifiedInstances } : {}),
     goldCp,
     spells,
     xp: xpForLevel(blueprint.level),
@@ -2708,15 +3073,22 @@ export function compileAndValidateCharacterBlueprint(
   for (const pEntry of prestigeEntries) {
     const pDef = getPrestigeClass(pEntry.classId);
     if (pDef) {
-      supportBreakdown.executable.push({
-        kind: "class",
-        id: pDef.id,
-        name: `${pDef.name} ${pEntry.level}`,
-        note:
-          pDef.id === "justiciar"
-            ? "Sob Custódia, Exaurir, Agarrar Aprimorado (nv 2+), Ataque Incapacitante (nv 2+), Algemar (nv 5+, com Imobilizar) e Algemar Aprimorado (nv 8+) executáveis no motor de combate."
-            : "BBA, resistências, PV, perícias, conjuração e passivos oficiais aplicados no motor.",
-      });
+      const support = describePrestigeClassSupport(pDef);
+      if (support.tier === "executable") {
+        supportBreakdown.executable.push({
+          kind: "class",
+          id: pDef.id,
+          name: `${pDef.name} ${pEntry.level}`,
+          note: support.summaryPt,
+        });
+      } else {
+        supportBreakdown.sheetOnly.push({
+          kind: "class",
+          id: pDef.id,
+          name: `${pDef.name} ${pEntry.level}`,
+          note: support.summaryPt,
+        });
+      }
       if (pDef.id === "justiciar") {
         const manualParts: string[] = [];
         if (pEntry.level >= 3) {
@@ -2736,7 +3108,7 @@ export function compileAndValidateCharacterBlueprint(
             note: manualParts.join("; ") + ".",
           });
         }
-      } else if (pDef.requirements.specialNotePt) {
+      } else if (support.tier === "executable" && pDef.requirements.specialNotePt) {
         supportBreakdown.sheetOnly.push({
           kind: "class",
           id: pDef.id,
@@ -2931,6 +3303,9 @@ export function compileAndValidateCharacterBlueprint(
           tokenId: candidateBuild.tokenId ?? defaultTokenForClass(candidateBuild.classId),
           ...(summary.canonicalHp !== undefined ? { canonicalHp: summary.canonicalHp } : {}),
           ...(summary.hpDivergence !== undefined ? { hpDivergence: summary.hpDivergence } : {}),
+          ...(druidWildShapeUsesPerDay(classLevelOf(candidateBuild, "druid")) > 0
+            ? { druidWildShapePerDay: druidWildShapeUsesPerDay(classLevelOf(candidateBuild, "druid")) }
+            : {}),
         },
     budget: {
       budgetGp: totalWealthBudgetCp / 100,
