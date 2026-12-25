@@ -28,8 +28,8 @@
       "dire-ape"
     ],
     "notes": "Símio atroz pré-histórico Grande (2×2) com cristas ósseas, presas longas, garras curvas e patada dupla.",
-    "bytes": 369564,
-    "sha256": "958990f624b7e013c6cf578b8eb5347b8a7bb1d97867f0ecf3e15b73b6246181",
+    "bytes": 407488,
+    "sha256": "ae574cd9e1dddf1add628b49e87fe599ab660ac27817c0c2df674c84ea227870",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -66,8 +66,8 @@
       "dire-badger"
     ],
     "notes": "Texugo atroz Médio (1×1) com máscara facial listrada preto-e-branco, espinhos ósseos e garras escavadoras.",
-    "bytes": 355868,
-    "sha256": "98beaf4216fdba49922341b295ff5324681f318ef2fed952ab06f377afd01455",
+    "bytes": 382212,
+    "sha256": "beda552d0d3a1ca83c403872f454ab1c330b306ab185a0c7c2c61e4439568f2c",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -105,8 +105,8 @@
       "dire-boar"
     ],
     "notes": "Javali atroz Grande (2×2) couraçado com crista eriçada, esporões nos ombros e enormes presas duplas.",
-    "bytes": 306132,
-    "sha256": "c3bd8a88f00ddec33882803385a043e9ed2c603039f122397d3ed4452a8537d3",
+    "bytes": 385124,
+    "sha256": "ec07705284921fdc60a8ba70e9df0072f232bba1066bb7d62e54069279a8ee63",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -143,8 +143,8 @@
       "dire-weasel"
     ],
     "notes": "Doninha atroz esguia Média (1×1) castanho-ruiva com garganta clara, cauda longa e bote veloz.",
-    "bytes": 352164,
-    "sha256": "b88c51eaca8a5e9988c2c85f3d9a4ae2aef5cec6d24d6539cb0ee8ba8aa10183",
+    "bytes": 361500,
+    "sha256": "9b504a884e048c9855f2c77e563141151605efa23898fb3011da627229ee8e6b",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -182,8 +182,8 @@
       "dire-wolverine"
     ],
     "notes": "Carcaju atroz Grande (2×2) de pelagem chocolate com faixas laterais douradas, espinhos e garras longas.",
-    "bytes": 357536,
-    "sha256": "7407bbf843e91301427e8fa9e9d7f7612f7138b53c0eb3106e798503888795d5",
+    "bytes": 408136,
+    "sha256": "1ed2e69c34624374e9b3e07bba319e0f648dd100914ca3df31011ad12d01a63c",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -220,8 +220,8 @@
       "dog-riding"
     ],
     "notes": "Mastim de montaria Médio (1×1) tigrado com coleira de couro, pequena sela e bote de mordida.",
-    "bytes": 361864,
-    "sha256": "1fcfd1d2a5888d7522c63fb64d8a97d5461b01edb3b744955640f971183c52d3",
+    "bytes": 368140,
+    "sha256": "6da8cf84625cbe35900f9792474201a96fada0016c5c6ea85cb9d87a17fa4d03",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -259,8 +259,8 @@
       "elephant"
     ],
     "notes": "Elefante Enorme (3×3) com orelhas amplas, tromba articulada sinuosa, presas de marfim e chifrada.",
-    "bytes": 501192,
-    "sha256": "6076814fd7a70b0477a3f91a524455f5dd13fee8c1b29d6096e32999f2e67220",
+    "bytes": 486808,
+    "sha256": "bf085fea75b2631852f24b14d86c93bebf94d54bef79fe643203162c57ee066a",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -297,8 +297,8 @@
       "hyena"
     ],
     "notes": "Hiena Média (1×1) de dorso inclinado, crina escura, manchas e mandíbula robusta em bote.",
-    "bytes": 412436,
-    "sha256": "b4abea92f7d0907965fbc2f1581d269562f29e9a2f60c0eb0effd0bc81de8011",
+    "bytes": 357668,
+    "sha256": "87ba47ec249dbc9c9a71f474c0b46085acf5cf0c3e049f20b3d0dda0600f1b93",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -335,8 +335,8 @@
       "lizard-monitor"
     ],
     "notes": "Lagarto monitor (Komodo) Médio (1×1) de escamas oliva-ardósia, língua bifurcada e cauda comprida.",
-    "bytes": 350144,
-    "sha256": "8c20c8bc5d368b774c98f3d7e372c795bb70d85ef7ddc8fa2699389aada46d49",
+    "bytes": 406524,
+    "sha256": "a192b6468170eac565672f8c146d81ef92c25b828510e4963b8e1899012b9065",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.06,
@@ -373,8 +373,8 @@
       "manta-ray"
     ],
     "notes": "Raia-manta Grande (2×2) em nado visual com grandes asas peitorais ondulantes, lobos cefálicos e cauda chicote.",
-    "bytes": 164136,
-    "sha256": "180289e5f7c16ea4001bf4daa6d9c3516906cfa9b8427929a14c25d98527f7b6",
+    "bytes": 188220,
+    "sha256": "0baf92f87677ac0b87b5967c76bdae3370acf556fd2d05826b852dbd02fc9f5a",
     "seconds": {
       "Idle": 2.7,
       "Walk": 1.44,

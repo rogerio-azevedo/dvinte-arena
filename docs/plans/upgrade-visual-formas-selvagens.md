@@ -26,3 +26,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 [Polar e águia em três ângulos](wildshape/first.png) e [outros quatro ursos](wildshape/bears.png). Capturas do GLTFLoader em Idle no tempo zero. O par principal usa câmera fixa por espécie. A malha passou de peças facetadas para contornos contínuos de tronco e focinho, dedos e garras separados e asas com penas sobrepostas. Mantidos os cinco clipes, alturas e pontos de impacto. A águia tem defasagem nas pontas das asas. A queda dos ursos com chifres foi ajustada após o teste de altura. Testes Vitest dos lotes 01/34, registro e transformação passaram, incluindo as duas trocas e reversões via applyAction. Sem publicar.
 
 - [Lote 02 · 3 modelos](wildshape/02.png) — Diferencia as penas caudais e os traços dos raptores e refina o elasmossauro.
+
+- [Lote 05 · 10 modelos](wildshape/05.png) — Refina as feras atrozes, a musculatura dos canídeos, a raia e o elefante.

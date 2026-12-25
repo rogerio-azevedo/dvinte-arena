@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -5,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { BESTIARIO_LOTE05_TOKENS } from "../../../lib/minis/bestiario-lote05";
 import { exportGlb } from "../../../scripts/tokens/export";
-import { sculpt, joint, type Point } from "../forja/sculpt";
+import { joint, type Point } from "../forja/sculpt";
 import { animateLote05, type LegRig, type Lote05Rig } from "./motion";
 
 const SIDES: readonly (-1 | 1)[] = [-1, 1];
@@ -23,7 +24,7 @@ function optimizeGeometry(root: T.Group) {
 }
 
 function buildDireApe(): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy("dire-ape");
   const { rock, rod, lit, finish } = brush;
 
   const fur = 0x262124;
@@ -93,7 +94,7 @@ function buildDireApe(): Lote05Rig {
 }
 
 function buildMustelid(id: "dire-badger" | "dire-weasel" | "dire-wolverine"): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, rod, lit, finish } = brush;
   const badger = id === "dire-badger";
   const weasel = id === "dire-weasel";
@@ -204,7 +205,7 @@ function buildMustelid(id: "dire-badger" | "dire-weasel" | "dire-wolverine"): Lo
 }
 
 function buildDireBoar(): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy("dire-boar");
   const { rock, rod, lit, finish } = brush;
 
   const coat = 0x3b2c25;
@@ -270,7 +271,7 @@ function buildDireBoar(): Lote05Rig {
 
 function buildCanid(id: "dog-riding" | "hyena"): Lote05Rig {
   const hyena = id === "hyena";
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, box, rod, finish } = brush;
 
   const coat = hyena ? 0xc29e67 : 0x996b42;
@@ -353,7 +354,7 @@ function buildCanid(id: "dog-riding" | "hyena"): Lote05Rig {
 }
 
 function buildElephant(): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy("elephant");
   const { rock, rod, plate, finish } = brush;
 
   const skin = 0x71757c;
@@ -465,7 +466,7 @@ function buildElephant(): Lote05Rig {
 }
 
 function buildMonitorLizard(): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy("monitor-lizard");
   const { rock, rod, finish } = brush;
 
   const skin = 0x525d49;
@@ -532,7 +533,7 @@ function buildMonitorLizard(): Lote05Rig {
 }
 
 function buildMantaRay(): Lote05Rig {
-  const brush = sculpt();
+  const brush = anatomy("manta-ray");
   const { rock, rod, plate, finish } = brush;
 
   const back = 0x1e2c42;
