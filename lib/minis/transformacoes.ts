@@ -1,0 +1,42 @@
+import type { MonsterToken } from "./monster-tokens";
+
+// Visual selectors only. A form and its companion must not share the same miniId.
+function shape(id: string, label: string, troll = false): MonsterToken {
+  const height = troll ? 1.69 : 0.83;
+  return {
+    id,
+    label,
+    kind: "embedded",
+    artOnly: true,
+    monsterIds: [],
+    url: `/minis/tokens/monsters/${id}.glb`,
+    size: troll ? "large" : "medium",
+    footprintLabel: troll ? "Grande · 2×2" : "Médio · 1×1",
+    targetHeight: height,
+    scale: height / (troll ? 1.5 : 0.9),
+    previewYaw: troll ? -0.56 : -0.93,
+    clips: { idle: "Idle", walk: "Walk", hit: "Hit", death: "Death" },
+    attack: "melee",
+    attackClips: {
+      melee: "Attack",
+      natural: "Attack",
+      claw: "Attack",
+      ...(!troll ? { tail: "Tail" } : {}),
+      byId: {
+        "claw-right": "Attack",
+        "claw-left": "Claw_Left",
+        bite: "Bite",
+        ...(troll ? { rend: "Rend" } : { tail: "Tail", rake: "Rake" }),
+      },
+    },
+    impactCueMs: troll ? 570 : 380,
+    notes: troll
+      ? "Modelo de transformação independente do Troll das Ruínas."
+      : "Modelo bípede com garras, mordida, cauda e rasgo. Sem efeitos de regras.",
+  };
+}
+export const TRANSFORMATION_TOKENS = [
+  shape("fleshraker", "Fleshraker"),
+  shape("fleshraker-dino", "Dino Sauro"),
+  shape("cave-troll", "Troll das Cavernas", true),
+];

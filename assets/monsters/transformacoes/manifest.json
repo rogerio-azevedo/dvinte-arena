@@ -1,0 +1,146 @@
+[
+  {
+    "id": "fleshraker",
+    "label": "Fleshraker",
+    "kind": "embedded",
+    "artOnly": true,
+    "monsterIds": [],
+    "url": "/minis/tokens/monsters/fleshraker.glb",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "targetHeight": 0.83,
+    "scale": 0.9222222222222222,
+    "previewYaw": -0.93,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack",
+      "tail": "Tail",
+      "byId": {
+        "claw-right": "Attack",
+        "claw-left": "Claw_Left",
+        "bite": "Bite",
+        "tail": "Tail",
+        "rake": "Rake"
+      }
+    },
+    "impactCueMs": 380,
+    "notes": "Modelo bípede com garras, mordida, cauda e rasgo. Sem efeitos de regras.",
+    "bytes": 924992,
+    "sha256": "0fc103591870e975bbb8640a574f9533a1742982a1a7c2cba05f6abc19e2e0d1",
+    "seconds": {
+      "Idle": 2.23,
+      "Walk": 1.019,
+      "Running": 0.63,
+      "Attack": 0.76,
+      "Claw_Left": 0.76,
+      "Bite": 0.76,
+      "Tail": 0.76,
+      "Rake": 0.76,
+      "Hit": 0.42,
+      "Death": 1.27
+    }
+  },
+  {
+    "id": "fleshraker-dino",
+    "label": "Dino Sauro",
+    "kind": "embedded",
+    "artOnly": true,
+    "monsterIds": [],
+    "url": "/minis/tokens/monsters/fleshraker-dino.glb",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "targetHeight": 0.83,
+    "scale": 0.9222222222222222,
+    "previewYaw": -0.93,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack",
+      "tail": "Tail",
+      "byId": {
+        "claw-right": "Attack",
+        "claw-left": "Claw_Left",
+        "bite": "Bite",
+        "tail": "Tail",
+        "rake": "Rake"
+      }
+    },
+    "impactCueMs": 380,
+    "notes": "Modelo bípede com garras, mordida, cauda e rasgo. Sem efeitos de regras.",
+    "bytes": 941092,
+    "sha256": "00d579fbb6667a9b89b3ef37de8c35d1f34ed8339bed52560a77e42f68316e13",
+    "seconds": {
+      "Idle": 2.23,
+      "Walk": 1.019,
+      "Running": 0.63,
+      "Attack": 0.76,
+      "Claw_Left": 0.76,
+      "Bite": 0.76,
+      "Tail": 0.76,
+      "Rake": 0.76,
+      "Hit": 0.42,
+      "Death": 1.27
+    }
+  },
+  {
+    "id": "cave-troll",
+    "label": "Troll das Cavernas",
+    "kind": "embedded",
+    "artOnly": true,
+    "monsterIds": [],
+    "url": "/minis/tokens/monsters/cave-troll.glb",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "targetHeight": 1.69,
+    "scale": 1.1266666666666667,
+    "previewYaw": -0.56,
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attack": "melee",
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack",
+      "claw": "Attack",
+      "byId": {
+        "claw-right": "Attack",
+        "claw-left": "Claw_Left",
+        "bite": "Bite",
+        "rend": "Rend"
+      }
+    },
+    "impactCueMs": 570,
+    "notes": "Modelo de transformação independente do Troll das Ruínas.",
+    "bytes": 892444,
+    "sha256": "7dc8c7f50f007b7980b2cde1117f76e8e42c264fd20df9bf529500a1f38aae03",
+    "seconds": {
+      "Idle": 3.16,
+      "Walk": 1.434,
+      "Running": 0.92,
+      "Attack": 1.1400000000000001,
+      "Claw_Left": 1.1400000000000001,
+      "Bite": 1.1400000000000001,
+      "Rend": 1.1400000000000001,
+      "Hit": 0.597,
+      "Death": 1.53
+    }
+  }
+]
