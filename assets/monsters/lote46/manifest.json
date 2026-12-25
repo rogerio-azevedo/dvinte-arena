@@ -1,0 +1,312 @@
+[
+  {
+    "id": "ruin-swarm",
+    "label": "Enxame da ruína",
+    "size": "tiny",
+    "targetHeight": 0.58,
+    "url": "/minis/tokens/monsters/ruin-swarm.glb",
+    "bytes": 156724,
+    "sha256": "4da25b58503cc949fb9bfd3eb5dd0cd7e3549b22f741772fbeb8a61fc72ec56c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 1.9
+      },
+      {
+        "name": "Walk",
+        "duration": 0.9
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.55
+      },
+      {
+        "name": "Death",
+        "duration": 1.1
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-very-young",
+    "label": "Dragão da força muito jovem",
+    "size": "huge",
+    "targetHeight": 2.28,
+    "url": "/minis/tokens/monsters/force-dragon-very-young.glb",
+    "bytes": 159832,
+    "sha256": "30dffbd02d0573d5df97fb7bdd807873ca05cd2e220728460f4ee7bb2e835586",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-juvenile",
+    "label": "Dragão da força juvenil",
+    "size": "gargantuan",
+    "targetHeight": 2.82,
+    "url": "/minis/tokens/monsters/force-dragon-juvenile.glb",
+    "bytes": 161660,
+    "sha256": "42acf6aaf1404ffb95cc0d74b7fd13938a5c780652b083839831fa2a622ca8cf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.07
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-adult",
+    "label": "Dragão da força adulto",
+    "size": "gargantuan",
+    "targetHeight": 3.12,
+    "url": "/minis/tokens/monsters/force-dragon-adult.glb",
+    "bytes": 174112,
+    "sha256": "57af2202b14a33650ac5ab7e40943ae7074d6a5ba042c112d7fcecca719b8449",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-mature-adult",
+    "label": "Dragão da força adulto maduro",
+    "size": "colossal",
+    "targetHeight": 3.85,
+    "url": "/minis/tokens/monsters/force-dragon-mature-adult.glb",
+    "bytes": 175692,
+    "sha256": "2878c1683f4c7710e5b57400534b90dabcd6bf73c4cbc124c9f3be414805f052",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-old",
+    "label": "Dragão da força velho",
+    "size": "colossal",
+    "targetHeight": 3.96,
+    "url": "/minis/tokens/monsters/force-dragon-old.glb",
+    "bytes": 175764,
+    "sha256": "45862ff149227018332db666e070f2fa31e005896ac57938a78291491aa41da5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-very-old",
+    "label": "Dragão da força muito velho",
+    "size": "colossal",
+    "targetHeight": 4.06,
+    "url": "/minis/tokens/monsters/force-dragon-very-old.glb",
+    "bytes": 176332,
+    "sha256": "3451ac1a002821dfe8c329624df55930a3e6aa3be1ec908ca2d2ffb5c560bb13",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-ancient",
+    "label": "Dragão da força ancião",
+    "size": "colossal",
+    "targetHeight": 4.18,
+    "url": "/minis/tokens/monsters/force-dragon-ancient.glb",
+    "bytes": 184788,
+    "sha256": "5b3f56d7803c4ce59b00006264414ec8b5bc737b3350a5d089298f8291c4da83",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.14
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-wyrm",
+    "label": "Dragão da força wyrm",
+    "size": "colossal",
+    "targetHeight": 4.28,
+    "url": "/minis/tokens/monsters/force-dragon-wyrm.glb",
+    "bytes": 184756,
+    "sha256": "bb799b5702fec504cbec996e539d61cd6e1e053bc0c70f47acb447d1a573dcd5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  },
+  {
+    "id": "force-dragon-great-wyrm",
+    "label": "Dragão da força grande wyrm",
+    "size": "colossal",
+    "targetHeight": 4.42,
+    "url": "/minis/tokens/monsters/force-dragon-great-wyrm.glb",
+    "bytes": 186344,
+    "sha256": "d55be841cba894ec7ce5caf8e7523b461e9a31fd9a8055f2f44459e3acbab6b7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.25
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.16
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.18
+      }
+    ]
+  }
+]

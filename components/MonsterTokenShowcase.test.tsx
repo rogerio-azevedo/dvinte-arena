@@ -1662,4 +1662,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 46 ruin swarm and force dragons with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Enxame da ruína\s*Miúdo/, "ruin-swarm", "tiny", "420 ms"],
+      [/^Dragão da força muito jovem\s*Enorme/, "force-dragon-very-young", "huge", "515 ms"],
+      [/^Dragão da força juvenil\s*Imenso/, "force-dragon-juvenile", "gargantuan", "535 ms"],
+      [/^Dragão da força adulto\s*Imenso/, "force-dragon-adult", "gargantuan", "545 ms"],
+      [/^Dragão da força adulto maduro\s*Colossal/, "force-dragon-mature-adult", "colossal", "555 ms"],
+      [/^Dragão da força velho\s*Colossal/, "force-dragon-old", "colossal", "560 ms"],
+      [/^Dragão da força muito velho\s*Colossal/, "force-dragon-very-old", "colossal", "565 ms"],
+      [/^Dragão da força ancião\s*Colossal/, "force-dragon-ancient", "colossal", "570 ms"],
+      [/^Dragão da força wyrm\s*Colossal/, "force-dragon-wyrm", "colossal", "575 ms"],
+      [/^Dragão da força grande wyrm\s*Colossal/, "force-dragon-great-wyrm", "colossal", "580 ms"],
+      [/^Enxame da ruína\s*Miúdo/, "ruin-swarm", "tiny", "420 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
