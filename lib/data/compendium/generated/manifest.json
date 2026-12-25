@@ -29,7 +29,7 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "47bb706d7e9896ec0740ce51c1f242d1d90aaaa8a938292e2c67a3dbb9835ffc",
+  "contentSha256": "81a336c575feb03bf0a7da38a127413e066519b392dfc987efb48df3ca2e6a56",
   "countsByKind": {
     "monster": 684,
     "equipment-ability": 75,

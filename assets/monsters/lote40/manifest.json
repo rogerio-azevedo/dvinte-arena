@@ -1,0 +1,312 @@
+[
+  {
+    "id": "dream-larva",
+    "label": "Larva do sonho",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/dream-larva.glb",
+    "bytes": 168792,
+    "sha256": "61a14101c575972f2d2806e2f489c197c2208d9c3f67e3ee837f1bf1ff931f81",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "formian-queen",
+    "label": "Formiana rainha",
+    "size": "large",
+    "targetHeight": 1.6,
+    "url": "/minis/tokens/monsters/formian-queen.glb",
+    "bytes": 145708,
+    "sha256": "fb8aab208a5887329c10bbb955966a3ee39fd6a7da5b629d12e145116ed87bcd",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "hecatoncheires",
+    "label": "Hecatônquiro",
+    "size": "huge",
+    "targetHeight": 2.48,
+    "url": "/minis/tokens/monsters/hecatoncheires.glb",
+    "bytes": 435644,
+    "sha256": "d8e4c08a2d86e6e5c0d6ee93f77969126540b07086ac0d6d2de5d6bfd9ec4a94",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "horned-devil",
+    "label": "Diabo chifrudo",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/horned-devil.glb",
+    "bytes": 137484,
+    "sha256": "ca6fad9b4de8821a9a9daa83c9ad0ba035d115686bfdd498f661784b7240bbde",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.98
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "hound-archon-hero-11th-level-paladin",
+    "label": "Herói arconte canino paladino de 11º nível",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/hound-archon-hero-11th-level-paladin.glb",
+    "bytes": 142092,
+    "sha256": "5d775b37870f145f5f9eeb06e475821ab58d711b365a7330b9fd7a994d386539",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "infernal",
+    "label": "Infernal",
+    "size": "large",
+    "targetHeight": 1.82,
+    "url": "/minis/tokens/monsters/infernal.glb",
+    "bytes": 108116,
+    "sha256": "0cd077d3a2be4a6af9510ac846278282d10ff87549a133838a5421d087558aa9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "marilith",
+    "label": "Marilith",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/marilith.glb",
+    "bytes": 138052,
+    "sha256": "7682fb70b57ae6617e198420c4085e10c2e127927124ae947f176864dd052862",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.96
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "nalfeshnee",
+    "label": "Nalfeshnee",
+    "size": "huge",
+    "targetHeight": 2.28,
+    "url": "/minis/tokens/monsters/nalfeshnee.glb",
+    "bytes": 122508,
+    "sha256": "7b7173699819f5f74f5e3b7cf101678a86fabc92b6b5f52735e2a23d4ddab973",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "phaethon",
+    "label": "Phaethon",
+    "size": "gargantuan",
+    "targetHeight": 3.05,
+    "url": "/minis/tokens/monsters/phaethon.glb",
+    "bytes": 93576,
+    "sha256": "b512e7dc14f679b6c687976dcdb90b9960a14f42a80af3dce0fb73ac06af3b41",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "phane",
+    "label": "Phane",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/phane.glb",
+    "bytes": 65408,
+    "sha256": "baf8ec76a09415cb2354c264ca7b57bb56cca84c00268ce87231ee3d40ba62da",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

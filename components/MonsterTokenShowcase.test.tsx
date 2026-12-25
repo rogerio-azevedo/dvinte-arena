@@ -1470,4 +1470,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 40 epic outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Larva do sonho\s*Grande/, "dream-larva", "large", "485 ms"],
+      [/^Formiana rainha\s*Grande/, "formian-queen", "large", "495 ms"],
+      [/^Hecatônquiro\s*Enorme/, "hecatoncheires", "huge", "525 ms"],
+      [/^Diabo chifrudo\s*Grande/, "horned-devil", "large", "490 ms"],
+      [/^Herói arconte canino paladino de 11º nível\s*Médio/, "hound-archon-hero-11th-level-paladin", "medium", "455 ms"],
+      [/^Infernal\s*Grande/, "infernal", "large", "500 ms"],
+      [/^Marilith\s*Grande/, "marilith", "large", "480 ms"],
+      [/^Nalfeshnee\s*Enorme/, "nalfeshnee", "huge", "520 ms"],
+      [/^Phaethon\s*Imenso/, "phaethon", "gargantuan", "545 ms"],
+      [/^Phane\s*Grande/, "phane", "large", "475 ms"],
+      [/^Larva do sonho\s*Grande/, "dream-larva", "large", "485 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
