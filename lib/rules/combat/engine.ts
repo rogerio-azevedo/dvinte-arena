@@ -86,6 +86,17 @@ import {
   type SubstitutionSpellInfo,
 } from "./artifact-substitution";
 import {
+  COMBAT_ROUND_SECONDS,
+  applyTransformationToCombatant,
+  canCastSpellInCurrentForm,
+  findValidTransformationAnchor,
+  formatTransformationDurationPt,
+  listEligibleTransformationForms,
+  revertTransformationOnCombatant,
+  tickTransformationGameTime,
+  validateTransformationRequest,
+} from "../transformation";
+import {
   activeEffectAcDelta,
   activeEffectAttackBonus,
   adjustDamageForType,
@@ -231,6 +242,8 @@ export interface ApplyActionOptions {
   getConcealmentPercent?: (attacker: Combatant, target: Combatant, state: CombatState) => number;
   /** Resolver opcional de magias do compêndio SRD 3.5 para substituição por artefato (injetado pelo servidor). */
   resolveSubstitutionSpell?: (spellId: string) => SubstitutionSpellInfo | null;
+  /** Autoriza explicitamente transformações adjudicadas pelo Mestre (bloqueado para jogadores). */
+  allowGmTransformation?: boolean;
 }
 
 let activeActionOptions: ApplyActionOptions | undefined;
@@ -697,6 +710,63 @@ function stepTurnIndex(state: CombatState): void {
   }
 }
 
+function revertTransformationIfDead(state: CombatState, target: Combatant): void {
+  if (!target.activeTransformation) return;
+  if (!hasCondition(target, "dead") && target.hp > -10) return;
+  const reverted = revertTransformationOnCombatant(state, target);
+  if (reverted.reverted && reverted.previous) {
+    cleanupInvalidHolds(state);
+    log(state, {
+      type: "revert-form",
+      tag: "revert-form",
+      actorId: target.id,
+      targetId: target.id,
+      transformationFormId: reverted.previous.formId,
+      transformationActivationId: reverted.previous.activationId,
+      transformationRevision: reverted.previous.formRevision + 1,
+      message: `${target.name} retorna à forma natural ao morrer (era ${reverted.previousFormNamePt}).`,
+    });
+  }
+}
+
+function tickCombatantTransformation(state: CombatState, actor: Combatant): void {
+  const active = actor.activeTransformation;
+  if (!active) return;
+  if (state.round <= active.startedRound) return;
+  if (active.lastTickedRound === state.round) return;
+  const ticked = tickTransformationGameTime(active, COMBAT_ROUND_SECONDS);
+  if (ticked.expired) {
+    const reverted = revertTransformationOnCombatant(state, actor);
+    cleanupInvalidHolds(state);
+    syncVitalConditions(actor);
+    if (reverted.reverted && reverted.previous) {
+      log(state, {
+        type: "revert-form",
+        tag: "revert-form",
+        actorId: actor.id,
+        targetId: actor.id,
+        transformationFormId: reverted.previous.formId,
+        transformationActivationId: reverted.previous.activationId,
+        transformationRevision: reverted.previous.formRevision + 1,
+        message: `${actor.name} retorna à forma natural: duração de ${reverted.previous.sourceLabelPt} (${reverted.previousFormNamePt}) expirou.`,
+      });
+    }
+    if (actor.hp <= -10) {
+      actor.conditions = ["dead"];
+      actor.activeEffects = [];
+      log(state, {
+        type: "dead",
+        actorId: actor.id,
+        message: `${actor.name} morreu ao encerrar a transformação.`,
+      });
+    }
+    return;
+  }
+  actor.activeTransformation = ticked.next
+    ? { ...ticked.next, lastTickedRound: state.round }
+    : undefined;
+}
+
 function skipInactive(state: CombatState, rng: Rng): void {
   if (state.initiative.length === 0) return;
   const anyonePending = state.combatants.some(
@@ -709,6 +779,15 @@ function skipInactive(state: CombatState, rng: Rng): void {
   while (state.status === "active" && guard < 50) {
     const actor = currentActor(state);
     if (hasCondition(actor, "dead") || actor.hp <= -10 || (actor.kind === "monster" && actor.hp <= 0)) {
+      revertTransformationIfDead(state, actor);
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
+    tickCombatantTransformation(state, actor);
+    if (hasCondition(actor, "dead") || actor.hp <= -10) {
+      checkEnd(state);
+      if (state.status !== "active") return;
       stepTurnIndex(state);
       guard += 1;
       continue;
@@ -746,6 +825,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           if (actor.hp <= -10) {
             actor.conditions = ["dead"];
             actor.activeEffects = [];
+            revertTransformationIfDead(state, actor);
             log(state, {
               type: "dead",
               actorId: actor.id,
@@ -782,6 +862,7 @@ function skipInactive(state: CombatState, rng: Rng): void {
           if (actor.hp <= -10) {
             actor.conditions = ["dead"];
             actor.activeEffects = [];
+            revertTransformationIfDead(state, actor);
             log(state, {
               type: "dead",
               actorId: actor.id,
@@ -1193,6 +1274,7 @@ function hurt(
   const dealt = applyDamage(target, adjusted, effectiveOpts);
   noteRegenSuppression(state, target, damageType, dealt);
   if (hasCondition(target, "dead")) {
+    revertTransformationIfDead(state, target);
     const freed = releaseEngulfedBy(state, target.id);
     for (const unit of freed) {
       log(state, {
@@ -3486,6 +3568,34 @@ function resolveManyshot(
   }
 }
 
+function hasPolymorphSpellAvailable(actor: Combatant): boolean {
+  if (actor.spellcasting === "spontaneous") {
+    return (
+      actor.spells.some((entry) => entry.id === "polymorph") &&
+      actor.spellSlots.some((slot) => slot.level >= 4 && slot.remaining > 0)
+    );
+  }
+  return actor.spells.some((entry) => entry.id === "polymorph" && entry.remaining > 0);
+}
+
+function spendPolymorphSpell(actor: Combatant): boolean {
+  if (actor.spellcasting === "spontaneous") {
+    if (!actor.spells.some((entry) => entry.id === "polymorph")) return false;
+    const slot = actor.spellSlots
+      .filter((entry) => entry.level >= 4 && entry.remaining > 0)
+      .sort((a, b) => a.level - b.level)[0];
+    if (!slot) return false;
+    slot.remaining -= 1;
+    return true;
+  }
+  const entry = actor.spells.find((e) => e.id === "polymorph" && e.remaining > 0);
+  if (!entry) return false;
+  entry.remaining -= 1;
+  const prep = actor.preparedEntries?.find((p) => p.spellId === "polymorph" && !p.spent);
+  if (prep) prep.spent = true;
+  return true;
+}
+
 function spellAvailable(actor: Combatant, spellId: string): boolean {
   let spell;
   try {
@@ -3920,6 +4030,10 @@ function resolveSpell(
 ): void {
   if (!action.spellId) throw new Error("Magia não informada");
   const spell = getSpell(action.spellId);
+  const formCastCheck = canCastSpellInCurrentForm(actor);
+  if (!formCastCheck.allowed) {
+    throw new Error(formCastCheck.reason ?? "Conjuração bloqueada na forma atual");
+  }
   if (!opts.skipSpend && isTacticsV2(state) && isGloballyGrappled(state, actor.id)) {
     const check = canCastInGrappleState(state, actor, spell);
     if (!check.allowed) {
@@ -4841,7 +4955,10 @@ function resolveSpellEffect(
     const target = state.combatants.find((c) => c.id === action.targetId);
     if (!target) throw new Error("Alvo inválido");
     const dispellable = (target.activeEffects ?? []).filter((e) => e.dispellable);
-    if (dispellable.length === 0) {
+    const dispellableForm = target.activeTransformation?.dispellable
+      ? target.activeTransformation
+      : undefined;
+    if (dispellable.length === 0 && !dispellableForm) {
       log(state, {
         type: "info",
         actorId: actor.id,
@@ -4877,6 +4994,41 @@ function resolveSpellEffect(
         }
         if (eff.effectSpecId === "spell:bless") {
           target.feats = target.feats.filter((f) => f !== "blessed");
+        }
+      }
+    }
+    if (dispellableForm) {
+      const dc = 11 + Math.max(1, dispellableForm.sourceLevel);
+      const roll = rollD20(rng);
+      const total = roll + bonus;
+      const ok = total >= dc;
+      log(state, {
+        type: "dispel",
+        actorId: actor.id,
+        targetId: target.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message: ok
+          ? `${actor.name} dissipa ${dispellableForm.sourceLabelPt} (${dispellableForm.formNamePt}) em ${target.name} (${total} vs CD ${dc}).`
+          : `${actor.name} falha ao dissipar ${dispellableForm.sourceLabelPt} (${dispellableForm.formNamePt}) em ${target.name} (${total} vs CD ${dc}).`,
+      });
+      if (ok) {
+        const reverted = revertTransformationOnCombatant(state, target);
+        cleanupInvalidHolds(state);
+        syncVitalConditions(target);
+        if (reverted.reverted && reverted.previous) {
+          log(state, {
+            type: "revert-form",
+            tag: "revert-form",
+            actorId: target.id,
+            targetId: target.id,
+            transformationFormId: reverted.previous.formId,
+            transformationActivationId: reverted.previous.activationId,
+            transformationRevision: reverted.previous.formRevision + 1,
+            message: `${target.name} retorna à forma natural após dissipação (${reverted.previousFormNamePt}).`,
+          });
         }
       }
     }
@@ -6707,7 +6859,7 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
-    if (!globallyGrappled && threatenedByEnemy(state, actor)) {
+    if (!globallyGrappled && threatenedByEnemy(state, actor) && canCastSpellInCurrentForm(actor).allowed) {
       const seenDefensive = new Set<string>();
       for (const spell of actor.spells) {
         if (seenDefensive.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
@@ -6779,32 +6931,54 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
         }
       }
     }
-    const seenSpells = new Set<string>();
-    for (const spell of actor.spells) {
-      if (seenSpells.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
-      seenSpells.add(spell.id);
-      const def = getSpell(spell.id);
-      if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
-      if (def.target === "self") {
-        actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: actor.id });
-      } else if (def.target === "ally") {
-        for (const ally of allies) {
-          if (
-            combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
-            sees(state, actor.position, ally.position, actor.size, ally.size)
-          ) {
-            actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
+    if (canCastSpellInCurrentForm(actor).allowed) {
+      const seenSpells = new Set<string>();
+      for (const spell of actor.spells) {
+        if (seenSpells.has(spell.id) || !spellAvailable(actor, spell.id)) continue;
+        seenSpells.add(spell.id);
+        const def = getSpell(spell.id);
+        if (tacticsV2 && !canCastInGrappleState(state, actor, def).allowed) continue;
+        if (def.target === "self") {
+          actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: actor.id });
+        } else if (def.target === "ally") {
+          for (const ally of allies) {
+            if (
+              combatDistanceFeet(state, actor, ally) <= def.rangeFeet &&
+              sees(state, actor.position, ally.position, actor.size, ally.size)
+            ) {
+              actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: ally.id });
+            }
+          }
+        } else {
+          for (const enemy of enemies) {
+            if (
+              combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
+              sees(state, actor.position, enemy.position, actor.size, enemy.size)
+            ) {
+              actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
+            }
           }
         }
-      } else {
-        for (const enemy of enemies) {
-          if (
-            combatDistanceFeet(state, actor, enemy) <= def.rangeFeet &&
-            sees(state, actor.position, enemy.position, actor.size, enemy.size)
-          ) {
-            actions.push({ type: "cast", actorId: actor.id, spellId: spell.id, targetId: enemy.id });
-          }
-        }
+      }
+    }
+    if (!disabledOnly && actor.activeTransformation?.canVoluntarilyRevert) {
+      actions.push({ type: "revert-form", actorId: actor.id });
+    }
+    if (
+      !disabledOnly &&
+      (actor.druidLevel ?? 0) >= 5 &&
+      (actor.wildShapeUsesRemaining ?? 0) > 0
+    ) {
+      const forms = listEligibleTransformationForms(actor, "wild-shape", { limit: 12 });
+      for (const form of forms) {
+        if (actor.activeTransformation?.formId === form.id) continue;
+        if (!findValidTransformationAnchor(state, actor, form.size)) continue;
+        actions.push({
+          type: "transform",
+          actorId: actor.id,
+          formId: form.id,
+          transformationSource: "wild-shape",
+        });
       }
     }
   }
@@ -7772,6 +7946,86 @@ function applyActionImpl(
     next.rngState = rng.state();
     return next;
   }
+  if (action.type === "transform") {
+    const canStdTransform =
+      !actor.usedStandard &&
+      !actor.usedFullRound &&
+      !hasCondition(actor, "disabled") &&
+      canAct(actor);
+    if (!canStdTransform) {
+      throw new Error("Sem ação padrão disponível para transformar-se.");
+    }
+    if (!action.formId) {
+      throw new Error("Forma de transformação não informada.");
+    }
+    const sourceKind = action.transformationSource ?? "wild-shape";
+    if (sourceKind === "gm-adjudicated" && !options.allowGmTransformation) {
+      throw new Error("Transformação adjudicada exige autorização explícita do Mestre.");
+    }
+    const transformTarget =
+      sourceKind === "polymorph" && action.targetId
+        ? next.combatants.find((c) => c.id === action.targetId && c.team === actor.team)
+        : actor;
+    if (!transformTarget) {
+      throw new Error("Alvo voluntário inválido para Metamorfose.");
+    }
+    if (sourceKind === "polymorph") {
+      if (!hasPolymorphSpellAvailable(actor)) {
+        throw new Error("Metamorfose exige a magia Metamorfose disponível em fonte legítima.");
+      }
+      if (
+        transformTarget.id !== actor.id &&
+        combatDistanceFeet(next, actor, transformTarget) > 5
+      ) {
+        throw new Error("Metamorfose exige toque em alvo aliado adjacente (1,5 m).");
+      }
+    }
+    const transformInput = {
+      sourceKind,
+      formId: action.formId,
+      preferredAnchor: action.transformationAnchor,
+      ...(sourceKind === "polymorph"
+        ? {
+            casterLevel: actor.casterLevel,
+            casterActorId: actor.id,
+            verifiedSpellSource: true,
+          }
+        : {}),
+    };
+    const check = validateTransformationRequest(next, transformTarget, transformInput);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+    const applied = applyTransformationToCombatant(next, transformTarget, transformInput);
+    if (!applied.ok) {
+      throw new Error(applied.error);
+    }
+    if (sourceKind === "polymorph") {
+      spendPolymorphSpell(actor);
+    }
+    spendStandardAction(actor);
+    cleanupInvalidHolds(next);
+    syncVitalConditions(transformTarget);
+    log(next, {
+      type: "transform",
+      tag: "transform",
+      actorId: actor.id,
+      targetId: transformTarget.id,
+      transformationFormId: applied.transformation.formId,
+      transformationActivationId: applied.transformation.activationId,
+      transformationRevision: applied.transformation.formRevision,
+      message: `${transformTarget.name} assume a forma de ${applied.transformation.formNamePt} (${applied.transformation.sourceLabelPt}, ${formatTransformationDurationPt(applied.transformation.remainingDurationSeconds)})${applied.healedHp > 0 ? ` e recupera ${applied.healedHp} PV` : ""}.`,
+    });
+    syncMoveFlag(actor);
+    next.actionLog.push(action);
+    next.rngState = rng.state();
+    checkEnd(next);
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
+      advanceTurn(next, rng, false);
+      next.rngState = rng.state();
+    }
+    return next;
+  }
   const customMove =
     action.type === "move" && action.path && action.path.length >= 2
       ? validateCustomMoveAction(next, actor, action)
@@ -8203,6 +8457,26 @@ function applyActionImpl(
         ? `${actor.name} armou Escudo Infernal (reação imediata autorizada; custo 1 dano CON ao disparar).`
         : `${actor.name} desarmou Escudo Infernal.`,
     });
+  } else if (action.type === "revert-form") {
+    if (!actor.activeTransformation?.canVoluntarilyRevert) {
+      throw new Error("Não há transformação ativa reversível voluntariamente.");
+    }
+    const reverted = revertTransformationOnCombatant(next, actor);
+    spendStandardAction(actor);
+    cleanupInvalidHolds(next);
+    syncVitalConditions(actor);
+    if (reverted.reverted && reverted.previous) {
+      log(next, {
+        type: "revert-form",
+        tag: "revert-form",
+        actorId: actor.id,
+        targetId: actor.id,
+        transformationFormId: reverted.previous.formId,
+        transformationActivationId: reverted.previous.activationId,
+        transformationRevision: reverted.previous.formRevision + 1,
+        message: `${actor.name} retorna à forma natural (encerrou ${reverted.previousFormNamePt}).`,
+      });
+    }
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -8292,6 +8566,18 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if ((a.itemId ?? "") !== (b.itemId ?? "")) return false;
   if ((a.consumableInstanceId ?? "") !== (b.consumableInstanceId ?? "")) return false;
   if ((a.abilityId ?? "") !== (b.abilityId ?? "")) return false;
+  if ((a.formId ?? "") !== (b.formId ?? "")) return false;
+  if ((a.transformationSource ?? "") !== (b.transformationSource ?? "")) return false;
+  if (a.transformationAnchor || b.transformationAnchor) {
+    if (
+      !a.transformationAnchor ||
+      !b.transformationAnchor ||
+      a.transformationAnchor.x !== b.transformationAnchor.x ||
+      a.transformationAnchor.y !== b.transformationAnchor.y
+    ) {
+      return false;
+    }
+  }
   if ((a.holdId ?? "") !== (b.holdId ?? "")) return false;
   if ((a.escapeMethod ?? "") !== (b.escapeMethod ?? "")) return false;
   if ((a.grabIntent ?? "") !== (b.grabIntent ?? "")) return false;

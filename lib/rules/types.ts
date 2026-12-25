@@ -335,6 +335,84 @@ export interface CombatZone {
   label?: string;
 }
 
+export type TransformationSourceKind = "wild-shape" | "polymorph" | "gm-adjudicated";
+
+export interface MorphicWeaponSlotState {
+  slotId: string;
+  kind: "new" | "upgraded";
+  attackId: string;
+  name: string;
+  damage: string;
+  damageType: DamageType;
+}
+
+/**
+ * Snapshot imutável da forma natural do combatente capturado uma única vez ao iniciar a transformação.
+ * Garante retorno exato sem drift de atributos, itens mesclados, ataques ou token base.
+ */
+export interface TransformationBaseSnapshot {
+  miniId?: string;
+  size: Size;
+  reachFeet: number;
+  speed: number;
+  creatureType?: string;
+  abilities: AbilityScores;
+  saves: { fort: number; ref: number; will: number };
+  equipmentAbilityBonuses?: Partial<AbilityScores>;
+  armorBonus: number;
+  shieldBonus: number;
+  wornShieldBonus?: number;
+  naturalArmor: number;
+  maxDex: number | null;
+  armorCategory?: ArmorCategory;
+  armorCheckPenalty?: number;
+  attacks: AttackProfile[];
+  naturalSlots?: NaturalSlot[];
+  abilitiesSpec?: AbilitySpec[];
+  weaponItemId?: string;
+  weaponTwoHanded?: boolean;
+  shieldItemId?: string | null;
+  meldedEquipment?: boolean;
+}
+
+/**
+ * Estado autoritativo de forma temporária compartilhado por Forma Selvagem, Metamorfose e formas adjudicadas.
+ * Nunca muta a ficha canônica nem substitui a identidade do combatente.
+ */
+export interface ActiveTransformation {
+  /** ID monotônico único da ativação (usado para FX 3D sem replay em F5/reconexão). */
+  activationId: string;
+  /** Versão da forma dentro da mesma ativação (incrementa no Multiforme sem novo uso nem cura extra). */
+  formRevision: number;
+  sourceKind: TransformationSourceKind;
+  sourceLabelPt: string;
+  formId: string;
+  formNamePt: string;
+  formType: string;
+  formHd: number;
+  catalogRevision: string;
+  /** Duração em tempo de jogo (segundos de jogo; 1 rodada de combate = 6s). */
+  totalDurationSeconds: number;
+  remainingDurationSeconds: number;
+  startedRound: number;
+  lastTickedRound?: number;
+  canVoluntarilyRevert: boolean;
+  equipmentMelds: boolean;
+  allowsNormalSpellcasting: boolean;
+  /** Garante que a cura natural de entrada da Forma Selvagem ocorra no máximo uma vez por ativação. */
+  initialHealApplied: boolean;
+  /** Polymorph (magia) é dissipável; Forma Selvagem (Sob) não. */
+  dispellable: boolean;
+  sourceLevel: number;
+  casterActorId?: string;
+  /** Sinaliza honestamente se a forma tem asset GLB próprio ("unique") ou usa fallback visual ("fallback"). */
+  visualAssetStatus: "unique" | "fallback";
+  baseSnapshot: TransformationBaseSnapshot;
+  /** Campos extensíveis usados pela Fatia C (Metamorfo de Guerra). */
+  morphicBodyHpBonus?: number;
+  morphicWeapons?: MorphicWeaponSlotState[];
+}
+
 export interface HeroVitals {
   currentHp: number;
   maxHpSnapshot?: number;
@@ -366,6 +444,10 @@ export interface HeroVitals {
   };
   /** Época monotônica de descanso longo do herói para controle de recursos diários. */
   spellRestEpoch?: number;
+  /** Usos diários de Forma Selvagem gastos desde o último descanso longo. */
+  wildShapeUsesSpent?: number;
+  /** Transformação ativa persistida entre cenas e combates segundo tempo de jogo. */
+  activeTransformation?: ActiveTransformation;
   updatedAt: string;
 }
 
@@ -703,7 +785,9 @@ export type CombatActionType =
   | "toggle-hellfire-shield"
   | "hellfire-shield-react"
   | "decline-hellfire-shield"
-  | "bind-vestige";
+  | "bind-vestige"
+  | "transform"
+  | "revert-form";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -765,6 +849,10 @@ export interface CombatAction {
   infusionMetamagic?: "empower" | "enlarge" | "widen" | "energy-substitution";
   /** Vestígio escolhido no ritual de Pacto de Alma (Pactuante). */
   vestigeId?: string;
+  /** Campos de transformação / forma temporária (`transform`). */
+  formId?: string;
+  transformationSource?: TransformationSourceKind;
+  transformationAnchor?: Position;
 }
 
 export interface DieRoll {
@@ -827,6 +915,10 @@ export interface CombatEvent {
   check?: CheckOutcome;
   /** Indica magia ou poder de artefato que exige adjudicação manual do Mestre. */
   manualAdjudication?: boolean;
+  /** Metadados monotônicos de transformação para FX 3D sem replay após reload. */
+  transformationFormId?: string;
+  transformationActivationId?: string;
+  transformationRevision?: number;
 }
 
 export interface CombatPreparedSpellEntry {
@@ -905,6 +997,19 @@ export interface Combatant {
   nonlethalImmune?: boolean;
   /** Nível na classe de prestígio Justiciar (Complete Warrior) para Sob Custódia, Exaurir, Ataque Incapacitante e Algemar. */
   justiciarLevel?: number;
+  /** Nível efetivo na classe Druida (usado para limites de Forma Selvagem; nunca o nível total multiclasse). */
+  druidLevel?: number;
+  /** Nível na classe de prestígio Metamorfo de Guerra (Complete Warrior, 1–5). */
+  warshaperLevel?: number;
+  /** Usos restantes e máximos diários de Forma Selvagem. */
+  wildShapeUsesRemaining?: number;
+  wildShapeUsesMax?: number;
+  /** Formas familiares explícitas do personagem (quando definido, restringe seleção de Forma Selvagem). */
+  familiarWildShapeFormIds?: string[];
+  /** Bônus de atributo vindos de itens equipados (ex.: Cinto +4 FOR), desativados quando o equipamento mescla. */
+  equipmentAbilityBonuses?: Partial<AbilityScores>;
+  /** Estado autoritativo da transformação ativa (Forma Selvagem, Metamorfose, etc.). */
+  activeTransformation?: ActiveTransformation;
   /** Modificador real de Usar Cordas da ficha (para Algemar e CD de Arte da Fuga +10). */
   useRope?: number;
   /** Amarras possuídas em inventário para Algemar (corda, corrente, algemas). */

@@ -8210,6 +8210,67 @@
     "specialQualitiesText": "Low-light vision, scent"
   },
   {
+    "id": "cave-troll",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Troll das Cavernas",
+    "nameEn": "Troll das Cavernas",
+    "aliases": [
+      "cave-troll",
+      "troll das cavernas"
+    ],
+    "tags": [
+      "monstro",
+      "bestiario",
+      "dvinte-variant",
+      "large",
+      "ia-tatica-curada"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "lib/data/srd/monsters.ts",
+      "anchor": "cave-troll",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "ND 8 · Giant · PV 112 · CA 21 · BBA +6.",
+    "descriptionPt": "Troll das Cavernas (Giant, ND 8). PV 112, CA 21, Deslocamento 40 ft. (8 squares), Fort +14, Ref +4, Von +4. Ataques especiais: Dazing blow (Fort DC 22), Improved grab, Pounce, Rake, Rend (4d6+13). Qualidades especiais: Darkvision 90 ft., fast healing 8, low-light vision, scent.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
+    "relatedIds": [],
+    "kind": "monster",
+    "cr": 8,
+    "size": "large",
+    "creatureType": "Giant",
+    "hp": 112,
+    "ac": 21,
+    "bab": 6,
+    "speedFeet": 40,
+    "reachFeet": 10,
+    "saves": {
+      "fort": 14,
+      "ref": 4,
+      "will": 4
+    },
+    "hasCuratedTactics": true,
+    "tacticalProfile": "brute",
+    "tokenStatus": "generic",
+    "specialAttacksText": "Dazing blow (Fort DC 22), Improved grab, Pounce, Rake, Rend (4d6+13)",
+    "specialQualitiesText": "Darkvision 90 ft., fast healing 8, low-light vision, scent"
+  },
+  {
     "id": "celestial-charger-7th-level-cleric",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
@@ -10596,7 +10657,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "medium",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -10610,10 +10672,10 @@
       "status": "structured-pt",
       "wave": 2
     },
-    "summaryPt": "ND 3 · Animal · PV 34 · CA 16 · BBA +3.",
-    "descriptionPt": "Deinonychus (Animal, ND 3). PV 34, CA 16, Deslocamento 60 ft. (12 squares), Fort +8, Ref +6, Von +2. Ataques especiais: Pounce. Qualidades especiais: Low-light vision, scent.",
-    "descriptionEn": "Deinonychus (Large Animal, CR 3). HD 4d8+16 (34 hp); AC 16 (-1 size, +2 Dex, +5 natural), touch 11, flat-footed 14; Atk Talons +6 melee (2d6+4); Full Atk Talons +6 melee (2d6+4) and 2 foreclaws +1 melee (1d3+2) and bite +1 melee (2d4+2); SA Pounce; SQ Low-light vision, scent; SV Fort +8, Ref +6, Will +2; Str 19, Dex 15, Con 19, Int 2, Wis 12, Cha 10.",
-    "support": "reference",
+    "summaryPt": "ND 3 · Animal · PV 34 · CA 17 · BBA +3.",
+    "descriptionPt": "Deinonychus (Animal, ND 3). PV 34, CA 17, Deslocamento 60 ft. (12 squares), Fort +8, Ref +6, Von +2. Ataques especiais: Pounce. Qualidades especiais: Low-light vision, scent.",
+    "descriptionEn": "Deinonychus (Medium Animal, CR 3). HD 4d8+16 (34 hp); AC 17 (+2 Dex, +5 natural), touch 12, flat-footed 15; Atk Talons +7 melee (1d8+4); Full Atk Talons +7 melee (1d8+4) and 2 foreclaws +2 melee (1d3+2) and bite +2 melee (2d4+2); SA Pounce; SQ Low-light vision, scent; SV Fort +8, Ref +6, Will +2; Str 19, Dex 15, Con 19, Int 2, Wis 12, Cha 10.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -10624,10 +10686,10 @@
     "relatedIds": [],
     "kind": "monster",
     "cr": 3,
-    "size": "large",
+    "size": "medium",
     "creatureType": "Animal",
     "hp": 34,
-    "ac": 16,
+    "ac": 17,
     "bab": 3,
     "speedFeet": 60,
     "reachFeet": 5,
@@ -10636,7 +10698,8 @@
       "ref": 6,
       "will": 2
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Pounce",
     "specialQualitiesText": "Low-light vision, scent"
@@ -15424,6 +15487,67 @@
     "tokenStatus": "generic",
     "specialAttacksText": "Berserk",
     "specialQualitiesText": "Construct traits, damage reduction 5/adamantine, darkvision 60 ft., immunity to magic, low-light vision"
+  },
+  {
+    "id": "fleshraker",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Fleshraker (Dinossauro)",
+    "nameEn": "Fleshraker (Dinossauro)",
+    "aliases": [
+      "fleshraker",
+      "fleshraker (dinossauro)"
+    ],
+    "tags": [
+      "monstro",
+      "bestiario",
+      "dvinte-variant",
+      "medium",
+      "ia-tatica-curada"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "lib/data/srd/monsters.ts",
+      "anchor": "fleshraker",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 2
+    },
+    "summaryPt": "ND 2 · Animal · PV 26 · CA 20 · BBA +3.",
+    "descriptionPt": "Fleshraker (Dinossauro) (Animal, ND 2). PV 26, CA 20, Deslocamento 50 ft. (10 squares), Fort +6, Ref +8, Von +3. Ataques especiais: Poison (claws and tail, Fort DC 14, 1d6 Dex), Leaping pounce, Rake (1d6+1 plus poison). Qualidades especiais: Low-light vision, scent.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "limitationsPt": "Combate básico funciona na arena; habilidades especiais listadas em texto aguardam overlay tático (Fase 5).",
+    "relatedIds": [],
+    "kind": "monster",
+    "cr": 2,
+    "size": "medium",
+    "creatureType": "Animal",
+    "hp": 26,
+    "ac": 20,
+    "bab": 3,
+    "speedFeet": 50,
+    "reachFeet": 5,
+    "saves": {
+      "fort": 6,
+      "ref": 8,
+      "will": 3
+    },
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
+    "tokenStatus": "generic",
+    "specialAttacksText": "Poison (claws and tail, Fort DC 14, 1d6 Dex), Leaping pounce, Rake (1d6+1 plus poison)",
+    "specialQualitiesText": "Low-light vision, scent"
   },
   {
     "id": "folugub",
@@ -25007,7 +25131,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "large",
+      "ia-tatica-curada"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25021,10 +25146,10 @@
       "status": "structured-pt",
       "wave": 2
     },
-    "summaryPt": "ND 6 · Animal · PV 79 · CA 16 · BBA +6.",
-    "descriptionPt": "Megaraptor (Animal, ND 6). PV 79, CA 16, Deslocamento 60 ft. (12 squares), Fort +10, Ref +8, Von +4. Ataques especiais: Pounce. Qualidades especiais: Low-light vision, scent.",
-    "descriptionEn": "Megaraptor (Huge Animal, CR 6). HD 8d8+43 (79 hp); AC 16 (-2 size, +2 Dex, +6 natural), touch 10, flat-footed 14; Atk Talons +9 melee (2d8+5); Full Atk Talons +9 melee (2d8+5) and 2 foreclaws +4 melee (1d4+2) and bite +4 melee (2d6+2); SA Pounce; SQ Low-light vision, scent; SV Fort +10, Ref +8, Will +4; Str 21, Dex 15, Con 21, Int 2, Wis 15, Cha 10.",
-    "support": "reference",
+    "summaryPt": "ND 6 · Animal · PV 79 · CA 17 · BBA +6.",
+    "descriptionPt": "Megaraptor (Animal, ND 6). PV 79, CA 17, Deslocamento 60 ft. (12 squares), Fort +10, Ref +8, Von +4. Ataques especiais: Pounce. Qualidades especiais: Low-light vision, scent.",
+    "descriptionEn": "Megaraptor (Large Animal, CR 6). HD 8d8+43 (79 hp); AC 17 (-1 size, +2 Dex, +6 natural), touch 11, flat-footed 15; Atk Talons +10 melee (2d6+5); Full Atk Talons +10 melee (2d6+5) and 2 foreclaws +5 melee (1d4+2) and bite +5 melee (2d6+2); SA Pounce; SQ Low-light vision, scent; SV Fort +10, Ref +8, Will +4; Str 21, Dex 15, Con 21, Int 2, Wis 15, Cha 10.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -25035,19 +25160,20 @@
     "relatedIds": [],
     "kind": "monster",
     "cr": 6,
-    "size": "huge",
+    "size": "large",
     "creatureType": "Animal",
     "hp": 79,
-    "ac": 16,
+    "ac": 17,
     "bab": 6,
     "speedFeet": 60,
-    "reachFeet": 10,
+    "reachFeet": 5,
     "saves": {
       "fort": 10,
       "ref": 8,
       "will": 4
     },
-    "hasCuratedTactics": false,
+    "hasCuratedTactics": true,
+    "tacticalProfile": "skirmisher",
     "tokenStatus": "generic",
     "specialAttacksText": "Pounce",
     "specialQualitiesText": "Low-light vision, scent"

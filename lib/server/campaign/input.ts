@@ -63,6 +63,8 @@ const action = z.strictObject({
     "decline-aoo",
     "power-attack",
     "combat-expertise",
+    "transform",
+    "revert-form",
   ]),
   actorId: token,
   actionId: token.optional(),
@@ -87,6 +89,9 @@ const action = z.strictObject({
   edgeId: revisionToken.optional(),
   accelerated: z.boolean().optional(),
   expectedRevision: revisionToken.optional(),
+  formId: token.optional(),
+  transformationSource: z.enum(["wild-shape", "polymorph"]).optional(),
+  transformationAnchor: pos.optional(),
 });
 export const createInput = z
   .strictObject({

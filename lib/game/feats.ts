@@ -180,7 +180,9 @@ export function featBlockReason(
   if (prereq.turnUndead && !hasTurnUndead(build)) {
     return "Requer a habilidade de expulsar mortos-vivos.";
   }
-  if (prereq.wildShape) return "Requer Forma Selvagem.";
+  if (prereq.wildShape && classLevelOf(build, "druid") < 5) {
+    return "Requer Forma Selvagem (Druida 5º nível).";
+  }
   if (prereq.anyMetamagicFeat && metamagicFeatsIn(chosen).length === 0) {
     return "Requer ao menos um talento metamágico.";
   }

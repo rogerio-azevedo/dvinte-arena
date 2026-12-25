@@ -43,9 +43,10 @@ describe("SRD subset", () => {
     expect(FEATS.find((feat) => feat.id === "agile")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "improved-unarmed-strike")?.effect).toBe("arena");
     expect(FEATS.find((feat) => feat.id === "track")?.effect).toBe("sheet");
-    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(36);
+    expect(FEATS.find((feat) => feat.id === "natural-spell")?.effect).toBe("arena");
+    expect(FEATS.filter((feat) => feat.effect === "arena")).toHaveLength(37);
     expect(FEATS.filter((feat) => feat.effect === "sheet")).toHaveLength(17);
-    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(58);
+    expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(57);
   });
 
   test("has all eleven SRD 3.5 base classes plus validated supplemental classes (Warlock, Binder)", () => {

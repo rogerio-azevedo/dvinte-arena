@@ -278,6 +278,8 @@ export function logTag(type: string): string | null {
   }
   if (type === "constrict") return "Constrição";
   if (type === "climb" || type === "climb-fail") return "Escalar";
+  if (type === "transform") return "Transformação";
+  if (type === "revert-form") return "Forma natural";
   if (type === "fall") return "Queda";
   if (type === "eldritch-blast") return "Rajada Mística";
   if (type === "hellfire-blast") return "Fogo Infernal";

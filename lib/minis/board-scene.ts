@@ -18,7 +18,7 @@ import {
 import { getCatalogItem } from "@/lib/data/srd";
 import { publicAc } from "@/lib/rules/combat/engine";
 import { hasCondition, isOutOfFight } from "@/lib/rules/conditions";
-import type { CombatState, Combatant, Condition, HighlightSquare, Position, Team } from "@/lib/rules/types";
+import type { CombatState, Combatant, Condition, HighlightSquare, Position, Size, Team } from "@/lib/rules/types";
 import {
   TEAM_COLORS,
   disposeObject,
@@ -197,6 +197,7 @@ interface Tween {
 interface Mini {
   id: string;
   miniId?: string;
+  size: Size;
   root: THREE.Group;
   figure: THREE.Group;
   base: THREE.Mesh;
@@ -215,6 +216,7 @@ interface Mini {
   voluntaryPosture: VoluntaryPosture;
   legacyRigidLie: boolean;
   postureToken: number;
+  figureLoadToken: number;
   flash: number;
   flashMaterials: THREE.MeshStandardMaterial[];
   motion?: FigureMotion;
@@ -358,6 +360,7 @@ export class BoardScene {
   private cloudOfWar: CloudOfWarLayer | null = null;
   private lastVisionSynced: ViewerVisionProjection | null | undefined = undefined;
   private visionSyncPrimed = false;
+  private seenTransformEvents = new Set<string>();
   private fogObjects: THREE.Object3D[] = [];
   private diceSyncKey = "";
   private fogPixelRatioActive = false;
@@ -486,6 +489,7 @@ export class BoardScene {
         ? combat.lastMove!
         : null;
     this.syncMinis(incomingMove?.actorId, !wasPrimed || epochChanged);
+    this.syncTransformationTransitionFx(combat, !wasPrimed || epochChanged);
     if (incomingMove) {
       this.startMove(incomingMove.actorId, incomingMove.path, incomingMove.tag);
     }
@@ -1256,6 +1260,7 @@ export class BoardScene {
     const mini: Mini = {
       id: combatant.id,
       miniId: combatantVisualMiniId(combatant),
+      size: combatant.size,
       root,
       figure,
       base,
@@ -1274,6 +1279,7 @@ export class BoardScene {
       voluntaryPosture: "standing",
       legacyRigidLie: false,
       postureToken: 0,
+      figureLoadToken: 0,
       flash: 0,
       flashMaterials: [],
       posedDeath: false,
@@ -1287,14 +1293,132 @@ export class BoardScene {
     return mini;
   }
 
+  private resizeMiniFootprint(mini: Mini, combatant: Combatant): void {
+    const radius = baseRadius(combatant.size);
+    const height = sizeScale(combatant.size);
+    const spec = miniSpec(combatantVisualMiniId(combatant));
+    const visualHeight = height * (spec?.scale ?? 1);
+    const elevation = spec?.elevation ?? 0;
+
+    mini.size = combatant.size;
+    mini.radius = radius;
+    mini.height = height;
+    mini.visualHeight = visualHeight;
+    mini.elevation = elevation;
+    mini.ringKey = "";
+
+    const oldBaseGeo = mini.base.geometry;
+    mini.base.geometry = new THREE.CylinderGeometry(radius, radius * 1.04, BASE_HEIGHT, 40);
+    oldBaseGeo.dispose();
+
+    const oldRingGeo = mini.ring.geometry;
+    mini.ring.geometry = new THREE.CylinderGeometry(
+      radius * 1.045,
+      radius * 1.045,
+      BASE_HEIGHT * 0.7,
+      40,
+      1,
+      true,
+    );
+    oldRingGeo.dispose();
+
+    const oldTurnGeo = mini.turnRing.geometry;
+    mini.turnRing.geometry = new THREE.TorusGeometry(radius * 1.15, 0.035, 10, 48);
+    oldTurnGeo.dispose();
+
+    const oldFacingGeo = mini.facingMark.geometry;
+    mini.facingMark.geometry = new THREE.ConeGeometry(radius * 0.2, radius * 0.38, 3);
+    oldFacingGeo.dispose();
+    mini.facingMark.position.set(0, BASE_HEIGHT + 0.03, radius * 0.78);
+
+    mini.figure.position.y = BASE_HEIGHT + elevation;
+    mini.status.position.y = BASE_HEIGHT + elevation + visualHeight + 0.3;
+  }
+
+  private syncTransformationTransitionFx(combat: CombatState, seedOnly: boolean): void {
+    if (seedOnly) {
+      this.seenTransformEvents.clear();
+    }
+    (combat.log ?? []).forEach((event, index) => {
+      if (event.type !== "transform" && event.type !== "revert-form") return;
+      const key = `${event.seq ?? index}:${event.transformationActivationId ?? ""}:${event.transformationRevision ?? 0}:${event.type}`;
+      if (this.seenTransformEvents.has(key)) return;
+      this.seenTransformEvents.add(key);
+      if (seedOnly) return;
+      const targetId = event.targetId ?? event.actorId;
+      if (!targetId) return;
+      const mini = this.minis.get(targetId);
+      if (!mini) return;
+      this.playTransformTransitionFx(mini, event.type === "revert-form");
+    });
+  }
+
+  private playTransformTransitionFx(mini: Mini, reverting: boolean): void {
+    if (this.reducedMotion || this.disposed) return;
+    const color = reverting ? 0x93c5fd : 0x34d399;
+    const ringGeo = new THREE.TorusGeometry(Math.max(0.45, mini.radius * 1.05), 0.055, 10, 36);
+    const ringMat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 1.2,
+      transparent: true,
+      opacity: 0.9,
+      roughness: 0.3,
+    });
+    const pulseRing = new THREE.Mesh(ringGeo, ringMat);
+    pulseRing.rotation.x = Math.PI / 2;
+    pulseRing.position.copy(mini.root.position);
+    pulseRing.position.y += BASE_HEIGHT + 0.12;
+    this.fxGroup.add(pulseRing);
+
+    const haloGeo = new THREE.CylinderGeometry(
+      mini.radius * 0.9,
+      mini.radius * 1.15,
+      Math.max(1.1, mini.visualHeight * 1.15),
+      24,
+      1,
+      true,
+    );
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(haloGeo, haloMat);
+    halo.position.copy(mini.root.position);
+    halo.position.y += BASE_HEIGHT + Math.max(0.55, mini.visualHeight * 0.55);
+    this.fxGroup.add(halo);
+
+    void this.tween(480, (t) => {
+      const eased = easeOut(t);
+      const scale = 0.75 + eased * 0.95;
+      pulseRing.scale.set(scale, scale, 1);
+      pulseRing.position.y = mini.root.position.y + BASE_HEIGHT + 0.12 + eased * mini.visualHeight * 0.8;
+      ringMat.opacity = 0.9 * (1 - t);
+      halo.scale.set(1 + eased * 0.25, 1, 1 + eased * 0.25);
+      haloMat.opacity = 0.35 * (1 - t);
+    }).then(() => {
+      this.fxGroup.remove(pulseRing, halo);
+      ringGeo.dispose();
+      ringMat.dispose();
+      haloGeo.dispose();
+      haloMat.dispose();
+    });
+  }
+
   private reloadFigure(mini: Mini, combatant: Combatant): void {
     const colors = TEAM_COLORS[combatant.team];
+    const token = ++mini.figureLoadToken;
     mini.miniId = combatantVisualMiniId(combatant);
-    while (mini.figure.children.length > 0) {
-      const child = mini.figure.children[0]!;
-      mini.figure.remove(child);
-      disposeObject(child);
+    if (mini.size !== combatant.size) {
+      this.resizeMiniFootprint(mini, combatant);
     }
+    const spec = miniSpec(mini.miniId);
+    mini.visualHeight = mini.height * (spec?.scale ?? 1);
+    mini.status.position.y = BASE_HEIGHT + mini.elevation + mini.visualHeight + 0.3;
+
     void loadFigure(
       mini.miniId,
       combatant.team,
@@ -1305,12 +1429,22 @@ export class BoardScene {
         shield: combatant.shieldBonus > 0,
       },
     ).then((loaded) => {
-      if (this.disposed || this.minis.get(combatant.id) !== mini) {
+      if (
+        this.disposed ||
+        this.minis.get(combatant.id) !== mini ||
+        mini.figureLoadToken !== token
+      ) {
         disposeObject(loaded);
         return;
       }
+      while (mini.figure.children.length > 0) {
+        const child = mini.figure.children[0]!;
+        mini.figure.remove(child);
+        disposeObject(child);
+      }
       mini.motion = loaded.userData.motion as FigureMotion | undefined;
       mini.elevation = loaded.userData.placeholder ? 0 : ((loaded.userData.elevation as number) ?? 0);
+      mini.status.position.y = BASE_HEIGHT + mini.elevation + mini.visualHeight + 0.3;
       if (!mini.fallen) {
         this.syncVoluntaryPosture(mini, mini.voluntaryPosture, true);
         this.applyRestingPose(mini);
@@ -2939,6 +3073,9 @@ function figureWeaponId(combatant: Combatant): string | undefined {
   return getCatalogItem(id)?.baseId ?? id;
 }
 
-function figureLoadoutKey(combatant: Combatant): string {
-  return `${combatantVisualMiniId(combatant) ?? ""}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
+export function figureLoadoutKey(combatant: Combatant): string {
+  const formKey = combatant.activeTransformation
+    ? `${combatant.activeTransformation.formId}@${combatant.activeTransformation.formRevision}`
+    : "base";
+  return `${combatantVisualMiniId(combatant) ?? ""}:${combatant.size}:${formKey}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
 }

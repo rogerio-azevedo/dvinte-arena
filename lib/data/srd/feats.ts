@@ -90,7 +90,7 @@ export const FEATS: FeatDef[] = [
   { id: "investigator", name: "Investigador", summary: "+2 em Obter Informação e Procurar.", effect: "sheet", skillBonus: { skills: ["search"], amount: 2 } },
   { id: "leadership", name: "Liderança", summary: "Atrai parceiros e seguidores.", effect: "none", prereq: { characterLevel: 6 } },
   { id: "blind-fight", name: "Lutar às Cegas", summary: "Rola de novo a chance de falha por camuflagem.", effect: "none" },
-  { id: "natural-spell", name: "Magia Natural", summary: "Lança magias na forma selvagem.", effect: "none", prereq: { abilities: { wis: 13 }, wildShape: true } },
+  { id: "natural-spell", name: "Magia Natural", summary: "Lança magias na forma selvagem.", effect: "arena", prereq: { abilities: { wis: 13 }, wildShape: true } },
   { id: "spell-penetration", name: "Magia Penetrante", summary: "+2 contra Resistência à Magia.", effect: "arena" },
   { id: "greater-spell-penetration", name: "Magia Penetrante Maior", summary: "+2 adicional contra Resistência à Magia.", effect: "arena", prereq: { feats: ["spell-penetration"] } },
   { id: "combat-casting", name: "Magia em Combate", summary: "+4 Concentração em combate.", effect: "arena" },

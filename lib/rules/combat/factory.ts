@@ -19,6 +19,12 @@ export function makeCombatant(input: {
   nonlethalDamage?: number;
   nonlethalImmune?: boolean;
   justiciarLevel?: number;
+  druidLevel?: number;
+  warshaperLevel?: number;
+  wildShapeUsesMax?: number;
+  wildShapeUsesRemaining?: number;
+  familiarWildShapeFormIds?: string[];
+  equipmentAbilityBonuses?: Partial<AbilityScores>;
   useRope?: number;
   restraints?: Combatant["restraints"];
   restraint?: Combatant["restraint"];
@@ -114,6 +120,20 @@ export function makeCombatant(input: {
     nonlethalDamage: Math.max(0, input.nonlethalDamage ?? 0),
     ...(input.nonlethalImmune ? { nonlethalImmune: true } : {}),
     ...(input.justiciarLevel ? { justiciarLevel: input.justiciarLevel } : {}),
+    ...(input.druidLevel ? { druidLevel: input.druidLevel } : {}),
+    ...(input.warshaperLevel ? { warshaperLevel: input.warshaperLevel } : {}),
+    ...(input.wildShapeUsesMax !== undefined
+      ? {
+          wildShapeUsesMax: input.wildShapeUsesMax,
+          wildShapeUsesRemaining: input.wildShapeUsesRemaining ?? input.wildShapeUsesMax,
+        }
+      : {}),
+    ...(input.familiarWildShapeFormIds?.length
+      ? { familiarWildShapeFormIds: [...input.familiarWildShapeFormIds] }
+      : {}),
+    ...(input.equipmentAbilityBonuses && Object.keys(input.equipmentAbilityBonuses).length > 0
+      ? { equipmentAbilityBonuses: { ...input.equipmentAbilityBonuses } }
+      : {}),
     ...(input.useRope !== undefined ? { useRope: input.useRope } : {}),
     ...(input.restraints?.length ? { restraints: input.restraints.map((r) => ({ ...r })) } : {}),
     ...(input.restraint ? { restraint: { ...input.restraint } } : {}),

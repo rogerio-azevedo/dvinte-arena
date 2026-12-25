@@ -520,11 +520,19 @@ export function classifyCombatAction(
     case "rage":
     case "smite":
     case "lay-on-hands":
+    case "transform":
       return {
         actionKind: "daily_abilities",
         resourceKind: "daily_abilities",
         alwaysSafeFallback: false,
         labelPt: "Habilidade de uso diário",
+      };
+    case "revert-form":
+      return {
+        actionKind: "maneuvers",
+        resourceKind: "none",
+        alwaysSafeFallback: false,
+        labelPt: "Retornar à forma natural",
       };
     case "swap-weapon":
       return {

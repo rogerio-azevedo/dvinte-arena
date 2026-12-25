@@ -1241,6 +1241,26 @@ function scoreAction(
     return { action, score: 32, reasons: ["estabilizarAliado"] };
   }
 
+  if (action.type === "revert-form") {
+    return { action, score: 0, reasons: ["manterForma"] };
+  }
+
+  if (action.type === "transform") {
+    if (actor.activeTransformation) {
+      return { action, score: 0, reasons: ["jaTransformado"] };
+    }
+    if (enemies.length === 0 || actor.hp < actor.maxHp * 0.2) {
+      return { action, score: 0, reasons: ["naoTransformaAgora"] };
+    }
+    const isWarshaper = (actor.warshaperLevel ?? 0) >= 1;
+    const priorityRank = ["fleshraker", "megaraptor", "deinonychus", "bear-brown", "dire-wolf", "tiger"].indexOf(
+      action.formId ?? "",
+    );
+    const rankBonus = priorityRank >= 0 ? Math.max(2, 10 - priorityRank) : 0;
+    const baseScore = (isWarshaper ? 38 : 28) + rankBonus;
+    return { action, score: baseScore, reasons: ["formaSelvagem"] };
+  }
+
   if (action.type === "end-turn") return { action, score: 1, reasons: ["encerrar"] };
   return { action, score: 0, reasons: [] };
 }

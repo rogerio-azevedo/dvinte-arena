@@ -20,12 +20,25 @@ import {
   hellfireBlastExtraDice,
   warlockEldritchBlastDice,
 } from "@/lib/rules/warlock";
-import type { CombatAction, Combatant } from "@/lib/rules/types";
+import {
+  canCastSpellInCurrentForm,
+  formatTransformationDurationPt,
+  listEligibleTransformationForms,
+} from "@/lib/rules/transformation";
+import type { CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
 
-type DrawerKind = "spells" | "invocations" | "tactics" | "swap" | "items";
+type DrawerKind = "spells" | "invocations" | "tactics" | "swap" | "items" | "transform";
+
+const SIZE_LABEL_PT: Partial<Record<Size, string>> = {
+  tiny: "Miúdo",
+  small: "Pequeno",
+  medium: "Médio",
+  large: "Grande",
+  huge: "Enorme",
+};
 
 const ATTACK_CHOICES: { id: AttackChoice; label: string }[] = [
   { id: "normal", label: "Normal" },
@@ -426,6 +439,18 @@ export function ActionBar({
   const actorConDrain = actor?.abilityDrain?.con ?? 0;
   const actorEffCon = actor ? effectiveAbilityScoreDetailed(actor, "con") : null;
   const actorBoundVestiges = actor?.boundVestiges ?? [];
+  const transformActions = legal.filter((action) => action.type === "transform");
+  const revertFormAction = legal.find((action) => action.type === "revert-form");
+  const activeForm = actor?.activeTransformation;
+  const formCastCheck = actor ? canCastSpellInCurrentForm(actor) : { allowed: true };
+  const transformForms =
+    actor && (transformActions.length > 0 || (actor.druidLevel ?? 0) >= 5)
+      ? listEligibleTransformationForms(actor, "wild-shape", { limit: 24 })
+      : [];
+  const transformableFormIds = new Set(transformActions.map((a) => a.formId).filter(Boolean));
+  const hasTransformDrawer = Boolean(
+    actor && (transformActions.length > 0 || revertFormAction || activeForm),
+  );
   const hasNonlethalToggle =
     Boolean(onDamageMode) && legal.some((action) => action.damageMode === "nonlethal");
   const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
@@ -1630,6 +1655,174 @@ export function ActionBar({
       </div>
     ) : null;
 
+  const transformContent = actor && hasTransformDrawer && (
+    <div className="space-y-2.5">
+      {activeForm && (
+        <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/35 px-3 py-2 text-xs text-emerald-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">{activeForm.formNamePt}</span>
+            <span className="text-emerald-300">
+              {formatTransformationDurationPt(activeForm.remainingDurationSeconds)}
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-emerald-200/80">
+            {activeForm.sourceLabelPt} · {activeForm.formHd} DV
+            {activeForm.visualAssetStatus === "fallback" ? " · Modelo provisório" : ""}
+          </p>
+          {revertFormAction && (
+            <button
+              type="button"
+              disabled={disabled}
+              className="mt-2 w-full rounded-lg border border-sky-400/45 bg-sky-900/60 px-2.5 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-800/75 disabled:opacity-45"
+              onClick={() => {
+                onAction(revertFormAction);
+                setDrawer(null);
+              }}
+            >
+              Voltar à forma natural
+            </button>
+          )}
+        </div>
+      )}
+
+      {(actor.druidLevel ?? 0) >= 5 && (
+        <div className="flex items-center justify-between px-0.5 text-[11px] text-[#b9a48a]">
+          <span className="font-semibold uppercase tracking-[0.12em] text-[#d4a054]">
+            Forma Selvagem
+          </span>
+          <span>
+            Usos: {actor.wildShapeUsesRemaining ?? 0}/{actor.wildShapeUsesMax ?? 0}
+          </span>
+        </div>
+      )}
+
+      {transformForms.length > 0 ? (
+        <div className="space-y-1.5">
+          {transformForms.map((form) => {
+            const isCurrent = activeForm?.formId === form.id;
+            const canUseNow =
+              !isCurrent &&
+              !disabled &&
+              (transformableFormIds.has(form.id) || transformActions.length > 0);
+            const atkSummary = form.attacks
+              .map((a) => `${a.name} (${a.damage})`)
+              .slice(0, 3)
+              .join(", ");
+            return (
+              <button
+                key={form.id}
+                type="button"
+                disabled={!canUseNow}
+                className={`flex w-full flex-col gap-0.5 rounded-xl border px-3 text-left transition-colors ${
+                  phone ? "min-h-12 py-2" : "py-2"
+                } ${
+                  isCurrent
+                    ? "border-emerald-500/50 bg-emerald-950/40 text-emerald-100"
+                    : "border-[#d4a054]/20 bg-[#231912] text-[#f3e6d0] hover:border-[#d4a054]/55 hover:bg-[#332419] disabled:opacity-45"
+                }`}
+                onClick={() => {
+                  onAction({
+                    type: "transform",
+                    actorId: actor.id,
+                    formId: form.id,
+                    transformationSource: "wild-shape",
+                  });
+                  setDrawer(null);
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="truncate font-medium">
+                    {form.name}
+                    {isCurrent ? " (ativa)" : ""}
+                  </span>
+                  <span className="shrink-0 text-[11px] text-[#d4a054]">
+                    {SIZE_LABEL_PT[form.size] ?? form.size} · {form.hd} DV
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#b9a48a]">
+                  <span className="truncate">{atkSummary || "Ataques naturais"}</span>
+                  {form.visualAssetStatus === "fallback" && (
+                    <span className="shrink-0 rounded bg-amber-900/45 px-1.5 py-0.5 text-[10px] text-amber-200">
+                      Provisório
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        !activeForm && (
+          <p className="px-1 text-xs text-[#b9a48a]">
+            Nenhuma forma elegível disponível neste turno.
+          </p>
+        )
+      )}
+    </div>
+  );
+
+  const transformButton = hasTransformDrawer && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={activeDrawer === "transform"}
+      title={
+        activeForm
+          ? `Forma ativa: ${activeForm.formNamePt} (${formatTransformationDurationPt(activeForm.remainingDurationSeconds)})`
+          : "Transformar-se em forma animal elegível"
+      }
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-medium" : "h-10 px-3"
+      } ${
+        activeDrawer === "transform"
+          ? "border-emerald-400 bg-emerald-950/75 text-emerald-100"
+          : activeForm
+            ? "border-emerald-500/60 bg-emerald-950/45 text-emerald-200 hover:bg-emerald-900/55"
+            : "border-transparent bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4a3625]"
+      }`}
+      onClick={() => toggleDrawer("transform")}
+    >
+      {activeForm ? `Forma: ${activeForm.formNamePt}` : "Transformar"}
+    </button>
+  );
+
+  const activeFormChip =
+    activeForm ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          disabled={disabled}
+          title={
+            !formCastCheck.allowed
+              ? formCastCheck.reason
+              : `${activeForm.sourceLabelPt} · ${formatTransformationDurationPt(activeForm.remainingDurationSeconds)}`
+          }
+          className={`shrink-0 rounded-full border border-emerald-400/55 bg-emerald-950/90 px-3 text-xs font-medium text-emerald-100 shadow-lg hover:bg-emerald-900/90 ${
+            phone ? "h-9" : "py-1.5"
+          }`}
+          onClick={() => toggleDrawer("transform")}
+        >
+          {activeForm.formNamePt} · {formatTransformationDurationPt(activeForm.remainingDurationSeconds)}
+          {activeForm.visualAssetStatus === "fallback" ? " · provisório" : ""}
+        </button>
+        {revertFormAction && (
+          <button
+            type="button"
+            disabled={disabled}
+            className={`shrink-0 rounded-full border border-sky-400/55 bg-sky-950/90 px-3 text-xs font-medium text-sky-100 shadow-lg hover:bg-sky-900/90 ${
+              phone ? "h-9" : "py-1.5"
+            }`}
+            onClick={() => {
+              onAction(revertFormAction);
+              setDrawer(null);
+            }}
+          >
+            Voltar à forma natural
+          </button>
+        )}
+      </div>
+    ) : null;
+
   const tacticsButton = hasTactics && (
     <button
       type="button"
@@ -1819,6 +2012,7 @@ export function ActionBar({
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
         warlockStatusBadges ||
+        activeFormChip ||
         showPhoneTargets ||
         activeSpellChip ||
         damageModeToggle ||
@@ -1850,6 +2044,7 @@ export function ActionBar({
               className="flex items-center gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]"
             >
               {urgentItems}
+              {activeFormChip}
               {extraContextSlot}
               {warlockStatusBadges}
               {activeSpellChip}
@@ -1875,6 +2070,7 @@ export function ActionBar({
               {invocationsButton}
               {hellfireQuickToggle}
               {stepButton}
+              {transformButton}
               {tacticsButton}
               {swapButton}
               {itemsButton}
@@ -1920,6 +2116,11 @@ export function ActionBar({
             {itemList}
           </BottomSheet>
         )}
+        {activeDrawer === "transform" && hasTransformDrawer && (
+          <BottomSheet title="Transformação" onClose={() => setDrawer(null)}>
+            {transformContent}
+          </BottomSheet>
+        )}
       </div>
     );
   }
@@ -1935,7 +2136,9 @@ export function ActionBar({
             ? "Trocar arma"
             : activeDrawer === "items"
               ? "Itens"
-              : null;
+              : activeDrawer === "transform"
+                ? "Transformação"
+                : null;
 
   const desktopPopoverBody =
     activeDrawer === "spells" && mode === "cast"
@@ -1948,7 +2151,9 @@ export function ActionBar({
             ? swapList
             : activeDrawer === "items" && items.length > 0
               ? itemList
-              : null;
+              : activeDrawer === "transform" && hasTransformDrawer
+                ? transformContent
+                : null;
 
   const showDesktopTargets =
     accessibleTargets &&
@@ -1960,6 +2165,7 @@ export function ActionBar({
   const hasDesktopContextStrip = Boolean(
     urgentItems.length > 0 ||
       warlockStatusBadges ||
+      activeFormChip ||
       activeSpellChip ||
       damageModeToggle ||
       styleButtons ||
@@ -2004,6 +2210,7 @@ export function ActionBar({
       {hasDesktopContextStrip && (
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
+          {activeFormChip}
           {extraContextSlot}
           {warlockStatusBadges}
           {activeSpellChip}
@@ -2037,6 +2244,7 @@ export function ActionBar({
         {modeButtons.slice(1)}
         {invocationsButton}
         {hellfireQuickToggle}
+        {transformButton}
         {tacticsButton}
         {swapButton}
         {itemsButton}

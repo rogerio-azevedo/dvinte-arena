@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2601);
+    expect(entries.length).toBe(2603);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -101,7 +101,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getRaceShard()).toHaveLength(7);
     expect(getConditionShard()).toHaveLength(37);
     expect(getRuleShard()).toHaveLength(41);
-    expect(getMonsterShard()).toHaveLength(682);
+    expect(getMonsterShard()).toHaveLength(684);
 
     expect(OGL_NOTICE_PT).toMatch(/OGL|Open Game License/i);
     expect(OGL_SECTION_15.some((line) => line.includes("System Reference Document"))).toBe(true);

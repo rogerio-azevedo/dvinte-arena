@@ -1208,6 +1208,9 @@ export function combatantFromBuild(
   const monkLevel = classLevelOf(build, "monk");
   const barbarianLevel = classLevelOf(build, "barbarian");
   const paladinLevel = classLevelOf(build, "paladin");
+  const druidLevel = classLevelOf(build, "druid");
+  const warshaperLevel = classLevelOf(build, "warshaper");
+  const wildShapeUsesMax = druidWildShapeLimits(druidLevel)?.usesPerDay;
   const combatant = makeCombatant({
     id: build.id,
     name: build.name,
@@ -1219,6 +1222,12 @@ export function combatantFromBuild(
     abilities: scores,
     hp,
     justiciarLevel,
+    ...(druidLevel > 0 ? { druidLevel } : {}),
+    ...(warshaperLevel > 0 ? { warshaperLevel } : {}),
+    ...(wildShapeUsesMax ? { wildShapeUsesMax, wildShapeUsesRemaining: wildShapeUsesMax } : {}),
+    ...(Object.keys(loadout.abilities).length > 0
+      ? { equipmentAbilityBonuses: loadout.abilities }
+      : {}),
     useRope: useRopeSkill?.total,
     restraints,
     creatureType: prestigePassives.isConstruct ? "Construct" : "Humanoid",

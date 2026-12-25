@@ -4045,6 +4045,8 @@ export async function executeGmSessionCommand(
             spentSpontaneousSlots: undefined,
             dailyClassResources: undefined,
             abilityDamage: nextAbilityDamage,
+            wildShapeUsesSpent: 0,
+            activeTransformation: undefined,
             spellRestEpoch: (hero.vitals.spellRestEpoch ?? 1) + 1,
             updatedAt: nowIso,
           };

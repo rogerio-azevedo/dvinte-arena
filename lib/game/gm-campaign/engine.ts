@@ -6,13 +6,17 @@ import { applyAction, currentActor, startCombat, type ApplyActionOptions } from 
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
 import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
+import { keyOf } from "@/lib/rules/grid";
 import {
   footprintCells,
   footprintSupported,
   occupiedTerrainKeys,
   validateTerrainLayout,
 } from "@/lib/rules/terrain";
-import { keyOf } from "@/lib/rules/grid";
+import {
+  hydrateActiveTransformationOnCombatant,
+  tickTransformationGameTime,
+} from "@/lib/rules/transformation";
 import type {
   ActiveEffect,
   ArenaMap,
@@ -117,7 +121,6 @@ export function extractHeroVitals(
   const mergedSpent = Array.from(
     new Set([...(previousVitals?.spentPreparedEntryIds ?? []), ...spentFromCombat]),
   );
-
   let spentSpontaneousSlots: Record<string, number> | undefined = previousVitals?.spentSpontaneousSlots
     ? { ...previousVitals.spentSpontaneousSlots }
     : undefined;
@@ -155,6 +158,14 @@ export function extractHeroVitals(
       ? { ...combatant.abilityDrain }
       : undefined;
 
+  const wildShapeUsesSpent =
+    combatant.wildShapeUsesMax !== undefined
+      ? Math.max(
+          0,
+          combatant.wildShapeUsesMax -
+            (combatant.wildShapeUsesRemaining ?? combatant.wildShapeUsesMax),
+        )
+      : previousVitals?.wildShapeUsesSpent;
   return {
     currentHp: combatant.hp,
     maxHpSnapshot: combatant.maxHp,
@@ -170,6 +181,30 @@ export function extractHeroVitals(
       ? { consumableSyncCursor: { ...previousVitals.consumableSyncCursor } }
       : {}),
     spellRestEpoch: previousVitals?.spellRestEpoch ?? 1,
+    ...(wildShapeUsesSpent !== undefined && wildShapeUsesSpent > 0
+      ? { wildShapeUsesSpent }
+      : {}),
+    ...(combatant.activeTransformation
+      ? { activeTransformation: structuredClone(combatant.activeTransformation) }
+      : {}),
+    updatedAt: nowIso,
+  };
+}
+
+/**
+ * Avança o tempo de jogo narrativo fora de combate (minutos/horas pelo Mestre) sobre vitais persistidos,
+ * expirando transformações temporárias sem usar relógio real de parede.
+ */
+export function advanceHeroVitalsGameTime(
+  vitals: HeroVitals,
+  elapsedSeconds: number,
+  nowIso: string,
+): HeroVitals {
+  if (!vitals.activeTransformation || elapsedSeconds <= 0) return vitals;
+  const ticked = tickTransformationGameTime(vitals.activeTransformation, elapsedSeconds);
+  return {
+    ...vitals,
+    activeTransformation: ticked.next,
     updatedAt: nowIso,
   };
 }
@@ -275,6 +310,15 @@ export function applyHeroVitalsToCombatant(combatant: Combatant, vitals?: HeroVi
   }
   if (combatant.abilityDamage?.con || combatant.abilityDrain?.con) {
     syncConHpFromAbilityShift(combatant);
+  }
+  if (combatant.wildShapeUsesMax !== undefined && vitals.wildShapeUsesSpent !== undefined) {
+    combatant.wildShapeUsesRemaining = Math.max(
+      0,
+      combatant.wildShapeUsesMax - Math.max(0, vitals.wildShapeUsesSpent),
+    );
+  }
+  if (vitals.activeTransformation) {
+    hydrateActiveTransformationOnCombatant(combatant, vitals.activeTransformation);
   }
   combatant.hp = Math.min(combatant.maxHp, vitals.currentHp);
   combatant.nonlethalDamage = Math.max(0, Math.floor(vitals.nonlethalDamage ?? 0));

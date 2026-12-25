@@ -12491,6 +12491,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "cave-troll",
+    "kind": "monster",
+    "category": "Giant",
+    "editionScope": "dvinte-variant",
+    "namePt": "Troll das Cavernas",
+    "nameEn": "Troll das Cavernas",
+    "aliases": [
+      "cave-troll",
+      "troll das cavernas"
+    ],
+    "tags": [
+      "monstro",
+      "bestiario",
+      "dvinte-variant",
+      "large",
+      "ia-tatica-curada"
+    ],
+    "summaryPt": "ND 8 · Giant · PV 112 · CA 21 · BBA +6.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "cr": 8,
+    "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "celestial-charger-7th-level-cleric",
     "kind": "monster",
     "category": "Magical Beast",
@@ -19891,10 +19923,11 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "medium",
+      "ia-tatica-curada"
     ],
-    "summaryPt": "ND 3 · Animal · PV 34 · CA 16 · BBA +3.",
-    "support": "reference",
+    "summaryPt": "ND 3 · Animal · PV 34 · CA 17 · BBA +3.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -27352,6 +27385,38 @@
       "wizard": 6
     },
     "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "fleshraker",
+    "kind": "monster",
+    "category": "Animal",
+    "editionScope": "dvinte-variant",
+    "namePt": "Fleshraker (Dinossauro)",
+    "nameEn": "Fleshraker (Dinossauro)",
+    "aliases": [
+      "fleshraker",
+      "fleshraker (dinossauro)"
+    ],
+    "tags": [
+      "monstro",
+      "bestiario",
+      "dvinte-variant",
+      "medium",
+      "ia-tatica-curada"
+    ],
+    "summaryPt": "ND 2 · Animal · PV 26 · CA 20 · BBA +3.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "cr": 2,
+    "translationStatus": "structured-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -42786,10 +42851,11 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "large",
+      "ia-tatica-curada"
     ],
-    "summaryPt": "ND 6 · Animal · PV 79 · CA 16 · BBA +6.",
-    "support": "reference",
+    "summaryPt": "ND 6 · Animal · PV 79 · CA 17 · BBA +6.",
+    "support": "partial",
     "supportedModes": [
       "compendium",
       "arena",
@@ -45235,10 +45301,12 @@
       "general"
     ],
     "summaryPt": "Lança magias na forma selvagem.",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": null,
