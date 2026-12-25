@@ -1,0 +1,312 @@
+[
+  {
+    "id": "tarrasque",
+    "label": "Tarrasque",
+    "size": "colossal",
+    "targetHeight": 4.1,
+    "url": "/minis/tokens/monsters/tarrasque.glb",
+    "bytes": 152692,
+    "sha256": "b73a6b9316e1ce160dc35cbdfcf17f7c7c31fd0541d9c74b1d2930d5c3d1a95f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "tayellah",
+    "label": "Tayellah",
+    "size": "gargantuan",
+    "targetHeight": 2.95,
+    "url": "/minis/tokens/monsters/tayellah.glb",
+    "bytes": 278524,
+    "sha256": "97161f9be78ac19ba34f9b534557f2bfa231a9157d27c7b192d4f6a20c8f04dd",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "three-headed-sirrush",
+    "label": "Sirrush de três cabeças",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/three-headed-sirrush.glb",
+    "bytes": 195340,
+    "sha256": "d63d1ed1887105707259dcfc872417ffc56a3040e03d4c5638b62ad9090009c6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "angel-astral-deva",
+    "label": "Anjo deva astral",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/angel-astral-deva.glb",
+    "bytes": 178864,
+    "sha256": "ccfe45e65abbd046acd11875b71d02eba5635b69c54d69acafa4a4fd0570f2b9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "angel-planetar",
+    "label": "Anjo planetar",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/angel-planetar.glb",
+    "bytes": 171960,
+    "sha256": "6850c0ec703078df271f24a74f6136d4e8f491cd39008b402cf2eebefcc5b26d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "angel-solar",
+    "label": "Anjo solar",
+    "size": "large",
+    "targetHeight": 1.82,
+    "url": "/minis/tokens/monsters/angel-solar.glb",
+    "bytes": 223952,
+    "sha256": "423ff2c82a8187a75e7825f215cc94da34a08138b09a61ba05886e7e28d574ec",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "balor",
+    "label": "Balor",
+    "size": "large",
+    "targetHeight": 1.84,
+    "url": "/minis/tokens/monsters/balor.glb",
+    "bytes": 153504,
+    "sha256": "4978119f8855e7ccd51d220e882cf7140c4db6a42965aefb0cce3ccd9a912bf1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "behemoth-eagle",
+    "label": "Águia colossal",
+    "size": "colossal",
+    "targetHeight": 3.85,
+    "url": "/minis/tokens/monsters/behemoth-eagle.glb",
+    "bytes": 130000,
+    "sha256": "32a3508315bc2b9a1b7aee36368adeeb5ba46568633b59d71d4ea7aa02bc5910",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.08
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "behemoth-gorilla",
+    "label": "Gorila colossal",
+    "size": "huge",
+    "targetHeight": 2.35,
+    "url": "/minis/tokens/monsters/behemoth-gorilla.glb",
+    "bytes": 118432,
+    "sha256": "a71474c90bdad7dd5cc6323cfe3e8b822fbed7b92fdc369d2d190d369bf3a276",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "chichimec",
+    "label": "Chichimec",
+    "size": "medium",
+    "targetHeight": 1.06,
+    "url": "/minis/tokens/monsters/chichimec.glb",
+    "bytes": 148404,
+    "sha256": "3decf746e1cc593a543c1d2ee7a855c072b1f9b052330149c5249118aa8e346c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

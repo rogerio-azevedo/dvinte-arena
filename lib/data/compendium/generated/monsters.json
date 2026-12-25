@@ -1843,7 +1843,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -1884,7 +1885,7 @@
       "will": 12
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, stun",
     "specialQualitiesText": "Damage reduction 10/evil, darkvision 60 ft., low-light vision, immunity to acid, cold, and petrification, protective aura, electricity resistance 10, fire resistance 10, spell resistance 30, tongues, uncanny dodge"
   },
@@ -1904,7 +1905,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -1945,7 +1947,7 @@
       "will": 15
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, spells",
     "specialQualitiesText": "Damage reduction 10/evil, darkvision 60 ft., low-light vision, immunity to acid, cold, and petrification, protective aura, regeneration 10, electricity resistance 10, fire resistance 10, spell resistance 30, tongues"
   },
@@ -1965,7 +1967,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -2006,7 +2009,7 @@
       "will": 20
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, spells",
     "specialQualitiesText": "Damage reduction 15/epic and evil, darkvision 60 ft., low-light vision, immunity to acid, cold, and petrification, protective aura, regeneration 15, electricity resistance 10, fire resistance 10, spell resistance 32, tongues"
   },
@@ -3361,7 +3364,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -3402,7 +3406,7 @@
       "will": 19
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Death throes, entangle, spell-like abilities, summon demon, vorpal sword",
     "specialQualitiesText": "Damage reduction 15/cold iron and good, darkvision 60 ft., flaming body, immunity to electricity, fire, and poison, acid resistance 10, cold resistance 10, spell resistance 28, telepathy 100 ft., true seeing"
   },
@@ -4033,7 +4037,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -4073,7 +4078,7 @@
       "will": 16
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Evasion, spell resistance 30"
   },
   {
@@ -4092,7 +4097,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -4133,7 +4139,7 @@
       "will": 16
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rend 8d8+20",
     "specialQualitiesText": "Scent, spell resistance 30"
   },
@@ -8766,7 +8772,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -8807,7 +8814,7 @@
       "will": 17
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, summon air elemental, Charisma drain",
     "specialQualitiesText": "Abomination traits, fast healing 10, spell resistance 33, damage reduction 10/good and epic, electricity immunity"
   },
@@ -35874,7 +35881,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -35915,7 +35923,7 @@
       "will": 20
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Augmented critical, frightful presence, improved grab, rush, swallow whole",
     "specialQualitiesText": "Carapace, damage reduction 15/epic, immunity to fire, poison, disease, energy drain, and ability damage, regeneration 40, scent, spell resistance 32"
   },
@@ -35933,7 +35941,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -35974,7 +35983,7 @@
       "will": 22
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce, improved grab, rake 4d6+15",
     "specialQualitiesText": "Spell resistance 34, damage reduction 10/epic"
   },
@@ -36419,7 +36428,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36460,7 +36470,7 @@
       "will": 33
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce, stunning roar",
     "specialQualitiesText": "Blindsight 350 ft., damage reduction 10/epic, darkvision 60 ft., fast healing 25, low-light vision, spell resistance 42, scent; acid resistance 15, cold resistance 15, electricity resistance 15, fire resistance 15, sonic resistance 15"
   },

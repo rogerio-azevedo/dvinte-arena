@@ -73,7 +73,6 @@ describe("Bestiário Global — Lote 26 (5 fadas e 5 mefites)", () => {
       expect(catalog.find((item) => item.id === c.id)?.token).toBe("unique");
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
-    expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 

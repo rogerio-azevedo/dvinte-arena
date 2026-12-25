@@ -351,8 +351,12 @@ test("maps greater-barghest to Large 2x2 scale while preserving unrelated fiends
     expect(miniSpec(ownId)?.url).toBe(`/minis/tokens/monsters/${ownId}.glb`);
   }
 
-  // Unrelated outsiders outside CR 1-13 remain generic
-  for (const untouchedId of ["balor", "angel-astral-deva"]) {
+  // Unrelated epic creatures not yet built remain generic (balor and angel-astral-deva now have Lote 39 unique GLBs)
+  for (const ownId of ["balor", "angel-astral-deva"]) {
+    expect(resolveMonsterToken(ownId)?.id).toBe(ownId);
+    expect(miniSpec(ownId)?.url).toBe(`/minis/tokens/monsters/${ownId}.glb`);
+  }
+  for (const untouchedId of ["prismatic-dragon-young-adult"]) {
     expect(resolveMonsterToken(untouchedId)).toBeUndefined();
     expect(miniSpec(untouchedId)?.url).toBe(KAYKIT_GENERIC_ENEMY);
   }

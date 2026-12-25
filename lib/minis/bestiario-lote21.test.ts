@@ -73,7 +73,6 @@ describe("Bestiário Global — Lote 21 (7 humanoides monstruosos e 3 aberraçõ
       expect(catalog.find((item) => item.id === c.id)?.token).toBe("unique");
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
-    expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 

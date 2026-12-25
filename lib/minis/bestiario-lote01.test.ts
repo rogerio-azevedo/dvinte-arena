@@ -43,7 +43,6 @@ describe("Bestiário Global — Lote 01 (equídeos e ursos)", () => {
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
     // Preserves unmapped monsters outside the CR 1–13 scope
-    expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 

@@ -73,7 +73,6 @@ describe("Bestiário Global — Lote 11 (bestas mágicas e licantropos rato/lobo
       expect(catalog.find((item) => item.id === c.id)?.token).toBe("unique");
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
-    expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
     expect(miniSpec("prismatic-dragon-young-adult")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 

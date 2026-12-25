@@ -1438,4 +1438,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 39 epic bosses with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Tarrasque\s*Colossal/, "tarrasque", "colossal", "560 ms"],
+      [/^Tayellah\s*Imenso/, "tayellah", "gargantuan", "530 ms"],
+      [/^Sirrush de três cabeças\s*Grande/, "three-headed-sirrush", "large", "485 ms"],
+      [/^Anjo deva astral\s*Médio/, "angel-astral-deva", "medium", "450 ms"],
+      [/^Anjo planetar\s*Grande/, "angel-planetar", "large", "485 ms"],
+      [/^Anjo solar\s*Grande/, "angel-solar", "large", "495 ms"],
+      [/^Balor\s*Grande/, "balor", "large", "500 ms"],
+      [/^Águia colossal\s*Colossal/, "behemoth-eagle", "colossal", "540 ms"],
+      [/^Gorila colossal\s*Enorme/, "behemoth-gorilla", "huge", "515 ms"],
+      [/^Chichimec\s*Médio/, "chichimec", "medium", "445 ms"],
+      [/^Tarrasque\s*Colossal/, "tarrasque", "colossal", "560 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

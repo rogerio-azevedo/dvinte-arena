@@ -4061,7 +4061,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 14 · Outsider · PV 102 · CA 29 · BBA +12.",
     "support": "reference",
@@ -4093,7 +4094,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 16 · Outsider · PV 133 · CA 32 · BBA +14.",
     "support": "reference",
@@ -4125,7 +4127,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 23 · Outsider · PV 209 · CA 35 · BBA +22.",
     "support": "reference",
@@ -6836,7 +6839,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 20 · Outsider · PV 290 · CA 35 · BBA +20.",
     "support": "reference",
@@ -7691,7 +7695,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 18 · Outsider · PV 220 · CA 24 · BBA +21.",
     "support": "automated",
@@ -7723,7 +7728,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 19 · Outsider · PV 366 · CA 38 · BBA +21.",
     "support": "reference",
@@ -13319,7 +13325,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 21 · Outsider · PV 425 · CA 39 · BBA +27.",
     "support": "reference",
@@ -70823,7 +70830,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 20 · Magical Beast · PV 858 · CA 35 · BBA +48.",
     "support": "reference",
@@ -70853,7 +70861,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 24 · Magical Beast · PV 635 · CA 44 · BBA +34.",
     "support": "reference",
@@ -71474,7 +71483,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 28 · Magical Beast · PV 1102 · CA 50 · BBA +45.",
     "support": "reference",
