@@ -40854,7 +40854,8 @@
       "greater luminous armor",
       "luminous armor greater",
       "armadura luminosa maior",
-      "armadura luminosa"
+      "armadura luminosa",
+      "armadura de luz maior"
     ],
     "tags": [
       "magia",
@@ -41633,6 +41634,8 @@
       "vestimenta magica",
       "vestimenta mágica",
       "roupa encantada",
+      "roupas encantadas",
+      "vestimenta encantada",
       "magic vestment"
     ],
     "tags": [
@@ -56153,6 +56156,7 @@
       "righteous wrath of the faithful",
       "ira justa dos fieis",
       "ira justa dos fiéis",
+      "furia justa dos fieis",
       "rwotf"
     ],
     "tags": [
@@ -67866,11 +67870,14 @@
     "id": "spikes",
     "kind": "spell",
     "editionScope": "dvinte-variant",
-    "namePt": "Espinhos",
+    "namePt": "Espinhos (Estacas)",
     "nameEn": "Spikes",
     "aliases": [
       "spikes",
-      "espinhos"
+      "espinhos",
+      "espinho",
+      "estacas",
+      "estaca"
     ],
     "tags": [
       "magia",
@@ -74958,7 +74965,8 @@
       "vigor, mass lesser",
       "mass lesser vigor",
       "vigor mass lesser",
-      "vigor menor em massa"
+      "vigor menor em massa",
+      "vigor em massa menor"
     ],
     "tags": [
       "magia",

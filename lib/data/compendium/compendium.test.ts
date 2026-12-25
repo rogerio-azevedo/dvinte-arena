@@ -297,10 +297,12 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(resolveCompendiumEntry("luminous-armor-greater", "spell").support).toBe("partial");
     expect(resolveCompendiumEntry("wish", "spell").support).toBe("reference");
 
-    // Busca bilíngue e aliases PT-BR (incluindo "roupa encantada" -> Vestimenta Mágica e domínios variantes)
+    // Busca bilíngue e aliases PT-BR (incluindo "roupa encantada" -> Vestimenta Mágica, "estacas" -> Espinhos e domínios variantes)
     expect(searchCompendium({ query: "roupa encantada", kinds: ["spell"] }).items[0]?.id).toBe(
       "magic-vestment",
     );
+    expect(searchCompendium({ query: "estacas", kinds: ["spell"] }).items[0]?.id).toBe("spikes");
+    expect(searchCompendium({ query: "espinhos", kinds: ["spell"] }).items[0]?.id).toBe("spikes");
     const purif = searchCompendium({ kinds: ["spell"], spellList: "domain:purification", pageSize: 20 });
     expect(purif.items.map((item) => item.id)).toEqual(
       expect.arrayContaining(["recitation", "righteous-wrath-of-the-faithful", "sunburst"]),

@@ -516,6 +516,7 @@ export function getDvinteVariantSpells(): SpellEntry[] {
         "righteous wrath of the faithful",
         "ira justa dos fieis",
         "ira justa dos fiéis",
+        "furia justa dos fieis",
         "rwotf",
       ],
       tags: ["magia", "enchantment", "mind-affecting", "circulo-5", "spell-compendium", "dvinte-variant"],
@@ -618,6 +619,7 @@ export function getDvinteVariantSpells(): SpellEntry[] {
         "mass lesser vigor",
         "vigor mass lesser",
         "vigor menor em massa",
+        "vigor em massa menor",
       ],
       tags: ["magia", "conjuration", "circulo-3", "spell-compendium", "dvinte-variant"],
       source: supplementSource(
@@ -662,9 +664,9 @@ export function getDvinteVariantSpells(): SpellEntry[] {
       ruleset: COMPENDIUM_RULESET,
       rulesVersion: COMPENDIUM_RULES_VERSION,
       editionScope: "dvinte-variant",
-      namePt: "Espinhos",
+      namePt: "Espinhos (Estacas)",
       nameEn: "Spikes",
-      aliases: ["spikes", "espinhos"],
+      aliases: ["spikes", "espinhos", "espinho", "estacas", "estaca"],
       tags: ["magia", "transmutation", "circulo-3", "spell-compendium", "dvinte-variant"],
       source: supplementSource(
         "Suplemento D&D 3.5 — Spell Compendium, p. 202 (orig. Complete Divine, p. 181; apenas regras mecânicas em texto próprio)",
@@ -674,7 +676,7 @@ export function getDvinteVariantSpells(): SpellEntry[] {
       summaryPt:
         "Arma corpo a corpo de madeira ganha +2 melhoria no ataque, +1/NC (máx. +10) melhoria no dano e dobra a margem de crítico (1 hora/NC).",
       descriptionPt:
-        "Transmutação (Spell Compendium, p. 202). Faz brotar espinhos mágicos em uma arma corpo a corpo de madeira tocada (como bordão, clava ou clava grande) por 1 hora/NC. A arma causa dano de concussão e perfuração, recebe +2 de bônus de melhoria nas jogadas de ataque, +1 por nível de conjurador (máximo +10) de bônus de melhoria no dano (sem acumular com melhoria pré-existente) e dobra sua margem de ameaça de crítico (não acumula com Afiada nem Sucesso Decisivo Aprimorado).",
+        "Transmutação (Spell Compendium, p. 202; também conhecida como Estacas em Complete Divine). Faz brotar espinhos/estacas mágicas em uma arma corpo a corpo de madeira tocada (como bordão, clava ou clava grande) por 1 hora/NC. A arma causa dano de concussão e perfuração, recebe +2 de bônus de melhoria nas jogadas de ataque, +1 por nível de conjurador (máximo +10) de bônus de melhoria no dano (sem acumular com melhoria pré-existente) e dobra sua margem de ameaça de crítico (não acumula com Afiada nem Sucesso Decisivo Aprimorado).",
       support: "partial",
       supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
       limitationsPt:
@@ -715,6 +717,7 @@ export function getDvinteVariantSpells(): SpellEntry[] {
         "luminous armor greater",
         "armadura luminosa maior",
         "armadura luminosa",
+        "armadura de luz maior",
       ],
       tags: [
         "magia",

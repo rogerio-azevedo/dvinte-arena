@@ -5454,7 +5454,8 @@
       "greater luminous armor",
       "luminous armor greater",
       "armadura luminosa maior",
-      "armadura luminosa"
+      "armadura luminosa",
+      "armadura de luz maior"
     ],
     "tags": [
       "magia",
@@ -5915,6 +5916,8 @@
       "vestimenta magica",
       "vestimenta mágica",
       "roupa encantada",
+      "roupas encantadas",
+      "vestimenta encantada",
       "magic vestment"
     ],
     "tags": [
@@ -7312,6 +7315,7 @@
       "righteous wrath of the faithful",
       "ira justa dos fieis",
       "ira justa dos fiéis",
+      "furia justa dos fieis",
       "rwotf"
     ],
     "tags": [
@@ -8485,11 +8489,14 @@
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
     "editionScope": "dvinte-variant",
-    "namePt": "Espinhos",
+    "namePt": "Espinhos (Estacas)",
     "nameEn": "Spikes",
     "aliases": [
       "spikes",
-      "espinhos"
+      "espinhos",
+      "espinho",
+      "estacas",
+      "estaca"
     ],
     "tags": [
       "magia",
@@ -8511,7 +8518,7 @@
       "wave": 1
     },
     "summaryPt": "Arma corpo a corpo de madeira ganha +2 melhoria no ataque, +1/NC (máx. +10) melhoria no dano e dobra a margem de crítico (1 hora/NC).",
-    "descriptionPt": "Transmutação (Spell Compendium, p. 202). Faz brotar espinhos mágicos em uma arma corpo a corpo de madeira tocada (como bordão, clava ou clava grande) por 1 hora/NC. A arma causa dano de concussão e perfuração, recebe +2 de bônus de melhoria nas jogadas de ataque, +1 por nível de conjurador (máximo +10) de bônus de melhoria no dano (sem acumular com melhoria pré-existente) e dobra sua margem de ameaça de crítico (não acumula com Afiada nem Sucesso Decisivo Aprimorado).",
+    "descriptionPt": "Transmutação (Spell Compendium, p. 202; também conhecida como Estacas em Complete Divine). Faz brotar espinhos/estacas mágicas em uma arma corpo a corpo de madeira tocada (como bordão, clava ou clava grande) por 1 hora/NC. A arma causa dano de concussão e perfuração, recebe +2 de bônus de melhoria nas jogadas de ataque, +1 por nível de conjurador (máximo +10) de bônus de melhoria no dano (sem acumular com melhoria pré-existente) e dobra sua margem de ameaça de crítico (não acumula com Afiada nem Sucesso Decisivo Aprimorado).",
     "support": "partial",
     "supportedModes": [
       "compendium",
@@ -8910,7 +8917,8 @@
       "vigor, mass lesser",
       "mass lesser vigor",
       "vigor mass lesser",
-      "vigor menor em massa"
+      "vigor menor em massa",
+      "vigor em massa menor"
     ],
     "tags": [
       "magia",

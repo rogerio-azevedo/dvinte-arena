@@ -738,6 +738,8 @@ export const TRANSLATIONS_PT_BR: Readonly<Record<string, EntryTranslationPt>> = 
       "vestimenta magica",
       "vestimenta mágica",
       "roupa encantada",
+      "roupas encantadas",
+      "vestimenta encantada",
       "magic vestment",
     ],
     summaryPt:

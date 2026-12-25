@@ -203,7 +203,7 @@ export function SpellsPanel({
         spellLevel: browseCircle !== "all" ? Number(browseCircle) : undefined,
         sort: "name",
         page: 1,
-        pageSize: 40,
+        pageSize: 100,
       },
       controller.signal,
     )
@@ -554,7 +554,11 @@ export function SpellsPanel({
           <p className="text-[11px] text-[#9b866e]">
             {catalogState.key !== browseKey
               ? "Consultando compêndio..."
-              : `${catalogState.total} magias na lista de ${formatSpellListPt(effectiveBrowseList)} (círculos acima do seu nível aparecem para consulta)`}
+              : `${catalogState.total} magias na lista de ${formatSpellListPt(effectiveBrowseList)}${
+                  catalogState.items.length < catalogState.total
+                    ? ` (exibindo ${catalogState.items.length} — filtre por círculo ou busque pelo nome)`
+                    : " (círculos acima do seu nível aparecem para consulta)"
+                }`}
           </p>
 
           <ul className="grid max-h-72 gap-1.5 overflow-auto pr-1">
