@@ -32,6 +32,10 @@ export interface MonsterDef {
   spellResistance: number;
   undead: boolean;
   construct: boolean;
+  swarm?: boolean;
+  amorphous?: boolean;
+  allAroundVision?: boolean;
+  critImmune?: boolean;
   aquatic: boolean;
   archetype: "horde" | "brute" | "skirmisher" | "caster" | "soldier";
   hitDice?: string;

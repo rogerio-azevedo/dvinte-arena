@@ -1176,12 +1176,26 @@ export interface Combatant {
   smiteArmed: boolean;
   layOnHands: number;
   uncannyDodge: boolean;
+  /** Esquiva Sobrenatural Aprimorada (SRD 3.5): não pode ser flanqueado exceto por Ladino 4+ níveis acima. */
+  improvedUncannyDodge?: boolean;
+  /** Nível efetivo empilhado das classes de Esquiva Sobrenatural para limiar de flanqueamento. */
+  improvedUncannyDodgeLevel?: number;
+  /** Nível de Ladino do combatente para superar Esquiva Sobrenatural Aprimorada ao flanquear. */
+  rogueLevel?: number;
   intelligence: number;
   cr: number;
   damageReduction: number;
   damageReductionBypass?: string;
   undead: boolean;
   construct: boolean;
+  /** Subtipo enxame (SRD 3.5): imune a críticos, precisão e flanqueamento; não ameaça nem flanqueia. */
+  swarm?: boolean;
+  /** Qualidade especial Amorfo (SRD 3.5): imune a críticos, precisão e flanqueamento. */
+  amorphous?: boolean;
+  /** Qualidade especial Visão em 360° (SRD 3.5): não pode ser flanqueado. */
+  allAroundVision?: boolean;
+  /** Qualidade especial explícita de imunidade a críticos (ex.: Fera do Caos). */
+  critImmune?: boolean;
   /** Resistência à Magia. Ausente ou 0: sem resistência. */
   spellResistance?: number;
   spellFocusSchool?: string;

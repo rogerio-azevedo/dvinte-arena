@@ -236,10 +236,16 @@ export function downText(input: { name: string; hp?: number; dead: boolean }): s
 
 export function sneakDeniedText(input: {
   target: string;
-  reason: "undead" | "construct" | "position";
+  reason: "undead" | "construct" | "immune" | "concealment" | "range" | "position";
+  reasonPt?: string;
 }): string {
   if (input.reason === "undead") return `Sem furtivo: ${input.target} é imune (morto-vivo).`;
   if (input.reason === "construct") return `Sem furtivo: ${input.target} é imune (constructo).`;
+  if (input.reason === "immune") {
+    return `Sem furtivo: ${input.target} é imune (${input.reasonPt ?? "tipo de criatura imune a críticos"}).`;
+  }
+  if (input.reason === "concealment") return `Sem furtivo: ${input.target} possui camuflagem.`;
+  if (input.reason === "range") return "Sem furtivo: ataque à distância acima de 9 m (30 pés).";
   return "Sem furtivo: o alvo não está flanqueado nem surpreso.";
 }
 

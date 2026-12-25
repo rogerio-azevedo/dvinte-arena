@@ -90,6 +90,7 @@ import {
   multiclassHitPoints,
   multiclassSneakDice,
   prestigePassiveBonuses,
+  resolveUncannyDodgeProgression,
   totalCharacterLevel,
   type ActiveBinderProgression,
   type ActiveInvokingProgression,
@@ -1207,6 +1208,7 @@ export function combatantFromBuild(
   const paladinLevel = classLevelOf(build, "paladin");
   const druidLevel = classLevelOf(build, "druid");
   const warshaperLevel = classLevelOf(build, "warshaper");
+  const uncannyState = resolveUncannyDodgeProgression(build);
   const wildShapeUsesMax = druidWildShapeLimits(druidLevel)?.usesPerDay;
   const combatant = makeCombatant({
     id: build.id,
@@ -1315,10 +1317,15 @@ export function combatantFromBuild(
   combatant.usedItems = [];
   combatant.usedItemInstances = [];
   combatant.level = totalCharacterLevel(build);
+  combatant.rogueLevel = rogueLevel;
   combatant.favoredEnemy = build.favoredEnemy;
   if (barbarianLevel > 0) combatant.rageRemaining = 1;
-  if (barbarianLevel >= 2 || rogueLevel >= 4 || prestigePassives.uncannyDodge) {
+  if (uncannyState.uncannyDodge) {
     combatant.uncannyDodge = true;
+  }
+  if (uncannyState.improvedUncannyDodge) {
+    combatant.improvedUncannyDodge = true;
+    combatant.improvedUncannyDodgeLevel = uncannyState.improvedUncannyDodgeLevel;
   }
   if (paladinLevel > 0) {
     combatant.smiteRemaining = 1;

@@ -903,6 +903,14 @@ export function buildCampPreviewCombat(
           reachFeet: def.reachFeet || 5,
           intelligence: def.intelligence,
           cr: def.cr,
+          undead: def.undead,
+          construct: def.construct,
+          swarm: def.swarm,
+          amorphous: def.amorphous,
+          allAroundVision: def.allAroundVision,
+          critImmune: def.critImmune,
+          incorporeal: def.incorporeal,
+          creatureType: def.type,
         });
         m.facing = enemy.facing;
         return m;

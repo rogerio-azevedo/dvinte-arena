@@ -141,7 +141,7 @@ export function isEligibleWildShapeForm(
     };
   }
   const typeLower = monster.type.toLowerCase();
-  if (/swarm/i.test(typeLower)) {
+  if (monster.swarm || /\bswarm\b/i.test(typeLower)) {
     return {
       eligible: false,
       hd,
@@ -201,7 +201,7 @@ export function isEligiblePolymorphForm(
     };
   }
   const typeLower = monster.type.toLowerCase();
-  if (/swarm|incorporeal/i.test(typeLower)) {
+  if (monster.swarm || /\b(?:swarm|incorporeal)\b/i.test(typeLower)) {
     return {
       eligible: false,
       hd,
@@ -477,7 +477,7 @@ export function listEligibleTransformationForms(
       elig = isEligiblePolymorphForm(monster, casterLevel, actor.level);
     } else {
       elig = {
-        eligible: !monster.incorporeal && !/swarm/i.test(monster.type),
+        eligible: !monster.incorporeal && !monster.swarm && !/\bswarm\b/i.test(monster.type),
         hd: parseMonsterHitDiceCount(monster.hitDice, monster.hp),
       };
     }
@@ -740,7 +740,7 @@ export function validateTransformationRequest(
     canVoluntarilyRevert = !input.casterActorId || input.casterActorId === actor.id;
   } else {
     elig = {
-      eligible: !monster.incorporeal && !/swarm/i.test(monster.type),
+      eligible: !monster.incorporeal && !monster.swarm && !/\bswarm\b/i.test(monster.type),
       hd: parseMonsterHitDiceCount(monster.hitDice, monster.hp),
       reasonPt: `${monster.name} não pode ser usado como forma adjudicada.`,
     };

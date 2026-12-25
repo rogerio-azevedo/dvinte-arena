@@ -6,7 +6,7 @@ import {
 import { hasBoundVestige, resolveVestigeBindingCheck } from "../binder";
 import { abilityModifier, iterativePenalties, SIZE_ATTACK_MOD } from "../character";
 import { applyReflexDamageWithEvasion, resolveSavingThrow } from "../checks";
-import { applyActiveEffect, hasCondition, heal } from "../conditions";
+import { applyActiveEffect, hasCondition, heal, isImmuneToCriticalHits } from "../conditions";
 import { rollD20, rollDice, rollDie, type Rng } from "../dice";
 import { combatCoverBonus, combatDistanceFeet, hasCombatLineOfSight } from "../terrain";
 import type {
@@ -390,6 +390,80 @@ function applyEssenceRiderEffect(
   }
 }
 
+function resolveBlastCritMultiplier(
+  state: CombatState,
+  actor: Combatant,
+  target: Combatant,
+  d20: number,
+  attackBonus: number,
+  touchAc: number,
+  rng: Rng,
+  label: string,
+  preposition: "na" | "com",
+  hooks: WarlockCombatHooks,
+): number {
+  if (d20 !== 20) return 1;
+  const critImmunity = isImmuneToCriticalHits(target);
+  if (critImmunity.immune) {
+    hooks.log(state, {
+      type: "crit-fail",
+      actorId: actor.id,
+      targetId: target.id,
+      tag: "crit-immune",
+      message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal ${preposition} ${label}.`,
+    });
+    return 1;
+  }
+
+  const confirmRoll = rollD20(rng);
+  const confirmTotal = confirmRoll + attackBonus;
+  const confirmNatural: 1 | 20 | undefined =
+    confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
+  const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirmTotal >= touchAc);
+  let critMultiplier = 1;
+  let negatedByFort = false;
+  if (confirmed) {
+    const fort = target.fortificationPercent ?? 0;
+    if (fort > 0) {
+      const fortRoll = rollDie(rng, 100);
+      if (fortRoll <= fort) {
+        negatedByFort = true;
+        hooks.log(state, {
+          type: "info",
+          actorId: target.id,
+          targetId: target.id,
+          dice: [{ sides: 100, value: fortRoll }],
+          dc: fort,
+          total: fortRoll,
+          tag: "fortification",
+          message: `Fortificação (${fort}%): d% ${fortRoll} ≤ ${fort}% — ${target.name} anula o dano crítico!`,
+        });
+      } else {
+        critMultiplier = 2;
+      }
+    } else {
+      critMultiplier = 2;
+    }
+  }
+  hooks.log(state, {
+    type: critMultiplier > 1 ? "crit" : "crit-fail",
+    actorId: actor.id,
+    targetId: target.id,
+    dice: [{ sides: 20, value: confirmRoll }],
+    bonus: attackBonus,
+    dc: touchAc,
+    total: confirmTotal,
+    ...(confirmNatural ? { natural: confirmNatural } : {}),
+    message:
+      critMultiplier > 1
+        ? `Crítico confirmado (×2) ${preposition} ${label}!`
+        : negatedByFort
+          ? `Dano crítico negado por Fortificação ${preposition} ${label} — acerto normal.`
+          : `Crítico não confirmado ${preposition} ${label}.`,
+  });
+  return critMultiplier;
+}
+
 function dealBlastHitDamage(
   state: CombatState,
   actor: Combatant,
@@ -581,29 +655,18 @@ export function resolveEldritchBlastAction(
     return;
   }
 
-  let critMultiplier = 1;
-  if (d20 === 20) {
-    const confirmRoll = rollD20(rng);
-    const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirmRoll + attackBonus >= touchAc);
-    if (confirmed) {
-      const fort = target.fortificationPercent ?? 0;
-      const negatedByFort = fort > 0 && rollDie(rng, 100) <= fort;
-      if (!negatedByFort) critMultiplier = 2;
-    }
-    hooks.log(state, {
-      type: critMultiplier > 1 ? "crit" : "crit-fail",
-      actorId: actor.id,
-      targetId: target.id,
-      dice: [{ sides: 20, value: confirmRoll }],
-      bonus: attackBonus,
-      dc: touchAc,
-      total: confirmRoll + attackBonus,
-      message:
-        critMultiplier > 1
-          ? `Crítico confirmado (×2) na ${label}!`
-          : `Crítico não confirmado na ${label}.`,
-    });
-  }
+  const critMultiplier = resolveBlastCritMultiplier(
+    state,
+    actor,
+    target,
+    d20,
+    attackBonus,
+    touchAc,
+    rng,
+    label,
+    "na",
+    hooks,
+  );
 
   dealBlastHitDamage(state, actor, target, metrics, critMultiplier, rng, label, hooks);
 }
@@ -718,29 +781,18 @@ export function resolveSingleEldritchGlaiveStrike(
     return;
   }
 
-  let critMultiplier = 1;
-  if (d20 === 20) {
-    const confirmRoll = rollD20(rng);
-    const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirmRoll + attackBonus >= touchAc);
-    if (confirmed) {
-      const fort = target.fortificationPercent ?? 0;
-      const negatedByFort = fort > 0 && rollDie(rng, 100) <= fort;
-      if (!negatedByFort) critMultiplier = 2;
-    }
-    hooks.log(state, {
-      type: critMultiplier > 1 ? "crit" : "crit-fail",
-      actorId: actor.id,
-      targetId: target.id,
-      dice: [{ sides: 20, value: confirmRoll }],
-      bonus: attackBonus,
-      dc: touchAc,
-      total: confirmRoll + attackBonus,
-      message:
-        critMultiplier > 1
-          ? `Crítico confirmado (×2) com ${label}!`
-          : `Crítico não confirmado com ${label}.`,
-    });
-  }
+  const critMultiplier = resolveBlastCritMultiplier(
+    state,
+    actor,
+    target,
+    d20,
+    attackBonus,
+    touchAc,
+    rng,
+    label,
+    "com",
+    hooks,
+  );
 
   dealBlastHitDamage(state, actor, target, metrics, critMultiplier, rng, label, hooks);
 }

@@ -18,9 +18,11 @@ import {
   heal,
   isHelpless,
   isImmuneToCriticalHits,
+  isImmuneToFlanking,
   isImmuneToNonlethal,
   isImmuneToStun,
   isOutOfFight,
+  isSwarmCreature,
   removeCondition,
   syncVitalConditions,
   tickActiveEffects,
@@ -203,7 +205,6 @@ import {
   isGloballyGrappled,
   isGrapplingWith,
   isMemberOccupied,
-  isOoze,
   isTacticsV2,
   occupiedMemberIds,
   releaseHold,
@@ -349,25 +350,19 @@ function isTargetDeniedDex(
 }
 
 function exaurirImmunityReason(target: Combatant): string | null {
-  if (target.undead || (target.creatureType ?? "").toLowerCase().includes("undead")) {
+  const critImmunity = isImmuneToCriticalHits(target);
+  if (critImmunity.code === "undead") {
     return "morto-vivo (imune a dano não letal e sem áreas vitais)";
   }
-  if (target.construct || (target.creatureType ?? "").toLowerCase().includes("construct")) {
+  if (critImmunity.code === "construct") {
     return "constructo (imune a dano não letal e sem áreas vitais)";
   }
   if (isImmuneToNonlethal(target)) {
     return "imune a dano não letal";
   }
-  if (target.incorporeal) {
-    return "criatura incorpórea (sem anatomia compreensível)";
+  if (critImmunity.immune) {
+    return `${critImmunity.reasonPt} (sem anatomia compreensível)`;
   }
-  if (isOoze(target)) {
-    return "limo (sem anatomia compreensível)";
-  }
-  const type = (target.creatureType ?? "").toLowerCase();
-  if (type.includes("plant")) return "planta (sem anatomia compreensível)";
-  if (type.includes("elemental")) return "elemental (sem anatomia compreensível)";
-  if (type.includes("swarm")) return "enxame (sem anatomia compreensível)";
   return null;
 }
 
@@ -1206,12 +1201,14 @@ function effectiveThreatReachFeet(c: Combatant): number {
 }
 
 function canThreaten(c: Combatant, state?: CombatState): boolean {
+  if (isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
+  if (isSwarmCreature(c)) return false;
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
   if (!canAct(c) || c.aooRemaining <= 0 || (!meleeAttack(c, state) && !c.eldritchGlaiveActive)) {
@@ -1455,6 +1452,7 @@ function logDeniedAoo(
   movement: boolean,
 ): void {
   for (const enemy of state.combatants) {
+    if (isSwarmCreature(enemy)) continue;
     if (enemy.team === mover.team || (!meleeAttack(enemy, state) && !enemy.eldritchGlaiveActive)) continue;
     if (isGloballyGrappled(state, enemy.id)) continue;
     if (!isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, effectiveThreatReachFeet(enemy))) continue;
@@ -1556,6 +1554,8 @@ export function wouldFlank(
   target: Combatant,
 ): boolean {
   if (isGloballyGrappled(state, actor.id)) return false;
+  if (isSwarmCreature(actor)) return false;
+  if (isImmuneToFlanking(target, actor).immune) return false;
   return state.combatants.some(
     (ally) =>
       ally.team === actor.team &&
@@ -2293,7 +2293,8 @@ function resolveAttack(
         type: "crit-fail",
         actorId: attacker.id,
         targetId: target.id,
-        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}).`,
+        tag: "crit-immune",
+        message: `${target.name} é imune a acertos críticos (${critImmunity.reasonPt}) — acerto normal.`,
       });
     } else {
       const confirmRoll = rollD20(rng);
@@ -2301,11 +2302,13 @@ function resolveAttack(
       const confirmNatural: 1 | 20 | undefined =
         confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
       const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
+      let negatedByFort = false;
       if (confirmed) {
         const fortPct = target.fortificationPercent ?? 0;
         if (fortPct > 0) {
           const fortRoll = rollDie(rng, 100);
           if (fortRoll <= fortPct) {
+            negatedByFort = true;
             log(state, {
               type: "info",
               actorId: target.id,
@@ -2323,8 +2326,12 @@ function resolveAttack(
           multiplier = attack.critMultiplier;
         }
       }
+      const critApplied = confirmed && !negatedByFort;
+      const bonusPart =
+        attackBonus === 0 ? "" : attackBonus > 0 ? ` + ${attackBonus}` : ` − ${Math.abs(attackBonus)}`;
+      const coverPart = appliedCover > 0 ? ` (cobertura +${appliedCover})` : "";
       log(state, {
-        type: confirmed ? "crit" : "crit-fail",
+        type: critApplied ? "crit" : "crit-fail",
         actorId: attacker.id,
         targetId: target.id,
         dice: [{ sides: 20, value: confirmRoll }],
@@ -2333,15 +2340,17 @@ function resolveAttack(
         total: confirm,
         cover: appliedCover,
         ...(confirmNatural ? { natural: confirmNatural } : {}),
-        message: critConfirmText({
-          confirmed,
-          d20: confirmRoll,
-          bonus: attackBonus,
-          total: confirm,
-          ac,
-          cover: appliedCover,
-          multiplier: attack.critMultiplier,
-        }),
+        message: negatedByFort
+          ? `Ameaça confirmada na rolagem (d20 ${confirmRoll}${bonusPart} = ${confirm} vs CA ${ac}${coverPart}), mas dano crítico negado por Fortificação — acerto normal.`
+          : critConfirmText({
+              confirmed,
+              d20: confirmRoll,
+              bonus: attackBonus,
+              total: confirm,
+              ac,
+              cover: appliedCover,
+              multiplier: attack.critMultiplier,
+            }),
       });
     }
   }
@@ -2370,7 +2379,27 @@ function resolveAttack(
   const deniedDex = isTargetDeniedDex(target, attacker, state);
   const exposed = flank > 0 || deniedDex;
   const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
-  const sneakBlock = target.undead ? "undead" : target.construct ? "construct" : exposed ? null : "position";
+  const sneakImmunity = isImmuneToCriticalHits(target);
+  const sneakBlock:
+    | { reason: "undead" | "construct" | "immune" | "concealment" | "range" | "position"; reasonPt?: string; tag?: string }
+    | null = sneakImmunity.immune
+    ? {
+        reason:
+          sneakImmunity.code === "undead"
+            ? "undead"
+            : sneakImmunity.code === "construct"
+              ? "construct"
+              : "immune",
+        reasonPt: sneakImmunity.reasonPt,
+        tag: "crit-immune",
+      }
+    : concealment > 0
+      ? { reason: "concealment", tag: "concealment" }
+      : ranged && dist > 30
+        ? { reason: "range", tag: "range" }
+        : exposed
+          ? null
+          : { reason: "position" };
   if (attacker.sneakAttackDice > 0 && sneakAllowedInMode && !sneakBlock) {
     const fortPct = target.fortificationPercent ?? 0;
     const sneakNegatedByFort = fortPct > 0 && rollDie(rng, 100) <= fortPct;
@@ -2401,7 +2430,12 @@ function resolveAttack(
       type: "sneak-denied",
       actorId: attacker.id,
       targetId: target.id,
-      message: sneakDeniedText({ target: target.name, reason: sneakBlock }),
+      ...(sneakBlock.tag ? { tag: sneakBlock.tag } : {}),
+      message: sneakDeniedText({
+        target: target.name,
+        reason: sneakBlock.reason,
+        reasonPt: sneakBlock.reasonPt,
+      }),
     });
   }
 
@@ -2438,20 +2472,32 @@ function resolveAttack(
         message: `Sem Exaurir: ${target.name} não está flanqueado nem sem bônus de Destreza na CA.`,
       });
     } else {
-      const exaurirRoll = rollDice(rng, `${exaurirDice}d6`);
-      damage += exaurirRoll.total;
-      exaurirTriggered = true;
-      log(state, {
-        type: "nonlethal-strike",
-        tag: "exaurir",
-        actorId: attacker.id,
-        targetId: target.id,
-        nonlethal: true,
-        dice: diceFromRolls(6, exaurirRoll.rolls),
-        bonus: 0,
-        total: exaurirRoll.total,
-        message: `Exaurir (+${exaurirDice}d6): +${exaurirRoll.total} de dano não letal.`,
-      });
+      const fortPct = target.fortificationPercent ?? 0;
+      const exaurirNegatedByFort = fortPct > 0 && rollDie(rng, 100) <= fortPct;
+      if (exaurirNegatedByFort) {
+        log(state, {
+          type: "exaurir-denied",
+          tag: "fortification",
+          actorId: attacker.id,
+          targetId: target.id,
+          message: `Fortificação (${fortPct}%) de ${target.name} anula Exaurir!`,
+        });
+      } else {
+        const exaurirRoll = rollDice(rng, `${exaurirDice}d6`);
+        damage += exaurirRoll.total;
+        exaurirTriggered = true;
+        log(state, {
+          type: "nonlethal-strike",
+          tag: "exaurir",
+          actorId: attacker.id,
+          targetId: target.id,
+          nonlethal: true,
+          dice: diceFromRolls(6, exaurirRoll.rolls),
+          bonus: 0,
+          total: exaurirRoll.total,
+          message: `Exaurir (+${exaurirDice}d6): +${exaurirRoll.total} de dano não letal.`,
+        });
+      }
     }
   }
 

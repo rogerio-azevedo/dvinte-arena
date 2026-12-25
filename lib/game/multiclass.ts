@@ -714,6 +714,45 @@ export function multiclassSkillBudget(
  * - Algoz: Bênção Sombria (nv 2+, +Car nas resistências)
  * - Servo Radiante de Pelor: Aura de Proteção (nv 3+, +2 moral em Vontade)
  */
+/**
+ * Resolve Esquiva Sobrenatural e Esquiva Sobrenatural Aprimorada conforme SRD 3.5:
+ * - Bárbaro 2/5, Ladino 4/8, Assassino 2/5, Defensor Anão 2/6, Dançarino das Sombras 2/5.
+ * - Receber Esquiva Sobrenatural de 2+ classes promove automaticamente para Aprimorada,
+ *   empilhando os níveis dessas classes para o limiar de flanqueamento (+4 níveis de Ladino).
+ */
+export function resolveUncannyDodgeProgression(build: CharacterBuild): {
+  uncannyDodge: boolean;
+  improvedUncannyDodge: boolean;
+  improvedUncannyDodgeLevel: number;
+} {
+  const sources: Array<{ level: number; udAt: number; impAt: number }> = [
+    { level: classLevelOf(build, "barbarian"), udAt: 2, impAt: 5 },
+    { level: classLevelOf(build, "rogue"), udAt: 4, impAt: 8 },
+    { level: classLevelOf(build, "assassin"), udAt: 2, impAt: 5 },
+    { level: classLevelOf(build, "dwarven-defender"), udAt: 2, impAt: 6 },
+    { level: classLevelOf(build, "shadowdancer"), udAt: 2, impAt: 5 },
+  ];
+  let uncannySources = 0;
+  let hasDirectImproved = false;
+  let stackedLevel = 0;
+  for (const src of sources) {
+    if (src.level >= src.udAt) {
+      uncannySources += 1;
+      stackedLevel += src.level;
+    }
+    if (src.level >= src.impAt) {
+      hasDirectImproved = true;
+    }
+  }
+  const uncannyDodge = uncannySources >= 1;
+  const improvedUncannyDodge = hasDirectImproved || uncannySources >= 2;
+  return {
+    uncannyDodge,
+    improvedUncannyDodge,
+    improvedUncannyDodgeLevel: improvedUncannyDodge ? stackedLevel : 0,
+  };
+}
+
 export function prestigePassiveBonuses(
   build: Pick<CharacterBuild, "classId" | "level" | "classes">,
   baseAndGearScores: AbilityScores,
@@ -818,6 +857,7 @@ export function prestigePassiveBonuses(
   const auraOfWarding = rsop >= 3 ? 2 : 0;
 
   const sd = classLevelOf(build, "shadowdancer");
+  const assassin = classLevelOf(build, "assassin");
   const ddUncanny = def >= 2;
 
   return {
@@ -831,7 +871,7 @@ export function prestigePassiveBonuses(
     willSaveBonusLabel: auraOfWarding > 0 ? "Aura de Proteção" : undefined,
     evasion: sd >= 2,
     improvedEvasion: sd >= 10,
-    uncannyDodge: sd >= 2 || ddUncanny,
+    uncannyDodge: sd >= 2 || ddUncanny || assassin >= 2,
     damageReductions,
     fireResistanceBonus,
     fortificationPercent,

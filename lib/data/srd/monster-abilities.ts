@@ -1368,9 +1368,10 @@ export function applyCuratedMonsterOverlay(base: MonsterDef): MonsterDef {
   const overlay = CURATED_MONSTER_OVERLAYS.get(base.id);
   const inferredIncorporeal =
     overlay?.incorporeal ??
+    base.incorporeal ??
     (/\bincorporeal\b/i.test(base.type) || /\bincorporeal\b/i.test(base.specialQualitiesText ?? ""));
   if (!overlay) {
-    return inferredIncorporeal ? { ...base, incorporeal: true } : base;
+    return inferredIncorporeal && !base.incorporeal ? { ...base, incorporeal: true } : base;
   }
   return {
     ...base,

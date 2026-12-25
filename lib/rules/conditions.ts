@@ -35,40 +35,183 @@ export function isHelpless(c: Pick<Combatant, "conditions">): boolean {
   );
 }
 
+export function isSwarmCreature(
+  c: Pick<Combatant, "swarm" | "creatureType">,
+): boolean {
+  if (c.swarm) return true;
+  return /\bswarm\b/i.test(c.creatureType ?? "");
+}
+
 export function isImmuneToNonlethal(
   c: Pick<Combatant, "nonlethalImmune" | "undead" | "construct" | "creatureType">,
 ): boolean {
   if (c.nonlethalImmune || c.undead || c.construct) return true;
-  const type = (c.creatureType ?? "").toLowerCase();
-  return type.includes("undead") || type.includes("construct");
+  const type = c.creatureType ?? "";
+  return /\bundead\b/i.test(type) || /\bconstruct\b/i.test(type);
 }
 
 /**
  * Imunidade a atordoamento (SRD 3.5 + Imunidade Mórfica do Metamorfo de Guerra Nv 1, somente transformado).
  */
 export function isImmuneToStun(
-  c: Pick<Combatant, "warshaperLevel" | "activeTransformation" | "undead" | "construct" | "creatureType">,
+  c: Pick<
+    Combatant,
+    "warshaperLevel" | "activeTransformation" | "companionMeta" | "undead" | "construct" | "creatureType" | "swarm"
+  >,
 ): { immune: boolean; reasonPt?: string } {
-  if ((c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
+  if (!c.companionMeta && (c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
     return { immune: true, reasonPt: "Imunidade Mórfica (Metamorfo de Guerra)" };
   }
-  const type = (c.creatureType ?? "").toLowerCase();
-  if (c.undead || type.includes("undead")) return { immune: true, reasonPt: "morto-vivo" };
-  if (c.construct || type.includes("construct")) return { immune: true, reasonPt: "constructo" };
-  if (/ooze|elemental|plant|swarm/i.test(type)) {
+  const type = c.creatureType ?? "";
+  if (c.undead || /\bundead\b/i.test(type)) return { immune: true, reasonPt: "morto-vivo" };
+  if (c.construct || /\bconstruct\b/i.test(type)) return { immune: true, reasonPt: "constructo" };
+  if (c.swarm || /\b(?:ooze|elemental|plant|swarm)\b/i.test(type)) {
     return { immune: true, reasonPt: "tipo de criatura imune a atordoamento" };
   }
   return { immune: false };
 }
 
+export type CriticalImmunityCode =
+  | "undead"
+  | "construct"
+  | "elemental"
+  | "ooze"
+  | "plant"
+  | "swarm"
+  | "incorporeal"
+  | "amorphous"
+  | "special-quality"
+  | "morphic-immunity";
+
+export interface CriticalImmunityResult {
+  immune: boolean;
+  code?: CriticalImmunityCode;
+  reasonPt?: string;
+}
+
 /**
- * Imunidade a acertos críticos (Imunidade Mórfica do Metamorfo de Guerra Nv 1, somente transformado).
+ * Imunidade canônica a acertos críticos e dano de precisão (SRD 3.5 Types & Subtypes / Rogue Sneak Attack
+ * + Imunidade Mórfica do Metamorfo de Guerra Nv 1 enquanto transformado).
+ * Usa exclusivamente flags estruturadas e tipo/subtipo real — nunca infere por nome, token ou rótulo.
  */
 export function isImmuneToCriticalHits(
-  c: Pick<Combatant, "warshaperLevel" | "activeTransformation">,
-): { immune: boolean; reasonPt?: string } {
-  if ((c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
-    return { immune: true, reasonPt: "Imunidade Mórfica (Metamorfo de Guerra)" };
+  c: Partial<
+    Pick<
+      Combatant,
+      | "undead"
+      | "construct"
+      | "creatureType"
+      | "swarm"
+      | "incorporeal"
+      | "amorphous"
+      | "critImmune"
+      | "warshaperLevel"
+      | "activeTransformation"
+      | "companionMeta"
+    >
+  >,
+): CriticalImmunityResult {
+  const type = c.creatureType ?? "";
+  if (c.undead || /\bundead\b/i.test(type)) {
+    return { immune: true, code: "undead", reasonPt: "morto-vivo" };
+  }
+  if (c.construct || /\bconstruct\b/i.test(type)) {
+    return { immune: true, code: "construct", reasonPt: "constructo" };
+  }
+  if (/\belemental\b/i.test(type)) {
+    return { immune: true, code: "elemental", reasonPt: "elemental" };
+  }
+  if (/\booze\b/i.test(type)) {
+    return { immune: true, code: "ooze", reasonPt: "limo" };
+  }
+  if (/\bplant\b/i.test(type)) {
+    return { immune: true, code: "plant", reasonPt: "planta" };
+  }
+  if (c.swarm || /\bswarm\b/i.test(type)) {
+    return { immune: true, code: "swarm", reasonPt: "enxame" };
+  }
+  if (c.incorporeal || /\bincorporeal\b/i.test(type)) {
+    return { immune: true, code: "incorporeal", reasonPt: "criatura incorpórea" };
+  }
+  if (c.amorphous) {
+    return { immune: true, code: "amorphous", reasonPt: "criatura amorfa" };
+  }
+  if (c.critImmune) {
+    return { immune: true, code: "special-quality", reasonPt: "traço especial imune a críticos" };
+  }
+  if (!c.companionMeta && (c.warshaperLevel ?? 0) >= 1 && Boolean(c.activeTransformation)) {
+    return {
+      immune: true,
+      code: "morphic-immunity",
+      reasonPt: "Imunidade Mórfica (Metamorfo de Guerra)",
+    };
+  }
+  return { immune: false };
+}
+
+export type FlankingImmunityCode =
+  | "elemental"
+  | "ooze"
+  | "swarm"
+  | "amorphous"
+  | "all-around-vision"
+  | "improved-uncanny-dodge";
+
+export interface FlankingImmunityResult {
+  immune: boolean;
+  code?: FlankingImmunityCode;
+  reasonPt?: string;
+}
+
+/**
+ * Imunidade canônica a flanqueamento (SRD 3.5):
+ * - Imunes por tipo/subtipo/qualidade: Elemental, Limo, Enxame, Amorfo e Visão em 360°.
+ * - Esquiva Sobrenatural Aprimorada: imune a flanqueamento, exceto por Ladino com nível >= alvo + 4.
+ * - IMPORTANTE (SRD 3.5): Mortos-vivos, Constructos e Plantas PODEM ser flanqueados (+2 no ataque corpo a corpo),
+ *   embora permaneçam imunes a acertos críticos e ataque furtivo.
+ */
+export function isImmuneToFlanking(
+  target: Partial<
+    Pick<
+      Combatant,
+      | "creatureType"
+      | "swarm"
+      | "amorphous"
+      | "allAroundVision"
+      | "improvedUncannyDodge"
+      | "improvedUncannyDodgeLevel"
+      | "level"
+    >
+  >,
+  attacker?: Partial<Pick<Combatant, "rogueLevel" | "classId" | "level">>,
+): FlankingImmunityResult {
+  const type = target.creatureType ?? "";
+  if (/\belemental\b/i.test(type)) {
+    return { immune: true, code: "elemental", reasonPt: "elemental" };
+  }
+  if (/\booze\b/i.test(type)) {
+    return { immune: true, code: "ooze", reasonPt: "limo" };
+  }
+  if (target.swarm || /\bswarm\b/i.test(type)) {
+    return { immune: true, code: "swarm", reasonPt: "enxame" };
+  }
+  if (target.amorphous) {
+    return { immune: true, code: "amorphous", reasonPt: "criatura amorfa" };
+  }
+  if (target.allAroundVision) {
+    return { immune: true, code: "all-around-vision", reasonPt: "visão em 360°" };
+  }
+  if (target.improvedUncannyDodge) {
+    const defenderLevel = target.improvedUncannyDodgeLevel ?? target.level ?? 1;
+    const attackerRogueLevel =
+      attacker?.rogueLevel ?? (attacker?.classId === "rogue" ? (attacker.level ?? 0) : 0);
+    if (attackerRogueLevel < defenderLevel + 4) {
+      return {
+        immune: true,
+        code: "improved-uncanny-dodge",
+        reasonPt: "Esquiva Sobrenatural Aprimorada",
+      };
+    }
   }
   return { immune: false };
 }

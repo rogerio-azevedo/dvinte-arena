@@ -53,6 +53,10 @@ export function makeCombatant(input: {
   damageReductionBypass?: string;
   undead?: boolean;
   construct?: boolean;
+  swarm?: boolean;
+  amorphous?: boolean;
+  allAroundVision?: boolean;
+  critImmune?: boolean;
   spells?: Combatant["spells"];
   spellSlots?: Combatant["spellSlots"];
   casterLevel?: number;
@@ -65,6 +69,9 @@ export function makeCombatant(input: {
   smiteRemaining?: number;
   layOnHands?: number;
   uncannyDodge?: boolean;
+  improvedUncannyDodge?: boolean;
+  improvedUncannyDodgeLevel?: number;
+  rogueLevel?: number;
   conditions?: Condition[];
   spellResistance?: number;
   spellFocusSchool?: string;
@@ -181,12 +188,21 @@ export function makeCombatant(input: {
     smiteArmed: false,
     layOnHands: input.layOnHands ?? 0,
     uncannyDodge: input.uncannyDodge ?? false,
+    ...(input.improvedUncannyDodge ? { improvedUncannyDodge: true } : {}),
+    ...(input.improvedUncannyDodgeLevel !== undefined
+      ? { improvedUncannyDodgeLevel: input.improvedUncannyDodgeLevel }
+      : {}),
+    ...(input.rogueLevel !== undefined ? { rogueLevel: input.rogueLevel } : {}),
     intelligence: input.intelligence ?? input.abilities.int,
     cr: input.cr ?? 1,
     damageReduction: input.damageReduction ?? 0,
     damageReductionBypass: input.damageReductionBypass,
     undead: input.undead ?? false,
     construct: input.construct ?? false,
+    ...(input.swarm ? { swarm: true } : {}),
+    ...(input.amorphous ? { amorphous: true } : {}),
+    ...(input.allAroundVision ? { allAroundVision: true } : {}),
+    ...(input.critImmune ? { critImmune: true } : {}),
     spellResistance: input.spellResistance ?? 0,
     spellFocusSchool: input.spellFocusSchool,
     spellPenetration: input.spellPenetration ?? 0,

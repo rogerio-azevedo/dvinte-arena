@@ -238,6 +238,12 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
 
   const armor = parseArmor(row.armor_class);
   const type = row.type.toLowerCase();
+  const sq = row.special_qualities ?? "";
+  const isSwarm = /\bswarm\b/i.test(row.type) || /\bswarm traits\b/i.test(sq);
+  const isIncorporeal = /\bincorporeal\b/i.test(row.type) || /\bincorporeal\b/i.test(sq);
+  const isAmorphous = /\bamorphous\b/i.test(sq);
+  const hasAllAroundVision = /\ball-around vision\b/i.test(sq);
+  const hasExplicitCritImmunity = /\bimmunit(?:y|ies)\s+to\b[^;.]*\bcritical hits\b/i.test(sq);
   return {
     id: slugifyMonsterName(row.name),
     name: row.name,
@@ -262,6 +268,11 @@ export function parseSrdMonster(row: SrdMonsterRow): MonsterDef | null {
     spellResistance: parseSpellResistance(row.special_qualities),
     undead: type.includes("undead"),
     construct: type.includes("construct"),
+    ...(isSwarm ? { swarm: true } : {}),
+    ...(isIncorporeal ? { incorporeal: true } : {}),
+    ...(isAmorphous ? { amorphous: true } : {}),
+    ...(hasAllAroundVision ? { allAroundVision: true } : {}),
+    ...(hasExplicitCritImmunity ? { critImmune: true } : {}),
     aquatic: isAquatic(row.speed),
     archetype: archetypeFor({
       cr,
