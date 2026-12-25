@@ -151,3 +151,23 @@ describe("Bestiário Global — Lote 07 (hidras 7–12 cabeças e 4 esfinges ala
     },
   );
 });
+
+test("Androsfinge atinge com a garra direita no impacto e mantém o volume ao cair", async () => {
+  const token = BESTIARIO_LOTE07_TOKENS.find((t) => t.id === "androsphinx")!;
+  const { gltf } = await loadGlb(token.url);
+  const contact = gltf.scene.getObjectByName("Contact")!;
+  expect(contact.parent?.name).toBe("PawFR");
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  const attack = gltf.animations.find((clip) => clip.name === "Attack")!;
+  mixer.clipAction(attack).play();
+  const reach = (time: number) => {
+    mixer.setTime(time);
+    return contact.getWorldPosition(new THREE.Vector3()).z;
+  };
+  const t = token.impactCueMs! / 1000;
+  expect(reach(t)).toBeGreaterThan(reach(0) + 0.75);
+  expect(reach(t)).toBeGreaterThan(reach(t - 0.08));
+  expect(reach(t)).toBeGreaterThan(reach(t + 0.08));
+  const death = gltf.animations.find((clip) => clip.name === "Death")!;
+  expect(death.tracks.some((track) => track.name === "Body.scale")).toBe(false);
+});

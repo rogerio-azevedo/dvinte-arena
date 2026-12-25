@@ -390,8 +390,8 @@
     "url": "/minis/tokens/monsters/androsphinx.glb",
     "targetHeight": 1.68,
     "impactCueMs": 525,
-    "bytes": 443308,
-    "sha256": "b05ac8c348cae7ab9e37b553d001aa80b6f2db2e6860ea4ea453b4fa7ca599a1",
+    "bytes": 988356,
+    "sha256": "bc1de71a3e4b464303dccb2459c3ddeb29684537b7df652a245e38730a0742f6",
     "clips": [
       {
         "name": "Idle",

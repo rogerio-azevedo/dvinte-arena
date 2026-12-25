@@ -18,3 +18,7 @@ Tokens 3D procedurais autocontidos (GLB com cores em vértice e clipes embutidos
 8. `criosphinx` — Criosfinge (`large`, ND 7, cabeça de carneiro com chifres espirais + voo em `Walk`)
 9. `gynosphinx` — Ginosfinge (`large`, ND 8, toucado nemes azul-lápis e ouro + voo em `Walk`)
 10. `androsphinx` — Androsfinge (`large`, ND 9, faraó barbado com juba real + voo em `Walk`)
+
+## Androsfinge
+
+A escultura em `androsphinx.ts` usa penas em três camadas, patas com dedos individuais, juba, barba e diadema solar. O movimento de ataque leva a garra dianteira direita para fora do peitoral e alcança o ponto de contato aos 525 ms. Na queda, a cabeça se apoia de lado e o corpo mantém o volume. A miniatura continua Grande (2×2), com a mesma URL e os cinco clipes originais.

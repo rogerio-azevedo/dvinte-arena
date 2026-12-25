@@ -15,6 +15,7 @@ function linkLimb(n: T.Group, a: T.Vector3, b: T.Vector3) {
 
 export function animateSphinx(rig: SphinxRig, impactCueMs: number): T.AnimationClip[] {
   const { id, root, body, neck, head, jaw, tail, wings, legs, bodyY, collapseY, collapseRoll } = rig;
+  const royal = id === "androsphinx";
   const isGore = id === "criosphinx";
   const isBite = id === "hieracosphinx";
 
@@ -76,6 +77,14 @@ export function animateSphinx(rig: SphinxRig, impactCueMs: number): T.AnimationC
       0,
       0,
     );
+    if (royal) {
+      // Fold the neck to one side on landing, keeping the crown and face solid.
+      body.scale.setScalar(1);
+      body.rotation.z += 0.24 * fall;
+      neck.rotation.set(neck.rotation.x - 0.17 * fall, neck.rotation.y + 0.59 * fall, 0.52 * fall);
+      head.rotation.x -= 0.96 * fall;
+      head.rotation.z = 0.69 * fall;
+    }
     jaw.rotation.x = 0.05 + (isBite ? snap * 0.52 : snap * 0.26) + flinch * 0.18 + fall * 0.12;
 
     for (let i = 0; i < tail.length; i++) {
@@ -93,6 +102,10 @@ export function animateSphinx(rig: SphinxRig, impactCueMs: number): T.AnimationC
         w.side * (0.48 * (1 - flight) + 0.14 * flight - 0.18 * load + 0.14 * strike - 0.12 * fall),
         w.side * ((0.28 * (1 - flight) + 0.05 * sin(u) * (1 - flight)) * (1 - fall) + (0.2 + 0.48 * flap) + 0.28 * load + 0.16 * strike - 0.38 * fall),
       );
+      if (royal) {
+        w.arm.rotation.y += w.side * 0.65 * fall;
+        w.arm.rotation.z += w.side * 0.19 * fall;
+      }
       w.fan.rotation.set(
         0,
         w.side * (0.24 * (1 - flight) + 0.05 * flight),
@@ -115,6 +128,12 @@ export function animateSphinx(rig: SphinxRig, impactCueMs: number): T.AnimationC
         b.y += 0.26 * load + 0.28 * strike;
         b.z += -0.06 * load + 0.54 * strike;
         b.x += 0.14 * strike;
+        if (royal) {
+          // Sweep outside the pectoral before crossing the target.
+          b.x -= 0.23 * load + 0.22 * strike;
+          b.z += 0.39 * strike;
+          b.y += 0.07 * load;
+        }
       } else if (!leg.rear && attack) {
         b.z += 0.22 * strike - 0.06 * load;
       }
@@ -159,7 +178,7 @@ export function animateSphinx(rig: SphinxRig, impactCueMs: number): T.AnimationC
     root.traverse((n) => {
       if (n instanceof T.Group && n !== root) nodes.push(n);
     });
-    const frames = Math.max(16, Math.ceil(duration * 16));
+    const frames = royal && name === "Attack" ? 32 : Math.max(16, Math.ceil(duration * 16));
     const data = new Map<string, number[]>();
     for (let i = 0; i <= frames; i++) {
       times.push((duration * i) / frames);

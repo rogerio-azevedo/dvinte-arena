@@ -7,6 +7,7 @@ import { BESTIARIO_LOTE07_TOKENS } from "../../../lib/minis/bestiario-lote07";
 import { exportGlb } from "../../../scripts/tokens/export";
 import { sculpt, joint, type Point } from "../forja/sculpt";
 import { buildHydra, animateHydra } from "../hidras/hydra";
+import { buildAndrosphinx } from "./androsphinx";
 import { animateSphinx } from "./motion";
 
 const SIDES = [-1, 1] as const;
@@ -66,13 +67,17 @@ function optimizeGeometry(root: T.Group) {
 }
 
 function buildSphinx(id: SphinxKind): SphinxRig {
+  if (id === "androsphinx") {
+    const rig = buildAndrosphinx();
+    optimizeGeometry(rig.root);
+    return rig;
+  }
   const brush = sculpt();
   const { rock, rod, plate, curl, lit, finish } = brush;
 
   const hawk = id === "hieracosphinx";
   const ram = id === "criosphinx";
   const gyno = id === "gynosphinx";
-  const andro = id === "androsphinx";
 
   const coat = hawk ? 0xa06438 : ram ? 0xc89a56 : gyno ? 0xd8b478 : 0xc68e42;
   const belly = hawk ? 0xc99866 : ram ? 0xe4c994 : gyno ? 0xf0dbb2 : 0xe5c484;
@@ -83,7 +88,7 @@ function buildSphinx(id: SphinxKind): SphinxRig {
   const skin = gyno ? 0xd8a67e : 0xc48b60;
   const eyeCol = lit(hawk ? 0xffc020 : ram ? 0xffd848 : gyno ? 0x50e0ff : 0xffe060);
 
-  const sc = andro ? 1.16 : ram ? 1.08 : gyno ? 1.04 : 1.02;
+  const sc = ram ? 1.08 : gyno ? 1.04 : 1.02;
   const bodyY = 0.56 * sc;
 
   const root = new T.Group();
@@ -99,18 +104,12 @@ function buildSphinx(id: SphinxKind): SphinxRig {
   rock(body, coat, [0, 0.01 * sc, -bl * 0.28], [bw * 0.9, bh * 0.9, bl * 0.5], [0, 0, 0], true);
   rock(body, belly, [0, -bh * 0.42, 0.02 * sc], [bw * 0.8, bh * 0.54, bl * 0.84], [0, 0, 0], true);
 
-  // Royal Egyptian pectoral collar on Gyno & Androsphinx; mane/ruff on Andro & Ram
-  if (gyno || andro) {
+  // Royal Egyptian pectoral collar on Gynosphinx
+  if (gyno) {
     rock(body, gold, [0, 0.1 * sc, bl * 0.72], [bw * 0.92, bh * 0.65, 0.14 * sc], [0.25, 0, 0], true);
     rock(body, lapis, [0, 0.08 * sc, bl * 0.78], [bw * 0.76, bh * 0.48, 0.1 * sc], [0.25, 0, 0], true);
   }
-  if (andro) {
-    // Full royal lion mane framing the bearded pharaoh neck
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      rock(body, 0x6e3d1c, [Math.cos(a) * 0.21 * sc, 0.2 * sc + Math.sin(a) * 0.16 * sc, bl * 0.66], [0.11 * sc, 0.12 * sc, 0.16 * sc], [0, 0, a], true);
-    }
-  } else if (hawk) {
+  if (hawk) {
     // Dark feathered raptor shoulder cape
     for (let i = 0; i < 5; i++) {
       const a = (i / 4 - 0.5) * 1.8;
@@ -120,7 +119,7 @@ function buildSphinx(id: SphinxKind): SphinxRig {
 
   // Upright regal neck
   const neck = joint(body, "Neck0", [0, 0.14 * sc, bl * 0.7]);
-  rod(neck, gyno || andro ? skin : coat, [0, -0.02 * sc, -0.02 * sc], [0, 0.3 * sc, 0.1 * sc], 0.14 * sc, 0.11 * sc, 7);
+  rod(neck, gyno ? skin : coat, [0, -0.02 * sc, -0.02 * sc], [0, 0.3 * sc, 0.1 * sc], 0.14 * sc, 0.11 * sc, 7);
 
   // Distinct sculpted head per Sphinx!
   const head = joint(neck, "Head", [0, 0.32 * sc, 0.12 * sc]);
@@ -165,7 +164,7 @@ function buildSphinx(id: SphinxKind): SphinxRig {
     }
     joint(head, "Contact", [0, 0.12 * sc, 0.36 * sc]);
   } else {
-    // Gynosphinx & Androsphinx: royal humanoid head + striped Egyptian nemes headdress + uraeus crown
+    // Gynosphinx: royal humanoid head + striped Egyptian nemes headdress + uraeus crown
     rock(head, skin, [0, 0.04 * sc, 0.04 * sc], [0.125 * sc, 0.145 * sc, 0.13 * sc], [0, 0, 0], true);
     // Nose bridge & brow
     rod(head, skin, [0, 0.06 * sc, 0.15 * sc], [0, 0.01 * sc, 0.175 * sc], 0.022 * sc, 0.016 * sc, 5);
@@ -194,13 +193,7 @@ function buildSphinx(id: SphinxKind): SphinxRig {
       rock(head, 0x1a141c, [side * 0.056 * sc, 0.065 * sc, 0.135 * sc], [0.026 * sc, 0.016 * sc, 0.016 * sc], [0, 0, 0], true);
       rock(head, eyeCol, [side * 0.056 * sc, 0.065 * sc, 0.148 * sc], [0.016 * sc, 0.012 * sc, 0.01 * sc], [0, 0, 0], true);
     }
-    if (andro) {
-      // Braided royal pharaoh beard + stern jaw
-      rod(jaw, 0x261a14, [0, -0.02 * sc, 0.07 * sc], [0, -0.18 * sc, 0.1 * sc], 0.045 * sc, 0.022 * sc, 5);
-      rod(jaw, gold, [0, -0.1 * sc, 0.09 * sc], [0, -0.12 * sc, 0.1 * sc], 0.036 * sc, 0.034 * sc, 5);
-    } else {
-      rock(jaw, skin, [0, -0.02 * sc, 0.05 * sc], [0.065 * sc, 0.035 * sc, 0.055 * sc], [0, 0, 0], true);
-    }
+    rock(jaw, skin, [0, -0.02 * sc, 0.05 * sc], [0.065 * sc, 0.035 * sc, 0.055 * sc], [0, 0, 0], true);
   }
 
   // Majestic 2-stage feathered eagle wings!
@@ -274,7 +267,7 @@ function buildSphinx(id: SphinxKind): SphinxRig {
     for (let c = -1; c <= 1; c++) {
       rod(foot, 0xf2e4c8, [c * pw * 0.5, 0.025 * sc, pw * 1.0], [c * pw * 0.5, 0.008 * sc, pw * 1.65], 0.014 * sc, 0.002, 4);
     }
-    if ((gyno || andro) && def.name === "FR") {
+    if (gyno && def.name === "FR") {
       joint(foot, "Contact", [0, 0.02 * sc, pw * 1.7]);
     }
     legs.push({ side: def.side, rear: def.rear, hip: def.hip, footRest: def.foot, upper, lower, foot });
