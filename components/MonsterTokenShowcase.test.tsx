@@ -1113,4 +1113,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 29 outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Azer\s*Médio/, "azer", "medium", "445 ms"],
+      [/^Babau\s*Médio/, "babau", "medium", "445 ms"],
+      [/^Diabo farpado\s*Médio/, "barbed-devil", "medium", "455 ms"],
+      [/^Diabo barbado\s*Médio/, "bearded-devil", "medium", "460 ms"],
+      [/^Bebilith\s*Enorme/, "bebilith", "huge", "560 ms"],
+      [/^Diabo dos ossos\s*Grande/, "bone-devil", "large", "520 ms"],
+      [/^Bralani\s*Médio/, "bralani", "medium", "445 ms"],
+      [/^Cerebrilith\s*Grande/, "cerebrilith", "large", "525 ms"],
+      [/^Fera do caos\s*Médio/, "chaos-beast", "medium", "455 ms"],
+      [/^Couatl\s*Grande/, "couatl", "large", "515 ms"],
+      [/^Azer\s*Médio/, "azer", "medium", "445 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

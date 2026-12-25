@@ -1,0 +1,312 @@
+[
+  {
+    "id": "azer",
+    "label": "Azer",
+    "size": "medium",
+    "targetHeight": 0.86,
+    "url": "/minis/tokens/monsters/azer.glb",
+    "bytes": 120560,
+    "sha256": "4efe3165b2557d5fc156e219eb96c3541a39660780814781c028948d6520acb3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "babau",
+    "label": "Babau",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/babau.glb",
+    "bytes": 86212,
+    "sha256": "8d9e0659f125cc3ffe166d08dd9e8f2f7d260ecb046fe9c6317af379ea2146d3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "barbed-devil",
+    "label": "Diabo farpado",
+    "size": "medium",
+    "targetHeight": 1.06,
+    "url": "/minis/tokens/monsters/barbed-devil.glb",
+    "bytes": 93340,
+    "sha256": "65bd0d6507acd5b68ee8f8bc388f3e4eeb03ccfc0b12d141791e6d0347cd74b6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "bearded-devil",
+    "label": "Diabo barbado",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/bearded-devil.glb",
+    "bytes": 122616,
+    "sha256": "67920e8b9954dd04dc07ccd3948d5d7f7b768909a6aa06b63291f9688a88804a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.92
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "bebilith",
+    "label": "Bebilith",
+    "size": "huge",
+    "targetHeight": 2.1,
+    "url": "/minis/tokens/monsters/bebilith.glb",
+    "bytes": 106640,
+    "sha256": "2deca1c4243cafd87c57ea15de654d04947974d852a255bfee4ca4349a96c54d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "bone-devil",
+    "label": "Diabo dos ossos",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/bone-devil.glb",
+    "bytes": 110448,
+    "sha256": "ef8b251fcffeb9daee4672ae7b00d5da4f39a4923913c5e7c84fb716619527f3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "bralani",
+    "label": "Bralani",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/bralani.glb",
+    "bytes": 118972,
+    "sha256": "456751eada156137d664eed8da5f5a3fd3db4b451ead4446696adbaf4e0ab1b4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "cerebrilith",
+    "label": "Cerebrilith",
+    "size": "large",
+    "targetHeight": 1.64,
+    "url": "/minis/tokens/monsters/cerebrilith.glb",
+    "bytes": 110460,
+    "sha256": "f6d2397415085a9fdd3d0626a6ab4df471db8b97cbd0a4e9ac62739887b7b915",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "chaos-beast",
+    "label": "Fera do caos",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/chaos-beast.glb",
+    "bytes": 94448,
+    "sha256": "10b8f56d70e62263c1f346c188e46fdd9eda65e01b9a2a49b969544759f1d618",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "couatl",
+    "label": "Couatl",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/couatl.glb",
+    "bytes": 141616,
+    "sha256": "fc093368692c3ee4f6c7e2fb75bce916ac21ef125f187ba1a37f8e3e0d766ffd",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]
