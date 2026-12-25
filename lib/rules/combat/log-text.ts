@@ -279,6 +279,18 @@ export function logTag(type: string): string | null {
   if (type === "constrict") return "Constrição";
   if (type === "climb" || type === "climb-fail") return "Escalar";
   if (type === "fall") return "Queda";
+  if (type === "eldritch-blast") return "Rajada Mística";
+  if (type === "hellfire-blast") return "Fogo Infernal";
+  if (type === "eldritch-glaive") return "Glaive Mística";
+  if (type === "hellfire-glaive") return "Glaive Infernal";
+  if (type === "hellfire-shield" || type === "hellfire-shield-declined") return "Escudo Infernal";
+  if (type === "fiendish-resilience") return "Resiliência";
+  if (type === "hellfire-infusion") return "Infusão Infernal";
+  if (type === "naberius-ability-healing") return "Naberius";
+  if (type === "soul-binding") return "Pacto de Alma";
+  if (type === "asf") return "Falha Arcana";
+  if (type === "fortification") return "Fortificação";
+  if (type === "concealment") return "Camuflagem";
   return null;
 }
 

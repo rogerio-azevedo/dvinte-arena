@@ -5,6 +5,7 @@ import { SPELLS } from "@/lib/rules/spells/catalog";
 import type { Ability, CharacterBuild } from "@/lib/rules/types";
 import {
   classLevelOf,
+  effectiveArcaneCasterLevel,
   effectiveCasterProgressions,
   multiclassBab,
   multiclassBonusFeatCount,
@@ -166,7 +167,10 @@ export function featBlockReason(
   }
   if (prereq.casterLevel) {
     const progressions = effectiveCasterProgressions(build);
-    const maxCl = progressions.reduce((max, p) => Math.max(max, p.casterLevel), 0);
+    const maxCl = Math.max(
+      progressions.reduce((max, p) => Math.max(max, p.casterLevel), 0),
+      effectiveArcaneCasterLevel(build),
+    );
     if (maxCl < prereq.casterLevel) return `Requer nível de conjurador ${prereq.casterLevel}.`;
   }
   if (prereq.skillRanks) {

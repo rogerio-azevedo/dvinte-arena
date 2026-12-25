@@ -763,8 +763,8 @@ export function applyGmIntervention(
       after: { pendingAooReactorId: null },
     };
   }
-  if (combat.pendingAoo) {
-    throw new Error("Resolva ou recuse o Ataque de Oportunidade pendente antes de intervir.");
+  if (combat.pendingAoo || combat.pendingHellfireShield) {
+    throw new Error("Resolva ou recuse a reação pendente (AoO / Escudo Infernal) antes de intervir.");
   }
 
   switch (intervention.kind) {
@@ -1589,8 +1589,8 @@ export function spawnImprovisedUnitsInCombat(input: {
 }): { run: GmEncounterRunData; summary: string; spawnedIds: string[] } {
   const next = structuredClone(input.run);
   const combat = next.combat;
-  if (combat.pendingAoo) {
-    throw new Error("Resolva o Ataque de Oportunidade pendente antes de inserir novas unidades.");
+  if (combat.pendingAoo || combat.pendingHellfireShield) {
+    throw new Error("Resolva a reação pendente antes de inserir novas unidades.");
   }
 
   // Snapshot da criatura se vier da biblioteca da campanha

@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2589);
+    expect(entries.length).toBe(2600);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -91,13 +91,13 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getSpecialMaterialShard()).toHaveLength(6);
     expect(getGoodsShard()).toHaveLength(192);
     expect(getPotionShard()).toHaveLength(85);
-    expect(getMagicItemShard()).toHaveLength(581);
+    expect(getMagicItemShard()).toHaveLength(588);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
     expect(getSpellShard()).toHaveLength(608);
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
-    expect(getClassShard()).toHaveLength(11);
-    expect(getPrestigeClassShard()).toHaveLength(18);
+    expect(getClassShard()).toHaveLength(13);
+    expect(getPrestigeClassShard()).toHaveLength(20);
     expect(getRaceShard()).toHaveLength(7);
     expect(getConditionShard()).toHaveLength(37);
     expect(getRuleShard()).toHaveLength(41);
@@ -106,9 +106,30 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(OGL_NOTICE_PT).toMatch(/OGL|Open Game License/i);
     expect(OGL_SECTION_15.some((line) => line.includes("System Reference Document"))).toBe(true);
 
+    const nonOglSupplementIds = new Set([
+      "warlock",
+      "binder",
+      "hellfire-warlock",
+      "green-star-adept",
+      "leather-soulfire",
+      "skin-of-ectoplasmic-armor",
+      "bracers-of-shield-legacy",
+      "goggles-of-the-golden-sun",
+      "tooth-of-dahlver-nar",
+      "crown-of-flames",
+      "banner-of-the-storms-eye",
+    ]);
+
     for (const entry of entries) {
-      expect(entry.source.license).toBe("OGL-1.0a");
-      expect(entry.source.oglStatus).toBe("open-game-content");
+      if (nonOglSupplementIds.has(entry.id)) {
+        // Suplementos não-SRD nunca podem ser rotulados como OGL/open-game-content
+        expect(entry.editionScope).toBe("dvinte-variant");
+        expect(entry.source.license).toBe("non-ogl-supplement-mechanics");
+        expect(entry.source.oglStatus).toBe("mechanics-only-non-ogl");
+      } else {
+        expect(entry.source.license).toBe("OGL-1.0a");
+        expect(entry.source.oglStatus).toBe("open-game-content");
+      }
       const text = `${entry.namePt} ${entry.nameEn} ${entry.descriptionPt} ${entry.descriptionEn ?? ""}`
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")

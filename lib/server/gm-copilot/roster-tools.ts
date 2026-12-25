@@ -312,6 +312,16 @@ export async function runCreateRosterHeroDraft(
         const compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
           seed: input.seed,
         });
+        if (compiled.valid && compiled.build?.legacyImport?.draftIncomplete) {
+          throw new McpDomainValidationError(
+            "LEGACY_DRAFT_INCOMPLETE",
+            "Este rascunho de importação legada está marcado como incompleto (draftIncomplete=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
+            {
+              legacyReconciliation: compiled.legacyReconciliation,
+              warnings: compiled.warnings,
+            },
+          );
+        }
         if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
           throw new McpDomainValidationError(
             "BUILD_VALIDATION_FAILED",
@@ -438,7 +448,17 @@ export async function runReviseRosterHeroDraft(
           compiled = compileAndValidateCharacterBlueprint(input.blueprint, {
             seed: input.seed,
           });
-          if (!compiled.valid || !compiled.build) {
+          if (compiled.valid && compiled.build?.legacyImport?.draftIncomplete) {
+            throw new McpDomainValidationError(
+              "LEGACY_DRAFT_INCOMPLETE",
+              "Este rascunho de importação legada está marcado como incompleto (draftIncomplete=true) e não pode ser gravado como ficha executável no elenco até o Mestre confirmar as pendências.",
+              {
+                legacyReconciliation: compiled.legacyReconciliation,
+                warnings: compiled.warnings,
+              },
+            );
+          }
+          if (!compiled.valid || !compiled.build || !compiled.combatantSmoke) {
             throw new McpDomainValidationError(
               "BUILD_VALIDATION_FAILED",
               compiled.errors[0]?.message ?? "Ficha de herói inválida segundo as regras D&D 3.5.",

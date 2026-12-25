@@ -37,8 +37,10 @@ import { POINT_BUY_ARRAYS } from "@/lib/game/generate-character";
 import {
   checkPrestigeRequirements,
   classLevelOf,
+  effectiveBinderProgression,
   effectiveCasterProgressions,
   effectiveDomains,
+  effectiveInvokingProgression,
   formatClassSummaryPt,
   maxSelectableDomains,
   multiclassClassSkills,
@@ -47,6 +49,15 @@ import {
   totalCharacterLevel,
   type ActiveCasterProgression,
 } from "@/lib/game/multiclass";
+import {
+  legacyImportMetadataSchema,
+  reconcileLegacyImport,
+  validateGmLegacyAbilities,
+  type LegacyReconciliationReport,
+} from "@/lib/game/legacy-import";
+import { getVestige } from "@/lib/rules/binder";
+import { getWarlockInvocation, validateWarlockInvocationsSelection } from "@/lib/rules/warlock";
+import { sanitizePhysicalProfile, validatePhysicalProfile } from "@/lib/rules/physical";
 import { budgetCp, ownedIds, priceCp, spentCp } from "@/lib/game/shop";
 import { defaultTokenForClass, isHeroTokenId, suggestedTokenForWeapon } from "@/lib/minis/kaykit";
 import {
@@ -144,12 +155,12 @@ const VALID_GEAR_KEYS = new Set<string>(GEAR_KEYS);
 
 const abilityScoresInputSchema = z
   .object({
-    str: z.number().int().min(8).max(18),
-    dex: z.number().int().min(8).max(18),
-    con: z.number().int().min(8).max(18),
-    int: z.number().int().min(8).max(18),
-    wis: z.number().int().min(8).max(18),
-    cha: z.number().int().min(8).max(18),
+    str: z.number().int().min(3).max(18),
+    dex: z.number().int().min(3).max(18),
+    con: z.number().int().min(3).max(18),
+    int: z.number().int().min(3).max(18),
+    wis: z.number().int().min(3).max(18),
+    cha: z.number().int().min(3).max(18),
   })
   .strict();
 
@@ -214,6 +225,51 @@ const preferencesInputSchema = z
   })
   .strict();
 
+const boundVestigePactSchema = z
+  .object({
+    vestigeId: z.string().trim().min(1).max(40),
+    pactQuality: z.enum(["good", "poor"]),
+    bindingCheckRoll: z.number().int().min(1).max(20),
+    bindingCheckTotal: z.number().int().min(-10).max(80),
+    bindingDc: z.number().int().min(1).max(50),
+    effectiveBinderLevel: z.number().int().min(1).max(20),
+    boundAtIso: z.string().trim().max(40).optional(),
+    expiresAtIso: z.string().trim().max(40).optional(),
+    signShown: z.boolean(),
+    influenceActive: z.boolean(),
+  })
+  .strict();
+
+const binderStateInputSchema = z
+  .object({
+    activePacts: z.array(boundVestigePactSchema).max(4).default([]),
+    candidateVestigeId: z.string().trim().min(1).max(40).optional(),
+  })
+  .strict();
+
+const supplementRulingsInputSchema = z
+  .object({
+    gsaAdvancesWarlockCasterLevel: z.boolean().optional(),
+    ectoplasmicSkinAsfAppliesToWarlock: z.boolean().optional(),
+    hellfireGlaiveCostPolicy: z.enum(["per-activation", "per-attack"]).optional(),
+  })
+  .strict();
+
+const physicalProfileInputSchema = z
+  .object({
+    gender: safeOptionalTextSchema(40, "profile.gender"),
+    age: z.number().int().min(1).max(1500).optional(),
+    heightCm: z.number().int().min(30).max(350).optional(),
+    weightKg: z.number().min(3).max(600).optional(),
+    eyes: safeOptionalTextSchema(60, "profile.eyes"),
+    hair: safeOptionalTextSchema(60, "profile.hair"),
+    skin: safeOptionalTextSchema(60, "profile.skin"),
+    title: safeOptionalTextSchema(80, "profile.title"),
+    distinguishingMarks: safeOptionalTextSchema(180, "profile.distinguishingMarks"),
+    biography: safeOptionalTextSchema(2000, "profile.biography"),
+  })
+  .strict();
+
 /**
  * Contrato estrito do blueprint de ficha aceito pelo MCP.
  * `.strict()` rejeita campos proibidos: id, ownerId, xp, hp, ac, bab, saves,
@@ -226,8 +282,9 @@ export const characterBlueprintSchema = z
     raceId: z.string().trim().min(1).max(40),
     classId: z.string().trim().min(1).max(40),
     level: z.number().int().min(1).max(20),
-    classes: z.array(classStackEntrySchema).min(1).max(4).optional(),
+    classes: z.array(classStackEntrySchema).min(1).max(5).optional(),
     alignment: z.enum(ALIGNMENT_VALUES).optional(),
+    abilityMethod: z.enum(["point-buy", "rolled-4d6", "gm-legacy"]).optional(),
     pointBuyBudget: z
       .union([
         z.literal(15),
@@ -263,12 +320,20 @@ export const characterBlueprintSchema = z
     domains: z.array(z.string().trim().min(1).max(40)).max(3).optional(),
     spells: z.array(z.string().trim().min(1).max(80)).max(80).optional(),
     grimoire: grimoireInputSchema.optional(),
+    languages: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    warlockInvocations: z.array(z.string().trim().min(1).max(60)).max(15).optional(),
+    binderState: binderStateInputSchema.optional(),
+    gmApprovedRituals: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
+    supplementRulings: supplementRulingsInputSchema.optional(),
     weaponId: z.string().trim().min(1).max(80).optional(),
     secondaryWeaponId: z.string().trim().min(1).max(80).nullable().optional(),
     armorId: z.string().trim().min(1).max(80).nullable().optional(),
     shieldId: z.string().trim().min(1).max(80).nullable().optional(),
     gear: gearInputSchema.optional(),
+    slotlessGear: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
     bag: z.array(z.string().trim().min(1).max(80)).max(24).optional(),
+    profile: physicalProfileInputSchema.optional(),
+    legacyImport: legacyImportMetadataSchema.optional(),
     tokenId: z.string().trim().min(1).max(100).optional(),
   })
   .strict();
@@ -340,6 +405,7 @@ export interface CompiledCharacterResult {
   errors: BuildValidationIssue[];
   warnings: string[];
   supportBreakdown: CharacterSupportBreakdown;
+  legacyReconciliation?: LegacyReconciliationReport;
 }
 
 const ROLE_PRIORITY_OVERRIDE: Partial<Record<NonNullable<CharacterBlueprint["role"]>, Ability[]>> = {
@@ -362,6 +428,8 @@ const BASE_CLASS_PRIORITY: Record<string, Ability[]> = {
   bard: ["cha", "dex", "int", "con", "wis", "str"],
   druid: ["wis", "con", "dex", "int", "str", "cha"],
   monk: ["dex", "wis", "str", "con", "int", "cha"],
+  warlock: ["cha", "dex", "con", "str", "int", "wis"],
+  binder: ["cha", "con", "str", "dex", "int", "wis"],
 };
 
 const AUTO_CLASS_FEATS: Record<string, string[]> = {
@@ -471,6 +539,22 @@ const AUTO_CLASS_FEATS: Record<string, string[]> = {
     "mobility",
     "toughness",
   ],
+  warlock: [
+    "point-blank-shot",
+    "precise-shot",
+    "combat-casting",
+    "improved-initiative",
+    "spell-penetration",
+    "dodge",
+    "toughness",
+  ],
+  binder: [
+    "improved-initiative",
+    "toughness",
+    "iron-will",
+    "dodge",
+    "combat-reflexes",
+  ],
 };
 
 function canonicalSerialize(value: unknown): string {
@@ -511,6 +595,9 @@ function allowedAlignmentsForClassStack(stack: readonly ClassLevelEntry[]): Alig
       }
       if (entry.classId === "monk" && !alignment.startsWith("L")) return false;
       if (entry.classId === "druid" && !alignment.includes("N")) return false;
+      if (entry.classId === "warlock" && !alignment.startsWith("C") && !alignment.endsWith("M")) {
+        return false;
+      }
       const prestige = getPrestigeClass(entry.classId);
       if (prestige) {
         const reqAlign = prestige.requirements.alignment;
@@ -521,6 +608,9 @@ function allowedAlignmentsForClassStack(stack: readonly ClassLevelEntry[]): Alig
           return false;
         }
         if (reqAlign === "neutral-good" && alignment !== "NB") return false;
+        if (reqAlign === "chaotic-or-evil" && !alignment.startsWith("C") && !alignment.endsWith("M")) {
+          return false;
+        }
       }
     }
     return true;
@@ -1378,9 +1468,10 @@ export function compileAndValidateCharacterBlueprint(
     });
   }
 
-  // 3. Compra de pontos e aumentos por nível
+  // 3. Compra de pontos, método gm-legacy auditado e aumentos por nível
+  const abilityMethod = blueprint.abilityMethod ?? "point-buy";
   const pointBuyBudget: PointBuyBudget = blueprint.pointBuyBudget;
-  if (!isValidPointBuyBudget(pointBuyBudget)) {
+  if (abilityMethod === "point-buy" && !isValidPointBuyBudget(pointBuyBudget)) {
     errors.push({
       field: "pointBuyBudget",
       code: "INVALID_POINT_BUY",
@@ -1397,34 +1488,75 @@ export function compileAndValidateCharacterBlueprint(
   let baseScores: AbilityScores;
   if (blueprint.baseScores) {
     baseScores = { ...blueprint.baseScores };
-  } else if (blueprint.mode === "custom") {
+  } else if (blueprint.mode === "custom" || abilityMethod === "gm-legacy") {
     errors.push({
       field: "baseScores",
       code: "MISSING_BASE_SCORES",
-      message: 'Modo "custom" exige baseScores explícitos.',
-      suggestion: `Informe baseScores somando exatamente ${pointBuyBudget} pontos (8 a 18 cada), ou use mode="auto".`,
+      message: 'Modo "custom" ou "gm-legacy" exige baseScores explícitos.',
+      suggestion: `Informe baseScores válidos (ou use mode="auto" com point-buy).`,
     });
     baseScores = autoBuildScores(blueprint.classId, pointBuyBudget, blueprint.role);
   } else {
     baseScores = autoBuildScores(blueprint.classId, pointBuyBudget, blueprint.role);
   }
 
-  try {
-    const spentPoints = pointBuyTotal(baseScores);
-    if (spentPoints !== pointBuyBudget) {
+  if (abilityMethod === "gm-legacy") {
+    const legacyErr = validateGmLegacyAbilities(baseScores, blueprint.legacyImport);
+    if (legacyErr) {
       errors.push({
-        field: "baseScores",
-        code: "POINT_BUY_MISMATCH",
-        message: `A compra de pontos soma ${spentPoints}, mas pointBuyBudget exige exatamente ${pointBuyBudget}.`,
-        suggestion: `Ajuste baseScores para somar ${pointBuyBudget} pontos (ou ajuste pointBuyBudget para ${spentPoints} se for 15/22/25/28/32).`,
+        field: "legacyImport",
+        code: "LEGACY_IMPORT_UNAUTHORIZED",
+        message: legacyErr,
+        suggestion:
+          "Importação legada é exclusiva do Mestre e exige legacyImport.authorizedByGm=true com sourceCharacterId e justificativa.",
       });
     }
-  } catch (err) {
+  } else if (abilityMethod === "rolled-4d6") {
+    for (const [ab, val] of Object.entries(baseScores)) {
+      if (!Number.isInteger(val) || val < 3 || val > 18) {
+        errors.push({
+          field: `baseScores.${ab}`,
+          code: "INVALID_ABILITY_SCORES",
+          message: `Atributo rolado inválido (${ab.toUpperCase()}=${String(val)}): deve ficar entre 3 e 18.`,
+        });
+      }
+    }
+  } else {
+    try {
+      const spentPoints = pointBuyTotal(baseScores);
+      if (spentPoints !== pointBuyBudget) {
+        errors.push({
+          field: "baseScores",
+          code: "POINT_BUY_MISMATCH",
+          message: `A compra de pontos soma ${spentPoints}, mas pointBuyBudget exige exatamente ${pointBuyBudget}.`,
+          suggestion: `Ajuste baseScores para somar ${pointBuyBudget} pontos (ou ajuste pointBuyBudget para ${spentPoints} se for 15/22/25/28/32).`,
+        });
+      }
+    } catch (err) {
+      errors.push({
+        field: "baseScores",
+        code: "INVALID_ABILITY_SCORES",
+        message: err instanceof Error ? err.message : "Atributos base inválidos.",
+        suggestion: "Todos os atributos base devem ficar entre 8 e 18 na compra de pontos.",
+      });
+    }
+  }
+
+  if (blueprint.legacyImport && !blueprint.legacyImport.authorizedByGm) {
     errors.push({
-      field: "baseScores",
-      code: "INVALID_ABILITY_SCORES",
-      message: err instanceof Error ? err.message : "Atributos base inválidos.",
-      suggestion: "Todos os atributos base devem ficar entre 8 e 18.",
+      field: "legacyImport.authorizedByGm",
+      code: "LEGACY_IMPORT_UNAUTHORIZED",
+      message: "legacyImport exige autorização explícita do Mestre (authorizedByGm=true).",
+    });
+  }
+
+  const sanitizedProfile = sanitizePhysicalProfile(blueprint.profile);
+  const profileErr = validatePhysicalProfile(sanitizedProfile);
+  if (profileErr) {
+    errors.push({
+      field: "profile",
+      code: "INVALID_PHYSICAL_PROFILE",
+      message: profileErr,
     });
   }
 
@@ -1747,10 +1879,38 @@ export function compileAndValidateCharacterBlueprint(
     }
   }
 
-  const totalWealthBudgetCp = budgetCp(blueprint.classId, blueprint.level);
+  const slotlessGear = [...(blueprint.slotlessGear ?? [])];
+  for (const slId of slotlessGear) {
+    const slItem = getCatalogItem(slId);
+    if (!slItem) {
+      errors.push({
+        field: "slotlessGear",
+        code: "UNKNOWN_SLOTLESS_ITEM",
+        message: `Item slotless desconhecido: "${slId}".`,
+        suggestion: "Consulte get_character_catalog(category='equipment', equipmentSlot='slotless').",
+      });
+    } else if (slItem.slot !== "slotless") {
+      errors.push({
+        field: "slotlessGear",
+        code: "INVALID_SLOTLESS_SLOT",
+        message: `"${slItem.name}" pertence ao slot "${slItem.slot}", não é slotless.`,
+      });
+    }
+  }
+
+  const standardWealthBudgetCp = budgetCp(blueprint.classId, blueprint.level);
+  const approvedLegacyWealthGp =
+    blueprint.legacyImport?.authorizedByGm &&
+    blueprint.legacyImport.gmApprovedWealthOverrideGp !== undefined
+      ? blueprint.legacyImport.gmApprovedWealthOverrideGp
+      : null;
+  const totalWealthBudgetCp =
+    approvedLegacyWealthGp !== null
+      ? Math.max(standardWealthBudgetCp, Math.round(approvedLegacyWealthGp * 100))
+      : standardWealthBudgetCp;
   let totalSpentCp = 0;
   const allEquipValid = !errors.some((e) =>
-    ["weaponId", "secondaryWeaponId", "armorId", "shieldId", "bag"].includes(e.field) ||
+    ["weaponId", "secondaryWeaponId", "armorId", "shieldId", "bag", "slotlessGear"].includes(e.field) ||
     e.field.startsWith("gear."),
   );
   if (allEquipValid) {
@@ -1761,6 +1921,7 @@ export function compileAndValidateCharacterBlueprint(
         armorId,
         shieldId,
         gear,
+        slotlessGear,
         bag,
       });
       totalSpentCp = spentCp(ids);
@@ -1780,6 +1941,67 @@ export function compileAndValidateCharacterBlueprint(
         code: "EQUIPMENT_COST_ERROR",
         message: err instanceof Error ? err.message : "Falha ao calcular custo de equipamento.",
       });
+    }
+  }
+
+  // Invocações de Bruxo, Pactos de Pactuante, Idiomas e Rituais aprovados
+  const languages = blueprint.languages ? [...blueprint.languages] : undefined;
+  const warlockInvocations = blueprint.warlockInvocations
+    ? [...blueprint.warlockInvocations]
+    : undefined;
+  const gmApprovedRituals = blueprint.gmApprovedRituals
+    ? [...blueprint.gmApprovedRituals]
+    : undefined;
+  const invokingForValidation = effectiveInvokingProgression({
+    ...partialCore,
+    supplementRulings: blueprint.supplementRulings,
+  });
+  if (warlockInvocations && warlockInvocations.length > 0) {
+    const invErrs = validateWarlockInvocationsSelection(
+      warlockInvocations,
+      invokingForValidation?.effectiveInvokingLevel ?? 0,
+    );
+    for (const msg of invErrs) {
+      errors.push({
+        field: "warlockInvocations",
+        code: "INVALID_WARLOCK_INVOCATION",
+        message: msg,
+        suggestion: "Consulte get_character_catalog(category='invocations').",
+      });
+    }
+  }
+  const binderForValidation = effectiveBinderProgression(partialCore);
+  if (blueprint.binderState?.activePacts && blueprint.binderState.activePacts.length > 0) {
+    if (!binderForValidation) {
+      errors.push({
+        field: "binderState",
+        code: "BINDER_REQUIRED",
+        message: "Pactos de vestígios exigem níveis de Pactuante (binder).",
+      });
+    } else {
+      if (blueprint.binderState.activePacts.length > binderForValidation.maxBoundVestiges) {
+        errors.push({
+          field: "binderState",
+          code: "TOO_MANY_BOUND_VESTIGES",
+          message: `Pactuante nível ${binderForValidation.effectiveBinderLevel} suporta no máximo ${binderForValidation.maxBoundVestiges} vestígio(s) ativo(s).`,
+        });
+      }
+      for (const pact of blueprint.binderState.activePacts) {
+        const v = getVestige(pact.vestigeId);
+        if (!v) {
+          errors.push({
+            field: "binderState",
+            code: "UNKNOWN_VESTIGE",
+            message: `Vestígio desconhecido: "${pact.vestigeId}".`,
+          });
+        } else if (v.vestigeLevel > binderForValidation.maxVestigeLevel) {
+          errors.push({
+            field: "binderState",
+            code: "VESTIGE_LEVEL_EXCEEDED",
+            message: `${v.namePt} (${v.vestigeLevel}º nível) excede o máximo acessível (${binderForValidation.maxVestigeLevel}º) para Pactuante nível ${binderForValidation.effectiveBinderLevel}.`,
+          });
+        }
+      }
     }
   }
 
@@ -1805,13 +2027,20 @@ export function compileAndValidateCharacterBlueprint(
     feats = [];
   }
 
-  if (feats.length !== requiredFeatSlots) {
+  const allowIncompleteLegacyFeats = Boolean(
+    blueprint.legacyImport?.authorizedByGm && blueprint.legacyImport.draftIncomplete,
+  );
+  if (feats.length !== requiredFeatSlots && !allowIncompleteLegacyFeats) {
     errors.push({
       field: "feats",
       code: "FEAT_SLOT_COUNT_MISMATCH",
       message: `Quantidade de talentos (${feats.length}) deve ser exatamente ${requiredFeatSlots} para ${raceDef.name} ${formatClassSummaryPt(partialCore)}.`,
       suggestion: `Informe exatamente ${requiredFeatSlots} talento(s) suportado(s).`,
     });
+  } else if (allowIncompleteLegacyFeats && feats.length < requiredFeatSlots) {
+    warnings.push(
+      `Rascunho legado incompleto: ${requiredFeatSlots - feats.length} talento(s) ainda não confirmado(s) pelo jogador (não preenchido silenciosamente).`,
+    );
   }
 
   const featCounts = new Map<string, number>();
@@ -1857,11 +2086,17 @@ export function compileAndValidateCharacterBlueprint(
     name: blueprint.name,
     ...partialCore,
     alignment,
+    abilityMethod,
     pointBuyBudget,
     baseScores,
     levelScores,
     skillRanks,
     feats,
+    ...(languages ? { languages } : {}),
+    ...(warlockInvocations ? { warlockInvocations } : {}),
+    ...(gmApprovedRituals ? { gmApprovedRituals } : {}),
+    ...(blueprint.supplementRulings ? { supplementRulings: blueprint.supplementRulings } : {}),
+    ...(blueprint.legacyImport ? { legacyImport: blueprint.legacyImport } : {}),
     weaponId: weaponId || "quarterstaff",
     armorId,
     shieldId,
@@ -2132,6 +2367,7 @@ export function compileAndValidateCharacterBlueprint(
     ...(classesField ? { classes: classesField } : {}),
     ...(domains ? { domains } : {}),
     alignment,
+    ...(abilityMethod !== "point-buy" ? { abilityMethod } : {}),
     pointBuyBudget,
     baseScores,
     ...(levelScores ? { levelScores } : {}),
@@ -2147,11 +2383,19 @@ export function compileAndValidateCharacterBlueprint(
     armorId,
     shieldId,
     ...(gear ? { gear } : {}),
+    ...(slotlessGear.length > 0 ? { slotlessGear } : {}),
     bag,
     goldCp,
     spells,
     xp: xpForLevel(blueprint.level),
     tokenId,
+    ...(sanitizedProfile ? { profile: sanitizedProfile } : {}),
+    ...(languages ? { languages } : {}),
+    ...(warlockInvocations ? { warlockInvocations } : {}),
+    ...(blueprint.binderState ? { binderState: blueprint.binderState } : {}),
+    ...(gmApprovedRituals ? { gmApprovedRituals } : {}),
+    ...(blueprint.supplementRulings ? { supplementRulings: blueprint.supplementRulings } : {}),
+    ...(blueprint.legacyImport ? { legacyImport: blueprint.legacyImport } : {}),
     rulesVersion: manifest.rulesVersion,
   };
 
@@ -2454,6 +2698,46 @@ export function compileAndValidateCharacterBlueprint(
     }
   }
 
+  // Classificação honesta para invocações, vestígios e itens customizados/suplementares
+  for (const invId of candidateBuild.warlockInvocations ?? []) {
+    const inv = getWarlockInvocation(invId);
+    if (!inv) continue;
+    if (inv.support === "executable") {
+      supportBreakdown.executable.push({
+        kind: "spell",
+        id: inv.id,
+        name: inv.namePt,
+        note: `Invocação (${inv.sourceRefPt}) — executável no motor de combate.`,
+      });
+    } else {
+      supportBreakdown.sheetOnly.push({
+        kind: "spell",
+        id: inv.id,
+        name: inv.namePt,
+        note: `Invocação (${inv.sourceRefPt}) — ${inv.support === "sheet-only" ? "bônus/referência na ficha" : "resolução manual pelo Mestre"}.`,
+      });
+    }
+  }
+  for (const pact of candidateBuild.binderState?.activePacts ?? []) {
+    const vestige = getVestige(pact.vestigeId);
+    if (!vestige) continue;
+    if (vestige.support === "executable") {
+      supportBreakdown.executable.push({
+        kind: "class",
+        id: `vestige:${vestige.id}`,
+        name: `Vestígio ${vestige.namePt} (${pact.pactQuality === "good" ? "pacto bom" : "pacto ruim"})`,
+        note: "Recuperação Acelerada de Atributos executável no motor; sinal, influência e poderes sociais/disfarce ficam em ficha/mesa.",
+      });
+    } else {
+      supportBreakdown.sheetOnly.push({
+        kind: "class",
+        id: `vestige:${vestige.id}`,
+        name: `Vestígio ${vestige.namePt}`,
+        note: `Suporte declarado: ${vestige.support} (sem execução automática inexistente).`,
+      });
+    }
+  }
+
   // 11. Smoke test real com summarizeBuild + combatantFromBuild (sem ownerId)
   let summary: BuildSummary;
   let combatant: Combatant;
@@ -2497,12 +2781,28 @@ export function compileAndValidateCharacterBlueprint(
     };
   }
 
+  const legacyReconciliation = candidateBuild.legacyImport
+    ? reconcileLegacyImport({
+        legacyImport: candidateBuild.legacyImport,
+        calculatedBab: summary.bab,
+        calculatedHp: summary.calculatedHp,
+        calculatedAc: summary.ac,
+        calculatedSaves: summary.saves,
+        calculatedSpentGp: totalSpentCp / 100,
+        standardWealthBudgetGp: standardWealthBudgetCp / 100,
+      })
+    : undefined;
+  if (legacyReconciliation) {
+    warnings.push(...legacyReconciliation.warningsPt);
+  }
+
   const primaryAttack = combatant.attacks[0]!;
   const previewHash = computeBuildPreviewHash(candidateBuild);
   const hasWarningsOrPartial =
     warnings.length > 0 ||
     supportBreakdown.sheetOnly.length > 0 ||
     supportBreakdown.unsupported.length > 0;
+  const isDraftIncomplete = Boolean(candidateBuild.legacyImport?.draftIncomplete);
 
   return {
     status: hasWarningsOrPartial ? "valid_with_warnings" : "valid",
@@ -2512,38 +2812,40 @@ export function compileAndValidateCharacterBlueprint(
     rulesVersion: manifest.rulesVersion,
     build: candidateBuild,
     summary,
-    combatantSmoke: {
-      hp: combatant.maxHp,
-      ac: summary.ac,
-      touchAc: summary.touchAc,
-      flatFootedAc: summary.flatFootedAc,
-      bab: summary.bab,
-      initiative: summary.initiative,
-      speed: summary.speed,
-      saves: { ...summary.saves },
-      primaryAttack: {
-        name: primaryAttack.name,
-        attackBonus: summary.attack,
-        damage: primaryAttack.damage,
-        damageBonus: summary.damage,
-        critRange: primaryAttack.critRange,
-        critMultiplier: primaryAttack.critMultiplier,
-        kind: primaryAttack.kind,
-      },
-      secondaryWeapon: candidateBuild.secondaryWeaponId
-        ? (getCatalogItem(candidateBuild.secondaryWeaponId)?.name ?? candidateBuild.secondaryWeaponId)
-        : null,
-      casterLevel: combatant.casterLevel,
-      executableSpellIds: combatant.spells.map((s) => s.id),
-      spellSlots: combatant.spellSlots
-        .filter((s) => s.max > 0)
-        .map((s) => ({ level: s.level, max: s.max })),
-      classSummary: formatClassSummaryPt(candidateBuild),
-      tacticalRole:
-        blueprint.role ??
-        (combatant.casterLevel > 0 ? "caster" : summary.weapon.kind === "ranged" ? "archer" : "soldier"),
-      tokenId: candidateBuild.tokenId ?? defaultTokenForClass(candidateBuild.classId),
-    },
+    combatantSmoke: isDraftIncomplete
+      ? null
+      : {
+          hp: combatant.maxHp,
+          ac: summary.ac,
+          touchAc: summary.touchAc,
+          flatFootedAc: summary.flatFootedAc,
+          bab: summary.bab,
+          initiative: summary.initiative,
+          speed: summary.speed,
+          saves: { ...summary.saves },
+          primaryAttack: {
+            name: primaryAttack.name,
+            attackBonus: summary.attack,
+            damage: primaryAttack.damage,
+            damageBonus: summary.damage,
+            critRange: primaryAttack.critRange,
+            critMultiplier: primaryAttack.critMultiplier,
+            kind: primaryAttack.kind,
+          },
+          secondaryWeapon: candidateBuild.secondaryWeaponId
+            ? (getCatalogItem(candidateBuild.secondaryWeaponId)?.name ?? candidateBuild.secondaryWeaponId)
+            : null,
+          casterLevel: combatant.casterLevel,
+          executableSpellIds: combatant.spells.map((s) => s.id),
+          spellSlots: combatant.spellSlots
+            .filter((s) => s.max > 0)
+            .map((s) => ({ level: s.level, max: s.max })),
+          classSummary: formatClassSummaryPt(candidateBuild),
+          tacticalRole:
+            blueprint.role ??
+            (combatant.casterLevel > 0 ? "caster" : summary.weapon.kind === "ranged" ? "archer" : "soldier"),
+          tokenId: candidateBuild.tokenId ?? defaultTokenForClass(candidateBuild.classId),
+        },
     budget: {
       budgetGp: totalWealthBudgetCp / 100,
       spentGp: totalSpentCp / 100,
@@ -2555,6 +2857,7 @@ export function compileAndValidateCharacterBlueprint(
     errors: [],
     warnings,
     supportBreakdown,
+    ...(legacyReconciliation ? { legacyReconciliation } : {}),
   };
 }
 
@@ -2562,7 +2865,7 @@ export function formatCharacterPreviewText(
   result: CompiledCharacterResult,
   label = "Prévia da ficha",
 ): string {
-  if (!result.valid || !result.build || !result.summary || !result.combatantSmoke) {
+  if (!result.valid || !result.build || !result.summary) {
     const errLines = result.errors.map(
       (e) => `- [${e.field}] ${e.message}${e.suggestion ? ` (Sugestão: ${e.suggestion})` : ""}`,
     );
@@ -2571,6 +2874,13 @@ export function formatCharacterPreviewText(
 
   const b = result.build;
   const s = result.summary;
+  if (!result.combatantSmoke) {
+    return [
+      `${label} (RASCUNHO LEGADO INCOMPLETO — não executável em combate) — ${b.name}: ${s.race.name}, ${formatClassSummaryPt(b)} (${b.alignment})`,
+      `PV ${s.hp} (calculado ${s.calculatedHp}) · CA ${s.ac} · BBA +${s.bab} · Resistências Fort ${s.saves.fort} / Ref ${s.saves.ref} / Von ${s.saves.will}`,
+      ...(result.warnings.length > 0 ? [`Pendências/Avisos: ${result.warnings.join(" | ")}`] : []),
+    ].join("\n");
+  }
   const c = result.combatantSmoke;
   const lines = [
     `${label} (${result.status}) — ${b.name}: ${s.race.name}, ${c.classSummary} (${b.alignment})`,

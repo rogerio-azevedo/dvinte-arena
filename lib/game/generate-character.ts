@@ -95,6 +95,8 @@ const CLASS_PRIORITY: Record<string, Ability[]> = {
   bard: ["cha", "dex", "int", "con", "wis", "str"],
   druid: ["wis", "con", "dex", "int", "str", "cha"],
   monk: ["dex", "wis", "str", "con", "int", "cha"],
+  warlock: ["cha", "dex", "con", "int", "wis", "str"],
+  binder: ["cha", "con", "str", "dex", "int", "wis"],
 };
 
 const CLASS_FEATS: Record<string, string[]> = {
@@ -156,6 +158,16 @@ const CLASS_FEATS: Record<string, string[]> = {
   bard: ["combat-casting", "dodge", "improved-initiative", "spell-focus", "toughness", "weapon-finesse"],
   druid: ["combat-casting", "spell-focus", "toughness", "improved-initiative", "dodge", "iron-will"],
   monk: ["dodge", "weapon-finesse", "improved-initiative", "toughness", "combat-reflexes", "mobility"],
+  warlock: [
+    "point-blank-shot",
+    "precise-shot",
+    "combat-casting",
+    "spell-penetration",
+    "improved-initiative",
+    "toughness",
+    "dodge",
+  ],
+  binder: ["improved-initiative", "toughness", "dodge", "weapon-focus", "power-attack", "iron-will"],
 };
 
 const NAMES: Record<string, string[]> = {
@@ -328,6 +340,7 @@ export function generateCharacter(input: GenerateCharacterInput): CharacterBuild
     if (classId === "barbarian" || classId === "bard") return !alignment.startsWith("L");
     if (classId === "monk") return alignment.startsWith("L");
     if (classId === "druid") return alignment.includes("N");
+    if (classId === "warlock") return alignment.startsWith("C") || alignment.endsWith("M");
     return true;
   });
   if (input.alignment && !alignments.includes(input.alignment)) {

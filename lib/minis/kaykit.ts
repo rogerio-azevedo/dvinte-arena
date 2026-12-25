@@ -283,6 +283,8 @@ export const CLASS_DEFAULT_TOKEN: Record<string, string> = {
   bard: "solar-bard-m",
   druid: "solar-druid-m",
   monk: "solar-monk-m",
+  warlock: "solar-sorcerer-m",
+  binder: "solar-cleric-m",
 };
 
 export const KAYKIT_GENERIC_ENEMY = `${SKELETONS}/characters/gltf/Skeleton_Minion.glb`;

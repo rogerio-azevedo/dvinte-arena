@@ -48,10 +48,11 @@ describe("SRD subset", () => {
     expect(FEATS.filter((feat) => feat.effect === "none")).toHaveLength(58);
   });
 
-  test("has all eleven SRD 3.5 base classes", () => {
+  test("has all eleven SRD 3.5 base classes plus validated supplemental classes (Warlock, Binder)", () => {
     expect(CLASSES.map((c) => c.id).sort()).toEqual([
       "barbarian",
       "bard",
+      "binder",
       "cleric",
       "druid",
       "fighter",
@@ -60,6 +61,7 @@ describe("SRD subset", () => {
       "ranger",
       "rogue",
       "sorcerer",
+      "warlock",
       "wizard",
     ]);
   });

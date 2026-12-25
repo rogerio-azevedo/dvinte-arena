@@ -114,6 +114,13 @@ function extractStandardPassiveBonuses(
       effectRef: "bonus.passive.shield-ac",
     };
   }
+  if (id === "ring-freedom-of-movement") {
+    return {
+      bonuses: [],
+      support: "automated",
+      effectRef: "effect.passive.freedom-of-movement",
+    };
+  }
   if (/^ring of climbing$/.test(lower)) {
     return {
       bonuses: [{ target: "skill", bonusType: "competence", skillId: "climb", amount: 5 }],
@@ -1137,7 +1144,249 @@ export function extractAllMagicItems(srdDir: string): MagicItemEntry[] {
     }
   }
 
+  entries.push(...getDvinteVariantMagicItems());
   return entries.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+export function getDvinteVariantMagicItems(): MagicItemEntry[] {
+  const baseSource = (collection: string, anchor: string) => ({
+    collection,
+    file: "lib/data/srd/magic-items.ts",
+    anchor,
+    commit: SRD_UPSTREAM_SOURCE.pinnedCommit,
+    license: "non-ogl-supplement-mechanics" as const,
+    oglStatus: "mechanics-only-non-ogl" as const,
+  });
+
+  return [
+    MagicItemEntrySchema.parse({
+      id: "leather-soulfire",
+      kind: "magic-item",
+      category: "specific-armor",
+      slot: "armor",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Armadura de Couro +1 Soulfire",
+      nameEn: "Soulfire Leather Armor +1",
+      aliases: ["soulfire", "leather soulfire", "armadura de couro soulfire"],
+      tags: ["item-magico", "armadura", "soulfire", "book-of-exalted-deeds", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Book of Exalted Deeds, p. 112 (regras mecânicas em texto próprio)",
+        "leather-soulfire",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Armadura leve (+2 base, +1 aprimoramento, propriedade Soulfire +4 equiv., 25.160 PO): imunidade a efeitos/magias de morte, dreno de energia e energia negativa.",
+      descriptionPt:
+        "Armadura de Couro obra-prima +1 encantada com a propriedade Soulfire (+4 equivalente; custo total 10 + 150 + 25.000 = 25.160 PO). Concede imunidade contínua a magias e efeitos de morte, dreno de energia e energia negativa. O bônus de armadura (+3) não acumula com bônus de armadura maior (como Pele de Armadura Ectoplásmica).",
+      support: "automated",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      relatedIds: ["leather"],
+      baseId: "leather",
+      price: { kind: "priced", amountCp: 2516000 },
+      weightLb: 15,
+      casterLevel: 12,
+      activation: "continuous",
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [{ target: "ac", bonusType: "enhancement", amount: 1 }],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "skin-of-ectoplasmic-armor",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "slotless",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Pele de Armadura Ectoplásmica",
+      nameEn: "Skin of Ectoplasmic Armor",
+      aliases: ["skin of ectoplasmic armor", "pele ectoplasmica", "ectoplasmic armor"],
+      tags: ["item-magico", "slotless", "armadura", "mic", "eph", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Expanded Psionics Handbook / Magic Item Compendium (regras mecânicas em texto próprio)",
+        "skin-of-ectoplasmic-armor",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Pele psicoativa slotless (6.000 PO): +8 armadura na CA (não acumula com outra armadura), DES máx. +2, penalidade −6, falha arcana 25%.",
+      descriptionPt:
+        "Pele psicoativa que não ocupa o slot de armadura corporal. Concede +8 de bônus de armadura na CA (não acumula com outros bônus de armadura), Destreza máxima +2, penalidade de armadura −6 e 25% de chance de falha arcana. Conta como armadura leve para deslocamento; interação de falha arcana com invocações de Bruxo é configurável pelo Mestre.",
+      support: "automated",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      relatedIds: [],
+      price: { kind: "priced", amountCp: 600000 },
+      weightLb: 0,
+      casterLevel: 8,
+      activation: "use-activated",
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [{ target: "ac", bonusType: "armor", amount: 8 }],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "bracers-of-shield-legacy",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "arms",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Braçadeiras do Escudo (+4)",
+      nameEn: "Bracers of Shield (Campaign Custom)",
+      aliases: ["bracadeiras do shield", "bracers of shield", "bracadeiras do escudo"],
+      tags: ["item-magico", "arms", "escudo", "custom-campaign", "dvinte-variant"],
+      source: baseSource(
+        "Item customizado de campanha (fórmula DMG / ficha legada #27 — aguardando confirmação do Mestre)",
+        "bracers-of-shield-legacy",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Item customizado legado (4.000 PO, braços): +4 de bônus de escudo na CA (confirmar se contínuo ou ativação limitada).",
+      descriptionPt:
+        "Braçadeiras baseadas na magia Escudo Arcano (+4 de bônus de escudo na CA, sem penalidade de armadura nem falha arcana). Requer confirmação explícita do Mestre quanto à origem, duração/ativação e se bloqueia Mísseis Mágicos.",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "mesa"],
+      limitationsPt:
+        "Bônus +4 de escudo aplicado na CA; confirmar com o Mestre se o efeito é permanente ou ativado por cargas/usos diários.",
+      relatedIds: ["shield"],
+      price: { kind: "priced", amountCp: 400000 },
+      weightLb: 1,
+      casterLevel: 1,
+      activation: "continuous",
+      prerequisites: { feats: [], spells: ["shield"] },
+      bonuses: [{ target: "ac", bonusType: "shield", amount: 4 }],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "goggles-of-the-golden-sun",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "eyes",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Óculos do Sol Dourado",
+      nameEn: "Goggles of the Golden Sun",
+      aliases: ["goggles of the golden sun", "oculos do sol dourado"],
+      tags: ["item-magico", "eyes", "mic", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Magic Item Compendium, p. 205 (regras mecânicas em texto próprio)",
+        "goggles-of-the-golden-sun",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Óculos mágicos (4.000 PO, olhos): imunidade contínua a cegueira e ofuscamento.",
+      descriptionPt:
+        "Concede imunidade contínua contra efeitos de cegueira e ofuscamento (automatizada no motor). O poder secundário do conjunto (sacrificar espaço de magia 3º+ para Bola de Fogo 3×/dia) fica em registro manual e não se aplica a invocações sem espaços diários.",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      limitationsPt:
+        "Imunidade a cegueira/ofuscamento automatizada; poder secundário de conversão de espaços diários fica em mesa.",
+      relatedIds: [],
+      price: { kind: "priced", amountCp: 400000 },
+      weightLb: 0,
+      casterLevel: 7,
+      activation: "continuous",
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "tooth-of-dahlver-nar",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "slotless",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Dente de Dahlver-Nar (CA +2)",
+      nameEn: "Tooth of Dahlver-Nar",
+      aliases: ["teeth of dahlver-nar", "tooth of dahlver-nar", "dente de dahlver-nar"],
+      tags: ["item-magico", "slotless", "tome-of-magic", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Tome of Magic, pp. 77–79 (regras mecânicas em texto próprio; confirmar dente específico)",
+        "tooth-of-dahlver-nar",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Item slotless implantado (8.000 PO): +2 de CA anotado na ficha legada #27 (confirmar vestígio e tipagem/empilhamento com o Mestre).",
+      descriptionPt:
+        "Dente mágico ligado à tradição de Dahlver-Nar (Tome of Magic, pp. 77–79). Não ocupa slot corporal tradicional. Na ficha legada #27 está anotado com +2 de CA e valor de 8.000 PO; requer confirmação do Mestre sobre o dente específico, sinal/influência e se acumula com a Armadura Natural de Adepto da Estrela Verde.",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "mesa"],
+      limitationsPt:
+        "Aguarda confirmação do Mestre quanto ao vestígio específico do dente e tipagem exata do bônus de CA.",
+      relatedIds: ["binder"],
+      price: { kind: "priced", amountCp: 800000 },
+      weightLb: 0,
+      casterLevel: 5,
+      activation: "continuous",
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [{ target: "ac", bonusType: "natural", amount: 2 }],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "crown-of-flames",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "head",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Coroa das Chamas",
+      nameEn: "Crown of Flames",
+      aliases: ["crown of flames", "coroa das chamas"],
+      tags: ["item-magico", "head", "mic", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Magic Item Compendium, p. 209 (regras mecânicas em texto próprio)",
+        "crown-of-flames",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Coroa mágica (8.500 PO, cabeça): +2 de aprimoramento em Carisma e Escudo de Fogo (quente) 1×/dia.",
+      descriptionPt:
+        "Item maravilhoso de cabeça (conjunto Regalia of the Phoenix, MIC p. 209): concede +2 de aprimoramento contínuo em Carisma (automatizado na ficha e combate) e permite ativar Escudo de Fogo (escudo quente) 1×/dia por palavra de comando (resolução manual/mesa).",
+      support: "partial",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      limitationsPt:
+        "Bônus +2 de aprimoramento em Carisma automatizado; ativação 1×/dia de Escudo de Fogo fica para mesa.",
+      relatedIds: [],
+      price: { kind: "priced", amountCp: 850000 },
+      weightLb: 1,
+      casterLevel: 7,
+      activation: "command-word",
+      usesPerDay: 1,
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [{ target: "ability", ability: "cha", bonusType: "enhancement", amount: 2 }],
+    }),
+    MagicItemEntrySchema.parse({
+      id: "banner-of-the-storms-eye",
+      kind: "magic-item",
+      category: "wondrous",
+      slot: "shoulders",
+      ruleset: COMPENDIUM_RULESET,
+      rulesVersion: COMPENDIUM_RULES_VERSION,
+      editionScope: "dvinte-variant",
+      namePt: "Estandarte do Olho da Tempestade",
+      nameEn: "Banner of the Storm's Eye",
+      aliases: ["banner of the storm's eye", "banner of the storms eye", "estandarte do olho da tempestade"],
+      tags: ["item-magico", "shoulders", "mic", "dvinte-variant"],
+      source: baseSource(
+        "Suplemento D&D 3.5 — Magic Item Compendium, p. 151 (regras mecânicas em texto próprio)",
+        "banner-of-the-storms-eye",
+      ),
+      translation: { status: "reviewed-pt", wave: 1 },
+      summaryPt:
+        "Estandarte mágico (15.000 PO, ombros): suprime efeitos de medo e protege contra atordoamento e confusão num raio de 6 m (20 pés).",
+      descriptionPt:
+        "Estandarte montado nos ombros (MIC, p. 151): cria uma aura de 6 m (20 pés) ao redor do portador que suprime efeitos de medo (abalado, amedrontado, em pânico) e impede atordoamento e confusão no portador e aliados na área.",
+      support: "automated",
+      supportedModes: ["compendium", "sheet", "arena", "story", "mesa"],
+      relatedIds: [],
+      price: { kind: "priced", amountCp: 1500000 },
+      weightLb: 3,
+      casterLevel: 10,
+      activation: "continuous",
+      prerequisites: { feats: [], spells: [] },
+      bonuses: [],
+    }),
+  ];
 }
 
 const ABILITY_NAME_PT: Record<string, string> = {

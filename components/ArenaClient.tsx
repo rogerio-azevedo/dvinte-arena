@@ -156,11 +156,18 @@ export function ArenaClient({
 }) {
   const actor = combat.status === "active" ? currentActor(combat) : null;
   const pending = combat.pendingAoo;
+  const pendingShield = combat.pendingHellfireShield;
   const reactor = pending
     ? combat.combatants.find((c) => c.id === pending.reactorId)
     : null;
+  const shieldDefender = pendingShield
+    ? combat.combatants.find((c) => c.id === pendingShield.defenderId)
+    : null;
   const canReact = Boolean(pending && reactor && canControl(reactor.id) && !busy);
-  const ownTurn = Boolean(actor && canControl(actor.id) && !pending);
+  const canReactShield = Boolean(
+    pendingShield && shieldDefender && canControl(shieldDefender.id) && !busy,
+  );
+  const ownTurn = Boolean(actor && canControl(actor.id) && !pending && !pendingShield);
   const playerTurn = Boolean(ownTurn && !busy);
   const legal = useMemo(
     () => (ownTurn && actor ? getLegalActions(combat, actor.id) : []),
@@ -642,7 +649,11 @@ export function ArenaClient({
   const heldByName = heldBy
     ? (combat.combatants.find((c) => c.id === heldBy.grapplerId)?.name ?? "inimigo")
     : null;
-  const turnHint = pending
+  const turnHint = pendingShield
+    ? canReactShield
+      ? "Decida se deseja ativar Escudo Infernal (−1 CON, ação imediata) ou recusar"
+      : "Aguardando decisão de Escudo Infernal"
+    : pending
     ? canReact
       ? "Escolha o ataque de oportunidade antes que o tempo acabe"
       : "Aguardando reação de ataque de oportunidade"
@@ -961,6 +972,47 @@ export function ArenaClient({
                 }}
                 onCancel={() => setClimbPromptEdgeId(null)}
               />
+            )}
+            {pendingShield && canReactShield && shieldDefender && !animating && !view.playing && (
+              <div
+                role="dialog"
+                aria-label="Reação de Escudo Infernal"
+                className="pointer-events-auto absolute left-1/2 top-4 z-50 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-red-500/75 bg-[#1a120e]/95 p-4 shadow-2xl"
+              >
+                <p className="text-sm font-semibold text-red-300">
+                  Escudo Infernal — Confirmação Necessária
+                </p>
+                <p className="mt-1 text-xs text-[#e6d7be]">
+                  {combat.combatants.find((c) => c.id === pendingShield.attackerId)?.name ?? "Inimigo"}{" "}
+                  atacou {shieldDefender.name} corpo a corpo. Ativar retaliação automática (Reflexos CD{" "}
+                  {pendingShield.saveDc} metade)?
+                </p>
+                <p className="mt-1 text-[11px] text-rose-300">
+                  Custo imediato: 1 ponto de dano de CON e a ação rápida do próximo turno.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onAction({ type: "hellfire-shield-react", actorId: shieldDefender.id })
+                    }
+                    className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-600"
+                  >
+                    Ativar (−1 CON)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      onAction({ type: "decline-hellfire-shield", actorId: shieldDefender.id })
+                    }
+                    className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0] hover:bg-[#4a3625]"
+                  >
+                    Recusar
+                  </button>
+                </div>
+              </div>
             )}
             {pending && canReact && reactor && !animating && !view.playing && (
               <AooPrompt

@@ -272,6 +272,13 @@ export function projectCombatForPlayer(
       ? structuredClone(combat.pendingAoo)
       : undefined;
 
+  const safePendingHellfireShield =
+    combat.pendingHellfireShield &&
+    visibleIds.has(combat.pendingHellfireShield.defenderId) &&
+    visibleIds.has(combat.pendingHellfireShield.attackerId)
+      ? structuredClone(combat.pendingHellfireShield)
+      : undefined;
+
   return {
     combat: {
       seed: 0,
@@ -285,6 +292,7 @@ export function projectCombatForPlayer(
       status: combat.status,
       actionLog: [],
       ...(safePendingAoo ? { pendingAoo: safePendingAoo } : {}),
+      ...(safePendingHellfireShield ? { pendingHellfireShield: safePendingHellfireShield } : {}),
       ...(combat.lastMove && visibleIds.has(combat.lastMove.actorId)
         ? { lastMove: structuredClone(combat.lastMove) }
         : {}),
@@ -355,6 +363,19 @@ function computeLegalActionsForViewer(
       ? stripHiddenCombatantsForLegalActions(combat, hiddenIds)
       : combat;
 
+  if (combat.pendingHellfireShield) {
+    const defender = combat.combatants.find(
+      (c) => c.id === combat.pendingHellfireShield!.defenderId,
+    );
+    if (!defender) return [];
+    // Escudo Infernal gasta 1 dano de CON e exige consentimento explícito do dono do herói (não delega via lease temporária).
+    const allowed =
+      viewerRole === "gm"
+        ? !defender.ownerId || defender.team === "monsters"
+        : defender.ownerId === viewerUserId;
+    if (!allowed) return [];
+    return getLegalActions(effectiveCombat, defender.id);
+  }
   if (combat.pendingAoo) {
     const reactor = combat.combatants.find((c) => c.id === combat.pendingAoo!.reactorId);
     if (!reactor) return [];

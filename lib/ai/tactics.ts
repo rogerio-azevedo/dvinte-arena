@@ -7,6 +7,7 @@ import {
   currentActor,
   getLegalActions,
   publicAc,
+  publicTouchAc,
   wouldFlank,
   type ApplyActionOptions,
 } from "@/lib/rules/combat/engine";
@@ -182,11 +183,16 @@ function estimateHitProbability(
     charge +
     pronePenalty +
     (opts.penalty ?? 0);
-  const cover = hasTerrain(state.map)
+  const rawCover = hasTerrain(state.map)
     ? combatCoverBonus(state, actor, target, { melee: !ranged })
     : 0;
-  if (cover >= 99) return 0;
-  const ac = publicAc(target, state, ranged ? "ranged" : "melee") + cover;
+  if (rawCover >= 99) return 0;
+  const cover = ranged && hasFeat(actor, "improved-precise-shot") ? 0 : rawCover;
+  const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
+  const baseAc = touch
+    ? publicTouchAc(target, state, ranged ? "ranged" : "melee")
+    : publicAc(target, state, ranged ? "ranged" : "melee");
+  const ac = baseAc + cover;
   const needed = ac - bonus;
   const hitsOn = Math.max(1, Math.min(19, 21 - needed));
   return hitsOn / 20;
@@ -1482,7 +1488,7 @@ export function stepAiAction(
   options: StepAiActionOptions = {},
 ): CombatState {
   if (state.status !== "active") return state;
-  if (state.pendingAoo) return state;
+  if (state.pendingAoo || state.pendingHellfireShield) return state;
   const actor = currentActor(state);
   if (actorId && actor.id !== actorId) return state;
   if (!canAct(actor)) return state;
@@ -1501,7 +1507,7 @@ export function stepAiAction(
       pcPolicy: options.pcPolicy,
     });
     let next = applyAction(state, action, applyOpts);
-    if (next.pendingAoo || next.status !== "active") return next;
+    if (next.pendingAoo || next.pendingHellfireShield || next.status !== "active") return next;
     if (action.type === "end-turn" || options.singleAction) return next;
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
@@ -1538,7 +1544,7 @@ export function playAiUnitTurn(
   let next = state;
   let steps = 0;
   let stagnant = 0;
-  while (next.status === "active" && !next.pendingAoo && steps < limit) {
+  while (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && steps < limit) {
     const actor = currentActor(next);
     if (actor.id !== actorId || !canAct(actor)) break;
     const before = next;
@@ -1575,7 +1581,7 @@ export function stepMonsterAction(
   options: { aooMode?: "auto" | "prompt"; difficulty?: AiDifficulty; vision?: SessionVisionState | null } = {},
 ): CombatState {
   if (state.status !== "active") return state;
-  if (state.pendingAoo) return state;
+  if (state.pendingAoo || state.pendingHellfireShield) return state;
   const actor = currentActor(state);
   if (actor.team !== "monsters" || !canAct(actor)) return state;
   return stepAiAction(state, actor.id, options);
@@ -1590,7 +1596,7 @@ export function playMonsterTurns(
   let steps = 0;
   let stagnant = 0;
   while (next.status === "active" && steps < limit) {
-    if (next.pendingAoo) break;
+    if (next.pendingAoo || next.pendingHellfireShield) break;
     const actor = currentActor(next);
     if (actor.team !== "monsters" || !canAct(actor)) break;
     const before = next;

@@ -31,7 +31,7 @@ import {
   gmSessionCopilotConfig,
   gmSessionPlan,
 } from "@/lib/db/schema";
-import { combatantFromBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import { generateCharacter } from "@/lib/game/generate-character";
 import {
   buildCombatantArtifactPowers,
@@ -115,6 +115,14 @@ import {
 } from "@/lib/game/gm-campaign/types";
 import { applyAction, currentActor, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { validateSpellSubstitution } from "@/lib/rules/combat/artifact-substitution";
+import { abilityModifier } from "@/lib/rules/character";
+import { effectiveBinderProgression } from "@/lib/game/multiclass";
+import {
+  getVestige,
+  maxBoundVestigesForBinderLevel,
+  maxVestigeLevelForBinderLevel,
+  resolveVestigeBindingCheck,
+} from "@/lib/rules/binder";
 import { createRng, parseDice, rollDice } from "@/lib/rules/dice";
 import type {
   CharacterBuild,
@@ -3082,109 +3090,142 @@ export async function executeGmSessionCommand(
         const run = structuredClone(activeRunRow.data);
         const action = cmd.action as unknown as CombatAction;
 
-        const targetIdForAuthz = run.combat.pendingAoo
-          ? run.combat.pendingAoo.reactorId
-          : currentActor(run.combat).id;
-        const targetCombatantForAuthz = run.combat.combatants.find(
-          (c) => c.id === targetIdForAuthz,
-        );
+        let activePcLease: Awaited<ReturnType<typeof loadActivePcLeasesForRunTx>>[number] | null = null;
+        let authz: ReturnType<typeof assertCombatActionAuthorized> | null = null;
+        let targetCombatantForAuthz: (typeof run.combat.combatants)[number] | undefined;
 
-        let ownerMemberCtx:
-          | {
-              userId: string;
-              status: "active" | "revoked";
-              presenceState: "online" | "absent" | "indeterminate";
-              absencePreference: ReturnType<typeof normalizeMemberAbsencePreference>;
+        if (run.combat.pendingHellfireShield) {
+          const defender = run.combat.combatants.find(
+            (c) => c.id === run.combat.pendingHellfireShield!.defenderId,
+          );
+          if (!defender) throw new GmCampaignError("Reator de Escudo Infernal inválido.", 400);
+          if (isGm) {
+            if (defender.ownerId && defender.team === "party") {
+              throw new GmCampaignError(
+                "Aguardando a decisão explícita de Escudo Infernal do jogador dono do herói.",
+                403,
+              );
             }
-          | null = null;
-        let activePcLease = null;
-
-        if (targetCombatantForAuthz?.team === "party" && targetCombatantForAuthz.ownerId) {
-          const [ownerRow] = await tx
-            .select()
-            .from(gmMember)
-            .where(
-              and(
-                eq(gmMember.campaignId, campaignId),
-                eq(gmMember.userId, targetCombatantForAuthz.ownerId),
-              ),
+          } else if (defender.ownerId !== userId) {
+            throw new GmCampaignError("Esta reação de Escudo Infernal pertence a outro jogador.", 403);
+          }
+          if (action.actorId !== defender.id) {
+            throw new GmCampaignError("Ator da reação não corresponde ao Escudo Infernal pendente.", 400);
+          }
+          if (
+            action.type !== "hellfire-shield-react" &&
+            action.type !== "decline-hellfire-shield"
+          ) {
+            throw new GmCampaignError(
+              "Resolva primeiro a reação pendente de Escudo Infernal (ativar ou recusar).",
+              400,
             );
-          const presenceMap = await loadSessionPresenceMapTx(tx, {
-            campaignId,
-            sessionId: sess.id,
-            sessionOpenedAt: sess.openedAt,
-            memberUserIds: [targetCombatantForAuthz.ownerId],
-            nowMs,
-          });
-          ownerMemberCtx = ownerRow
-            ? {
-                userId: ownerRow.userId,
-                status: ownerRow.status,
-                presenceState: presenceMap.get(ownerRow.userId) ?? "indeterminate",
-                absencePreference: normalizeMemberAbsencePreference(ownerRow.absencePreference),
+          }
+          targetCombatantForAuthz = defender;
+        } else {
+          const targetIdForAuthz = run.combat.pendingAoo
+            ? run.combat.pendingAoo.reactorId
+            : currentActor(run.combat).id;
+          targetCombatantForAuthz = run.combat.combatants.find(
+            (c) => c.id === targetIdForAuthz,
+          );
+
+          let ownerMemberCtx:
+            | {
+                userId: string;
+                status: "active" | "revoked";
+                presenceState: "online" | "absent" | "indeterminate";
+                absencePreference: ReturnType<typeof normalizeMemberAbsencePreference>;
               }
-            : null;
-          const runLeases = await loadActivePcLeasesForRunTx(
-            tx,
-            {
+            | null = null;
+
+          if (targetCombatantForAuthz?.team === "party" && targetCombatantForAuthz.ownerId) {
+            const [ownerRow] = await tx
+              .select()
+              .from(gmMember)
+              .where(
+                and(
+                  eq(gmMember.campaignId, campaignId),
+                  eq(gmMember.userId, targetCombatantForAuthz.ownerId),
+                ),
+              );
+            const presenceMap = await loadSessionPresenceMapTx(tx, {
               campaignId,
               sessionId: sess.id,
-              encounterRunId: activeRunRow.id,
-            },
-            { forUpdate: true },
-          );
-          activePcLease =
-            runLeases.find((l) => l.combatantId === targetCombatantForAuthz.id) ?? null;
-        }
+              sessionOpenedAt: sess.openedAt,
+              memberUserIds: [targetCombatantForAuthz.ownerId],
+              nowMs,
+            });
+            ownerMemberCtx = ownerRow
+              ? {
+                  userId: ownerRow.userId,
+                  status: ownerRow.status,
+                  presenceState: presenceMap.get(ownerRow.userId) ?? "indeterminate",
+                  absencePreference: normalizeMemberAbsencePreference(ownerRow.absencePreference),
+                }
+              : null;
+            const runLeases = await loadActivePcLeasesForRunTx(
+              tx,
+              {
+                campaignId,
+                sessionId: sess.id,
+                encounterRunId: activeRunRow.id,
+              },
+              { forUpdate: true },
+            );
+            activePcLease =
+              runLeases.find((l) => l.combatantId === targetCombatantForAuthz!.id) ?? null;
+          }
 
-        const authz = assertCombatActionAuthorized({
-          featureEnabled: isGmPcTemporaryControlEnabled(),
-          campaignId,
-          sessionId: sess.id,
-          sessionPhase: sess.phase,
-          encounterRunId: activeRunRow.id,
-          combat: run.combat,
-          nowMs,
-          requesterUserId: userId,
-          requesterRole: member.role,
-          campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
-            camp.settings?.absenceControlPolicy,
-          ),
-          ownerMember: ownerMemberCtx,
-          activeLease: activePcLease,
-          action,
-        });
-
-        if (!authz.authorized) {
-          throw new GmCampaignError(
-            authz.message,
-            authz.status,
-            authz.status === 409 ? sess.revision : undefined,
-          );
-        }
-
-        // Se o dono agiu diretamente enquanto uma lease ainda constava ativa, revoga atomicamente.
-        if (authz.mode === "owner" && authz.shouldAutoRevokeLeaseId) {
-          await syncStalePcLeaseStatusTx(tx, {
-            leaseId: authz.shouldAutoRevokeLeaseId,
-            nextStatus: "revoked",
-            reason: "owner_returned",
-            revokedByUserId: userId,
-            now,
-          });
-          await appendEvent(tx, {
+          authz = assertCombatActionAuthorized({
+            featureEnabled: isGmPcTemporaryControlEnabled(),
             campaignId,
-            sessionId,
-            visibility: "public",
-            kind: "system",
-            actorUserId: userId,
-            summary: `${member.alias} retomou o controle de ${targetCombatantForAuthz?.name ?? "seu herói"} ao agir no turno.`,
-            payload: {
-              source: "pc_control_lease",
-              event: "owner_returned_on_action",
-              leaseId: authz.shouldAutoRevokeLeaseId,
-            },
+            sessionId: sess.id,
+            sessionPhase: sess.phase,
+            encounterRunId: activeRunRow.id,
+            combat: run.combat,
+            nowMs,
+            requesterUserId: userId,
+            requesterRole: member.role,
+            campaignAbsencePolicy: normalizeCampaignAbsencePolicy(
+              camp.settings?.absenceControlPolicy,
+            ),
+            ownerMember: ownerMemberCtx,
+            activeLease: activePcLease,
+            action,
           });
+
+          if (!authz.authorized) {
+            throw new GmCampaignError(
+              authz.message,
+              authz.status,
+              authz.status === 409 ? sess.revision : undefined,
+            );
+          }
+
+          // Se o dono agiu diretamente enquanto uma lease ainda constava ativa, revoga atomicamente.
+          if (authz.mode === "owner" && authz.shouldAutoRevokeLeaseId) {
+            await syncStalePcLeaseStatusTx(tx, {
+              leaseId: authz.shouldAutoRevokeLeaseId,
+              nextStatus: "revoked",
+              reason: "owner_returned",
+              revokedByUserId: userId,
+              now,
+            });
+            await appendEvent(tx, {
+              campaignId,
+              sessionId,
+              visibility: "public",
+              kind: "system",
+              actorUserId: userId,
+              summary: `${member.alias} retomou o controle de ${targetCombatantForAuthz?.name ?? "seu herói"} ao agir no turno.`,
+              payload: {
+                source: "pc_control_lease",
+                event: "owner_returned_on_action",
+                leaseId: authz.shouldAutoRevokeLeaseId,
+              },
+            });
+          }
         }
 
         const prevRound = run.combat.round;
@@ -3205,6 +3246,8 @@ export async function executeGmSessionCommand(
               action.type === "full-attack" ||
               action.type === "charge" ||
               action.type === "cast" ||
+              action.type === "eldritch-blast" ||
+              action.type === "eldritch-glaive" ||
               action.type === "grapple-start" ||
               action.type === "grapple-pin" ||
               action.type === "grapple-hog-tie")
@@ -3237,7 +3280,7 @@ export async function executeGmSessionCommand(
             reason: "encounter_ended",
             now,
           });
-        } else if (authz.mode === "pc_lease_gm_manual" && authz.lease) {
+        } else if (authz?.authorized && authz.mode === "pc_lease_gm_manual" && authz.lease) {
           const post = evaluatePostActionLeaseCompletion({
             lease: authz.lease,
             prevRound,
@@ -3272,24 +3315,25 @@ export async function executeGmSessionCommand(
         const newLogs = syncedRun.combat.log.slice(prevLogLen);
         const summaryLine = newLogs[newLogs.length - 1]?.message;
         if (summaryLine) {
-          const isTempGmControl = authz.mode === "pc_lease_gm_manual" && authz.lease;
+          const tempGmLease =
+            authz?.authorized && authz.mode === "pc_lease_gm_manual" ? authz.lease : null;
           await appendEvent(tx, {
             campaignId,
             sessionId,
             visibility: "public",
             kind: "combat",
             actorUserId: userId,
-            summary: isTempGmControl
-              ? `[${PC_LEASE_CONTROLLER_LABELS[authz.lease!.controller]} · ${targetCombatantForAuthz?.name ?? "Herói"}] ${summaryLine}`
+            summary: tempGmLease
+              ? `[${PC_LEASE_CONTROLLER_LABELS[tempGmLease.controller]} · ${targetCombatantForAuthz?.name ?? "Herói"}] ${summaryLine}`
               : summaryLine,
-            ...(isTempGmControl
+            ...(tempGmLease
               ? {
                   payload: {
                     controlAttribution: {
-                      mode: authz.lease!.controller,
-                      leaseId: authz.lease!.id,
-                      combatantId: authz.lease!.combatantId,
-                      ownerUserId: authz.lease!.ownerUserId,
+                      mode: tempGmLease.controller,
+                      leaseId: tempGmLease.id,
+                      combatantId: tempGmLease.combatantId,
+                      ownerUserId: tempGmLease.ownerUserId,
                       actingUserId: userId,
                       actionType: action.type,
                     },
@@ -3308,6 +3352,12 @@ export async function executeGmSessionCommand(
           throw new GmCampaignError("Não há combate ativo.", 409);
         }
         const run = structuredClone(activeRunRow.data);
+        if (run.combat.pendingHellfireShield) {
+          throw new GmCampaignError(
+            "Resolva a reação pendente de Escudo Infernal antes de acionar a IA.",
+            409,
+          );
+        }
         const isPendingAoo = Boolean(run.combat.pendingAoo);
 
         // Quando há pendingAoo, só permite IA se o reator for um PC ausente com lease `game_ai` ativa
@@ -4345,8 +4395,8 @@ export async function executeGmSessionCommand(
 
           if (sess.phase === "combat" && activeRunRow) {
             const run = structuredClone(activeRunRow.data);
-            if (run.combat.pendingAoo) {
-              throw new GmCampaignError("Resolva o Ataque de Oportunidade pendente primeiro.", 409);
+            if (run.combat.pendingAoo || run.combat.pendingHellfireShield) {
+              throw new GmCampaignError("Resolva a reação pendente primeiro.", 409);
             }
             const active = currentActor(run.combat);
             if (active.id !== heroRow.id) {
@@ -4675,6 +4725,7 @@ export async function executeGmSessionCommand(
         break;
       }
 
+<<<<<<< HEAD
       case "gm_request_check": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode pedir testes aos jogadores.", 403);
         if (cmd.mode === "save" && !cmd.saveType) {
@@ -5048,6 +5099,120 @@ export async function executeGmSessionCommand(
       case "gm_dismiss_handout": {
         if (!isGm) throw new GmCampaignError("Apenas o mestre pode encerrar a projeção.", 403);
         nextScene.activeHandout = null;
+        break;
+      }
+
+      case "gm_bind_vestige": {
+        if (sess.phase === "combat" && activeRunRow) {
+          throw new GmCampaignError(
+            "Vinculação de vestígio exige ritual de 1 minuto fora de combate (Tome of Magic, p. 10).",
+            409,
+          );
+        }
+        const [heroRow] = await tx
+          .select()
+          .from(gmHero)
+          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)))
+          .for("update");
+        if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+        if (!isGm && heroRow.ownerId !== userId) {
+          throw new GmCampaignError("Você só pode realizar o ritual de pacto do seu próprio herói.", 403);
+        }
+        const binderProg = effectiveBinderProgression(heroRow.build);
+        const ebl = binderProg?.effectiveBinderLevel ?? 0;
+        if (ebl <= 0) {
+          throw new GmCampaignError("Este herói não possui níveis de Pactuante (Binder).", 400);
+        }
+        const vestige = getVestige(cmd.vestigeId);
+        if (!vestige) {
+          throw new GmCampaignError(`Vestígio desconhecido no catálogo: ${cmd.vestigeId}.`, 400);
+        }
+        const maxLevel = maxVestigeLevelForBinderLevel(ebl);
+        if (vestige.vestigeLevel > maxLevel) {
+          throw new GmCampaignError(
+            `${vestige.namePt} (nível ${vestige.vestigeLevel}) excede o nível máximo de vestígio (${maxLevel}) para NVE ${ebl}.`,
+            400,
+          );
+        }
+        const maxSimultaneous = maxBoundVestigesForBinderLevel(ebl);
+        const summary = summarizeBuild(heroRow.build);
+        const chaScore = summary.scores.cha;
+        const chaMod = abilityModifier(chaScore);
+        const rng = createRng(cmd.seed ?? randomInt(1, 2_147_483_647));
+        // Fora de combate, re-vincular o mesmo vestígio ou renovar um ciclo de 24h libera o espaço anterior.
+        const currentPacts = heroRow.build.binderState?.activePacts ?? [];
+        const activeWithoutSame = currentPacts.filter((p) => p.vestigeId !== vestige.id);
+        const pactsForCheck =
+          activeWithoutSame.length >= maxSimultaneous ? [] : activeWithoutSame;
+        const check = resolveVestigeBindingCheck({
+          rng,
+          effectiveBinderLevel: ebl,
+          chaScore,
+          vestigeId: vestige.id,
+          activePacts: pactsForCheck,
+          suppressSign: cmd.suppressSign,
+          nowIso,
+        });
+        if (!check.ok) {
+          throw new GmCampaignError(check.error, 400);
+        }
+        const nextPacts = [...pactsForCheck, check.pact].slice(-maxSimultaneous);
+        const updatedBuild: CharacterBuild = {
+          ...heroRow.build,
+          binderState: {
+            ...(heroRow.build.binderState?.candidateVestigeId
+              ? { candidateVestigeId: heroRow.build.binderState.candidateVestigeId }
+              : {}),
+            activePacts: nextPacts,
+          },
+        };
+
+        await tx
+          .update(gmHero)
+          .set({ build: updatedBuild, updatedAt: now })
+          .where(and(eq(gmHero.id, heroRow.id), eq(gmHero.campaignId, campaignId)));
+
+        nextScene = {
+          ...nextScene,
+          sceneState: {
+            ...nextScene.sceneState,
+            party: nextScene.sceneState.party.map((p) =>
+              p.id === heroRow.id ? updatedBuild : p,
+            ),
+          },
+        };
+
+        const qualityLabel = check.pact.pactQuality === "good" ? "Pacto Bom" : "Pacto Ruim (sob influência)";
+        const eventSummary =
+          `[Pacto de Alma] ${heroRow.name} vinculou ${vestige.namePt} (NVE ${ebl}): ` +
+          `1d20(${check.pact.bindingCheckRoll}) + NVE(${ebl}) + CAR(${chaMod >= 0 ? `+${chaMod}` : chaMod}) = ${check.pact.bindingCheckTotal} vs CD ${check.pact.bindingDc} → ${qualityLabel}` +
+          `${check.pact.signShown ? " · sinal visível" : " · sinal ocultado"} · duração 24h.`;
+
+        await appendEvent(tx, {
+          campaignId,
+          sessionId,
+          visibility: "public",
+          kind: "scene",
+          actorUserId: userId,
+          summary: eventSummary,
+          payload: {
+            heroId: heroRow.id,
+            vestigeId: vestige.id,
+            roll: check.pact.bindingCheckRoll,
+            total: check.pact.bindingCheckTotal,
+            dc: check.pact.bindingDc,
+            pactQuality: check.pact.pactQuality,
+            signShown: check.pact.signShown,
+            expiresAtIso: check.pact.expiresAtIso,
+          },
+        });
+        extraReceipt.vestigePact = check.pact;
+        extraReceipt.bindingCheck = {
+          roll: check.pact.bindingCheckRoll,
+          total: check.pact.bindingCheckTotal,
+          dc: check.pact.bindingDc,
+          pactQuality: check.pact.pactQuality,
+        };
         break;
       }
 

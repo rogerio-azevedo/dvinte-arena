@@ -35,8 +35,8 @@ const baseHero: CharacterBuild = {
 };
 
 describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Complete Divine + 1 Complete Warrior)", () => {
-  test("registra as 15 Classes de Prestígio do SRD 3.5 + Inquisidor da Igreja, Servo Radiante de Pelor e Justiciar", () => {
-    expect(PRESTIGE_CLASSES).toHaveLength(18);
+  test("registra as 15 Classes de Prestígio do SRD 3.5 + variantes validadas (Complete Divine, Complete Warrior, Complete Arcane, Fiendish Codex II)", () => {
+    expect(PRESTIGE_CLASSES).toHaveLength(20);
     const ids = PRESTIGE_CLASSES.map((p) => p.id).sort();
     expect(ids).toEqual([
       "arcane-archer",
@@ -49,6 +49,8 @@ describe("Fase 4B — Multiclasse e Classes de Prestígio (15 SRD 3.5 + 2 Comple
       "duelist",
       "dwarven-defender",
       "eldritch-knight",
+      "green-star-adept",
+      "hellfire-warlock",
       "hierophant",
       "horizon-walker",
       "justiciar",

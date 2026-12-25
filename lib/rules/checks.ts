@@ -1,6 +1,8 @@
 import { abilityModifier } from "./character";
+import { combatantHasNoConScore } from "./ability-damage";
 import { hasCondition, isHelpless } from "./conditions";
 import { rollD20, rollDie, type Rng } from "./dice";
+import { greenStarAdeptUnnaturalMetabolismBonus } from "./green-star-adept";
 import type {
   CheckOutcome,
   CombatRuleVersion,
@@ -37,11 +39,36 @@ export function canUseEvasion(
 }
 
 export function immunityReasonForSave(
-  target: Pick<Combatant, "raceId" | "creatureType" | "undead" | "construct">,
+  target: Pick<
+    Combatant,
+    | "raceId"
+    | "creatureType"
+    | "undead"
+    | "construct"
+    | "freedomOfMovement"
+    | "deathAndNegativeEnergyImmune"
+    | "fearAuraSuppressRadiusFeet"
+  >,
   ctx: SaveContext = {},
 ): string | null {
   const creatureType = (target.creatureType ?? "").toLowerCase();
   const raceId = (target.raceId ?? "").toLowerCase();
+
+  if (ctx.descriptor === "paralysis" && target.freedomOfMovement) {
+    return "Movimentação Livre impede paralisia";
+  }
+  if (ctx.descriptor === "fear" && (target.fearAuraSuppressRadiusFeet ?? 0) > 0) {
+    return "Estandarte do Olho da Tempestade suprime medo";
+  }
+  if (
+    target.deathAndNegativeEnergyImmune &&
+    (ctx.school === "necromancy" ||
+      /morte|death|dreno|energia negativa|negative energy|inflict|infligir/i.test(
+        ctx.sourceLabel ?? "",
+      ))
+  ) {
+    return "Soulfire (imune a efeitos de morte, dreno e energia negativa)";
+  }
 
   if (ctx.descriptor === "sleep") {
     if (target.undead) return "morto-vivo imune a sono";
@@ -140,16 +167,38 @@ export function effectiveSaveBreakdown(
     modifiers.push({ label: "medo", value: -2 });
   }
 
-  // Dano de atributo (veneno/dreno) reduz modificador da resistência correspondente.
+  // Dano e dreno de atributo reduzem o modificador da resistência correspondente (respeitando criaturas sem CON).
   const saveAbility = save === "fort" ? "con" : save === "ref" ? "dex" : "wis";
-  const dmgAttr = target.abilityDamage?.[saveAbility] ?? 0;
-  if (dmgAttr > 0) {
-    const baseScore = target.abilities[saveAbility];
-    const reduced = Math.max(0, baseScore - dmgAttr);
-    const delta = abilityModifier(reduced) - abilityModifier(baseScore);
-    if (delta !== 0) {
-      modifiers.push({ label: `dano de atributo (${saveAbility.toUpperCase()})`, value: delta });
+  if (!(saveAbility === "con" && combatantHasNoConScore(target))) {
+    const dmgAttr = Math.max(0, target.abilityDamage?.[saveAbility] ?? 0);
+    const drainAttr = Math.max(0, target.abilityDrain?.[saveAbility] ?? 0);
+    const totalLoss = dmgAttr + drainAttr;
+    if (totalLoss > 0) {
+      const baseScore = target.abilities[saveAbility] + (target.abilityBonus?.[saveAbility] ?? 0);
+      const reduced = Math.max(0, baseScore - totalLoss);
+      const delta = abilityModifier(reduced) - abilityModifier(baseScore);
+      if (delta !== 0) {
+        const label =
+          dmgAttr > 0 && drainAttr > 0
+            ? `dano/dreno de ${saveAbility.toUpperCase()}`
+            : drainAttr > 0
+              ? `dreno de ${saveAbility.toUpperCase()}`
+              : `dano de atributo (${saveAbility.toUpperCase()})`;
+        modifiers.push({ label, value: delta });
+      }
     }
+  }
+
+  // Metabolismo Inatural (Adepto da Estrela Verde 2º/5º/8º): +2/+4/+6 vs veneno/sono/paralisia/necromancia
+  const gsaMetab = greenStarAdeptUnnaturalMetabolismBonus(target.greenStarAdeptLevel ?? 0);
+  if (
+    gsaMetab > 0 &&
+    (ctx.descriptor === "poison" ||
+      ctx.descriptor === "sleep" ||
+      ctx.descriptor === "paralysis" ||
+      ctx.school === "necromancy")
+  ) {
+    modifiers.push({ label: "Metabolismo Inatural", value: gsaMetab });
   }
 
   // Bônus / penalidades de efeitos ativos (Bênção vs medo, Heroísmo, Velocidade, Lentidão, Perdição, Oração).

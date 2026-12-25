@@ -32,6 +32,18 @@ const TAG_CLASS: Record<string, string> = {
   Escape: "bg-[#3f6212] text-[#ecfccb]",
   Cambaleante: "bg-[#92400e] text-[#fef3c7]",
   Inconsciente: "bg-[#334155] text-[#e2e8f0]",
+  "Rajada Mística": "bg-[#581c87] text-[#f3e8ff]",
+  "Fogo Infernal": "bg-[#991b1b] text-[#fee2e2]",
+  "Glaive Mística": "bg-[#6b21a8] text-[#f3e8ff]",
+  "Glaive Infernal": "bg-[#9a3412] text-[#ffedd5]",
+  "Escudo Infernal": "bg-[#b91c1c] text-[#fef2f2]",
+  Resiliência: "bg-[#065f46] text-[#d1fae5]",
+  "Infusão Infernal": "bg-[#7c2d12] text-[#ffedd5]",
+  Naberius: "bg-[#115e59] text-[#ccfbf1]",
+  "Pacto de Alma": "bg-[#1e3a8a] text-[#dbeafe]",
+  "Falha Arcana": "bg-[#78350f] text-[#fef3c7]",
+  Fortificação: "bg-[#3f3f46] text-[#f4f4f5]",
+  Camuflagem: "bg-[#312e81] text-[#e0e7ff]",
 };
 
 export function visibleLog(log: CombatEvent[]): CombatEvent[] {

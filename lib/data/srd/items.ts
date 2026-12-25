@@ -24,12 +24,30 @@ export type ItemSlot =
   | "ring"
   | "waist"
   | "feet"
+  | "slotless"
   | "goods";
 
 export type ItemBonus =
   | { kind: "armor" | "shield" | "natural" | "deflection" | "resistance" | "speed" | "enhancement" | "masterwork"; amount: number }
   | { kind: "ability"; ability: Ability; amount: number }
   | { kind: "skill"; skillId: string; amount: number };
+
+export interface CatalogItemSpecialProperties {
+  freedomOfMovement?: boolean;
+  deathAndNegativeEnergyImmune?: boolean;
+  blindnessImmune?: boolean;
+  fearAuraSuppressRadiusFeet?: number;
+  /** Restrições de armadura aplicadas por item slotless (ex.: Pele Ectoplásmica: DES máx +2, ACP -6, 25% ASF). */
+  maxDex?: number | null;
+  checkPenalty?: number;
+  spellFailure?: number;
+  countsAsLightArmor?: boolean;
+  /** Usos diários de efeito especial (ex.: Coroa das Chamas: Escudo de Fogo 1/dia). */
+  dailyEffect?: { id: string; labelPt: string; usesPerDay: number; support: "executable" | "manual" };
+  /** Marca item customizado de campanha ou que exige confirmação explícita do Mestre. */
+  requiresGmConfirmation?: boolean;
+  sourceRefPt?: string;
+}
 
 export interface CatalogItem {
   id: string;
@@ -42,7 +60,9 @@ export interface CatalogItem {
   proficiency?: "simple" | "martial" | "exotic";
   armorKind?: ArmorDef["kind"];
   baseId?: string;
+  editionScope?: "core" | "dvinte-variant";
   bonuses: ItemBonus[];
+  special?: CatalogItemSpecialProperties;
 }
 
 const MUNDANE_ITEMS: CatalogItem[] = [
@@ -239,6 +259,17 @@ export interface Loadout {
   weaponAttack: number;
   weaponDamage: number;
   armorCheck: number;
+  /** DES máximo efetivo combinando armadura vestida e itens slotless (ex.: Pele Ectoplásmica máx. +2). */
+  effectiveMaxDex: number | null;
+  /** Falha arcana total (%) de armadura, escudo e itens slotless. */
+  arcaneSpellFailure: number;
+  /** Falha arcana aplicável a invocações de Bruxo (ignora armadura leve comum; mantém escudo/média/pesada e política da Pele Ectoplásmica). */
+  warlockInvocationAsf: number;
+  freedomOfMovement: boolean;
+  deathAndNegativeEnergyImmune: boolean;
+  blindnessImmune: boolean;
+  fearAuraSuppressRadiusFeet: number;
+  slotlessItems: CatalogItem[];
 }
 
 export function resolveLoadout(build: {
@@ -246,7 +277,9 @@ export function resolveLoadout(build: {
   armorId: string | null;
   shieldId: string | null;
   gear?: Partial<Record<GearKey, string>>;
+  slotlessGear?: string[];
   inventoryInstances?: InventoryItemInstance[];
+  supplementRulings?: { ectoplasmicSkinAsfAppliesToWarlock?: boolean };
 }): Loadout {
   const weaponInst = resolveInstanceForSlotOrId(build.inventoryInstances, "weapon", build.weaponId);
   const armorInst = resolveInstanceForSlotOrId(build.inventoryInstances, "armor", build.armorId);
@@ -274,12 +307,19 @@ export function resolveLoadout(build: {
   let speedBonus = 0;
   let extraArmor = 0;
   let extraShield = 0;
+  let freedomOfMovement = false;
+  let deathAndNegativeEnergyImmune = false;
+  let blindnessImmune = false;
+  let fearAuraSuppressRadiusFeet = 0;
+  let effectiveMaxDex: number | null = armor.maxDex;
+  let slotlessCheckPenalty = 0;
+  let slotlessAsf = 0;
+  let slotlessWarlockAsf = 0;
+  const ectoplasmicAsfApplies =
+    build.supplementRulings?.ectoplasmicSkinAsfAppliesToWarlock !== false;
 
-  for (const [slotKey, id] of Object.entries(build.gear ?? {})) {
-    if (!id) continue;
-    const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
-    const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
-    if (!item) continue;
+  const applyItemBonusesAndSpecials = (item: CatalogItem | null) => {
+    if (!item) return;
     for (const bonus of item.bonuses) {
       if (bonus.kind === "ability") {
         abilities[bonus.ability] = Math.max(abilities[bonus.ability] ?? 0, bonus.amount);
@@ -292,7 +332,72 @@ export function resolveLoadout(build: {
       else if (bonus.kind === "armor") extraArmor = Math.max(extraArmor, bonus.amount);
       else if (bonus.kind === "shield") extraShield = Math.max(extraShield, bonus.amount);
     }
+    const sp = item.special;
+    if (!sp) return;
+    if (sp.freedomOfMovement) freedomOfMovement = true;
+    if (sp.deathAndNegativeEnergyImmune) deathAndNegativeEnergyImmune = true;
+    if (sp.blindnessImmune) blindnessImmune = true;
+    if (sp.fearAuraSuppressRadiusFeet) {
+      fearAuraSuppressRadiusFeet = Math.max(
+        fearAuraSuppressRadiusFeet,
+        sp.fearAuraSuppressRadiusFeet,
+      );
+    }
+    if (sp.maxDex !== undefined && sp.maxDex !== null) {
+      effectiveMaxDex =
+        effectiveMaxDex === null ? sp.maxDex : Math.min(effectiveMaxDex, sp.maxDex);
+    }
+    if (sp.checkPenalty !== undefined && sp.checkPenalty < 0) {
+      slotlessCheckPenalty = Math.min(slotlessCheckPenalty, sp.checkPenalty);
+    }
+    if (sp.spellFailure !== undefined && sp.spellFailure > 0) {
+      slotlessAsf = Math.max(slotlessAsf, sp.spellFailure);
+      const appliesToWarlock =
+        !sp.countsAsLightArmor || ectoplasmicAsfApplies;
+      if (appliesToWarlock) {
+        slotlessWarlockAsf = Math.max(slotlessWarlockAsf, sp.spellFailure);
+      }
+    }
+  };
+
+  // Aplica especiais da própria armadura/escudo (ex.: Soulfire na armadura de couro)
+  if (armorItem?.special) {
+    if (armorItem.special.deathAndNegativeEnergyImmune) deathAndNegativeEnergyImmune = true;
+    if (armorItem.special.freedomOfMovement) freedomOfMovement = true;
   }
+
+  for (const [slotKey, id] of Object.entries(build.gear ?? {})) {
+    if (!id) continue;
+    const gearInst = resolveInstanceForSlotOrId(build.inventoryInstances, slotKey, id);
+    const item = gearInst?.resolved ? instanceToCatalogItem(gearInst) : getCatalogItem(id);
+    applyItemBonusesAndSpecials(item);
+  }
+
+  const slotlessItems: CatalogItem[] = [];
+  for (const id of build.slotlessGear ?? []) {
+    if (!id) continue;
+    const slInst = resolveInstanceForSlotOrId(build.inventoryInstances, "slotless", id);
+    const item = slInst?.resolved ? instanceToCatalogItem(slInst) : getCatalogItem(id);
+    if (!item) continue;
+    slotlessItems.push(item);
+    applyItemBonusesAndSpecials(item);
+  }
+
+  const wornArmorCheck = easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork"));
+  const wornShieldCheck = easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork"));
+  // Pele Ectoplásmica substitui/impõe a pior penalidade de armadura (não soma com armadura base leve sem penalidade)
+  const effectiveArmorCheck = Math.min(wornArmorCheck, slotlessCheckPenalty) + wornShieldCheck;
+
+  const wornArmorAsf = armor.id === "none" ? 0 : armor.spellFailure;
+  const wornShieldAsf = shield.id === "none" ? 0 : shield.spellFailure;
+  const arcaneSpellFailure = Math.min(100, Math.max(wornArmorAsf, slotlessAsf) + wornShieldAsf);
+  // Bruxo (Complete Arcane, p. 7): ignora falha arcana apenas em armadura leve comum (NÃO em média/pesada nem escudo).
+  const warlockWornArmorAsf =
+    armor.id === "none" || armor.kind === "light" ? 0 : armor.spellFailure;
+  const warlockInvocationAsf = Math.min(
+    100,
+    Math.max(warlockWornArmorAsf, slotlessWarlockAsf) + wornShieldAsf,
+  );
 
   return {
     weapon,
@@ -311,8 +416,14 @@ export function resolveLoadout(build: {
     skills,
     weaponAttack: bonusAmount(weaponItem, "enhancement") + bonusAmount(weaponItem, "masterwork"),
     weaponDamage: bonusAmount(weaponItem, "enhancement"),
-    armorCheck:
-      easeCheck(armor.checkPenalty, bonusAmount(armorItem, "masterwork")) +
-      easeCheck(shield.checkPenalty, bonusAmount(shieldItem, "masterwork")),
+    armorCheck: effectiveArmorCheck,
+    effectiveMaxDex,
+    arcaneSpellFailure,
+    warlockInvocationAsf,
+    freedomOfMovement,
+    deathAndNegativeEnergyImmune,
+    blindnessImmune,
+    fearAuraSuppressRadiusFeet,
+    slotlessItems,
   };
 }

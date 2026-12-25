@@ -1,10 +1,23 @@
-import type { ActiveEffect, AttackProfile, Combatant, Condition, HeroVitals } from "./types";
+import { bypassesDrClause, resolveHighestApplicableDr } from "./ability-damage";
+import type { ActiveEffect, AttackProfile, Combatant, Condition, HeroVitals, WeaponMaterial } from "./types";
 
 export function hasCondition(c: Combatant, condition: Condition): boolean {
   return c.conditions.includes(condition);
 }
 
 export function addCondition(c: Combatant, condition: Condition): void {
+  if (c.freedomOfMovement && (condition === "paralyzed" || condition === "entangled")) {
+    return;
+  }
+  if (c.blindnessImmune && condition === "blinded") {
+    return;
+  }
+  if (
+    (c.fearAuraSuppressRadiusFeet ?? 0) > 0 &&
+    (condition === "shaken" || condition === "frightened" || condition === "panicked" || condition === "dazed")
+  ) {
+    return;
+  }
   if (!c.conditions.includes(condition)) c.conditions.push(condition);
 }
 
@@ -182,6 +195,8 @@ export interface DamageOptions {
   magical?: boolean;
   /** Tipo de dano físico da arma (cortante, perfurante, concussão). */
   damageType?: AttackProfile["damageType"];
+  /** Material especial da arma (ferro frio, adamante, prata). */
+  material?: WeaponMaterial;
 }
 
 const DR_BYPASS_PT: Record<string, string> = {
@@ -224,28 +239,13 @@ export function bypassesDamageReduction(
   bypass: string | undefined,
   options?: DamageOptions,
 ): boolean {
-  if (options?.ignoreDr) return true;
-  if (!bypass) return false;
-  const normalized = bypass.trim().toLowerCase();
-  if (!normalized || normalized === "-") return false;
-  return normalized.split(/\s+or\s+/).some((alternative) =>
-    alternative.split(/\s+and\s+/).every((raw) => {
-      const token = raw.trim();
-      if (token === "magic") return Boolean(options?.magical);
-      if (token === "bludgeoning" || token === "slashing" || token === "piercing") {
-        return options?.damageType === token;
-      }
-      return false;
-    }),
-  );
+  return bypassesDrClause(bypass, options);
 }
 
 export function applyDamage(c: Combatant, amount: number, options?: DamageOptions): number {
   if (hasCondition(c, "dead")) return 0;
-  const dr =
-    c.damageReduction > 0 && !bypassesDamageReduction(c.damageReductionBypass, options)
-      ? c.damageReduction
-      : 0;
+  const bestDr = resolveHighestApplicableDr(c, options);
+  const dr = bestDr?.amount ?? 0;
   const afterDr = Math.max(0, amount - dr);
   let remaining = afterDr;
   if ((c.tempHp ?? 0) > 0 && remaining > 0) {
@@ -269,10 +269,8 @@ export function applyNonlethalDamage(
 ): { dealt: number; immune: boolean } {
   if (hasCondition(c, "dead")) return { dealt: 0, immune: false };
   if (isImmuneToNonlethal(c)) return { dealt: 0, immune: true };
-  const dr =
-    c.damageReduction > 0 && !bypassesDamageReduction(c.damageReductionBypass, options)
-      ? c.damageReduction
-      : 0;
+  const bestDr = resolveHighestApplicableDr(c, options);
+  const dr = bestDr?.amount ?? 0;
   const afterDr = Math.max(0, amount - dr);
   c.nonlethalDamage = Math.max(0, c.nonlethalDamage ?? 0) + afterDr;
   syncVitalConditions(c);

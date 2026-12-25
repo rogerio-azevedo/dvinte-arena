@@ -33,11 +33,25 @@ import {
   applyRacialScores,
   armoredSpeed,
   isValidPointBuyBudget,
+  iterativePenalties,
   pointBuyTotal,
 } from "@/lib/rules/character";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import { extractRestraintsFromBuild } from "@/lib/rules/combat/maneuvers";
-import type { RollModifier } from "@/lib/rules/types";
+import {
+  binderUnlockedFeatures,
+  getVestige,
+} from "@/lib/rules/binder";
+import { greenStarAdeptUnlockedFeatures } from "@/lib/rules/green-star-adept";
+import {
+  hellfireInfusionUsesPerDay,
+  hellfireWarlockUnlockedFeatures,
+  validateWarlockInvocationsSelection,
+  warlockFiendishResilienceHeal,
+  warlockUnlockedFeatures,
+  type ClassFeatureStatus,
+} from "@/lib/rules/warlock";
+import type { DamageReductionEntry, RollModifier } from "@/lib/rules/types";
 import { SPELLS, type SpellList } from "@/lib/rules/spells/catalog";
 import { resolveCombatConsumableFromInstance } from "@/lib/rules/spells/consumables";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
@@ -51,13 +65,16 @@ import type {
   Combatant,
   Position,
 } from "@/lib/rules/types";
-import { baseClassAlignmentError } from "./alignment";
+import { alignmentRestrictionForBuild } from "./alignment";
 import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
+import { validateGmLegacyAbilities } from "./legacy-import";
 import {
   classLevelOf,
+  effectiveBinderProgression,
   effectiveCasterProgressions,
   effectiveDomains,
+  effectiveInvokingProgression,
   justiciarNonlethalStrikeDice,
   justiciarStreetSavvyBonus,
   justiciarUnlockedFeatures,
@@ -69,6 +86,8 @@ import {
   multiclassSneakDice,
   prestigePassiveBonuses,
   totalCharacterLevel,
+  type ActiveBinderProgression,
+  type ActiveInvokingProgression,
   type JusticiarFeatureStatus,
 } from "./multiclass";
 
@@ -177,6 +196,9 @@ export function validateBuild(build: CharacterBuild): string[] {
   if (build.abilityMethod === "rolled-4d6") {
     const rollErr = validateRolledAbilities(build.baseScores, build.rolledAbilityPool);
     if (rollErr) errors.push(rollErr);
+  } else if (build.abilityMethod === "gm-legacy") {
+    const legacyErr = validateGmLegacyAbilities(build.baseScores, build.legacyImport);
+    if (legacyErr) errors.push(legacyErr);
   } else {
     const pointBuyBudget = build.pointBuyBudget ?? POINT_BUY_BUDGET;
     if (!isValidPointBuyBudget(pointBuyBudget)) {
@@ -216,8 +238,40 @@ export function validateBuild(build: CharacterBuild): string[] {
   }
   try {
     const cls = getClass(build.classId);
-    const alignError = baseClassAlignmentError(cls.id, build.alignment);
+    const alignError = alignmentRestrictionForBuild(build, build.alignment);
     if (alignError) errors.push(alignError);
+    if (build.warlockInvocations && build.warlockInvocations.length > 0) {
+      const invoking = effectiveInvokingProgression(build);
+      const invErrors = validateWarlockInvocationsSelection(
+        build.warlockInvocations,
+        invoking?.effectiveInvokingLevel ?? 0,
+      );
+      errors.push(...invErrors);
+    }
+    if (build.binderState?.activePacts && build.binderState.activePacts.length > 0) {
+      const binder = effectiveBinderProgression(build);
+      if (!binder) {
+        errors.push("Pactos de vestígios exigem ao menos 1 nível de Pactuante.");
+      } else {
+        if (build.binderState.activePacts.length > binder.maxBoundVestiges) {
+          errors.push(`Limite de vestígios ativos (${binder.maxBoundVestiges}) excedido.`);
+        }
+        for (const pact of build.binderState.activePacts) {
+          const v = getVestige(pact.vestigeId);
+          if (!v) {
+            errors.push(`Vestígio desconhecido: ${pact.vestigeId}`);
+          } else if (v.vestigeLevel > binder.maxVestigeLevel) {
+            errors.push(`${v.namePt} excede o nível máximo de vestígio (${binder.maxVestigeLevel}).`);
+          }
+        }
+      }
+    }
+    for (const slId of build.slotlessGear ?? []) {
+      const slItem = getCatalogItem(slId);
+      if (!slItem || slItem.slot !== "slotless") {
+        errors.push(`Item slotless inválido: ${slId}`);
+      }
+    }
     if (cls.id === "ranger" && !build.favoredEnemy) {
       errors.push("Escolha o Inimigo Predileto.");
     }
@@ -389,6 +443,28 @@ export interface BuildSummary {
   nonlethalStrikeDice?: number;
   streetSavvyBonus?: number;
   justiciarFeatures?: JusticiarFeatureStatus[];
+  calculatedHp: number;
+  historicalHpPreserved?: number;
+  invokingProgression?: ActiveInvokingProgression;
+  binderProgression?: ActiveBinderProgression;
+  warlockFeatures?: ClassFeatureStatus[];
+  binderFeatures?: ClassFeatureStatus[];
+  hellfireFeatures?: ClassFeatureStatus[];
+  greenStarAdeptFeatures?: ClassFeatureStatus[];
+  damageReductions?: DamageReductionEntry[];
+  fireResistance?: number;
+  hasNoConScore?: boolean;
+  warlockInvocationAsf?: number;
+  freedomOfMovement?: boolean;
+  eldritchBlastSummary?: {
+    normalDice: number;
+    hellfireDice: number;
+    rangeFeet: number;
+    rangedTouchBonus: number;
+    glaiveReachFeet?: number;
+    glaiveTouchBonus?: number;
+    iterativeBonuses: number[];
+  };
 }
 
 function addScores(base: AbilityScores, mods: Partial<AbilityScores>): AbilityScores {
@@ -480,7 +556,13 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     { label: "base", value: 10 },
     { label: "armadura", value: loadout.armorBonus },
     { label: "escudo", value: loadout.shieldBonus },
-    { label: "Destreza", value: loadout.armor.maxDex === null ? dexMod : Math.min(dexMod, loadout.armor.maxDex) },
+    {
+      label: "Destreza",
+      value:
+        loadout.effectiveMaxDex === null
+          ? dexMod
+          : Math.min(dexMod, loadout.effectiveMaxDex),
+    },
     { label: "tamanho", value: SIZE_ATTACK_MOD[race.size] },
     { label: "natural", value: naturalTotal },
     { label: "deflexão", value: loadout.deflection },
@@ -491,12 +573,35 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       : []),
   ];
   const touchAc = totalOf(acParts.filter((part) => !["armadura", "escudo", "natural"].includes(part.label)));
-  const flatFootedAc = totalOf(acParts.map((part) => (part.label === "Destreza" ? { ...part, value: 0 } : part)));
-  const hp = multiclassHitPoints(
-    build,
-    abilityModifier(scores.con),
-    build.feats.filter((id) => id === "toughness").length,
-  );
+  const hasUncannyDodge =
+    classLevelOf(build, "barbarian") >= 2 ||
+    classLevelOf(build, "rogue") >= 4 ||
+    prestigePassives.uncannyDodge;
+  const flatFootedAc = hasUncannyDodge
+    ? totalOf(acParts)
+    : totalOf(
+        acParts.map((part) => {
+          if (part.label === "Destreza") {
+            return { ...part, value: Math.min(0, part.value) };
+          }
+          if (part.label === "esquiva") {
+            return { ...part, value: 0 };
+          }
+          return part;
+        }),
+      );
+  const effectiveConModForHp = prestigePassives.isConstruct ? 0 : abilityModifier(scores.con);
+  const calculatedHp =
+    multiclassHitPoints(
+      build,
+      effectiveConModForHp,
+      build.feats.filter((id) => id === "toughness").length,
+    ) + prestigePassives.constructBonusHp;
+  const historicalHpPreserved =
+    build.legacyImport?.authorizedByGm && build.legacyImport.historicalHp !== undefined
+      ? build.legacyImport.historicalHp
+      : undefined;
+  const hp = historicalHpPreserved ?? calculatedHp;
   const racialSave = race.id === "halfling" ? 1 : 0;
   const paladinLevel = classLevelOf(build, "paladin");
   const divineGrace =
@@ -505,7 +610,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const saveParts = {
     fort: [
       { label: "base", value: baseSaves.fort },
-      { label: "Constituição", value: abilityModifier(scores.con) },
+      { label: "Constituição", value: effectiveConModForHp },
       { label: "raça", value: racialSave },
       { label: "resistência", value: loadout.resistance },
       { label: "talento", value: build.feats.includes("great-fortitude") ? 2 : 0 },
@@ -647,6 +752,46 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
   const nonlethalStrikeDice = justiciarNonlethalStrikeDice(justiciarLevel);
   const streetSavvyBonus = justiciarStreetSavvyBonus(justiciarLevel);
   const justiciarFeatures = justiciarUnlockedFeatures(justiciarLevel);
+  const invokingProgression = effectiveInvokingProgression(build) ?? undefined;
+  const binderProgression = effectiveBinderProgression(build) ?? undefined;
+  const warlockFeatures = invokingProgression
+    ? warlockUnlockedFeatures(
+        invokingProgression.realWarlockLevel,
+        invokingProgression.effectiveInvokingLevel,
+        invokingProgression.invocationCasterLevel,
+      )
+    : undefined;
+  const binderFeatures = binderProgression
+    ? binderUnlockedFeatures(binderProgression.effectiveBinderLevel)
+    : undefined;
+  const hellfireLevel = classLevelOf(build, "hellfire-warlock");
+  const hellfireFeatures =
+    hellfireLevel > 0
+      ? hellfireWarlockUnlockedFeatures(hellfireLevel, scores.cha, totalCharacterLevel(build))
+      : undefined;
+  const gsaLevel = classLevelOf(build, "green-star-adept");
+  const greenStarAdeptFeatures =
+    gsaLevel > 0 ? greenStarAdeptUnlockedFeatures(gsaLevel) : undefined;
+  const hasGlaive = Boolean(build.warlockInvocations?.includes("eldritch-glaive"));
+  const glaiveReachFeet = race.size === "large" ? 15 : 10;
+  const glaiveMod =
+    build.feats.includes("weapon-finesse") && dexMod > strMod ? dexMod : strMod;
+  const iterativeBonuses = iterativePenalties(bab).map((pen) => bab + pen);
+  const eldritchBlastSummary = invokingProgression
+    ? {
+        normalDice: invokingProgression.blastDice,
+        hellfireDice: invokingProgression.totalHellfireBlastDice,
+        rangeFeet: build.warlockInvocations?.includes("eldritch-spear") ? 250 : 60,
+        rangedTouchBonus: bab + dexMod + SIZE_ATTACK_MOD[race.size],
+        ...(hasGlaive
+          ? {
+              glaiveReachFeet,
+              glaiveTouchBonus: bab + glaiveMod + SIZE_ATTACK_MOD[race.size],
+            }
+          : {}),
+        iterativeBonuses,
+      }
+    : undefined;
   return {
     race,
     cls,
@@ -659,6 +804,8 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     shieldLabel: loadout.shieldLabel,
     bab,
     hp,
+    calculatedHp,
+    ...(historicalHpPreserved !== undefined ? { historicalHpPreserved } : {}),
     ac: totalOf(acParts),
     touchAc,
     flatFootedAc,
@@ -696,6 +843,19 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     ...(justiciarLevel > 0
       ? { justiciarLevel, nonlethalStrikeDice, streetSavvyBonus, justiciarFeatures }
       : {}),
+    ...(invokingProgression ? { invokingProgression, warlockFeatures, eldritchBlastSummary } : {}),
+    ...(binderProgression ? { binderProgression, binderFeatures } : {}),
+    ...(hellfireFeatures ? { hellfireFeatures } : {}),
+    ...(greenStarAdeptFeatures ? { greenStarAdeptFeatures } : {}),
+    ...(prestigePassives.damageReductions.length > 0
+      ? { damageReductions: prestigePassives.damageReductions }
+      : {}),
+    ...(prestigePassives.fireResistanceBonus > 0
+      ? { fireResistance: prestigePassives.fireResistanceBonus }
+      : {}),
+    ...(prestigePassives.isConstruct ? { hasNoConScore: true } : {}),
+    ...(invokingProgression ? { warlockInvocationAsf: loadout.warlockInvocationAsf } : {}),
+    ...(loadout.freedomOfMovement ? { freedomOfMovement: true } : {}),
   };
 }
 
@@ -1005,27 +1165,32 @@ export function combatantFromBuild(
     justiciarLevel,
     useRope: useRopeSkill?.total,
     restraints,
-    creatureType: "Humanoid",
+    creatureType: prestigePassives.isConstruct ? "Construct" : "Humanoid",
+    construct: prestigePassives.isConstruct,
     bab,
     attacks: [attack],
     size: race.size,
     armorBonus: summary.armorBonus,
     shieldBonus: summary.shieldBonus,
     naturalArmor: summary.naturalArmor,
-    maxDex: armor.maxDex,
+    maxDex: loadout.effectiveMaxDex,
     speed: summary.speed,
     feats,
     sneakAttackDice: sneak,
     intelligence: scores.int,
     spells,
     spellSlots,
-    casterLevel: primaryProgression?.casterLevel ?? casterLevelForClass(cls.id, build.level),
+    casterLevel:
+      primaryProgression?.casterLevel ??
+      summary.invokingProgression?.invocationCasterLevel ??
+      casterLevelForClass(cls.id, build.level),
     spellcasting: primaryProgression?.casting ?? cls.casting ?? "none",
     spellAbility: effectiveAbility,
     spellFocusSchool: build.spellFocusSchool,
     spellPenetration: 0,
     concentration:
-      (build.skillRanks.concentration ?? 0) + abilityModifier(scores.con),
+      (build.skillRanks.concentration ?? 0) +
+      (prestigePassives.isConstruct ? 0 : abilityModifier(scores.con)),
     escapeArtist: escapeArtistSkill?.total,
     climb: climbSkill?.total,
     heal: healSkill?.total,
@@ -1099,6 +1264,64 @@ export function combatantFromBuild(
       const grace = Math.max(0, abilityModifier(scores.cha));
       combatant.layOnHands = grace * paladinLevel;
     }
+  }
+  // Separação rigorosa de RDs múltiplas (ex.: RD 2/ferro frio de Bruxo 8 + RD 1/adamantina de Adepto 1 — nunca somadas)
+  if (prestigePassives.damageReductions.length > 0) {
+    combatant.damageReductions = prestigePassives.damageReductions.map((entry) => ({ ...entry }));
+  }
+  if (prestigePassives.fireResistanceBonus > 0) {
+    combatant.damageResistances = {
+      ...(combatant.damageResistances ?? {}),
+      fire: (combatant.damageResistances?.fire ?? 0) + prestigePassives.fireResistanceBonus,
+    };
+  }
+  if (prestigePassives.isConstruct) {
+    combatant.hasNoConScore = true;
+    combatant.construct = true;
+  }
+  if (prestigePassives.fortificationPercent > 0) {
+    combatant.fortificationPercent = prestigePassives.fortificationPercent;
+  }
+  if (loadout.freedomOfMovement) combatant.freedomOfMovement = true;
+  if (loadout.deathAndNegativeEnergyImmune) combatant.deathAndNegativeEnergyImmune = true;
+  if (loadout.blindnessImmune) combatant.blindnessImmune = true;
+  if (loadout.fearAuraSuppressRadiusFeet > 0) {
+    combatant.fearAuraSuppressRadiusFeet = loadout.fearAuraSuppressRadiusFeet;
+  }
+  combatant.arcaneSpellFailurePercent = loadout.arcaneSpellFailure;
+  combatant.warlockInvocationAsfPercent = loadout.warlockInvocationAsf;
+
+  // Snapshot isolado de Bruxo / Hellfire Warlock / Adepto da Estrela Verde / Pactuante
+  if (summary.invokingProgression) {
+    const inv = summary.invokingProgression;
+    combatant.warlockClassLevel = inv.realWarlockLevel;
+    combatant.effectiveInvokingLevel = inv.effectiveInvokingLevel;
+    combatant.invocationCasterLevel = inv.invocationCasterLevel;
+    combatant.warlockInvocations = [...(build.warlockInvocations ?? [])];
+    combatant.eldritchBlastDice = inv.blastDice;
+    const resilienceHeal = warlockFiendishResilienceHeal(inv.realWarlockLevel);
+    combatant.fiendishResilienceHeal = resilienceHeal;
+    combatant.fiendishResilienceRemaining = resilienceHeal > 0 ? 1 : 0;
+    combatant.fiendishResilienceRounds = 0;
+    if (inv.hellfireWarlockLevel > 0) {
+      combatant.hellfireWarlockLevel = inv.hellfireWarlockLevel;
+      combatant.hellfireInfusionRemaining = hellfireInfusionUsesPerDay(
+        inv.hellfireWarlockLevel,
+        scores.cha,
+      );
+      // Nunca ativar Escudo Infernal reativo sem consentimento explícito do jogador
+      combatant.hellfireShieldArmed = false;
+      combatant.hellfireGlaiveCostPolicy =
+        build.supplementRulings?.hellfireGlaiveCostPolicy ?? "per-activation";
+    }
+  }
+  if (summary.binderProgression) {
+    combatant.binderLevel = summary.binderProgression.effectiveBinderLevel;
+    combatant.boundVestiges = structuredClone(build.binderState?.activePacts ?? []);
+  }
+  const gsaLvl = classLevelOf(build, "green-star-adept");
+  if (gsaLvl > 0) {
+    combatant.greenStarAdeptLevel = gsaLvl;
   }
   return combatant;
 }

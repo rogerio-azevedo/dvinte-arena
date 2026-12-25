@@ -1,5 +1,6 @@
+import { applyCombatantAbilityDamage } from "../ability-damage";
 import { sizeDifference } from "../character";
-import { addCondition, hasCondition, isOutOfFight, removeCondition } from "../conditions";
+import { hasCondition, isOutOfFight, removeCondition } from "../conditions";
 import { distanceFeet, inBounds, keyOf, linePath, pathCostFeet } from "../grid";
 import {
   canOccupyAnchor,
@@ -160,7 +161,7 @@ export function effectiveSpeedFeet(actor: Combatant): number {
     if (eff.speedBonus) bonus = Math.max(bonus, eff.speedBonus);
   }
   let speed = actor.speed + bonus;
-  if (hasCondition(actor, "entangled") || isSlowed(actor)) {
+  if (!actor.freedomOfMovement && (hasCondition(actor, "entangled") || isSlowed(actor))) {
     speed = Math.max(5, Math.floor(speed / 2 / 5) * 5);
   }
   return speed;
@@ -172,6 +173,11 @@ export function adjustDamageForType(
   damageType?: DamageType,
 ): { adjusted: number; note?: string } {
   if (!damageType || amount <= 0) return { adjusted: amount };
+  // Fogo Infernal (Fiendish Codex II, p. 119) e energia arcana pura (magic) NÃO são fogo comum:
+  // resistência ou imunidade a fogo comum NÃO neutraliza dano "hellfire".
+  if (damageType === "hellfire" || damageType === "magic") {
+    return { adjusted: amount };
+  }
   if (target.damageImmunities?.includes(damageType)) {
     return { adjusted: 0, note: `imune a ${damageType}` };
   }
@@ -204,27 +210,13 @@ export function applyAbilityDamage(
   ability: Ability,
   amount: number,
 ): { applied: number; remainingScore: number; died: boolean; paralyzed: boolean } {
-  if (amount <= 0) {
-    return { applied: 0, remainingScore: target.abilities[ability], died: false, paralyzed: false };
-  }
-  const currentDamage = target.abilityDamage?.[ability] ?? 0;
-  const nextDamage = currentDamage + amount;
-  target.abilityDamage = { ...(target.abilityDamage ?? {}), [ability]: nextDamage };
-  const remainingScore = Math.max(0, target.abilities[ability] - nextDamage);
-  let died = false;
-  let paralyzed = false;
-  if (remainingScore === 0) {
-    if (ability === "con") {
-      target.hp = -10;
-      target.conditions = ["dead"];
-      target.activeEffects = [];
-      died = true;
-    } else if (ability === "str" || ability === "dex") {
-      addCondition(target, "paralyzed");
-      paralyzed = true;
-    }
-  }
-  return { applied: amount, remainingScore, died, paralyzed };
+  const res = applyCombatantAbilityDamage(target, ability, amount);
+  return {
+    applied: res.applied,
+    remainingScore: res.remainingScore,
+    died: res.died,
+    paralyzed: res.paralyzed,
+  };
 }
 
 export function releaseEngulfedBy(state: CombatState, grapplerId: string): Combatant[] {

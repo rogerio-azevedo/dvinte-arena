@@ -6,7 +6,103 @@ export type AbilityScores = Record<Ability, number>;
 
 export type PointBuyBudget = 15 | 22 | 25 | 28 | 32;
 
-export type AbilityGenerationMethod = "point-buy" | "rolled-4d6";
+export type AbilityGenerationMethod = "point-buy" | "rolled-4d6" | "gm-legacy";
+
+export interface LegacyDivergenceRecord {
+  field: string;
+  observed: string;
+  calculated: string;
+  resolution: "preserved-historical" | "corrected-engine" | "requires-gm-ruling";
+  notePt: string;
+}
+
+export interface LegacyPendingConfirmation {
+  id: string;
+  category:
+    | "class-order"
+    | "abilities"
+    | "hp-method"
+    | "feats"
+    | "skills"
+    | "languages"
+    | "invocations"
+    | "vestige"
+    | "equipment"
+    | "portrait"
+    | "ruling";
+  summaryPt: string;
+  candidateNotePt?: string;
+  blockingPublish: boolean;
+}
+
+export interface LegacyHistoricalBuff {
+  namePt: string;
+  legacyNotationPt: string;
+  activeByDefault: false;
+  notePt: string;
+}
+
+export interface LegacyImportMetadata {
+  schemaVersion: 1;
+  sourceSystem: "dvinte-legacy";
+  sourceCharacterId: string;
+  sourceLabelPt: string;
+  authorizedByGm: boolean;
+  campaignId?: string;
+  playerLabel?: string;
+  reasonPt: string;
+  importedAtIso?: string;
+  /** PV histórico preservado sem sobrescrever destrutivamente (ex.: Baltazar 76, Summit 111). */
+  historicalHp?: number;
+  /** Patrimônio histórico autorizado explicitamente pelo Mestre quando supera WBL padrão. */
+  gmApprovedWealthOverrideGp?: number;
+  /** Observações legadas (ex.: XP "45" sem unidade confirmada, CA histórica 31, BBA anotado 10). */
+  observedSnapshot?: {
+    bab?: number;
+    ac?: number;
+    hp?: number;
+    xpRaw?: string;
+    fort?: number;
+    ref?: number;
+    will?: number;
+    wealthGp?: number;
+  };
+  /** Buffs de cena/grupo que estavam cadastrados como equipamento no legado (NUNCA ativados por padrão). */
+  historicalBuffs?: LegacyHistoricalBuff[];
+  /** Itens ou anotações legadas não automatizadas ou aguardando confirmação de origem. */
+  legacyAnnotations?: string[];
+  /** Divergências explícitas observadas vs calculadas. */
+  divergences?: LegacyDivergenceRecord[];
+  /** Pendências explícitas aguardando confirmação do jogador ou Mestre. */
+  pendingConfirmations?: LegacyPendingConfirmation[];
+  /** Indica se a ficha é um rascunho catalog-only / incompleto (bloqueado de combate automático até confirmação). */
+  draftIncomplete?: boolean;
+}
+
+export interface BoundVestigePact {
+  vestigeId: string;
+  pactQuality: "good" | "poor";
+  bindingCheckRoll: number;
+  bindingCheckTotal: number;
+  bindingDc: number;
+  effectiveBinderLevel: number;
+  boundAtIso?: string;
+  expiresAtIso?: string;
+  signShown: boolean;
+  influenceActive: boolean;
+}
+
+export interface CharacterBinderState {
+  activePacts: BoundVestigePact[];
+  /** Vestígio candidato pendente de confirmação do jogador/mestre (nunca tratado como vinculado automaticamente). */
+  candidateVestigeId?: string;
+}
+
+export interface DamageReductionEntry {
+  amount: number;
+  bypass?: string;
+  sourceLabel?: string;
+}
 
 export interface RolledAbilityEntry {
   dice: [number, number, number, number];
@@ -430,7 +526,11 @@ export type DamageType =
   | "electricity"
   | "acid"
   | "sonic"
-  | "force";
+  | "force"
+  | "magic"
+  | "hellfire";
+
+export type WeaponMaterial = "cold-iron" | "adamantine" | "silver";
 
 export type AttackKind = "melee" | "ranged" | "natural" | "touch" | "ranged-touch";
 
@@ -475,6 +575,8 @@ export interface AttackProfile {
   defaultNonlethal?: boolean;
   /** Propriedade elemental ativada por palavra de comando (ex.: Flamejante): dano elemental permanece letal salvo regra explícita. */
   elementalCommandWord?: boolean;
+  /** Material especial da arma (ferro frio, adamante, prata) para superação de RD específica. */
+  material?: WeaponMaterial;
 }
 
 export interface SpellSlotState {
@@ -570,7 +672,15 @@ export type CombatActionType =
   | "aoo"
   | "decline-aoo"
   | "power-attack"
-  | "combat-expertise";
+  | "combat-expertise"
+  | "eldritch-blast"
+  | "eldritch-glaive"
+  | "fiendish-resilience"
+  | "hellfire-infusion"
+  | "toggle-hellfire-shield"
+  | "hellfire-shield-react"
+  | "decline-hellfire-shield"
+  | "bind-vestige";
 
 export type AttackStyle = "rapid-shot" | "manyshot" | "whirlwind";
 
@@ -620,6 +730,18 @@ export interface CombatAction {
   artifactInstanceId?: string;
   artifactPowerId?: string;
   sacrificedEntryId?: string;
+  /** Invocação de essência aplicada em Rajada Mística / Glaive Mística (ex.: brimstone-blast, hellrime-blast). */
+  essenceId?: string;
+  /** Invocação de forma aplicada em Rajada Mística (ex.: eldritch-spear). */
+  shapeId?: string;
+  /** Ativa Fogo Infernal (+2d6/nível Hellfire Warlock, custa 1 dano CON). */
+  hellfire?: boolean;
+  /** Arma/desarma consentimento explícito para Escudo Infernal reativo (ação imediata, custa 1 dano CON). */
+  armed?: boolean;
+  /** Efeito metamágico escolhido na Infusão Infernal (Hellfire Warlock 2). */
+  infusionMetamagic?: "empower" | "enlarge" | "widen" | "energy-substitution";
+  /** Vestígio escolhido no ritual de Pacto de Alma (Pactuante). */
+  vestigeId?: string;
 }
 
 export interface DieRoll {
@@ -798,8 +920,58 @@ export interface Combatant {
   consumableInstances?: CombatConsumable[];
   /** Registro detalhado de cargas consumidas durante o combate para reconciliação pós-luta. */
   usedItemInstances?: { instanceId?: string; itemId: string; chargesSpent: number }[];
-  /** Dano temporário em atributos (venenos, drenos) — reduz modificadores e pode incapacitar em 0. */
+  /** Dano temporário em atributos (venenos, Fogo Infernal) — reduz modificadores e pode incapacitar/matar em 0. */
   abilityDamage?: Partial<AbilityScores>;
+  /** Dreno permanente de atributos (separado de abilityDamage; Naberius recupera 1/hora, não 1/rodada). */
+  abilityDrain?: Partial<AbilityScores>;
+  /** Delta de PV atualmente aplicado por variação de modificador de CON (garante recálculo idempotente sem drift). */
+  conHpDeltaApplied?: number;
+  /** Criatura sem valor de Constituição (constructos, mortos-vivos, Adepto da Estrela Verde 10) — bloqueia custos de CON. */
+  hasNoConScore?: boolean;
+  /** Imunidade explícita a dano de atributo — bloqueia custos voluntários de dano de CON (Fiendish Codex II). */
+  immuneToAbilityDamage?: boolean;
+  /** Múltiplas entradas de Redução de Dano (ex.: RD 2/ferro frio e RD 1/adamantina — nunca somadas). */
+  damageReductions?: DamageReductionEntry[];
+  /** Imunidades/proteções de equipamento e classe (Movimentação Livre, Soulfire, Sol Dourado, Olho da Tempestade). */
+  freedomOfMovement?: boolean;
+  deathAndNegativeEnergyImmune?: boolean;
+  blindnessImmune?: boolean;
+  fearAuraSuppressRadiusFeet?: number;
+  fortificationPercent?: number;
+  /** Falha arcana de equipamento ativo (% para invocações/magias com componente gestual). */
+  arcaneSpellFailurePercent?: number;
+  /** Falha arcana específica aplicável a invocações de Bruxo (ignora armadura leve; mantém escudo/média/pesada e política da Pele Ectoplásmica). */
+  warlockInvocationAsfPercent?: number;
+  /** Metadados de Bruxo, Invocações, Hellfire Warlock, Pactuante e Adepto da Estrela Verde. */
+  warlockClassLevel?: number;
+  effectiveInvokingLevel?: number;
+  invocationCasterLevel?: number;
+  warlockInvocations?: string[];
+  eldritchBlastDice?: number;
+  fiendishResilienceRemaining?: number;
+  fiendishResilienceRounds?: number;
+  fiendishResilienceHeal?: number;
+  /** Glaive Mística ativa até o início do próximo turno do Bruxo (ameaça 3 m e permite AoO de toque). */
+  eldritchGlaiveActive?: {
+    reachFeet: number;
+    essenceId?: string;
+    hellfireOnAoo?: boolean;
+  };
+  hellfireWarlockLevel?: number;
+  hellfireInfusionRemaining?: number;
+  hellfireShieldArmed?: boolean;
+  /** Política explícita do Mestre para custo de CON do Fogo Infernal com Glaive (padrão: per-activation). */
+  hellfireGlaiveCostPolicy?: "per-activation" | "per-attack";
+  /** Ação imediata/rápida já gasta no ciclo atual (Escudo Infernal consome ação rápida do próximo turno). */
+  usedSwiftAction?: boolean;
+  usedImmediateAction?: boolean;
+  /** Estado de Pactuante em combate (snapshot isolado). */
+  binderLevel?: number;
+  boundVestiges?: BoundVestigePact[];
+  /** Última rodada em que Naberius curou dano de atributo (impede cura dupla em reload/skip/múltiplas ações). */
+  naberiusLastHealedRound?: number;
+  /** Nível de Adepto da Estrela Verde para Unnatural Metabolism / Fortification / Emerald Perfection. */
+  greenStarAdeptLevel?: number;
   /** Pontos de vida temporários (Ajuda, Toque Vampírico, etc.), absorvidos antes dos PV reais. */
   tempHp?: number;
   /** Imunidades, vulnerabilidades (+50%) e resistências elementais (Fase 5). */
@@ -957,6 +1129,15 @@ export interface LastMove {
   tag?: string;
 }
 
+export interface PendingHellfireShield {
+  defenderId: string;
+  attackerId: string;
+  triggerReason: string;
+  saveDc: number;
+  damageDice: string;
+  conCost: 1;
+}
+
 export interface CombatState {
   seed: number;
   rngState: number;
@@ -969,6 +1150,7 @@ export interface CombatState {
   status: "active" | "party_won" | "party_lost";
   actionLog: CombatAction[];
   pendingAoo?: PendingAoo;
+  pendingHellfireShield?: PendingHellfireShield;
   lastMove?: LastMove;
   /** Versão das regras fixada no início do combate. Ausente em saves antigos => legacy-v1. */
   rulesVersion?: CombatRuleVersion;
@@ -1107,4 +1289,25 @@ export interface CharacterBuild {
   economyLog?: EconomyLedgerEntry[];
   /** Versão das regras do compêndio fixada para esta ficha. */
   rulesVersion?: string;
+  /** Idiomas conhecidos (ex.: ["common", "infernal"]). */
+  languages?: string[];
+  /** Invocações conhecidas do Bruxo (IDs validados do catálogo de invocações). */
+  warlockInvocations?: string[];
+  /** Estado de pactos do Pactuante (vestígios vinculados / candidato pendente). */
+  binderState?: CharacterBinderState;
+  /** Rituais/aprovações especiais reconhecidas pelo Mestre (ex.: "starmetal-infusion" para Adepto da Estrela Verde). */
+  gmApprovedRituals?: string[];
+  /** Itens mágicos slotless (sem ocupar slot corporal, ex.: skin-of-ectoplasmic-armor, tooth-of-dahlver-nar). */
+  slotlessGear?: string[];
+  /** Política explícita do Mestre para regras controversas de suplementos (opcional). */
+  supplementRulings?: {
+    /** Se Adepto da Estrela Verde soma NC às invocações de Bruxo (candidato NC 12; default true). */
+    gsaAdvancesWarlockCasterLevel?: boolean;
+    /** Se Pele de Armadura Ectoplásmica sofre 25% de falha arcana em invocações de Bruxo (default true). */
+    ectoplasmicSkinAsfAppliesToWarlock?: boolean;
+    /** Custo de CON do Fogo Infernal em Glaive Mística (por ativação completa vs por ataque individual). */
+    hellfireGlaiveCostPolicy?: "per-activation" | "per-attack";
+  };
+  /** Metadados auditados do contrato comum de importação de ficha legada (exclusivo GM). */
+  legacyImport?: LegacyImportMetadata;
 }

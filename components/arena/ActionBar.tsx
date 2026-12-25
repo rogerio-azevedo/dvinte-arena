@@ -11,14 +11,21 @@ import {
 } from "@/lib/rules/combat/engine";
 import { MovePreviewHud } from "./MovePreviewHud";
 import { getCatalogItem } from "@/lib/data/srd";
+import { canPayAbilityDamageCost, combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
+import { getVestige } from "@/lib/rules/binder";
 import { getSpell, type SpellTarget } from "@/lib/rules/spells/catalog";
 import { stanceCap } from "@/lib/rules/combat/feats";
+import {
+  getWarlockInvocation,
+  hellfireBlastExtraDice,
+  warlockEldritchBlastDice,
+} from "@/lib/rules/warlock";
 import type { CombatAction, Combatant } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
 export type AttackChoice = "normal" | "full" | "rapid-shot" | "manyshot" | "whirlwind";
 
-type DrawerKind = "spells" | "tactics" | "swap" | "items";
+type DrawerKind = "spells" | "invocations" | "tactics" | "swap" | "items";
 
 const ATTACK_CHOICES: { id: AttackChoice; label: string }[] = [
   { id: "normal", label: "Normal" },
@@ -311,6 +318,9 @@ export function ActionBar({
   const actorId = actor?.id;
   const actorFacing = actor?.facing ?? 0;
   const [drawerState, setDrawerState] = useState<{ actorId: string | undefined; kind: DrawerKind } | null>(null);
+  const [hellfireArmed, setHellfireArmed] = useState(false);
+  const [selectedEssenceId, setSelectedEssenceId] = useState<string | null>(null);
+  const [useSpearShape, setUseSpearShape] = useState(false);
   const activeDrawer: DrawerKind | null =
     actorId && drawerState && drawerState.actorId === actorId ? drawerState.kind : null;
 
@@ -347,6 +357,75 @@ export function ActionBar({
   const grappleStarts = legal.filter((action) => action.type === "grapple-start");
   const monsterAbilities = legal.filter((action) => action.type === "monster-ability");
   const stabilizes = legal.filter((action) => action.type === "stabilize");
+  const blastActions = legal.filter((action) => action.type === "eldritch-blast");
+  const glaiveActions = legal.filter((action) => action.type === "eldritch-glaive");
+  const fiendishResilienceAction = legal.find((action) => action.type === "fiendish-resilience");
+  const hellfireInfusionAction = legal.find((action) => action.type === "hellfire-infusion");
+  const toggleShieldAction = legal.find((action) => action.type === "toggle-hellfire-shield");
+  const reactShieldAction = legal.find((action) => action.type === "hellfire-shield-react");
+  const declineShieldAction = legal.find((action) => action.type === "decline-hellfire-shield");
+  const effInvLevel = actor ? (actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 0) : 0;
+  const hellfireLvl = actor?.hellfireWarlockLevel ?? 0;
+  const hasWarlockPowers = Boolean(
+    actor &&
+      (effInvLevel > 0 ||
+        blastActions.length > 0 ||
+        glaiveActions.length > 0 ||
+        fiendishResilienceAction ||
+        hellfireInfusionAction ||
+        toggleShieldAction),
+  );
+  const hellfireCostCheck = actor && hellfireLvl > 0 ? canPayAbilityDamageCost(actor, "con", 1) : null;
+  const canPayHellfire = Boolean(hellfireCostCheck?.ok);
+  const hellfireBlockedReason =
+    hellfireCostCheck && !hellfireCostCheck.ok ? hellfireCostCheck.reason : null;
+  const effectiveHellfire = hellfireArmed && canPayHellfire;
+  const baseBlastDice = warlockEldritchBlastDice(effInvLevel);
+  const hfExtraDice = hellfireBlastExtraDice(hellfireLvl);
+  const availableEssenceIds = Array.from(
+    new Set(
+      [...blastActions, ...glaiveActions]
+        .map((a) => a.essenceId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const activeEssenceId =
+    selectedEssenceId && availableEssenceIds.includes(selectedEssenceId)
+      ? selectedEssenceId
+      : null;
+  const hasSpearOption = blastActions.some((a) => a.shapeId === "eldritch-spear");
+  const activeSpearShape = useSpearShape && hasSpearOption;
+  const canInvocationDefensive = [...blastActions, ...glaiveActions].some((a) => a.defensive);
+  const matchedBlastTargets = Array.from(
+    new Map(
+      blastActions
+        .filter(
+          (a) =>
+            Boolean(a.hellfire) === effectiveHellfire &&
+            (a.essenceId ?? null) === activeEssenceId &&
+            (a.shapeId === "eldritch-spear") === activeSpearShape &&
+            Boolean(a.defensive) === (defensiveCast && canInvocationDefensive),
+        )
+        .map((a) => [a.targetId ?? "", a]),
+    ).values(),
+  );
+  const matchedGlaiveTargets = Array.from(
+    new Map(
+      glaiveActions
+        .filter(
+          (a) =>
+            Boolean(a.hellfire) === effectiveHellfire &&
+            (a.essenceId ?? null) === activeEssenceId &&
+            Boolean(a.defensive) === (defensiveCast && canInvocationDefensive),
+        )
+        .map((a) => [a.targetId ?? "", a]),
+    ).values(),
+  );
+  const actorNoCon = actor ? combatantHasNoConScore(actor) : false;
+  const actorConDmg = actor?.abilityDamage?.con ?? 0;
+  const actorConDrain = actor?.abilityDrain?.con ?? 0;
+  const actorEffCon = actor ? effectiveAbilityScoreDetailed(actor, "con") : null;
+  const actorBoundVestiges = actor?.boundVestiges ?? [];
   const hasNonlethalToggle =
     Boolean(onDamageMode) && legal.some((action) => action.damageMode === "nonlethal");
   const isJusticiar = (actor?.justiciarLevel ?? 0) >= 1;
@@ -383,7 +462,14 @@ export function ActionBar({
   const hasPowerAttack = Boolean(actor && can("power-attack"));
   const hasCombatExpertise = Boolean(actor && can("combat-expertise"));
   const hasClassAbilities = Boolean(
-    actor && (can("rage") || can("smite") || layOnHands || monsterAbilities.length > 0),
+    actor &&
+      (can("rage") ||
+        can("smite") ||
+        layOnHands ||
+        monsterAbilities.length > 0 ||
+        fiendishResilienceAction ||
+        hellfireInfusionAction ||
+        toggleShieldAction),
   );
   const hasManeuvers = Boolean(
     actor &&
@@ -559,6 +645,28 @@ export function ActionBar({
 
   const urgentItems = actor
     ? [
+        reactShieldAction && (
+          <UrgentButton
+            key="hellfire-shield-react"
+            phone={phone}
+            disabled={disabled}
+            accent="crimson"
+            label="Ativar Escudo Infernal (−1 CON)"
+            title="Ação imediata · Retalia ataque corpo a corpo (acerto automático, Ref metade; custa 1 dano CON e a ação rápida do próximo turno)"
+            onClick={() => onAction(reactShieldAction)}
+          />
+        ),
+        declineShieldAction && (
+          <UrgentButton
+            key="decline-hellfire-shield"
+            phone={phone}
+            disabled={disabled}
+            accent="neutral"
+            label="Recusar Escudo"
+            title="Não ativa Escudo Infernal (economiza 1 dano de Constituição e ação imediata)"
+            onClick={() => onAction(declineShieldAction)}
+          />
+        ),
         climbActions.length > 0 && onOpenClimb && (
           <UrgentButton
             key="climb"
@@ -828,6 +936,66 @@ export function ActionBar({
               </button>
             );
           })}
+          {fiendishResilienceAction && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-950/75 px-3 text-left text-sm text-emerald-100 hover:bg-emerald-900/75 ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(fiendishResilienceAction);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Resiliência Infernal</span>
+              <span className="text-xs text-emerald-200">
+                Ação livre · Cura {actor.fiendishResilienceHeal ?? 1}/rod ({actor.fiendishResilienceRemaining ?? 1}×)
+              </span>
+            </button>
+          )}
+          {hellfireInfusionAction && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border border-orange-500/40 bg-orange-950/75 px-3 text-left text-sm text-orange-100 hover:bg-orange-900/75 ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(hellfireInfusionAction);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">Infusão Infernal</span>
+              <span className="text-xs text-orange-200">
+                Ação rápida ({actor.hellfireInfusionRemaining ?? 1}×)
+              </span>
+            </button>
+          )}
+          {toggleShieldAction && (
+            <button
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between rounded-xl border px-3 text-left text-sm ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              } ${
+                actor.hellfireShieldArmed
+                  ? "border-red-500/70 bg-red-950/80 text-red-100 hover:bg-red-900/80"
+                  : "border-[#d4a054]/30 bg-[#2a1f16] text-[#f3e6d0] hover:bg-[#3a2a1c]"
+              }`}
+              onClick={() => {
+                onAction(toggleShieldAction);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">
+                Escudo Infernal ({actor.hellfireShieldArmed ? "Armado" : "Desarmado"})
+              </span>
+              <span className="text-xs opacity-85">
+                {actor.hellfireShieldArmed ? "Pede confirmação · −1 CON" : "Ação imediata"}
+              </span>
+            </button>
+          )}
         </section>
       )}
 
@@ -967,6 +1135,215 @@ export function ActionBar({
           {action.targetId && action.targetId !== actor?.id ? ` · ${nameFor(action.targetId)}` : ""}
         </button>
       ))}
+    </div>
+  );
+
+  const invocationsContent = actor && hasWarlockPowers && (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-purple-700/40 bg-[#1f1426] px-3 py-2 text-xs text-purple-100">
+        <p className="font-semibold text-purple-200">
+          Bruxo efetivo nv {effInvLevel} · NC {actor.invocationCasterLevel ?? effInvLevel} · Rajada{" "}
+          {effectiveHellfire ? `${baseBlastDice + hfExtraDice}d6 (Infernal)` : `${baseBlastDice}d6`}
+        </p>
+        {(actorNoCon || actorConDmg > 0 || actorConDrain > 0) && (
+          <p className="mt-1 text-[11px] text-rose-200">
+            {actorNoCon
+              ? "Sem Constituição (Constructo/Imune): Fogo Infernal bloqueado."
+              : `CON ${actorEffCon}/${actor.abilities.con}${actorConDmg > 0 ? ` · −${actorConDmg} dano` : ""}${actorConDrain > 0 ? ` · −${actorConDrain} dreno` : ""}`}
+          </p>
+        )}
+        {actorBoundVestiges.length > 0 && (
+          <p className="mt-1 text-[11px] text-teal-200">
+            Pacto ativo:{" "}
+            {actorBoundVestiges
+              .map((p) => {
+                const v = getVestige(p.vestigeId);
+                return `${v?.namePt ?? p.vestigeId} (${p.pactQuality === "good" ? "Bom" : "Ruim"})`;
+              })
+              .join(", ")}{" "}
+            · sinal/influência manuais
+          </p>
+        )}
+      </div>
+
+      {hellfireLvl > 0 && (
+        <button
+          type="button"
+          disabled={disabled || !canPayHellfire}
+          aria-pressed={effectiveHellfire}
+          title={
+            hellfireBlockedReason ??
+            `Adiciona +${hfExtraDice}d6 de dano infernal (ignora resistência/imunidade a fogo) ao custo de 1 ponto de dano de CON`
+          }
+          className={`flex w-full items-center justify-between rounded-xl border px-3 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+            phone ? "min-h-11 py-2" : "py-2"
+          } ${
+            effectiveHellfire
+              ? "border-red-500 bg-red-950/85 text-red-100"
+              : "border-[#d4a054]/25 bg-[#231912] text-[#e6d7be] hover:bg-[#2f2218]"
+          }`}
+          onClick={() => setHellfireArmed((v) => !v)}
+        >
+          <div>
+            <p className="font-semibold">Fogo Infernal (+{hfExtraDice}d6 · −1 CON)</p>
+            <p className="text-[11px] opacity-80">
+              {hellfireBlockedReason ?? "Energia infernal não-fogo · paga 1 dano CON na ativação"}
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-black/35 px-2 py-0.5 text-[11px]">
+            {effectiveHellfire ? "Ativo" : "Desligado"}
+          </span>
+        </button>
+      )}
+
+      {availableEssenceIds.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+            Essência mística
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={activeEssenceId === null}
+              onClick={() => setSelectedEssenceId(null)}
+              className={`rounded-full border px-2.5 py-1 text-xs ${
+                activeEssenceId === null
+                  ? "border-purple-400 bg-purple-800 text-white"
+                  : "border-[#3a2a1c] bg-[#231912] text-[#e6d7be]"
+              }`}
+            >
+              Normal
+            </button>
+            {availableEssenceIds.map((essId) => {
+              const inv = getWarlockInvocation(essId);
+              const selected = activeEssenceId === essId;
+              return (
+                <button
+                  key={essId}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={selected}
+                  onClick={() => setSelectedEssenceId(essId)}
+                  className={`rounded-full border px-2.5 py-1 text-xs ${
+                    selected
+                      ? "border-purple-400 bg-purple-800 text-white"
+                      : "border-[#3a2a1c] bg-[#231912] text-[#e6d7be]"
+                  }`}
+                >
+                  {inv?.namePt ?? essId}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {(hasSpearOption || canInvocationDefensive) && (
+        <div className="flex flex-wrap gap-1.5">
+          {hasSpearOption && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={activeSpearShape}
+              onClick={() => setUseSpearShape((v) => !v)}
+              className={`rounded-full border px-2.5 py-1 text-xs ${
+                activeSpearShape
+                  ? "border-purple-400 bg-purple-800 text-white"
+                  : "border-[#3a2a1c] bg-[#231912] text-[#e6d7be]"
+              }`}
+            >
+              Lança Mística (75 m)
+            </button>
+          )}
+          {canInvocationDefensive && (
+            <button
+              type="button"
+              disabled={disabled}
+              aria-pressed={defensiveCast}
+              onClick={() => onDefensiveCast?.(!defensiveCast)}
+              className={`rounded-full border px-2.5 py-1 text-xs ${
+                defensiveCast
+                  ? "border-[#c45c26] bg-[#c45c26] text-white"
+                  : "border-[#3a2a1c] bg-[#231912] text-[#e6d7be]"
+              }`}
+            >
+              Na defensiva
+            </button>
+          )}
+        </div>
+      )}
+
+      <section className="space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+          Rajada Mística (toque à distância · {activeSpearShape ? "75 m" : "18 m"})
+        </p>
+        {matchedBlastTargets.length > 0 ? (
+          matchedBlastTargets.map((act) => (
+            <button
+              key={`blast-${act.targetId}`}
+              type="button"
+              disabled={disabled}
+              className={`flex w-full items-center justify-between gap-2 rounded-xl border border-purple-500/45 bg-purple-950/85 px-3 text-left text-sm text-white hover:bg-purple-900 ${
+                phone ? "min-h-12 py-2.5" : "py-2"
+              }`}
+              onClick={() => {
+                onAction(act);
+                setDrawer(null);
+              }}
+            >
+              <span className="font-medium">
+                {effectiveHellfire ? "Rajada Infernal" : "Rajada Mística"} → {nameFor(act.targetId)}
+              </span>
+              <span className="shrink-0 text-xs text-purple-200">
+                {effectiveHellfire ? `${baseBlastDice + hfExtraDice}d6` : `${baseBlastDice}d6`}
+              </span>
+            </button>
+          ))
+        ) : (
+          <p className="text-xs text-[#b9a48a]">Nenhum alvo ao alcance ou ação padrão indisponível.</p>
+        )}
+      </section>
+
+      {(actor.warlockInvocations?.includes("eldritch-glaive") || glaiveActions.length > 0) && (
+        <section className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#d4a054]">
+              Glaive Mística (rodada completa · 3 m)
+            </p>
+            {actor.eldritchGlaiveActive && (
+              <span className="rounded-full bg-purple-800/80 px-2 py-0.5 text-[10px] text-purple-100">
+                Ativa (AoO)
+              </span>
+            )}
+          </div>
+          {matchedGlaiveTargets.length > 0 ? (
+            matchedGlaiveTargets.map((act) => (
+              <button
+                key={`glaive-${act.targetId}`}
+                type="button"
+                disabled={disabled}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl border border-fuchsia-500/45 bg-fuchsia-950/80 px-3 text-left text-sm text-white hover:bg-fuchsia-900 ${
+                  phone ? "min-h-12 py-2.5" : "py-2"
+                }`}
+                onClick={() => {
+                  onAction(act);
+                  setDrawer(null);
+                }}
+              >
+                <span className="font-medium">
+                  {effectiveHellfire ? "Glaive Infernal" : "Glaive Mística"} → {nameFor(act.targetId)}
+                </span>
+                <span className="shrink-0 text-xs text-fuchsia-200">Toque · iterativos</span>
+              </button>
+            ))
+          ) : (
+            <p className="text-xs text-[#b9a48a]">
+              Exige ação de rodada completa e inimigo a até 3 m (sem cobertura total).
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 
@@ -1178,6 +1555,81 @@ export function ActionBar({
     </div>
   );
 
+  const invocationsButton = hasWarlockPowers && (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-expanded={activeDrawer === "invocations"}
+      title="Invocações do Bruxo: Rajada Mística, Glaive Mística e Fogo Infernal"
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-sm transition-colors ${
+        phone ? "h-9 px-3 text-xs font-semibold" : "h-10 px-3 font-medium"
+      } ${
+        activeDrawer === "invocations"
+          ? "border-purple-400 bg-purple-800 text-white"
+          : effectiveHellfire
+            ? "border-red-500/75 bg-red-950/85 text-red-100 hover:bg-red-900/85"
+            : "border-purple-500/45 bg-purple-950/80 text-purple-100 hover:bg-purple-900/80"
+      }`}
+      onClick={() => toggleDrawer("invocations")}
+    >
+      {effectiveHellfire ? `Infernal ${baseBlastDice + hfExtraDice}d6` : `Rajada ${baseBlastDice}d6`}
+    </button>
+  );
+
+  const hellfireQuickToggle =
+    hasWarlockPowers && hellfireLvl > 0 ? (
+      <button
+        type="button"
+        disabled={disabled || !canPayHellfire}
+        aria-pressed={effectiveHellfire}
+        title={
+          hellfireBlockedReason ??
+          `Alternar Fogo Infernal (+${hfExtraDice}d6 não-fogo, −1 CON por ativação)`
+        }
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+          phone ? "h-9 px-2.5" : "h-10 px-3"
+        } ${
+          effectiveHellfire
+            ? "border-red-400 bg-red-800 text-white"
+            : "border-red-700/45 bg-[#2a1514] text-red-200 hover:bg-[#3c1b19]"
+        }`}
+        onClick={() => setHellfireArmed((v) => !v)}
+      >
+        Fogo Infernal −1 CON
+      </button>
+    ) : null;
+
+  const warlockStatusBadges =
+    actor && (actorNoCon || actorConDmg > 0 || actorConDrain > 0 || actorBoundVestiges.length > 0) ? (
+      <div className="flex shrink-0 items-center gap-1.5">
+        {(actorNoCon || actorConDmg > 0 || actorConDrain > 0) && (
+          <span
+            role="status"
+            className="shrink-0 rounded-full border border-rose-500/60 bg-rose-950/90 px-2.5 py-1 text-[11px] font-medium text-rose-100"
+          >
+            {actorNoCon
+              ? "Sem CON"
+              : `CON ${actorEffCon}/${actor.abilities.con}${actorConDmg > 0 ? ` (−${actorConDmg} dano)` : ""}${actorConDrain > 0 ? ` (−${actorConDrain} dreno)` : ""}`}
+          </span>
+        )}
+        {actorBoundVestiges.length > 0 && (
+          <span
+            role="status"
+            title="Recuperação Acelerada executável para Naberius; sinal/influência manuais."
+            className="shrink-0 rounded-full border border-teal-500/60 bg-teal-950/90 px-2.5 py-1 text-[11px] font-medium text-teal-100"
+          >
+            ✦{" "}
+            {actorBoundVestiges
+              .map((p) => {
+                const v = getVestige(p.vestigeId);
+                return `${v?.namePt ?? p.vestigeId} (${p.pactQuality === "good" ? "Bom" : "Ruim"})`;
+              })
+              .join(", ")}
+          </span>
+        )}
+      </div>
+    ) : null;
+
   const tacticsButton = hasTactics && (
     <button
       type="button"
@@ -1366,6 +1818,7 @@ export function ActionBar({
     const showPhoneTargets = !disabled && (mode === "attack" || mode === "cast") && targets.length > 0;
     const hasContextualRow = Boolean(
       urgentItems.length > 0 ||
+        warlockStatusBadges ||
         showPhoneTargets ||
         activeSpellChip ||
         damageModeToggle ||
@@ -1398,6 +1851,7 @@ export function ActionBar({
             >
               {urgentItems}
               {extraContextSlot}
+              {warlockStatusBadges}
               {activeSpellChip}
               {damageModeToggle}
               {showPhoneTargets &&
@@ -1418,6 +1872,8 @@ export function ActionBar({
 
           {hasUtilityRow && (
             <div className="flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+              {invocationsButton}
+              {hellfireQuickToggle}
               {stepButton}
               {tacticsButton}
               {swapButton}
@@ -1444,6 +1900,11 @@ export function ActionBar({
             {spellList}
           </BottomSheet>
         )}
+        {activeDrawer === "invocations" && hasWarlockPowers && (
+          <BottomSheet title="Invocações do Bruxo" onClose={() => setDrawer(null)}>
+            {invocationsContent}
+          </BottomSheet>
+        )}
         {activeDrawer === "tactics" && hasTactics && (
           <BottomSheet title="Talentos e táticas" onClose={() => setDrawer(null)}>
             {tacticsContent}
@@ -1466,24 +1927,28 @@ export function ActionBar({
   const desktopPopoverTitle =
     activeDrawer === "spells"
       ? "Magias"
-      : activeDrawer === "tactics"
-        ? "Talentos e táticas"
-        : activeDrawer === "swap"
-          ? "Trocar arma"
-          : activeDrawer === "items"
-            ? "Itens"
-            : null;
+      : activeDrawer === "invocations"
+        ? "Invocações do Bruxo"
+        : activeDrawer === "tactics"
+          ? "Talentos e táticas"
+          : activeDrawer === "swap"
+            ? "Trocar arma"
+            : activeDrawer === "items"
+              ? "Itens"
+              : null;
 
   const desktopPopoverBody =
     activeDrawer === "spells" && mode === "cast"
       ? spellList
-      : activeDrawer === "tactics" && hasTactics
-        ? tacticsContent
-        : activeDrawer === "swap" && swaps.length > 0
-          ? swapList
-          : activeDrawer === "items" && items.length > 0
-            ? itemList
-            : null;
+      : activeDrawer === "invocations" && hasWarlockPowers
+        ? invocationsContent
+        : activeDrawer === "tactics" && hasTactics
+          ? tacticsContent
+          : activeDrawer === "swap" && swaps.length > 0
+            ? swapList
+            : activeDrawer === "items" && items.length > 0
+              ? itemList
+              : null;
 
   const showDesktopTargets =
     accessibleTargets &&
@@ -1494,6 +1959,7 @@ export function ActionBar({
 
   const hasDesktopContextStrip = Boolean(
     urgentItems.length > 0 ||
+      warlockStatusBadges ||
       activeSpellChip ||
       damageModeToggle ||
       styleButtons ||
@@ -1539,6 +2005,7 @@ export function ActionBar({
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
           {extraContextSlot}
+          {warlockStatusBadges}
           {activeSpellChip}
           {damageModeToggle}
           {styleButtons}
@@ -1568,6 +2035,8 @@ export function ActionBar({
         {modeButtons[0]}
         {stepButton}
         {modeButtons.slice(1)}
+        {invocationsButton}
+        {hellfireQuickToggle}
         {tacticsButton}
         {swapButton}
         {itemsButton}

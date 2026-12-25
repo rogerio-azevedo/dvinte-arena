@@ -35,7 +35,7 @@ export function gearKeyFor(item: CatalogItem, preferred?: EquipSlot): GearKey | 
     if (preferred === "ring1" || preferred === "ring2") return preferred;
     return "ring1";
   }
-  if (item.slot === "goods") return null;
+  if (item.slot === "goods" || item.slot === "slotless") return null;
   return item.slot;
 }
 
@@ -144,6 +144,22 @@ export function equipItem(
   const item = resolveBuildItem(build, itemId);
   if (!item) return { ok: false, error: "Item desconhecido." };
   if (item.slot === "goods") return { ok: false, error: "Esse item fica na mochila." };
+  if (item.slot === "slotless") {
+    const blocked = proficiencyError(build, item);
+    if (blocked) return { ok: false, error: blocked };
+    const existing = build.slotlessGear ?? [];
+    if (existing.includes(item.id)) {
+      return { ok: false, error: "Este item sem espaço já está ativo." };
+    }
+    return {
+      ok: true,
+      build: {
+        ...build,
+        bag: withoutOne(bag, itemId),
+        slotlessGear: [...existing, item.id],
+      },
+    };
+  }
   const blocked = proficiencyError(build, item);
   if (blocked) return { ok: false, error: blocked };
   const slot = preferred && slotFits(item, preferred) ? preferred : defaultSlot(build, item);
@@ -194,7 +210,7 @@ function defaultSlot(build: CharacterBuild, item: CatalogItem): EquipSlot | null
     return "ring1";
   }
   if (item.slot === "weapon" || item.slot === "armor" || item.slot === "shield") return item.slot;
-  if (item.slot === "goods") return null;
+  if (item.slot === "goods" || item.slot === "slotless") return null;
   return item.slot;
 }
 

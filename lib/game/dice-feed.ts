@@ -297,7 +297,12 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if (event.type === "spell-resistance" && event.dice && event.dice.length > 0) {
+    if (
+      (event.type === "spell-resistance" ||
+        (event.type === "check" && event.tag === "spell-resistance")) &&
+      event.dice &&
+      event.dice.length > 0
+    ) {
       const batch = startBatch(event);
       const passed =
         event.check?.status === "success" ||
@@ -311,6 +316,31 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         outcome: passed ? "success" : "fail",
         label: `${batch.actorName} · Resistência à Magia (${batch.targetName})`,
         modifiers: event.modifiers ?? event.check?.modifiers,
+      });
+      flushBatch();
+      continue;
+    }
+
+    if (
+      event.type === "check" &&
+      (event.tag === "asf" || event.tag === "soul-binding") &&
+      event.dice &&
+      event.dice.length > 0
+    ) {
+      const batch = startBatch(event);
+      const isAsf = event.tag === "asf";
+      const total = event.total ?? sumDice(event.dice) + (event.bonus ?? 0);
+      const passed = isAsf ? total > (event.dc ?? 0) : total >= (event.dc ?? 0);
+      batch.stages.push({
+        kind: "special",
+        dice: event.dice,
+        bonus: event.bonus ?? 0,
+        total,
+        dc: event.dc,
+        outcome: passed ? "success" : "fail",
+        label: isAsf
+          ? `${batch.actorName} · Falha Arcana`
+          : `${batch.actorName} · Pacto de Alma`,
       });
       flushBatch();
       continue;

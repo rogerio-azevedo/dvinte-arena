@@ -86,6 +86,15 @@ export function makeCombatant(input: {
   damageImmunities?: Combatant["damageImmunities"];
   damageVulnerabilities?: Combatant["damageVulnerabilities"];
   damageResistances?: Combatant["damageResistances"];
+  damageReductions?: Combatant["damageReductions"];
+  warlockClassLevel?: number;
+  effectiveInvokingLevel?: number;
+  invocationCasterLevel?: number;
+  hellfireWarlockLevel?: number;
+  warlockInvocations?: string[];
+  boundVestiges?: Combatant["boundVestiges"];
+  hasNoConScore?: boolean;
+  immuneToAbilityDamage?: boolean;
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
@@ -183,6 +192,15 @@ export function makeCombatant(input: {
     ...(input.damageImmunities?.length ? { damageImmunities: [...input.damageImmunities] } : {}),
     ...(input.damageVulnerabilities?.length ? { damageVulnerabilities: [...input.damageVulnerabilities] } : {}),
     ...(input.damageResistances ? { damageResistances: { ...input.damageResistances } } : {}),
+    ...(input.damageReductions?.length ? { damageReductions: input.damageReductions.map((d) => ({ ...d })) } : {}),
+    ...(input.warlockClassLevel !== undefined ? { warlockClassLevel: input.warlockClassLevel } : {}),
+    ...(input.effectiveInvokingLevel !== undefined ? { effectiveInvokingLevel: input.effectiveInvokingLevel } : {}),
+    ...(input.invocationCasterLevel !== undefined ? { invocationCasterLevel: input.invocationCasterLevel } : {}),
+    ...(input.hellfireWarlockLevel !== undefined ? { hellfireWarlockLevel: input.hellfireWarlockLevel } : {}),
+    ...(input.warlockInvocations?.length ? { warlockInvocations: [...input.warlockInvocations] } : {}),
+    ...(input.boundVestiges?.length ? { boundVestiges: input.boundVestiges.map((p) => ({ ...p })) } : {}),
+    ...(input.hasNoConScore ? { hasNoConScore: true } : {}),
+    ...(input.immuneToAbilityDamage ? { immuneToAbilityDamage: true } : {}),
     powerAttack: 0,
     combatExpertise: 0,
     cleavesUsed: 0,

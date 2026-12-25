@@ -56,8 +56,8 @@ export const SourceMetaSchema = z.object({
   file: z.string().min(1),
   anchor: z.string().min(1),
   commit: z.string().regex(/^[0-9a-f]{40}$/),
-  license: z.literal("OGL-1.0a"),
-  oglStatus: z.literal("open-game-content"),
+  license: z.enum(["OGL-1.0a", "non-ogl-supplement-mechanics"]),
+  oglStatus: z.enum(["open-game-content", "mechanics-only-non-ogl"]),
 });
 
 export const BodySlotSchema = z.enum([
@@ -496,7 +496,7 @@ export type ClassEntry = z.infer<typeof ClassEntrySchema>;
 
 export const PrestigeClassEntrySchema = CompendiumBaseSchema.extend({
   kind: z.literal("prestige-class"),
-  maxLevels: z.union([z.literal(5), z.literal(10)]),
+  maxLevels: z.union([z.literal(3), z.literal(5), z.literal(10)]),
   hitDie: z.number().int().min(4).max(12),
   bab: BabProgressionSchema,
   saves: z.object({
@@ -521,6 +521,8 @@ export const PrestigeClassEntrySchema = CompendiumBaseSchema.extend({
     "full-any",
     "dual-arcane-divine",
     "partial",
+    "even-arcane",
+    "invoking-full",
     "own-list",
   ]),
   ownSpellListId: z.string().min(1).optional(),

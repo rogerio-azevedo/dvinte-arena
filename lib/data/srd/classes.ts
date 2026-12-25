@@ -3,6 +3,13 @@ import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types
 export interface ClassDef {
   id: string;
   name: string;
+  aliases?: string[];
+  editionScope?: "core" | "dvinte-variant";
+  sourceLabelPt?: string;
+  sourceRefPt?: string;
+  supportTier?: "executable" | "sheet-only" | "catalog-only";
+  /** Sistema mágico distinto: spells (círculos/slots), invocations (Bruxo Sp à vontade), pact-magic (Pactuante). */
+  magicSystem?: "none" | "spells" | "invocations" | "pact-magic";
   hitDie: number;
   bab: BabProgression;
   fort: SaveProgression;
@@ -602,6 +609,88 @@ export const CLASSES: ClassDef[] = [
     caster: "none",
     spellsPerDay: {},
     startingGold: 12,
+  },
+  {
+    id: "warlock",
+    name: "Bruxo",
+    aliases: ["Warlock", "Bruxo"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Arcane",
+    sourceRefPt: "Complete Arcane, pp. 5–10 (errata oficial 3.5 verificada)",
+    supportTier: "executable",
+    magicSystem: "invocations",
+    hitDie: 6,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "bluff",
+      "concentration",
+      "craft",
+      "disguise",
+      "intimidate",
+      "jump",
+      "knowledge-arcana",
+      "knowledge-planes",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft",
+      "use-magic-device",
+    ],
+    weaponProficiency: "simple",
+    armorProficiency: "light",
+    shield: false,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK,
+    // Bruxo NÃO conjura magias por círculos/espaços diários (usa Invocações Sp à vontade);
+    // qualifica para requisitos de Nível de Conjurador arcano sem falsificar círculos.
+    caster: "none",
+    spellAbility: "cha",
+    spellsPerDay: {},
+    startingGold: 100,
+  },
+  {
+    id: "binder",
+    name: "Pactuante",
+    aliases: ["Binder", "Pactuante"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Tome of Magic",
+    sourceRefPt: "Tome of Magic, pp. 9–13 (sem errata alterando Soul Binding)",
+    supportTier: "executable",
+    magicSystem: "pact-magic",
+    hitDie: 8,
+    bab: "three-quarter",
+    fort: "good",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "bluff",
+      "concentration",
+      "craft",
+      "decipher-script",
+      "diplomacy",
+      "gather-information",
+      "intimidate",
+      "knowledge-arcana",
+      "knowledge-history",
+      "knowledge-planes",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+    ],
+    weaponProficiency: "simple",
+    armorProficiency: "light",
+    shield: false,
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK,
+    caster: "none",
+    spellAbility: "cha",
+    spellsPerDay: {},
+    startingGold: 100,
   },
 ];
 

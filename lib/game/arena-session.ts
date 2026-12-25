@@ -208,6 +208,7 @@ export function applyPlayerAction(
     options?.autoMonsters !== false &&
     next.status === "active" &&
     !next.pendingAoo &&
+    !next.pendingHellfireShield &&
     currentActor(next).team === "monsters"
   ) {
     next = playMonsterTurns(next, 40, { aooMode: "prompt" });
@@ -227,12 +228,22 @@ export function expiredAooDecline(
   return { type: "decline-aoo", actorId: pending.reactorId };
 }
 
+export function expiredHellfireShieldDecline(
+  combat: CombatState,
+  pendingSinceMs: number,
+  nowMs: number,
+): CombatAction | null {
+  const pending = combat.pendingHellfireShield;
+  if (!pending || nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
+  return { type: "decline-hellfire-shield", actorId: pending.defenderId };
+}
+
 export function expiredDisabledTurn(
   combat: CombatState,
   pendingSinceMs: number,
   nowMs: number,
 ): CombatAction | null {
-  if (combat.status !== "active" || combat.pendingAoo) return null;
+  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield) return null;
   if (nowMs - pendingSinceMs < AOO_TIMEOUT_MS) return null;
   const actor = currentActor(combat);
   if (actor.team !== "party" || !hasCondition(actor, "disabled")) return null;
@@ -249,6 +260,7 @@ const NON_BLOCKING_IDLE_ACTIONS = new Set<CombatAction["type"]>([
   "combat-expertise",
   "rage",
   "smite",
+  "toggle-hellfire-shield",
 ]);
 
 export function onlyEndTurnRemains(combat: CombatState, actorId: string): boolean {
@@ -261,7 +273,7 @@ export function expiredIdleTurn(
   pendingSinceMs: number,
   nowMs: number,
 ): CombatAction | null {
-  if (combat.status !== "active" || combat.pendingAoo) return null;
+  if (combat.status !== "active" || combat.pendingAoo || combat.pendingHellfireShield) return null;
   if (nowMs - pendingSinceMs < IDLE_END_TURN_MS) return null;
   const actor = currentActor(combat);
   if (actor.team !== "party") return null;

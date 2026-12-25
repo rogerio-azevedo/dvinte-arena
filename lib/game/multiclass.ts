@@ -15,11 +15,36 @@ import {
   type PrestigeClassDef,
 } from "@/lib/data/srd";
 import { abilityModifier, baseAttackBonus, baseSave } from "@/lib/rules/character";
+import {
+  maxBoundVestigesForBinderLevel,
+  maxVestigeLevelForBinderLevel,
+} from "@/lib/rules/binder";
+import {
+  greenStarAdeptAdamantineDr,
+  greenStarAdeptEvenAdvancementLevels,
+  greenStarAdeptExtraCasterLevelBeyondEven,
+  greenStarAdeptFortificationPercent,
+  greenStarAdeptIsConstruct,
+  greenStarAdeptStarmetalRigor,
+  greenStarAdeptUnnaturalMetabolismBonus,
+} from "@/lib/rules/green-star-adept";
+import {
+  getWarlockInvocation,
+  hasWarlockLanguage,
+  hellfireBlastExtraDice,
+  hellfireFireResistance,
+  warlockColdIronDr,
+  warlockEldritchBlastDice,
+  warlockInvocationsKnownCount,
+  warlockMaxInvocationGrade,
+  type InvocationGrade,
+} from "@/lib/rules/warlock";
 import type {
   Ability,
   AbilityScores,
   CharacterBuild,
   ClassLevelEntry,
+  DamageReductionEntry,
 } from "@/lib/rules/types";
 
 export interface ResolvedClassEntry {
@@ -56,6 +81,36 @@ export interface ActiveCasterProgression {
   /** Tabela de conhecidas (somente conjuradores espontâneos). */
   spellsKnown?: number[];
   isPrestigeOwnList: boolean;
+}
+
+export interface ActiveInvokingProgression {
+  /** Nível real exclusivo na classe base Bruxo (governa passivos de classe: RD/ferro frio, Resiliência Infernal, Detectar Magia, Enganar Item). */
+  realWarlockLevel: number;
+  /** Nível efetivo de invocação (Bruxo + Hellfire Warlock + níveis pares aplicáveis): governa dados da Rajada Mística, total e grau de invocações. */
+  effectiveInvokingLevel: number;
+  /** Nível de Conjurador para invocações (inclui NC Aprimorado de Adepto da Estrela Verde sem duplicar níveis pares, conforme política ativa). */
+  invocationCasterLevel: number;
+  /** Dados base da Rajada Mística (d6). */
+  blastDice: number;
+  /** Dados extras de Fogo Infernal (+2d6/nível Hellfire Warlock). */
+  hellfireExtraDice: number;
+  /** Total de dados em modo Fogo Infernal. */
+  totalHellfireBlastDice: number;
+  /** Total de invocações conhecidas permitidas. */
+  invocationsKnownCount: number;
+  /** Grau máximo de invocação acessível. */
+  maxGrade: InvocationGrade;
+  hellfireWarlockLevel: number;
+  greenStarAdeptLevel: number;
+  /** Bônus extra de NC oriundo de Adepto da Estrela Verde (além de eventuais níveis pares). */
+  gsaCasterLevelBonusApplied: number;
+}
+
+export interface ActiveBinderProgression {
+  binderClassLevel: number;
+  effectiveBinderLevel: number;
+  maxBoundVestiges: number;
+  maxVestigeLevel: number;
 }
 
 /**
@@ -425,6 +480,12 @@ export function prestigePassiveBonuses(
   evasion: boolean;
   improvedEvasion: boolean;
   uncannyDodge: boolean;
+  damageReductions: DamageReductionEntry[];
+  fireResistanceBonus: number;
+  fortificationPercent: number;
+  unnaturalMetabolismBonus: number;
+  isConstruct: boolean;
+  constructBonusHp: number;
 } {
   const dd = classLevelOf(build, "dragon-disciple");
   const abilityMods: Partial<AbilityScores> = {};
@@ -437,6 +498,47 @@ export function prestigePassiveBonuses(
     if (dd >= 10) abilityMods.cha = 2;
     naturalArmor = (dd >= 1 ? 1 : 0) + (dd >= 4 ? 1 : 0) + (dd >= 7 ? 1 : 0) + (dd >= 10 ? 1 : 0);
   }
+
+  // Adepto da Estrela Verde (Complete Arcane, pp. 41–43): Rigor de Metal Estelar e RD/adamantina
+  const gsa = classLevelOf(build, "green-star-adept");
+  const rigor = greenStarAdeptStarmetalRigor(gsa);
+  if (rigor.str !== 0) {
+    abilityMods.str = (abilityMods.str ?? 0) + rigor.str;
+  }
+  if (rigor.dex !== 0) {
+    const currentDex = baseAndGearScores.dex + (abilityMods.dex ?? 0);
+    const clampedDelta = Math.max(3 - currentDex, rigor.dex);
+    if (clampedDelta !== 0) {
+      abilityMods.dex = (abilityMods.dex ?? 0) + clampedDelta;
+    }
+  }
+  naturalArmor += rigor.naturalArmor;
+
+  const damageReductions: DamageReductionEntry[] = [];
+  const realWarlockLevel = classLevelOf(build, "warlock");
+  const warlockDr = warlockColdIronDr(realWarlockLevel);
+  if (warlockDr > 0) {
+    damageReductions.push({
+      amount: warlockDr,
+      bypass: "cold iron",
+      sourceLabel: `Bruxo ${realWarlockLevel}`,
+    });
+  }
+  const gsaDr = greenStarAdeptAdamantineDr(gsa);
+  if (gsaDr > 0) {
+    damageReductions.push({
+      amount: gsaDr,
+      bypass: "adamantine",
+      sourceLabel: `Adepto da Estrela Verde ${gsa}`,
+    });
+  }
+
+  const hfw = classLevelOf(build, "hellfire-warlock");
+  const fireResistanceBonus = hellfireFireResistance(hfw);
+  const fortificationPercent = greenStarAdeptFortificationPercent(gsa);
+  const unnaturalMetabolismBonus = greenStarAdeptUnnaturalMetabolismBonus(gsa);
+  const isConstruct = greenStarAdeptIsConstruct(gsa);
+  const constructBonusHp = isConstruct ? 20 : 0;
 
   const def = classLevelOf(build, "dwarven-defender");
   const defenderAc = def > 0 ? 1 + Math.floor((def - 1) / 3) : 0;
@@ -480,7 +582,116 @@ export function prestigePassiveBonuses(
     evasion: sd >= 2,
     improvedEvasion: sd >= 10,
     uncannyDodge: sd >= 2 || ddUncanny,
+    damageReductions,
+    fireResistanceBonus,
+    fortificationPercent,
+    unnaturalMetabolismBonus,
+    isConstruct,
+    constructBonusHp,
   };
+}
+
+/**
+ * Calcula a progressão de Invocações de Bruxo separando rigorosamente:
+ * 1) `realWarlockLevel`: nível real da classe Bruxo (passivos exclusivos: RD/ferro frio, Resiliência Infernal, etc.);
+ * 2) `effectiveInvokingLevel`: Bruxo + Hellfire Warlock (3/3) + avanços arcanos elegíveis (ex.: Adepto níveis pares);
+ * 3) `invocationCasterLevel`: NC de invocações, somando NC Aprimorado de Adepto sem duplicar níveis pares.
+ */
+export function effectiveInvokingProgression(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "supplementRulings">,
+): ActiveInvokingProgression | null {
+  const stack = resolveClassStack(build);
+  const realWarlockLevel = classLevelOf(build, "warlock");
+  if (realWarlockLevel <= 0) return null;
+
+  const hasTraditionalArcaneCaster = stack.some(
+    (entry) => !entry.isPrestige && entry.baseDef?.caster === "arcane",
+  );
+  const gsaAdvancesCl = build.supplementRulings?.gsaAdvancesWarlockCasterLevel !== false;
+
+  let effectiveInvokingLevel = realWarlockLevel;
+  let extraClBonus = 0;
+  let hellfireWarlockLevel = 0;
+  let greenStarAdeptLevel = 0;
+
+  for (const entry of stack) {
+    const p = entry.prestigeDef;
+    if (!p) continue;
+    if (p.id === "hellfire-warlock") {
+      hellfireWarlockLevel += entry.level;
+    }
+    if (p.id === "green-star-adept") {
+      greenStarAdeptLevel += entry.level;
+    }
+
+    const targetsWarlock =
+      p.spellcastingAdvancement === "invoking-full" ||
+      entry.advancesClassId === "warlock" ||
+      (!entry.advancesClassId && !hasTraditionalArcaneCaster);
+
+    if (!targetsWarlock) continue;
+
+    if (p.spellcastingAdvancement === "invoking-full" || p.spellcastingAdvancement === "full-arcane" || p.spellcastingAdvancement === "full-any" || p.spellcastingAdvancement === "dual-arcane-divine") {
+      effectiveInvokingLevel += entry.level;
+    } else if (p.spellcastingAdvancement === "arcane-from-2nd") {
+      effectiveInvokingLevel += Math.max(0, entry.level - 1);
+    } else if (p.spellcastingAdvancement === "even-arcane") {
+      const evenAdvances = greenStarAdeptEvenAdvancementLevels(entry.level);
+      effectiveInvokingLevel += evenAdvances;
+      if (p.improvedArcaneCasterLevel && gsaAdvancesCl) {
+        extraClBonus += greenStarAdeptExtraCasterLevelBeyondEven(entry.level);
+      }
+    }
+  }
+
+  const cappedInvoking = Math.min(20, effectiveInvokingLevel);
+  const blastDice = warlockEldritchBlastDice(cappedInvoking);
+  const hellfireExtraDice = hellfireBlastExtraDice(hellfireWarlockLevel);
+  const maxGrade = warlockMaxInvocationGrade(cappedInvoking) ?? "least";
+
+  return {
+    realWarlockLevel,
+    effectiveInvokingLevel: cappedInvoking,
+    invocationCasterLevel: cappedInvoking + extraClBonus,
+    blastDice,
+    hellfireExtraDice,
+    totalHellfireBlastDice: blastDice + hellfireExtraDice,
+    invocationsKnownCount: warlockInvocationsKnownCount(cappedInvoking),
+    maxGrade,
+    hellfireWarlockLevel,
+    greenStarAdeptLevel,
+    gsaCasterLevelBonusApplied: extraClBonus,
+  };
+}
+
+/** Calcula a progressão de Pactuante (nível efetivo de Pacto de Alma separado das demais classes). */
+export function effectiveBinderProgression(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+): ActiveBinderProgression | null {
+  const binderClassLevel = classLevelOf(build, "binder");
+  if (binderClassLevel <= 0) return null;
+  const effectiveBinderLevel = Math.min(20, binderClassLevel);
+  return {
+    binderClassLevel,
+    effectiveBinderLevel,
+    maxBoundVestiges: maxBoundVestigesForBinderLevel(effectiveBinderLevel),
+    maxVestigeLevel: maxVestigeLevelForBinderLevel(effectiveBinderLevel),
+  };
+}
+
+/**
+ * Maior Nível de Conjurador Arcano efetivo do personagem (conjuradores arcanos tradicionais OU invocações de Bruxo).
+ * Permite qualificar para pré-requisitos de "Nível de Conjurador arcano X" (ex.: Adepto da Estrela Verde)
+ * sem falsificar acesso a círculos de magia arcana.
+ */
+export function effectiveArcaneCasterLevel(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes" | "supplementRulings">,
+): number {
+  const spellArcaneCl = effectiveCasterProgressions(build)
+    .filter((p) => p.caster === "arcane")
+    .reduce((max, p) => Math.max(max, p.casterLevel), 0);
+  const warlockCl = effectiveInvokingProgression(build)?.invocationCasterLevel ?? 0;
+  return Math.max(spellArcaneCl, warlockCl);
 }
 
 /**
@@ -542,6 +753,14 @@ export function effectiveCasterProgressions(
     } else if (p.spellcastingAdvancement === "arcane-from-2nd") {
       const target = pickBestBase("arcane", entry.advancesClassId);
       if (target) target.effectiveLevel += Math.max(0, entry.level - 1);
+    } else if (p.spellcastingAdvancement === "even-arcane") {
+      const target = pickBestBase("arcane", entry.advancesClassId);
+      if (target) {
+        target.effectiveLevel += greenStarAdeptEvenAdvancementLevels(entry.level);
+        if (p.improvedArcaneCasterLevel) {
+          target.bonusCasterLevel += greenStarAdeptExtraCasterLevelBeyondEven(entry.level);
+        }
+      }
     } else if (p.spellcastingAdvancement === "full-divine") {
       const target = pickBestBase("divine", entry.advancesClassId);
       if (target) target.effectiveLevel += entry.level;
@@ -717,6 +936,11 @@ export function checkPrestigeRequirements(
       labelPt: "Tendência: Neutro e Bom",
       met: build.alignment === "NB",
     });
+  } else if (req.alignment === "chaotic-or-evil") {
+    checks.push({
+      labelPt: "Tendência: Caótica ou Maligna",
+      met: build.alignment.startsWith("C") || build.alignment.endsWith("M"),
+    });
   }
 
   if (req.minBab !== undefined) {
@@ -745,11 +969,13 @@ export function checkPrestigeRequirements(
             ? entryLevel + 3
             : Math.floor((entryLevel + 3) / 2)
           : 0;
-      const crossClassBlocked = !isEntryClassSkill && sk.ranks > maxAtEntry;
-      const met = !crossClassBlocked && ranks >= sk.ranks;
+      const blockedByEntryCap = sk.ranks > maxAtEntry;
+      const met = !blockedByEntryCap && ranks >= sk.ranks;
       checks.push({
-        labelPt: crossClassBlocked
-          ? `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. na entrada (máx. cruzada no nv ${entryLevel}: ${maxAtEntry}; perícia não é de classe antes de ${def.name})`
+        labelPt: blockedByEntryCap
+          ? isEntryClassSkill
+            ? `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. antes da entrada (máx. no nv ${entryLevel} prévio: ${maxAtEntry})`
+            : `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. na entrada (máx. cruzada no nv ${entryLevel}: ${maxAtEntry}; perícia não é de classe antes de ${def.name})`
           : `Perícia ${getSkillLabel(sk.skillId)}: ${sk.ranks} grad. (atual: ${ranks})`,
         met,
       });
@@ -876,6 +1102,47 @@ export function checkPrestigeRequirements(
     checks.push({
       labelPt: "Conjuração arcana espontânea (Feiticeiro ou Bardo)",
       met: hasSpont,
+    });
+  }
+
+  if (req.minArcaneCasterLevel !== undefined) {
+    const arcaneCl = hasEntryClasses ? effectiveArcaneCasterLevel(entryBuild) : 0;
+    checks.push({
+      labelPt: `Nível de Conjurador arcano ${req.minArcaneCasterLevel} (na entrada: NC ${arcaneCl})`,
+      met: arcaneCl >= req.minArcaneCasterLevel,
+    });
+  }
+
+  if (req.requiredLanguages && req.requiredLanguages.length > 0) {
+    for (const lang of req.requiredLanguages) {
+      const met = hasWarlockLanguage(build, lang);
+      checks.push({
+        labelPt: `Idioma: ${lang.charAt(0).toUpperCase()}${lang.slice(1)}`,
+        met,
+      });
+    }
+  }
+
+  if (req.requiredAnyInvocations && req.requiredAnyInvocations.length > 0) {
+    const entryInvoking = hasEntryClasses ? effectiveInvokingProgression(entryBuild) : null;
+    const known = new Set(build.warlockInvocations ?? []);
+    const met = Boolean(
+      entryInvoking && req.requiredAnyInvocations.some((id) => known.has(id)),
+    );
+    const names = req.requiredAnyInvocations
+      .map((id) => getWarlockInvocation(id)?.namePt ?? id)
+      .join(" ou ");
+    checks.push({
+      labelPt: `Invocação conhecida: ${names}`,
+      met,
+    });
+  }
+
+  if (req.requiresGmRitualApproval) {
+    const met = Boolean(build.gmApprovedRituals?.includes(req.requiresGmRitualApproval.id));
+    checks.push({
+      labelPt: req.requiresGmRitualApproval.labelPt,
+      met,
     });
   }
 

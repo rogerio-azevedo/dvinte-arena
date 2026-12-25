@@ -19,6 +19,8 @@ export const SUGGESTED_KITS: Record<string, ShopKit> = {
   bard: { weaponId: "rapier", armorId: "leather", shieldId: null },
   druid: { weaponId: "quarterstaff", armorId: "leather", shieldId: null },
   monk: { weaponId: "quarterstaff", armorId: null, shieldId: null },
+  warlock: { weaponId: "quarterstaff", armorId: "leather", shieldId: null },
+  binder: { weaponId: "mace", armorId: "leather", shieldId: null },
 };
 
 const KIT_EXTRAS: Record<string, string[]> = {
@@ -58,7 +60,10 @@ export function kitItemIds(classId: string): string[] {
 }
 
 export function ownedIds(
-  build: Pick<CharacterBuild, "weaponId" | "secondaryWeaponId" | "armorId" | "shieldId" | "bag" | "gear">,
+  build: Pick<
+    CharacterBuild,
+    "weaponId" | "secondaryWeaponId" | "armorId" | "shieldId" | "bag" | "gear" | "slotlessGear"
+  >,
 ): string[] {
   return [
     build.weaponId,
@@ -66,6 +71,7 @@ export function ownedIds(
     build.armorId,
     build.shieldId,
     ...(build.bag ?? []),
+    ...(build.slotlessGear ?? []),
     ...Object.values(build.gear ?? {}),
   ].filter((id): id is string => Boolean(id) && id !== "none");
 }
@@ -108,9 +114,20 @@ export function validatePurchase(build: CharacterBuild): string | null {
   } catch (error) {
     return error instanceof Error ? error.message : "Item inválido.";
   }
-  const budget = budgetCp(build.classId, build.level);
+  const standardBudget = budgetCp(build.classId, build.level);
+  const gmOverrideGp =
+    build.legacyImport?.authorizedByGm &&
+    build.legacyImport.gmApprovedWealthOverrideGp !== undefined
+      ? build.legacyImport.gmApprovedWealthOverrideGp
+      : null;
+  const budget =
+    gmOverrideGp !== null
+      ? Math.max(standardBudget, Math.round(gmOverrideGp * 100))
+      : standardBudget;
   if (spent > budget) return "A compra passou do dinheiro disponível.";
-  if (build.goldCp !== budget - spent) return "O troco não confere com a compra.";
+  if (gmOverrideGp === null && build.goldCp !== budget - spent) {
+    return "O troco não confere com a compra.";
+  }
   if (build.goldCp < 0) return "A compra passou do dinheiro disponível.";
   const weapon = getCatalogItem(build.weaponId);
   if (!weapon || weapon.slot !== "weapon") return "Escolha uma arma.";

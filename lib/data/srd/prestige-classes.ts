@@ -5,6 +5,8 @@ export type PrestigeSpellAdvancement =
   | "none"
   | "full-arcane"
   | "arcane-from-2nd"
+  | "even-arcane"
+  | "invoking-full"
   | "full-divine"
   | "full-any"
   | "dual-arcane-divine"
@@ -16,7 +18,8 @@ export interface PrestigeClassRequirements {
     | "non-lawful"
     | "evil"
     | "lawful-good-or-neutral"
-    | "neutral-good";
+    | "neutral-good"
+    | "chaotic-or-evil";
   raceIds?: string[];
   minBab?: number;
   minBaseWill?: number;
@@ -27,6 +30,14 @@ export interface PrestigeClassRequirements {
   /** Exige Foco em Perícia vinculado especificamente a cada perícia listada (ex.: Justiciar -> Obter Informação). */
   requiredSkillFocusIds?: string[];
   requiredDomains?: string[];
+  /** Exige idiomas específicos conhecidos (ex.: Infernal para Hellfire Warlock). */
+  requiredLanguages?: string[];
+  /** Exige conhecer ao menos uma das invocações listadas (ex.: brimstone-blast ou hellrime-blast). */
+  requiredAnyInvocations?: string[];
+  /** Exige Nível de Conjurador arcano mínimo (satisfeito por conjurador arcano OU por invocações de Bruxo sem falsificar círculos). */
+  minArcaneCasterLevel?: number;
+  /** Exige ritual/aprovação especial reconhecida pelo Mestre (ex.: starmetal-infusion). */
+  requiresGmRitualApproval?: { id: string; labelPt: string };
   minArcaneCircle?: number;
   minDivineCircle?: number;
   minAnyCircle?: number;
@@ -42,7 +53,9 @@ export interface PrestigeClassDef {
   aliases?: string[];
   editionScope?: "core" | "dvinte-variant";
   sourceLabelPt?: string;
-  maxLevels: 5 | 10;
+  sourceRefPt?: string;
+  supportTier?: "executable" | "sheet-only" | "catalog-only";
+  maxLevels: 3 | 5 | 10;
   hitDie: number;
   bab: BabProgression;
   fort: SaveProgression;
@@ -56,6 +69,8 @@ export interface PrestigeClassDef {
   bonusFeatLevels: number[];
   sneakAttack: number[];
   spellcastingAdvancement: PrestigeSpellAdvancement;
+  /** Soma todos os níveis da classe de prestígio ao NC arcano sem duplicar níveis que já avançam conjuração/invocação (ex.: Adepto da Estrela Verde). */
+  improvedArcaneCasterLevel?: boolean;
   ownSpellCaster?: "arcane" | "divine";
   ownSpellCasting?: "prepared" | "spontaneous";
   ownSpellAbility?: Ability;
@@ -71,6 +86,7 @@ function table(rows: number[][]): Record<number, number[]> {
 
 const NO_SNEAK_10 = Array.from({ length: 10 }, () => 0);
 const NO_SNEAK_5 = Array.from({ length: 5 }, () => 0);
+const NO_SNEAK_3 = Array.from({ length: 3 }, () => 0);
 
 /** Tabela oficial SRD 3.5 de magias/dia de Assassino e Algoz (1º–4º círculo, níveis 1–10). */
 const ASSASSIN_BLACKGUARD_SPELLS = table([
@@ -478,6 +494,105 @@ export const PRESTIGE_CLASSES: readonly PrestigeClassDef[] = [
       requiresMartialWeaponProficiency: true,
     },
     summaryPt: "Combina BBA cheio (+10/10), talento bônus de Guerreiro no 1º nível e avanço arcano de 9/10 níveis.",
+  },
+  {
+    id: "green-star-adept",
+    name: "Adepto da Estrela Verde",
+    aliases: ["Green Star Adept", "Adepto da Estrela Verde", "GSA"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Complete Arcane",
+    sourceRefPt: "Complete Arcane, pp. 41–43 (errata 3.5 verificada)",
+    supportTier: "executable",
+    maxLevels: 10,
+    hitDie: 8,
+    bab: "half",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "appraise",
+      "concentration",
+      "craft",
+      "decipher-script",
+      "knowledge-arcana",
+      "knowledge-architecture",
+      "knowledge-geography",
+      "knowledge-history",
+      "profession",
+      "spellcraft",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_10,
+    spellcastingAdvancement: "even-arcane",
+    improvedArcaneCasterLevel: true,
+    requirements: {
+      minBab: 4,
+      skills: [
+        { skillId: "knowledge-arcana", ranks: 8 },
+        { skillId: "decipher-script", ranks: 2 },
+        { skillId: "knowledge-architecture", ranks: 2 },
+        { skillId: "knowledge-geography", ranks: 2 },
+        { skillId: "knowledge-history", ranks: 2 },
+      ],
+      feats: ["combat-casting"],
+      minArcaneCasterLevel: 1,
+      requiresGmRitualApproval: {
+        id: "starmetal-infusion",
+        labelPt: "Ritual de infusão de metal estelar reconhecido pelo Mestre",
+      },
+      specialNotePt:
+        "Bruxo qualifica pelo Nível de Conjurador arcano (sem falsificar círculos de magia). Avança conjuração/invocação nos níveis pares (2/4/6/8/10) e soma todos os níveis ao NC arcano sem duplicação; no 10º nível torna-se Construto (sem CON).",
+    },
+    summaryPt:
+      "Transmutador de metal estelar (Complete Arcane, pp. 41–43): Rigor de Metal Estelar (+FOR, −DES, +Arm. Nat.), RD 1..10/adamantina, NC Aprimorado, conjuração em níveis pares, Metabolismo Inatural, Fortificação e transição a Construto no 10º nível.",
+  },
+  {
+    id: "hellfire-warlock",
+    name: "Bruxo do Fogo Infernal",
+    aliases: ["Hellfire Warlock", "Bruxo do Fogo Infernal", "HFW"],
+    editionScope: "dvinte-variant",
+    sourceLabelPt: "Fiendish Codex II",
+    sourceRefPt: "Fiendish Codex II: Tyrants of the Nine Hells, pp. 89–91 e p. 119",
+    supportTier: "executable",
+    maxLevels: 3,
+    hitDie: 6,
+    bab: "three-quarter",
+    fort: "poor",
+    ref: "poor",
+    will: "good",
+    skillPoints: 2,
+    classSkills: [
+      "bluff",
+      "concentration",
+      "craft",
+      "disguise",
+      "intimidate",
+      "jump",
+      "knowledge-arcana",
+      "knowledge-planes",
+      "knowledge-religion",
+      "profession",
+      "sense-motive",
+      "spellcraft",
+      "use-magic-device",
+    ],
+    bonusFeatLevels: [],
+    sneakAttack: NO_SNEAK_3,
+    spellcastingAdvancement: "invoking-full",
+    requirements: {
+      skills: [
+        { skillId: "intimidate", ranks: 6 },
+        { skillId: "knowledge-planes", ranks: 12 },
+        { skillId: "spellcraft", ranks: 6 },
+      ],
+      requiredLanguages: ["infernal"],
+      requiredAnyInvocations: ["brimstone-blast", "hellrime-blast"],
+      specialNotePt:
+        "Exige 12 graduações em Conhecimento (Planos) ANTES da entrada (mín. nível 9 prévio), idioma Infernal e Rajada de Enxofre ou Geada Infernal. Avança invocações/Rajada/NC em todos os 3 níveis sem conceder passivos exclusivos da classe base Bruxo.",
+    },
+    summaryPt:
+      "Prestígio de 3 níveis (Fiendish Codex II, pp. 89–91): Rajada de Fogo Infernal (+2d6/+4d6/+6d6 não-fogo ao custo de 1 dano CON), Resistência a Fogo 10, Infusão Infernal (ação rápida, Car/dia mín. 1) e Escudo Infernal (reação imediata com Reflexos metade).",
   },
   {
     id: "hierophant",

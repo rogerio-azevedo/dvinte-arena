@@ -22,9 +22,9 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2589);
+    expect(data.meta?.totalEntries).toBe(2600);
     expect(data.meta?.countsByKind.spell).toBe(608);
-    expect(data.meta?.countsByKind["prestige-class"]).toBe(18);
+    expect(data.meta?.countsByKind["prestige-class"]).toBe(20);
     expect(data.meta?.countsByKind.monster).toBe(682);
 
     // Filtro por lista + círculo de magia (Assassino 4º círculo)

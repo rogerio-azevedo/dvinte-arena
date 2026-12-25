@@ -11,13 +11,31 @@ import { foldSearchText } from "@/lib/data/compendium/glossary";
 import { CLASSES, PRESTIGE_CLASSES } from "@/lib/data/srd";
 import {
   checkPrestigeRequirements,
+  classLevelOf,
+  effectiveBinderProgression,
   effectiveCasterProgressions,
+  effectiveInvokingProgression,
   justiciarUnlockedFeatures,
   multiclassBab,
   resolveClassStack,
   totalCharacterLevel,
 } from "@/lib/game/multiclass";
+import { binderUnlockedFeatures, getVestige } from "@/lib/rules/binder";
+import { greenStarAdeptUnlockedFeatures } from "@/lib/rules/green-star-adept";
+import {
+  getWarlockInvocation,
+  hellfireWarlockUnlockedFeatures,
+  warlockUnlockedFeatures,
+  type InvocationGrade,
+} from "@/lib/rules/warlock";
 import type { CharacterBuild } from "@/lib/rules/types";
+
+const GRADE_PT: Record<InvocationGrade, string> = {
+  least: "Mínima",
+  lesser: "Menor",
+  greater: "Superior",
+  dark: "Sombria",
+};
 
 export function ClassesPanel({
   build,
@@ -45,6 +63,28 @@ export function ClassesPanel({
   const progressions = effectiveCasterProgressions(build);
   const justiciarLvl = stack.find((entry) => entry.classId === "justiciar")?.level ?? 0;
   const justiciarFeatures = justiciarUnlockedFeatures(justiciarLvl);
+  const warlockProg = effectiveInvokingProgression(build);
+  const binderProg = effectiveBinderProgression(build);
+  const warlockRealLvl = classLevelOf(build, "warlock");
+  const hellfireLvl = classLevelOf(build, "hellfire-warlock");
+  const gsaLvl = classLevelOf(build, "green-star-adept");
+  const warlockFeatures = warlockProg
+    ? warlockUnlockedFeatures(
+        warlockRealLvl,
+        warlockProg.effectiveInvokingLevel,
+        warlockProg.invocationCasterLevel,
+      )
+    : [];
+  const hellfireFeatures = hellfireWarlockUnlockedFeatures(
+    hellfireLvl,
+    build.baseScores.cha + (build.levelScores?.cha ?? 0),
+    totalLvl,
+  );
+  const binderFeatures = binderUnlockedFeatures(binderProg?.effectiveBinderLevel ?? 0);
+  const gsaFeatures = greenStarAdeptUnlockedFeatures(gsaLvl);
+  const knownInvocations = (build.warlockInvocations ?? [])
+    .map((id) => getWarlockInvocation(id))
+    .filter((v): v is NonNullable<typeof v> => Boolean(v));
 
   async function run(command: ClassLevelCommandInput, okText: string) {
     if (!editable || busy) return;
@@ -135,6 +175,220 @@ export function ClassesPanel({
                 {prog.maxUnlockedCircle >= 0 ? ` (até ${prog.maxUnlockedCircle}º círculo)` : ""}
               </span>
             ))}
+          </div>
+        )}
+
+        {warlockProg && (
+          <div className="mt-2.5 space-y-2 border-t border-[#2a1f16] pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <p className="text-[11px] font-semibold text-purple-300">
+                Invocação de Bruxo (Sp à vontade · sem círculos)
+              </p>
+              <span className="rounded-full border border-purple-700/60 bg-purple-950/50 px-2 py-0.5 text-[10px] text-purple-200">
+                Real nv {warlockProg.realWarlockLevel} · Efetivo nv {warlockProg.effectiveInvokingLevel} · NC {warlockProg.invocationCasterLevel}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10px]">
+              <span className="rounded-full border border-[#3a2a1c] bg-[#18110c] px-2 py-0.5 text-[#f0c36a]">
+                Rajada {warlockProg.blastDice}d6
+                {warlockProg.hellfireExtraDice > 0
+                  ? ` (+${warlockProg.hellfireExtraDice}d6 Infernal = ${warlockProg.totalHellfireBlastDice}d6)`
+                  : ""}
+              </span>
+              <span className="rounded-full border border-[#3a2a1c] bg-[#18110c] px-2 py-0.5 text-[#e6d7be]">
+                Invocações {knownInvocations.length}/{warlockProg.invocationsKnownCount} (até{" "}
+                {GRADE_PT[warlockProg.maxGrade]})
+              </span>
+            </div>
+            {knownInvocations.length > 0 && (
+              <ul className="grid gap-1">
+                {knownInvocations.map((inv) => (
+                  <li
+                    key={inv.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div>
+                      <span className="font-medium text-[#f0e2c0]">
+                        {inv.namePt} ({GRADE_PT[inv.grade]} · eq. {inv.equivalentSpellLevel}º)
+                      </span>
+                      <p className="text-[10px] text-[#b9a48a]">
+                        {inv.summaryPt} ({inv.sourceRefPt})
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                        inv.support === "executable"
+                          ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                          : inv.support === "sheet-only"
+                            ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                            : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                      }`}
+                    >
+                      {inv.support === "executable"
+                        ? "Executável"
+                        : inv.support === "sheet-only"
+                          ? "Ficha"
+                          : "Manual"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {[...warlockFeatures, ...hellfireFeatures].length > 0 && (
+              <ul className="grid gap-1">
+                {[...warlockFeatures, ...hellfireFeatures].map((feat) => (
+                  <li
+                    key={feat.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div>
+                      <span className="font-medium text-[#f0e2c0]">
+                        Nv {feat.level} · {feat.name}
+                      </span>
+                      <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                        feat.status === "executable"
+                          ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                          : feat.status === "sheet-only"
+                            ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                            : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                      }`}
+                    >
+                      {feat.status === "executable"
+                        ? "Executável"
+                        : feat.status === "sheet-only"
+                          ? "Ficha"
+                          : "Manual"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {binderProg && (
+          <div className="mt-2.5 space-y-1.5 border-t border-[#2a1f16] pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <p className="text-[11px] font-semibold text-teal-300">
+                Pactuante (Pacto de Alma · NVE {binderProg.effectiveBinderLevel})
+              </p>
+              <span className="rounded-full border border-teal-700/60 bg-teal-950/50 px-2 py-0.5 text-[10px] text-teal-200">
+                Até {binderProg.maxBoundVestiges} vestígio(s) · nv máx. {binderProg.maxVestigeLevel}
+              </span>
+            </div>
+            {(build.binderState?.activePacts ?? []).length > 0 ? (
+              <ul className="grid gap-1">
+                {(build.binderState?.activePacts ?? []).map((pact) => {
+                  const v = getVestige(pact.vestigeId);
+                  return (
+                    <li
+                      key={pact.vestigeId}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-teal-800/50 bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                    >
+                      <div>
+                        <span className="font-medium text-teal-200">
+                          {v?.namePt ?? pact.vestigeId} ·{" "}
+                          {pact.pactQuality === "good" ? "Pacto Bom" : "Pacto Ruim (influência)"}
+                        </span>
+                        <p className="text-[10px] text-[#b9a48a]">
+                          Teste {pact.bindingCheckTotal} vs CD {pact.bindingDc} · 24h · sinal{" "}
+                          {pact.signShown ? "visível" : "ocultado"} (sinal/influência manuais em mesa)
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                          v?.support === "executable"
+                            ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                            : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                        }`}
+                      >
+                        {v?.support === "executable" ? "Executável (Rec. Atrib.)" : "Manual"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-[10px] text-[#b9a48a]">
+                Nenhum vestígio vinculado atualmente.
+                {build.binderState?.candidateVestigeId
+                  ? ` Candidato pendente de confirmação: ${getVestige(build.binderState.candidateVestigeId)?.namePt ?? build.binderState.candidateVestigeId}.`
+                  : ""}
+              </p>
+            )}
+            {binderFeatures.length > 0 && (
+              <ul className="grid gap-1">
+                {binderFeatures.map((feat) => (
+                  <li
+                    key={feat.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div>
+                      <span className="font-medium text-[#f0e2c0]">
+                        Nv {feat.level} · {feat.name}
+                      </span>
+                      <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                        feat.status === "executable"
+                          ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                          : feat.status === "sheet-only"
+                            ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                            : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                      }`}
+                    >
+                      {feat.status === "executable"
+                        ? "Executável"
+                        : feat.status === "sheet-only"
+                          ? "Ficha"
+                          : "Manual"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {gsaFeatures.length > 0 && (
+          <div className="mt-2.5 space-y-1.5 border-t border-[#2a1f16] pt-2">
+            <p className="text-[11px] font-semibold text-emerald-300">
+              Capacidades do Adepto da Estrela Verde (nv {gsaLvl})
+            </p>
+            <ul className="grid gap-1">
+              {gsaFeatures.map((feat) => (
+                <li
+                  key={feat.id}
+                  className="flex items-start justify-between gap-2 rounded-lg border border-[#2a1f16] bg-[#18110c] px-2.5 py-1.5 text-[11px]"
+                >
+                  <div>
+                    <span className="font-medium text-[#f0e2c0]">
+                      Nv {feat.level} · {feat.name}
+                    </span>
+                    <p className="text-[10px] text-[#b9a48a]">{feat.summaryPt}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${
+                      feat.status === "executable"
+                        ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                        : feat.status === "sheet-only"
+                          ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                          : "border-amber-700/60 bg-amber-950/40 text-amber-200"
+                    }`}
+                  >
+                    {feat.status === "executable"
+                      ? "Executável"
+                      : feat.status === "sheet-only"
+                        ? "Ficha"
+                        : "Manual"}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 

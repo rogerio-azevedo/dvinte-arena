@@ -63,6 +63,9 @@ export function effectiveAbilityScore(combatant: Combatant, ability: Ability): n
   if (combatant.abilityDamage?.[ability]) {
     score -= combatant.abilityDamage[ability]!;
   }
+  if (combatant.abilityDrain?.[ability]) {
+    score -= combatant.abilityDrain[ability]!;
+  }
   if (hasCondition(combatant, "fatigued") && (ability === "str" || ability === "dex")) {
     score -= 2;
   }
@@ -713,6 +716,7 @@ export function findImprovedGrabAbility(
   target: Combatant,
 ): AbilitySpec | null {
   if (attacker.incorporeal || target.incorporeal) return null;
+  if (target.freedomOfMovement) return null;
   if (target.hp <= 0 || isOutOfFight(target)) return null;
   for (const spec of attacker.abilitiesSpec ?? []) {
     if (spec.effect.kind !== "improved-grab") continue;
@@ -734,6 +738,7 @@ export function findAdhesiveAbility(
   target: Combatant,
 ): AbilitySpec | null {
   if (attacker.incorporeal || target.incorporeal) return null;
+  if (target.freedomOfMovement) return null;
   if (target.hp <= 0 || isOutOfFight(target)) return null;
   for (const spec of attacker.abilitiesSpec ?? []) {
     if (spec.effect.kind !== "adhesive") continue;
@@ -759,6 +764,9 @@ export function canStartBasicGrapple(
   }
   if (actor.incorporeal || target.incorporeal) {
     return { allowed: false, reason: "Criatura incorpórea não pode ser agarrada fisicamente." };
+  }
+  if (target.freedomOfMovement) {
+    return { allowed: false, reason: "Alvo sob efeito de Movimentação Livre não pode ser agarrado." };
   }
   if (isGloballyGrappled(state, actor.id)) {
     return { allowed: false, reason: "Já está agarrado." };

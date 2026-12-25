@@ -72,6 +72,56 @@ export function StatBlock({ summary }: { summary: BuildSummary }) {
             hint="Obter Informação para localizar criminosos (bônus situacional)"
           />
         )}
+        {summary.invokingProgression && (
+          <Stat
+            label="Rajada Mística (Sp)"
+            value={
+              summary.invokingProgression.hellfireExtraDice > 0
+                ? `${summary.invokingProgression.blastDice}d6 (${summary.invokingProgression.totalHellfireBlastDice}d6 Infernal)`
+                : `${summary.invokingProgression.blastDice}d6`
+            }
+            hint={`Bruxo efetivo ${summary.invokingProgression.effectiveInvokingLevel} (real ${summary.invokingProgression.realWarlockLevel}) · NC Invocação ${summary.invokingProgression.invocationCasterLevel}`}
+          />
+        )}
+        {summary.binderProgression && (
+          <Stat
+            label="Pactuante (NVE)"
+            value={`NVE ${summary.binderProgression.effectiveBinderLevel}`}
+            hint={`Até ${summary.binderProgression.maxBoundVestiges} vestígio(s) de nv ${summary.binderProgression.maxVestigeLevel}`}
+          />
+        )}
+        {summary.damageReductions && summary.damageReductions.length > 0 && (
+          <Stat
+            label="Redução de Dano"
+            value={summary.damageReductions
+              .map((dr) => `RD ${dr.amount}/${dr.bypass ?? "—"}`)
+              .join(" · ")}
+            hint="RDs distintas não se somam; aplica-se a maior aplicável por ataque"
+          />
+        )}
+        {(summary.fireResistance ?? 0) > 0 && (
+          <Stat
+            label="Resistência a Fogo"
+            value={summary.fireResistance!}
+            hint="Resistência passiva ativa em combate"
+          />
+        )}
+        {summary.hasNoConScore && (
+          <Stat
+            label="Constructo (sem CON)"
+            value="CON —"
+            hint="Imune a dano de atributo; bloqueia Fogo Infernal"
+          />
+        )}
+        {summary.historicalHpPreserved !== undefined &&
+          summary.calculatedHp !== undefined &&
+          summary.historicalHpPreserved !== summary.calculatedHp && (
+            <Stat
+              label="PV Histórico vs. Calculado"
+              value={`${summary.historicalHpPreserved} (calc. ${summary.calculatedHp})`}
+              hint="PV histórico preservado sob importação legada autorizada pelo Mestre"
+            />
+          )}
       </div>
     </div>
   );

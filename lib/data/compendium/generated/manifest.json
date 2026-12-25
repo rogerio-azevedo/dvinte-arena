@@ -29,19 +29,19 @@
     "pinnedCommit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
     "license": "OGL-1.0a"
   },
-  "contentSha256": "8586e70147222097b9eafa1fe18a64493cb772f4baad3638c36762ed5afb1613",
+  "contentSha256": "83c616a6ecb6d514862a61e27fa0e89c20c8df99e161fd09c7a96f86a88510a6",
   "countsByKind": {
     "monster": 682,
     "equipment-ability": 75,
     "spell": 608,
     "goods": 192,
     "feat": 112,
-    "magic-item": 581,
+    "magic-item": 588,
     "skill": 36,
-    "prestige-class": 18,
+    "prestige-class": 20,
     "armor": 14,
     "weapon": 77,
-    "class": 11,
+    "class": 13,
     "shield": 7,
     "condition": 37,
     "race": 7,
@@ -50,13 +50,13 @@
     "rule": 41
   },
   "countsBySupport": {
-    "automated": 410,
-    "partial": 119,
+    "automated": 415,
+    "partial": 126,
     "manual": 59,
-    "reference": 2001
+    "reference": 2000
   },
   "countsByTranslation": {
-    "reviewed-pt": 1232,
+    "reviewed-pt": 1243,
     "structured-pt": 1357,
     "en-fallback": 0
   },

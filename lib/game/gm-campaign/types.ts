@@ -804,6 +804,13 @@ export type GmSessionCommand =
       audienceUserIds?: string[];
     }
   | { type: "gm_dismiss_handout" }
+  | {
+      type: "gm_bind_vestige";
+      heroId: string;
+      vestigeId: string;
+      suppressSign?: boolean;
+      seed?: number;
+    }
   | { type: "close_session" };
 
 export interface GmAdHocCheckResult {

@@ -2,7 +2,9 @@
 
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
-import { publicAc } from "@/lib/rules/combat/engine";
+import { combatantHasNoConScore, effectiveAbilityScoreDetailed } from "@/lib/rules/ability-damage";
+import { getVestige } from "@/lib/rules/binder";
+import { publicAc, publicFlatFootedAc, publicTouchAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
 import { elevationAt, hasTerrain } from "@/lib/rules/terrain";
@@ -62,6 +64,11 @@ export function HeroCard({
   const nonlethal = actor.nonlethalDamage ?? 0;
   const rangedAc = isProne ? publicAc(actor, combat, "ranged") : null;
   const elevationFeet = combat && hasTerrain(combat.map) ? elevationAt(combat.map, actor.position) : 0;
+  const noCon = combatantHasNoConScore(actor);
+  const conDmg = actor.abilityDamage?.con ?? 0;
+  const conDrain = actor.abilityDrain?.con ?? 0;
+  const effCon = effectiveAbilityScoreDetailed(actor, "con");
+  const boundVestiges = actor.boundVestiges ?? [];
 
   return (
     <FloatingPanel
@@ -93,7 +100,8 @@ export function HeroCard({
           )}
           <div className="min-w-0">
             <p className="text-xs text-[#b9a48a]">
-              PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)}
+              PV {actor.hp}/{actor.maxHp} · CA {publicAc(actor, combat)} · Toque{" "}
+              {publicTouchAc(actor, combat)} · Surp {publicFlatFootedAc(actor, combat)}
             </p>
             {nonlethal > 0 && (
               <p className="text-[11px] font-medium text-sky-300">
@@ -165,6 +173,55 @@ export function HeroCard({
             Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}
           </p>
         )}
+        {(noCon || conDmg > 0 || conDrain > 0) && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-rose-500/60 bg-rose-950/80 px-2 py-1 text-[11px] font-medium text-rose-100"
+          >
+            {noCon
+              ? "Sem CON (Constructo/Imune · Fogo Infernal bloqueado)"
+              : `CON ${effCon}/${actor.abilities.con}${conDmg > 0 ? ` · −${conDmg} dano` : ""}${conDrain > 0 ? ` · −${conDrain} dreno` : ""}`}
+          </p>
+        )}
+        {actor.eldritchGlaiveActive && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-purple-500/60 bg-purple-950/80 px-2 py-1 text-[11px] font-medium text-purple-100"
+          >
+            ⚔ Glaive Mística ativa · ameaça {formatMeters(actor.eldritchGlaiveActive.reachFeet)} (AoO)
+          </p>
+        )}
+        {actor.hellfireShieldArmed && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-red-500/60 bg-red-950/80 px-2 py-1 text-[11px] font-medium text-red-100"
+          >
+            🔥 Escudo Infernal armado (pede confirmação · −1 CON)
+          </p>
+        )}
+        {(actor.fiendishResilienceRounds ?? 0) > 0 && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-emerald-500/50 bg-emerald-950/75 px-2 py-1 text-[11px] font-medium text-emerald-100"
+          >
+            ✦ Resiliência Infernal · Cura {actor.fiendishResilienceHeal ?? 1}/rod ({actor.fiendishResilienceRounds} rod.)
+          </p>
+        )}
+        {boundVestiges.length > 0 && (
+          <p
+            role="status"
+            title="Sinal físico, influência e poderes sociais/disfarce ficam sob arbitragem manual em mesa."
+            className="mt-1.5 rounded-lg border border-teal-500/50 bg-teal-950/75 px-2 py-1 text-[11px] font-medium text-teal-100"
+          >
+            ✦ Pacto:{" "}
+            {boundVestiges
+              .map((p) => {
+                const v = getVestige(p.vestigeId);
+                return `${v?.namePt ?? p.vestigeId} (${p.pactQuality === "good" ? "Bom" : "Ruim"})`;
+              })
+              .join(", ")}
+          </p>
+        )}
       </div>
     </FloatingPanel>
   );
@@ -183,6 +240,11 @@ export function HeroLine({
   const isStaggered = hero.conditions.includes("staggered");
   const nonlethal = hero.nonlethalDamage ?? 0;
   const rangedAc = isProne ? publicAc(hero, combat, "ranged") : null;
+  const noCon = combatantHasNoConScore(hero);
+  const conDmg = hero.abilityDamage?.con ?? 0;
+  const conDrain = hero.abilityDrain?.con ?? 0;
+  const effCon = effectiveAbilityScoreDetailed(hero, "con");
+  const boundVestiges = hero.boundVestiges ?? [];
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 text-xs text-[#b9a48a]">
       <p className="min-w-0 truncate text-sm font-semibold text-[#d4a054]">{hero.name}</p>
@@ -229,6 +291,38 @@ export function HeroLine({
       )}
       {slots.length > 0 && (
         <p className="min-w-0 truncate">Magias {slots.map((slot) => `${slot.remaining}/${slot.max}`).join(" · ")}</p>
+      )}
+      {(noCon || conDmg > 0 || conDrain > 0) && (
+        <span
+          role="status"
+          className="rounded border border-rose-500/60 bg-rose-950 px-1.5 py-0.5 text-[10px] font-medium text-rose-100"
+        >
+          {noCon
+            ? "Sem CON"
+            : `CON ${effCon}/${hero.abilities.con}${conDmg > 0 ? ` (−${conDmg}d)` : ""}${conDrain > 0 ? ` (−${conDrain}dr)` : ""}`}
+        </span>
+      )}
+      {hero.eldritchGlaiveActive && (
+        <span
+          role="status"
+          className="rounded border border-purple-500/60 bg-purple-950 px-1.5 py-0.5 text-[10px] font-medium text-purple-100"
+        >
+          ⚔ Glaive 3 m
+        </span>
+      )}
+      {boundVestiges.length > 0 && (
+        <span
+          role="status"
+          className="rounded border border-teal-500/60 bg-teal-950 px-1.5 py-0.5 text-[10px] font-medium text-teal-100"
+        >
+          ✦{" "}
+          {boundVestiges
+            .map((p) => {
+              const v = getVestige(p.vestigeId);
+              return `${v?.namePt ?? p.vestigeId} (${p.pactQuality === "good" ? "Bom" : "Ruim"})`;
+            })
+            .join(", ")}
+        </span>
       )}
     </div>
   );

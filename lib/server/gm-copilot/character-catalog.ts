@@ -27,8 +27,10 @@ import { HERO_TOKENS } from "@/lib/minis/kaykit";
 import { POINT_BUY_TIERS } from "@/lib/rules/character";
 import { SPELLS } from "@/lib/rules/spells/catalog";
 import { isEngineExecutableSpell } from "@/lib/rules/spells/effects";
+import { VESTIGES } from "@/lib/rules/binder";
+import { WARLOCK_INVOCATIONS } from "@/lib/rules/warlock";
 
-export type EngineSupportTier = "executable" | "sheet-only" | "unsupported";
+export type EngineSupportTier = "executable" | "sheet-only" | "catalog-only" | "unsupported";
 
 export const FAVORED_ENEMY_CATALOG = [
   { id: "humanoid", name: "Humanoide" },
@@ -63,6 +65,8 @@ export const characterCatalogFilterSchema = z.object({
       "feats",
       "skills",
       "spells",
+      "invocations",
+      "vestiges",
       "equipment",
       "tokens",
     ])
@@ -87,6 +91,7 @@ export const characterCatalogFilterSchema = z.object({
       "ring",
       "waist",
       "feet",
+      "slotless",
       "goods",
     ])
     .optional(),
@@ -128,8 +133,9 @@ export const ENGINE_CHARACTER_LIMITATIONS = [
   "Talentos marcados como 'unsupported' (effect='none', ex.: Liderança) não possuem efeito no motor e não são aceitos na ficha mecânica; registre o conceito nas notas/papel narrativo do NPC.",
   "Talentos 'sheet-only' aplicam bônus numéricos reais na ficha (CA/perícias/testes/expulsão), mas efeitos narrativos especiais não automatizam sozinhos.",
   "Magias do Grimório 0º–9º (608 magias SRD) podem ser preparadas/conhecidas na ficha com validação real de lista e espaços; apenas magias marcadas como 'executable' executam efeitos automáticos no motor tático de combate (as demais são 'sheet-only' para resolução manual do Mestre).",
-  "Classes de Prestígio calculam BBA, resistências, PV, perícias, progressão de conjuração, ataque furtivo e passivos oficiais; Justiciar executa Sob Custódia, Exaurir, Agarrar Aprimorado, Ataque Incapacitante, Algemar e Algemar Aprimorado no motor de combate (Manha Urbana, Usar Arma Exótica com algemas e Intuição ficam em registro de ficha/mesa).",
-  "Orçamento de equipamento de criação segue a Tabela de Riqueza por Nível SRD 3.5 (wealthForLevel); itens fora do orçamento ou sem proficiência são rejeitados.",
+  "Classes de Prestígio calculam BBA, resistências, PV, perícias, progressão de conjuração, ataque furtivo e passivos oficiais; Justiciar executa captura não letal/Algemar, Bruxo/Hellfire Warlock executam Rajada Mística, Glaive Mística, Fogo Infernal, Resiliência Infernal e Escudo Infernal (com consentimento explícito), Pactuante/Naberius executa Pacto de Alma e Recuperação Acelerada de Atributos, e Adepto da Estrela Verde aplica Rigor, RD/adamantina, Fortificação e NC Aprimorado (capacidades marcadas 'manual'/'sheet-only' ficam para adjudicação do Mestre).",
+  "Entradas marcadas como 'catalog-only' ou rascunhos legados incompletos não entram como combate executável automático.",
+  "Orçamento de equipamento de criação segue a Tabela de Riqueza por Nível SRD 3.5 (wealthForLevel); excedentes legados exigem autorização explícita do Mestre via legacyImport.",
 ] as const;
 
 export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<string, unknown> {
@@ -176,6 +182,10 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         featsUnsupported: FEATS.filter((f) => f.effect === "none").length,
         spellsTotal: allSpells.length,
         spellsExecutable: executableSpellsCount,
+        invocationsTotal: WARLOCK_INVOCATIONS.length,
+        invocationsExecutable: WARLOCK_INVOCATIONS.filter((i) => i.support === "executable").length,
+        vestigesTotal: VESTIGES.length,
+        vestigesExecutable: VESTIGES.filter((v) => v.support === "executable").length,
         equipmentItems: allEquipment.length,
         tokens: HERO_TOKENS.length,
       },
@@ -233,26 +243,32 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
     const filtered = CLASSES.filter(
       (c) =>
         (!filter.classId || c.id === filter.classId) &&
-        matchesSearch(searchFolded, [c.id, c.name]),
-    ).map((c) => ({
-      id: c.id,
-      name: c.name,
-      hitDie: c.hitDie,
-      bab: c.bab,
-      saves: { fort: c.fort, ref: c.ref, will: c.will },
-      skillPoints: c.skillPoints,
-      weaponProficiency: c.weaponProficiency,
-      extraWeaponProficiencies: c.extraWeaponProficiencies ?? [],
-      armorProficiency: c.armorProficiency,
-      shield: c.shield,
-      bonusFeatLevels: c.bonusFeatLevels,
-      caster: c.caster,
-      casting: c.casting ?? null,
-      spellAbility: c.spellAbility ?? null,
-      halfCaster: Boolean(c.halfCaster),
-      startingGoldGp: c.startingGold,
-      supportStatus: "executable" as EngineSupportTier,
-    }));
+        matchesSearch(searchFolded, [c.id, c.name, ...(c.aliases ?? []), c.sourceLabelPt]),
+    )
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        editionScope: c.editionScope ?? "core",
+        ...(c.sourceLabelPt ? { sourceLabelPt: c.sourceLabelPt } : {}),
+        ...(c.sourceRefPt ? { sourceRefPt: c.sourceRefPt } : {}),
+        magicSystem: c.magicSystem ?? (c.caster !== "none" ? "spells" : "none"),
+        hitDie: c.hitDie,
+        bab: c.bab,
+        saves: { fort: c.fort, ref: c.ref, will: c.will },
+        skillPoints: c.skillPoints,
+        weaponProficiency: c.weaponProficiency,
+        extraWeaponProficiencies: c.extraWeaponProficiencies ?? [],
+        armorProficiency: c.armorProficiency,
+        shield: c.shield,
+        bonusFeatLevels: c.bonusFeatLevels,
+        caster: c.caster,
+        casting: c.casting ?? null,
+        spellAbility: c.spellAbility ?? null,
+        halfCaster: Boolean(c.halfCaster),
+        startingGoldGp: c.startingGold,
+        supportStatus: (c.supportTier ?? "executable") as EngineSupportTier,
+      }))
+      .filter((c) => !filter.onlyExecutable || c.supportStatus === "executable");
     const page = paginate(filtered, filter.cursor, filter.limit);
     return { ...header, ...page };
   }
@@ -269,12 +285,15 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
           return !def || def.effect === "none";
         });
         const supportStatus: EngineSupportTier =
-          unsupportedRequiredFeats.length > 0 ? "unsupported" : "executable";
+          unsupportedRequiredFeats.length > 0
+            ? "unsupported"
+            : (p.supportTier ?? "executable");
         return {
           id: p.id,
           name: p.name,
           editionScope: p.editionScope ?? "core",
           ...(p.sourceLabelPt ? { sourceLabelPt: p.sourceLabelPt } : {}),
+          ...(p.sourceRefPt ? { sourceRefPt: p.sourceRefPt } : {}),
           maxLevels: p.maxLevels,
           hitDie: p.hitDie,
           bab: p.bab,
@@ -292,6 +311,69 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
         };
       })
       .filter((p) => !filter.onlyExecutable || p.supportStatus === "executable");
+    const page = paginate(filtered, filter.cursor, filter.limit);
+    return { ...header, ...page };
+  }
+
+  if (filter.category === "invocations") {
+    const filtered = WARLOCK_INVOCATIONS.map((inv) => ({
+      id: inv.id,
+      namePt: inv.namePt,
+      nameEn: inv.nameEn,
+      grade: inv.grade,
+      category: inv.category,
+      equivalentSpellLevel: inv.equivalentSpellLevel,
+      action: inv.action,
+      rangeFeet: inv.rangeFeet ?? null,
+      srApplies: inv.srApplies,
+      sourceRefPt: inv.sourceRefPt,
+      summaryPt: inv.summaryPt,
+      supportStatus: (
+        inv.support === "executable"
+          ? "executable"
+          : inv.support === "sheet-only"
+            ? "sheet-only"
+            : "catalog-only"
+      ) as EngineSupportTier,
+    })).filter((inv) => {
+      if (filter.onlyExecutable && inv.supportStatus !== "executable") return false;
+      return matchesSearch(searchFolded, [
+        inv.id,
+        inv.namePt,
+        inv.nameEn,
+        inv.grade,
+        inv.category,
+        inv.summaryPt,
+      ]);
+    });
+    const page = paginate(filtered, filter.cursor, filter.limit);
+    return { ...header, ...page };
+  }
+
+  if (filter.category === "vestiges") {
+    const filtered = VESTIGES.map((v) => ({
+      id: v.id,
+      namePt: v.namePt,
+      nameEn: v.nameEn,
+      titlePt: v.titlePt,
+      vestigeLevel: v.vestigeLevel,
+      bindingDc: v.bindingDc,
+      sourceRefPt: v.sourceRefPt,
+      requirementNotePt: v.requirementNotePt,
+      signPt: v.signPt,
+      influencePt: v.influencePt,
+      powers: v.powers,
+      supportStatus: (
+        v.support === "executable"
+          ? "executable"
+          : v.support === "sheet-only"
+            ? "sheet-only"
+            : "catalog-only"
+      ) as EngineSupportTier,
+    })).filter((v) => {
+      if (filter.onlyExecutable && v.supportStatus !== "executable") return false;
+      return matchesSearch(searchFolded, [v.id, v.namePt, v.nameEn, v.titlePt]);
+    });
     const page = paginate(filtered, filter.cursor, filter.limit);
     return { ...header, ...page };
   }

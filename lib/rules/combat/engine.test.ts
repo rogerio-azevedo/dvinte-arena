@@ -1265,8 +1265,9 @@ describe("attack breakdown", () => {
       attackId: "longsword",
     });
     const touchEvent = touch.log.find((entry) => entry.type === "hit" || entry.type === "miss");
-    expect(touchEvent?.cover).toBe(0);
-    expect(touchEvent?.message).not.toContain("cobertura");
+    // SRD 3.5: cobertura (+4) aplica-se inclusive a ataques de toque (corpo a corpo com alcance e raios).
+    expect(touchEvent?.cover).toBe(4);
+    expect(touchEvent?.message).toContain("cobertura +4");
   });
 });
 

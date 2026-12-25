@@ -6922,6 +6922,39 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "banner-of-the-storms-eye",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Estandarte do Olho da Tempestade",
+    "nameEn": "Banner of the Storm's Eye",
+    "aliases": [
+      "banner of the storm's eye",
+      "banner of the storms eye",
+      "estandarte do olho da tempestade"
+    ],
+    "tags": [
+      "item-magico",
+      "shoulders",
+      "mic",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Estandarte mágico (15.000 PO, ombros): suprime efeitos de medo e protege contra atordoamento e confusão num raio de 6 m (20 pés).",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 1500000,
+    "priced": true,
+    "slot": "shoulders",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "banquet-per-person",
     "kind": "goods",
     "category": "food-lodging",
@@ -7912,6 +7945,37 @@
       "wizard": 4
     },
     "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "binder",
+    "kind": "class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Pactuante",
+    "nameEn": "Binder",
+    "aliases": [
+      "binder",
+      "pactuante"
+    ],
+    "tags": [
+      "classe",
+      "classe-base",
+      "pacto",
+      "tome-of-magic",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Praticante de Magia de Pacto (Tome of Magic, pp. 9–13): d8 PV, BBA 3/4, Fortitude e Vontade boas, 2 + Int perícias, armas simples e armadura leve, Pacto de Alma (vestígios por 24h via d20 + EBL + Car).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -10263,6 +10327,38 @@
     "priced": true,
     "slot": "arms",
     "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "bracers-of-shield-legacy",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Braçadeiras do Escudo (+4)",
+    "nameEn": "Bracers of Shield (Campaign Custom)",
+    "aliases": [
+      "bracadeiras do shield",
+      "bracers of shield",
+      "bracadeiras do escudo"
+    ],
+    "tags": [
+      "item-magico",
+      "arms",
+      "escudo",
+      "custom-campaign",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Item customizado legado (4.000 PO, braços): +4 de bônus de escudo na CA (confirmar se contínuo ou ativação limitada).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": 400000,
+    "priced": true,
+    "slot": "arms",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -17542,6 +17638,38 @@
     "priced": true,
     "slot": "goods",
     "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "crown-of-flames",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Coroa das Chamas",
+    "nameEn": "Crown of Flames",
+    "aliases": [
+      "crown of flames",
+      "coroa das chamas"
+    ],
+    "tags": [
+      "item-magico",
+      "head",
+      "mic",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Coroa mágica (8.500 PO, cabeça): +2 de aprimoramento em Carisma e Escudo de Fogo (quente) 1×/dia.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 850000,
+    "priced": true,
+    "slot": "head",
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -30214,6 +30342,38 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "goggles-of-the-golden-sun",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Óculos do Sol Dourado",
+    "nameEn": "Goggles of the Golden Sun",
+    "aliases": [
+      "goggles of the golden sun",
+      "oculos do sol dourado"
+    ],
+    "tags": [
+      "item-magico",
+      "eyes",
+      "mic",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Óculos mágicos (4.000 PO, olhos): imunidade contínua a cegueira e ofuscamento.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 400000,
+    "priced": true,
+    "slot": "eyes",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "gold-dragon-adult",
     "kind": "monster",
     "category": "Dragon",
@@ -32048,6 +32208,39 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "green-star-adept",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Adepto da Estrela Verde",
+    "nameEn": "Green Star Adept",
+    "aliases": [
+      "green star adept",
+      "adepto da estrela verde",
+      "gsa"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "conjurador",
+      "arcano",
+      "complete-arcane",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Prestígio de 10 níveis (Complete Arcane, pp. 41–43): Rigor de Metal Estelar (+FOR, −DES, +Arm. Nat.), RD 1..10/adamantina, NC Aprimorado, conjuração em níveis pares, Metabolismo Inatural, Fortificação e transição a Construto no 10º nível.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "grick",
     "kind": "monster",
     "category": "Aberration",
@@ -33561,6 +33754,38 @@
     "priceCp": null,
     "priced": false,
     "cr": 7,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "hellfire-warlock",
+    "kind": "prestige-class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Bruxo do Fogo Infernal",
+    "nameEn": "Hellfire Warlock",
+    "aliases": [
+      "hellfire warlock",
+      "bruxo do fogo infernal",
+      "hfw"
+    ],
+    "tags": [
+      "classe-de-prestigio",
+      "prestige-class",
+      "invocacoes",
+      "fiendish-codex-ii",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Prestígio de 3 níveis (Fiendish Codex II, pp. 89–91): avança +3/3 invocações/Rajada/NC, Rajada de Fogo Infernal (+2d6/+4d6/+6d6 não-fogo custando 1 dano CON), Resistência a Fogo 10, Infusão Infernal e Escudo Infernal.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
@@ -39034,6 +39259,40 @@
       "mesa"
     ],
     "priceCp": 1000,
+    "priced": true,
+    "slot": "armor",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "leather-soulfire",
+    "kind": "magic-item",
+    "category": "specific-armor",
+    "editionScope": "dvinte-variant",
+    "namePt": "Armadura de Couro +1 Soulfire",
+    "nameEn": "Soulfire Leather Armor +1",
+    "aliases": [
+      "soulfire",
+      "leather soulfire",
+      "armadura de couro soulfire"
+    ],
+    "tags": [
+      "item-magico",
+      "armadura",
+      "soulfire",
+      "book-of-exalted-deeds",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Armadura leve (+2 base, +1 aprimoramento, propriedade Soulfire +4 equiv., 25.160 PO): imunidade a efeitos/magias de morte, dreno de energia e energia negativa.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 2516000,
     "priced": true,
     "slot": "armor",
     "translationStatus": "reviewed-pt",
@@ -55836,11 +56095,13 @@
       "ring"
     ],
     "summaryPt": "Anel mágico (40,000 gp · NC 7º).",
-    "support": "reference",
+    "support": "automated",
     "supportedModes": [
       "compendium",
       "shop",
       "sheet",
+      "arena",
+      "story",
       "mesa"
     ],
     "priceCp": 4000000,
@@ -63199,6 +63460,41 @@
     ],
     "priceCp": null,
     "priced": false,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "skin-of-ectoplasmic-armor",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Pele de Armadura Ectoplásmica",
+    "nameEn": "Skin of Ectoplasmic Armor",
+    "aliases": [
+      "skin of ectoplasmic armor",
+      "pele ectoplasmica",
+      "ectoplasmic armor"
+    ],
+    "tags": [
+      "item-magico",
+      "slotless",
+      "armadura",
+      "mic",
+      "eph",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Pele psicoativa slotless (6.000 PO): +8 armadura na CA (não acumula com outra armadura), DES máx. +2, penalidade −6, falha arcana 25%.",
+    "support": "automated",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": 600000,
+    "priced": true,
+    "slot": "slotless",
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
@@ -71592,6 +71888,37 @@
     "rulesVersion": "srd-3.5-v1"
   },
   {
+    "id": "tooth-of-dahlver-nar",
+    "kind": "magic-item",
+    "category": "wondrous",
+    "editionScope": "dvinte-variant",
+    "namePt": "Dente de Dahlver-Nar (CA +2)",
+    "nameEn": "Tooth of Dahlver-Nar",
+    "aliases": [
+      "teeth of dahlver-nar",
+      "tooth of dahlver-nar",
+      "dente de dahlver-nar"
+    ],
+    "tags": [
+      "item-magico",
+      "slotless",
+      "tome-of-magic",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Item slotless implantado (8.000 PO): +2 de CA anotado na ficha legada #27 (confirmar vestígio e tipagem/empilhamento com o Mestre).",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "mesa"
+    ],
+    "priceCp": 800000,
+    "priced": true,
+    "slot": "slotless",
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
     "id": "torch",
     "kind": "goods",
     "category": "adventuring-gear",
@@ -76972,6 +77299,37 @@
     "priceCp": null,
     "priced": false,
     "cr": 1,
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "warlock",
+    "kind": "class",
+    "editionScope": "dvinte-variant",
+    "namePt": "Bruxo",
+    "nameEn": "Warlock",
+    "aliases": [
+      "warlock",
+      "bruxo"
+    ],
+    "tags": [
+      "classe",
+      "classe-base",
+      "invocacoes",
+      "complete-arcane",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Invocador arcano (Complete Arcane, pp. 5–10): d6 PV, BBA 3/4, Vontade boa, 2 + Int perícias, armas simples e armadura leve (ignora falha arcana apenas em armadura leve), Rajada Mística e Invocações (SM) à vontade sem espaços diários.",
+    "support": "partial",
+    "supportedModes": [
+      "compendium",
+      "sheet",
+      "arena",
+      "story",
+      "mesa"
+    ],
+    "priceCp": null,
+    "priced": false,
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },

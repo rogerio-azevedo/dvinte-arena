@@ -258,7 +258,7 @@ describe("Fase 4A — 11 Classes Base, 36 Perícias e Grimório SRD 3.5 (0º–9
     expect(SKILLS.some((s) => s.id === "perform")).toBe(true);
 
     // Todas as 11 classes geram personagens 100% válidos nos níveis 1 e 5
-    expect(CLASSES).toHaveLength(11);
+    expect(CLASSES).toHaveLength(13);
     for (const cls of CLASSES) {
       for (const level of [1, 5]) {
         const built = generateCharacter({ classId: cls.id, level, seed: 42 });

@@ -615,6 +615,13 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     audienceUserIds: z.array(z.string().min(1)).max(16).optional(),
   }),
   z.object({ type: z.literal("gm_dismiss_handout") }),
+  z.object({
+    type: z.literal("gm_bind_vestige"),
+    heroId: z.string().min(1).max(80),
+    vestigeId: z.string().trim().min(1).max(60),
+    suppressSign: z.boolean().optional(),
+    seed: z.number().int().min(1).max(2147483647).optional(),
+  }),
   z.object({ type: z.literal("close_session") }),
 ]);
 

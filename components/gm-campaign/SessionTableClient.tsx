@@ -57,6 +57,8 @@ import type {
   PlayerSessionSnapshot,
 } from "@/lib/game/gm-campaign/types";
 import type { BoardExplorationMarker } from "@/lib/minis/board-scene";
+import { effectiveBinderProgression } from "@/lib/game/multiclass";
+import { getVestige, VESTIGES } from "@/lib/rules/binder";
 import { currentActor, publicAc } from "@/lib/rules/combat/engine";
 import type {
   CharacterBuild,
@@ -941,6 +943,7 @@ function SessionTableLive({
   const currentUnitMode =
     gmEncounter && activeActor ? (gmEncounter.unitControl[activeActor.id] ?? "auto") : null;
   const pendingAoo = encounter?.combat.pendingAoo;
+  const pendingHellfireShield = encounter?.combat.pendingHellfireShield;
   const legalActions = useMemo(
     () => encounter?.legalActions ?? [],
     [encounter?.legalActions],
@@ -949,6 +952,13 @@ function SessionTableLive({
     pendingAoo &&
       encounter &&
       legalActions.some((a) => a.type === "aoo" || a.type === "decline-aoo"),
+  );
+  const canResolvePendingShield = Boolean(
+    pendingHellfireShield &&
+      encounter &&
+      legalActions.some(
+        (a) => a.type === "hellfire-shield-react" || a.type === "decline-hellfire-shield",
+      ),
   );
   const campaignAbsencePolicy = normalizeCampaignAbsencePolicy(
     snapshot.settings.absenceControlPolicy,
@@ -964,6 +974,7 @@ function SessionTableLive({
       !paused &&
       activeActor &&
       !pendingAoo &&
+      !pendingHellfireShield &&
       (isGmUi
         ? isActorNonPlayer || activeActorLease?.controller === "gm_manual"
         : activeActor.ownerId === snapshot.you) &&
@@ -1727,6 +1738,16 @@ function SessionTableLive({
         : {}),
     }).then(() => setMsgText(""));
   };
+  const sceneBinderHero = effectiveSceneHeroId
+    ? (snapshot.scene.party.find((h) => h.id === effectiveSceneHeroId) ?? null)
+    : null;
+  const sceneBinderProg = sceneBinderHero
+    ? effectiveBinderProgression(sceneBinderHero)
+    : null;
+  const sceneBinderActivePacts = sceneBinderHero?.binderState?.activePacts ?? [];
+  const sceneBinderEligibleVestiges = sceneBinderProg
+    ? VESTIGES.filter((v) => v.vestigeLevel <= sceneBinderProg.maxVestigeLevel)
+    : [];
   const heroLightItems = (
     [
       { id: "torch", label: "Tocha (6m / 12m)" },
@@ -2339,6 +2360,62 @@ function SessionTableLive({
             </div>
           )}
 
+          {/* Prompt de Escudo Infernal (consentimento explícito) */}
+          {canResolvePendingShield && pendingHellfireShield && !presentation.presenting && (
+            <div
+              role="dialog"
+              aria-label="Reação de Escudo Infernal"
+              className="absolute left-1/2 top-4 z-40 w-[min(360px,calc(100%-24px))] -translate-x-1/2 rounded-2xl border border-red-500/80 bg-[#1a120e]/95 p-4 shadow-2xl"
+            >
+              <p className="text-sm font-semibold text-red-300">
+                Escudo Infernal — Confirmação Necessária
+              </p>
+              <p className="mt-1 text-xs text-[#e6d7be]">
+                {boardDisplayCombat.combatants.find((c) => c.id === pendingHellfireShield.attackerId)
+                  ?.name ?? "Inimigo"}{" "}
+                atacou{" "}
+                {boardDisplayCombat.combatants.find((c) => c.id === pendingHellfireShield.defenderId)
+                  ?.name ?? "Bruxo"}{" "}
+                corpo a corpo. Retaliar automaticamente (Reflexos CD {pendingHellfireShield.saveDc}{" "}
+                metade; custa 1 dano CON e ação rápida)?
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void sendCommand({
+                      type: "combat_action",
+                      action: {
+                        type: "hellfire-shield-react",
+                        actorId: pendingHellfireShield.defenderId,
+                      },
+                    })
+                  }
+                  className="flex-1 rounded-lg bg-red-700 py-2 text-xs font-semibold text-white hover:bg-red-600"
+                >
+                  Ativar (−1 CON)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void sendCommand({
+                      type: "combat_action",
+                      action: {
+                        type: "decline-hellfire-shield",
+                        actorId: pendingHellfireShield.defenderId,
+                      },
+                    })
+                  }
+                  className="flex-1 rounded-lg bg-[#3a2a1c] py-2 text-xs text-[#f3e6d0]"
+                >
+                  Recusar
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Prompt de Ataque de Oportunidade (sem recusa automática por padrão; timer opcional pausável) */}
           {canResolvePendingAoo && pendingAoo && !presentation.presenting && (
             <AooPrompt
@@ -2619,6 +2696,62 @@ function SessionTableLive({
                         </div>
                       )}
                     </div>
+
+                    {/* Pacto de Alma (Pactuante — fora de combate) */}
+                    {sceneBinderHero && sceneBinderProg && (
+                      <div className="space-y-2 rounded-xl border border-teal-700/50 bg-[#14201f] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-semibold text-teal-300">
+                            Pacto de Alma · NVE {sceneBinderProg.effectiveBinderLevel}
+                          </p>
+                          <span className="text-[10px] text-teal-200/80">
+                            Até {sceneBinderProg.maxBoundVestiges} vestígio(s) · 24h
+                          </span>
+                        </div>
+                        {sceneBinderActivePacts.length > 0 ? (
+                          <div className="space-y-1 text-[11px] text-teal-100">
+                            {sceneBinderActivePacts.map((pact) => {
+                              const v = getVestige(pact.vestigeId);
+                              return (
+                                <p key={pact.vestigeId}>
+                                  ✦ <strong>{v?.namePt ?? pact.vestigeId}</strong> ·{" "}
+                                  {pact.pactQuality === "good" ? "Pacto Bom" : "Pacto Ruim"} (
+                                  {pact.bindingCheckTotal} vs CD {pact.bindingDc}) · sinal/influência manuais
+                                </p>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-[#b9a48a]">
+                            Nenhum vestígio vinculado. Ritual de 1 minuto fora de combate:
+                          </p>
+                        )}
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {sceneBinderEligibleVestiges.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              disabled={busy || paused}
+                              onClick={() =>
+                                void sendCommand({
+                                  type: "gm_bind_vestige",
+                                  heroId: sceneBinderHero.id,
+                                  vestigeId: v.id,
+                                })
+                              }
+                              className="flex items-center justify-between gap-2 rounded-lg border border-teal-700/50 bg-[#1b2d2b] px-2.5 py-1.5 text-left text-[11px] text-teal-100 hover:bg-[#233b38] disabled:opacity-50"
+                            >
+                              <span>
+                                Vincular {v.namePt} (CD {v.bindingDc})
+                              </span>
+                              <span className="shrink-0 text-[10px] opacity-80">
+                                {v.support === "executable" ? "Executável" : v.support === "sheet-only" ? "Ficha" : "Manual"}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Percepção ao vivo com modificadores reais da ficha + Quiz de confirmação */}
                     <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#221812] p-3">

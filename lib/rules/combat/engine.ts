@@ -1,4 +1,7 @@
 import {
+  resolveHighestApplicableDr,
+} from "../ability-damage";
+import {
   abilityModifier,
   armorClass,
   iterativePenalties,
@@ -9,7 +12,6 @@ import {
   applyActiveEffect,
   applyDamage,
   applyNonlethalDamage,
-  bypassesDamageReduction,
   canAct,
   formatDrLabel,
   hasCondition,
@@ -183,6 +185,20 @@ import {
   syncGrappledConditions,
   unarmedGrappleDamageDice,
 } from "./maneuvers";
+import {
+  buildPendingHellfireShield,
+  listWarlockBinderLegalActions,
+  resolveBindVestigeCombatAction,
+  resolveEldritchBlastAction,
+  resolveEldritchGlaiveAction,
+  resolveFiendishResilienceAction,
+  resolveHellfireInfusionAction,
+  resolveHellfireShieldBlast,
+  resolveSingleEldritchGlaiveStrike,
+  tickTurnStartWarlockBinder,
+  type WarlockCombatHooks,
+} from "./warlock-binder";
+import { resolveEldritchBlastMetrics } from "../warlock";
 import type {
   Ability,
   AbilitySpec,
@@ -349,31 +365,35 @@ function combatantAc(
       : -4
     : 0;
   const effDeflection = Math.max(target.deflection, effDelta.deflectionBonus);
+  const effDex = denyDex ? Math.min(0, dexMod) : Math.min(dexMod, target.maxDex ?? dexMod);
+  const effDodge = denyDex ? 0 : dodge;
+  const effCover = cover >= 99 ? 0 : cover;
   if (kind === "touch") {
     return (
       10 +
-      (denyDex ? 0 : Math.min(dexMod, target.maxDex ?? dexMod)) +
+      effDex +
       SIZE_ATTACK_MOD[target.size] +
       effDeflection +
-      dodge +
+      effDodge +
       chargingPenalty +
       proneMod +
       pinnedPenalty +
       ragePenalty +
-      effDelta.penalty
+      effDelta.penalty +
+      effCover
     );
   }
   const ac = armorClass({
-    dexMod: denyDex ? 0 : dexMod,
+    dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
     size: target.size,
     armorBonus: Math.max(target.armorBonus, effDelta.armorBonus),
     shieldBonus: target.shieldBonus,
     naturalArmor: Math.max(target.naturalArmor, effDelta.naturalArmorBonus),
     deflection: effDeflection,
-    dodge,
+    dodge: effDodge,
     maxDex: denyDex ? 0 : target.maxDex,
   });
-  return ac + chargingPenalty + proneMod + pinnedPenalty + ragePenalty + effDelta.penalty + (cover >= 99 ? 0 : cover);
+  return ac + chargingPenalty + proneMod + pinnedPenalty + ragePenalty + effDelta.penalty + effCover;
 }
 
 function normalizeFacing(value: number): number {
@@ -972,6 +992,12 @@ function skipInactive(state: CombatState, rng: Rng): void {
       }
     }
     resetTurnFlags(actor);
+    tickTurnStartWarlockBinder(state, actor, warlockHooks());
+    if (hasCondition(actor, "dead") || !canAct(actor)) {
+      stepTurnIndex(state);
+      guard += 1;
+      continue;
+    }
     actor.flatFooted = false;
     log(state, {
       type: "turn",
@@ -980,6 +1006,21 @@ function skipInactive(state: CombatState, rng: Rng): void {
     });
     break;
   }
+}
+
+function warlockHooks(): WarlockCombatHooks {
+  return {
+    log,
+    hurt,
+    combatantAc,
+    faceToward,
+    flankingBonus,
+    engagedInMelee,
+    listedHp,
+    checkEnd,
+    getConcealmentPercent: (attacker, target, s) =>
+      activeActionOptions?.getConcealmentPercent?.(attacker, target, s) ?? 0,
+  };
 }
 
 function advanceTurn(state: CombatState, rng: Rng, fromAction: boolean): void {
@@ -1008,16 +1049,24 @@ function meleeAttack(c: Combatant, state?: CombatState): AttackProfile | undefin
   });
 }
 
+function effectiveThreatReachFeet(c: Combatant): number {
+  return c.eldritchGlaiveActive
+    ? Math.max(c.reachFeet, c.eldritchGlaiveActive.reachFeet)
+    : c.reachFeet;
+}
+
 function canThreaten(c: Combatant, state?: CombatState): boolean {
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
-  return Boolean(meleeAttack(c, state)) && !isOutOfFight(c);
+  return Boolean(meleeAttack(c, state) || c.eldritchGlaiveActive) && !isOutOfFight(c);
 }
 
 function canMakeAoo(c: Combatant, state?: CombatState): boolean {
   if (state && isGloballyGrappled(state, c.id)) return false;
   if (c.restraint || hasCondition(c, "pinned") || isHelpless(c)) return false;
-  if (!canAct(c) || c.aooRemaining <= 0 || !meleeAttack(c, state)) return false;
+  if (!canAct(c) || c.aooRemaining <= 0 || (!meleeAttack(c, state) && !c.eldritchGlaiveActive)) {
+    return false;
+  }
   const flat = c.flatFooted || hasCondition(c, "flat-footed");
   if (flat && !c.feats.includes("combat-reflexes")) return false;
   return true;
@@ -1097,14 +1146,10 @@ function appliedDrLabel(
   dealt: number,
   options?: DamageOptions,
 ): string | undefined {
-  if (
-    dealt >= amount ||
-    target.damageReduction <= 0 ||
-    bypassesDamageReduction(target.damageReductionBypass, options)
-  ) {
-    return undefined;
-  }
-  return formatDrLabel(target.damageReduction, target.damageReductionBypass);
+  if (dealt >= amount) return undefined;
+  const bestDr = resolveHighestApplicableDr(target, options);
+  if (!bestDr) return undefined;
+  return formatDrLabel(bestDr.amount, bestDr.bypass);
 }
 
 const ENERGY_DAMAGE_TYPES = new Set<DamageType>([
@@ -1114,6 +1159,8 @@ const ENERGY_DAMAGE_TYPES = new Set<DamageType>([
   "acid",
   "sonic",
   "force",
+  "magic",
+  "hellfire",
 ]);
 
 function hurt(
@@ -1196,7 +1243,14 @@ function listAooReactors(
       enemy.team !== mover.team &&
       canMakeAoo(enemy, state) &&
       (!movement || !alreadyTookMovementAoo(enemy, mover.id)) &&
-      isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, enemy.reachFeet),
+      isCombatThreatenedBy(
+        state,
+        from,
+        mover.size,
+        enemy.position,
+        enemy.size,
+        effectiveThreatReachFeet(enemy),
+      ),
   );
 }
 
@@ -1207,8 +1261,11 @@ function resolveOneAoo(
   rng: Rng,
   reason: string,
 ): void {
-  const attack = meleeAttack(reactor, state);
-  if (!attack) return;
+  const glaive = reactor.eldritchGlaiveActive;
+  const useGlaiveAoo =
+    Boolean(glaive) && combatDistanceFeet(state, reactor, mover) <= (glaive?.reachFeet ?? 0);
+  const attack = useGlaiveAoo ? undefined : meleeAttack(reactor, state);
+  if (!useGlaiveAoo && !attack) return;
   const max = aooMax(reactor);
   const used = max - reactor.aooRemaining + 1;
   reactor.aooRemaining -= 1;
@@ -1225,7 +1282,16 @@ function resolveOneAoo(
       combatReflexes: reactor.feats.includes("combat-reflexes"),
     }),
   });
-  resolveAttack(state, reactor, mover, attack, rng, {
+  if (useGlaiveAoo && glaive) {
+    resolveSingleEldritchGlaiveStrike(state, reactor, mover, rng, warlockHooks(), {
+      aoo: true,
+      essenceId: glaive.essenceId,
+      hellfire: glaive.hellfireOnAoo,
+      payConCostNow: glaive.hellfireOnAoo,
+    });
+    return;
+  }
+  resolveAttack(state, reactor, mover, attack!, rng, {
     aoo: true,
     movementAoo: reason === "saiu de quadrado ameaçado",
   });
@@ -1238,9 +1304,9 @@ function logDeniedAoo(
   movement: boolean,
 ): void {
   for (const enemy of state.combatants) {
-    if (enemy.team === mover.team || !meleeAttack(enemy, state)) continue;
+    if (enemy.team === mover.team || (!meleeAttack(enemy, state) && !enemy.eldritchGlaiveActive)) continue;
     if (isGloballyGrappled(state, enemy.id)) continue;
-    if (!isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, enemy.reachFeet)) continue;
+    if (!isCombatThreatenedBy(state, from, mover.size, enemy.position, enemy.size, effectiveThreatReachFeet(enemy))) continue;
     const max = aooMax(enemy);
     const used = Math.max(0, max - enemy.aooRemaining);
     const flat = enemy.flatFooted || hasCondition(enemy, "flat-footed");
@@ -1289,7 +1355,7 @@ function provokeAoo(
             c.id === opts.onlyReactorId &&
             c.team !== mover.team &&
             canMakeAoo(c, state) &&
-            isCombatThreatenedBy(state, from, mover.size, c.position, c.size, c.reachFeet),
+            isCombatThreatenedBy(state, from, mover.size, c.position, c.size, effectiveThreatReachFeet(c)),
         )
       : listAooReactors(state, mover, from, movement));
 
@@ -1349,10 +1415,10 @@ export function wouldFlank(
         state,
         from,
         actor.size,
-        actor.reachFeet,
+        effectiveThreatReachFeet(actor),
         ally.position,
         ally.size,
-        ally.reachFeet,
+        effectiveThreatReachFeet(ally),
         target.position,
         target.size,
       ),
@@ -1889,7 +1955,7 @@ function resolveAttack(
       (e) =>
         e.team !== attacker.team &&
         canThreaten(e, state) &&
-        isCombatThreatenedBy(state, attacker.position, attacker.size, e.position, e.size, e.reachFeet),
+        isCombatThreatenedBy(state, attacker.position, attacker.size, e.position, e.size, effectiveThreatReachFeet(e)),
     );
     if (threatened && !opts.aoo && !opts.skipProvoke) {
       provokeAoo(state, attacker, attacker.position, rng, "ataque à distância em combate corpo a corpo", {
@@ -1966,8 +2032,8 @@ function resolveAttack(
   const total = d20 + attackBonus;
   const touch = attack.kind === "touch" || attack.kind === "ranged-touch";
   const ignoreCover = ranged && hasFeat(attacker, "improved-precise-shot") && cover < 99;
-  const appliedCover = touch || cover >= 99 || ignoreCover ? 0 : cover;
-  const ac = combatantAc(target, attacker, touch ? "touch" : "normal", ignoreCover ? 0 : cover, {
+  const appliedCover = cover >= 99 || ignoreCover ? 0 : cover;
+  const ac = combatantAc(target, attacker, touch ? "touch" : "normal", appliedCover, {
     movementAoo: opts.movementAoo,
     state,
     attackRange: ranged ? "ranged" : "melee",
@@ -2004,7 +2070,31 @@ function resolveAttack(
   });
 
   if (attacker.smiteArmed && !ranged) attacker.smiteArmed = false;
-  if (!hits) return;
+  if (!hits) {
+    // Escudo Infernal (FC II, p. 90): reage a qualquer ataque corpo a corpo direcionado ao Bruxo (mesmo erro)
+    if (!ranged && !hasCondition(target, "dead") && target.hp > 0 && !state.pendingHellfireShield) {
+      const pendingShield = buildPendingHellfireShield(target, attacker);
+      if (pendingShield) {
+        const requiresConsent =
+          activeActionOptions?.aooMode === "prompt" ||
+          target.team === "party" ||
+          Boolean(target.ownerId);
+        if (requiresConsent) {
+          state.pendingHellfireShield = pendingShield;
+          log(state, {
+            type: "info",
+            actorId: target.id,
+            targetId: attacker.id,
+            tag: "hellfire-shield-window",
+            message: `${target.name} pode ativar Escudo Infernal contra ${attacker.name} (ação imediata, custo: 1 dano CON, ${pendingShield.damageDice}, Ref CD ${pendingShield.saveDc} metade).`,
+          });
+        } else {
+          resolveHellfireShieldBlast(state, target, attacker, rng, warlockHooks());
+        }
+      }
+    }
+    return;
+  }
 
   const concealment = activeActionOptions?.getConcealmentPercent?.(attacker, target, state) ?? 0;
   if (concealment > 0) {
@@ -2051,7 +2141,26 @@ function resolveAttack(
       confirmRoll === 20 ? 20 : confirmRoll === 1 ? 1 : undefined;
     const confirmed = confirmRoll !== 1 && (confirmRoll === 20 || confirm >= ac);
     if (confirmed) {
-      multiplier = attack.critMultiplier;
+      const fortPct = target.fortificationPercent ?? 0;
+      if (fortPct > 0) {
+        const fortRoll = rollDie(rng, 100);
+        if (fortRoll <= fortPct) {
+          log(state, {
+            type: "info",
+            actorId: target.id,
+            targetId: target.id,
+            dice: [{ sides: 100, value: fortRoll }],
+            dc: fortPct,
+            total: fortRoll,
+            tag: "fortification",
+            message: `Fortificação (${fortPct}%): d% ${fortRoll} ≤ ${fortPct}% — ${target.name} anula o dano crítico!`,
+          });
+        } else {
+          multiplier = attack.critMultiplier;
+        }
+      } else {
+        multiplier = attack.critMultiplier;
+      }
     }
     log(state, {
       type: confirmed ? "crit" : "crit-fail",
@@ -2101,18 +2210,30 @@ function resolveAttack(
   const sneakAllowedInMode = !nonlethal || Boolean(attack.defaultNonlethal) || Boolean(attack.unarmed);
   const sneakBlock = target.undead ? "undead" : target.construct ? "construct" : exposed ? null : "position";
   if (attacker.sneakAttackDice > 0 && sneakAllowedInMode && !sneakBlock) {
-    const sneak = rollDice(rng, `${attacker.sneakAttackDice}d6`);
-    damage += sneak.total;
-    log(state, {
-      type: "sneak",
-      actorId: attacker.id,
-      targetId: target.id,
-      ...(nonlethal ? { nonlethal: true } : {}),
-      dice: diceFromRolls(6, sneak.rolls),
-      bonus: 0,
-      total: sneak.total,
-      message: `Ataque furtivo +${sneak.total}${nonlethal ? " (não letal)" : ""}.`,
-    });
+    const fortPct = target.fortificationPercent ?? 0;
+    const sneakNegatedByFort = fortPct > 0 && rollDie(rng, 100) <= fortPct;
+    if (sneakNegatedByFort) {
+      log(state, {
+        type: "sneak-denied",
+        actorId: attacker.id,
+        targetId: target.id,
+        tag: "fortification",
+        message: `Fortificação (${fortPct}%) de ${target.name} anula o ataque furtivo!`,
+      });
+    } else {
+      const sneak = rollDice(rng, `${attacker.sneakAttackDice}d6`);
+      damage += sneak.total;
+      log(state, {
+        type: "sneak",
+        actorId: attacker.id,
+        targetId: target.id,
+        ...(nonlethal ? { nonlethal: true } : {}),
+        dice: diceFromRolls(6, sneak.rolls),
+        bonus: 0,
+        total: sneak.total,
+        message: `Ataque furtivo +${sneak.total}${nonlethal ? " (não letal)" : ""}.`,
+      });
+    }
   } else if (attacker.sneakAttackDice > 0 && sneakAllowedInMode && sneakBlock) {
     log(state, {
       type: "sneak-denied",
@@ -2175,6 +2296,7 @@ function resolveAttack(
   const attackDamageOpts: DamageOptions = {
     damageType: attack.damageType,
     magical: Boolean(attack.magical) || (attack.kind === "natural" && hasMagicNaturalAttacks(attacker)),
+    ...(attack.material ? { material: attack.material } : {}),
   };
   let dealt = 0;
   if (nonlethal) {
@@ -2282,6 +2404,29 @@ function resolveAttack(
         hp: listedHp(target),
       }),
     });
+  }
+
+  // Escudo Infernal (Hellfire Warlock 3, ação imediata reativa a ataque corpo a corpo — somente com consentimento explícito)
+  if (!ranged && !hasCondition(target, "dead") && target.hp > 0 && !state.pendingHellfireShield) {
+    const pendingShield = buildPendingHellfireShield(target, attacker);
+    if (pendingShield) {
+      const requiresConsent =
+        activeActionOptions?.aooMode === "prompt" ||
+        target.team === "party" ||
+        Boolean(target.ownerId);
+      if (requiresConsent) {
+        state.pendingHellfireShield = pendingShield;
+        log(state, {
+          type: "info",
+          actorId: target.id,
+          targetId: attacker.id,
+          tag: "hellfire-shield-window",
+          message: `${target.name} pode ativar Escudo Infernal contra ${attacker.name} (ação imediata, custo: 1 dano CON, ${pendingShield.damageDice}, Ref CD ${pendingShield.saveDc} metade).`,
+        });
+      } else {
+        resolveHellfireShieldBlast(state, target, attacker, rng, warlockHooks());
+      }
+    }
   }
 
   const hasTripAbility =
@@ -2678,13 +2823,23 @@ function resolveGrappleStart(
   }
   faceToward(actor, target.position);
 
-  // Passo 2 do SRD: ataque de toque corpo a corpo.
+  // Passo 2 do SRD: ataque de toque corpo a corpo (com cobertura aplicável).
+  const grappleCover = combatCoverBonus(state, actor, target, { melee: true });
+  if (grappleCover >= 99) {
+    log(state, {
+      type: "grapple-fail",
+      actorId: actor.id,
+      targetId: target.id,
+      message: `${actor.name} não consegue tocar ${target.name} para agarrar: cobertura total bloqueia a linha de efeito.`,
+    });
+    return;
+  }
   const strMod = abilityModifier(abilityScore(actor, "str"));
   const sizeMod = SIZE_ATTACK_MOD[actor.size];
   const touchBonus = actor.bab + strMod + sizeMod;
   const touchD20 = rollD20(rng);
   const touchTotal = touchD20 + touchBonus;
-  const touchAc = combatantAc(target, actor, "touch", 0, { state, attackRange: "melee" });
+  const touchAc = combatantAc(target, actor, "touch", grappleCover, { state, attackRange: "melee" });
   const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
   log(state, {
     type: touchHits ? "hit" : "miss",
@@ -2695,7 +2850,8 @@ function resolveGrappleStart(
     bonus: touchBonus,
     dc: touchAc,
     total: touchTotal,
-    message: `${actor.name} tenta tocar ${target.name} para agarrar: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc} → ${touchHits ? "acerto" : "erro"}.`,
+    cover: grappleCover,
+    message: `${actor.name} tenta tocar ${target.name} para agarrar: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${grappleCover > 0 ? ` (cobertura +${grappleCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
   });
   if (!touchHits) return;
 
@@ -3798,7 +3954,7 @@ function resolveSpell(
     (e) =>
       e.team !== actor.team &&
       canThreaten(e, state) &&
-      isCombatThreatenedBy(state, actor.position, actor.size, e.position, e.size, e.reachFeet),
+      isCombatThreatenedBy(state, actor.position, actor.size, e.position, e.size, effectiveThreatReachFeet(e)),
   );
   if (!opts.skipSpend && threatened && action.defensive && !opts.skipProvoke) {
     const dc = 15 + spell.level;
@@ -4146,7 +4302,9 @@ function resolveSpellEffect(
         const touchBonus = actor.bab + strMod + sizeMod + activeEffectAttackBonus(actor);
         const touchD20 = rollD20(rng);
         const touchTotal = touchD20 + touchBonus;
-        const touchAc = combatantAc(target, actor, "touch", 0, { state, attackRange: "melee" });
+        const touchCover = combatCoverBonus(state, actor, target, { melee: true });
+        const appliedTouchCover = touchCover >= 99 ? 0 : touchCover;
+        const touchAc = combatantAc(target, actor, "touch", appliedTouchCover, { state, attackRange: "melee" });
         const touchHits = touchD20 !== 1 && (touchD20 === 20 || touchTotal >= touchAc);
         log(state, {
           type: touchHits ? "hit" : "miss",
@@ -4157,7 +4315,8 @@ function resolveSpellEffect(
           bonus: touchBonus,
           dc: touchAc,
           total: touchTotal,
-          message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc} → ${touchHits ? "acerto" : "erro"}.`,
+          cover: appliedTouchCover,
+          message: `${actor.name} tenta tocar ${target.name} com ${spell.name}: d20 ${touchD20} ${touchBonus >= 0 ? `+ ${touchBonus}` : `− ${Math.abs(touchBonus)}`} = ${touchTotal} vs CA toque ${touchAc}${appliedTouchCover > 0 ? ` (cobertura +${appliedTouchCover})` : ""} → ${touchHits ? "acerto" : "erro"}.`,
         });
         if (touchHits) {
           const parsed = parseDice(diceExpr);
@@ -4904,7 +5063,7 @@ function walkPathCost(
       const isDiag = prev.x !== next.x && prev.y !== next.y;
       const stepBase = isDiag ? (diag % 2 === 0 ? 5 : 10) : 5;
       if (isDiag) diag += 1;
-      if (isDifficultTerrainCell(state, next)) cost += stepBase;
+      if (!actor.freedomOfMovement && isDifficultTerrainCell(state, next)) cost += stepBase;
     }
   }
   return cost;
@@ -5532,7 +5691,10 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
   const intoMelee = engagedInMelee(state, actor, target) && !hasFeat(actor, "precise-shot") ? -4 : 0;
   const d20 = rollD20(rng);
   const total = d20 + attack.attackBonus + intoMelee;
-  const ac = combatantAc(target, actor, "touch", 0, { state, attackRange: "ranged" });
+  const rawAlchCover = combatCoverBonus(state, actor, target, { melee: false });
+  const ignoreAlchCover = hasFeat(actor, "improved-precise-shot") && rawAlchCover < 99;
+  const appliedAlchCover = rawAlchCover >= 99 || ignoreAlchCover ? 0 : rawAlchCover;
+  const ac = combatantAc(target, actor, "touch", appliedAlchCover, { state, attackRange: "ranged" });
   const hits = d20 !== 1 && (d20 === 20 || total >= ac);
   log(state, {
     type: hits ? "hit" : "miss",
@@ -5543,10 +5705,11 @@ function resolveItem(state: CombatState, actor: Combatant, action: CombatAction,
     bonus: attack.attackBonus + intoMelee,
     dc: ac,
     total,
+    cover: appliedAlchCover,
     modifiers: intoMelee ? [{ label: "corpo a corpo", value: intoMelee }] : undefined,
     message: `${actor.name} arremessa ${attack.name} em ${target.name}: ${total} contra CA ${ac}${
-      intoMelee ? " (corpo a corpo −4)" : ""
-    } → ${hits ? "acerto" : "erro"}.`,
+      appliedAlchCover > 0 ? ` (cobertura +${appliedAlchCover})` : ""
+    }${intoMelee ? " (corpo a corpo −4)" : ""} → ${hits ? "acerto" : "erro"}.`,
   });
   if (!hits) return;
   if (itemId === "holy-water") {
@@ -5722,7 +5885,10 @@ function resolveMonsterAbility(
     const attackBonus = actor.bab + dexMod + SIZE_ATTACK_MOD[actor.size] + activeEffectAttackBonus(actor);
     const d20 = rollD20(rng);
     const total = d20 + attackBonus;
-    const ac = combatantAc(target, actor, "touch", 0, { state, attackRange: "ranged" });
+    const rawWebCover = combatCoverBonus(state, actor, target, { melee: false });
+    const ignoreWebCover = hasFeat(actor, "improved-precise-shot") && rawWebCover < 99;
+    const appliedWebCover = rawWebCover >= 99 || ignoreWebCover ? 0 : rawWebCover;
+    const ac = combatantAc(target, actor, "touch", appliedWebCover, { state, attackRange: "ranged" });
     const hits = d20 !== 1 && (d20 === 20 || total >= ac);
     log(state, {
       type: hits ? "hit" : "miss",
@@ -5734,7 +5900,8 @@ function resolveMonsterAbility(
       bonus: attackBonus,
       dc: ac,
       total,
-      message: `${actor.name} lança ${spec.name} em ${target.name}: ${total} vs CA toque ${ac} → ${hits ? "acerto" : "erro"}.`,
+      cover: appliedWebCover,
+      message: `${actor.name} lança ${spec.name} em ${target.name}: ${total} vs CA toque ${ac}${appliedWebCover > 0 ? ` (cobertura +${appliedWebCover})` : ""} → ${hits ? "acerto" : "erro"}.`,
     });
     if (hits) {
       const escapeDc = spec.effect.entangleEscapeDc ?? spec.effect.escapeDc ?? 13;
@@ -6070,6 +6237,18 @@ function resolveMonsterAbility(
 
 export function getLegalActions(state: CombatState, actorId?: string): CombatAction[] {
   if (state.status !== "active") return [];
+  if (state.pendingHellfireShield) {
+    const defenderId = state.pendingHellfireShield.defenderId;
+    if (actorId && actorId !== defenderId) return [];
+    return [
+      {
+        type: "hellfire-shield-react",
+        actorId: defenderId,
+        targetId: state.pendingHellfireShield.attackerId,
+      },
+      { type: "decline-hellfire-shield", actorId: defenderId },
+    ];
+  }
   if (state.pendingAoo) {
     const reactorId = state.pendingAoo.reactorId;
     if (actorId && actorId !== reactorId) return [];
@@ -6839,6 +7018,21 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     }
   }
 
+  actions.push(
+    ...listWarlockBinderLegalActions(state, actor, enemies, {
+      canStandard,
+      canFullRound:
+        !actor.usedStandard &&
+        !actor.usedMove &&
+        !actor.usedFullRound &&
+        !actor.movedThisTurn &&
+        !staggered &&
+        !disabledOnly,
+      globallyGrappled,
+      threatened: threatenedByEnemy(state, actor),
+    }),
+  );
+
   return actions;
 }
 
@@ -7077,8 +7271,8 @@ function executeMove(
           e.team !== actor.team &&
           e.id !== actor.springTargetId &&
           canThreaten(e, state) &&
-          isCombatThreatenedBy(state, from, actor.size, e.position, e.size, e.reachFeet) &&
-          !isCombatThreatenedBy(state, to, actor.size, e.position, e.size, e.reachFeet),
+          isCombatThreatenedBy(state, from, actor.size, e.position, e.size, effectiveThreatReachFeet(e)) &&
+          !isCombatThreatenedBy(state, to, actor.size, e.position, e.size, effectiveThreatReachFeet(e)),
       );
       if (leavesThreat) {
         const result = provokeAoo(state, actor, from, rng, "saiu de quadrado ameaçado", {
@@ -7169,7 +7363,14 @@ function threatenedByEnemy(state: CombatState, actor: Combatant): boolean {
     (enemy) =>
       enemy.team !== actor.team &&
       canThreaten(enemy, state) &&
-      isCombatThreatenedBy(state, actor.position, actor.size, enemy.position, enemy.size, enemy.reachFeet),
+      isCombatThreatenedBy(
+        state,
+        actor.position,
+        actor.size,
+        enemy.position,
+        enemy.size,
+        effectiveThreatReachFeet(enemy),
+      ),
   );
 }
 
@@ -7282,6 +7483,82 @@ function finishInterruptedAction(
   } else if (action.type === "cast") {
     resolveSpell(state, actor, action, rng, { skipProvoke: true });
     spendStandardAction(actor);
+  } else if (action.type === "eldritch-blast") {
+    const damageTaken =
+      initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
+    let disrupted = false;
+    if (damageTaken > 0) {
+      const m = resolveEldritchBlastMetrics({
+        effectiveInvokingLevel: actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 1,
+        invocationCasterLevel: actor.invocationCasterLevel ?? 1,
+        hellfireWarlockLevel: actor.hellfireWarlockLevel ?? 0,
+        chaScore: abilityScore(actor, "cha"),
+        shapeId: action.shapeId,
+        essenceId: action.essenceId,
+        hellfire: action.hellfire,
+      });
+      const dc = 10 + damageTaken + m.equivalentSpellLevel;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      disrupted = total < dc;
+      log(state, {
+        type: "concentration",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message: disrupted
+          ? `${actor.name} perde a invocação após sofrer ${damageTaken} de dano (Concentração ${total} vs CD ${dc}).`
+          : `${actor.name} mantém Concentração após sofrer ${damageTaken} de dano (${total} vs CD ${dc}).`,
+      });
+    }
+    if (!disrupted && canAct(actor)) {
+      resolveEldritchBlastAction(state, actor, action, rng, warlockHooks(), {
+        skipConcentration: true,
+      });
+    }
+    spendStandardAction(actor);
+  } else if (action.type === "eldritch-glaive") {
+    const damageTaken =
+      initiatorHpBefore !== undefined ? Math.max(0, initiatorHpBefore - actor.hp) : 0;
+    let disrupted = false;
+    if (damageTaken > 0) {
+      const m = resolveEldritchBlastMetrics({
+        effectiveInvokingLevel: actor.effectiveInvokingLevel ?? actor.warlockClassLevel ?? 1,
+        invocationCasterLevel: actor.invocationCasterLevel ?? 1,
+        hellfireWarlockLevel: actor.hellfireWarlockLevel ?? 0,
+        chaScore: abilityScore(actor, "cha"),
+        shapeId: "eldritch-glaive",
+        essenceId: action.essenceId,
+        hellfire: action.hellfire,
+      });
+      const dc = 10 + damageTaken + m.equivalentSpellLevel;
+      const roll = rollD20(rng);
+      const bonus = concentrationBonus(actor);
+      const total = roll + bonus;
+      disrupted = total < dc;
+      log(state, {
+        type: "concentration",
+        actorId: actor.id,
+        dice: [{ sides: 20, value: roll }],
+        bonus,
+        dc,
+        total,
+        message: disrupted
+          ? `${actor.name} perde a Glaive Mística após sofrer ${damageTaken} de dano (Concentração ${total} vs CD ${dc}).`
+          : `${actor.name} mantém Concentração para a Glaive Mística (${total} vs CD ${dc}).`,
+      });
+    }
+    if (!disrupted && canAct(actor)) {
+      resolveEldritchGlaiveAction(state, actor, action, rng, warlockHooks(), {
+        skipConcentration: true,
+      });
+    }
+    actor.usedFullRound = true;
+    actor.usedStandard = true;
+    actor.usedMove = true;
   } else if (action.type === "use-item") {
     resolveItem(state, actor, action, rng);
     spendStandardAction(actor);
@@ -7420,12 +7697,43 @@ function applyActionImpl(
   if (next.status !== "active") throw new Error("O combate já terminou");
   const rng = restoreRng(next.rngState);
 
+  if (next.pendingHellfireShield) {
+    const pending = next.pendingHellfireShield;
+    if (action.actorId !== pending.defenderId) {
+      throw new Error("Não é a vez deste combatente reagir ao Escudo Infernal");
+    }
+    if (action.type !== "hellfire-shield-react" && action.type !== "decline-hellfire-shield") {
+      throw new Error("Há uma reação pendente de Escudo Infernal");
+    }
+    next.actionLog.push(action);
+    next.pendingHellfireShield = undefined;
+    const defender = next.combatants.find((c) => c.id === pending.defenderId);
+    const attacker = next.combatants.find((c) => c.id === pending.attackerId);
+    if (action.type === "hellfire-shield-react" && defender && attacker) {
+      resolveHellfireShieldBlast(next, defender, attacker, rng, warlockHooks());
+    } else if (defender) {
+      log(next, {
+        type: "info",
+        actorId: defender.id,
+        tag: "hellfire-shield-declined",
+        message: `${defender.name} optou por não ativar Escudo Infernal (economizando 1 dano CON e ação imediata).`,
+      });
+    }
+    next.rngState = rng.state();
+    checkEnd(next);
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
+      advanceTurn(next, rng, false);
+      next.rngState = rng.state();
+    }
+    return next;
+  }
+
   if (next.pendingAoo) {
     next.actionLog.push(action);
     applyPendingReaction(next, action, rng, aooMode);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !canAct(currentActor(next))) {
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
       advanceTurn(next, rng, false);
       next.rngState = rng.state();
     }
@@ -7452,10 +7760,16 @@ function applyActionImpl(
     next.actionLog.push(action);
     next.rngState = rng.state();
     checkEnd(next);
-    if (next.status === "active" && !next.pendingAoo && !canAct(currentActor(next))) {
+    if (next.status === "active" && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
       advanceTurn(next, rng, false);
       next.rngState = rng.state();
     }
+    return next;
+  }
+  if (action.type === "bind-vestige") {
+    resolveBindVestigeCombatAction(next, actor, action, rng, warlockHooks());
+    next.actionLog.push(action);
+    next.rngState = rng.state();
     return next;
   }
   const customMove =
@@ -7611,7 +7925,7 @@ function applyActionImpl(
     if (
       provokes &&
       canMakeAoo(target, next) &&
-      isCombatThreatenedBy(next, actor.position, actor.size, target.position, target.size, target.reachFeet)
+      isCombatThreatenedBy(next, actor.position, actor.size, target.position, target.size, effectiveThreatReachFeet(target))
     ) {
       const result = provokeAoo(next, actor, actor.position, rng, "tentativa de agarrar", {
         aooMode,
@@ -7834,6 +8148,61 @@ function applyActionImpl(
       resolveItem(next, actor, action, rng);
       spendStandardAction(actor);
     }
+  } else if (action.type === "eldritch-blast") {
+    const hpBefore = actor.hp;
+    if (!chosen.defensive && threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "invocação (Rajada Mística)", {
+        aooMode,
+        interrupted: chosen,
+        remainingPath: [],
+        moveOpts: {},
+        initiatorHpBefore: hpBefore,
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) {
+        finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+      }
+    } else {
+      resolveEldritchBlastAction(next, actor, chosen, rng, warlockHooks());
+      spendStandardAction(actor);
+    }
+  } else if (action.type === "eldritch-glaive") {
+    const hpBefore = actor.hp;
+    if (!chosen.defensive && threatenedByEnemy(next, actor)) {
+      const result = provokeAoo(next, actor, actor.position, rng, "invocação (Glaive Mística)", {
+        aooMode,
+        interrupted: chosen,
+        remainingPath: [],
+        moveOpts: {},
+        initiatorHpBefore: hpBefore,
+      });
+      if (result === "paused") paused = true;
+      else if (result === "ok" && canAct(actor)) {
+        finishInterruptedAction(next, actor, chosen, rng, hpBefore);
+      }
+    } else {
+      resolveEldritchGlaiveAction(next, actor, chosen, rng, warlockHooks());
+      actor.usedFullRound = true;
+      actor.usedStandard = true;
+      actor.usedMove = true;
+    }
+  } else if (action.type === "fiendish-resilience") {
+    resolveFiendishResilienceAction(next, actor, warlockHooks());
+  } else if (action.type === "hellfire-infusion") {
+    resolveHellfireInfusionAction(next, actor, chosen, warlockHooks());
+  } else if (action.type === "toggle-hellfire-shield") {
+    if ((actor.hellfireWarlockLevel ?? 0) < 3) {
+      throw new Error("Escudo Infernal exige Bruxo do Fogo Infernal 3º nível.");
+    }
+    actor.hellfireShieldArmed = Boolean(chosen.armed);
+    log(next, {
+      type: "info",
+      actorId: actor.id,
+      tag: "hellfire-shield-toggle",
+      message: actor.hellfireShieldArmed
+        ? `${actor.name} armou Escudo Infernal (reação imediata autorizada; custo 1 dano CON ao disparar).`
+        : `${actor.name} desarmou Escudo Infernal.`,
+    });
   } else if (action.type === "stabilize") {
     const target = next.combatants.find((c) => c.id === action.targetId);
     if (target) {
@@ -7875,6 +8244,8 @@ function applyActionImpl(
     action.type === "total-defense" ||
     action.type === "withdraw" ||
     action.type === "cast" ||
+    action.type === "eldritch-blast" ||
+    action.type === "eldritch-glaive" ||
     action.type === "use-item" ||
     action.type === "stabilize" ||
     action.type === "grapple-start" ||
@@ -7894,7 +8265,7 @@ function applyActionImpl(
 
   next.rngState = rng.state();
   checkEnd(next);
-  if (next.status === "active" && !paused && !next.pendingAoo && !canAct(currentActor(next))) {
+  if (next.status === "active" && !paused && !next.pendingAoo && !next.pendingHellfireShield && !canAct(currentActor(next))) {
     advanceTurn(next, rng, false);
     next.rngState = rng.state();
   }
@@ -7933,6 +8304,12 @@ function actionsEqual(a: CombatAction, b: CombatAction): boolean {
   if (Boolean(a.drop) !== Boolean(b.drop)) return false;
   if ((a.style ?? "") !== (b.style ?? "")) return false;
   if (Boolean(a.defensive) !== Boolean(b.defensive)) return false;
+  if ((a.essenceId ?? "") !== (b.essenceId ?? "")) return false;
+  if ((a.shapeId ?? "") !== (b.shapeId ?? "")) return false;
+  if (Boolean(a.hellfire) !== Boolean(b.hellfire)) return false;
+  if (a.armed !== b.armed && (a.armed !== undefined || b.armed !== undefined)) return false;
+  if ((a.infusionMetamagic ?? "") !== (b.infusionMetamagic ?? "")) return false;
+  if ((a.vestigeId ?? "") !== (b.vestigeId ?? "")) return false;
   if ((a.amount ?? 0) !== (b.amount ?? 0) && (a.amount !== undefined || b.amount !== undefined)) return false;
   if (a.destination && b.destination) {
     return a.destination.x === b.destination.x && a.destination.y === b.destination.y;
@@ -7972,4 +8349,20 @@ export function publicAc(
   attackRange: "melee" | "ranged" = "melee",
 ): number {
   return combatantAc(c, null, c.flatFooted ? "flat" : "normal", 0, { state, attackRange });
+}
+
+export function publicTouchAc(
+  c: Combatant,
+  state?: CombatState,
+  attackRange: "melee" | "ranged" = "melee",
+): number {
+  return combatantAc(c, null, "touch", 0, { state, attackRange });
+}
+
+export function publicFlatFootedAc(
+  c: Combatant,
+  state?: CombatState,
+  attackRange: "melee" | "ranged" = "melee",
+): number {
+  return combatantAc(c, null, "flat", 0, { state, attackRange });
 }

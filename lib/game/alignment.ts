@@ -23,6 +23,9 @@ export function baseClassAlignmentError(classId: string, alignment: Alignment): 
   if (classId === "druid" && !alignment.includes("N")) {
     return "Druida precisa ter componente Neutro na tendência.";
   }
+  if (classId === "warlock" && !alignment.startsWith("C") && !alignment.endsWith("M")) {
+    return "Bruxo precisa ter tendência Caótica ou Maligna.";
+  }
   return null;
 }
 
@@ -56,6 +59,9 @@ function prestigeAlignmentError(prestigeId: string, alignment: Alignment): strin
   }
   if (req === "neutral-good" && alignment !== "NB") {
     return `${def.name} exige tendência Neutro e Bom.`;
+  }
+  if (req === "chaotic-or-evil" && !alignment.startsWith("C") && !alignment.endsWith("M")) {
+    return `${def.name} exige tendência Caótica ou Maligna.`;
   }
   return null;
 }

@@ -550,6 +550,52 @@ export function classifyCombatAction(
         labelPt: "Habilidade especial",
       };
     }
+    case "eldritch-blast":
+    case "eldritch-glaive":
+      if (action.hellfire) {
+        return {
+          actionKind: "daily_abilities",
+          resourceKind: "daily_abilities",
+          alwaysSafeFallback: false,
+          labelPt: "Fogo Infernal (custa 1 dano de CON)",
+        };
+      }
+      return {
+        actionKind: "basic_attack",
+        resourceKind: "none",
+        alwaysSafeFallback: false,
+        labelPt: "Invocação de Bruxo à vontade",
+      };
+    case "fiendish-resilience":
+    case "hellfire-infusion":
+    case "bind-vestige":
+      return {
+        actionKind: "daily_abilities",
+        resourceKind: "daily_abilities",
+        alwaysSafeFallback: false,
+        labelPt: "Habilidade ou ritual de uso limitado",
+      };
+    case "toggle-hellfire-shield":
+      return {
+        actionKind: "defense",
+        resourceKind: "none",
+        alwaysSafeFallback: false,
+        labelPt: "Alternar consentimento de Escudo Infernal",
+      };
+    case "hellfire-shield-react":
+      return {
+        actionKind: "reactions",
+        resourceKind: "daily_abilities",
+        alwaysSafeFallback: false,
+        labelPt: "Escudo Infernal (reação com custo de 1 dano de CON)",
+      };
+    case "decline-hellfire-shield":
+      return {
+        actionKind: "reactions",
+        resourceKind: "none",
+        alwaysSafeFallback: true,
+        labelPt: "Recusar Escudo Infernal (economizar CON)",
+      };
   }
 }
 

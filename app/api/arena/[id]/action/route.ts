@@ -27,9 +27,32 @@ export async function POST(
     );
   }
   if (found.combat.status !== "active") return Response.json({ error: "Partida encerrada" }, { status: 409 });
+  const pendingShield = found.combat.pendingHellfireShield;
+  const reactingShield =
+    action.type === "hellfire-shield-react" || action.type === "decline-hellfire-shield";
   const pending = found.combat.pendingAoo;
   const reacting = action.type === "aoo" || action.type === "decline-aoo";
-  if (pending) {
+  if (pendingShield) {
+    const defender = found.combat.combatants.find((c) => c.id === pendingShield.defenderId);
+    if (!reactingShield) {
+      return Response.json(
+        { error: "Há uma reação pendente de Escudo Infernal" },
+        { status: 400 },
+      );
+    }
+    if (!defender || defender.ownerId !== user.id) {
+      return Response.json({ error: "Não é a sua reação" }, { status: 403 });
+    }
+    if (action.actorId !== defender.id) {
+      return Response.json({ error: "Ação de outro token" }, { status: 400 });
+    }
+  } else if (reactingShield) {
+    const defender = found.combat.combatants.find((c) => c.id === action.actorId);
+    if (!defender || defender.ownerId !== user.id) {
+      return Response.json({ error: "Não é a sua reação" }, { status: 403 });
+    }
+    return Response.json(arenaPayload(found, user.id));
+  } else if (pending) {
     const reactor = found.combat.combatants.find((c) => c.id === pending.reactorId);
     if (!reacting) {
       return Response.json({ error: "Há um ataque de oportunidade pendente" }, { status: 400 });
