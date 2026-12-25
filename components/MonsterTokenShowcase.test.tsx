@@ -481,4 +481,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 08 magical beasts with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Aranea\s*Médio/, "aranea", "medium", "450 ms"],
+      [/^Behir\s*Enorme/, "behir", "huge", "540 ms"],
+      [/^Cão teleporte\s*Médio/, "blink-dog", "medium", "430 ms"],
+      [/^Corcel celestial clérigo de 7º nível\s*Grande/, "celestial-charger-7th-level-cleric", "large", "525 ms"],
+      [/^Cocatriz\s*Pequeno/, "cockatrice", "small", "435 ms"],
+      [/^Manto negro\s*Pequeno/, "darkmantle", "small", "440 ms"],
+      [/^Digeridor\s*Médio/, "digester", "medium", "470 ms"],
+      [/^Dragão-leão\s*Grande/, "dragonne", "large", "515 ms"],
+      [/^Águia gigante\s*Grande/, "eagle-giant", "large", "495 ms"],
+      [/^Saqueador etéreo\s*Médio/, "ethereal-marauder", "medium", "465 ms"],
+      [/^Aranea\s*Médio/, "aranea", "medium", "450 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

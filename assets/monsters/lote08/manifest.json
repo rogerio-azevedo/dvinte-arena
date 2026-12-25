@@ -1,0 +1,322 @@
+[
+  {
+    "id": "aranea",
+    "label": "Aranea",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/aranea.glb",
+    "targetHeight": 0.62,
+    "impactCueMs": 450,
+    "bytes": 166924,
+    "sha256": "ed49b3fcf042db09f281138bfd3eab59110d73dafc586f6c4c9cb889ff1a5d92",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "behir",
+    "label": "Behir",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/behir.glb",
+    "targetHeight": 1.28,
+    "impactCueMs": 540,
+    "bytes": 195824,
+    "sha256": "db13fd02437a7266a717814188b2202310dbf21c8c24901b3be2fe49b3f3e44b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.38
+      },
+      {
+        "name": "Attack",
+        "duration": 1.08
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "blink-dog",
+    "label": "Cão teleporte",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/blink-dog.glb",
+    "targetHeight": 0.74,
+    "impactCueMs": 430,
+    "bytes": 261880,
+    "sha256": "5e0a755cba0a85eaa3cb2670c7c2d3febfc001b67331d475af2c5ded56529e1a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "celestial-charger-7th-level-cleric",
+    "label": "Corcel celestial clérigo de 7º nível",
+    "size": "large",
+    "url": "/minis/tokens/monsters/celestial-charger-7th-level-cleric.glb",
+    "targetHeight": 1.66,
+    "impactCueMs": 525,
+    "bytes": 284708,
+    "sha256": "2e549d3c9bab7502a378c4f6627350fdc2228db9d152b06a5a5de0ab05ca78cc",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "cockatrice",
+    "label": "Cocatriz",
+    "size": "small",
+    "url": "/minis/tokens/monsters/cockatrice.glb",
+    "targetHeight": 0.58,
+    "impactCueMs": 435,
+    "bytes": 165828,
+    "sha256": "2ea2cfa2eb56cb506aa6c40249a7c86cb271a58d3a7b93d025d1826bc56b0ca1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "darkmantle",
+    "label": "Manto negro",
+    "size": "small",
+    "url": "/minis/tokens/monsters/darkmantle.glb",
+    "targetHeight": 0.56,
+    "impactCueMs": 440,
+    "bytes": 115196,
+    "sha256": "1df2476cebba2894498a8f33586e3edbc6432415f07f7b911af388a44ca4b368",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.38
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "digester",
+    "label": "Digeridor",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/digester.glb",
+    "targetHeight": 0.94,
+    "impactCueMs": 470,
+    "bytes": 132880,
+    "sha256": "d141d3cf353f66b0b5572a376ab1085b07dd91190cd164eca671ed48634f048c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "dragonne",
+    "label": "Dragão-leão",
+    "size": "large",
+    "url": "/minis/tokens/monsters/dragonne.glb",
+    "targetHeight": 1.54,
+    "impactCueMs": 515,
+    "bytes": 368816,
+    "sha256": "840e034a19f8d08b39f2d721eea1ab99d7df39954468547a1504fd5e52b85331",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "eagle-giant",
+    "label": "Águia gigante",
+    "size": "large",
+    "url": "/minis/tokens/monsters/eagle-giant.glb",
+    "targetHeight": 1.56,
+    "impactCueMs": 495,
+    "bytes": 132096,
+    "sha256": "f394455762e8144b56e13ceead127942f47f5057d35278a92df109f5c0edf272",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ethereal-marauder",
+    "label": "Saqueador etéreo",
+    "size": "medium",
+    "url": "/minis/tokens/monsters/ethereal-marauder.glb",
+    "targetHeight": 0.96,
+    "impactCueMs": 465,
+    "bytes": 144552,
+    "sha256": "63bb9701d22bd57f91e2fe55e0c076da3440b68749061767b4d5ff3c138068a5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
