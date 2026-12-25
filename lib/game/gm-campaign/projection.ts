@@ -504,6 +504,20 @@ export function projectEncounterRunForPlayer(
   const hiddenIds = new Set((input.run.hiddenUnits ?? []).map((u) => u.unitId));
   let encounterVision: ViewerVisionProjection | undefined;
 
+  const expandedViewerHeroIds = Array.from(
+    new Set([
+      ...input.viewerHeroIds,
+      ...input.run.combat.combatants
+        .filter(
+          (c) =>
+            c.team === "party" &&
+            c.companionMeta &&
+            input.viewerHeroIds.includes(c.companionMeta.ownerCombatantId),
+        )
+        .map((c) => c.id),
+    ]),
+  );
+
   if (input.run.vision) {
     const allObservers = buildCombatVisionObservers(input.run.combat);
     const actorPositions = new Map<string, Position>();
@@ -513,7 +527,7 @@ export function projectEncounterRunForPlayer(
       if (c.facing !== undefined) actorFacings.set(c.id, c.facing);
     }
     const spellLights = collectSpellLightSources(input.run.combat.combatants);
-    const heroSet = new Set(input.viewerHeroIds);
+    const heroSet = new Set(expandedViewerHeroIds);
     const observers =
       input.run.vision.mode === "individual"
         ? allObservers.filter((o) => heroSet.has(o.id))
@@ -575,7 +589,7 @@ export function projectEncounterRunForPlayer(
     input.run.combat,
     input.settings,
     hiddenIds,
-    input.viewerHeroIds,
+    expandedViewerHeroIds,
   );
   const legalActions = computeLegalActionsForViewer(
     input.run.combat,

@@ -32,6 +32,8 @@ import {
   gmSession,
   gmSessionCopilotConfig,
   gmSessionPlan,
+  heroCompanion,
+  user as userTable,
 } from "@/lib/db/schema";
 import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
@@ -161,6 +163,17 @@ import {
   setHeroStance,
 } from "@/lib/tabletop/scene";
 import { stripServerManagedCampaignSettings } from "@/lib/game/gm-campaign/prestige-alignment-exception";
+import {
+  extractCompanionVitals,
+  isCompanionOfficiallyDead,
+  recordAnimalCompanionDeath,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
+import { isSandboxCompanionId } from "@/lib/server/arena-sandbox/snapshot";
+import {
+  isAnimalCompanionsAllowedForUser,
+  isAnimalCompanionsEnabled,
+} from "@/lib/server/companions/flag";
 import { GmCampaignError } from "./errors";
 import { resolveCampaignCustomMapTx } from "./map-store";
 import {
@@ -236,6 +249,88 @@ async function loadHeroesWithMembers(tx: Tx, campaignId: string): Promise<GmHero
       ),
     );
   return rows;
+}
+
+/**
+ * Carrega os companheiros animais ativos vinculados aos `gm_hero` desta campanha (fail-closed):
+ * - Respeita `ANIMAL_COMPANIONS_ENABLED` + `ANIMAL_COMPANIONS_ALLOWLIST` por dono;
+ * - Isola estritamente por `campaignId`, `ownerContext = "gm_hero"` e `status = "active"`;
+ * - Omite notas privadas do Mestre (`notes`) para nunca vazar segredos no estado de combate;
+ * - Ignora companheiros oficialmente mortos (`currentHp <= -10` ou condição `dead`).
+ */
+async function loadCampaignHeroCompanionsInTx(
+  tx: Tx,
+  campaignId: string,
+  heroes: readonly GmHeroMemberView[],
+): Promise<AnimalCompanionRecord[]> {
+  if (!isAnimalCompanionsEnabled() || heroes.length === 0) return [];
+  const userIds = Array.from(new Set(heroes.map((h) => h.userId)));
+  const userRows = await tx
+    .select({ id: userTable.id, email: userTable.email })
+    .from(userTable)
+    .where(inArray(userTable.id, userIds));
+  const emailByUserId = new Map(userRows.map((u) => [u.id, u.email]));
+
+  const eligibleHeroById = new Map<string, GmHeroMemberView>();
+  for (const h of heroes) {
+    if (!isAnimalCompanionsAllowedForUser(h.userId, emailByUserId.get(h.userId))) {
+      continue;
+    }
+    eligibleHeroById.set(h.heroId, h);
+  }
+  const eligibleHeroIds = Array.from(eligibleHeroById.keys());
+  if (eligibleHeroIds.length === 0) return [];
+
+  const rows = await tx
+    .select()
+    .from(heroCompanion)
+    .where(
+      and(
+        eq(heroCompanion.ownerContext, "gm_hero"),
+        eq(heroCompanion.campaignId, campaignId),
+        eq(heroCompanion.status, "active"),
+        inArray(heroCompanion.ownerEntityId, eligibleHeroIds),
+      ),
+    )
+    .orderBy(desc(heroCompanion.updatedAt));
+
+  const seenOwnerKind = new Set<string>();
+  const companions: AnimalCompanionRecord[] = [];
+  for (const row of rows) {
+    const hero = eligibleHeroById.get(row.ownerEntityId);
+    if (!hero || row.ownerUserId !== hero.userId) continue;
+    const key = `${row.ownerEntityId}:${row.kind}`;
+    if (seenOwnerKind.has(key)) continue;
+    const cfg = row.config;
+    const record: AnimalCompanionRecord = {
+      id: row.id,
+      ownerContext: row.ownerContext,
+      ownerEntityId: row.ownerEntityId,
+      ownerUserId: row.ownerUserId,
+      ...(row.campaignId ? { campaignId: row.campaignId } : {}),
+      kind: row.kind,
+      name: row.name,
+      speciesId: row.speciesId,
+      miniId: row.miniId,
+      status: row.status,
+      knownTricks: [...(cfg.knownTricks ?? [])],
+      bonusTricks: [...(cfg.bonusTricks ?? [])],
+      feats: [...(cfg.feats ?? [])],
+      skillRanks: { ...(cfg.skillRanks ?? {}) },
+      ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+      ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
+      // Nunca projeta `cfg.notes` (segredo do Mestre) no estado de combate
+      ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
+      vitals: structuredClone(row.vitals),
+      revision: row.revision,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+    if (isCompanionOfficiallyDead(record.vitals)) continue;
+    seenOwnerKind.add(key);
+    companions.push(record);
+  }
+  return companions;
 }
 
 async function loadCreaturesMap(tx: Tx, campaignId: string): Promise<Record<string, GmCreatureSpec>> {
@@ -1487,6 +1582,7 @@ function buildDryRunResponse(input: {
   simulatedPartyLevel?: number;
   simulatedPartySize?: number;
   artifactPowersByHeroId?: ReadonlyMap<string, CombatantArtifactPowerSnapshot[]>;
+  companions?: readonly AnimalCompanionRecord[];
 }) {
   const ref = normalizeMapRef(
     { mapRef: input.draft.mapRef, mapPresetId: input.draft.mapPresetId },
@@ -1561,6 +1657,7 @@ function buildDryRunResponse(input: {
     revisionId: `dry-run-${input.encounterId}`,
     revision: revData,
     heroes: fallbackHeroes,
+    ...(input.heroes.length > 0 && input.companions ? { companions: input.companions } : {}),
     seed: randomInt(1, 2147483647),
     settings: input.settings,
     ...(input.artifactPowersByHeroId
@@ -1634,6 +1731,7 @@ export async function buildGmEncounterDryRunTx(
 
   const creatures = await loadCreaturesMap(tx, campaignId);
   const heroes = await loadHeroesWithMembers(tx, campaignId);
+  const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
   const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
     tx,
     campaignId,
@@ -1650,6 +1748,7 @@ export async function buildGmEncounterDryRunTx(
     draft: effectiveDraft,
     creatures,
     heroes,
+    companions,
     userId,
     settings: camp.settings ?? DEFAULT_GM_CAMPAIGN_SETTINGS,
     customResolver,
@@ -1680,6 +1779,7 @@ export async function buildGmEncounterDryRun(
       if (!enc) throw new GmCampaignError("Encontro não encontrado.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
       const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
         tx,
         campaignId,
@@ -1697,6 +1797,7 @@ export async function buildGmEncounterDryRun(
         draft: effectiveDraft,
         creatures,
         heroes,
+        companions,
         userId,
         settings: camp.settings,
         customResolver,
@@ -1722,6 +1823,7 @@ export async function buildGmEncounterDryRunFromDraft(
       if (!camp) throw new GmCampaignError("Campanha indisponível.", 404);
       const creatures = await loadCreaturesMap(tx, campaignId);
       const heroes = await loadHeroesWithMembers(tx, campaignId);
+      const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
       const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
         tx,
         campaignId,
@@ -1738,6 +1840,7 @@ export async function buildGmEncounterDryRunFromDraft(
         draft,
         creatures,
         heroes,
+        companions,
         userId,
         settings: camp.settings,
         customResolver,
@@ -2480,6 +2583,96 @@ async function syncCombatHeroVitals(
     }
   }
 
+  // Persiste vitais e morte legítimos dos companheiros animais oficiais da campanha na mesma transação (idempotente).
+  // Jamais aceita IDs de Sandbox (`sbx_comp_*`) nem altera registros de outras campanhas.
+  if (isAnimalCompanionsEnabled()) {
+    for (const c of run.combat.combatants) {
+      if (c.team !== "party" || !c.companionMeta) continue;
+      const companionId = c.companionMeta.companionId;
+      if (!companionId || isSandboxCompanionId(companionId)) continue;
+
+      const [existingComp] = await tx
+        .select()
+        .from(heroCompanion)
+        .where(
+          and(
+            eq(heroCompanion.id, companionId),
+            eq(heroCompanion.ownerContext, "gm_hero"),
+            eq(heroCompanion.campaignId, campaignId),
+            eq(heroCompanion.status, "active"),
+          ),
+        )
+        .limit(1);
+      if (!existingComp) continue;
+
+      const nextVitals = extractCompanionVitals(c, nowIso, existingComp.vitals);
+      const sameVitals =
+        nextVitals.currentHp === existingComp.vitals.currentHp &&
+        nextVitals.maxHp === existingComp.vitals.maxHp &&
+        nextVitals.nonlethalDamage === existingComp.vitals.nonlethalDamage &&
+        Boolean(nextVitals.deathRecordedAt) === Boolean(existingComp.vitals.deathRecordedAt) &&
+        JSON.stringify(nextVitals.conditions) === JSON.stringify(existingComp.vitals.conditions) &&
+        JSON.stringify(nextVitals.abilityDamage ?? null) ===
+          JSON.stringify(existingComp.vitals.abilityDamage ?? null);
+      if (sameVitals) continue;
+
+      if (nextVitals.deathRecordedAt) {
+        const cfg = existingComp.config;
+        const asRecord: AnimalCompanionRecord = {
+          id: existingComp.id,
+          ownerContext: existingComp.ownerContext,
+          ownerEntityId: existingComp.ownerEntityId,
+          ownerUserId: existingComp.ownerUserId,
+          ...(existingComp.campaignId ? { campaignId: existingComp.campaignId } : {}),
+          kind: existingComp.kind,
+          name: existingComp.name,
+          speciesId: existingComp.speciesId,
+          miniId: existingComp.miniId,
+          status: existingComp.status,
+          knownTricks: [...(cfg.knownTricks ?? [])],
+          bonusTricks: [...(cfg.bonusTricks ?? [])],
+          feats: [...(cfg.feats ?? [])],
+          skillRanks: { ...(cfg.skillRanks ?? {}) },
+          vitals: nextVitals,
+          revision: existingComp.revision,
+          createdAt: existingComp.createdAt.toISOString(),
+          updatedAt: existingComp.updatedAt.toISOString(),
+        };
+        const deadRecord = recordAnimalCompanionDeath(asRecord, nowIso);
+        await tx
+          .update(heroCompanion)
+          .set({
+            status: deadRecord.status,
+            vitals: deadRecord.vitals,
+            revision: deadRecord.revision,
+            updatedAt: new Date(nowIso),
+          })
+          .where(
+            and(
+              eq(heroCompanion.id, existingComp.id),
+              eq(heroCompanion.campaignId, campaignId),
+              eq(heroCompanion.status, "active"),
+            ),
+          );
+      } else {
+        await tx
+          .update(heroCompanion)
+          .set({
+            vitals: nextVitals,
+            revision: existingComp.revision + 1,
+            updatedAt: new Date(nowIso),
+          })
+          .where(
+            and(
+              eq(heroCompanion.id, existingComp.id),
+              eq(heroCompanion.campaignId, campaignId),
+              eq(heroCompanion.status, "active"),
+            ),
+          );
+      }
+    }
+  }
+
   // Mantém a cópia de `scene.sceneState.party` na sessão aberta alinhada com consumíveis gastos
   if (updatedBuilds.size > 0) {
     const openSessions = await tx
@@ -3194,10 +3387,12 @@ export async function executeGmSessionCommand(
           campaignId,
           heroes.map((h) => h.heroId),
         );
+        const companions = await loadCampaignHeroCompanionsInTx(tx, campaignId, heroes);
         const runData = startEncounterFromRevision({
           revisionId: revRow.id,
           revision: revRow.data,
           heroes,
+          companions,
           seed: cmd.seed ?? randomInt(1, 2147483647),
           currentScene: nextScene,
           fromCurrentScene: cmd.fromCurrentScene,
@@ -4215,6 +4410,57 @@ export async function executeGmSessionCommand(
                 isNull(gmHero.archivedAt),
               ),
             );
+        }
+        if (isAnimalCompanionsEnabled() && heroes.length > 0 && (cmd.fullHeal || cmd.clearConditions)) {
+          const activeCompanions = await tx
+            .select()
+            .from(heroCompanion)
+            .where(
+              and(
+                eq(heroCompanion.ownerContext, "gm_hero"),
+                eq(heroCompanion.campaignId, campaignId),
+                eq(heroCompanion.status, "active"),
+                inArray(
+                  heroCompanion.ownerEntityId,
+                  heroes.map((h) => h.heroId),
+                ),
+              ),
+            );
+          for (const comp of activeCompanions) {
+            if (isCompanionOfficiallyDead(comp.vitals)) continue;
+            let nextCompAbilityDmg:
+              | Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>
+              | undefined;
+            if (comp.vitals.abilityDamage) {
+              const healed: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>> = {};
+              for (const [ab, val] of Object.entries(comp.vitals.abilityDamage)) {
+                const rem = Math.max(0, (val ?? 0) - 1);
+                if (rem > 0) healed[ab as "str" | "dex" | "con" | "int" | "wis" | "cha"] = rem;
+              }
+              if (Object.keys(healed).length > 0) nextCompAbilityDmg = healed;
+            }
+            const nextVitals = {
+              ...comp.vitals,
+              ...(cmd.fullHeal ? { currentHp: comp.vitals.maxHp, nonlethalDamage: 0 } : {}),
+              ...(cmd.clearConditions ? { conditions: [] } : {}),
+              abilityDamage: nextCompAbilityDmg,
+              updatedAt: nowIso,
+            };
+            await tx
+              .update(heroCompanion)
+              .set({
+                vitals: nextVitals,
+                revision: comp.revision + 1,
+                updatedAt: now,
+              })
+              .where(
+                and(
+                  eq(heroCompanion.id, comp.id),
+                  eq(heroCompanion.campaignId, campaignId),
+                  eq(heroCompanion.status, "active"),
+                ),
+              );
+          }
         }
         const rechargedArtifacts = await rechargeCampaignArtifactsOnLongRestInTx(tx, {
           campaignId,

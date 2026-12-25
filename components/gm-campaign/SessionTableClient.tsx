@@ -31,6 +31,7 @@ import {
 } from "@/lib/audio/scene-cues";
 import { createCampaignHeroSheetCallbacks } from "@/lib/client/gm-hero-sheet";
 import { combatantFromBuild, findSkillLine, summarizeBuild } from "@/lib/game/build-character";
+import { ANIMAL_COMPANION_TRICKS, chooseCompanionAction } from "@/lib/rules/companions";
 import { CampaignPresentationCursor } from "@/lib/game/campaign-presentation";
 import { tallyDamage } from "@/lib/game/damage-meter";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
@@ -1516,10 +1517,34 @@ function SessionTableLive({
   }, [activeActor, isGmUi, snapshot.you]);
 
   const actionBarExtraSlot =
+    (ownCombatTurn && activeActor?.companionMeta && encounter) ||
     (ownCombatTurn && eligibleArtifactPowers.length > 0 && activeActor) ||
     (isGmUi && activeActorLease && ownCombatTurn) ||
     (!isGmUi && myActiveLease) ? (
       <>
+        {ownCombatTurn && activeActor?.companionMeta && encounter && (
+          <button
+            type="button"
+            disabled={busy || paused || presentation.presenting}
+            title={`Executa a IA conservadora do companheiro seguindo o comando ativo (${
+              ANIMAL_COMPANION_TRICKS.find(
+                (t) => t.id === activeActor.activeCompanionCommand?.trickId,
+              )?.labelPt ?? "Defender"
+            })`}
+            onClick={() =>
+              void sendCombatAction(chooseCompanionAction(encounter.combat, activeActor))
+            }
+            className={`shrink-0 rounded-xl border border-amber-400/55 bg-amber-950/85 px-3 font-semibold text-amber-100 hover:bg-amber-900/85 disabled:opacity-50 ${
+              phone ? "h-10 text-xs" : "py-1.5 text-xs shadow-lg"
+            }`}
+          >
+            Seguir comando (
+            {ANIMAL_COMPANION_TRICKS.find(
+              (t) => t.id === activeActor.activeCompanionCommand?.trickId,
+            )?.labelPt ?? "Defender"}
+            )
+          </button>
+        )}
         {isGmUi && activeActorLease && ownCombatTurn && (
           <button
             type="button"

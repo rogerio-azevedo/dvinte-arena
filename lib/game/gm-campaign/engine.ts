@@ -4,6 +4,11 @@ import { syncConHpFromAbilityShift } from "@/lib/rules/ability-damage";
 import { resolveSavingThrow } from "@/lib/rules/checks";
 import { applyAction, currentActor, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { cleanupInvalidHolds } from "@/lib/rules/combat/maneuvers";
+import {
+  buildCompanionCombatantsForParty,
+  dedupeCombatantsByCompanion,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
 import { addCondition, isOutOfFight, removeCondition, syncVitalConditions } from "@/lib/rules/conditions";
 import { createRng, parseDice, restoreRng, rollD20, rollDice } from "@/lib/rules/dice";
 import { keyOf } from "@/lib/rules/grid";
@@ -662,6 +667,7 @@ export function startEncounterFromRevision(input: {
   revisionId: string;
   revision: GmEncounterRevisionData;
   heroes: readonly GmHeroMemberView[];
+  companions?: readonly AnimalCompanionRecord[];
   seed: number;
   currentScene?: GmSessionSceneState | null;
   fromCurrentScene?: boolean;
@@ -721,6 +727,7 @@ export function startEncounterFromRevision(input: {
 
   const occupied = new Set<string>();
   const partyCombatants: Combatant[] = [];
+  const partyOwnerBuilds: CharacterBuild[] = [];
   const sleepingIds = new Set<string>();
 
   heroes.forEach((member, index) => {
@@ -753,7 +760,21 @@ export function startEncounterFromRevision(input: {
       occupied.add(cell);
     }
     partyCombatants.push(combatant);
+    partyOwnerBuilds.push(buildCopy);
   });
+
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants,
+    ownerBuilds: partyOwnerBuilds,
+    companions: input.companions ?? [],
+    map,
+    extraOccupied: occupied,
+  });
+  for (const comp of companionBuilt.companions) {
+    for (const cell of cellKeysFor(map, comp.position, comp.size)) {
+      occupied.add(cell);
+    }
+  }
 
   const visibleMonsters: Combatant[] = [];
   const visibleAllies: Combatant[] = [];
@@ -779,15 +800,28 @@ export function startEncounterFromRevision(input: {
     }
   }
 
+  const partyWithCompanions = dedupeCombatantsByCompanion([
+    ...partyCombatants,
+    ...companionBuilt.companions,
+    ...visibleAllies,
+  ]);
+
   const combat = startCombat({
     seed,
-    party: [...partyCombatants, ...visibleAllies],
+    party: partyWithCompanions,
     monsters: visibleMonsters,
     map,
     rulesVersion: "checks-v3",
     aiDifficulty: revision.draft.aiDifficulty,
     endPolicy: "manual-gm",
   });
+
+  for (const warning of companionBuilt.warnings) {
+    combat.log.push({
+      type: "status",
+      message: warning,
+    });
+  }
 
   // Preservar facing e estado `prone` de heróis pegos dormindo na cena
   for (const combatant of combat.combatants) {
