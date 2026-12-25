@@ -1,0 +1,302 @@
+[
+  {
+    "id": "clay-golem",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/clay-golem.glb",
+    "bytes": 147220,
+    "sha256": "b40a52ad31e5d22397b8df85c003e15a19f5bcc256026eb3d613f95a9b721db2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "flesh-golem",
+    "size": "large",
+    "targetHeight": 1.74,
+    "url": "/minis/tokens/monsters/flesh-golem.glb",
+    "bytes": 129708,
+    "sha256": "6c6575b47586f0c75fa6d337e7dc9e9fdd315e186369d15d0c26788dda3b10c6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "homunculus",
+    "size": "tiny",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/homunculus.glb",
+    "bytes": 69644,
+    "sha256": "5f155977f1b1074ff99a5329ec89afc03fae7a354ec05fbac26b5325685d2417",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.16
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "psion-killer",
+    "size": "large",
+    "targetHeight": 1.78,
+    "url": "/minis/tokens/monsters/psion-killer.glb",
+    "bytes": 111268,
+    "sha256": "e3caaac94776c6934fcd8c868ac78815dd58d88ccd10d9d63eed82566e4d472f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "retriever",
+    "size": "huge",
+    "targetHeight": 2.08,
+    "url": "/minis/tokens/monsters/retriever.glb",
+    "bytes": 271600,
+    "sha256": "a132fe165f39f8e06defd13f6a901a3b6212fededec9f479628dccb1e6b153d1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "zelekhut",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/zelekhut.glb",
+    "bytes": 292156,
+    "sha256": "27bc0f60a8d604b701806fb894176e5c6b9724f55117e3dbf0b00f96ec4d9008",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "annis",
+    "size": "large",
+    "targetHeight": 1.7,
+    "url": "/minis/tokens/monsters/annis.glb",
+    "bytes": 123512,
+    "sha256": "4c1e4166163a45bfadbb3f53a4d8c0abdd4922d0db5fc95cedc230da2068315e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "centaur",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/centaur.glb",
+    "bytes": 273104,
+    "sha256": "d41e542d14d46dd12e04ac0fa344f72ef3d0fe33c4617dc66bdc5b15b2b48188",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "derro",
+    "size": "small",
+    "targetHeight": 0.74,
+    "url": "/minis/tokens/monsters/derro.glb",
+    "bytes": 119100,
+    "sha256": "82123f4184286f39a402754642d2591056a895c2f37adce6b2b0a51228ca43d2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "doppelganger",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/doppelganger.glb",
+    "bytes": 107620,
+    "sha256": "014b93b55acaedaae2beea08edcdaf48aa8b51478da2dad32d772e7bfcf1a83f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
