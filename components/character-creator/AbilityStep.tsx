@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { getClass, getRace } from "@/lib/data/srd";
-import { CLASS_ROLE_META, assignPoolForClass, smartScoresForClass } from "@/lib/game/archetypes";
+import { assignPoolForClass, autoDistributeForClass } from "@/lib/game/archetypes";
 import { ABILITIES, formatSigned } from "@/lib/game/labels";
 import { POINT_BUY_COST, POINT_BUY_TIERS, abilityIncreasesAt, abilityModifier, pointBuyTotal } from "@/lib/rules/character";
 import { isLowRollPoolPhb, rollAbilityPool4d6 } from "@/lib/rules/physical";
@@ -14,14 +14,6 @@ import type {
   RolledAbilityEntry,
   RolledAbilityPool,
 } from "@/lib/rules/types";
-
-const POINT_BUY_LABELS: Record<PointBuyBudget, string> = {
-  15: "Usar matriz 13–8",
-  22: "Usar matriz 15–8",
-  25: "Usar matriz 15–8",
-  28: "Usar matriz 16–8",
-  32: "Usar matriz 16–8",
-};
 
 function formatMod(score: number): string {
   const mod = abilityModifier(score);
@@ -69,9 +61,13 @@ export function AbilityStep({
   onRolledPoolChange: (pool: RolledAbilityPool, nextScores: AbilityScores) => void;
 }) {
   const [swapSource, setSwapSource] = useState<Ability | null>(null);
+  const [lastApplied, setLastApplied] = useState<{
+    classId: string;
+    budget: PointBuyBudget;
+  } | null>(null);
   const race = getRace(raceId);
   const cls = getClass(classId);
-  const roleMeta = CLASS_ROLE_META[classId];
+  const autoDistribution = autoDistributeForClass(classId, pointBuyBudget);
   const levelPointBudget = abilityIncreasesAt(level);
   const levelBonusSpent = Object.values(levelBonuses).reduce((s, v) => s + v, 0);
   const levelBonusRemaining = levelPointBudget - levelBonusSpent;
@@ -79,6 +75,22 @@ export function AbilityStep({
   const spent = abilityMethod === "point-buy" ? pointBuyTotal(scores) : 0;
   const remaining = pointBuyBudget - spent;
   const lowRollWarning = rolledPool ? isLowRollPoolPhb(rolledPool.rolls) : false;
+  const isAppliedMatch =
+    abilityMethod === "point-buy" &&
+    lastApplied !== null &&
+    lastApplied.classId === classId &&
+    lastApplied.budget === pointBuyBudget &&
+    ABILITIES.every((ability) => scores[ability.id] === autoDistribution.scores[ability.id]);
+
+  const autoButtonTooltip = autoDistribution.isFallback
+    ? `Aplicar distribuição equilibrada padrão (${pointBuyBudget} pts) para ${cls.name}`
+    : `Aplicar sugestão para ${cls.name} (${autoDistribution.focusLabelPt}) usando os ${pointBuyBudget} pontos disponíveis`;
+
+  function applyAutoDistribution() {
+    setSwapSource(null);
+    setLastApplied({ classId, budget: pointBuyBudget });
+    onScores(autoDistribution.scores);
+  }
 
   function rollFresh4d6() {
     const rolls: RolledAbilityEntry[] = rollAbilityPool4d6();
@@ -145,93 +157,139 @@ export function AbilityStep({
     if (id === "wis") {
       return `${formatSigned(mod)} Vontade${cls.spellAbility === "wis" ? " · CD de magias" : ""}`;
     }
+    if (cls.magicSystem === "invocations") return "CD de invocações · Perícias sociais";
+    if (cls.magicSystem === "pact-magic") return "Testes de pacto · CD de vestígios";
     return cls.spellAbility === "cha" ? `CD de magias · Diplomacia` : "Perícias sociais e Expulsão";
   }
 
   return (
     <div className="space-y-4">
       {/* Seletor de Método: Compra de Pontos vs Rolagem 4d6 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-2.5">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Método de atributos">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={abilityMethod === "point-buy"}
-            onClick={() => {
-              setSwapSource(null);
-              onMethodChange("point-buy");
-            }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              abilityMethod === "point-buy"
-                ? "bg-[#c45c26] text-white"
-                : "border border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]/60"
-            }`}
-          >
-            Compra de pontos (Arena)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={abilityMethod === "rolled-4d6"}
-            onClick={() => {
-              setSwapSource(null);
-              onMethodChange("rolled-4d6");
-              if (!rolledPool) rollFresh4d6();
-            }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-              abilityMethod === "rolled-4d6"
-                ? "bg-[#c45c26] text-white"
-                : "border border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]/60"
-            }`}
-          >
-            🎲 Rolagem 4d6 (descarta menor)
-          </button>
-        </div>
-
-        {abilityMethod === "point-buy" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs text-[#b9a48a]">
-              <span>Campanha</span>
-              <select
-                id="wizard-campaign-tier"
-                name="campaignTier"
-                aria-label="Nível de campanha"
-                className="rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1 text-xs text-[#f3e6d0] hover:border-[#d4a054]"
-                value={pointBuyBudget}
-                onChange={(e) => onPointBuyBudget(Number(e.target.value) as PointBuyBudget)}
-              >
-                {POINT_BUY_TIERS.map((tier) => (
-                  <option key={tier.id} value={tier.points}>
-                    {tier.label} · {tier.points} pts
-                  </option>
-                ))}
-              </select>
-            </label>
+      <div className="space-y-3 rounded-xl border border-[#3a2a1c] bg-[#16100c] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Método de atributos">
             <button
               type="button"
-              onClick={() => onScores(smartScoresForClass(classId, pointBuyBudget))}
-              className="rounded-full border border-[#d4a054]/55 bg-[#2a1c14] px-3 py-1 text-xs font-medium text-[#f5cf82] hover:border-[#d4a054]"
+              role="tab"
+              aria-selected={abilityMethod === "point-buy"}
+              onClick={() => {
+                setSwapSource(null);
+                onMethodChange("point-buy");
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                abilityMethod === "point-buy"
+                  ? "bg-[#c45c26] text-white"
+                  : "border border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]/60"
+              }`}
             >
-              {POINT_BUY_LABELS[pointBuyBudget]} ({cls.name})
+              Compra de pontos (Arena)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abilityMethod === "rolled-4d6"}
+              onClick={() => {
+                setSwapSource(null);
+                onMethodChange("rolled-4d6");
+                if (!rolledPool) rollFresh4d6();
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                abilityMethod === "rolled-4d6"
+                  ? "bg-[#c45c26] text-white"
+                  : "border border-[#3a2a1c] bg-[#140f0c] text-[#b9a48a] hover:border-[#d4a054]/60"
+              }`}
+            >
+              🎲 Rolagem 4d6 (descarta menor)
             </button>
           </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={rollFresh4d6}
-              className="rounded-full bg-[#c45c26] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[#d46b2c]"
-            >
-              🎲 Rolar 6× 4d6
-            </button>
-            {rolledPool && (
+
+          {abilityMethod === "rolled-4d6" && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={autoAssignRolled}
-                className="rounded-full border border-[#d4a054]/50 bg-[#2a1c14] px-3 py-1 text-xs text-[#f5cf82]"
+                onClick={rollFresh4d6}
+                className="rounded-full bg-[#c45c26] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[#d46b2c]"
               >
-                Alocar para {cls.name}
+                🎲 Rolar 6× 4d6
               </button>
+              {rolledPool && (
+                <button
+                  type="button"
+                  onClick={autoAssignRolled}
+                  className="rounded-full border border-[#d4a054]/50 bg-[#2a1c14] px-3 py-1 text-xs text-[#f5cf82]"
+                >
+                  Alocar para {cls.name}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {abilityMethod === "point-buy" && (
+          <div className="space-y-2 border-t border-[#2a1f16] pt-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <label className="flex min-w-0 items-center gap-2 text-xs text-[#b9a48a]">
+                <span className="shrink-0">Campanha</span>
+                <select
+                  id="wizard-campaign-tier"
+                  name="campaignTier"
+                  aria-label="Nível de campanha"
+                  className="min-w-0 flex-1 rounded-full border border-[#3a2a1c] bg-[#140f0c] px-2.5 py-1.5 text-xs text-[#f3e6d0] hover:border-[#d4a054] sm:flex-initial"
+                  value={pointBuyBudget}
+                  onChange={(e) => onPointBuyBudget(Number(e.target.value) as PointBuyBudget)}
+                >
+                  {POINT_BUY_TIERS.map((tier) => (
+                    <option key={tier.id} value={tier.points}>
+                      {tier.label} · {tier.points} pts
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={applyAutoDistribution}
+                title={autoButtonTooltip}
+                aria-describedby="wizard-auto-distribute-hint"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#e08b4f]/60 bg-gradient-to-r from-[#c45c26] to-[#d47a2a] px-3.5 py-2 text-white shadow-[0_4px_14px_rgba(196,92,38,0.28)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5cf82] sm:w-auto sm:shrink-0"
+              >
+                <span aria-hidden="true" className="text-xs leading-none">
+                  ✦
+                </span>
+                <span className="text-[13px] font-semibold leading-snug">
+                  Distribuir pontos automaticamente
+                </span>
+              </button>
+            </div>
+
+            <p
+              id="wizard-auto-distribute-hint"
+              className="text-xs leading-relaxed text-[#b9a48a]"
+            >
+              {autoDistribution.isFallback ? (
+                <>
+                  <strong className="font-medium text-[#e6d7be]">{cls.name}:</strong> distribuição
+                  equilibrada padrão (sem perfil específico de classe), respeitando os{" "}
+                  {pointBuyBudget} pontos disponíveis; você pode editar depois.
+                </>
+              ) : (
+                <>
+                  <strong className="font-medium text-[#efc383]">{cls.name}:</strong> sugestão para
+                  sua classe ({autoDistribution.focusLabelPt}), respeitando os {pointBuyBudget}{" "}
+                  pontos disponíveis; você pode editar depois.
+                </>
+              )}
+            </p>
+
+            {isAppliedMatch && (
+              <p
+                role="status"
+                className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 px-3 py-1.5 text-xs text-emerald-200"
+              >
+                {autoDistribution.isFallback
+                  ? `Distribuição equilibrada aplicada para ${cls.name} — saldo 0 de ${pointBuyBudget}. Edite livremente abaixo.`
+                  : `Sugestão aplicada para ${cls.name} (${autoDistribution.focusLabelPt}) — saldo 0 de ${pointBuyBudget}. Edite livremente abaixo.`}
+              </p>
             )}
           </div>
         )}
@@ -309,8 +367,16 @@ export function AbilityStep({
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         {abilityMethod === "point-buy" ? (
           <p className="text-[#b9a48a]">
-            Compra de pontos: restam <strong className="text-[#f3e6d0]">{remaining}</strong> de{" "}
-            {pointBuyBudget}.
+            Compra de pontos: restam{" "}
+            <strong className={remaining === 0 ? "text-emerald-300" : "text-[#f3e6d0]"}>
+              {remaining}
+            </strong>{" "}
+            de {pointBuyBudget}.
+            {remaining === 0 && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-emerald-950/70 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                ✓ Pronto
+              </span>
+            )}
           </p>
         ) : (
           <p className="text-[#b9a48a]">
@@ -354,8 +420,8 @@ export function AbilityStep({
           const racial = race.abilityMods[ability.id] ?? 0;
           const levelBonus = levelBonuses[ability.id];
           const finalScore = score + racial + levelBonus;
-          const isPrimary = roleMeta?.primaryAbilities.includes(ability.id) ?? false;
-          const isSecondary = roleMeta?.secondaryAbilities.includes(ability.id) ?? false;
+          const isPrimary = autoDistribution.primaryAbilities.includes(ability.id);
+          const isSecondary = autoDistribution.secondaryAbilities.includes(ability.id);
           const isSwapSelected = swapSource === ability.id;
 
           const canDecreaseBase = abilityMethod === "point-buy" && score > 8;

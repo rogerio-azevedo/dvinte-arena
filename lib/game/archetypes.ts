@@ -1,11 +1,17 @@
 import { defaultPortraitFor } from "@/lib/data/portraits";
-import { FEATS, SKILLS } from "@/lib/data/srd";
+import { CLASSES, FEATS, SKILLS, getRace } from "@/lib/data/srd";
+import type { ClassDef } from "@/lib/data/srd/classes";
 import { defaultSpellsForClass, maxSkillRanks, skillBudgetFor } from "@/lib/game/build-character";
 import { featBlockReason, featSlotsFor } from "@/lib/game/feats";
 import { multiclassClassSkills } from "@/lib/game/multiclass";
 import { purchaseFromKit } from "@/lib/game/shop";
 import { defaultTokenForClass, suggestedTokenForWeapon } from "@/lib/minis/kaykit";
-import { abilityIncreasesAt, applyLevelScores, applyRacialScores } from "@/lib/rules/character";
+import {
+  abilityIncreasesAt,
+  applyLevelScores,
+  applyRacialScores,
+  pointBuyTotal,
+} from "@/lib/rules/character";
 import type {
   Ability,
   AbilityScores,
@@ -15,7 +21,6 @@ import type {
   CharacterPortrait,
   PointBuyBudget,
 } from "@/lib/rules/types";
-import { getRace } from "@/lib/data/srd";
 
 export interface ClassRoleMeta {
   roleTag: string;
@@ -52,8 +57,8 @@ export const CLASS_ROLE_META: Record<string, ClassRoleMeta> = {
   rogue: {
     roleTag: "Especialista & Furtivo",
     tagline: "Insuperável em perícias, armadilhas e ataques furtivos mortais.",
-    primaryAbilities: ["dex", "int"],
-    secondaryAbilities: ["con", "cha"],
+    primaryAbilities: ["dex", "con", "int"],
+    secondaryAbilities: ["wis"],
   },
   ranger: {
     roleTag: "Batedor & Arqueiro",
@@ -91,12 +96,30 @@ export const CLASS_ROLE_META: Record<string, ClassRoleMeta> = {
     primaryAbilities: ["dex", "wis"],
     secondaryAbilities: ["str", "con"],
   },
+  warlock: {
+    roleTag: "Invocador Arcano",
+    tagline: "Rajada mística à vontade e invocações sobrenaturais guiadas pelo Carisma.",
+    primaryAbilities: ["cha", "dex"],
+    secondaryAbilities: ["con"],
+  },
+  binder: {
+    roleTag: "Pactos & Vestígios",
+    tagline: "Sela pactos diários com vestígios antigos, adaptando combate e poderes.",
+    primaryAbilities: ["cha", "con"],
+    secondaryAbilities: ["str", "dex"],
+  },
 };
+
+export type AbilityDistributionProfile =
+  | "focused"
+  | "frontline"
+  | "versatile"
+  | "balanced-fallback";
 
 export const CLASS_ABILITY_PRIORITY: Record<string, readonly Ability[]> = {
   fighter: ["str", "con", "dex", "wis", "int", "cha"],
   cleric: ["wis", "con", "str", "cha", "dex", "int"],
-  rogue: ["dex", "int", "con", "wis", "cha", "str"],
+  rogue: ["dex", "con", "int", "wis", "str", "cha"],
   wizard: ["int", "dex", "con", "wis", "cha", "str"],
   ranger: ["dex", "str", "con", "wis", "int", "cha"],
   barbarian: ["str", "con", "dex", "wis", "cha", "int"],
@@ -105,33 +128,257 @@ export const CLASS_ABILITY_PRIORITY: Record<string, readonly Ability[]> = {
   bard: ["cha", "dex", "int", "con", "wis", "str"],
   druid: ["wis", "con", "dex", "int", "str", "cha"],
   monk: ["dex", "wis", "str", "con", "int", "cha"],
+  warlock: ["cha", "dex", "con", "int", "wis", "str"],
+  binder: ["cha", "con", "str", "dex", "int", "wis"],
 };
 
-const BUDGET_ARRAYS: Record<PointBuyBudget, readonly [number, number, number, number, number, number]> = {
-  15: [13, 12, 11, 10, 9, 8],
-  22: [15, 13, 12, 11, 10, 8],
-  25: [15, 14, 13, 12, 10, 8],
-  28: [16, 14, 13, 12, 11, 8],
-  32: [16, 15, 14, 13, 11, 8],
+export const CLASS_DISTRIBUTION_PROFILE: Record<string, Exclude<AbilityDistributionProfile, "balanced-fallback">> = {
+  fighter: "frontline",
+  barbarian: "frontline",
+  rogue: "focused",
+  wizard: "focused",
+  sorcerer: "focused",
+  druid: "focused",
+  warlock: "focused",
+  cleric: "versatile",
+  paladin: "versatile",
+  ranger: "versatile",
+  bard: "versatile",
+  monk: "versatile",
+  binder: "versatile",
 };
 
-/** Distribui exatamente o orçamento de Compra de Pontos na prioridade da classe escolhida. */
-export function smartScoresForClass(classId: string, budget: PointBuyBudget): AbilityScores {
-  const priority = CLASS_ABILITY_PRIORITY[classId] ?? CLASS_ABILITY_PRIORITY.fighter!;
-  const values = BUDGET_ARRAYS[budget] ?? BUDGET_ARRAYS[25];
+const BALANCED_FALLBACK_PRIORITY: readonly Ability[] = ["con", "dex", "wis", "int", "cha", "str"];
+
+const ABILITY_SHORT_PT: Record<Ability, string> = {
+  str: "FOR",
+  dex: "DES",
+  con: "CON",
+  int: "INT",
+  wis: "SAB",
+  cha: "CAR",
+};
+
+const PROFILE_BUDGET_ARRAYS: Record<
+  AbilityDistributionProfile,
+  Record<PointBuyBudget, readonly [number, number, number, number, number, number]>
+> = {
+  // 1 atributo principal dominante + 2 atributos fortes de suporte (ex.: Ladino, Mago, Feiticeiro, Druida, Bruxo)
+  focused: {
+    15: [14, 12, 12, 9, 8, 8],
+    22: [16, 14, 12, 10, 8, 8],
+    25: [16, 14, 13, 10, 10, 8],
+    28: [16, 14, 14, 12, 10, 8],
+    32: [18, 14, 14, 10, 10, 8],
+  },
+  // 2 atributos-chave marciais altos + Destreza sólida (ex.: Guerreiro, Bárbaro)
+  frontline: {
+    15: [14, 14, 10, 9, 8, 8],
+    22: [16, 14, 12, 10, 8, 8],
+    25: [16, 14, 13, 10, 10, 8],
+    28: [16, 14, 14, 12, 10, 8],
+    32: [16, 16, 14, 12, 10, 8],
+  },
+  // 3 a 4 atributos relevantes equilibrados (ex.: Clérigo, Paladino, Ranger, Bardo, Monge, Pactuante)
+  versatile: {
+    15: [14, 12, 10, 10, 9, 8],
+    22: [15, 14, 12, 10, 10, 8],
+    25: [15, 14, 13, 12, 10, 8],
+    28: [16, 14, 14, 12, 10, 8],
+    32: [16, 14, 14, 14, 12, 8],
+  },
+  // Fallback explícito e equilibrado para classes sem perfil específico mapeado (sem viés de Guerreiro)
+  "balanced-fallback": {
+    15: [11, 11, 11, 10, 10, 10],
+    22: [12, 12, 12, 12, 11, 11],
+    25: [13, 13, 12, 12, 12, 11],
+    28: [14, 14, 12, 12, 12, 12],
+    32: [14, 14, 14, 14, 12, 12],
+  },
+};
+
+export interface ClassAbilityProfileResolution {
+  profile: AbilityDistributionProfile;
+  priority: readonly Ability[];
+  primaryAbilities: readonly Ability[];
+  secondaryAbilities: readonly Ability[];
+  source: "curated" | "derived-metadata" | "balanced-fallback";
+  isFallback: boolean;
+  focusLabelPt: string;
+}
+
+export interface AbilityAutoDistribution extends ClassAbilityProfileResolution {
+  scores: AbilityScores;
+  totalCost: number;
+}
+
+function formatAbilityListPt(abilities: readonly Ability[]): string {
+  const names = abilities.map((ability) => ABILITY_SHORT_PT[ability]);
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
+function uniquePriority(leading: readonly Ability[]): readonly Ability[] {
+  const seen = new Set<Ability>();
+  const ordered: Ability[] = [];
+  for (const ability of [...leading, ...BALANCED_FALLBACK_PRIORITY]) {
+    if (!seen.has(ability)) {
+      seen.add(ability);
+      ordered.push(ability);
+    }
+  }
+  return ordered;
+}
+
+function focusLabelForProfile(
+  profile: AbilityDistributionProfile,
+  priority: readonly Ability[],
+): string {
+  if (profile === "balanced-fallback") {
+    return "distribuição equilibrada padrão (sem perfil específico de classe)";
+  }
+  if (profile === "frontline") {
+    return `linha de frente em ${formatAbilityListPt(priority.slice(0, 3))}`;
+  }
+  if (profile === "versatile") {
+    return `equilibrada em ${formatAbilityListPt(priority.slice(0, 4))}`;
+  }
+  return `foco em ${formatAbilityListPt(priority.slice(0, 3))}`;
+}
+
+/**
+ * Resolve prioridade e perfil de distribuição de atributos para qualquer classe:
+ * 1) perfil curado, 2) derivação a partir de metadados reais da ClassDef,
+ * 3) fallback equilibrado explícito (nunca assume Guerreiro silenciosamente).
+ */
+export function resolveClassAbilityProfile(
+  classId: string,
+  classDef?: ClassDef,
+): ClassAbilityProfileResolution {
+  const curatedPriority = CLASS_ABILITY_PRIORITY[classId];
+  const curatedProfile = CLASS_DISTRIBUTION_PROFILE[classId];
+  if (curatedPriority && curatedProfile) {
+    const meta = CLASS_ROLE_META[classId];
+    const primaryAbilities = meta?.primaryAbilities ?? curatedPriority.slice(0, 2);
+    const secondaryAbilities = meta?.secondaryAbilities ?? curatedPriority.slice(2, 3);
+    return {
+      profile: curatedProfile,
+      priority: curatedPriority,
+      primaryAbilities,
+      secondaryAbilities,
+      source: "curated",
+      isFallback: false,
+      focusLabelPt: focusLabelForProfile(curatedProfile, curatedPriority),
+    };
+  }
+
+  const resolvedClass = classDef ?? CLASSES.find((item) => item.id === classId);
+  if (resolvedClass) {
+    if (resolvedClass.spellAbility) {
+      const heavyOrMartial =
+        resolvedClass.armorProficiency === "heavy" ||
+        (resolvedClass.hitDie >= 8 && resolvedClass.bab !== "half");
+      const profile: Exclude<AbilityDistributionProfile, "balanced-fallback"> = heavyOrMartial
+        ? "versatile"
+        : "focused";
+      const leading: Ability[] = heavyOrMartial
+        ? [
+            resolvedClass.spellAbility,
+            "con",
+            resolvedClass.armorProficiency === "none" || resolvedClass.armorProficiency === "light"
+              ? "dex"
+              : "str",
+          ]
+        : [resolvedClass.spellAbility, "dex", "con"];
+      const priority = uniquePriority(leading);
+      return {
+        profile,
+        priority,
+        primaryAbilities: priority.slice(0, 2),
+        secondaryAbilities: priority.slice(2, 3),
+        source: "derived-metadata",
+        isFallback: false,
+        focusLabelPt: focusLabelForProfile(profile, priority),
+      };
+    }
+
+    if (resolvedClass.sneakAttack.some((dice) => dice > 0) || resolvedClass.skillPoints >= 6) {
+      const priority = uniquePriority(["dex", "con", "int", "wis", "str", "cha"]);
+      return {
+        profile: "focused",
+        priority,
+        primaryAbilities: ["dex", "con", "int"],
+        secondaryAbilities: ["wis"],
+        source: "derived-metadata",
+        isFallback: false,
+        focusLabelPt: focusLabelForProfile("focused", priority),
+      };
+    }
+
+    if (resolvedClass.bab === "full" && resolvedClass.hitDie >= 10) {
+      const priority = uniquePriority(["str", "con", "dex", "wis", "int", "cha"]);
+      return {
+        profile: "frontline",
+        priority,
+        primaryAbilities: ["str", "con"],
+        secondaryAbilities: ["dex"],
+        source: "derived-metadata",
+        isFallback: false,
+        focusLabelPt: focusLabelForProfile("frontline", priority),
+      };
+    }
+  }
+
+  return {
+    profile: "balanced-fallback",
+    priority: BALANCED_FALLBACK_PRIORITY,
+    primaryAbilities: [],
+    secondaryAbilities: [],
+    source: "balanced-fallback",
+    isFallback: true,
+    focusLabelPt: focusLabelForProfile("balanced-fallback", BALANCED_FALLBACK_PRIORITY),
+  };
+}
+
+/** Distribui exatamente o orçamento de Compra de Pontos usando o perfil da classe (ou fallback equilibrado). */
+export function smartScoresForClass(
+  classId: string,
+  budget: PointBuyBudget,
+  classDef?: ClassDef,
+): AbilityScores {
+  const resolved = resolveClassAbilityProfile(classId, classDef);
+  const values =
+    PROFILE_BUDGET_ARRAYS[resolved.profile][budget] ??
+    PROFILE_BUDGET_ARRAYS[resolved.profile][25];
   const scores: AbilityScores = { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 };
-  priority.forEach((ability, index) => {
+  resolved.priority.forEach((ability, index) => {
     scores[ability] = values[index]!;
   });
   return scores;
+}
+
+/** Retorna os valores sugeridos, custo verificado em pointBuyTotal e metadados explicativos para a Forja. */
+export function autoDistributeForClass(
+  classId: string,
+  budget: PointBuyBudget,
+  classDef?: ClassDef,
+): AbilityAutoDistribution {
+  const resolved = resolveClassAbilityProfile(classId, classDef);
+  const scores = smartScoresForClass(classId, budget, classDef);
+  return {
+    ...resolved,
+    scores,
+    totalCost: pointBuyTotal(scores),
+  };
 }
 
 /** Aloca um conjunto de 6 valores (ex.: rolagem 4d6) na ordem de prioridade da classe. */
 export function assignPoolForClass(
   classId: string,
   totals: readonly number[],
+  classDef?: ClassDef,
 ): { scores: AbilityScores; assignments: Record<Ability, number> } {
-  const priority = CLASS_ABILITY_PRIORITY[classId] ?? CLASS_ABILITY_PRIORITY.fighter!;
+  const { priority } = resolveClassAbilityProfile(classId, classDef);
   const indexed = totals
     .map((value, index) => ({ value, index }))
     .sort((a, b) => b.value - a.value || a.index - b.index);
@@ -243,6 +490,23 @@ export const RECOMMENDED_FEATS_BY_CLASS: Record<string, readonly string[]> = {
     "combat-reflexes",
     "toughness",
   ],
+  warlock: [
+    "point-blank-shot",
+    "precise-shot",
+    "improved-initiative",
+    "dodge",
+    "combat-casting",
+    "spell-penetration",
+    "toughness",
+  ],
+  binder: [
+    "improved-initiative",
+    "toughness",
+    "dodge",
+    "weapon-focus",
+    "power-attack",
+    "iron-will",
+  ],
 };
 
 export const RECOMMENDED_SKILLS_BY_CLASS: Record<string, readonly string[]> = {
@@ -257,6 +521,8 @@ export const RECOMMENDED_SKILLS_BY_CLASS: Record<string, readonly string[]> = {
   bard: ["perform", "diplomacy", "bluff", "use-magic-device", "tumble", "gather-information", "sense-motive"],
   druid: ["concentration", "spellcraft", "survival", "spot", "listen", "heal", "knowledge-nature"],
   monk: ["tumble", "spot", "listen", "hide", "move-silently", "balance", "concentration", "escape-artist"],
+  warlock: ["use-magic-device", "bluff", "intimidate", "concentration", "spellcraft", "knowledge-arcana", "knowledge-planes", "sense-motive"],
+  binder: ["bluff", "diplomacy", "intimidate", "sense-motive", "knowledge-arcana", "knowledge-planes", "knowledge-religion", "concentration"],
 };
 
 let cachedUnlocks: Map<string, string[]> | null = null;
@@ -571,7 +837,7 @@ export function hydrateArchetype(
   const scores = smartScoresForClass(archetype.classId, pointBuyBudget);
   const race = getRace(archetype.raceId);
   const levelPoints = abilityIncreasesAt(level);
-  const primary = (CLASS_ABILITY_PRIORITY[archetype.classId] ?? ["str"])[0]!;
+  const primary = resolveClassAbilityProfile(archetype.classId).priority[0]!;
   const levelBonuses: AbilityScores = { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 };
   if (levelPoints > 0) levelBonuses[primary] = levelPoints;
 

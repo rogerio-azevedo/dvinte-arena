@@ -438,7 +438,7 @@ describe("CampaignClient vertical slice flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     // Passo 3: Atributos
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     // Passo 4: Perícias e talentos (Humano Guerreiro Nv 1 precisa de 3 talentos; Vitalidade já vem marcado)
@@ -487,7 +487,7 @@ describe("CampaignClient vertical slice flow", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));

@@ -61,7 +61,7 @@ describe("CharacterWizard extra level ability points", () => {
     goToAttributesStep({ name: "Lira" });
 
     expect(screen.queryByText(/Extras de nível/i)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     expect(screen.getByRole("heading", { name: "Perícias e talentos" })).toBeTruthy();
@@ -100,7 +100,7 @@ describe("CharacterWizard extra level ability points", () => {
       screen.getByText("Nível 16 concede 4 pontos extras de atributo (+1 nos níveis 4, 8, 12 e 16)."),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
 
     // Trying to continue before spending the 4 extra level points must be blocked
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
@@ -162,8 +162,8 @@ describe("CharacterWizard extra level ability points", () => {
     await waitFor(() => expect(completed).toHaveLength(1));
     expect(completed[0]!.level).toBe(16);
     expect(completed[0]!.levelScores).toEqual({ cha: 3, con: 1 });
-    // Smart distribution gave Sorcerer 15 base CHA (not STR!)
-    expect(completed[0]!.baseScores.cha).toBe(15);
+    // Smart distribution gave Sorcerer 16 base CHA (focused profile, not STR!)
+    expect(completed[0]!.baseScores.cha).toBe(16);
   });
 
   test("clamps allocated extra level points when lowering character level", () => {
@@ -232,8 +232,8 @@ describe("CharacterWizard campaign point-buy tier selector", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByText("A compra de pontos deve somar exatamente 32.")).toBeTruthy();
 
-    // Apply the 32-point smart preset array
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 16–8/i }));
+    // Apply the 32-point smart auto-distribution
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
 
     // Complete wizard
@@ -259,7 +259,7 @@ describe("CharacterWizard campaign point-buy tier selector", () => {
     const tierSelect = screen.getByLabelText("Nível de campanha") as HTMLSelectElement;
 
     fireEvent.change(tierSelect, { target: { value: "32" } });
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 16–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
 
     fireEvent.change(tierSelect, { target: { value: "15" } });
@@ -268,16 +268,9 @@ describe("CharacterWizard campaign point-buy tier selector", () => {
     expect(match).not.toBeNull();
     expect(Number(match![1])).toBeGreaterThanOrEqual(0);
 
-    const expectedPresets: [string, RegExp][] = [
-      ["15", /Usar matriz 13–8/i],
-      ["22", /Usar matriz 15–8/i],
-      ["25", /Usar matriz 15–8/i],
-      ["28", /Usar matriz 16–8/i],
-      ["32", /Usar matriz 16–8/i],
-    ];
-    for (const [points, buttonPattern] of expectedPresets) {
+    for (const points of ["15", "22", "25", "28", "32"]) {
       fireEvent.change(tierSelect, { target: { value: points } });
-      fireEvent.click(screen.getByRole("button", { name: buttonPattern }));
+      fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
       expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain(
         `0 de ${points}`,
       );
@@ -318,7 +311,7 @@ describe("CharacterWizard Divine Metamagic and religion/domains", () => {
 
     expect(screen.getByText("Expulsões Maiores/dia: 1")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(
       screen.getByRole("button", { name: "Adicionar ponto extra de nível em Sabedoria" }),
     );
@@ -403,7 +396,7 @@ describe("CharacterWizard Divine Metamagic and religion/domains", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.getByRole("heading", { name: "Atributos" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
 
     const skillSearch = screen.getByPlaceholderText("Buscar perícia");
@@ -453,7 +446,7 @@ describe("CharacterWizard Divine Metamagic and religion/domains", () => {
     expect(screen.getByText("2 de 2 escolhidos")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Atributos
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Perícias e talentos
     fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
@@ -570,5 +563,160 @@ describe("CharacterWizard Forja de Heróis: archetypes, 4d6 rolling, physical pr
     if (completed[0]!.portrait?.kind === "gallery") {
       expect(completed[0]!.portrait.id).toBe("dwarf-fighter-m");
     }
+  });
+});
+
+describe("CharacterWizard distribuição automática de atributos", () => {
+  test("Callie Pé-Leve (Halfling Ladina 3, 32 pts): auto-distribui em clique explícito, permite edição manual e recomenda Acuidade com Arma na etapa de talentos", async () => {
+    const completed: CharacterBuild[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        return new Response(JSON.stringify({ character: body }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(
+      <CharacterWizard
+        onComplete={({ build }) => {
+          completed.push(build);
+        }}
+      />,
+    );
+
+    goToAttributesStep({
+      name: "Callie Pé-Leve",
+      level: 3,
+      raceName: "Halfling",
+      className: "Ladino",
+    });
+
+    // Não aplica automaticamente antes do clique explícito
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("25 de 25");
+
+    const tierSelect = screen.getByLabelText("Nível de campanha") as HTMLSelectElement;
+    fireEvent.change(tierSelect, { target: { value: "32" } });
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("32 de 32");
+
+    const autoButton = screen.getByRole("button", { name: /Distribuir pontos automaticamente/i });
+    expect(autoButton.getAttribute("title")).toContain("Ladino");
+    expect(screen.getByText(/sugestão para sua classe/i).textContent).toContain("DES, CON e INT");
+    expect(screen.getByText(/você pode editar depois/i)).toBeTruthy();
+
+    // Clique explícito aplica exatamente os 32 pontos e zera saldo
+    fireEvent.click(autoButton);
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
+    expect(screen.getByRole("status").textContent).toContain("Ladino");
+
+    // Reedição manual continua livre após auto-distribuir
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir Destreza" }));
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("3 de 32");
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar Força" }));
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("2 de 32");
+
+    // Reaplicar volta à sugestão canônica com saldo 0
+    fireEvent.click(autoButton);
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 32");
+
+    // Avança para Perícias e talentos — Acuidade com Arma recomendada e elegível, sem ser auto-adicionada na etapa 3
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(screen.getByRole("heading", { name: "Perícias e talentos" })).toBeTruthy();
+
+    const finesseBtn = screen.getByRole("button", { name: /^Acuidade com Arma/i }) as HTMLButtonElement;
+    expect(finesseBtn.disabled).toBe(false);
+    expect(finesseBtn.textContent).toContain("★ recomendado");
+    expect(finesseBtn.textContent).not.toContain("escolhido");
+
+    fireEvent.click(finesseBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Retrato e físico
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Revisão
+    fireEvent.click(screen.getByRole("button", { name: "Forjar personagem" }));
+
+    await waitFor(() => expect(completed).toHaveLength(1));
+    expect(completed[0]!.name).toBe("Callie Pé-Leve");
+    expect(completed[0]!.raceId).toBe("halfling");
+    expect(completed[0]!.classId).toBe("rogue");
+    expect(completed[0]!.level).toBe(3);
+    expect(completed[0]!.pointBuyBudget).toBe(32);
+    expect(completed[0]!.baseScores).toEqual({
+      str: 10,
+      dex: 18,
+      con: 14,
+      int: 14,
+      wis: 10,
+      cha: 8,
+    });
+    expect(completed[0]!.feats).toContain("weapon-finesse");
+  });
+
+  test("Bruxo (classe suplementar) e Druida priorizam seus atributos reais e preservam bônus de nível independentes", async () => {
+    const completed: CharacterBuild[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (String(input) === "/api/characters" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as CharacterBuild;
+        return new Response(JSON.stringify({ character: body }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch: ${String(input)}`);
+    });
+
+    render(
+      <CharacterWizard
+        onComplete={({ build }) => {
+          completed.push(build);
+        }}
+      />,
+    );
+
+    // Bruxo nível 4 (1 ponto extra de nível independente)
+    goToAttributesStep({
+      name: "Malakor Sombrio",
+      level: 4,
+      raceName: "Humano",
+      className: "Bruxo",
+    });
+
+    expect(screen.getByText(/sugestão para sua classe/i).textContent).toContain("CAR, DES e CON");
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
+    expect(screen.getByText(/Compra de pontos: restam/i).textContent).toContain("0 de 25");
+    // Extra de nível permanece independente (não gasto pela auto-distribuição)
+    expect(screen.getByText(/Extras de nível: restam/i).textContent).toContain("1 de 1");
+
+    // Alternar para Druida no passo 1 mostra SAB como foco sem sobrescrever antes do clique
+    fireEvent.click(screen.getByRole("button", { name: /Raça e classe/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Druida/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Atributos/i }));
+    expect(screen.getByText(/sugestão para sua classe/i).textContent).toContain("SAB, CON e DES");
+
+    // Voltar para Bruxo, aplicar e concluir
+    fireEvent.click(screen.getByRole("button", { name: /Raça e classe/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Bruxo/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Atributos/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar ponto extra de nível em Carisma" }),
+    );
+    expect(screen.getByText(/Extras de nível: restam/i).textContent).toContain("0 de 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Perícias e talentos (Humano Bruxo 4 -> 3 talentos)
+    fireEvent.click(screen.getByRole("button", { name: /^Tiro Certeiro/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Equipamento
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Retrato e físico
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" })); // Revisão
+    fireEvent.click(screen.getByRole("button", { name: "Forjar personagem" }));
+
+    await waitFor(() => expect(completed).toHaveLength(1));
+    expect(completed[0]!.classId).toBe("warlock");
+    expect(completed[0]!.baseScores.cha).toBe(16);
+    expect(completed[0]!.baseScores.str).toBe(8);
+    expect(completed[0]!.levelScores).toEqual({ cha: 1 });
   });
 });

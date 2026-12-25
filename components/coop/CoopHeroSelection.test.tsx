@@ -96,7 +96,7 @@ describe("Coop campaign hero selection and inline wizard", () => {
     fireEvent.change(screen.getByLabelText("Nível"), { target: { value: "1" } });
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    fireEvent.click(screen.getByRole("button", { name: /Usar matriz 15–8/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Distribuir pontos automaticamente/i }));
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     fireEvent.click(screen.getByRole("button", { name: /^Esquiva/i }));
     fireEvent.click(screen.getByRole("button", { name: /^Iniciativa Aprimorada/i }));
