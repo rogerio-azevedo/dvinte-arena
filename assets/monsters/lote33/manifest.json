@@ -1,0 +1,157 @@
+[
+  {
+    "id": "succubus",
+    "label": "Súcubo",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/succubus.glb",
+    "bytes": 144592,
+    "sha256": "fccc77a79e141c5844addaa1d9b9e0b46199967e1e9711b74a1c2a790439752f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "triton",
+    "label": "Tritão",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/triton.glb",
+    "bytes": 149788,
+    "sha256": "b8c3931ff41cf637329c235bcc7a3363299c0ad451ab774a16f163d648383fb7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "vargouille",
+    "label": "Vargouille",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/vargouille.glb",
+    "bytes": 123540,
+    "sha256": "587fd346904326eb7cb552e2af3fa61802ce4c1b312983ef247918679e9a5d9d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "xill",
+    "label": "Xill",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/xill.glb",
+    "bytes": 115484,
+    "sha256": "acaabb4c668d10b2e39e097e49be74c71c8defc7d460067d6075fec9f486191b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "yeth-hound",
+    "label": "Cão de yeth",
+    "size": "medium",
+    "targetHeight": 0.9,
+    "url": "/minis/tokens/monsters/yeth-hound.glb",
+    "bytes": 100980,
+    "sha256": "6f580a0c0e07eae9a43993e7288f0a58a4ba684a7b90e5aa98e6b171fdbe30e9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]
