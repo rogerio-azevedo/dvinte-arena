@@ -1,0 +1,302 @@
+[
+  {
+    "id": "ghast",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/ghast.glb",
+    "bytes": 151708,
+    "sha256": "e19465b4f9b72d80e5e23b47dbe9e63a53f01be041c9bc4ae24f7a5555ff8c9b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.02
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gray-render-zombie",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/gray-render-zombie.glb",
+    "bytes": 160428,
+    "sha256": "269d59d9ac3bb00080840851e4eeb8e7372c360d24bfb9e562e579c4f85986a0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.14
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "greater-shadow",
+    "size": "medium",
+    "targetHeight": 1.14,
+    "url": "/minis/tokens/monsters/greater-shadow.glb",
+    "bytes": 112656,
+    "sha256": "6edf5f484483fc08b60c46b98d27f024e68e270c9c85fd3276114e3da710a4c2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "minotaur-zombie",
+    "size": "large",
+    "targetHeight": 1.74,
+    "url": "/minis/tokens/monsters/minotaur-zombie.glb",
+    "bytes": 133492,
+    "sha256": "94c622fbfb551a6d26a26fc0a790d24d893ddd80fd241ec14479eacdc6e50700",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ogre-zombie",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/ogre-zombie.glb",
+    "bytes": 123044,
+    "sha256": "f658f56354c2f4fb343ef7001a4bd396c494920ffa30a133555bdd961a8de751",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "owlbear-skeleton",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/owlbear-skeleton.glb",
+    "bytes": 132224,
+    "sha256": "5c8e926b6430e3a4f1de70c1c541433f84dfed483c280aa40b83d1ce4c1a5317",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "shadow",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/shadow.glb",
+    "bytes": 84420,
+    "sha256": "49fdae814d66fff0327474c0added78152a052088a7eecf51334e7cab771b104",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "troglodyte-zombie",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/troglodyte-zombie.glb",
+    "bytes": 131824,
+    "sha256": "c2889d6b175f08506f81918c9767e9df03b0fec6f803900995bc2ebd206db266",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "troll-skeleton",
+    "size": "large",
+    "targetHeight": 1.7,
+    "url": "/minis/tokens/monsters/troll-skeleton.glb",
+    "bytes": 132792,
+    "sha256": "3c883a18a80f5123d072509c86f713aa675f5bce929d84c859136646f1d3231a",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "vampire-spawn",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/vampire-spawn.glb",
+    "bytes": 146348,
+    "sha256": "e9809cc543f9fd0fd8b54a0d87bad5ee43aacb5010f7f8c8bd306fa93d316048",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.92
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]

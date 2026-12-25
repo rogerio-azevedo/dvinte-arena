@@ -93,10 +93,10 @@ function inspectGlb(publicUrl: string) {
 }
 
 describe("Integrated Buddy monster GLB registry", () => {
-  test("registers all 237 distinct monster GLB tokens without duplicate IDs", () => {
-    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(237);
+  test("registers all 247 distinct monster GLB tokens without duplicate IDs", () => {
+    expect(CAMPAIGN_MONSTER_TOKENS).toHaveLength(247);
     const ids = CAMPAIGN_MONSTER_TOKENS.map((t) => t.id);
-    expect(new Set(ids).size).toBe(237);
+    expect(new Set(ids).size).toBe(247);
 
     const mappedMonsterIds = CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]);
     expect(new Set(mappedMonsterIds).size).toBe(mappedMonsterIds.length);
@@ -224,7 +224,7 @@ describe("Integrated Buddy monster GLB registry", () => {
     // Somente os portes aprovados ganham a malha específica; Huge usa seu próprio GLB do Lote 15 e Tiny segue genérico.
     expect(miniSpec("monstrous-spider-huge")?.url).toBe("/minis/tokens/monsters/monstrous-spider-huge.glb");
     expect(miniSpec("monstrous-spider-tiny")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("ghast")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("ghast")?.url).toBe("/minis/tokens/monsters/ghast.glb");
   });
 
   test("maps lote 2 canonic IDs without changing the current SRD sheet sizes", () => {
