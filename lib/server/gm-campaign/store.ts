@@ -2369,7 +2369,14 @@ async function syncCombatHeroVitals(
     const [existingHero] = await tx
       .select({ vitals: gmHero.vitals, build: gmHero.build })
       .from(gmHero)
-      .where(and(eq(gmHero.id, c.id), eq(gmHero.campaignId, campaignId)));
+      .where(
+        and(
+          eq(gmHero.id, c.id),
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      );
     if (!existingHero) continue;
 
     const reconciled = reconcileCombatConsumablesOnBuild(
@@ -2388,7 +2395,14 @@ async function syncCombatHeroVitals(
         ...(reconciled.changed ? { build: reconciled.build } : {}),
         updatedAt: new Date(nowIso),
       })
-      .where(and(eq(gmHero.id, c.id), eq(gmHero.campaignId, campaignId)));
+      .where(
+        and(
+          eq(gmHero.id, c.id),
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      );
 
     if (reconciled.changed) {
       updatedBuilds.set(c.id, reconciled.build);
@@ -3929,7 +3943,14 @@ export async function executeGmSessionCommand(
               await tx
                 .update(gmHero)
                 .set({ vitals: updatedVitals, updatedAt: now })
-                .where(and(eq(gmHero.id, hero.heroId), eq(gmHero.campaignId, campaignId)));
+                .where(
+                  and(
+                    eq(gmHero.id, hero.heroId),
+                    eq(gmHero.campaignId, campaignId),
+                    eq(gmHero.status, "active"),
+                    isNull(gmHero.archivedAt),
+                  ),
+                );
             }
           }
         } else if (activeRunRow && cmd.check.visibility === "public") {
@@ -4095,7 +4116,14 @@ export async function executeGmSessionCommand(
           await tx
             .update(gmHero)
             .set({ vitals: updated, updatedAt: now })
-            .where(and(eq(gmHero.id, hero.heroId), eq(gmHero.campaignId, campaignId)));
+            .where(
+              and(
+                eq(gmHero.id, hero.heroId),
+                eq(gmHero.campaignId, campaignId),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            );
         }
         const rechargedArtifacts = await rechargeCampaignArtifactsOnLongRestInTx(tx, {
           campaignId,
@@ -4599,7 +4627,13 @@ export async function executeGmSessionCommand(
               },
               updatedAt: now,
             })
-            .where(eq(gmHero.id, heroRow.id));
+            .where(
+              and(
+                eq(gmHero.id, heroRow.id),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            );
 
           const summary = `${heroRow.name} ativa ${power.name} (${definition.name}): sacrifica preparação de ${val.sacrificedCircle}º círculo e conjura ${val.targetSpell.namePt} (${val.targetCircle}º círculo · CD ${val.spellDc} · NC ${val.casterLevel} · Comp.: ${val.componentsLabelPt})${val.requiresManualAdjudication ? " [Adjudicação manual do Mestre]" : ""}.`;
           const spentResult = await lockAndSpendArtifactPowerChargeInTx(tx, {
@@ -4936,7 +4970,14 @@ export async function executeGmSessionCommand(
                   },
                   updatedAt: now,
                 })
-                .where(and(eq(gmHero.id, hero.heroId), eq(gmHero.campaignId, campaignId)));
+                .where(
+                  and(
+                    eq(gmHero.id, hero.heroId),
+                    eq(gmHero.campaignId, campaignId),
+                    eq(gmHero.status, "active"),
+                    isNull(gmHero.archivedAt),
+                  ),
+                );
             }
           }
         } else if (activeRunRow) {

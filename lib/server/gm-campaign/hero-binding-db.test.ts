@@ -30,6 +30,7 @@ describe.skipIf(!HAS_QA_DB)(
     let store: typeof import("./store");
     let organizerStore: typeof import("./organizer-store");
     let prepStore: typeof import("./prep-store");
+    let heroSheetStore: typeof import("./hero-sheet-store");
     let artifactsStore: typeof import("./artifacts-store");
     let heroBindingStore: typeof import("./hero-binding-store");
     let sandboxResolver: typeof import("@/lib/server/arena-sandbox/resolver");
@@ -50,6 +51,7 @@ describe.skipIf(!HAS_QA_DB)(
       store = await import("./store");
       organizerStore = await import("./organizer-store");
       prepStore = await import("./prep-store");
+      heroSheetStore = await import("./hero-sheet-store");
       artifactsStore = await import("./artifacts-store");
       heroBindingStore = await import("./hero-binding-store");
       sandboxResolver = await import("@/lib/server/arena-sandbox/resolver");
@@ -1170,6 +1172,300 @@ describe.skipIf(!HAS_QA_DB)(
         expect(campDetail.members).toHaveLength(2);
       } finally {
         process.env.GM_HERO_BINDING_ENABLED = "true";
+      }
+    });
+
+    it("Rollback seguro via kill-switch (GM_HERO_BINDING_ENABLED OFF/unset) APÓS troca com herói arquivado e APÓS desvínculo: zero escolha de ficha errada, zero vazamento e imutabilidade histórica", async () => {
+      const suffix = randomUUID().slice(0, 8);
+      const gm = await createUser("gm-ks", "Mestre KS");
+      const player = await createUser("pl-ks", "Jogador KS");
+
+      // Ficha global da conta (nunca pode ser tocada)
+      const globalId = randomUUID();
+      const globalBuild: CharacterBuild = {
+        ...generateCharacter({ classId: "cleric", raceId: "human", level: 3, seed: 911 }),
+        id: globalId,
+        ownerId: player.id,
+        name: "Elly KS Global",
+        xp: 3500,
+        goldCp: 15000,
+      };
+      await db.insert(schema.character).values({
+        id: globalId,
+        ownerId: player.id,
+        name: globalBuild.name,
+        raceId: globalBuild.raceId,
+        classId: globalBuild.classId,
+        level: globalBuild.level,
+        xp: globalBuild.xp,
+        build: globalBuild,
+      });
+      const globalBefore = JSON.stringify(
+        await db.select().from(schema.character).where(eq(schema.character.id, globalId)),
+      );
+
+      // Campanha Swap (Elly -> Baltazar) e Campanha Unlink (Elly -> sem ficha)
+      const campSwap = await store.createGmCampaign(gm.id, {
+        title: `Camp KS Swap ${suffix}`,
+        description: "Teste kill-switch pós-arquivamento",
+        alias: "GM KS",
+        settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      });
+      const campUnlink = await store.createGmCampaign(gm.id, {
+        title: `Camp KS Unlink ${suffix}`,
+        description: "Teste kill-switch pós-desvínculo",
+        alias: "GM KS",
+        settings: DEFAULT_GM_CAMPAIGN_SETTINGS,
+      });
+
+      const invSwap = await store.createGmInvite(gm.id, campSwap.id, { expiresInHours: 12, maxUses: 4 });
+      const invUnlink = await store.createGmInvite(gm.id, campUnlink.id, { expiresInHours: 12, maxUses: 4 });
+
+      const jSwap = await store.acceptGmInvite(player.id, "Jogador KS", invSwap.token, {
+        alias: "Jogador KS",
+        characterId: globalId,
+      });
+      const jUnlink = await store.acceptGmInvite(player.id, "Jogador KS", invUnlink.token, {
+        alias: "Jogador KS",
+        quickClassId: "rogue",
+        quickLevel: 3,
+        quickName: "Lira Desvinculada",
+      });
+
+      // Artefato em Elly mantido arquivado (keep_archived) para provar que transferir custódia depois não muta build arquivado
+      const relicOnElly = await artifactsStore.createCampaignArtifactDefinition(gm.id, campSwap.id, {
+        name: "Relíquia Arquivada KS",
+        category: "relic",
+        descriptionPublic: "Teste keep_archived",
+        uniqueInCampaign: true,
+        visibility: "holder-only",
+        state: "active",
+        powers: [],
+        homebrew: true,
+        initialInstance: {
+          holderKind: "hero",
+          holderId: jSwap.heroId!,
+          equipState: "carried",
+          identified: true,
+          provenance: "Antes da troca",
+        },
+      });
+
+      const baltazarRoster = await organizerStore.createRosterHero(gm.id, campSwap.id, {
+        name: "Baltazar KS Ativo",
+        playerLabel: "Jogador KS",
+        raceId: "human",
+        classId: "wizard",
+        level: 7,
+        publicSummary: "Herói ativo pós-troca",
+        seed: 912,
+      });
+      const baltazarRelic = await artifactsStore.createCampaignArtifactDefinition(gm.id, campSwap.id, {
+        name: "Grimório de Baltazar KS",
+        category: "relic",
+        descriptionPublic: "Artefato de Baltazar",
+        uniqueInCampaign: true,
+        visibility: "holder-only",
+        state: "active",
+        powers: [],
+        homebrew: true,
+        initialInstance: {
+          holderKind: "roster",
+          holderId: baltazarRoster.id,
+          equipState: "carried",
+          identified: true,
+          provenance: "Pré-cadastro",
+        },
+      });
+
+      // Executa troca em campSwap (cria gm_hero arquivado de Elly + gm_hero ativo de Baltazar)
+      const swapReceipt = await heroBindingStore.bindRosterHeroToMemberAsGm(gm.id, campSwap.id, {
+        targetUserId: player.id,
+        rosterId: baltazarRoster.id,
+        expectedRosterRevision: baltazarRoster.revision,
+        expectedActiveHeroId: jSwap.heroId!,
+        expectedActiveHeroRevision: 1,
+        preservePreviousHeroAsRoster: true,
+        previousHeroArtifactsPolicy: "keep_archived",
+        reason: "Troca antes do kill-switch",
+        idempotencyKey: `ks-swap-${suffix}`,
+      });
+
+      // Executa desvínculo em campUnlink (cria gm_hero arquivado + 0 heróis ativos)
+      await heroBindingStore.unlinkCampaignHeroFromMember(gm.id, campUnlink.id, {
+        targetUserId: player.id,
+        expectedActiveHeroId: jUnlink.heroId!,
+        expectedActiveHeroRevision: 1,
+        preserveAsRoster: true,
+        previousHeroArtifactsPolicy: "block",
+        reason: "Desvínculo antes do kill-switch",
+        idempotencyKey: `ks-unlink-${suffix}`,
+      });
+
+      // Cria um convite direcionado pendente ANTES de acionar o kill-switch
+      const rosterPending = await organizerStore.createRosterHero(gm.id, campSwap.id, {
+        name: "Reserva Pendente KS",
+        playerLabel: "Jogador KS",
+        raceId: "elf",
+        classId: "ranger",
+        level: 7,
+        publicSummary: "Pendente antes do kill-switch",
+        seed: 913,
+      });
+      const pendingInv = await heroBindingStore.createHeroBindingInvite(gm.id, campSwap.id, {
+        targetUserId: player.id,
+        rosterId: rosterPending.id,
+        expectedRosterRevision: rosterPending.revision,
+        expectedActiveHeroId: swapReceipt.newHeroId,
+        expectedActiveHeroRevision: 1,
+        preservePreviousHeroAsRoster: true,
+        previousHeroArtifactsPolicy: "return_to_vault",
+        expiresInHours: 72,
+      });
+
+      // Captura snapshot imutável do gm_hero arquivado de Elly
+      const [archivedEllyBefore] = await db
+        .select()
+        .from(schema.gmHero)
+        .where(eq(schema.gmHero.id, jSwap.heroId!));
+      expect(archivedEllyBefore!.status).toBe("archived");
+      expect(archivedEllyBefore!.archivedAt).not.toBeNull();
+
+      // =========================================================================
+      // ACIONA KILL-SWITCH (undefined = default OFF e também "false") mantendo código 0028 + schema 0028
+      // =========================================================================
+      const prevEnv = process.env.GM_HERO_BINDING_ENABLED;
+      delete process.env.GM_HERO_BINDING_ENABLED;
+      try {
+        // 1. Default sem variável de ambiente = OFF (fail-closed)
+        const gmDetailSwap = await store.getGmCampaignDetail(gm.id, campSwap.id);
+        expect(gmDetailSwap.heroBindingEnabled).toBe(false);
+        const swapMemberGmView = gmDetailSwap.members.find((m) => m.userId === player.id)!;
+        expect(swapMemberGmView.hero?.id).toBe(swapReceipt.newHeroId);
+        expect(swapMemberGmView.hero?.name).toBe("Baltazar KS Ativo");
+
+        const playerDetailSwap = await store.getGmCampaignDetail(player.id, campSwap.id);
+        expect(playerDetailSwap.heroBindingEnabled).toBe(false);
+        if ("myHero" in playerDetailSwap) {
+          expect(playerDetailSwap.myHero?.id).toBe(swapReceipt.newHeroId);
+          expect(playerDetailSwap.myHero?.name).toBe("Baltazar KS Ativo");
+        }
+
+        // Campanha desvinculada permanece em estado transitório válido (myHero === null, nunca ressuscita arquivado!)
+        const playerDetailUnlink = await store.getGmCampaignDetail(player.id, campUnlink.id);
+        if ("myHero" in playerDetailUnlink) {
+          expect(playerDetailUnlink.myHero).toBeNull();
+        }
+        expect(
+          playerDetailUnlink.members.find((m) => m.userId === player.id)?.hero,
+        ).toBeNull();
+
+        // 2. Todos os endpoints de binding e o convite pendente anterior falham fechado (404 / unavailable)
+        process.env.GM_HERO_BINDING_ENABLED = "false";
+        await expect(
+          heroBindingStore.listHeroBindingState(gm.id, campSwap.id),
+        ).rejects.toMatchObject({ status: 404, code: "HERO_BINDING_DISABLED" });
+        const previewOff = await heroBindingStore.previewHeroBindingInvite(
+          player.id,
+          pendingInv.token,
+        );
+        expect(previewOff.valid).toBe(false);
+        expect(JSON.stringify(previewOff)).not.toContain("Reserva Pendente KS");
+        await expect(
+          heroBindingStore.acceptHeroBindingInvite(player.id, pendingInv.token, {
+            expectedRosterRevision: rosterPending.revision,
+            expectedActiveHeroId: swapReceipt.newHeroId,
+            idempotencyKey: `ks-accept-blocked-${suffix}`,
+          }),
+        ).rejects.toMatchObject({ status: 404, code: "HERO_BINDING_DISABLED" });
+
+        // 3. Sessão ao vivo + Settlement: somente Baltazar entra na mesa e recebe XP/PO; Elly arquivada intocada!
+        const sess = await store.openGmSession(gm.id, campSwap.id, {
+          title: "Sessão Pós-Kill-Switch",
+          mapRef: { kind: "blank", mode: "grid", width: 10, height: 10 },
+        });
+        const snap = await store.readGmSessionSnapshot(player.id, campSwap.id, sess.sessionId);
+        expect(snap.scene.party).toHaveLength(1);
+        expect(snap.scene.party[0]!.id).toBe(swapReceipt.newHeroId);
+        expect(snap.scene.party[0]!.name).toBe("Baltazar KS Ativo");
+
+        await prepStore.applySessionSettlement(gm.id, campSwap.id, sess.sessionId, {
+          settlementKey: `ks-settle-${suffix}`,
+          xpEach: 1000,
+          goldGpEach: 250,
+          items: [],
+          canonicalItemIds: [],
+          notes: "Settlement sob kill-switch",
+        });
+
+        // 4. Ficha viva (profile/shop): muta SOMENTE Baltazar; tentar mutar Elly arquivada falha 404!
+        const renamed = await heroSheetStore.runCampaignHeroProfile(player.id, campSwap.id, {
+          name: "Baltazar KS Renomeado",
+        });
+        expect(renamed.character.id).toBe(swapReceipt.newHeroId);
+
+        await expect(
+          heroSheetStore.runCampaignHeroProfile(
+            gm.id,
+            campSwap.id,
+            { name: "Tentativa Mutar Arquivado" },
+            jSwap.heroId!,
+          ),
+        ).rejects.toMatchObject({ status: 404 });
+
+        // 5. Artefatos: jogador vê SOMENTE Grimório de Baltazar; GM holders lista SOMENTE Baltazar;
+        // transferir Relíquia Arquivada para o Cofre preserva gm_hero arquivado 100% imutável!
+        const playerArt = await artifactsStore.getCampaignArtifactsPayload(player.id, campSwap.id);
+        expect(playerArt.viewerRole).toBe("player");
+        if (playerArt.viewerRole === "player") {
+          expect(playerArt.ownedArtifacts.map((a) => a.instanceId)).toEqual([
+            baltazarRelic.instance!.id,
+          ]);
+        }
+        const gmArt = await artifactsStore.getCampaignArtifactsPayload(gm.id, campSwap.id);
+        expect(gmArt.viewerRole).toBe("gm");
+        if (gmArt.viewerRole === "gm") {
+          expect(gmArt.holders.heroes.map((h) => h.id)).toEqual([swapReceipt.newHeroId]);
+        }
+        await artifactsStore.transferCampaignArtifactInstance(
+          gm.id,
+          campSwap.id,
+          relicOnElly.instance!.id,
+          { toHolderKind: "vault", toHolderId: null, reason: "Retirada segura pós-kill-switch" },
+        );
+
+        // 6. Arena Sandbox: lista somente Baltazar; nega Elly arquivada e Lira desvinculada!
+        const selectable = await sandboxResolver.listSelectableCampaignHeroes(player.id);
+        expect(selectable.heroes.map((h) => h.ref.heroId)).toEqual([swapReceipt.newHeroId]);
+
+        const archivedEllyCheck = await sandboxResolver.resolvePlayableHero(db, player.id, {
+          kind: "campaign-hero",
+          campaignId: campSwap.id,
+          heroId: jSwap.heroId!,
+        });
+        expect(archivedEllyCheck.ok).toBe(false);
+
+        const unlinkedCheck = await sandboxResolver.resolvePlayableHero(db, player.id, {
+          kind: "campaign-hero",
+          campaignId: campUnlink.id,
+          heroId: jUnlink.heroId!,
+        });
+        expect(unlinkedCheck.ok).toBe(false);
+
+        // 7. Prova final de imutabilidade histórica de Elly arquivada e de character global!
+        const [archivedEllyAfter] = await db
+          .select()
+          .from(schema.gmHero)
+          .where(eq(schema.gmHero.id, jSwap.heroId!));
+        expect(archivedEllyAfter).toEqual(archivedEllyBefore);
+
+        const globalAfter = JSON.stringify(
+          await db.select().from(schema.character).where(eq(schema.character.id, globalId)),
+        );
+        expect(globalAfter).toBe(globalBefore);
+      } finally {
+        if (prevEnv === undefined) delete process.env.GM_HERO_BINDING_ENABLED;
+        else process.env.GM_HERO_BINDING_ENABLED = prevEnv;
       }
     });
   },

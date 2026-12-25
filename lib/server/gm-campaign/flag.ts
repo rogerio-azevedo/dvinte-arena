@@ -19,17 +19,21 @@ export function isGmArtifactsEnabled(
 
 /**
  * Vinculação/desvinculação de fichas pré-cadastradas a membros ativos da campanha e convite
- * direcionado de vinculação. Suporta kill-switch instantâneo (GM_HERO_BINDING_ENABLED=false)
- * e permanece fail-closed em produção até ativação explícita pós-migration 0028.
+ * direcionado de vinculação — fail-closed em TODOS os ambientes (desligado por padrão até
+ * ativação explícita via GM_HERO_BINDING_ENABLED=true).
+ *
+ * Política de rollback:
+ * - Antes de qualquer arquivamento em `gm_hero` (Step 1, flag OFF): rollback de binário/schema
+ *   para 0027 é seguro mediante guarda `scripts/db/rollback-0028-guard.sql`.
+ * - Depois que existir ao menos 1 `gm_hero` arquivado (Step 2, pós-ativação): o rollback seguro
+ *   obrigatório é o kill-switch `GM_HERO_BINDING_ENABLED=false` mantendo código 0028-aware + schema 0028.
  */
 export function isGmHeroBindingEnabled(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   if (!isGmCampaignEnabled(env)) return false;
   const raw = env.GM_HERO_BINDING_ENABLED?.trim().toLowerCase();
-  if (raw === "false" || raw === "0" || raw === "off") return false;
-  if (raw === "true" || raw === "1" || raw === "on") return true;
-  return env.NODE_ENV !== "production";
+  return raw === "true" || raw === "1" || raw === "on";
 }
 
 /**

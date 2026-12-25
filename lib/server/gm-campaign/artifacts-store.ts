@@ -433,7 +433,8 @@ async function detachInstanceFromHolderBuild(
       .from(gmHero)
       .where(and(eq(gmHero.id, holderId), eq(gmHero.campaignId, campaignId)))
       .for("update");
-    if (!hero) return;
+    // Preserva imutabilidade histórica de `gm_hero` arquivado ao retirar custódia de artefato
+    if (!hero || hero.status !== "active" || hero.archivedAt !== null) return;
     const nextBuild = detachArtifactFromBuild(hero.build, instanceId);
     await tx
       .update(gmHero)

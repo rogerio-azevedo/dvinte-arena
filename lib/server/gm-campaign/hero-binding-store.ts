@@ -73,7 +73,7 @@ function isMissingRelationOrColumnError(err: unknown): boolean {
   return code === "42P01" || code === "42703";
 }
 
-function requireHeroBindingEnabled(): void {
+export function requireHeroBindingEnabled(): void {
   if (!isGmHeroBindingEnabled()) {
     throw new GmCampaignError(
       "Vinculação de ficha da campanha indisponível.",
@@ -2057,15 +2057,6 @@ export async function listHeroBindingState(
   gmUserId: string,
   campaignId: string,
 ): Promise<GmHeroBindingStatePayload> {
-  if (!isGmHeroBindingEnabled()) {
-    return {
-      enabled: false,
-      invites: [],
-      recentAudit: [],
-      archivedHeroes: [],
-      archivedRoster: [],
-    };
-  }
   return withHeroBindingTx(
     async (tx) => {
       await requireGm(tx, campaignId, gmUserId);

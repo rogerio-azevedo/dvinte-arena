@@ -5,6 +5,7 @@ import {
 import { assertCampaignUuid, gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
 import {
   createHeroBindingInvite,
+  requireHeroBindingEnabled,
   revokeHeroBindingInvite,
 } from "@/lib/server/gm-campaign/hero-binding-store";
 
@@ -12,6 +13,7 @@ type Context = { params: Promise<{ campaignId: string }> };
 
 export function POST(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
+    requireHeroBindingEnabled();
     const { campaignId } = await ctx.params;
     const cid = assertCampaignUuid(campaignId);
     const input = await parseGmBody(request, gmHeroBindingInviteCreateSchema);
@@ -21,6 +23,7 @@ export function POST(request: Request, ctx: Context) {
 
 export function DELETE(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
+    requireHeroBindingEnabled();
     const { campaignId } = await ctx.params;
     const cid = assertCampaignUuid(campaignId);
     const input = await parseGmBody(request, gmHeroBindingInviteRevokeSchema);
