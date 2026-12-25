@@ -199,7 +199,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     const board = screen.getByTestId("showcase-board");
     for (const [label, id, miniId, size, kind, cue] of [
       [/Coruja-urso/, "coruja-urso", "owlbear", "large", "natural", "441 ms"],
-      [/Harpia/, "harpia", "harpy", "medium", "melee", "424 ms"],
+      [/^Harpia\s*Médio/, "harpia", "harpy", "medium", "melee", "424 ms"],
       [/Medusa/, "medusa", "medusa", "medium", "ranged", "565 ms"],
       [/Monte ambulante/, "monte-ambulante", "shambling-mound", "large", "natural", "519 ms"],
       [/Coruja-urso/, "coruja-urso", "owlbear", "large", "natural", "441 ms"],
@@ -844,6 +844,38 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Derro\s*Pequeno/, "derro", "small", "430 ms"],
       [/^Duplicante\s*Médio/, "doppelganger", "medium", "455 ms"],
       [/^Recuperador\s*Enorme/, "retriever", "huge", "555 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 21 monstrous humanoids and aberrations with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Bruxa verde\s*Médio/, "green-hag", "medium", "455 ms"],
+      [/^Grimlock\s*Médio/, "grimlock", "medium", "465 ms"],
+      [/^Harpia arqueira guerreira de 7º nível\s*Médio/, "harpy-archer-7th-level-fighter", "medium", "470 ms"],
+      [/^Phthisic\s*Grande/, "phthisic", "large", "515 ms"],
+      [/^Sahuagin\s*Médio/, "sahuagin", "medium", "450 ms"],
+      [/^Bruxa marinha\s*Médio/, "sea-hag", "medium", "455 ms"],
+      [/^Incorpóreo\s*Médio/, "unbodied", "medium", "455 ms"],
+      [/^Aboleth psiônico\s*Enorme/, "aboleth-psionic", "huge", "555 ms"],
+      [/^Athach\s*Enorme/, "athach", "huge", "570 ms"],
+      [/^Estrangulador\s*Pequeno/, "choker", "small", "430 ms"],
+      [/^Aboleth psiônico\s*Enorme/, "aboleth-psionic", "huge", "555 ms"],
     ] as const) {
       fireEvent.click(findBtn(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);

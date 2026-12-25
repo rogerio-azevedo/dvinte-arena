@@ -1,0 +1,302 @@
+[
+  {
+    "id": "green-hag",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/green-hag.glb",
+    "bytes": 121484,
+    "sha256": "da28b687e82ab2624589b79f1562db5f4b0c800f5e275de086412e6931eee217",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "grimlock",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/grimlock.glb",
+    "bytes": 100952,
+    "sha256": "6a0179ea0b7a709cd8928589b8035a05bba4f6600684587f48bdfb5d7b9f414f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.93
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "harpy-archer-7th-level-fighter",
+    "size": "medium",
+    "targetHeight": 1.12,
+    "url": "/minis/tokens/monsters/harpy-archer-7th-level-fighter.glb",
+    "bytes": 98180,
+    "sha256": "cf69def9694d09ed4ef04bd950a66e2fdf54b742a80268b6839313ad293f6678",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.28
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "phthisic",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/phthisic.glb",
+    "bytes": 112476,
+    "sha256": "83963a66ef11f95ec4cb038a23b5ee3630dec15e47e0decdddfcfb897ac0d05e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "sahuagin",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/sahuagin.glb",
+    "bytes": 121992,
+    "sha256": "f03f01cad67f7d1ab71154c7bfce59dd210091b0284e21cdd746c7a96cd6d2a4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "sea-hag",
+    "size": "medium",
+    "targetHeight": 1,
+    "url": "/minis/tokens/monsters/sea-hag.glb",
+    "bytes": 121420,
+    "sha256": "952f89a25e3f95f9f53e62fa75ea0cf79143a718b9ed45c46cb3d0d010e65932",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "unbodied",
+    "size": "medium",
+    "targetHeight": 1.06,
+    "url": "/minis/tokens/monsters/unbodied.glb",
+    "bytes": 79060,
+    "sha256": "4d60d5647ad349f6809cc04924e1c48822c2b66ca6994873f2620bdd199b02bd",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "aboleth-psionic",
+    "size": "huge",
+    "targetHeight": 1.85,
+    "url": "/minis/tokens/monsters/aboleth-psionic.glb",
+    "bytes": 137720,
+    "sha256": "1fc79a9ebdc7dab44e181f34f299f5be9f1139722cf95798f9c10f2355b7b1e7",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "athach",
+    "size": "huge",
+    "targetHeight": 2.34,
+    "url": "/minis/tokens/monsters/athach.glb",
+    "bytes": 113084,
+    "sha256": "92e8a8724682ef68b2d90ce2177596b07c533189256ba3c7405b7cf1a34d7279",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.14
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "choker",
+    "size": "small",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/choker.glb",
+    "bytes": 99140,
+    "sha256": "56095ebeb228d6bf2fc5b37f08fcf924f69b78d42e00d198a0a99da308922b30",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
