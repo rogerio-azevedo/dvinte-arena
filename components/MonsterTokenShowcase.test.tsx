@@ -313,4 +313,32 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("switches directly across Lote 02 felines and prehistoric beasts with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Guepardo\s*Médio/, "cheetah", "medium", "430 ms"],
+      [/^Leopardo\s*Médio/, "leopard", "medium", "455 ms"],
+      [/^Leão\s*Grande/, "lion", "large", "495 ms"],
+      [/^Tigre\s*Grande/, "tiger", "large", "505 ms"],
+      [/^Leão atroz\s*Grande/, "dire-lion", "large", "530 ms"],
+      [/^Tigre atroz\s*Grande/, "dire-tiger", "large", "540 ms"],
+      [/^Tigre lendário\s*Grande/, "legendary-tiger", "large", "550 ms"],
+      [/^Deinonychus\s*Grande/, "deinonychus", "large", "470 ms"],
+      [/^Megaraptor\s*Enorme/, "megaraptor", "huge", "540 ms"],
+      [/^Elasmossauro\s*Enorme/, "elasmosaurus", "huge", "560 ms"],
+      [/^Guepardo\s*Médio/, "cheetah", "medium", "430 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

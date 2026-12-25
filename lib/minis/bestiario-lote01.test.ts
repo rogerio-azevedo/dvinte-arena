@@ -42,9 +42,9 @@ describe("Bestiário Global — Lote 01 (equídeos e ursos)", () => {
       expect(entry?.token).toBe("unique");
       expect(miniSpec(c.id)?.url).not.toBe(KAYKIT_GENERIC_ENEMY);
     }
-    // Preserves unmapped monsters outside Lote 01 (e.g. Lote 02 cheetah / gnoll)
-    expect(miniSpec("cheetah")?.url).toBe(KAYKIT_GENERIC_ENEMY);
-    expect(miniSpec("gnoll")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    // Preserves unmapped monsters outside the CR 1–13 scope
+    expect(miniSpec("tarrasque")?.url).toBe(KAYKIT_GENERIC_ENEMY);
+    expect(miniSpec("cat")?.url).toBe(KAYKIT_GENERIC_ENEMY);
   });
 
   test.each(CASES)(

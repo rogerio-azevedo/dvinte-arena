@@ -1,0 +1,389 @@
+[
+  {
+    "id": "cheetah",
+    "label": "Guepardo",
+    "displayName": "Guepardo",
+    "url": "/minis/tokens/monsters/cheetah.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.7999999999999999,
+    "targetHeight": 0.72,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 430,
+    "walkTimeScale": 1.24,
+    "monsterIds": [
+      "cheetah"
+    ],
+    "notes": "Felino veloz Médio (1×1) de corpo esguio, marcas lacrimais escuras, manchas no dorso e bote ágil.",
+    "bytes": 592368,
+    "sha256": "ad1f9970625432d3f6049e3a9b401c8f1187143a80131b6581ad5c257fec6c95",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 0.86,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "leopard",
+    "label": "Leopardo",
+    "displayName": "Leopardo",
+    "url": "/minis/tokens/monsters/leopard.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.8666666666666667,
+    "targetHeight": 0.78,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 455,
+    "walkTimeScale": 1.12,
+    "monsterIds": [
+      "leopard"
+    ],
+    "notes": "Leopardo Médio (1×1) compacto com pelagem dourada, rosetas escuras e bote de garras/mordida.",
+    "bytes": 594536,
+    "sha256": "d9a862a20f683b2b86877a97f8f7de0849545dc7978e715ee0c37b7285d55508",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 0.91,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "lion",
+    "label": "Leão",
+    "displayName": "Leão",
+    "url": "/minis/tokens/monsters/lion.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.7866666666666666,
+    "targetHeight": 1.18,
+    "previewYaw": -0.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 495,
+    "walkTimeScale": 1.04,
+    "heavyImpactShake": 0.16,
+    "monsterIds": [
+      "lion"
+    ],
+    "notes": "Leão Grande (2×2) de pelagem fulva, juba volumosa castanho-escura e cauda com tufo.",
+    "bytes": 498488,
+    "sha256": "6e446e93400bb5e19e8ada1ad9f9002863c7008ec53c31b76277571cbc903392",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 0.99,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "tiger",
+    "label": "Tigre",
+    "displayName": "Tigre",
+    "url": "/minis/tokens/monsters/tiger.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.8266666666666667,
+    "targetHeight": 1.24,
+    "previewYaw": -0.74,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 505,
+    "walkTimeScale": 1.04,
+    "heavyImpactShake": 0.18,
+    "monsterIds": [
+      "tiger"
+    ],
+    "notes": "Tigre Grande (2×2) laranja-queimado com listras negras contínuas, focinho claro e patada de bote.",
+    "bytes": 511404,
+    "sha256": "a939ec189ad169efdb9ee3fcfd07548cdcd8ff316f387f980db34a67ba3d5b00",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 1.01,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-lion",
+    "label": "Leão atroz",
+    "displayName": "Leão atroz",
+    "url": "/minis/tokens/monsters/dire-lion.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.9466666666666667,
+    "targetHeight": 1.42,
+    "previewYaw": -0.7,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 530,
+    "walkTimeScale": 0.98,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "dire-lion"
+    ],
+    "notes": "Leão atroz pré-histórico com juba eriçada de placas ósseas, presas alongadas e olhar âmbar.",
+    "bytes": 497524,
+    "sha256": "e86129bd7474ea303383b30025fce0659297c4be93084d9e1381778d72ffdf32",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "dire-tiger",
+    "label": "Tigre atroz",
+    "displayName": "Tigre atroz",
+    "url": "/minis/tokens/monsters/dire-tiger.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.9733333333333333,
+    "targetHeight": 1.46,
+    "previewYaw": -0.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 540,
+    "walkTimeScale": 0.98,
+    "heavyImpactShake": 0.28,
+    "monsterIds": [
+      "dire-tiger"
+    ],
+    "notes": "Tigre atroz dente-de-sabre com presas curvas salientes, crista dorsal óssea e listras espessas.",
+    "bytes": 508320,
+    "sha256": "624938fbf51af6d6adb6e574ea3fa4175087a8ec71d19b9991bfbc0a0f84bc7a",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 1.08,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "legendary-tiger",
+    "label": "Tigre lendário",
+    "displayName": "Tigre lendário",
+    "url": "/minis/tokens/monsters/legendary-tiger.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.04,
+    "targetHeight": 1.56,
+    "previewYaw": -0.72,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 550,
+    "walkTimeScale": 1.08,
+    "heavyImpactShake": 0.32,
+    "monsterIds": [
+      "legendary-tiger"
+    ],
+    "notes": "Tigre lendário ancestral de pelagem marfim-prateada, listras índigo-negras, colar de juba e presas longas.",
+    "bytes": 525764,
+    "sha256": "9fcbcc1e9a122fec0cc332cc963be0d24122ec233f7383a8e1045b33b22eb401",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 1,
+      "Attack": 1.1,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "deinonychus",
+    "label": "Deinonychus",
+    "displayName": "Deinonychus",
+    "url": "/minis/tokens/monsters/deinonychus.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.8533333333333334,
+    "targetHeight": 1.28,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 470,
+    "walkTimeScale": 1.2,
+    "monsterIds": [
+      "deinonychus"
+    ],
+    "notes": "Predador bípede emplumado Grande (2×2) com crista rubra, cauda rígida e golpe de garra-foice.",
+    "bytes": 328560,
+    "sha256": "c2d2a328f9a19b495de4e476626b0faa503466fb3c1cc81dee81d16fa51dfad0",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.88,
+      "Attack": 0.9400000000000001,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "megaraptor",
+    "label": "Megaraptor",
+    "displayName": "Megaraptor",
+    "url": "/minis/tokens/monsters/megaraptor.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.9209302325581395,
+    "targetHeight": 1.98,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 540,
+    "walkTimeScale": 1.12,
+    "heavyImpactShake": 0.28,
+    "monsterIds": [
+      "megaraptor"
+    ],
+    "notes": "Megaraptor Enorme (3×3) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
+    "bytes": 330712,
+    "sha256": "4d484e82b73780e7820555132df7e493594a816517262b2b518d838206a518a0",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.88,
+      "Attack": 1.08,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "elasmosaurus",
+    "label": "Elasmossauro",
+    "displayName": "Elasmossauro",
+    "url": "/minis/tokens/monsters/elasmosaurus.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.8279069767441861,
+    "targetHeight": 1.78,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 560,
+    "walkTimeScale": 0.96,
+    "heavyImpactShake": 0.22,
+    "monsterIds": [
+      "elasmosaurus"
+    ],
+    "notes": "Plesiossauro marinho Enorme (3×3) com quatro nadadeiras e pescoço longo sinuoso em bote de mordida.",
+    "bytes": 301256,
+    "sha256": "c478da841ab8357c35a38fd0dbf28c8343ae90a8b60afc556caf95d60e3f949b",
+    "seconds": {
+      "Idle": 3,
+      "Walk": 1.56,
+      "Attack": 1.12,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  }
+]
