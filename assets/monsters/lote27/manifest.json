@@ -1,0 +1,312 @@
+[
+  {
+    "id": "magma-mephit",
+    "label": "Mefite do magma",
+    "size": "small",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/magma-mephit.glb",
+    "bytes": 165712,
+    "sha256": "fbc1da6af9372853bf46655f58d418415047b24d5a5b1c2de51aee03a7f40064",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "ooze-mephit",
+    "label": "Mefite do lodo",
+    "size": "small",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/ooze-mephit.glb",
+    "bytes": 160444,
+    "sha256": "e1eb7b8c4272dfa8dddf391698951acc326aa7f2a3bc66fa080d88ef483f0c17",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "salt-mephit",
+    "label": "Mefite do sal",
+    "size": "small",
+    "targetHeight": 0.77,
+    "url": "/minis/tokens/monsters/salt-mephit.glb",
+    "bytes": 157452,
+    "sha256": "e52d1f34f385388709f018d5b633a28fce624e61fb93c81cd328bf2d8f3b789d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "steam-mephit",
+    "label": "Mefite do vapor",
+    "size": "small",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/steam-mephit.glb",
+    "bytes": 153616,
+    "sha256": "3ea86132c3caa5a19ac62e517e6392c7b655187e7b40a15e64c7f8affa0b7ce2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "water-mephit",
+    "label": "Mefite da água",
+    "size": "small",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/water-mephit.glb",
+    "bytes": 160784,
+    "sha256": "49b6af4d9617dcfacf15f15ce4b23f17112d0d1f2d8bbbe380e44db792d72ef3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "juvenile-arrowhawk",
+    "label": "Arrowhawk juvenil",
+    "size": "small",
+    "targetHeight": 0.74,
+    "url": "/minis/tokens/monsters/juvenile-arrowhawk.glb",
+    "bytes": 146424,
+    "sha256": "5c584e5066523215e3470026607e1c92eba35e64aaa1b27a7154870f1d7df3a3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "adult-arrowhawk",
+    "label": "Arrowhawk adulto",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/adult-arrowhawk.glb",
+    "bytes": 146348,
+    "sha256": "cc2476934b6b989c71fe0a78fd6707a9828d949890ce50d6039cb6366350d29d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "elder-arrowhawk",
+    "label": "Arrowhawk ancião",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/elder-arrowhawk.glb",
+    "bytes": 146452,
+    "sha256": "3dcdfd0efed262364debc4899f06073cfaf6b6249e2d532974f25ae705d04404",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.92
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "juvenile-tojanida",
+    "label": "Tojanida juvenil",
+    "size": "small",
+    "targetHeight": 0.66,
+    "url": "/minis/tokens/monsters/juvenile-tojanida.glb",
+    "bytes": 178836,
+    "sha256": "7ce3de1b14332257501959deb2601e008d26d3d6e489348d68b446d1a4741b58",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "adult-tojanida",
+    "label": "Tojanida adulta",
+    "size": "medium",
+    "targetHeight": 0.88,
+    "url": "/minis/tokens/monsters/adult-tojanida.glb",
+    "bytes": 178864,
+    "sha256": "5209f15d442862ef973eb1db0b6f414fd92f851da6b27c64ac427e52f2a218f5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  }
+]

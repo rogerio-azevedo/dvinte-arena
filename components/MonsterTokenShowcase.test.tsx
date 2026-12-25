@@ -1049,4 +1049,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 27 mephits, arrowhawks, and tojanidas with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Mefite do magma\s*Pequeno/, "magma-mephit", "small", "440 ms"],
+      [/^Mefite do lodo\s*Pequeno/, "ooze-mephit", "small", "435 ms"],
+      [/^Mefite do sal\s*Pequeno/, "salt-mephit", "small", "435 ms"],
+      [/^Mefite do vapor\s*Pequeno/, "steam-mephit", "small", "425 ms"],
+      [/^Mefite da água\s*Pequeno/, "water-mephit", "small", "430 ms"],
+      [/^Arrowhawk juvenil\s*Pequeno/, "juvenile-arrowhawk", "small", "420 ms"],
+      [/^Arrowhawk adulto\s*Médio/, "adult-arrowhawk", "medium", "455 ms"],
+      [/^Arrowhawk ancião\s*Grande/, "elder-arrowhawk", "large", "510 ms"],
+      [/^Tojanida juvenil\s*Pequeno/, "juvenile-tojanida", "small", "425 ms"],
+      [/^Tojanida adulta\s*Médio/, "adult-tojanida", "medium", "455 ms"],
+      [/^Mefite do magma\s*Pequeno/, "magma-mephit", "small", "440 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
