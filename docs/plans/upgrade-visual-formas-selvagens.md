@@ -1,0 +1,26 @@
+# Upgrade visual — Formas Selvagens do Druida (Codex Astra)
+25/12/2026 · execução independente do hotfix do companion e do lote final do bestiário.
+Objetivo: elevar qualidade visual de todas as formas selvagens disponíveis no motor, sem alterar regras, IDs, tamanhos, trocas de forma, animações ou o Dino independente.
+
+## Inventário real
+O resolvedor `listEligibleTransformationForms(actor, "wild-shape")` em lib/rules/transformation.ts retornou 53 formas no perfil Druida 8/Metamorfo de Guerra 5 (nível total 13), e 76 no Druida 20, sem filtro artificial. Todas foram marcadas unique, mas qualidade visual não equivale a cobertura. Usar essa função para reconstruir a lista na base atual; não usar todos os monstros animal indiscriminadamente. Priorizar formas do Summit e opções que o Rogério citou: urso polar, águia. Nenhuma mudança de fichas ou dados privados é necessária.
+
+**Primeiro lote sugerido:** bear-polar, eagle, bear-brown, bear-black, dire-bear, dire-lion, tiger, dire-wolf, fleshraker, megaraptor (verifique se já são Codex premium; se sim, manter e antecipar próximas formas). 
+**53 Summit:** fleshraker, megaraptor, deinonychus, bear-brown, bear-polar, dire-wolf, dire-lion, tiger, wolf, bear-black, eagle, dire-boar, dire-ape, octopus-giant, rhinoceros, shark-large, bison, dire-wolverine, lion, warhorse-heavy, dire-bat, manta-ray, ape, camel, wolverine, warhorse-light, horse-light, horse-heavy, constrictor-snake, crocodile, dire-weasel, cheetah, boar, lizard-monitor, leopard, squid, mule, dire-badger, shark-medium, snake-large-viper, porpoise, donkey, dog-riding, hyena, octopus, pony, pony-war, snake-medium-viper, baboon, dog, dire-rat, badger, snake-small-viper.
+**23 adicionais Druida20:** legendary-bear, tyrannosaurus, dire-shark, dire-tiger, triceratops, squid-giant, dire-bear, constrictor-snake-giant, elephant, elasmosaurus, shark-huge, orca, crocodile-giant, snake-huge-viper, owl, hawk, monkey, weasel, cat, lizard, raven, rat, snake-tiny-viper.
+Este inventário representa as formas que o aplicativo expõe hoje, não uma declaração de implementação completa de toda a Forma Selvagem 3.5.
+
+## Execução em lotes
+1. Worktree dedicada em branch a partir de origin/main atualizado. Não tocar main, worktrees dos agentes, dados reais ou feature flags. Preservar assets Codex/Astra anteriores, identificar origem por git log e scripts/manifest. Audit com id, autor/origem, hash, qualidade antes→depois, decisão manter/refazer e preview.
+2. Fazer 2 primeiros (urso polar e águia) assim que auditados; capturas realistas em pose, escala e iluminação iguais antes/depois. Se já premium, documentar a decisão e selecionar outras duas para comparação. Modelo com anatomia crível, proporções, silhueta, materiais trabalhados e animações naturais, sem look caixa/primitivos. Seguir qualidade dos upgrades Codex de lobos/felinos/goblins. Não reutilizar um corpo genérico indiscriminadamente, manter diferenciação visível por espécie/tamanho.
+3. Continuar em lotes de até 10, commits separados, IDs e caminhos GLB existentes, materiais/rig/escala/origem de token estáveis, animações exigidas pelo runtime (idle, walk, attack, hit, death e outras quando aplicáveis), animação de voo da águia sem mudar regra de altitude. Validar mudança dinâmica, não trocar ataques/estatísticas, nenhuma mudança na mecânica. Fleshraker distinto de fleshraker-dino; preservar Dino próprio e original dos jogadores.
+4. Verificar GLB magic, comprimento, carregamento, scale/bounds, animações, materiais e texturas, visual de frente/lado/3D em fundo similar ao jogo. Registrar qualidade e screenshots; nenhum asset já melhorado pelo Codex pode ser rebaixado. Verificar catálogos/manifest apenas se necessário, sem alterar itens/feats/spells. Executar testes de registro, transformation e build, testes visuais reais ou preview da metamorfose.
+5. Entregar lote por lote em commits locais e previews; avisar Buddy para coordenar publicação serializada sem competir com companion/Pele de Árvore nem bestiário. Não push/deploy por conta própria. Encerrar apenas após auditoria das 76 (upgraded ou premium preservado) e confirmação de produção dos lotes aprovados.
+
+
+## Execução local a partir de 030a005
+
+O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na base, o autor Git e os hashes. A autoria Git é comum aos vários lotes. A identificação dos trabalhos anteriores considera também o histórico dos rigs. Os [modelos preservados](wildshape/preserved.png) são os lobos 4221116, felinos 8e3984c, Fleshraker e8fb391 (crista, cauda e garras com ataques próprios) e o morcego atroz 45b8942, do piloto de Valdória, com membranas e mergulho específico. Dino Sauro fica fora do inventário.
+
+### Lote A · seis modelos
+[Polar e águia em três ângulos](wildshape/first.png) e [outros quatro ursos](wildshape/bears.png). Capturas do GLTFLoader em Idle no tempo zero. O par principal usa câmera fixa por espécie. A malha passou de peças facetadas para contornos contínuos de tronco e focinho, dedos e garras separados e asas com penas sobrepostas. Mantidos os cinco clipes, alturas e pontos de impacto. A águia tem defasagem nas pontas das asas. A queda dos ursos com chifres foi ajustada após o teste de altura. Testes Vitest dos lotes 01/34, registro e transformação passaram, incluindo as duas trocas e reversões via applyAction. Sem publicar.

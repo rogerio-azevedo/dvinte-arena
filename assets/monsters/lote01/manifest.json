@@ -220,8 +220,8 @@
       "bear-black"
     ],
     "notes": "Urso negro Médio (1×1) de pelagem escura, focinho castanho-claro e patada erguida.",
-    "bytes": 451824,
-    "sha256": "9e72634bedfea75dcba851ef262ad776eb399837d8cb9211c0bd6af4efe00ff7",
+    "bytes": 420644,
+    "sha256": "6e1f425904a3e944729af75ac0f076ab855cdad0f46f66ad35fce347796858e9",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -259,8 +259,8 @@
       "bear-brown"
     ],
     "notes": "Urso pardo Grande (2×2) com corcova muscular nos ombros, pelagem canela e garras curvas.",
-    "bytes": 453096,
-    "sha256": "d0111cdb760173ba23e97686fbd2ab0da1df7bc0d0e4533916b286706215f9c6",
+    "bytes": 427700,
+    "sha256": "75e488bed8d5b48ea951777abf992a2666c78bf8c31baae3d0fbdeb14ba988a6",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -298,8 +298,8 @@
       "bear-polar"
     ],
     "notes": "Urso polar ártico com pescoço mais alongado, crânio afilado, pelagem marfim e patas largas.",
-    "bytes": 453560,
-    "sha256": "3d953281964354e54933a918e6fbbae201faf1829cd018d34746cb8cd343201d",
+    "bytes": 422180,
+    "sha256": "0f7c5efdd0082b2c9858dc28a99462abb1cdd3620e1df93faca86cb813f7be69",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -337,8 +337,8 @@
       "dire-bear"
     ],
     "notes": "Urso atroz pré-histórico com cristas ósseas nos ombros e dorso, presas salientes e garras longas.",
-    "bytes": 453536,
-    "sha256": "9edf1c1fabb19243eb06c44b9ad16b5f59c30b0f205cf931ef3d0e2192ff5e4a",
+    "bytes": 432256,
+    "sha256": "50e86c2b48f4a80269b43406da426ec70f80dff1e3e6ac958f6c3e97057121a0",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -376,8 +376,8 @@
       "legendary-bear"
     ],
     "notes": "Urso lendário ancestral com juba prateada, porte monumental, cicatrizes de batalha e olhar âmbar.",
-    "bytes": 476732,
-    "sha256": "6814cff1b12918f48d42d1c3cd9836c396922484d3702625070397c75315ca77",
+    "bytes": 430312,
+    "sha256": "c9b9188c3d248df28d5373cc72bbd22a654a2599982805f6579a76ab94db9f8d",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,

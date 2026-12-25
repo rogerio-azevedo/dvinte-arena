@@ -222,8 +222,8 @@
     "size": "small",
     "targetHeight": 0.7,
     "url": "/minis/tokens/monsters/eagle.glb",
-    "bytes": 122436,
-    "sha256": "b54321193a09c477e361ac457de60ae5e2b93b78bc4f96f0ea2735194f0a99c8",
+    "bytes": 208960,
+    "sha256": "87d732f4ad954b87b4655660374346bc00eb03694551a6924dcd41330d821ade",
     "clips": [
       {
         "name": "Idle",

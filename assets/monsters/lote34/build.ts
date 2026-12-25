@@ -1,3 +1,4 @@
+import { surface } from "../wildshape/surface";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -614,59 +615,70 @@ function buildDonkey(impactCueMs: number) {
 
 // 8. EAGLE — Noble broad-winged Small raptor with white head & fan tail, dark espresso plumage & hooked golden beak/talons
 function buildEagle(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
-  const plumage = 0x3f2818;
-  const wingTip = 0x22160e;
-  const white = 0xf4efe4;
-  const gold = 0xf0b829;
-  const talon = 0x26201c;
-  const eye = lit(0xffd24c);
-
-  const root = new T.Group();
-  root.name = "Root";
-  const body = joint(root, "Body", [0, 0.36, 0]);
-
-  rock(body, plumage, [0, 0.02, 0], [0.145, 0.135, 0.24], [-0.28, 0, 0], true);
-  // Broad white fan tail
-  const tail = joint(body, "Tail", [0, -0.04, -0.22]);
-  for (const fi of [-2, -1, 0, 1, 2]) {
-    rod(tail, white, [fi * 0.025, 0, 0], [fi * 0.062, -0.04, -0.24], 0.026, 0.014, 5);
+  const root=new T.Group();
+  root.name="Root";
+  const {loft,oval,finish}=surface(root);
+  const brown=0x583422, dark=0x291e1c, ivory=0xfff9e9, gold=0xffbb28;
+  const body=joint(root,"Body",[0,.36,0]);
+  loft("Body",brown,[[0,-.055,-.28,.046,.051],[0,-.025,-.18,.106,.095],
+    [0,.003,-.065,.143,.137],[0,.025,.058,.156,.151],[0,.058,.15,.122,.124],
+    [0,.088,.225,.075,.074]],20);
+  const head=joint(body,"Head",[0,.13,.2]);
+  loft("Head",ivory,[[0,-.043,-.135,.067,.061],[0,-.028,-.071,.112,.11],
+    [0,.014,.002,.101,.097],[0,.028,.058,.081,.076],[0,.02,.108,.049,.046]],18);
+  loft("Head",gold,[[0,.023,.075,.049,.034],[0,.018,.125,.043,.035],
+    [0,.012,.163,.033,.032],[0,-.008,.188,.024,.018],[0,-.046,.19,.003,.003]],14);
+  loft("Head",0xb97615,[[0,-.01,.084,.039,.017],[0,-.02,.128,.033,.012],[0,-.021,.175,.009,.003]]);
+  const tail=joint(body,"Tail",[0,-.04,-.22]);
+  for(let j=-5;j<=5;j++){
+    loft("Tail",j%2?0xeee2cd:ivory,[[j*.009,.005,0,.019,.011],[j*.02,0,-.112,.028,.012],
+      [j*.031,-.026,-.246+.001*j*j,.023,.006],[j*.032,-.03,-.27+.001*j*j,.006,.003]],8);
   }
-
-  const head = joint(body, "Head", [0, 0.13, 0.2]);
-  rock(head, white, [0, 0.04, 0.02], [0.095, 0.09, 0.105], [0, 0, 0], true);
-  // Fierce hooked yellow eagle beak
-  rod(head, gold, [0, 0.035, 0.1], [0, 0.015, 0.22], 0.042, 0.018, 6);
-  rod(head, gold, [0, 0.015, 0.21], [0, -0.045, 0.235], 0.018, 0.005, 5);
-  for (const s of SIDES) {
-    rock(head, eye, [s * 0.056, 0.058, 0.08], [0.018, 0.016, 0.015], [0, 0, 0], true);
-  }
-
-  // Broad soaring wings with fingered primary feathers
-  const wings = SIDES.map((s) => {
-    const inner = joint(body, s < 0 ? "WingR" : "WingL", [s * 0.12, 0.07, 0.05]);
-    rock(inner, plumage, [s * 0.22, 0.04, -0.03], [0.24, 0.035, 0.16], [0.08, 0, s * 0.15], true);
-    const outer = joint(inner, s < 0 ? "WingTipR" : "WingTipL", [s * 0.4, 0.06, -0.02]);
-    rock(outer, wingTip, [s * 0.18, -0.01, -0.04], [0.2, 0.024, 0.12], [0.1, 0, s * -0.14], true);
-    for (let f = 0; f < 4; f++) {
-      rod(outer, wingTip, [s * 0.28, -0.01, 0.03 - f * 0.045], [s * 0.44, 0.01 - f * 0.015, 0.01 - f * 0.065], 0.016, 0.006, 4);
+  const wings=SIDES.map(s=>{
+    const suffix=s<0?"R":"L";
+    oval("Head",dark,[s*.065,.041,.077],[.021,.02,.019]);
+    oval("Head",gold,[s*.074,.042,.084],[.014,.014,.015]);
+    oval("Head",0x0e1015,[s*.081,.043,.091],[.009,.01,.009]);
+    oval("Head",dark,[s*.031,.029,.142],[.006,.004,.01]);
+    loft("Head",ivory,[[s*.026,.051,.111,.009,.008],[s*.075,.062,.081,.014,.013],[s*.098,.057,.026,.009,.007]]);
+    for(let i=0;i<6;i++){
+      const z=.046-i*.024;
+      loft("Head",i%2?ivory:0xeaddc8,[[s*.075,.021,z,.022,.02],[s*.085,-.044,z-.024,.024,.023],
+        [s*.091,-.101+.005*i,z-.071,.004,.004]],8);
     }
-    return { s, inner, outer };
-  });
-
-  // Feathered legs + gripping yellow talons
-  const talons = SIDES.map((s) => {
-    const leg = joint(body, s < 0 ? "TalonR" : "TalonL", [s * 0.075, -0.08, 0.02]);
-    rod(leg, plumage, [0, 0, 0], [0, -0.11, 0.02], 0.044, 0.026, 6);
-    rod(leg, gold, [0, -0.11, 0.02], [0, -0.22, 0.05], 0.022, 0.016, 5);
-    for (const ci of [-1, 0, 1]) {
-      rod(leg, talon, [ci * 0.022, -0.22, 0.05], [ci * 0.032, -0.25, 0.13], 0.01, 0.002, 4);
+    const inner=joint(body,"Wing"+suffix,[s*.12,.07,.05]);
+    const outer=joint(inner,"WingTip"+suffix,[s*.4,.06,-.02]);
+    loft(inner.name,brown,[[0,0,0,.124,.063],[s*.12,.021,-.02,.151,.054],
+      [s*.26,.044,-.015,.154,.045],[s*.4,.06,.012,.11,.031],[s*.438,.06,.009,.06,.02]]);
+    loft(outer.name,brown,[[0,0,.026,.109,.032],[s*.09,0,.017,.112,.03],
+      [s*.22,-.008,-.023,.096,.024],[s*.31,-.016,-.045,.041,.014]]);
+    for(let i=0;i<11;i++){
+      const u=i/10,x=.015+u*.38;
+      loft(inner.name,i%2?0x473027:0x36251f,[[s*x,x*.152,-.03,.032,.017],
+        [s*(x+.016),x*.156,-.16,.04,.015],[s*(x+.034),x*.16-.018,-.292+.042*u,.034,.01],
+        [s*(x+.04),x*.16-.023,-.317+.043*u,.007,.003]],8);
+      loft(inner.name,i%2?0x704a33:0x603b28,[[s*x,x*.15+.04,.062,.029,.018],
+        [s*(x+.008),x*.15+.043,-.062,.035,.018],[s*(x+.033),x*.15+.007,-.205,.003,.003]],8);
     }
-    return { s, leg };
+    for(let i=0;i<10;i++){
+      const u=i/9,x=.44-.34*u*u,z=.04-.35*u;
+      loft(outer.name,i%2?dark:0x382823,[[s*.022,0,.063-u*.13,.028,.014],
+        [s*x*.58,-.006,z*.54,.043,.016],[s*x*.91,-.009,z*.91,.029,.009],
+        [s*x,.015-u*.04,z,.004,.003]],10);
+    }
+    return {inner,outer,s};
   });
-
+  const talons=SIDES.map(s=>{
+    const leg=joint(body,s<0?"TalonR":"TalonL",[s*.075,-.08,.02]);
+    loft(leg.name,brown,[[0,0,0,.058,.065],[0,-.052,-.01,.053,.062],[0,-.125,-.019,.026,.035]]);
+    loft(leg.name,gold,[[0,-.109,-.019,.024,.023],[0,-.154,-.009,.018,.019],[0,-.211,.042,.021,.027]]);
+    for(const j of [-1,0,1]){
+      loft(leg.name,gold,[[0,-.204,.037,.016,.014],[j*.023,-.212,.072,.014,.013],[j*.036,-.223,.095,.011,.011]],8);
+      loft(leg.name,0x221715,[[j*.036,-.223,.095,.011,.011],[j*.041,-.236,.111,.008,.008],[j*.04,-.259,.104,.002,.002]],8);
+    }
+    return {s,leg};
+  });
   finish();
-  optimizeBipedGeometry(root);
 
   function pose(name: string, t: number) {
     const idle = name === "Idle";
@@ -688,7 +700,7 @@ function buildEagle(impactCueMs: number) {
     tail.rotation.set(strike * 0.24 + (idle ? sin(u) * 0.08 : 0), 0, 0);
     for (const w of wings) {
       w.inner.rotation.set(0, -fall * w.s * 0.62, w.s * (flap * (1 - fall)));
-      w.outer.rotation.set(0, -fall * w.s * 0.55, w.s * ((flap * 0.45 - 0.12) * (1 - fall)));
+      w.outer.rotation.set(0, -fall * w.s * 0.55, w.s * ((flap * 0.45 - 0.12 + (idle || walk ? .12 * cos(walk ? 2*u : u) : 0)) * (1 - fall)));
     }
     for (const tl of talons) {
       tl.leg.rotation.set(attack ? -0.95 * strike + 0.35 * load : walk ? 0.3 : fall * 1.15, 0, 0);

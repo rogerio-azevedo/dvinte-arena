@@ -981,3 +981,39 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
     expect(dinoAfterRevert.naturalArmor).toBe(8);
   });
 });
+
+describe("Miniaturas em Forma Selvagem", () => {
+  test("o catálogo oferece modelos próprios nos dois perfis", () => {
+    const summit = combatantFromBuild(makeDruidWarshaperBuild(), { x: 2, y: 2 });
+    for (const [actor, count] of [
+      [summit, 53],
+      [{ ...summit, level: 20, druidLevel: 20, warshaperLevel: undefined }, 76],
+    ] as const) {
+      const forms = listEligibleTransformationForms(actor, "wild-shape");
+      expect(forms).toHaveLength(count);
+      expect(forms.every((f) => f.visualAssetStatus === "unique")).toBe(true);
+    }
+  });
+
+  test.each(["bear-polar", "eagle"])("%s troca e restaura a miniatura em combate", (formId) => {
+    const hero = combatantFromBuild(makeDruidWarshaperBuild(), { x: 2, y: 2 });
+    hero.initiativeBonus = 20;
+    const base = figureLoadoutKey(hero);
+    const actorId = hero.id;
+    let state = startCombat({
+      seed: 42,
+      party: [hero],
+      monsters: [makeDummyEnemy({ position: { x: 8, y: 8 }, initiativeBonus: -20 })],
+      map: openMap(),
+    });
+    state = applyAction(state, { type: "transform", actorId, formId, transformationSource: "wild-shape" });
+    const animal = state.combatants.find((c) => c.id === actorId)!;
+    expect(animal.miniId).toBe(formId);
+    expect(miniSpec(animal.miniId!)?.url).toBe(`/minis/tokens/monsters/${formId}.glb`);
+    expect(figureLoadoutKey(animal)).not.toBe(base);
+    state = applyAction(state, { type: "end-turn", actorId });
+    state = applyAction(state, { type: "end-turn", actorId: "enemy-1" });
+    state = applyAction(state, { type: "revert-form", actorId });
+    expect(figureLoadoutKey(state.combatants.find((c) => c.id === actorId)!)).toBe(base);
+  });
+});

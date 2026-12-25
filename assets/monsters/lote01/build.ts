@@ -1,3 +1,4 @@
+import { surface } from "../wildshape/surface";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -807,185 +808,64 @@ function buildEquid(id: string): Lote01Rig {
 
 function buildBear(id: string): Lote01Rig {
   const s = BEAR_SPECS[id]!;
-  const brush = sculpt();
-  const { rock, rod, lit, finish } = brush;
-  const eyeColor = s.litEye ? lit(s.eye) : s.eye;
-
   const root = new T.Group();
   root.name = "Root";
   const body = joint(root, "Body", [0, s.bodyY, 0]);
 
-  // Heavy ursine torso: barrel, deep chest, muscular rump, shoulder hump
-  rock(body, s.fur, [0, 0.02, 0], [s.chestW * 0.96, s.barrelH, s.barrelL], [0, 0, 0], true);
-  rock(
-    body,
-    s.belly,
-    [0, -s.barrelH * 0.34, 0.02],
-    [s.chestW * 0.88, s.barrelH * 0.7, s.barrelL * 0.84],
-    [0, 0, 0],
-    true,
-  );
-  // Massive shoulders & organically blended grizzly hump
-  rock(
-    body,
-    s.fur,
-    [0, 0.06, s.barrelL * 0.44],
-    [s.chestW * 1.06, s.barrelH * 1.02, s.barrelL * 0.56],
-    [0, 0, 0],
-    true,
-  );
-  rock(
-    body,
-    s.fur,
-    [0, s.barrelH * 0.42 + s.shoulderHump * 0.32, s.barrelL * 0.34],
-    [s.chestW * 0.94, s.barrelH * 0.56 + s.shoulderHump * 0.38, s.barrelL * 0.62],
-    [-0.14, 0, 0],
-    true,
-  );
-  // Heavy hindquarters
-  rock(
-    body,
-    s.fur,
-    [0, 0.02, -s.barrelL * 0.56],
-    [s.chestW * 0.98, s.barrelH * 0.96, s.barrelL * 0.52],
-    [0, 0, 0],
-    true,
-  );
-
-  // Silver mane ruff for legendary bear (swept back cleanly into shoulders)
-  if (s.silverMane) {
-    const silver = 0xc2ceda;
-    const frost = 0x8e9cab;
-    rock(body, silver, [0, s.barrelH * 0.42, s.barrelL * 0.42], [s.chestW * 1.1, s.barrelH * 0.72, s.barrelL * 0.58], [-0.14, 0, 0], true);
-    for (let i = 0; i < 6; i++) {
-      const ang = ((i - 2.5) / 2.5) * 1.1;
-      rod(
-        body,
-        i % 2 === 0 ? silver : frost,
-        [Math.sin(ang) * s.chestW * 0.82, s.barrelH * 0.45 + Math.cos(ang) * 0.22, s.barrelL * 0.55],
-        [Math.sin(ang) * s.chestW * 1.08, s.barrelH * 0.28 + Math.cos(ang) * 0.28, s.barrelL * 0.08],
-        0.072,
-        0.016,
-        6,
-      );
-    }
-  }
-
-  // Prehistoric dire bone/keratin ridges & shoulder spurs (flush, no floating scar rod)
-  if (s.direRidges) {
-    const ridgeCol = s.silverMane ? 0xd9ceb8 : 0xc6b392;
-    for (let i = 0; i < 5; i++) {
-      const z = s.barrelL * (0.48 - i * 0.24);
-      const h = (0.16 - i * 0.02) * (s.silverMane ? 1.12 : 1.0);
-      rod(
-        body,
-        ridgeCol,
-        [0, s.barrelH * 0.78 + (i < 2 ? s.shoulderHump * 0.4 : 0), z],
-        [0, s.barrelH * 0.78 + (i < 2 ? s.shoulderHump * 0.4 : 0) + h, z - 0.14],
-        0.058,
-        0.008,
-        5,
-      );
-    }
-    for (const side of SIDES) {
-      rod(
-        body,
-        ridgeCol,
-        [side * s.chestW * 0.88, s.barrelH * 0.46, s.barrelL * 0.4],
-        [side * (s.chestW * 1.18), s.barrelH * 0.68, s.barrelL * 0.2],
-        0.052,
-        0.01,
-        5,
-      );
-    }
-  }
-
-  // Neck
-  const neck = joint(body, "Neck", [0, s.barrelH * 0.24, s.barrelL * 0.68]);
-  const neckEnd: Point = [0, 0.08, s.neckLen];
-  rod(neck, s.fur, [0, -0.02, -0.06], neckEnd, s.chestW * 0.72, s.chestW * 0.54, 8);
-  if (s.silverMane) {
-    rock(neck, 0xc2ceda, [0, 0.08, s.neckLen * 0.1], [s.chestW * 0.66, 0.22, 0.24], [0, 0, 0], true);
-  }
-
-  // Head & Articulated Jaw
-  const head = joint(neck, "Head", [0, 0.09, s.neckLen + 0.04]);
-  const headW = s.chestW * (id === "bear-polar" ? 0.5 : 0.6);
-  const headH = s.chestW * (id === "bear-polar" ? 0.46 : 0.54);
-  // Broad cranium + heavy brow
-  rock(head, s.fur, [0, 0.02, 0.04], [headW, headH, headW * 1.05], [0, 0, 0], true);
-  rock(head, s.shade, [0, headH * 0.55, 0.08], [headW * 0.88, headH * 0.38, headW * 0.72], [0, 0, 0], true);
-  // Snout / Muzzle
-  rod(head, s.muzzle, [0, -0.01, 0.08], [0, -0.04, 0.08 + s.snoutLen], headW * 0.62, headW * 0.42, 8);
-  // Glossy black bear nose
-  rock(head, s.nose, [0, -0.02, 0.08 + s.snoutLen + 0.025], [headW * 0.34, headW * 0.26, 0.042], [0, 0, 0], true);
-  // Upper fangs
-  for (const side of SIDES) {
-    rod(
-      head,
-      0xf5ecd5,
-      [side * headW * 0.28, -0.055, 0.08 + s.snoutLen * 0.74],
-      [side * headW * 0.3, -0.055 - s.fangLen, 0.08 + s.snoutLen * 0.82],
-      0.018,
-      0.003,
-      5,
-    );
-  }
-  // Eyes & Dire brow horns
-  for (const side of SIDES) {
-    rock(head, 0x181312, [side * headW * 0.62, 0.055, 0.14], [0.028, 0.028, 0.028], [0, 0, 0], true);
-    rock(head, eyeColor, [side * headW * 0.67, 0.056, 0.155], [0.02, 0.02, 0.02], [0, 0, 0], true);
-    if (!s.litEye) {
-      rock(head, 0xffffff, [side * headW * 0.71, 0.064, 0.165], [0.007, 0.007, 0.007], [0, 0, 0], true);
-    }
-    if (s.direRidges) {
-      rod(
-        head,
-        s.silverMane ? 0xd9ceb8 : 0xc6b392,
-        [side * headW * 0.62, headH * 0.56, 0.12],
-        [side * headW * 1.05, headH * 0.92, -0.02],
-        0.036,
-        0.006,
-        5,
-      );
-    }
-  }
-
-  // Articulated Jaw with tongue & lower canines
-  const jaw = joint(head, "Jaw", [0, -0.06, 0.06]);
-  rod(jaw, s.shade, [0, -0.015, 0.02], [0, -0.04, 0.02 + s.snoutLen * 0.88], headW * 0.5, headW * 0.34, 7);
-  rock(jaw, 0xb84c50, [0, 0.002, 0.09], [headW * 0.24, 0.018, s.snoutLen * 0.42], [0, 0, 0], true);
-  for (const side of SIDES) {
-    rod(
-      jaw,
-      0xf5ecd5,
-      [side * headW * 0.22, -0.01, s.snoutLen * 0.72],
-      [side * headW * 0.24, -0.01 + s.fangLen * 0.85, s.snoutLen * 0.82],
-      0.016,
-      0.003,
-      5,
-    );
-  }
-
-  // Rounded Bear Ears
-  const ears: T.Group[] = [];
-  for (const side of SIDES) {
-    const ear = joint(head, side < 0 ? "EarR" : "EarL", [
-      side * headW * 0.68,
-      headH * 0.78,
-      -0.01,
-    ]);
-    const r = 0.048 * s.earScale;
-    rock(ear, s.fur, [0, 0.02, 0], [r, r * 1.05, r * 0.55], [0, 0, -side * 0.22], true);
-    rock(ear, s.shade, [0, 0.02, 0.015], [r * 0.6, r * 0.65, r * 0.3], [0, 0, -side * 0.22], true);
+  const { loft, oval, finish } = surface(root);
+  const polar = id === "bear-polar";
+  const fur = polar ? 0xf3efe4 : s.fur;
+  const shadow = polar ? 0xd3c8af : s.shade;
+  const w = s.chestW, h = s.barrelH, l = s.barrelL;
+  // Pelvis, lumbar dip, withers and deep brisket.
+  loft("Body",fur,[
+    [0,.03,-1.07*l,.26*w,.32*h],[0,.025,-.96*l,.7*w,.72*h],
+    [0,.02,-.73*l,.98*w,.98*h],[0,.02,-.45*l,w,h],
+    [0,0,-.16*l,.93*w,.95*h],[0,.015,.14*l,w,1.04*h],
+    [0,.025+s.shoulderHump*.28,.42*l,1.06*w,1.04*h+.44*s.shoulderHump],
+    [0,.04,.67*l,.99*w,1.04*h],[0,.025,.87*l,.78*w,.86*h],
+    [0,.018,1.02*l,.42*w,.54*h],[0,.02,1.06*l,.1*w,.24*h]
+  ],24);
+  const neck = joint(body,"Neck",[0,h*.24,l*.68]);
+  const head = joint(neck,"Head",[0,.09,s.neckLen+.04]);
+  const jaw = joint(head,"Jaw",[0,-.06,.06]);
+  const nw = w*(polar?.58:.72);
+  loft("Neck",fur,[[0,.01,-.19,w*.8,h*.88],[0,.03,0,w*.86,h*.93],
+    [0,.06,s.neckLen*.48,nw*1.19,nw*1.2],[0,.082,s.neckLen*.84,nw,nw],
+    [0,.09,s.neckLen+.07,nw*.72,nw*.77]],20);
+  const a=w*(polar?.54:.63), d=s.snoutLen+.037;
+  loft("Head",fur,[[0,.02,-.13,.48*a,.5*a],[0,.018,-.066,.89*a,.89*a],
+    [0,.012,.024,a,.94*a],[0,.014,.092,.92*a,.82*a],
+    [0,.01,.15,.73*a,.63*a],[0,.002,d*.61,.53*a,.46*a],
+    [0,-.012,d*.83,.47*a,.37*a],[0,-.014,d,.35*a,.29*a]],20);
+  oval("Head",s.nose,[0,.003,d],[.36*a,.23*a,.036]);
+  loft("Jaw",shadow,[[0,-.01,-.05,.61*a,.42*a],[0,-.025,.05,.57*a,.28*a],
+    [0,-.031,d*.55,.43*a,.21*a],[0,-.025,d-.075,.33*a,.17*a]],14);
+  oval("Jaw",0x361f21,[0,.002,d*.48],[.4*a,.013,d*.35]);
+  oval("Jaw",0xac595b,[0,.012,d*.48],[.26*a,.009,d*.31]);
+  const ears:T.Group[]=[];
+  for(const side of SIDES){
+    const ear=joint(head,side<0?"EarR":"EarL",[side*a*.7,a*.8,-.01]);
     ears.push(ear);
+    const r=.054*s.earScale;
+    oval(ear.name,fur,[0,0,0],[r,r*1.13,r*.53]);
+    oval(ear.name,polar?0x847863:shadow,[0,.004,r*.33],[r*.66,r*.74,r*.27]);
+    oval("Head",0x1a1210,[side*a*.65,.048,.147],[.021,.018,.021]);
+    oval("Head",0xffebcc,[side*(a*.65+.01),.054,.164],[.004,.004,.004]);
+    oval("Head",0x040306,[side*a*.17,.01,d+.029],[.012,.008,.009]);
+    loft("Head",fur,[[side*a*.38,.066,.159,.008,.009],[side*a*.65,.074,.12,.023,.018],[side*a*.89,.063,.062,.032,.026]]);
+    loft("Head",0xf5e4bb,[[side*a*.31,-.042,d*.76,.016,.016],[side*a*.32,-.068,d*.78,.014,.014],[side*a*.3,-.055-s.fangLen,d*.8,.002,.002]],8);
+    // Broken silhouette around cheek, throat and shoulder.
+    for(let k=0;k<7;k++){
+      const z=l*(.26+.078*k);
+      loft("Body",s.silverMane?0xd3deeb:fur,[[side*w*.7,.16,z,.052,.069],
+        [side*w*.94,.11,z-.036,.055,.061],[side*w*1.036,.047-.025*(k%3),z-.1,.004,.009]],8);
+    }
+    if(s.direRidges) loft("Head",0xcebc96,[[side*a*.71,.07,.08,.046,.045],[side*a,.14,.03,.03,.03],[side*a*1.16,.21,-.06,.003,.003]]);
   }
+  const tail0=joint(body,"Tail0",[0,.04,-l*.94]);
+  oval("Tail0",fur,[0,-.02,-.05],[.072,.072,.082]);
 
-  // Short fluffy ursine tail
-  const tail0 = joint(body, "Tail0", [0, 0.04, -s.barrelL * 0.94]);
-  rock(tail0, s.shade, [0, -0.02, -0.05], [0.072, 0.072, 0.082], [0, 0, 0], true);
-
-  // 4 Heavy Ursine Legs + Clawed Paws (wider Z stance so limbs stand like stout pillars)
   const legDefs: Array<{ name: string; side: -1 | 1; rear: boolean; hip: Point; foot: Point }> = [
     {
       name: "FR",
@@ -1023,29 +903,19 @@ function buildBear(id: string): Lote01Rig {
     const lower = joint(root, `LegLower${def.name}`);
     const foot = joint(root, `Paw${def.name}`);
 
-    rod(upper, s.fur, [0, 0, 0], [0, 1, 0], s.legR * 1.28, s.legR * 0.98, 7);
-    rod(lower, s.silverMane ? 0x6f7482 : s.shade, [0, 0, 0], [0, 1, 0], s.legR * 0.96, s.legR * 0.84, 7);
-    if (s.direRidges && !def.rear) {
-      rod(lower, 0xc6b392, [def.side * s.legR * 0.7, 0.28, -0.02], [def.side * s.legR * 1.25, 0.14, -0.1], 0.032, 0.006, 5);
-    }
-
-    // Broad plantigrade bear paw grounded at y = 0!
-    const pawH = 0.072 * s.pawScale;
-    const pawW = 0.115 * s.pawScale;
-    const pawL = 0.145 * s.pawScale;
-    rock(foot, s.shade, [0, pawH * 0.58, 0.035], [pawW, pawH * 0.62, pawL], [0, 0, 0], true);
-    // 4 sculpted curved claws protruding forward
-    for (let c = 0; c < 4; c++) {
-      const cx = (c - 1.5) * (pawW * 0.46);
-      rod(
-        foot,
-        s.claw,
-        [cx, pawH * 0.45, pawL * 0.8],
-        [cx * 1.08, pawH * 0.18, pawL * 0.8 + s.clawLen],
-        0.018 * s.pawScale,
-        0.003,
-        5,
-      );
+    const r=s.legR;
+    loft(upper.name,fur,[[0,-.78,0,.45*r,.64*r],[0,-.43,0,1.1*r,1.41*r],
+      [0,0,0,1.32*r,1.55*r],[0,.45,0,1.24*r,1.34*r],
+      [0,.92,0,r,1.1*r],[0,1.23,0,.68*r,.78*r]],14);
+    loft(lower.name,fur,[[0,-.25,0,.7*r,.7*r],[0,0,0,r,r],
+      [0,.35,0,.96*r,1.05*r],[0,.78,0,.9*r,r],[0,.89,0,.72*r,.79*r]],14);
+    const pawH=.072*s.pawScale, pawW=.115*s.pawScale,pawL=.145*s.pawScale;
+    oval(foot.name,shadow,[0,pawH*.62,.035],[pawW,pawH*.62,pawL]);
+    for(let c=-2;c<=2;c++){
+      const x=c*pawW*.35, z=pawL*(.96-.045*c*c);
+      oval(foot.name,fur,[x,pawH*.46,z-.016],[pawW*.24,pawH*.45,.053]);
+      loft(foot.name,s.claw,[[x,.034,z],[x,.03,z+.03],[x,.008,z+s.clawLen*.83]].map(
+        ([px,py,pz],k)=>[px,py,pz,.016-.007*k,.017-.007*k]),7);
     }
 
     // Contact node on right forepaw claw tips!
@@ -1065,7 +935,6 @@ function buildBear(id: string): Lote01Rig {
   }
 
   finish();
-  optimizeGeometry(root);
 
   return {
     id,
@@ -1081,7 +950,7 @@ function buildBear(id: string): Lote01Rig {
     bodyY: s.bodyY,
     kneeBend: 0.03,
     collapseY: 0.22,
-    collapseRoll: 0.32,
+    collapseRoll: s.direRidges ? 0.19 : 0.32,
   };
 }
 
