@@ -6,8 +6,8 @@
     "url": "/minis/tokens/monsters/octopus.glb",
     "targetHeight": 0.42,
     "impactCueMs": 440,
-    "bytes": 581404,
-    "sha256": "f7cab2b8df06d3b9c553f18a0482cbecd3f17f7e64fd570ccd89b61e0c02e1e2",
+    "bytes": 295648,
+    "sha256": "1481baf0f738863979521c33a8113554147b9742c5bf8020ff86b80baa4ab17a",
     "clips": [
       {
         "name": "Idle",
@@ -38,8 +38,8 @@
     "url": "/minis/tokens/monsters/octopus-giant.glb",
     "targetHeight": 1.12,
     "impactCueMs": 520,
-    "bytes": 610236,
-    "sha256": "16140de5c67653fbb451b1b8671ee61a0e34531db7147817f4d69c0d2228ec42",
+    "bytes": 444392,
+    "sha256": "f31f8a33940bbb1f528e414e175e0b79804e8c27849e9d561ed332814bf3e9ff",
     "clips": [
       {
         "name": "Idle",
@@ -70,8 +70,8 @@
     "url": "/minis/tokens/monsters/orca.glb",
     "targetHeight": 1.36,
     "impactCueMs": 530,
-    "bytes": 183988,
-    "sha256": "0cf472579c98d76a2a1a9be054137a38e23fe79fe115bebd6428811de8309668",
+    "bytes": 208096,
+    "sha256": "3efcc2e8cb1643b0202b32decd6999f383d86175021e769a2e646489044de9df",
     "clips": [
       {
         "name": "Idle",
@@ -134,8 +134,8 @@
     "url": "/minis/tokens/monsters/rhinoceros.glb",
     "targetHeight": 1.38,
     "impactCueMs": 540,
-    "bytes": 384912,
-    "sha256": "2bcc7eb4030c0244fa058b142f9e7f891f77bfe4543affd250c86c5be8cf2012",
+    "bytes": 382816,
+    "sha256": "0065a03950304d572ef1e3056491b4b490fa6cd3b1cda827ad5b44734bc30d07",
     "clips": [
       {
         "name": "Idle",
@@ -198,8 +198,8 @@
     "url": "/minis/tokens/monsters/squid.glb",
     "targetHeight": 0.56,
     "impactCueMs": 450,
-    "bytes": 253324,
-    "sha256": "6f1f416773142d91e9b99eb6c1f6b602bdf80d18d6e0427ed67d5ee5f46cf018",
+    "bytes": 248176,
+    "sha256": "e2eace3939a329074766baba6c2c813670e5a23c0dae7d04ab265c06b61fda89",
     "clips": [
       {
         "name": "Idle",
@@ -230,8 +230,8 @@
     "url": "/minis/tokens/monsters/squid-giant.glb",
     "targetHeight": 1.48,
     "impactCueMs": 560,
-    "bytes": 278484,
-    "sha256": "6420614f12baa1a83eb67bf964c211bd6ac35e22666ddf1454ccdd5bf52b204a",
+    "bytes": 399284,
+    "sha256": "a52d314bd0f51d6e4669167d7bc003dbe967f1acc1301a440685e6275c6c0897",
     "clips": [
       {
         "name": "Idle",
@@ -262,8 +262,8 @@
     "url": "/minis/tokens/monsters/wolverine.glb",
     "targetHeight": 0.62,
     "impactCueMs": 445,
-    "bytes": 309524,
-    "sha256": "dc0e20d3b64743fb4d98471e30d5ec42fc773e556dda49961c7750d0bcb34473",
+    "bytes": 331580,
+    "sha256": "3d568d09f0902b8e80c8c6b6b3f2d3c1ff0158b32170861a2992b584148c7a82",
     "clips": [
       {
         "name": "Idle",

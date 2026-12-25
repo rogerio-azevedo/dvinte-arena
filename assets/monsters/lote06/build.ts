@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -80,7 +81,7 @@ function optimizeGeometry(root: T.Group) {
 
 function buildOctopus(id: "octopus" | "octopus-giant"): Lote06Rig {
   const giant = id === "octopus-giant";
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, rod, lit, finish } = brush;
 
   const skin = giant ? 0x7d1e3c : 0xc95a2e;
@@ -169,7 +170,7 @@ function buildOctopus(id: "octopus" | "octopus-giant"): Lote06Rig {
 
 function buildSquid(id: "squid" | "squid-giant"): Lote06Rig {
   const giant = id === "squid-giant";
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, rod, plate, lit, finish } = brush;
 
   const skin = giant ? 0xa31c26 : 0xc97b7f;
@@ -286,7 +287,7 @@ function buildSquid(id: "squid" | "squid-giant"): Lote06Rig {
 }
 
 function buildOrca(): Lote06Rig {
-  const brush = sculpt();
+  const brush = anatomy("orca");
   const { rock, rod, plate, finish } = brush;
 
   const black = 0x161a24;
@@ -484,7 +485,7 @@ function buildRatSwarm(): Lote06Rig {
 }
 
 function buildRhino(): Lote06Rig {
-  const brush = sculpt();
+  const brush = anatomy("rhino");
   const { rock, rod, finish } = brush;
 
   const hide = 0x676d74;
@@ -736,7 +737,7 @@ function buildRoc(): Lote06Rig {
 }
 
 function buildWolverine(): Lote06Rig {
-  const brush = sculpt();
+  const brush = anatomy("wolverine");
   const { rock, rod, lit, finish } = brush;
 
   const fur = 0x3b271c;
