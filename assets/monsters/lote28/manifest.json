@@ -1,0 +1,312 @@
+[
+  {
+    "id": "elder-tojanida",
+    "label": "Tojanida anciã",
+    "size": "large",
+    "targetHeight": 1.44,
+    "url": "/minis/tokens/monsters/elder-tojanida.glb",
+    "bytes": 178896,
+    "sha256": "e5eb4a34c6f738a9e4428d31ef3348bf6b57e594953b5e453a9b0eab457dbeb1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "minor-xorn",
+    "label": "Xorn menor",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/minor-xorn.glb",
+    "bytes": 164792,
+    "sha256": "c1fc05ec0ad0b94dca511049b0109ecd9191709da46aaedaa795d1f2172b5e0b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "average-xorn",
+    "label": "Xorn comum",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/average-xorn.glb",
+    "bytes": 164776,
+    "sha256": "cbb6c54ee4381feab0351bd42cfd7e8c884d1212da8a390d8a3448a4c8f6d0b9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "elder-xorn",
+    "label": "Xorn ancião",
+    "size": "large",
+    "targetHeight": 1.52,
+    "url": "/minis/tokens/monsters/elder-xorn.glb",
+    "bytes": 164844,
+    "sha256": "f0ba3a42d2c74aa7f5c6664ed163ec3899fd4da4f3dc6ab204edb9586fbdaf08",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.2
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "flamebrother-salamander",
+    "label": "Salamandra irmã da chama",
+    "size": "small",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/flamebrother-salamander.glb",
+    "bytes": 98056,
+    "sha256": "fb02b141e73de84df56f5ebfe49764e349f4f7a54b24eae274a266e410fc64b1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "average-salamander",
+    "label": "Salamandra comum",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/average-salamander.glb",
+    "bytes": 98072,
+    "sha256": "e0d2e7a76c0f92ef6ebe9b3e8679f745d913e0532cac36a44def47299a08972c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.92
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "noble-salamander",
+    "label": "Salamandra nobre",
+    "size": "large",
+    "targetHeight": 1.62,
+    "url": "/minis/tokens/monsters/noble-salamander.glb",
+    "bytes": 128624,
+    "sha256": "2f8edf4697f0783995bb7449bc83375f9bc74d31f5c8c408be0581d58a195dc0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "abyssal-greater-basilisk",
+    "label": "Basilisco abissal maior",
+    "size": "large",
+    "targetHeight": 1.38,
+    "url": "/minis/tokens/monsters/abyssal-greater-basilisk.glb",
+    "bytes": 107088,
+    "sha256": "e2999c2e94bc01b0a5dc8b5e929b753443c4fd5a4a51fec56b8b5b363b866797",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "achaierai",
+    "label": "Achaierai",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/achaierai.glb",
+    "bytes": 83756,
+    "sha256": "587ab014015eae5f70c54f519a1914548afb049632a992f3fcd0074ede020686",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "avoral",
+    "label": "Avoral",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/avoral.glb",
+    "bytes": 146268,
+    "sha256": "3196509ba6a9ce973e5ab0f3cfc161ba2689b45c67dc0f4517abbc6e6ffbe486",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.1
+      },
+      {
+        "name": "Walk",
+        "duration": 1
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]

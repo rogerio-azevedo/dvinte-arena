@@ -1081,4 +1081,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 28 tojanida, xorns, salamanders, and outsiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Tojanida anciã\s*Grande/, "elder-tojanida", "large", "505 ms"],
+      [/^Xorn menor\s*Pequeno/, "minor-xorn", "small", "430 ms"],
+      [/^Xorn comum\s*Médio/, "average-xorn", "medium", "455 ms"],
+      [/^Xorn ancião\s*Grande/, "elder-xorn", "large", "515 ms"],
+      [/^Salamandra irmã da chama\s*Pequeno/, "flamebrother-salamander", "small", "430 ms"],
+      [/^Salamandra comum\s*Médio/, "average-salamander", "medium", "460 ms"],
+      [/^Salamandra nobre\s*Grande/, "noble-salamander", "large", "520 ms"],
+      [/^Basilisco abissal maior\s*Grande/, "abyssal-greater-basilisk", "large", "505 ms"],
+      [/^Achaierai\s*Grande/, "achaierai", "large", "525 ms"],
+      [/^Avoral\s*Médio/, "avoral", "medium", "450 ms"],
+      [/^Tojanida anciã\s*Grande/, "elder-tojanida", "large", "505 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
