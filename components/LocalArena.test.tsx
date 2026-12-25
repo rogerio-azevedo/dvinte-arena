@@ -225,3 +225,139 @@ test("A14: treino local com personagem de campanha e avulso ativa Arena Sandbox 
  expect(refreshCharacters).not.toHaveBeenCalled();
  vi.unstubAllGlobals();
 });
+
+test("Fatia B: Arena Local Sandbox e Treino Tático com Summit + Dino Sauro (sbx_comp_*), comandos e revanche sem duplicação", async () => {
+ vi.useRealTimers();
+ const fetchSpy = vi.fn();
+ vi.stubGlobal("fetch", fetchSpy);
+ const sbxSummit: CharacterBuild = {
+   id: "sbx_summit_local_1",
+   name: "Summit Sintético",
+   ownerId: "player-jardel-synthetic",
+   raceId: "human",
+   classId: "druid",
+   level: 13,
+   classes: [
+     { classId: "druid", level: 8 },
+     { classId: "warshaper", level: 5 },
+   ],
+   alignment: "NB",
+   baseScores: { str: 16, dex: 16, con: 14, int: 12, wis: 17, cha: 8 },
+   levelScores: { wis: 1 },
+   skillRanks: { handleAnimal: 8 },
+   feats: ["natural-spell"],
+   weaponId: "quarterstaff",
+   armorId: "leather",
+   shieldId: null,
+   spells: ["barkskin"],
+   xp: 0,
+ };
+ const sbxDino = {
+   id: "sbx_comp_dino_local_1",
+   ownerContext: "gm_hero" as const,
+   ownerEntityId: sbxSummit.id,
+   ownerUserId: "player-jardel-synthetic",
+   kind: "animal-companion" as const,
+   name: "Dino Sauro",
+   speciesId: "fleshraker",
+   miniId: "fleshraker-dino",
+   status: "active" as const,
+   knownTricks: ["attack" as const, "defend" as const, "heel" as const],
+   bonusTricks: ["guard" as const],
+   feats: [],
+   skillRanks: {},
+   legacyAudit: {
+     sourceRef: "ficha-legada-29",
+     historicalMaxHp: 39,
+     authorizedByUserId: "gm-synthetic",
+     authorizedAt: "2026-12-25T00:00:00.000Z",
+     pendingReviewNotesPt: [],
+   },
+   vitals: {
+     currentHp: 39,
+     maxHp: 39,
+     nonlethalDamage: 0,
+     conditions: [],
+     updatedAt: "2026-12-25T00:00:00.000Z",
+   },
+   revision: 0,
+   createdAt: "2026-12-25T00:00:00.000Z",
+   updatedAt: "2026-12-25T00:00:00.000Z",
+ };
+
+ fetchPlayableCampaignHeroes.mockResolvedValue({
+   sandboxEnabled: true,
+   campaignHeroes: [
+     {
+       ref: { kind: "campaign-hero", campaignId: "camp_syn", heroId: "hero_summit_syn" },
+       name: "Summit Sintético",
+       raceId: "human",
+       classId: "druid",
+       classes: [
+         { classId: "druid", level: 8 },
+         { classId: "warshaper", level: 5 },
+       ],
+       level: 13,
+       campaignTitle: "Campanha Sintética",
+       sourceRevision: "rev_summit",
+       activeCompanion: {
+         name: "Dino Sauro",
+         speciesId: "fleshraker",
+         speciesLabelPt: "Fleshraker (Dinossauro)",
+         miniId: "fleshraker-dino",
+       },
+     },
+   ],
+ });
+ requestLocalSandboxSnapshots.mockResolvedValue({
+   progressionPolicy: "sandbox",
+   builds: [sbxSummit],
+   companions: [sbxDino],
+ });
+
+ render(<LocalArena />);
+ await waitFor(() => {
+   expect(screen.getByText(/Companheiro: Dino Sauro/)).toBeTruthy();
+ });
+
+ fireEvent.click(screen.getByLabelText(/Summit Sintético/));
+ fireEvent.click(screen.getByRole("button", { name: "Entrar na arena" }));
+
+ await waitFor(() => {
+   expect(lastSandbox).toBe(true);
+   expect(lastBuilds).toHaveLength(1);
+   const party = last.combatants.filter((c) => c.team === "party");
+   expect(party.map((c) => `${c.id}:${c.name}`)).toEqual([
+     `${sbxSummit.id}:Summit Sintético`,
+     `${sbxDino.id}:Dino Sauro`,
+   ]);
+   const dinoToken = party.find((c) => c.companionMeta?.companionId === sbxDino.id);
+   expect(dinoToken).toBeDefined();
+   expect(dinoToken!.miniId).toBe("fleshraker-dino");
+   expect(dinoToken!.hp).toBe(39);
+   expect(dinoToken!.maxHp).toBe(39);
+   expect(dinoToken!.ownerId).toBe("player-jardel-synthetic");
+   // Dino entra adjacente ao Summit sem sobrepor sua casa!
+   const summitToken = party.find((c) => c.id === sbxSummit.id)!;
+   expect(
+     Math.max(
+       Math.abs(dinoToken!.position.x - summitToken.position.x),
+       Math.abs(dinoToken!.position.y - summitToken.position.y),
+     ),
+   ).toBe(1);
+ });
+
+ // Voltar à seleção e iniciar Treino Tático com Summit + Dino Sauro
+ fireEvent.click(screen.getByRole("button", { name: "Voltar à seleção" }));
+ fireEvent.click(screen.getByText("Treino tático avançado (opcional)"));
+ fireEvent.click(screen.getByRole("button", { name: /Arena Vertical/ }));
+
+ await waitFor(() => {
+   const party = last.combatants.filter((c) => c.team === "party");
+   expect(party.filter((c) => c.companionMeta)).toHaveLength(1);
+   expect(party.find((c) => c.companionMeta)?.miniId).toBe("fleshraker-dino");
+ });
+
+ expect(fetchSpy).not.toHaveBeenCalled();
+ vi.unstubAllGlobals();
+});

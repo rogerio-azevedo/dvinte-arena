@@ -7,6 +7,7 @@ import { getVestige } from "@/lib/rules/binder";
 import { publicAc, publicFlatFootedAc, publicTouchAc } from "@/lib/rules/combat/engine";
 import { formatMeters } from "@/lib/rules/combat/log-text";
 import { holdsByGrappler, holdsOnTarget } from "@/lib/rules/combat/maneuvers";
+import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import { elevationAt, hasTerrain } from "@/lib/rules/terrain";
 import type { CombatState, Combatant, Hold, Team } from "@/lib/rules/types";
 import { FloatingPanel } from "./FloatingPanel";
@@ -69,6 +70,10 @@ export function HeroCard({
   const conDrain = actor.abilityDrain?.con ?? 0;
   const effCon = effectiveAbilityScoreDetailed(actor, "con");
   const boundVestiges = actor.boundVestiges ?? [];
+  const activeCompanionTrickLabel = actor.companionMeta
+    ? (ANIMAL_COMPANION_TRICKS.find((t) => t.id === actor.activeCompanionCommand?.trickId)
+        ?.labelPt ?? "Junto")
+    : null;
 
   return (
     <FloatingPanel
@@ -116,6 +121,15 @@ export function HeroCard({
             )}
           </div>
         </div>
+        {actor.companionMeta && (
+          <p
+            role="status"
+            className="mt-1.5 rounded-lg border border-amber-400/50 bg-amber-950/75 px-2 py-1 text-[11px] font-medium text-amber-100"
+          >
+            Companheiro Animal{actor.hasCompanionLink ? " · Elo" : ""} · Comando:{" "}
+            {activeCompanionTrickLabel}
+          </p>
+        )}
         {actor.restraint && (
           <p
             role="status"
@@ -255,6 +269,16 @@ export function HeroLine({
         <p className="shrink-0 text-xs font-medium text-sky-300">Cont. {nonlethal}</p>
       )}
       <p className="shrink-0">CA {publicAc(hero, combat)}</p>
+      {hero.companionMeta && (
+        <span
+          role="status"
+          className="rounded border border-amber-400/50 bg-amber-950 px-1.5 py-0.5 text-[10px] font-medium text-amber-100"
+        >
+          Companheiro ·{" "}
+          {ANIMAL_COMPANION_TRICKS.find((t) => t.id === hero.activeCompanionCommand?.trickId)
+            ?.labelPt ?? "Junto"}
+        </span>
+      )}
       {hero.restraint && (
         <span
           role="status"

@@ -41,6 +41,7 @@ import { rollLoot } from "@/lib/game/loot";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
 import { MAX_PARTY_SIZE, MAX_STAGE, mergeProgress, partyXpGain } from "@/lib/game/progression";
 import { currentActor } from "@/lib/rules/combat/engine";
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { canAct } from "@/lib/rules/conditions";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
@@ -64,11 +65,16 @@ export function LocalArena() {
   const [campaignHeroes, setCampaignHeroes] = useState<
     SelectableCampaignHeroSummary[]
   >([]);
+  const [accountCompanions, setAccountCompanions] = useState<
+    AnimalCompanionRecord[]
+  >([]);
   const [sandboxEnabled, setSandboxEnabled] = useState(false);
   const [selectedRefs, setSelectedRefs] = useState<PlayableHeroRef[]>([]);
   const [activeSandboxRefs, setActiveSandboxRefs] = useState<PlayableHeroRef[]>([]);
   const [runIsSandbox, setRunIsSandbox] = useState(false);
   const [builds, setBuilds] = useState<CharacterBuild[]>([]);
+  const [companions, setCompanions] = useState<AnimalCompanionRecord[]>([]);
+  const [placementWarnings, setPlacementWarnings] = useState<string[]>([]);
   const [stage, setStage] = useState(1);
   const [title, setTitle] = useState("");
   const [combat, setCombat] = useState<CombatState | null>(null);
@@ -90,10 +96,12 @@ export function LocalArena() {
       .then((res) => {
         setSandboxEnabled(res.sandboxEnabled);
         setCampaignHeroes(res.campaignHeroes);
+        setAccountCompanions(res.accountCompanions ?? []);
       })
       .catch(() => {
         setSandboxEnabled(false);
         setCampaignHeroes([]);
+        setAccountCompanions([]);
       });
   }, []);
 
@@ -133,6 +141,8 @@ export function LocalArena() {
     setRunIsSandbox(false);
     setActiveSandboxRefs([]);
     setBuilds([]);
+    setCompanions([]);
+    setPlacementWarnings([]);
     claimed.current = null;
     resetPresentation();
   }
@@ -142,10 +152,15 @@ export function LocalArena() {
     router.push("/lobby");
   }
 
-  function start(nextStage = 1, party = builds) {
+  function start(
+    nextStage = 1,
+    party = builds,
+    partyCompanions: AnimalCompanionRecord[] = companions,
+  ) {
     const seed = nextCombatSeed();
     const started = startArenaCombat({
       builds: party,
+      companions: partyCompanions,
       stage: nextStage,
       seed,
       autoMonsters: false,
@@ -153,6 +168,7 @@ export function LocalArena() {
     setStage(nextStage);
     setTitle(started.title);
     setError(null);
+    setPlacementWarnings(started.warnings);
     setReward(null);
     setTacticalMode(false);
     setScenarioId(null);
@@ -168,11 +184,13 @@ export function LocalArena() {
       setError(null);
       try {
         const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
+        const snapCompanions = snapshot.companions ?? [];
         setActiveSandboxRefs(selectedRefs);
         setRunIsSandbox(true);
         setBuilds(snapshot.builds);
+        setCompanions(snapCompanions);
         setDamageHistory({});
-        start(1, snapshot.builds);
+        start(1, snapshot.builds, snapCompanions);
       } catch (err) {
         setError(
           err instanceof Error
@@ -195,19 +213,25 @@ export function LocalArena() {
     );
     const party = roster.filter((c) => selectedAccountIds.has(c.id));
     if (party.length === 0) return;
+    const partyCompanions = accountCompanions.filter((c) =>
+      selectedAccountIds.has(c.ownerEntityId),
+    );
     setRunIsSandbox(false);
     setActiveSandboxRefs([]);
     setBuilds(party);
+    setCompanions(partyCompanions);
     setDamageHistory({});
-    start(1, party);
+    start(1, party, partyCompanions);
   }
 
   async function startTactical(
     targetScenarioId: TacticalScenarioId,
     retryParty?: CharacterBuild[],
+    retryCompanions?: AnimalCompanionRecord[],
   ) {
     if (loadingSandbox) return;
     let party = retryParty;
+    let partyCompanions: AnimalCompanionRecord[] = retryCompanions ?? companions;
     let nextSandbox = runIsSandbox;
     if (!party) {
       if (selectionIsSandbox) {
@@ -216,6 +240,7 @@ export function LocalArena() {
         try {
           const snapshot = await requestLocalSandboxSnapshots(selectedRefs);
           party = snapshot.builds;
+          partyCompanions = snapshot.companions ?? [];
           nextSandbox = true;
           setActiveSandboxRefs(selectedRefs);
         } catch (err) {
@@ -240,6 +265,10 @@ export function LocalArena() {
         );
         const chosen = roster.filter((c) => selectedAccountIds.has(c.id));
         party = chosen.length > 0 ? chosen : defaultPilotParty().slice(0, 2);
+        partyCompanions =
+          chosen.length > 0
+            ? accountCompanions.filter((c) => selectedAccountIds.has(c.ownerEntityId))
+            : [];
         nextSandbox = false;
         setActiveSandboxRefs([]);
       }
@@ -251,12 +280,15 @@ export function LocalArena() {
     const started = startTacticalScenarioCombat({
       scenarioId: targetScenarioId,
       builds: party,
+      companions: partyCompanions,
       seed,
       difficulty: labDifficulty,
       autoMonsters: false,
     });
     setRunIsSandbox(nextSandbox);
     setBuilds(party);
+    setCompanions(partyCompanions);
+    setPlacementWarnings(started.warnings);
     setDamageHistory({});
     setStage(1);
     setTitle(started.title);
@@ -276,12 +308,14 @@ export function LocalArena() {
       setError(null);
       try {
         const fresh = await requestLocalSandboxSnapshots(activeSandboxRefs);
+        const freshCompanions = fresh.companions ?? [];
         setBuilds(fresh.builds);
+        setCompanions(freshCompanions);
         setDamageHistory({});
         if (scenarioId) {
-          await startTactical(scenarioId, fresh.builds);
+          await startTactical(scenarioId, fresh.builds, freshCompanions);
         } else {
-          start(1, fresh.builds);
+          start(1, fresh.builds, freshCompanions);
         }
       } catch (err) {
         setError(
@@ -295,10 +329,10 @@ export function LocalArena() {
       return;
     }
     if (scenarioId) {
-      await startTactical(scenarioId, builds);
+      await startTactical(scenarioId, builds, companions);
     } else {
       setDamageHistory({});
-      start(1, builds);
+      start(1, builds, companions);
     }
   }
 
@@ -432,7 +466,7 @@ export function LocalArena() {
         ),
       ),
     );
-    start(stage + 1, builds);
+    start(stage + 1, builds, companions);
   }
 
   if (!combat) {
@@ -535,6 +569,11 @@ export function LocalArena() {
                         <span className="block text-xs text-amber-200/85">
                           {hero.campaignTitle} · {SANDBOX_TRAINING_BADGE}
                         </span>
+                        {hero.activeCompanion && (
+                          <span className="mt-0.5 block text-xs text-emerald-300/90">
+                            + Companheiro: {hero.activeCompanion.name} ({hero.activeCompanion.speciesLabelPt})
+                          </span>
+                        )}
                       </span>
                     </label>
                   </li>
@@ -612,6 +651,16 @@ export function LocalArena() {
           onExit: returnToSelection,
           badge: runIsSandbox ? "Arena Sandbox" : undefined,
         }}
+        topBanner={
+          placementWarnings.length > 0 ? (
+            <div
+              role="status"
+              className="pointer-events-auto rounded-xl border border-amber-500/45 bg-amber-950/90 px-3 py-1.5 text-xs text-amber-100 shadow-lg"
+            >
+              {placementWarnings.join(" · ")}
+            </div>
+          ) : undefined
+        }
         onReturn={returnToLobby}
         onRematch={() => void rematch()}
         title={title}

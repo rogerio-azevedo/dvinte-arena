@@ -1,6 +1,13 @@
 import { combatantFromBuild } from "./build-character";
 import { startCombat } from "@/lib/rules/combat/engine";
-import type { CharacterBuild } from "@/lib/rules/types";
+import {
+  buildCompanionCombatantsForParty,
+  dedupeCombatantsByCompanion,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
+import { keyOf } from "@/lib/rules/grid";
+import { footprintCells } from "@/lib/rules/terrain";
+import type { ArenaMap, CharacterBuild, CombatState } from "@/lib/rules/types";
 
 export type PvpSide = "azul" | "vermelho";
 export type PvpTeams = Record<string, PvpSide>;
@@ -28,11 +35,72 @@ export function shuffleTeams(players: { id: string; level: number }[], balanced:
   return Object.fromEntries(players.map(({ id }, i) => [id, mask & (1 << i) ? "azul" : "vermelho"]));
 }
 
-export function startPvpCombat(builds: CharacterBuild[], teams: PvpTeams, seed: number) {
-  if (!validTeams(builds.map(b => b.ownerId ?? ""), teams)) throw Error("Times inválidos.");
-  const units = (side: PvpSide) => builds.filter(b => teams[b.ownerId!] === side).map((b, i) => ({
-    ...combatantFromBuild(b, { x: side === "azul" ? 2 : 9, y: 2 + i * 2 }),
-    team: (side === "azul" ? "party" : "monsters") as "party" | "monsters",
+export function startPvpCombatWithCompanions(
+  builds: CharacterBuild[],
+  teams: PvpTeams,
+  seed: number,
+  companions: readonly AnimalCompanionRecord[] = [],
+): { combat: CombatState; warnings: string[] } {
+  if (!validTeams(builds.map((b) => b.ownerId ?? ""), teams)) throw Error("Times inválidos.");
+  const map: ArenaMap = { width: 12, height: 9, walls: [] };
+  const blueBuilds = builds.filter((b) => teams[b.ownerId!] === "azul");
+  const redBuilds = builds.filter((b) => teams[b.ownerId!] === "vermelho");
+  const blueHeroes = blueBuilds.map((b, i) => ({
+    ...combatantFromBuild(b, { x: 2, y: 2 + i * 2 }),
+    team: "party" as const,
   }));
-  return startCombat({ seed, party: units("azul"), monsters: units("vermelho"), map: { width: 12, height: 9, walls: [] } });
+  const redHeroes = redBuilds.map((b, i) => ({
+    ...combatantFromBuild(b, { x: 9, y: 2 + i * 2 }),
+    team: "monsters" as const,
+  }));
+
+  const occupied = new Set<string>();
+  for (const unit of [...blueHeroes, ...redHeroes]) {
+    for (const cell of footprintCells(unit.position, unit.size)) {
+      occupied.add(keyOf(cell));
+    }
+  }
+
+  const blueCompanions = buildCompanionCombatantsForParty({
+    partyCombatants: blueHeroes,
+    ownerBuilds: blueBuilds,
+    companions,
+    map,
+    extraOccupied: occupied,
+  });
+  for (const unit of blueCompanions.companions) {
+    for (const cell of footprintCells(unit.position, unit.size)) {
+      occupied.add(keyOf(cell));
+    }
+  }
+  const redCompanions = buildCompanionCombatantsForParty({
+    partyCombatants: redHeroes,
+    ownerBuilds: redBuilds,
+    companions,
+    map,
+    extraOccupied: occupied,
+  });
+
+  const party = dedupeCombatantsByCompanion([
+    ...blueHeroes,
+    ...blueCompanions.companions,
+  ]);
+  const monsters = dedupeCombatantsByCompanion([
+    ...redHeroes,
+    ...redCompanions.companions,
+  ]);
+
+  return {
+    combat: startCombat({ seed, party, monsters, map }),
+    warnings: [...blueCompanions.warnings, ...redCompanions.warnings],
+  };
+}
+
+export function startPvpCombat(
+  builds: CharacterBuild[],
+  teams: PvpTeams,
+  seed: number,
+  companions: readonly AnimalCompanionRecord[] = [],
+): CombatState {
+  return startPvpCombatWithCompanions(builds, teams, seed, companions).combat;
 }

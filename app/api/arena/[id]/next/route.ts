@@ -1,7 +1,9 @@
+import { db } from "@/lib/db/client";
 import { startArenaCombat } from "@/lib/game/arena-session";
 import { mergeTally, tallyDamage } from "@/lib/game/damage-meter";
 import { MAX_STAGE } from "@/lib/game/progression";
 import { arenaPayload } from "@/lib/server/arena-payload";
+import { resolveCompanionsForArenaParticipants } from "@/lib/server/arena-sandbox/resolver";
 import { authorizeArenaParticipant, loadArena, saveArena } from "@/lib/server/arenas";
 import { getCharactersByIds } from "@/lib/server/characters";
 import { grantArenaReward } from "@/lib/server/rewards";
@@ -48,8 +50,14 @@ export async function POST(
   );
   found.stage += 1;
   found.seed = (found.seed + 17) % 100000;
+  const companions = await resolveCompanionsForArenaParticipants(
+    db,
+    found.participants,
+    found.progressionPolicy,
+  );
   const started = startArenaCombat({
     builds: found.builds,
+    companions,
     stage: found.stage,
     seed: found.seed,
     difficulty: found.combat.aiDifficulty,

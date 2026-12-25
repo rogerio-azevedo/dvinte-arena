@@ -194,4 +194,10 @@ export interface SelectableCampaignHeroSummary {
   tokenId?: string;
   portrait?: import("@/lib/rules/types").CharacterPortrait;
   sourceRevision: string;
+  activeCompanion?: {
+    name: string;
+    speciesId: string;
+    speciesLabelPt: string;
+    miniId: string;
+  };
 }

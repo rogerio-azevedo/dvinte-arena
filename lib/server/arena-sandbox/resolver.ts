@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db/client";
 import {
@@ -6,23 +7,35 @@ import {
   gmCampaignRoster,
   gmHero,
   gmMember,
+  heroCompanion,
   user as userTable,
 } from "@/lib/db/schema";
 import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import {
   isSandboxInstanceId,
+  type ArenaProgressionPolicy,
   type PlayableHeroRef,
   type SelectableCampaignHeroSummary,
 } from "@/lib/game/arena-sandbox";
+import {
+  computeAnimalCompanionSheet,
+  getAnimalCompanionSpecies,
+  isCompanionOfficiallyDead,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
+import { isAnimalCompanionsAllowedForUser } from "../companions/flag";
+import type { ArenaParticipantRecord } from "../models";
 import {
   isArenaCampaignSandboxAllowedForUser,
   isArenaCampaignSandboxEnabled,
 } from "./flag";
 import {
+  buildSandboxCompanionSnapshot,
   computeHeroSourceRevision,
   isCampaignHeroOfficiallyDead,
+  sanitizeCompanionForArena,
   sanitizeOfficialPlayableBuild,
 } from "./snapshot";
 import { logArenaSandboxEvent } from "./telemetry";
@@ -34,6 +47,104 @@ export interface ResolvedPlayableHero {
   build: CharacterBuild;
   sourceRevision: string;
   campaignTitle?: string;
+  /** Companheiro animal ativo validado no servidor (presente apenas quando flag/allowlist/regra permitem). */
+  activeCompanion?: AnimalCompanionRecord;
+}
+
+function companionRowToRecord(
+  row: typeof heroCompanion.$inferSelect,
+): AnimalCompanionRecord {
+  const cfg = row.config;
+  return {
+    id: row.id,
+    ownerContext: row.ownerContext,
+    ownerEntityId: row.ownerEntityId,
+    ownerUserId: row.ownerUserId,
+    ...(row.campaignId ? { campaignId: row.campaignId } : {}),
+    kind: row.kind,
+    name: row.name,
+    speciesId: row.speciesId,
+    miniId: row.miniId,
+    status: row.status,
+    knownTricks: [...(cfg.knownTricks ?? [])],
+    bonusTricks: [...(cfg.bonusTricks ?? [])],
+    feats: [...(cfg.feats ?? [])],
+    skillRanks: { ...(cfg.skillRanks ?? {}) },
+    ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
+    ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
+    ...(cfg.notes ? { notes: cfg.notes } : {}),
+    ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
+    vitals: structuredClone(row.vitals),
+    revision: row.revision,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function combineHeroAndCompanionRevision(
+  heroRevision: string,
+  companion: AnimalCompanionRecord | undefined,
+): string {
+  if (!companion) return heroRevision;
+  return createHash("sha256")
+    .update(
+      `${heroRevision}:comp:${companion.id}:${companion.revision}:${companion.speciesId}:${companion.status}:${companion.vitals.maxHp}`,
+    )
+    .digest("hex")
+    .slice(0, 24);
+}
+
+/**
+ * Resolve o companheiro animal ativo de um herói diretamente no banco dentro da transação atual,
+ * validando flag/allowlist (`ANIMAL_COMPANIONS_ENABLED` + `ANIMAL_COMPANIONS_ALLOWLIST`),
+ * ownership (`ownerUserId`), contexto/campanha, estado vivo e elegibilidade mecânica.
+ * Jamais confia em IDs enviados pelo cliente.
+ */
+async function resolveActiveCompanionForHeroTx(
+  tx: DbOrTx,
+  input: {
+    userId: string;
+    ownerEmail?: string | null;
+    ref: PlayableHeroRef;
+    build: CharacterBuild;
+    lockShare?: boolean;
+  },
+): Promise<AnimalCompanionRecord | undefined> {
+  if (!isAnimalCompanionsAllowedForUser(input.userId, input.ownerEmail)) {
+    return undefined;
+  }
+  const ownerContext = input.ref.kind === "campaign-hero" ? "gm_hero" : "character";
+  const ownerEntityId =
+    input.ref.kind === "campaign-hero" ? input.ref.heroId : input.ref.characterId;
+
+  const whereClauses = [
+    eq(heroCompanion.ownerContext, ownerContext),
+    eq(heroCompanion.ownerEntityId, ownerEntityId),
+    eq(heroCompanion.ownerUserId, input.userId),
+    eq(heroCompanion.status, "active"),
+  ];
+  if (input.ref.kind === "campaign-hero") {
+    whereClauses.push(eq(heroCompanion.campaignId, input.ref.campaignId));
+  }
+
+  const baseQuery = tx
+    .select()
+    .from(heroCompanion)
+    .where(and(...whereClauses))
+    .orderBy(desc(heroCompanion.updatedAt))
+    .limit(1);
+  const [row] = await (input.lockShare ? baseQuery.for("share") : baseQuery);
+  if (!row) return undefined;
+
+  const record = companionRowToRecord(row);
+  if (isCompanionOfficiallyDead(record.vitals)) return undefined;
+
+  try {
+    computeAnimalCompanionSheet(input.build, record);
+  } catch {
+    return undefined;
+  }
+  return record;
 }
 
 export type ResolvePlayableHeroResult =
@@ -68,7 +179,7 @@ export async function resolvePlayableHero(
     }
 
     const baseQuery = tx
-      .select({ row: character, ownerName: userTable.name })
+      .select({ row: character, ownerName: userTable.name, ownerEmail: userTable.email })
       .from(character)
       .innerJoin(userTable, eq(character.ownerId, userTable.id))
       .where(and(eq(character.id, ref.characterId), isNull(character.deletedAt)));
@@ -101,12 +212,21 @@ export async function resolvePlayableHero(
         reason: "alignment_restriction_arena_blocked",
       };
     }
+    const activeCompanion = await resolveActiveCompanionForHeroTx(tx, {
+      userId,
+      ownerEmail: found.ownerEmail,
+      ref,
+      build,
+      lockShare: options?.lockShare,
+    });
+    const baseRevision = computeHeroSourceRevision(build);
     return {
       ok: true,
       hero: {
         ref,
         build,
-        sourceRevision: computeHeroSourceRevision(build),
+        sourceRevision: combineHeroAndCompanionRevision(baseRevision, activeCompanion),
+        ...(activeCompanion ? { activeCompanion } : {}),
       },
     };
   }
@@ -304,13 +424,23 @@ export async function resolvePlayableHero(
     };
   }
 
+  const activeCompanion = await resolveActiveCompanionForHeroTx(tx, {
+    userId,
+    ownerEmail: found.ownerEmail,
+    ref,
+    build,
+    lockShare: options?.lockShare,
+  });
+  const baseRevision = computeHeroSourceRevision(build);
+
   return {
     ok: true,
     hero: {
       ref,
       build,
-      sourceRevision: computeHeroSourceRevision(build),
+      sourceRevision: combineHeroAndCompanionRevision(baseRevision, activeCompanion),
       campaignTitle: found.campaignTitle,
+      ...(activeCompanion ? { activeCompanion } : {}),
     },
   };
 }
@@ -381,6 +511,29 @@ export async function listSelectableCampaignHeroes(
       .filter((id): id is string => Boolean(id)),
   );
 
+  const companionsAllowed = isAnimalCompanionsAllowedForUser(userId, userEmail);
+  const activeCompanionByHeroId = new Map<string, AnimalCompanionRecord>();
+  if (companionsAllowed && heroIds.length > 0) {
+    const compRows = await tx
+      .select()
+      .from(heroCompanion)
+      .where(
+        and(
+          eq(heroCompanion.ownerContext, "gm_hero"),
+          eq(heroCompanion.ownerUserId, userId),
+          eq(heroCompanion.status, "active"),
+          inArray(heroCompanion.ownerEntityId, heroIds),
+        ),
+      )
+      .orderBy(desc(heroCompanion.updatedAt));
+    for (const row of compRows) {
+      if (activeCompanionByHeroId.has(row.ownerEntityId)) continue;
+      const rec = companionRowToRecord(row);
+      if (isCompanionOfficiallyDead(rec.vitals)) continue;
+      activeCompanionByHeroId.set(row.ownerEntityId, rec);
+    }
+  }
+
   const heroes: SelectableCampaignHeroSummary[] = [];
   for (const row of rows) {
     if (archivedHeroIds.has(row.heroId)) continue;
@@ -398,6 +551,25 @@ export async function listSelectableCampaignHeroes(
     if (alignmentRestrictionForBuild(sanitized, sanitized.alignment) !== null) {
       continue;
     }
+    const companion = activeCompanionByHeroId.get(row.heroId);
+    let activeCompanionSummary: SelectableCampaignHeroSummary["activeCompanion"];
+    let revisionCompanion: AnimalCompanionRecord | undefined;
+    if (companion && companion.campaignId === row.campaignId) {
+      try {
+        const sheet = computeAnimalCompanionSheet(sanitized, companion);
+        const species = getAnimalCompanionSpecies(companion.speciesId);
+        activeCompanionSummary = {
+          name: companion.name,
+          speciesId: companion.speciesId,
+          speciesLabelPt: species?.labelPt ?? sheet.species.labelPt,
+          miniId: companion.miniId || sheet.species.companionMiniId,
+        };
+        revisionCompanion = companion;
+      } catch {
+        // Companheiro inelegível é omitido sem bloquear o herói
+      }
+    }
+    const baseRevision = computeHeroSourceRevision(sanitized);
     heroes.push({
       ref: {
         kind: "campaign-hero",
@@ -412,11 +584,80 @@ export async function listSelectableCampaignHeroes(
       campaignTitle: row.campaignTitle,
       ...(sanitized.tokenId ? { tokenId: sanitized.tokenId } : {}),
       ...(sanitized.portrait ? { portrait: sanitized.portrait } : {}),
-      sourceRevision: computeHeroSourceRevision(sanitized),
+      sourceRevision: combineHeroAndCompanionRevision(baseRevision, revisionCompanion),
+      ...(activeCompanionSummary ? { activeCompanion: activeCompanionSummary } : {}),
     });
   }
 
   return { enabled: true, heroes };
+}
+
+/**
+ * Reidrata (somente leitura, zero write-back) os companheiros animais ativos dos participantes
+ * de uma Arena online ao avançar de etapa (`POST /api/arena/[id]/next`), mantendo isolamento
+ * estrito de Sandbox (`sbx_comp_*`) e fail-closed caso a flag seja desligada ou o companheiro morra.
+ */
+export async function resolveCompanionsForArenaParticipants(
+  tx: DbOrTx,
+  participants: readonly ArenaParticipantRecord[],
+  progressionPolicy: ArenaProgressionPolicy,
+): Promise<AnimalCompanionRecord[]> {
+  const userIds = Array.from(new Set(participants.map((p) => p.userId)));
+  if (userIds.length === 0) return [];
+  const userRows = await tx
+    .select({ id: userTable.id, email: userTable.email })
+    .from(userTable)
+    .where(inArray(userTable.id, userIds));
+  const emailByUserId = new Map(userRows.map((u) => [u.id, u.email]));
+
+  const companions: AnimalCompanionRecord[] = [];
+  for (const participant of participants) {
+    const ref: PlayableHeroRef | null =
+      participant.sourceKind === "campaign-hero" &&
+      participant.sourceCampaignId &&
+      participant.sourceGmHeroId
+        ? {
+            kind: "campaign-hero",
+            campaignId: participant.sourceCampaignId,
+            heroId: participant.sourceGmHeroId,
+          }
+        : participant.sourceKind === "account-character" &&
+            (participant.sourceCharacterId ?? participant.characterId)
+          ? {
+              kind: "account-character",
+              characterId: (participant.sourceCharacterId ?? participant.characterId)!,
+            }
+          : null;
+    if (!ref) continue;
+
+    const active = await resolveActiveCompanionForHeroTx(tx, {
+      userId: participant.userId,
+      ownerEmail: emailByUserId.get(participant.userId),
+      ref,
+      build: participant.buildSnapshot,
+    });
+    if (!active) continue;
+
+    if (progressionPolicy === "sandbox") {
+      const snap = buildSandboxCompanionSnapshot({
+        sourceCompanion: active,
+        sandboxOwnerId: participant.instanceId,
+        ownerId: participant.userId,
+        ownerBuild: participant.buildSnapshot,
+      });
+      companions.push(snap.companion);
+    } else {
+      companions.push(
+        sanitizeCompanionForArena(
+          active,
+          participant.instanceId,
+          participant.userId,
+          participant.buildSnapshot,
+        ),
+      );
+    }
+  }
+  return companions;
 }
 
 /**

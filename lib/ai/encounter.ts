@@ -37,9 +37,16 @@ export function encounterBudget(
   levels: number[],
   stage: number,
   difficulty: ArenaDifficulty = DEFAULT_ARENA_DIFFICULTY,
+  companionPowerLevels: readonly number[] = [],
 ): number {
   const used = levels.length > 0 ? levels : [1];
-  const partyPower = used.reduce((sum, level) => sum + crPower(Math.max(1, level)), 0);
+  const basePartyPower = used.reduce((sum, level) => sum + crPower(Math.max(1, level)), 0);
+  // Companheiros animais contribuem conservadoramente para o poder do grupo sem contar como slot de jogador.
+  const companionPower = companionPowerLevels.reduce(
+    (sum, level) => sum + crPower(Math.max(1, level)) * 0.5,
+    0,
+  );
+  const partyPower = basePartyPower + companionPower;
   return (
     (partyPower / 4) *
     Math.SQRT2 *
@@ -169,8 +176,14 @@ export function buildEncounter(input: {
   stage: number;
   seed: number;
   difficulty?: ArenaDifficulty;
+  companionPowerLevels?: readonly number[];
 }): BuiltEncounter {
-  const budget = encounterBudget(input.partyLevels, input.stage, input.difficulty);
+  const budget = encounterBudget(
+    input.partyLevels,
+    input.stage,
+    input.difficulty,
+    input.companionPowerLevels,
+  );
   const archetype = pickArchetype(input.stage);
   const monsterIds = monstersFor(budget, archetype, input.seed, input.partyLevels.length);
   const el = combinedEl(monsterIds.map((id) => getMonster(id).cr));

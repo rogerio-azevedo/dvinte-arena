@@ -12,6 +12,7 @@ import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
 import type { CharacterBuild, GearKey, HeroVitals } from "@/lib/rules/types";
 import {
   SANDBOX_COMPANION_PREFIX,
+  computeAnimalCompanionSheet,
   type AnimalCompanionRecord,
 } from "@/lib/rules/companions";
 
@@ -340,6 +341,7 @@ export function buildSandboxCompanionSnapshot(input: {
   sandboxOwnerId: string;
   ownerId: string;
   sandboxCompanionId?: string;
+  ownerBuild?: CharacterBuild;
 }): SandboxCompanionSnapshot {
   if (!isSandboxInstanceId(input.sandboxOwnerId)) {
     throw new Error("Identificador de dono sandbox inválido para snapshot de companheiro.");
@@ -385,11 +387,69 @@ export function buildSandboxCompanionSnapshot(input: {
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+  if (input.ownerBuild) {
+    const sheet = computeAnimalCompanionSheet(input.ownerBuild, clean);
+    clean.vitals.maxHp = sheet.maxHp;
+    clean.vitals.currentHp = sheet.maxHp;
+  }
   return {
     sourceCompanionId: input.sourceCompanion.id,
     sourceOwnerEntityId: input.sourceCompanion.ownerEntityId,
     companion: clean,
   };
+}
+
+/**
+ * Sanitiza um companheiro de conta avulsa (`legacy-persistent`) para uso em combate de Arena,
+ * removendo notas privadas e restaurando vitais cheios para a etapa da Arena sem escrever no banco.
+ */
+export function sanitizeCompanionForArena(
+  sourceCompanion: AnimalCompanionRecord,
+  ownerEntityId: string,
+  ownerId: string,
+  ownerBuild?: CharacterBuild,
+): AnimalCompanionRecord {
+  const nowIso = new Date().toISOString();
+  const clean: AnimalCompanionRecord = {
+    id: sourceCompanion.id,
+    ownerContext: sourceCompanion.ownerContext,
+    ownerEntityId,
+    ownerUserId: ownerId,
+    kind: sourceCompanion.kind,
+    name: sourceCompanion.name,
+    speciesId: sourceCompanion.speciesId,
+    miniId: sourceCompanion.miniId,
+    status: "active",
+    knownTricks: [...sourceCompanion.knownTricks],
+    bonusTricks: [...sourceCompanion.bonusTricks],
+    feats: [...sourceCompanion.feats],
+    skillRanks: { ...sourceCompanion.skillRanks },
+    ...(sourceCompanion.bardingArmorId !== undefined
+      ? { bardingArmorId: sourceCompanion.bardingArmorId }
+      : {}),
+    ...(sourceCompanion.allowedGearNotes
+      ? { allowedGearNotes: [...sourceCompanion.allowedGearNotes] }
+      : {}),
+    ...(sourceCompanion.legacyAudit
+      ? { legacyAudit: structuredClone(sourceCompanion.legacyAudit) }
+      : {}),
+    vitals: {
+      currentHp: sourceCompanion.vitals.maxHp,
+      maxHp: sourceCompanion.vitals.maxHp,
+      nonlethalDamage: 0,
+      conditions: [],
+      updatedAt: nowIso,
+    },
+    revision: sourceCompanion.revision,
+    createdAt: sourceCompanion.createdAt,
+    updatedAt: sourceCompanion.updatedAt,
+  };
+  if (ownerBuild) {
+    const sheet = computeAnimalCompanionSheet(ownerBuild, clean);
+    clean.vitals.maxHp = sheet.maxHp;
+    clean.vitals.currentHp = sheet.maxHp;
+  }
+  return clean;
 }
 
 export function companionContainsSandboxArtifacts(

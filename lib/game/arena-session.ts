@@ -3,7 +3,16 @@ import { buildEncounter, partyStartPositions } from "@/lib/ai/encounter";
 import { getMonster } from "@/lib/data/srd";
 import { applyAction, currentActor, getLegalActions, startCombat, type ApplyActionOptions } from "@/lib/rules/combat/engine";
 import { makeCombatant, numberedMonsterNames } from "@/lib/rules/combat/factory";
+import {
+  buildCompanionCombatantsForParty,
+  computeAnimalCompanionSheet,
+  dedupeCombatantsByCompanion,
+  isCompanionOfficiallyDead,
+  type AnimalCompanionRecord,
+} from "@/lib/rules/companions";
 import { hasCondition } from "@/lib/rules/conditions";
+import { keyOf } from "@/lib/rules/grid";
+import { footprintCells } from "@/lib/rules/terrain";
 import type { AiDifficulty, CharacterBuild, CombatAction, CombatState } from "@/lib/rules/types";
 import { combatantFromBuild } from "./build-character";
 import { awardXp } from "./progression";
@@ -63,10 +72,11 @@ export const TACTICAL_SCENARIOS: readonly TacticalScenarioInfo[] = [
 export function startTacticalScenarioCombat(input: {
   scenarioId: TacticalScenarioId;
   builds: CharacterBuild[];
+  companions?: AnimalCompanionRecord[];
   seed: number;
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
-}): { combat: CombatState; title: string } {
+}): { combat: CombatState; title: string; warnings: string[] } {
   const scenario =
     TACTICAL_SCENARIOS.find((s) => s.id === input.scenarioId) ?? TACTICAL_SCENARIOS[0]!;
   const isVertical = scenario.id === "vertical-arena";
@@ -87,6 +97,14 @@ export function startTacticalScenarioCombat(input: {
         { x: 8, y: 4 },
         { x: 8, y: 8 },
       ];
+  const map = isVertical
+    ? structuredClone(VERTICAL_ARENA_MAP)
+    : {
+        width: 14,
+        height: 11,
+        walls: ["6,2", "6,8"],
+        scenarioName: scenario.title,
+      };
   const party = input.builds.map((build, index) =>
     combatantFromBuild(build, partyPositions[index] ?? { x: 2, y: 2 + index }),
   );
@@ -139,20 +157,30 @@ export function startTacticalScenarioCombat(input: {
     unit.saves = { ...def.saves };
     return unit;
   });
+  const monsterOccupied = new Set<string>();
+  for (const m of monsters) {
+    for (const cell of footprintCells(m.position, m.size)) {
+      monsterOccupied.add(keyOf(cell));
+    }
+  }
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants: party,
+    ownerBuilds: input.builds,
+    companions: input.companions ?? [],
+    map,
+    extraOccupied: monsterOccupied,
+  });
+  const fullParty = dedupeCombatantsByCompanion([
+    ...party,
+    ...companionBuilt.companions,
+  ]);
   let combat = startCombat({
     seed: input.seed,
-    party,
+    party: fullParty,
     monsters,
     rulesVersion: "tactics-v2",
     aiDifficulty: input.difficulty ?? "heroic",
-    map: isVertical
-      ? structuredClone(VERTICAL_ARENA_MAP)
-      : {
-          width: 14,
-          height: 11,
-          walls: ["6,2", "6,8"],
-          scenarioName: scenario.title,
-        },
+    map,
   });
   if (
     input.autoMonsters !== false &&
@@ -161,30 +189,71 @@ export function startTacticalScenarioCombat(input: {
   ) {
     combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty: input.difficulty ?? "heroic" });
   }
-  return { combat, title: `Arena Tática · ${scenario.title}` };
+  return {
+    combat,
+    title: `Arena Tática · ${scenario.title}`,
+    warnings: companionBuilt.warnings,
+  };
 }
 
 export function startArenaCombat(input: {
   builds: CharacterBuild[];
+  companions?: AnimalCompanionRecord[];
   stage: number;
   seed: number;
   difficulty?: AiDifficulty;
   autoMonsters?: boolean;
-}): { combat: CombatState; title: string } {
+}): { combat: CombatState; title: string; warnings: string[] } {
   const difficulty = input.difficulty ?? "adventurer";
+  const companionPowerLevels: number[] = [];
+  if (input.companions && input.companions.length > 0) {
+    const buildById = new Map(input.builds.map((b) => [b.id, b]));
+    const seenOwnerKind = new Set<string>();
+    for (const comp of input.companions) {
+      if (comp.status !== "active" || isCompanionOfficiallyDead(comp.vitals)) continue;
+      const ownerBuild = buildById.get(comp.ownerEntityId);
+      const key = `${comp.ownerEntityId}:${comp.kind}`;
+      if (!ownerBuild || seenOwnerKind.has(key)) continue;
+      try {
+        const sheet = computeAnimalCompanionSheet(ownerBuild, comp);
+        seenOwnerKind.add(key);
+        companionPowerLevels.push(Math.max(1, Math.round(sheet.totalHd * 0.5)));
+      } catch {
+        // Ignorado no cálculo de poder; aviso real será emitido ao tentar montar o combatente
+      }
+    }
+  }
   const encounter = buildEncounter({
     partyLevels: input.builds.map((b) => b.level),
     stage: input.stage,
     seed: input.seed,
     difficulty,
+    companionPowerLevels,
   });
   const spots = partyStartPositions(input.builds.length);
   const party = input.builds.map((build, index) =>
     combatantFromBuild(build, spots[index]),
   );
+  const monsterOccupied = new Set<string>();
+  for (const m of encounter.monsters) {
+    for (const cell of footprintCells(m.position, m.size)) {
+      monsterOccupied.add(keyOf(cell));
+    }
+  }
+  const companionBuilt = buildCompanionCombatantsForParty({
+    partyCombatants: party,
+    ownerBuilds: input.builds,
+    companions: input.companions ?? [],
+    map: encounter.map,
+    extraOccupied: monsterOccupied,
+  });
+  const fullParty = dedupeCombatantsByCompanion([
+    ...party,
+    ...companionBuilt.companions,
+  ]);
   let combat = startCombat({
     seed: input.seed,
-    party,
+    party: fullParty,
     monsters: encounter.monsters,
     map: encounter.map,
     aiDifficulty: difficulty,
@@ -196,7 +265,7 @@ export function startArenaCombat(input: {
   ) {
     combat = playMonsterTurns(combat, 40, { aooMode: "prompt", difficulty });
   }
-  return { combat, title: encounter.title };
+  return { combat, title: encounter.title, warnings: companionBuilt.warnings };
 }
 
 export function applyPlayerAction(

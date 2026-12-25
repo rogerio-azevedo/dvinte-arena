@@ -3,13 +3,15 @@ import { getArmor } from "@/lib/data/srd/equipment";
 import { classLevelOf, totalCharacterLevel } from "@/lib/game/multiclass";
 import { abilityModifier, armorClass } from "./character";
 import { hasCondition, syncVitalConditions } from "./conditions";
-import { combatDistanceFeet } from "./terrain";
+import { inBounds, keyOf } from "./grid";
+import { combatDistanceFeet, footprintCells, footprintSupported } from "./terrain";
 import { makeCombatant } from "./combat/factory";
 import { deriveTransformedAttacks, parseMonsterHitDiceCount } from "./transformation";
 import type {
   AbilityScores,
   AbilitySpec,
   ActiveEffect,
+  ArenaMap,
   AttackProfile,
   CharacterBuild,
   CombatAction,
@@ -569,7 +571,7 @@ export function computeAnimalCompanionSheet(
   if (species.manualNotesPt?.length) {
     warningsPt.push(...species.manualNotesPt);
   }
-  if (record.legacyAudit?.pendingReviewNotesPt.length) {
+  if (record.legacyAudit?.pendingReviewNotesPt?.length) {
     warningsPt.push(...record.legacyAudit.pendingReviewNotesPt);
   }
 
@@ -1056,4 +1058,161 @@ export function dedupeCombatantsByCompanion(combatants: readonly Combatant[]): C
     result.push(unit);
   }
   return result;
+}
+
+export function isCompanionOfficiallyDead(
+  vitals: CompanionVitals | null | undefined,
+): boolean {
+  if (!vitals) return false;
+  return (
+    vitals.currentHp <= -10 ||
+    Boolean(vitals.deathRecordedAt) ||
+    (Array.isArray(vitals.conditions) && vitals.conditions.includes("dead"))
+  );
+}
+
+/**
+ * Encontra a casa legal adjacente mais próxima do dono para posicionar o companheiro animal.
+ * Respeita limites do mapa, paredes, terreno/elevação (`footprintSupported`), footprint do tamanho
+ * e casas já ocupadas. Tenta anel adjacente (distância 1) e fallback até distância 2; se não houver
+ * nenhuma casa legal livre, retorna `null` para que o chamador sinalize o motivo explicitamente.
+ */
+export function findLegalAdjacentCompanionCell(
+  map: ArenaMap,
+  ownerPos: Position,
+  occupied: ReadonlySet<string>,
+  size: Size = "medium",
+): Position | null {
+  const grid = { width: map.width, height: map.height };
+  const walls = new Set(map.walls);
+  const centerX = (map.width - 1) / 2;
+  const centerY = (map.height - 1) / 2;
+
+  const isLegalAnchor = (anchor: Position): boolean => {
+    const cells = footprintCells(anchor, size);
+    for (const cell of cells) {
+      if (!inBounds(cell, grid)) return false;
+      const k = keyOf(cell);
+      if (walls.has(k) || occupied.has(k)) return false;
+    }
+    return footprintSupported(map, anchor, size);
+  };
+
+  for (const radius of [1, 2] as const) {
+    const candidates: Position[] = [];
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        candidates.push({ x: ownerPos.x + dx, y: ownerPos.y + dy });
+      }
+    }
+    candidates.sort((a, b) => {
+      const aManhattan = Math.abs(a.x - ownerPos.x) + Math.abs(a.y - ownerPos.y);
+      const bManhattan = Math.abs(b.x - ownerPos.x) + Math.abs(b.y - ownerPos.y);
+      if (aManhattan !== bManhattan) return aManhattan - bManhattan;
+      const aCenter = Math.hypot(a.x - centerX, a.y - centerY);
+      const bCenter = Math.hypot(b.x - centerX, b.y - centerY);
+      if (Math.abs(aCenter - bCenter) > 1e-6) return aCenter - bCenter;
+      return a.y - b.y || a.x - b.x;
+    });
+    for (const candidate of candidates) {
+      if (isLegalAnchor(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+export interface BuiltPartyCompanionsResult {
+  companions: Combatant[];
+  warnings: string[];
+  /** Pesos conservadores de poder para balanceamento de encontros (sem contar como slot de jogador). */
+  companionPowerLevels: number[];
+}
+
+/**
+ * Converte companheiros ativos do grupo em `Combatant` independentes e posicionados em casas legais
+ * adjacentes aos seus donos, deduplicados e sem herdar classes/poderes do dono.
+ */
+export function buildCompanionCombatantsForParty(input: {
+  partyCombatants: readonly Combatant[];
+  ownerBuilds: readonly CharacterBuild[];
+  companions: readonly AnimalCompanionRecord[];
+  map: ArenaMap;
+  extraOccupied?: ReadonlySet<string>;
+}): BuiltPartyCompanionsResult {
+  const warnings: string[] = [];
+  const companionPowerLevels: number[] = [];
+  if (input.companions.length === 0) {
+    return { companions: [], warnings, companionPowerLevels };
+  }
+
+  const occupied = new Set<string>(input.map.walls);
+  if (input.extraOccupied) {
+    for (const key of input.extraOccupied) occupied.add(key);
+  }
+  for (const unit of input.partyCombatants) {
+    for (const cell of footprintCells(unit.position, unit.size)) {
+      occupied.add(keyOf(cell));
+    }
+  }
+
+  const ownerCombatantById = new Map(input.partyCombatants.map((c) => [c.id, c]));
+  const ownerBuildById = new Map(input.ownerBuilds.map((b) => [b.id, b]));
+  const seenCompanionIds = new Set<string>();
+  const seenOwnerKind = new Set<string>();
+  const built: Combatant[] = [];
+
+  for (const record of input.companions) {
+    if (record.status !== "active" || isCompanionOfficiallyDead(record.vitals)) {
+      continue;
+    }
+    const ownerCombatant = ownerCombatantById.get(record.ownerEntityId);
+    const ownerBuild = ownerBuildById.get(record.ownerEntityId);
+    if (!ownerCombatant || !ownerBuild) {
+      continue;
+    }
+    const pairKey = `${ownerCombatant.id}:${record.kind}`;
+    if (seenCompanionIds.has(record.id) || seenOwnerKind.has(pairKey)) {
+      continue;
+    }
+
+    let sheet: ComputedAnimalCompanionSheet;
+    try {
+      sheet = computeAnimalCompanionSheet(ownerBuild, record);
+    } catch (err) {
+      warnings.push(
+        `Companheiro ${record.name} não entrou no combate: ${
+          err instanceof Error ? err.message : "ficha inelegível."
+        }`,
+      );
+      continue;
+    }
+
+    const pos = findLegalAdjacentCompanionCell(
+      input.map,
+      ownerCombatant.position,
+      occupied,
+      sheet.size,
+    );
+    if (!pos) {
+      warnings.push(
+        `Não foi possível posicionar ${record.name} ao lado de ${ownerCombatant.name}: nenhuma casa livre adjacente disponível no mapa.`,
+      );
+      continue;
+    }
+
+    const combatant = combatantFromAnimalCompanion(sheet, record, ownerCombatant, pos);
+    for (const cell of footprintCells(combatant.position, combatant.size)) {
+      occupied.add(keyOf(cell));
+    }
+    seenCompanionIds.add(record.id);
+    seenOwnerKind.add(pairKey);
+    built.push(combatant);
+    companionPowerLevels.push(Math.max(1, Math.round(sheet.totalHd * 0.5)));
+  }
+
+  const deduped = dedupeCombatantsByCompanion([...input.partyCombatants, ...built]).filter((c) =>
+    Boolean(c.companionMeta),
+  );
+  return { companions: deduped, warnings, companionPowerLevels };
 }

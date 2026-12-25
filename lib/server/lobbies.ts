@@ -33,7 +33,13 @@ import {
   resolvePlayableHero,
   type ResolvedPlayableHero,
 } from "./arena-sandbox/resolver";
-import { buildSandboxSnapshot } from "./arena-sandbox/snapshot";
+import {
+  buildSandboxCompanionSnapshot,
+  buildSandboxSnapshot,
+  sanitizeCompanionForArena,
+} from "./arena-sandbox/snapshot";
+import { validateArenaCompanionRoster } from "./companions/store";
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import {
   createArena,
@@ -840,6 +846,7 @@ async function start(
     return { drifted: true };
   }
 
+  const companions: AnimalCompanionRecord[] = [];
   const participants: CreateArenaParticipantInput[] = resolvedEntries.map(
     ({ ownerId, resolved }) => {
       if (progressionPolicy === "sandbox") {
@@ -848,6 +855,15 @@ async function start(
           ownerId,
           ownerName: resolved.build.ownerName,
         });
+        if (resolved.activeCompanion) {
+          const compSnap = buildSandboxCompanionSnapshot({
+            sourceCompanion: resolved.activeCompanion,
+            sandboxOwnerId: snapshot.id,
+            ownerId,
+            ownerBuild: snapshot,
+          });
+          companions.push(compSnap.companion);
+        }
         return {
           userId: ownerId,
           instanceId: snapshot.id,
@@ -877,6 +893,16 @@ async function start(
         id: accountRef.characterId,
         ownerId,
       };
+      if (resolved.activeCompanion) {
+        companions.push(
+          sanitizeCompanionForArena(
+            resolved.activeCompanion,
+            build.id,
+            ownerId,
+            build,
+          ),
+        );
+      }
       return {
         userId: ownerId,
         instanceId: build.id,
@@ -892,6 +918,14 @@ async function start(
   );
 
   const builds = participants.map((p) => p.buildSnapshot);
+  const rosterCheck = validateArenaCompanionRoster({
+    playerHeroIds: builds.map((b) => b.id),
+    companions,
+  });
+  if (!rosterCheck.ok) {
+    throw new LobbyError(rosterCheck.errorPt, 409);
+  }
+
   const seed = Date.now() % 100000;
   if (room.pvpTeams && !validTeams(room.playerIds, room.pvpTeams))
     throw new LobbyError(
@@ -900,11 +934,12 @@ async function start(
   const mode: "pvp" | "multiplayer" = room.pvpTeams ? "pvp" : "multiplayer";
   const { combat, title } = room.pvpTeams
     ? {
-        combat: startPvpCombat(builds, room.pvpTeams, seed),
+        combat: startPvpCombat(builds, room.pvpTeams, seed, companions),
         title: "PvP · Azul × Vermelho",
       }
     : startArenaCombat({
         builds,
+        companions,
         stage: 1,
         seed,
         difficulty: room.difficulty,
@@ -1028,7 +1063,10 @@ export async function changeRoom(
             });
             players.push({
               id: playerId,
-              level: resolved.ok ? resolved.hero.build.level : 0,
+              // Companheiro ativo conta conservadoramente no balanceamento sem ocupar slot de jogador.
+              level: resolved.ok
+                ? resolved.hero.build.level + (resolved.hero.activeCompanion ? 1 : 0)
+                : 0,
             });
           }
           if (payload === "balanced" && players.some((p) => !p.level))

@@ -6,9 +6,13 @@ import {
   type PlayableHeroRef,
 } from "@/lib/game/arena-sandbox";
 import { MAX_PARTY_SIZE } from "@/lib/game/progression";
+import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { isArenaCampaignSandboxAllowedForUser } from "@/lib/server/arena-sandbox/flag";
 import { resolvePlayableHero } from "@/lib/server/arena-sandbox/resolver";
-import { buildSandboxSnapshot } from "@/lib/server/arena-sandbox/snapshot";
+import {
+  buildSandboxCompanionSnapshot,
+  buildSandboxSnapshot,
+} from "@/lib/server/arena-sandbox/snapshot";
 import { logArenaSandboxEvent } from "@/lib/server/arena-sandbox/telemetry";
 import { getSessionUser } from "@/lib/server/session";
 
@@ -78,6 +82,7 @@ export async function POST(request: Request) {
   }
 
   const snapshots = [];
+  const companions: AnimalCompanionRecord[] = [];
   let campaignHeroCount = 0;
   let accountHeroCount = 0;
 
@@ -91,13 +96,22 @@ export async function POST(request: Request) {
     if (ref.kind === "campaign-hero") campaignHeroCount += 1;
     else accountHeroCount += 1;
 
-    snapshots.push(
-      buildSandboxSnapshot({
-        sourceBuild: resolved.hero.build,
+    const heroSnapshot = buildSandboxSnapshot({
+      sourceBuild: resolved.hero.build,
+      ownerId: user.id,
+      ownerName: resolved.hero.build.ownerName ?? user.name,
+    });
+    snapshots.push(heroSnapshot);
+
+    if (resolved.hero.activeCompanion) {
+      const companionSnap = buildSandboxCompanionSnapshot({
+        sourceCompanion: resolved.hero.activeCompanion,
+        sandboxOwnerId: heroSnapshot.id,
         ownerId: user.id,
-        ownerName: resolved.hero.build.ownerName ?? user.name,
-      }),
-    );
+        ownerBuild: heroSnapshot,
+      });
+      companions.push(companionSnap.companion);
+    }
   }
 
   logArenaSandboxEvent({
@@ -112,6 +126,7 @@ export async function POST(request: Request) {
     {
       progressionPolicy: "sandbox" as const,
       builds: snapshots,
+      companions,
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

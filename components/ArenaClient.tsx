@@ -14,6 +14,7 @@ import {
   previewMoveTo,
 } from "@/lib/rules/combat/engine";
 import { hasCondition } from "@/lib/rules/conditions";
+import { ANIMAL_COMPANION_TRICKS, chooseCompanionAction } from "@/lib/rules/companions";
 import { encounterXp } from "@/lib/data/srd";
 import {
   heldDamageLog,
@@ -389,8 +390,18 @@ export function ArenaClient({
   const toggleSheet = useCallback(() => {
     setSheetId((current) => {
       if (current) return null;
-      const preferred = phoneHeroId ?? (actor && canControl(actor.id) ? actor.id : builds.find(b => canControl(b.id))?.id);
-      return preferred ?? null;
+      const buildIds = new Set(builds.map((b) => b.id));
+      const candidate =
+        (phoneHeroId && buildIds.has(phoneHeroId) ? phoneHeroId : null) ??
+        (actor && canControl(actor.id) && buildIds.has(actor.id)
+          ? actor.id
+          : actor?.companionMeta?.ownerCombatantId &&
+              buildIds.has(actor.companionMeta.ownerCombatantId)
+            ? actor.companionMeta.ownerCombatantId
+            : null) ??
+        builds.find((b) => canControl(b.id))?.id ??
+        null;
+      return candidate;
     });
   }, [actor, builds, canControl, phoneHeroId]);
 
@@ -851,6 +862,27 @@ export function ArenaClient({
     ? displayCombat.combatants.find((combatant) => combatant.id === sheetBuild.id)
     : null;
 
+  const companionAutoSlot =
+    actor?.companionMeta && playerTurn ? (
+      <button
+        type="button"
+        disabled={busy || animating || view.playing}
+        title={`Executa a IA conservadora do companheiro seguindo o comando ativo (${
+          ANIMAL_COMPANION_TRICKS.find((t) => t.id === actor.activeCompanionCommand?.trickId)
+            ?.labelPt ?? "Defender"
+        })`}
+        onClick={() => onAction(chooseCompanionAction(combat, actor))}
+        className={`shrink-0 rounded-full border border-amber-400/55 bg-amber-950/90 px-3 text-xs font-medium text-amber-100 shadow-lg hover:bg-amber-900/90 disabled:opacity-45 ${
+          phone ? "h-9" : "py-1.5"
+        }`}
+      >
+        Seguir comando (
+        {ANIMAL_COMPANION_TRICKS.find((t) => t.id === actor.activeCompanionCommand?.trickId)
+          ?.labelPt ?? "Defender"}
+        )
+      </button>
+    ) : undefined;
+
   const actionBar = (
     <ActionBar
       actor={ownTurn ? actor : null}
@@ -869,6 +901,7 @@ export function ArenaClient({
       damageMode={activeDamageMode}
       defensiveCast={activeDefensiveCast}
       climbLabel={climbButtonLabel}
+      extraContextSlot={companionAutoSlot}
       onOpenClimb={
         climbGroups.length > 0
           ? () => setClimbPromptEdgeId(climbGroups[0]!.edgeId)

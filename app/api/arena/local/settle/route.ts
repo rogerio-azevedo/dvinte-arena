@@ -29,7 +29,9 @@ export async function POST(request: Request) {
     body.progressionPolicy === "sandbox" ||
     body.builds.some(
       (build) =>
-        isSandboxInstanceId(build.id) || buildContainsSandboxArtifacts(build),
+        isSandboxInstanceId(build.id) ||
+        build.id.startsWith("comp_") ||
+        buildContainsSandboxArtifacts(build),
     )
   ) {
     logArenaSandboxEvent({
