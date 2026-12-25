@@ -789,6 +789,7 @@ export type GmSessionCommand =
       type: "session_send_message";
       style: "narration" | "npc" | "ic" | "whisper" | "chat";
       text: string;
+      visibility?: "public" | "gm-secret";
       speakerName?: string;
       speakerPortraitUrl?: string;
       audienceUserIds?: string[];

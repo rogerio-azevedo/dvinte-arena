@@ -600,6 +600,7 @@ export const gmSessionCommandSchema = z.discriminatedUnion("type", [
     type: z.literal("session_send_message"),
     style: z.enum(["narration", "npc", "ic", "whisper", "chat"]),
     text: z.string().trim().min(1).max(2000),
+    visibility: z.enum(["public", "gm-secret"]).optional(),
     speakerName: z.string().trim().max(100).optional(),
     speakerPortraitUrl: z.string().trim().max(300).optional(),
     audienceUserIds: z.array(z.string().min(1)).max(16).optional(),

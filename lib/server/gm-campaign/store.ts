@@ -4864,9 +4864,9 @@ export async function executeGmSessionCommand(
       }
 
       case "session_send_message": {
-        if (!isGm && (cmd.style === "narration" || cmd.style === "npc")) {
+        if (!isGm && (cmd.style === "narration" || cmd.style === "npc" || cmd.visibility === "gm-secret")) {
           throw new GmCampaignError(
-            "Apenas o mestre pode enviar narração oficial ou fala de NPC.",
+            "Apenas o mestre pode enviar narração oficial, fala de NPC ou nota secreta.",
             403,
           );
         }
@@ -4881,7 +4881,8 @@ export async function executeGmSessionCommand(
                   ? "Mestre"
                   : ownHero?.build.name || member.alias;
 
-        const isWhisper = cmd.style === "whisper";
+        const isGmSecret = isGm && cmd.visibility === "gm-secret";
+        const isWhisper = !isGmSecret && cmd.style === "whisper";
         let audienceUserIds: string[] | undefined;
         if (isWhisper) {
           if (isGm) {
@@ -4927,7 +4928,7 @@ export async function executeGmSessionCommand(
         await appendEvent(tx, {
           campaignId,
           sessionId,
-          visibility: isWhisper ? "actor-private" : "public",
+          visibility: isGmSecret ? "gm-secret" : isWhisper ? "actor-private" : "public",
           ...(audienceUserIds ? { audienceUserIds } : {}),
           kind: "narration",
           actorUserId: userId,
