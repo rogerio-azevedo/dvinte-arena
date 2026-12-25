@@ -1,0 +1,312 @@
+[
+  {
+    "id": "grig",
+    "label": "Grig",
+    "size": "tiny",
+    "targetHeight": 0.48,
+    "url": "/minis/tokens/monsters/grig.glb",
+    "bytes": 110216,
+    "sha256": "739a02a707a1f8e0ae4deaa67a64810ef95e70a64607d7179fce4df048d8bce2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.81
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "nixie",
+    "label": "Nixie",
+    "size": "small",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/nixie.glb",
+    "bytes": 110872,
+    "sha256": "0aa767ff140fee83654136b8dba537882b9595a7f28d5ed4631884543b2d6bd0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "nymph",
+    "label": "Ninfa",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/nymph.glb",
+    "bytes": 114996,
+    "sha256": "71363fce6d5e33436838fbc3e0a23adad20e881a7b003e043b3ebf6249da21a0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "pixie",
+    "label": "Pixie",
+    "size": "small",
+    "targetHeight": 0.74,
+    "url": "/minis/tokens/monsters/pixie.glb",
+    "bytes": 123612,
+    "sha256": "d6094c791ecf921820920e7779bf8ffd9223f8c921d71cd1f05e33a92fe42f74",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "satyr",
+    "label": "Sátiro",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/satyr.glb",
+    "bytes": 122508,
+    "sha256": "63a92e2da1e896a545e80246b866540ea5d47560f31064707f55c55a0c5d9b00",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "air-mephit",
+    "label": "Mefite do ar",
+    "size": "small",
+    "targetHeight": 0.76,
+    "url": "/minis/tokens/monsters/air-mephit.glb",
+    "bytes": 153632,
+    "sha256": "004aa2ddb88b3f14e7bb505b87c14bbc03356b43424c232b381f3a7ca8f67fb9",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "dust-mephit",
+    "label": "Mefite da poeira",
+    "size": "small",
+    "targetHeight": 0.75,
+    "url": "/minis/tokens/monsters/dust-mephit.glb",
+    "bytes": 153536,
+    "sha256": "826704ed7a039f12c2b1e1fbc5ba935ada54f9f16c102e5001ef832ad1b820e6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "earth-mephit",
+    "label": "Mefite da terra",
+    "size": "small",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/earth-mephit.glb",
+    "bytes": 180040,
+    "sha256": "29c0fa720c4324e85f2b9374cd75abe0574ef16e680a9f39d7fc1c4b7ef397ac",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "fire-mephit",
+    "label": "Mefite do fogo",
+    "size": "small",
+    "targetHeight": 0.77,
+    "url": "/minis/tokens/monsters/fire-mephit.glb",
+    "bytes": 166008,
+    "sha256": "8a5bc4d00bdfffd3e844a60abb62e91907de9a9088ce916f20ecd5664341b5fc",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "ice-mephit",
+    "label": "Mefite do gelo",
+    "size": "small",
+    "targetHeight": 0.77,
+    "url": "/minis/tokens/monsters/ice-mephit.glb",
+    "bytes": 157484,
+    "sha256": "8eb658b407748a5214710d856d31e12f71af216fee127857db8c832dbe0afd6d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2
+      },
+      {
+        "name": "Walk",
+        "duration": 0.95
+      },
+      {
+        "name": "Attack",
+        "duration": 0.87
+      },
+      {
+        "name": "Hit",
+        "duration": 0.54
+      },
+      {
+        "name": "Death",
+        "duration": 1.05
+      }
+    ]
+  }
+]

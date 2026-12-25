@@ -1017,4 +1017,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 26 fey and mephits with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Grig\s*Miúdo/, "grig", "tiny", "405 ms"],
+      [/^Nixie\s*Pequeno/, "nixie", "small", "425 ms"],
+      [/^Ninfa\s*Médio/, "nymph", "medium", "440 ms"],
+      [/^Pixie\s*Pequeno/, "pixie", "small", "420 ms"],
+      [/^Sátiro\s*Médio/, "satyr", "medium", "455 ms"],
+      [/^Mefite do ar\s*Pequeno/, "air-mephit", "small", "425 ms"],
+      [/^Mefite da poeira\s*Pequeno/, "dust-mephit", "small", "430 ms"],
+      [/^Mefite da terra\s*Pequeno/, "earth-mephit", "small", "445 ms"],
+      [/^Mefite do fogo\s*Pequeno/, "fire-mephit", "small", "430 ms"],
+      [/^Mefite do gelo\s*Pequeno/, "ice-mephit", "small", "435 ms"],
+      [/^Grig\s*Miúdo/, "grig", "tiny", "405 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
