@@ -9,7 +9,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
   const action = (await request.json().catch(() => null)) as CombatAction | null;

@@ -17,7 +17,7 @@ import { logArenaSandboxEvent } from "@/lib/server/arena-sandbox/telemetry";
 import { getSessionUser } from "@/lib/server/session";
 
 export async function POST(request: Request) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
 
   if (!isArenaCampaignSandboxAllowedForUser(user.id, user.email)) {

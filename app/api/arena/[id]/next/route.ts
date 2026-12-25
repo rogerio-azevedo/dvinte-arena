@@ -10,10 +10,10 @@ import { grantArenaReward } from "@/lib/server/rewards";
 import { getSessionUser } from "@/lib/server/session";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const { id } = await context.params;
   const granted = await grantArenaReward(id, user.id);

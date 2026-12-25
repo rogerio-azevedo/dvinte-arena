@@ -11,8 +11,8 @@ import { sanitizeCompanionForArena } from "@/lib/server/arena-sandbox/snapshot";
 import { isAnimalCompanionsAllowedForUser } from "@/lib/server/companions/flag";
 import { getSessionUser } from "@/lib/server/session";
 
-export async function GET() {
-  const user = await getSessionUser();
+export async function GET(request?: Request) {
+  const user = await getSessionUser(request);
   if (!user) {
     return Response.json(
       { sandboxEnabled: false, campaignHeroes: [], accountCompanions: [], authenticated: false },

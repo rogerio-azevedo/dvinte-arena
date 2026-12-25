@@ -11,6 +11,8 @@ import {
 } from "@/lib/rules/companions";
 import type { ArenaMap, CharacterBuild } from "@/lib/rules/types";
 import { ActionBar } from "./ActionBar";
+import { HeroCard, HeroLine } from "./HeroCard";
+import { CompendiumProvider } from "@/components/compendium/CompendiumContext";
 
 afterEach(cleanup);
 
@@ -146,5 +148,84 @@ describe("ActionBar — Smoke desktop e mobile (390px) para Summit transformado 
       type: "revert-form",
       actorId: actor.id,
     });
+  });
+
+  test("turno do companheiro Dino Sauro: exibe badge Companheiro Animal + comando ativo no HeroCard (desktop) e HeroLine (mobile 390px)", () => {
+    Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+    const { combatantNames, dinoId } = makeFixture();
+    const summitBuild: CharacterBuild = {
+      id: "hero-summit-mobile-2",
+      name: "Summit Sintético",
+      ownerId: "player-jardel",
+      raceId: "human",
+      classId: "druid",
+      level: 13,
+      classes: [
+        { classId: "druid", level: 8 },
+        { classId: "warshaper", level: 5 },
+      ],
+      alignment: "NB",
+      baseScores: { str: 16, dex: 16, con: 14, int: 12, wis: 17, cha: 8 },
+      levelScores: { wis: 1 },
+      skillRanks: {},
+      feats: [],
+      weaponId: "quarterstaff",
+      armorId: "leather",
+      shieldId: null,
+      spells: [],
+      xp: 0,
+    };
+    const dinoRecord: AnimalCompanionRecord = {
+      id: dinoId,
+      ownerContext: "gm_hero",
+      ownerEntityId: summitBuild.id,
+      ownerUserId: "player-jardel",
+      kind: "animal-companion",
+      name: "Dino Sauro",
+      speciesId: "fleshraker",
+      miniId: "fleshraker-dino",
+      status: "active",
+      knownTricks: ["attack", "defend", "heel"],
+      bonusTricks: ["guard"],
+      feats: [],
+      skillRanks: {},
+      vitals: {
+        currentHp: 39,
+        maxHp: 39,
+        nonlethalDamage: 0,
+        conditions: [],
+        updatedAt: "2026-12-25T00:00:00.000Z",
+      },
+      revision: 1,
+      createdAt: "2026-12-25T00:00:00.000Z",
+      updatedAt: "2026-12-25T00:00:00.000Z",
+    };
+    const dinoSheet = computeAnimalCompanionSheet(summitBuild, dinoRecord);
+    const summit = combatantFromBuild(summitBuild, { x: 3, y: 4 });
+    const dino = combatantFromAnimalCompanion(dinoSheet, dinoRecord, summit, { x: 4, y: 4 });
+    dino.activeCompanionCommand = { trickId: "attack", issuedRound: 1 };
+    const state = startCombat({
+      seed: 124,
+      party: [summit, dino],
+      monsters: [],
+      map: { width: 12, height: 10, walls: [] },
+    });
+    const activeDino = state.combatants.find((c) => c.id === dino.id)!;
+    activeDino.flatFooted = false;
+
+    expect(combatantNames[dinoId]).toBe("Dino Sauro");
+    // Mobile 390px: HeroLine exibe CA 23 + badge Companheiro · Atacar
+    render(
+      <CompendiumProvider>
+        <HeroCard actor={activeDino} combat={state} />
+        <HeroLine hero={activeDino} combat={state} />
+      </CompendiumProvider>,
+    );
+    expect(screen.getByText(/Companheiro · Atacar/i)).toBeTruthy();
+    expect(screen.getByText(/CA 23/)).toBeTruthy();
+    // Expande HeroCard (desktop/painel aberto) -> exibe badge completo com Elo + comando + CA 23
+    const expandBtn = screen.queryByRole("button", { name: "Expandir" });
+    if (expandBtn) fireEvent.click(expandBtn);
+    expect(screen.getByText(/Companheiro Animal · Elo · Comando: Atacar/i)).toBeTruthy();
   });
 });

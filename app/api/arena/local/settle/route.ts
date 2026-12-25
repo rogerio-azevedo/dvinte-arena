@@ -12,7 +12,7 @@ import { getSessionUser } from "@/lib/server/session";
 import type { CharacterBuild, CombatState, StageReward } from "@/lib/rules/types";
 
 export async function POST(request: Request) {
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const body = (await request.json()) as {
     builds?: CharacterBuild[];
