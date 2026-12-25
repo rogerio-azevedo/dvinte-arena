@@ -1,3 +1,4 @@
+import { TRANSFORMATION_TOKENS } from "./transformacoes";
 import { ABERRATIONS } from "./aberracoes";
 import { BESTIARIO_LOTE01_TOKENS } from "./bestiario-lote01";
 import { BESTIARIO_LOTE02_TOKENS } from "./bestiario-lote02";
@@ -938,4 +939,5 @@ export const CAMPAIGN_MONSTER_TOKENS: MonsterToken[] = [
   ...BESTIARIO_LOTE31_TOKENS,
   ...BESTIARIO_LOTE32_TOKENS,
   ...BESTIARIO_LOTE33_TOKENS,
+  ...TRANSFORMATION_TOKENS,
 ];
