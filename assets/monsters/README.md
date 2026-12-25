@@ -27,3 +27,9 @@ O kobold reaproveita o rig e clipes-base do KayKit com malha e equipamento origi
 ## Lote 1 — três modelos adicionais
 
 Ver [fontes, originais GLB, escala, clipes e créditos](batch1/README.md) e [manifesto](batch1/batch1-manifest.json). Hobgoblin, Carniçal e Aranha (Média/Grande) são registrados nas fichas SRD existentes, sem alteração de regras.
+
+## Lobo cinzento
+
+Execute `node --import tsx assets/monsters/lobo/build.ts` na raiz para gerar `assets/monsters/lobo.glb` e a cópia pública. A miniatura `lobo-cinzento` atende à ficha `wolf` e mantém altura de 0,702 unidade e base Média de 1×1. O Lobo Alfa e o Lobo Atroz usam outros arquivos.
+
+A cabeça, mandíbula, orelhas, quatro segmentos da cauda e quatro patas têm articulações próprias. O marcador `Bite_Contact` indica o alcance da mordida. Em `Attack` a mandíbula abre até 296 ms e fecha aos 380 ms. O pivô `Root` permanece fixo durante os cinco clipes.
