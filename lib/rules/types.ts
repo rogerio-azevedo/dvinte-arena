@@ -314,6 +314,8 @@ export interface ActiveEffect {
   luckAcBonus?: number;
   deflectionBonus?: number;
   naturalArmorBonus?: number;
+  /** Tipo de bônus de armadura natural do efeito (SRD 3.5: Pele de Árvore é melhoria/enhancement e soma com AN base, sem acumular com Amuleto). Ausente = enhancement por compatibilidade retroativa. */
+  naturalArmorBonusType?: "enhancement" | "base";
   armorBonus?: number;
   armorEnhancementBonus?: number;
   shieldEnhancementBonus?: number;
@@ -391,6 +393,8 @@ export interface TransformationBaseSnapshot {
   shieldBonus: number;
   wornShieldBonus?: number;
   naturalArmor: number;
+  /** Bônus de melhoria em armadura natural de equipamento (ex.: Amuleto de Armadura Natural), separado da AN base. */
+  naturalArmorEnhancement?: number;
   maxDex: number | null;
   armorCategory?: ArmorCategory;
   armorCheckPenalty?: number;
@@ -1094,6 +1098,8 @@ export interface Combatant {
   armorBonus: number;
   shieldBonus: number;
   naturalArmor: number;
+  /** Bônus de melhoria em armadura natural vindo de equipamento (ex.: Amuleto +1..+5); soma com AN base mas não acumula com Pele de Árvore. */
+  naturalArmorEnhancement?: number;
   deflection: number;
   dodge: number;
   maxDex: number | null;

@@ -40,6 +40,7 @@ export function makeCombatant(input: {
   armorBonus?: number;
   shieldBonus?: number;
   naturalArmor?: number;
+  naturalArmorEnhancement?: number;
   deflection?: number;
   dodge?: number;
   maxDex?: number | null;
@@ -158,6 +159,7 @@ export function makeCombatant(input: {
     armorBonus: input.armorBonus ?? 0,
     shieldBonus: input.shieldBonus ?? 0,
     naturalArmor: input.naturalArmor ?? 0,
+    ...(input.naturalArmorEnhancement ? { naturalArmorEnhancement: input.naturalArmorEnhancement } : {}),
     deflection: input.deflection ?? 0,
     dodge: input.dodge ?? 0,
     maxDex: input.maxDex ?? null,

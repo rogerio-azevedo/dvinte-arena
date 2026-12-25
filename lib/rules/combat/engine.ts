@@ -430,12 +430,15 @@ function combatantAc(
       ? wornShield +
         Math.max(0, effDelta.shieldEnhancementBonus - (target.wornShieldEnhancement ?? 0))
       : 0;
+  const baseNaturalArmor = Math.max(target.naturalArmor, effDelta.naturalArmorBaseOverride);
+  const effNaturalArmor =
+    baseNaturalArmor + Math.max(target.naturalArmorEnhancement ?? 0, effDelta.naturalArmorEnhancement);
   const ac = armorClass({
     dexMod: denyDex ? Math.min(0, dexMod) : dexMod,
     size: target.size,
     armorBonus: Math.max(enhancedWornArmor, effDelta.armorBonus),
     shieldBonus: Math.max(target.shieldBonus, enhancedWornShield),
-    naturalArmor: Math.max(target.naturalArmor, effDelta.naturalArmorBonus),
+    naturalArmor: effNaturalArmor,
     deflection: effDeflection,
     dodge: effDodge,
     maxDex: denyDex ? 0 : target.maxDex,
@@ -4840,7 +4843,9 @@ function resolveSpellEffect(
         ...(effect.acBonus ? { acBonus: effect.acBonus } : {}),
         ...(effLuckAcBonus ? { luckAcBonus: effLuckAcBonus } : {}),
         ...(deflectionBonus ? { deflectionBonus } : {}),
-        ...(naturalArmorBonus ? { naturalArmorBonus } : {}),
+        ...(naturalArmorBonus
+          ? { naturalArmorBonus, naturalArmorBonusType: "enhancement" as const }
+          : {}),
         ...(effect.armorBonus ? { armorBonus: effect.armorBonus } : {}),
         ...(effSaveBonus && effect.legacyFeat !== "resistance" ? { saveBonus: effSaveBonus } : {}),
         ...(effect.fearSaveBonus ? { fearSaveBonus: effect.fearSaveBonus } : {}),
@@ -4890,7 +4895,7 @@ function resolveSpellEffect(
     const summaryNote = deflectionBonus
       ? ` (+${deflectionBonus})`
       : naturalArmorBonus
-        ? ` (+${naturalArmorBonus} natural)`
+        ? ` (+${naturalArmorBonus} melhoria em armadura natural)`
         : effect.fastHealing
           ? ` (Cura Acelerada ${effect.fastHealing}, ${recipients.length} alvo${recipients.length > 1 ? "s" : ""})`
           : computedMeleeDamageBonus && effect.meleeAttackBonus

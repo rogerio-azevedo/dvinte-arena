@@ -490,6 +490,10 @@ export interface BuildSummary {
   armorBonus: number;
   shieldBonus: number;
   naturalArmor: number;
+  /** AN base/inata (raça/classe de prestígio), separada da melhoria de equipamento (Amuleto). */
+  baseNaturalArmor: number;
+  /** Bônus de melhoria em AN vindo de equipamento (ex.: Amuleto de Armadura Natural). */
+  naturalArmorEnhancement: number;
   deflection: number;
   weaponAttack: number;
   weaponDamage: number;
@@ -932,6 +936,8 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     armorBonus: loadout.armorBonus,
     shieldBonus: loadout.shieldBonus,
     naturalArmor: naturalTotal,
+    baseNaturalArmor: prestigePassives.naturalArmor,
+    naturalArmorEnhancement: loadout.natural,
     deflection: loadout.deflection,
     weaponAttack: loadout.weaponAttack,
     weaponDamage: loadout.weaponDamage,
@@ -1324,7 +1330,10 @@ export function combatantFromBuild(
     size: race.size,
     armorBonus: summary.armorBonus,
     shieldBonus: summary.shieldBonus,
-    naturalArmor: summary.naturalArmor,
+    naturalArmor: summary.baseNaturalArmor,
+    ...(summary.naturalArmorEnhancement > 0
+      ? { naturalArmorEnhancement: summary.naturalArmorEnhancement }
+      : {}),
     maxDex: loadout.effectiveMaxDex,
     speed: summary.speed,
     feats,

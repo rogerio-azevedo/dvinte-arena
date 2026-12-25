@@ -809,6 +809,7 @@ function captureBaseSnapshot(actor: Combatant): TransformationBaseSnapshot {
     shieldBonus: actor.shieldBonus,
     wornShieldBonus: actor.wornShieldBonus,
     naturalArmor: actor.naturalArmor,
+    naturalArmorEnhancement: actor.naturalArmorEnhancement ?? 0,
     maxDex: actor.maxDex,
     armorCategory: actor.armorCategory,
     armorCheckPenalty: actor.armorCheckPenalty,
@@ -920,17 +921,19 @@ function applyActiveFormDerivedStats(
     actor.maxDex = null;
     actor.armorCategory = "none";
     actor.armorCheckPenalty = 0;
-    // Armadura natural vem da forma (não soma com amuleto mesclado)
+    // Armadura natural vem da forma (melhoria de amuleto mesclado é suspensa; Pele de Árvore em activeEffects continua somando)
     actor.naturalArmor = monster.naturalArmor;
+    actor.naturalArmorEnhancement = 0;
   } else {
-    // Equipamento não mesclado (ex.: forma Gigante compatível): mantém armadura natural máxima da forma
+    // Equipamento não mesclado (ex.: forma Gigante compatível): AN base da forma + melhoria do amuleto preservada
     actor.armorBonus = baseSnapshot.armorBonus;
     actor.wornShieldBonus = baseSnapshot.wornShieldBonus ?? baseSnapshot.shieldBonus;
     actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
     actor.maxDex = baseSnapshot.maxDex;
     actor.armorCategory = baseSnapshot.armorCategory;
     actor.armorCheckPenalty = baseSnapshot.armorCheckPenalty;
-    actor.naturalArmor = Math.max(baseSnapshot.naturalArmor, monster.naturalArmor);
+    actor.naturalArmor = monster.naturalArmor;
+    actor.naturalArmorEnhancement = baseSnapshot.naturalArmorEnhancement ?? 0;
   }
 
   // Ataques naturais (+ overlay de Armas Mórficas + Alcance Mórfico) e habilidades extraordinárias da forma
@@ -1126,6 +1129,7 @@ export function revertTransformationOnCombatant(
   actor.wornShieldBonus = snap.wornShieldBonus ?? snap.shieldBonus;
   actor.shieldBonus = Math.max(actor.wornShieldBonus, actor.spellShieldBonus ?? 0);
   actor.naturalArmor = snap.naturalArmor;
+  actor.naturalArmorEnhancement = snap.naturalArmorEnhancement ?? 0;
   actor.maxDex = snap.maxDex;
   actor.armorCategory = snap.armorCategory;
   actor.armorCheckPenalty = snap.armorCheckPenalty;

@@ -238,7 +238,12 @@ export function activeEffectAcDelta(target: Combatant): {
   dodgeBonus: number;
   luckBonus: number;
   deflectionBonus: number;
+  /** Alias legado para o maior bônus de melhoria (enhancement) em armadura natural ativo via efeito/magia. */
   naturalArmorBonus: number;
+  /** Maior bônus de melhoria (enhancement) em armadura natural (ex.: Pele de Árvore, Poção de Pele de Árvore). */
+  naturalArmorEnhancement: number;
+  /** Maior bônus base/inato de armadura natural concedido por efeito (quando explicitamente marcado como "base"). */
+  naturalArmorBaseOverride: number;
   armorBonus: number;
   armorEnhancementBonus: number;
   shieldEnhancementBonus: number;
@@ -247,7 +252,8 @@ export function activeEffectAcDelta(target: Combatant): {
   let dodgeBonus = 0;
   let luckBonus = 0;
   let deflectionBonus = 0;
-  let naturalArmorBonus = 0;
+  let naturalArmorEnhancement = 0;
+  let naturalArmorBaseOverride = 0;
   let armorBonus = 0;
   let armorEnhancementBonus = 0;
   let shieldEnhancementBonus = 0;
@@ -257,7 +263,13 @@ export function activeEffectAcDelta(target: Combatant): {
     else if (eff.acBonus && eff.acBonus < 0) penalty += eff.acBonus;
     if (eff.luckAcBonus && eff.luckAcBonus > 0) luckBonus = Math.max(luckBonus, eff.luckAcBonus);
     if (eff.deflectionBonus) deflectionBonus = Math.max(deflectionBonus, eff.deflectionBonus);
-    if (eff.naturalArmorBonus) naturalArmorBonus = Math.max(naturalArmorBonus, eff.naturalArmorBonus);
+    if (eff.naturalArmorBonus) {
+      if (eff.naturalArmorBonusType === "base") {
+        naturalArmorBaseOverride = Math.max(naturalArmorBaseOverride, eff.naturalArmorBonus);
+      } else {
+        naturalArmorEnhancement = Math.max(naturalArmorEnhancement, eff.naturalArmorBonus);
+      }
+    }
     if (eff.armorBonus) armorBonus = Math.max(armorBonus, eff.armorBonus);
     if (eff.armorEnhancementBonus) {
       armorEnhancementBonus = Math.max(armorEnhancementBonus, eff.armorEnhancementBonus);
@@ -271,7 +283,9 @@ export function activeEffectAcDelta(target: Combatant): {
     dodgeBonus,
     luckBonus,
     deflectionBonus,
-    naturalArmorBonus,
+    naturalArmorBonus: naturalArmorEnhancement,
+    naturalArmorEnhancement,
+    naturalArmorBaseOverride,
     armorBonus,
     armorEnhancementBonus,
     shieldEnhancementBonus,

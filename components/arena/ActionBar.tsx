@@ -1410,45 +1410,93 @@ export function ActionBar({
     </div>
   );
 
+  const spellStandardSpent = Boolean(actor && (actor.usedStandard || actor.usedFullRound));
+  const spellCastBlockBanner =
+    !actor
+      ? null
+      : !formCastCheck.allowed
+        ? formCastCheck.reason ?? "Conjuração bloqueada na forma atual (exige Magia Natural)."
+        : isActorGrappled && !canCastLegal
+          ? "Agarrado: magias com componentes gestuais/materiais estão bloqueadas."
+          : spellStandardSpent && !canCastLegal
+            ? "Ação padrão já gasta neste turno (ex.: após transformar) — magias disponíveis no próximo turno."
+            : null;
+
   const spellList = (
     <div className="space-y-2">
-      {canDefensive && (
-        <button
-          type="button"
-          disabled={disabled}
-          title="Faz teste de Concentração para não provocar ataque de oportunidade ao conjurar"
-          className={`flex w-full items-center justify-between rounded-xl border px-3 text-left text-xs font-medium ${
-            phone ? "min-h-11 py-2" : "py-2"
-          } ${
-            defensiveCast
-              ? "border-[#c45c26] bg-[#c45c26]/25 text-[#f0c36a]"
-              : "border-[#d4a054]/20 bg-[#231912] text-[#e6d7be] hover:bg-[#2f2218]"
-          }`}
-          onClick={() => onDefensiveCast?.(!defensiveCast)}
+      {spellCastBlockBanner && (
+        <p
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-950/55 px-3 py-2 text-xs text-amber-100"
         >
-          <span>Conjurar na defensiva</span>
-          <span className="rounded-full bg-[#1a120e]/80 px-2 py-0.5 text-[11px]">
-            {defensiveCast ? "Ativo" : "Desligado"}
-          </span>
-        </button>
+          {spellCastBlockBanner}
+        </p>
+      )}
+      {canDefensive && (
+        <div className="space-y-1">
+          <button
+            type="button"
+            disabled={disabled}
+            title="Faz teste de Concentração (CD 15 + círculo) para não provocar ataque de oportunidade ao conjurar"
+            className={`flex w-full items-center justify-between rounded-xl border px-3 text-left text-xs font-medium ${
+              phone ? "min-h-11 py-2" : "py-2"
+            } ${
+              defensiveCast
+                ? "border-[#c45c26] bg-[#c45c26]/25 text-[#f0c36a]"
+                : "border-[#d4a054]/20 bg-[#231912] text-[#e6d7be] hover:bg-[#2f2218]"
+            }`}
+            onClick={() => onDefensiveCast?.(!defensiveCast)}
+          >
+            <span>Conjurar na defensiva</span>
+            <span className="rounded-full bg-[#1a120e]/80 px-2 py-0.5 text-[11px]">
+              {defensiveCast ? "Ativo" : "Desligado"}
+            </span>
+          </button>
+          <p className="px-1 text-[11px] text-[#b9a48a]">
+            Ameaçado: conjurar provoca AoO; ative defensiva para teste de Concentração (CD 15 + círculo).
+          </p>
+        </div>
       )}
       {spells.length === 0 ? (
-        <p className="px-2 py-2 text-xs text-[#b9a48a]">Sem magias prontas neste combate.</p>
+        <p className="px-2 py-2 text-xs text-[#b9a48a]">
+          Sem magias preparadas ou espaços disponíveis neste combate.
+        </p>
       ) : (
         <div className="space-y-1.5">
           {spells.map((spell) => {
             const selected = spellId === spell.id;
+            const legalForSpell = legal.some(
+              (act) => act.type === "cast" && act.spellId === spell.id,
+            );
+            const unavailableReason = legalForSpell
+              ? null
+              : !formCastCheck.allowed
+                ? "Exige Magia Natural"
+                : spellStandardSpent
+                  ? "Ação padrão gasta"
+                  : isActorGrappled
+                    ? "Bloqueada agarrado"
+                    : "Sem alvo no alcance";
             return (
               <button
                 key={spell.id}
                 type="button"
                 disabled={disabled}
+                title={
+                  unavailableReason
+                    ? `${spell.name} — indisponível agora (${unavailableReason})`
+                    : spell.target === "ally"
+                      ? `${spell.name} — clique no próprio token ou aliado ao alcance`
+                      : undefined
+                }
                 className={`flex w-full items-center justify-between gap-3 rounded-xl text-left text-sm transition-colors disabled:opacity-45 ${
                   phone ? "min-h-12 px-3.5 py-2.5" : "px-3 py-2"
                 } ${
                   selected
                     ? "bg-[#c45c26] text-white"
-                    : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
+                    : unavailableReason
+                      ? "bg-[#2a1f16] text-[#a9947b] hover:bg-[#35271c]"
+                      : "bg-[#3a2a1c] text-[#f3e6d0] hover:bg-[#4c3826]"
                 }`}
                 onClick={() => {
                   onSpell(spell.id);
@@ -1459,6 +1507,7 @@ export function ActionBar({
                   <p className="truncate font-medium">{spell.name}</p>
                   <p className={`text-[11px] ${selected ? "text-white/80" : "text-[#b9a48a]"}`}>
                     {spell.level === 0 ? "Truque" : `Nv ${spell.level}`} · {SPELL_TARGET_LABEL[spell.target]}
+                    {unavailableReason ? ` · ${unavailableReason}` : ""}
                   </p>
                 </div>
                 <span
@@ -1501,15 +1550,19 @@ export function ActionBar({
           ? "Bloqueado: caído (use Levantar antes de se mover)"
           : attackBlockedByProne && id === "attack"
             ? "Bloqueado: caído (esta arma à distância não pode ser usada caído — levante ou troque de arma)"
-            : isActorGrappled && id === "cast" && !canCastLegal
-              ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
-              : outOfSpells
-                ? "Sem magias prontas neste combate"
-                : id === "move"
-                  ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
-                  : id === "attack" && isActorProne
-                    ? "Caído: ataques corpo a corpo sofrem −4 na jogada (bestas disparam normalmente) (A)"
-                    : undefined;
+            : id === "cast" && !formCastCheck.allowed
+              ? `Bloqueado: ${formCastCheck.reason ?? "forma atual exige Magia Natural"}`
+              : isActorGrappled && id === "cast" && !canCastLegal
+                ? "Bloqueado: agarrado (magias com gestos ou voz bloqueados)"
+                : id === "cast" && spellStandardSpent && !canCastLegal
+                  ? "Ação padrão já gasta neste turno — disponível no próximo turno"
+                  : outOfSpells
+                    ? "Sem magias prontas (sem preparações ou espaços disponíveis neste combate)"
+                    : id === "move"
+                      ? "Movimento normal (casa por casa ou destino) · não dispara Passo de ajuste automaticamente (M)"
+                      : id === "attack" && isActorProne
+                        ? "Caído: ataques corpo a corpo sofrem −4 na jogada (bestas disparam normalmente) (A)"
+                        : undefined;
     const active = mode === id && !modeBlocked;
     return (
       <button
@@ -1707,6 +1760,25 @@ export function ActionBar({
             {activeForm.sourceLabelPt} · {activeForm.formHd} DV
             {activeForm.visualAssetStatus === "fallback" ? " · Modelo provisório" : ""}
           </p>
+          {actor.attacks.length > 0 && (
+            <div className="mt-1.5 rounded-lg border border-emerald-400/20 bg-black/25 px-2 py-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-300/90">
+                Ataques atuais da forma
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-100/90">
+                {actor.attacks
+                  .map((atk) => {
+                    const hasPoison = actor.abilitiesSpec?.some(
+                      (spec) =>
+                        spec.effect.kind === "poison" &&
+                        (!spec.attackIds || spec.attackIds.includes(atk.id)),
+                    );
+                    return `${atk.name} (${atk.damage}${hasPoison ? " · veneno" : ""})`;
+                  })
+                  .join(" · ")}
+              </p>
+            </div>
+          )}
           {revertFormAction && (
             <button
               type="button"
@@ -1738,7 +1810,7 @@ export function ActionBar({
           {morphicWeaponOptions.length > 0 && (
             <div className="space-y-1">
               <p className="text-[10px] text-amber-200/80">
-                Armas Mórficas (ação de movimento · limite MVP DVinte: 1 slot ativo)
+                Armas Mórficas — melhoria (+1 passo) ou nova arma natural (ação de movimento · limite MVP DVinte: 1 slot)
               </p>
               <div className="grid grid-cols-2 gap-1">
                 {morphicWeaponOptions.map((opt) => {
@@ -2229,7 +2301,7 @@ export function ActionBar({
           </div>
         </div>
 
-        {activeDrawer === "spells" && mode === "cast" && (
+        {activeDrawer === "spells" && hasMagic && (
           <BottomSheet title="Magias" onClose={() => setDrawer(null)}>
             {spellList}
           </BottomSheet>
@@ -2279,7 +2351,7 @@ export function ActionBar({
                 : null;
 
   const desktopPopoverBody =
-    activeDrawer === "spells" && mode === "cast"
+    activeDrawer === "spells" && hasMagic
       ? spellList
       : activeDrawer === "invocations" && hasWarlockPowers
         ? invocationsContent
