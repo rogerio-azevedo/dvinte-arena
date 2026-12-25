@@ -29,6 +29,7 @@ import {
   listMorphicWeaponOptions,
   morphicHealingConcentrationDc,
 } from "@/lib/rules/warshaper";
+import { ANIMAL_COMPANION_TRICKS } from "@/lib/rules/companions";
 import type { CombatAction, Combatant, Size } from "@/lib/rules/types";
 import { BottomSheet } from "./BottomSheet";
 
@@ -1905,6 +1906,38 @@ export function ActionBar({
       </div>
     ) : null;
 
+  const commandCompanionActions = legal.filter(
+    (action) => action.type === "command-companion" && action.targetId && action.trickId,
+  );
+  const companionCommandStrip =
+    commandCompanionActions.length > 0 ? (
+      <div
+        aria-label="Comandar companheiro animal"
+        className="flex shrink-0 items-center gap-1 rounded-full border border-amber-400/45 bg-amber-950/85 px-2.5 py-1 text-xs text-amber-100 shadow-lg"
+      >
+        <span className="font-semibold text-amber-300">
+          {combatantNames?.[commandCompanionActions[0]!.targetId!] ?? "Companheiro"}:
+        </span>
+        {commandCompanionActions.slice(0, 4).map((cmd) => {
+          const trickLabel =
+            ANIMAL_COMPANION_TRICKS.find((t) => t.id === cmd.trickId)?.labelPt ?? cmd.trickId;
+          return (
+            <button
+              key={`${cmd.targetId}:${cmd.trickId}`}
+              type="button"
+              disabled={disabled}
+              className={`rounded-full border border-amber-400/35 bg-amber-900/60 px-2 font-medium text-amber-50 hover:bg-amber-800/80 disabled:opacity-45 ${
+                phone ? "h-7 text-[11px]" : "py-0.5 text-[11px]"
+              }`}
+              onClick={() => onAction(cmd)}
+            >
+              {trickLabel}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   const tacticsButton = hasTactics && (
     <button
       type="button"
@@ -2095,6 +2128,7 @@ export function ActionBar({
       urgentItems.length > 0 ||
         warlockStatusBadges ||
         activeFormChip ||
+        companionCommandStrip ||
         showPhoneTargets ||
         activeSpellChip ||
         damageModeToggle ||
@@ -2127,6 +2161,7 @@ export function ActionBar({
             >
               {urgentItems}
               {activeFormChip}
+              {companionCommandStrip}
               {extraContextSlot}
               {warlockStatusBadges}
               {activeSpellChip}
@@ -2248,6 +2283,7 @@ export function ActionBar({
     urgentItems.length > 0 ||
       warlockStatusBadges ||
       activeFormChip ||
+      companionCommandStrip ||
       activeSpellChip ||
       damageModeToggle ||
       styleButtons ||
@@ -2293,6 +2329,7 @@ export function ActionBar({
         <div className="pointer-events-auto flex max-w-4xl flex-wrap items-center justify-center gap-2">
           {urgentItems}
           {activeFormChip}
+          {companionCommandStrip}
           {extraContextSlot}
           {warlockStatusBadges}
           {activeSpellChip}

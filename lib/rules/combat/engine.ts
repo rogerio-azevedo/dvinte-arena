@@ -7116,6 +7116,29 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     actions.push({ type: "morphic-heal", actorId: actor.id });
   }
 
+  // Companheiro Animal — Comandar truque conhecido via Elo (ação livre)
+  if (!disabledOnly) {
+    const ownedCompanions = state.combatants.filter(
+      (c) =>
+        c.companionMeta?.ownerCombatantId === actor.id &&
+        !hasCondition(c, "dead") &&
+        c.hp > -10,
+    );
+    for (const comp of ownedCompanions) {
+      const tricks = comp.knownTricks ?? [];
+      for (const trickId of ["attack", "defend", "heel", "stay", "down", "flank", "guard"]) {
+        if (!tricks.includes(trickId)) continue;
+        if (comp.activeCompanionCommand?.trickId === trickId) continue;
+        actions.push({
+          type: "command-companion",
+          actorId: actor.id,
+          targetId: comp.id,
+          trickId,
+        });
+      }
+    }
+  }
+
   // Habilidades especiais ativas de monstros (Onda M2/M3: Sopro, Teia, Olhar, Medo, Atropelar, Engolfar).
   if (tacticsV2 && !disabledOnly) {
     actions.push(
