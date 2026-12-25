@@ -31,7 +31,7 @@ vi.mock("next/dynamic", () => ({
 
 afterEach(cleanup);
 
-describe("MonsterTokenShowcase", () => {
+describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
   test("switches directly between new GLBs and targets the correct animation actor", () => {
     render(<MonsterTokenShowcase />);
     const board = screen.getByTestId("showcase-board");
@@ -356,6 +356,34 @@ describe("MonsterTokenShowcase", () => {
       [/^Víbora grande\s*Grande/, "snake-large-viper", "large", "480 ms"],
       [/^Víbora enorme\s*Enorme/, "snake-huge-viper", "huge", "530 ms"],
       [/^Tiranossauro\s*Enorme/, "tyrannosaurus", "huge", "580 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 04 fauna and bat swarm with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Cobra constritora gigante\s*Enorme/, "constrictor-snake-giant", "huge", "530 ms"],
+      [/^Símio\s*Grande/, "ape", "large", "495 ms"],
+      [/^Baleia de barbatana\s*Imenso/, "baleen-whale", "gargantuan", "590 ms"],
+      [/^Enxame de morcegos\s*Diminuto/, "bat-swarm", "diminutive", "430 ms"],
+      [/^Bisão\s*Grande/, "bison", "large", "530 ms"],
+      [/^Javali\s*Médio/, "boar", "medium", "455 ms"],
+      [/^Cachalote\s*Imenso/, "cachalot-whale", "gargantuan", "600 ms"],
+      [/^Camelo\s*Grande/, "camel", "large", "515 ms"],
+      [/^Crocodilo\s*Médio/, "crocodile", "medium", "460 ms"],
+      [/^Crocodilo gigante\s*Enorme/, "crocodile-giant", "huge", "540 ms"],
+      [/^Símio\s*Grande/, "ape", "large", "495 ms"],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name: label }));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);

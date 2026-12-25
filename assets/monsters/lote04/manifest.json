@@ -1,0 +1,389 @@
+[
+  {
+    "id": "constrictor-snake-giant",
+    "label": "Cobra constritora gigante",
+    "displayName": "Cobra constritora gigante",
+    "url": "/minis/tokens/monsters/constrictor-snake-giant.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.7534883720930233,
+    "targetHeight": 1.62,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 530,
+    "walkTimeScale": 0.96,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "constrictor-snake-giant"
+    ],
+    "notes": "Anaconda constritora Enorme (3×3) de anéis espessos oliva-bronze e bote de mordida.",
+    "bytes": 238444,
+    "sha256": "cc700c1d205d5e9a7614a401dfea6dacccd8d390929378ec789730dada47d20d",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "ape",
+    "label": "Símio",
+    "displayName": "Símio",
+    "url": "/minis/tokens/monsters/ape.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.96,
+    "targetHeight": 1.44,
+    "previewYaw": -0.64,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 495,
+    "walkTimeScale": 1.04,
+    "heavyImpactShake": 0.18,
+    "monsterIds": [
+      "ape"
+    ],
+    "notes": "Grande símios (gorila) Grande (2×2) de ombros largos, apoio nos nós dos dedos e patada dupla.",
+    "bytes": 393712,
+    "sha256": "fa2c42d887c0858a61286c0fb8eb9074d6873964c15d7b1a1fce2d5c9b9d06c5",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 0.99,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "baleen-whale",
+    "label": "Baleia de barbatana",
+    "displayName": "Baleia de barbatana",
+    "url": "/minis/tokens/monsters/baleen-whale.glb",
+    "kind": "embedded",
+    "size": "gargantuan",
+    "footprintLabel": "Imenso · 4×4",
+    "scale": 0.5473684210526316,
+    "targetHeight": 1.56,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 590,
+    "walkTimeScale": 0.88,
+    "heavyImpactShake": 0.34,
+    "monsterIds": [
+      "baleen-whale"
+    ],
+    "notes": "Baleia Imensa (4×4) em nado visual com sulcos ventrais, longas nadadeiras e golpe pesado.",
+    "bytes": 139880,
+    "sha256": "77a47b61b0de26ebe51e22a8982469dd6e30bce6ffece0286cf45c655cbb380f",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.56,
+      "Attack": 1.18,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "bat-swarm",
+    "label": "Enxame de morcegos",
+    "displayName": "Enxame de morcegos",
+    "url": "/minis/tokens/monsters/bat-swarm.glb",
+    "kind": "embedded",
+    "size": "diminutive",
+    "footprintLabel": "Diminuto · < 1×1 (enxame)",
+    "scale": 1.523809523809524,
+    "targetHeight": 0.64,
+    "elevation": 0.18,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 430,
+    "walkTimeScale": 1.25,
+    "monsterIds": [
+      "bat-swarm"
+    ],
+    "notes": "Enxame de morcegos em voo visual sincronizado com investida em nuvem sobre o alvo.",
+    "bytes": 525744,
+    "sha256": "01b688ef89f521fccc8aa249cb9327f7ec562299d49ce0a982038bbe0d600b1f",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 0.84,
+      "Attack": 0.86,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "bison",
+    "label": "Bisão",
+    "displayName": "Bisão",
+    "url": "/minis/tokens/monsters/bison.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 0.9199999999999999,
+    "targetHeight": 1.38,
+    "previewYaw": -0.74,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 530,
+    "walkTimeScale": 1.02,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "bison"
+    ],
+    "notes": "Bisão Grande (2×2) de corcova lanosa maciça, barba escura, chifres curvos e chifrada frontal.",
+    "bytes": 312996,
+    "sha256": "70b394317bdf2c33bcd47c8b606c1f15ce8352b58a965aeee23a19ef7ca31ce5",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.06,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "boar",
+    "label": "Javali",
+    "displayName": "Javali",
+    "url": "/minis/tokens/monsters/boar.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.7555555555555555,
+    "targetHeight": 0.68,
+    "previewYaw": -0.74,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 455,
+    "walkTimeScale": 1.14,
+    "monsterIds": [
+      "boar"
+    ],
+    "notes": "Javali selvagem Médio (1×1) de crina eriçada, presas curvas de marfim e investida de chifrada.",
+    "bytes": 298644,
+    "sha256": "7ea8eff142dad32bea6e163bee2645c08579b149e40b19ac1e3b04196969b4ec",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 0.91,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "cachalot-whale",
+    "label": "Cachalote",
+    "displayName": "Cachalote",
+    "url": "/minis/tokens/monsters/cachalot-whale.glb",
+    "kind": "embedded",
+    "size": "gargantuan",
+    "footprintLabel": "Imenso · 4×4",
+    "scale": 0.5824561403508771,
+    "targetHeight": 1.66,
+    "previewYaw": -0.84,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 600,
+    "walkTimeScale": 0.86,
+    "heavyImpactShake": 0.36,
+    "monsterIds": [
+      "cachalot-whale"
+    ],
+    "notes": "Cachalote Imenso (4×4) em nado visual com cabeça quadrada cicatrizada e mandíbula dentada.",
+    "bytes": 142900,
+    "sha256": "8a594b1085dc3200cee360b11f203420ec1fa3d181325ab38cebed98031db0a3",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.56,
+      "Attack": 1.2,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "camel",
+    "label": "Camelo",
+    "displayName": "Camelo",
+    "url": "/minis/tokens/monsters/camel.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2",
+    "scale": 1.0266666666666666,
+    "targetHeight": 1.54,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 515,
+    "walkTimeScale": 1,
+    "monsterIds": [
+      "camel"
+    ],
+    "notes": "Dromedário Grande (2×2) de corcova única, manta desértica, pescoço curvo e mordida frontal.",
+    "bytes": 326452,
+    "sha256": "28c81ebdab579f1d522063724d49a1550135a94e9e5fc2094c1fe997368ed1b8",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.03,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "crocodile",
+    "label": "Crocodilo",
+    "displayName": "Crocodilo",
+    "url": "/minis/tokens/monsters/crocodile.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1",
+    "scale": 0.5333333333333333,
+    "targetHeight": 0.48,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 460,
+    "walkTimeScale": 1,
+    "monsterIds": [
+      "crocodile"
+    ],
+    "notes": "Crocodilo Médio (1×1) de placas dorsais blindadas, cauda longa e bote de mandíbula.",
+    "bytes": 482288,
+    "sha256": "8eaa0ab26f58c9aa6763570257f6d27034295a8b7d22bc203ea95ae157d81d0a",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 0.92,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  },
+  {
+    "id": "crocodile-giant",
+    "label": "Crocodilo gigante",
+    "displayName": "Crocodilo gigante",
+    "url": "/minis/tokens/monsters/crocodile-giant.glb",
+    "kind": "embedded",
+    "size": "huge",
+    "footprintLabel": "Enorme · 3×3",
+    "scale": 0.44651162790697674,
+    "targetHeight": 0.96,
+    "previewYaw": -0.82,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 540,
+    "walkTimeScale": 0.94,
+    "heavyImpactShake": 0.28,
+    "monsterIds": [
+      "crocodile-giant"
+    ],
+    "notes": "Crocodilo pré-histórico Enorme (3×3) com osteodermas pronunciados, presas salientes e bote.",
+    "bytes": 486500,
+    "sha256": "ffe1e0e7b4b1dd20f09ff1e94e8d287a45b8aa29e0d2304d4f46f94d19e65299",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.08,
+      "Attack": 1.08,
+      "Hit": 0.52,
+      "Death": 1.4
+    }
+  }
+]
