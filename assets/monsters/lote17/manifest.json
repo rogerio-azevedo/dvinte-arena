@@ -1,0 +1,302 @@
+[
+  {
+    "id": "spider-swarm",
+    "size": "diminutive",
+    "targetHeight": 0.38,
+    "url": "/minis/tokens/monsters/spider-swarm.glb",
+    "bytes": 178092,
+    "sha256": "a382c8b16034339f0b8b2b24ce2ffa1d20065848da6a5dda017c7c707e2f6aab",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.81
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "advanced-megaraptor-skeleton",
+    "size": "huge",
+    "targetHeight": 2.18,
+    "url": "/minis/tokens/monsters/advanced-megaraptor-skeleton.glb",
+    "bytes": 177828,
+    "sha256": "86817b7dd2c9987e57666cc23461455d1d55b0b2a04adf5cbfca16b1ba6dd47f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "allip",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/allip.glb",
+    "bytes": 84472,
+    "sha256": "98e5f8cc303043c0a3c2796cdb8c3e95fbcce4728be164096d80eed52d148c5b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "bugbear-zombie",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/bugbear-zombie.glb",
+    "bytes": 134240,
+    "sha256": "56371d0feb37d305fc85ee2018b8608fd3ba98e8e5aa21ea27b24b1ec5d868de",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "caller-in-darkness",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/caller-in-darkness.glb",
+    "bytes": 157684,
+    "sha256": "3584764e5b9a81e099e0313c2f811e9d345b49748282a471e52e9bcd6c2f8292",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "chimera-skeleton",
+    "size": "large",
+    "targetHeight": 1.54,
+    "url": "/minis/tokens/monsters/chimera-skeleton.glb",
+    "bytes": 342692,
+    "sha256": "97e99bc05054484a5037d626d6692779d357224b02ae3931b402ac328cd5fe29",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "cloud-giant-skeleton",
+    "size": "huge",
+    "targetHeight": 2.38,
+    "url": "/minis/tokens/monsters/cloud-giant-skeleton.glb",
+    "bytes": 134768,
+    "sha256": "ebae25490725dfb56c5467f8f593da65fdda0e21ce1c00ca904688a8b5cc6b45",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "devourer",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/devourer.glb",
+    "bytes": 146596,
+    "sha256": "df4960f0725ef2afb35f4b648e4ddbd35dd76c70387f19f982d8f6eb3fca825f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "dread-wraith",
+    "size": "large",
+    "targetHeight": 1.74,
+    "url": "/minis/tokens/monsters/dread-wraith.glb",
+    "bytes": 93880,
+    "sha256": "996dd0c4fcbf45ed3516dab5fdf2d786509c1f5bd7cee603b94c7358876e5bec",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.48
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ettin-skeleton",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/ettin-skeleton.glb",
+    "bytes": 171280,
+    "sha256": "981d04e63632a0d783b37fa4db40d8c148b95f97ebd580449ab18eaf474c7c76",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]

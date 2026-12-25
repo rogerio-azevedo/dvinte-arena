@@ -733,4 +733,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 17 spider swarm and undead with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Enxame de aranhas\s*Diminuto/, "spider-swarm", "diminutive", "405 ms"],
+      [/^Esqueleto de megaraptor avançado\s*Enorme/, "advanced-megaraptor-skeleton", "huge", "560 ms"],
+      [/^Allip\s*Médio/, "allip", "medium", "455 ms"],
+      [/^Zumbi de bugbear\s*Médio/, "bugbear-zombie", "medium", "475 ms"],
+      [/^Chamador na escuridão\s*Grande/, "caller-in-darkness", "large", "510 ms"],
+      [/^Esqueleto de quimera\s*Grande/, "chimera-skeleton", "large", "515 ms"],
+      [/^Esqueleto de gigante das nuvens\s*Enorme/, "cloud-giant-skeleton", "huge", "575 ms"],
+      [/^Devorador\s*Grande/, "devourer", "large", "520 ms"],
+      [/^Aparição pavorosa\s*Grande/, "dread-wraith", "large", "515 ms"],
+      [/^Esqueleto de ettin\s*Grande/, "ettin-skeleton", "large", "530 ms"],
+      [/^Devorador\s*Grande/, "devourer", "large", "520 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
