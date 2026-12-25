@@ -140,7 +140,11 @@ import {
   rowToArtifactDefinition,
   rowToArtifactInstance,
 } from "./artifacts-store";
-import { isGmArtifactsEnabled, isGmHeroBindingEnabled, isGmPcTemporaryControlEnabled } from "./flag";
+import {
+  isGmArtifactsEnabled,
+  isGmHeroBindingEnabledForCampaign,
+  isGmPcTemporaryControlEnabled,
+} from "./flag";
 import { isIncompleteLegacyDraft } from "@/lib/rules/legacy-import";
 import { ownsCharacter } from "@/lib/server/character-owner";
 import {
@@ -583,7 +587,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         revision: camp.revision,
         settings: camp.settings,
         artifactsEnabled: isGmArtifactsEnabled(),
-        heroBindingEnabled: isGmHeroBindingEnabled(),
+        heroBindingEnabled: isGmHeroBindingEnabledForCampaign(camp.id),
         pcTemporaryControlEnabled: isGmPcTemporaryControlEnabled(),
         myAbsencePreference: normalizeMemberAbsencePreference(member.absencePreference),
         role: member.role,

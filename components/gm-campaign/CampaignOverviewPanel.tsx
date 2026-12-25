@@ -14,6 +14,7 @@ import type {
   GmRosterHero,
 } from "@/lib/game/gm-campaign/organizer";
 import { HeroBindingModal, type HeroBindingModalMode } from "./HeroBindingModal";
+import { RosterBlueprintImportModal } from "./RosterBlueprintImportModal";
 import {
   RosterAdminTable,
   type RosterSortDirection,
@@ -85,6 +86,7 @@ export function CampaignOverviewPanel({
 
   // Novo personagem pré-cadastrado (elenco)
   const [showAddRoster, setShowAddRoster] = useState(false);
+  const [showImportBlueprint, setShowImportBlueprint] = useState(false);
   const [heroName, setHeroName] = useState("");
   const [playerLabel, setPlayerLabel] = useState("");
   const [heroRace, setHeroRace] = useState("human");
@@ -774,13 +776,22 @@ export function CampaignOverviewPanel({
             )}
 
             {isGm && (
-              <button
-                type="button"
-                onClick={() => setShowAddRoster((v) => !v)}
-                className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
-              >
-                {showAddRoster ? "Fechar formulário" : "+ Pré-cadastrar herói"}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowImportBlueprint(true)}
+                  className="rounded-lg border border-[#d4a054]/60 px-3 py-1.5 text-xs font-medium text-[#f0c36a] hover:bg-[#d4a054]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+                >
+                  Importar JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddRoster((v) => !v)}
+                  className="rounded-lg bg-[#c45c26] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#d9692f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a054]"
+                >
+                  {showAddRoster ? "Fechar formulário" : "+ Pré-cadastrar herói"}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1216,6 +1227,22 @@ export function CampaignOverviewPanel({
           onCompleted={async (msg) => {
             setFeedback(msg);
             await Promise.all([onRefresh(), loadBindingState()]);
+          }}
+        />
+      )}
+
+      {/* Modal GM de importação de ficha blueprint JSON com prévia/hash/idempotência */}
+      {isGm && showImportBlueprint && (
+        <RosterBlueprintImportModal
+          campaignId={campaignId}
+          onClose={() => setShowImportBlueprint(false)}
+          onImported={async (receipt) => {
+            setFeedback(
+              receipt.idempotentReplay
+                ? `"${receipt.rosterHero.name}" confirmado por replay idempotente (sem duplicar).`
+                : `"${receipt.rosterHero.name}" importado no elenco pré-cadastrado (sem dono inicial).`,
+            );
+            await onRefresh();
           }}
         />
       )}

@@ -48,7 +48,7 @@ import {
   type HolderArtifactSummary,
 } from "./artifacts-store";
 import { GmCampaignError } from "./errors";
-import { isGmHeroBindingEnabled } from "./flag";
+import { isGmHeroBindingEnabled, isGmHeroBindingEnabledForCampaign } from "./flag";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -73,8 +73,11 @@ function isMissingRelationOrColumnError(err: unknown): boolean {
   return code === "42P01" || code === "42703";
 }
 
-export function requireHeroBindingEnabled(): void {
-  if (!isGmHeroBindingEnabled()) {
+export function requireHeroBindingEnabled(campaignId?: string): void {
+  const allowed = campaignId
+    ? isGmHeroBindingEnabledForCampaign(campaignId)
+    : isGmHeroBindingEnabled();
+  if (!allowed) {
     throw new GmCampaignError(
       "Vinculação de ficha da campanha indisponível.",
       404,
@@ -985,6 +988,7 @@ export async function previewHeroRosterBinding(
   campaignId: string,
   input: { targetUserId: string; rosterId: string },
 ): Promise<HeroBindingPreviewResult> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(
     async (tx) => {
       await requireGm(tx, campaignId, gmUserId);
@@ -1118,6 +1122,7 @@ export async function bindRosterHeroToMemberAsGm(
     idempotencyKey: string;
   },
 ): Promise<HeroBindingMutationReceipt> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(async (tx) => {
     await requireGm(tx, campaignId, gmUserId);
     return executeHeroRosterBindingTx(tx, {
@@ -1152,6 +1157,7 @@ export async function unlinkCampaignHeroFromMember(
     idempotencyKey: string;
   },
 ): Promise<HeroUnlinkReceipt> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(async (tx) => {
     await requireGm(tx, campaignId, gmUserId);
     const now = new Date();
@@ -1414,6 +1420,7 @@ export async function createHeroBindingInvite(
   expectedActiveHeroId: string | null;
   previousHeroName: string | null;
 }> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(async (tx) => {
     await requireGm(tx, campaignId, gmUserId);
     const now = new Date();
@@ -1634,6 +1641,7 @@ export async function revokeHeroBindingInvite(
   campaignId: string,
   inviteId: string,
 ): Promise<{ ok: true; inviteId: string }> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(async (tx) => {
     await requireGm(tx, campaignId, gmUserId);
     const [existing] = await tx
@@ -1721,8 +1729,8 @@ export async function previewHeroBindingInvite(
         .from(gmHeroBindingInvite)
         .where(eq(gmHeroBindingInvite.tokenDigest, tokenDigest));
 
-      // Anti-vazamento: conta diferente ou token desconhecido retorna exatamente a mesma resposta genérica
-      if (!invite || invite.intendedUserId !== userId) {
+      // Anti-vazamento: conta diferente, token desconhecido ou campanha fora da allowlist retornam exatamente a mesma resposta genérica
+      if (!invite || invite.intendedUserId !== userId || !isGmHeroBindingEnabledForCampaign(invite.campaignId)) {
         return {
           valid: false as const,
           reason: "unavailable" as const,
@@ -1944,8 +1952,8 @@ export async function acceptHeroBindingInvite(
       .where(eq(gmHeroBindingInvite.tokenDigest, tokenDigest))
       .for("update");
 
-    // Fail-closed sem vazar detalhes para outra conta ou token inválido
-    if (!invite || invite.intendedUserId !== userId) {
+    // Fail-closed sem vazar detalhes para outra conta, token inválido ou campanha fora da allowlist
+    if (!invite || invite.intendedUserId !== userId || !isGmHeroBindingEnabledForCampaign(invite.campaignId)) {
       throw new GmCampaignError(
         "Convite de vinculação inválido, expirado ou não destinado à sua conta.",
         404,
@@ -2057,6 +2065,7 @@ export async function listHeroBindingState(
   gmUserId: string,
   campaignId: string,
 ): Promise<GmHeroBindingStatePayload> {
+  requireHeroBindingEnabled(campaignId);
   return withHeroBindingTx(
     async (tx) => {
       await requireGm(tx, campaignId, gmUserId);

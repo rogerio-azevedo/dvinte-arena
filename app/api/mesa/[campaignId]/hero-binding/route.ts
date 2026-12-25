@@ -12,17 +12,18 @@ type Context = { params: Promise<{ campaignId: string }> };
 
 export function GET(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
-    requireHeroBindingEnabled();
     const { campaignId } = await ctx.params;
-    return listHeroBindingState(userId, assertCampaignUuid(campaignId));
+    const cid = assertCampaignUuid(campaignId);
+    requireHeroBindingEnabled(cid);
+    return listHeroBindingState(userId, cid);
   });
 }
 
 export function POST(request: Request, ctx: Context) {
   return gmApi(request, async ({ userId }) => {
-    requireHeroBindingEnabled();
     const { campaignId } = await ctx.params;
     const cid = assertCampaignUuid(campaignId);
+    requireHeroBindingEnabled(cid);
     const input = await parseGmBody(request, gmHeroBindingActionSchema);
 
     if (input.action === "preview") {

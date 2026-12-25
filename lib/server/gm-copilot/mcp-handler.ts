@@ -235,7 +235,7 @@ export function buildDvinteMcpServer(): McpServer {
   const server = new McpServer(
     {
       name: "dvinte-gm-copilot",
-      version: "0.7.0",
+      version: "0.8.0",
     },
     {
       instructions:

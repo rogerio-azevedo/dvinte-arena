@@ -37,6 +37,31 @@ export function isGmHeroBindingEnabled(
 }
 
 /**
+ * Escopo seguro por campanha para homologação/piloto de vinculação de heróis
+ * (`GM_HERO_BINDING_CAMPAIGN_ALLOWLIST`, lista CSV de campaignIds).
+ * - Quando `GM_HERO_BINDING_ENABLED` está desligado, retorna `false` sempre (fail-closed).
+ * - Quando a allowlist está definida, libera SOMENTE as campanhas listadas.
+ * - Quando a allowlist está vazia/ausente e a flag global está ativa, libera todas as campanhas.
+ */
+export function isGmHeroBindingEnabledForCampaign(
+  campaignId: string,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isGmHeroBindingEnabled(env)) return false;
+  const allowlist = env.GM_HERO_BINDING_CAMPAIGN_ALLOWLIST?.trim();
+  if (!allowlist) return true;
+  const normalized = campaignId.trim().toLowerCase();
+  if (!normalized) return false;
+  const entries = new Set(
+    allowlist
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  return entries.has(normalized);
+}
+
+/**
  * Controle temporário de PC de jogador ausente (Manual Mestre / IA local) — fail-closed em TODOS
  * os ambientes (desligado por padrão até ativação explícita via GM_PC_TEMPORARY_CONTROL_ENABLED=true).
  * Quando desligado ou em rollback, bloqueia criação e execução de leases sem alterar gmHero.ownerId.
