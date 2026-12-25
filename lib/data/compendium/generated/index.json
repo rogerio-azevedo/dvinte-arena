@@ -2441,7 +2441,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 17 · Aberration · PV 177 · CA 18 · BBA +11.",
     "support": "reference",
@@ -29840,7 +29841,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 27 · Aberration · PV 337 · CA 48 · BBA +20.",
     "support": "reference",
@@ -32816,7 +32818,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 22 · Aberration · PV 310 · CA 40 · BBA +15.",
     "support": "reference",
@@ -32846,7 +32849,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 29 · Aberration · PV 814 · CA 50 · BBA +33.",
     "support": "reference",
@@ -45868,7 +45872,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 26 · Aberration · PV 336 · CA 35 · BBA +24.",
     "support": "partial",
@@ -45898,7 +45903,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 15 · Aberration · PV 312 · CA 28 · BBA +18.",
     "support": "reference",
@@ -71416,7 +71422,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 22 · Aberration · PV 478 · CA 42 · BBA +21.",
     "support": "reference",
@@ -73874,7 +73881,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 32 · Construct · PV 433 · CA 40 · BBA +42.",
     "support": "reference",
@@ -74524,7 +74532,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 24 · Aberration · PV 735 · CA 40 · BBA +31.",
     "support": "reference",
@@ -80363,7 +80372,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 26 · Aberration · PV 152 · CA 43 · BBA +11.",
     "support": "reference",

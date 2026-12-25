@@ -1,0 +1,312 @@
+[
+  {
+    "id": "umbral-blot",
+    "label": "Mancha umbral",
+    "size": "medium",
+    "targetHeight": 0.94,
+    "url": "/minis/tokens/monsters/umbral-blot.glb",
+    "bytes": 45876,
+    "sha256": "cd9991b7074fab2b234cc2c9f99d9aba97f3c051152ad31e5b7c2ab540cc3b55",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "aboleth-mage-10th-level-wizard",
+    "label": "Aboleth mago de 10º nível",
+    "size": "huge",
+    "targetHeight": 2.12,
+    "url": "/minis/tokens/monsters/aboleth-mage-10th-level-wizard.glb",
+    "bytes": 119328,
+    "sha256": "ac4d3a7dd200db53ce39a4ce4f1827ae84aa605f807ffc67430f7b1eed56c355",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "gibbering-orb",
+    "label": "Orbe balbuciante",
+    "size": "huge",
+    "targetHeight": 2.18,
+    "url": "/minis/tokens/monsters/gibbering-orb.glb",
+    "bytes": 230272,
+    "sha256": "d31c96bbf50920b44ef7264b7ae6e254eb1e486d01efca0021629f483e211d69",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "ha-naga",
+    "label": "Ha-naga",
+    "size": "colossal",
+    "targetHeight": 3.9,
+    "url": "/minis/tokens/monsters/ha-naga.glb",
+    "bytes": 73824,
+    "sha256": "f7121b215dca4e6d5ba523127fd56db4599cdca74b25d277dd945b82b5feb8e5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "hagunemnon",
+    "label": "Hagunemnon",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/hagunemnon.glb",
+    "bytes": 82144,
+    "sha256": "0c67a000d3339a219e98abf8e289c1fc6badd298caad385a46a379f2c273da98",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.98
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "neh-thalggu",
+    "label": "Neh-Thalggu",
+    "size": "huge",
+    "targetHeight": 2.16,
+    "url": "/minis/tokens/monsters/neh-thalggu.glb",
+    "bytes": 113264,
+    "sha256": "5ac0e7ef6a0a9ae444754a55c0713f66b661af7cf19d86b3c06790631715203d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "neothelid",
+    "label": "Neothelid",
+    "size": "gargantuan",
+    "targetHeight": 3,
+    "url": "/minis/tokens/monsters/neothelid.glb",
+    "bytes": 101400,
+    "sha256": "1a493339be8a792611e22db5b7d6037f5f065c48bd7cf9fea2679da110e00508",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "thorciasid",
+    "label": "Thorciasid",
+    "size": "medium",
+    "targetHeight": 0.98,
+    "url": "/minis/tokens/monsters/thorciasid.glb",
+    "bytes": 63464,
+    "sha256": "a2b29db6ee61ad7a195b70b25bb43c16542d082f94c3b7b70ca77371b665f3f4",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "vermiurge",
+    "label": "Vermiurge",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/vermiurge.glb",
+    "bytes": 80644,
+    "sha256": "84924c97d1d918df48feebaf454fde483f34fe10044a20685720064b1cf4dfdb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.98
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "worm-that-walks",
+    "label": "Verme que anda",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/worm-that-walks.glb",
+    "bytes": 55496,
+    "sha256": "6a6b2c99ea2d5e200e95e2210975ad9f818eac60836f02fb096bc0f75c32a33c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

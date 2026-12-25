@@ -677,7 +677,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -718,7 +719,7 @@
       "will": 15
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Enslave, psionics, slime, spells",
     "specialQualitiesText": "Aquatic subtype, darkvision 60 ft., mucus cloud, summon familiar"
   },
@@ -17987,7 +17988,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -18028,7 +18030,7 @@
       "will": 24
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Gibbering, improved grab, swallow whole, eye rays, spell-like abilities",
     "specialQualitiesText": "All-around vision, flight, amorphous, spell resistance 37, damage reduction 10/epic"
   },
@@ -20931,7 +20933,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -20972,7 +20975,7 @@
       "will": 22
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Charming gaze, poison, improved grab, constrict 4d6+12",
     "specialQualitiesText": "Flight, spell resistance 30, damage reduction 5/epic"
   },
@@ -20990,7 +20993,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21031,7 +21035,7 @@
       "will": 32
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Psionics, destabilize form",
     "specialQualitiesText": "Alter shape, damage reduction 10/epic, darkvision 120 ft., immunities, regeneration 50, spell resistance 39"
   },
@@ -27591,7 +27595,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27632,7 +27637,7 @@
       "will": 23
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Extract brains (ranged attack), poison, spells",
     "specialQualitiesText": "Dimensional travel, damage reduction 10/epic, incorporeal traits, amorphous physiology, manifest maw, spell resistance 30, darkvision 60 ft."
   },
@@ -27650,7 +27655,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -27691,7 +27697,7 @@
       "will": 16
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon, improved grab, psi-like abilities, swallow whole",
     "specialQualitiesText": "Blindsight 100 ft., damage reduction 5/-, power resistance 25"
   },
@@ -36274,7 +36280,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36315,7 +36322,7 @@
       "will": 25
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Ability drain, energy drain, cocoon",
     "specialQualitiesText": "Damage reduction 10/epic, darkvision 240 ft., scent, spell resistance 34, fire resistance 30"
   },
@@ -37618,7 +37625,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -37659,7 +37667,7 @@
       "will": 29
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Disintegrating touch, vortex",
     "specialQualitiesText": "Blindsight 200 ft., construct traits, fast healing 10, planar travel, spell resistance 44; acid resistance 30, cold resistance 30, electricity resistance 30, fire resistance 30, sonic resistance 30"
   },
@@ -37981,7 +37989,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -38022,7 +38031,7 @@
       "will": 38
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Aura of doom, concealing aura, frightful presence, poison, spell-like abilities",
     "specialQualitiesText": "Damage reduction 10/epic, darkvision 60 ft., fast healing 10, immune to all mind-affecting effects, low-light vision, spell resistance 34; scent"
   },
@@ -41238,7 +41247,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -41279,7 +41289,7 @@
       "will": 17
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Spell-like abilities, engulf, frightful presence",
     "specialQualitiesText": "Blindsight 300 ft., spell resistance 36, discorporate, immunities"
   },
