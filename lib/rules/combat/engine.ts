@@ -2184,6 +2184,7 @@ function resolveAttack(
     type: hits ? "hit" : "miss",
     actorId: attacker.id,
     targetId: target.id,
+    attackId: attack.id,
     attackKind: attack.kind,
     ...(nonlethal ? { nonlethal: true } : {}),
     dice: [{ sides: 20, value: d20 }],

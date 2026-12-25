@@ -2472,7 +2472,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 76 · CA 16 · BBA +6.",
     "support": "reference",
@@ -2504,7 +2505,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Outsider · PV 189 · CA 17 · BBA +18.",
     "support": "reference",
@@ -2534,7 +2536,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 39 · CA 20 · BBA +6.",
     "support": "reference",
@@ -2755,7 +2758,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 38 · CA 21 · BBA +7.",
     "support": "reference",
@@ -2787,7 +2791,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 45 · CA 23 · BBA +7.",
     "support": "reference",
@@ -2819,7 +2824,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Undead · PV 78 · CA 14 · BBA +6.",
     "support": "automated",
@@ -3146,7 +3152,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 17 · BBA +3.",
     "support": "reference",
@@ -3392,7 +3399,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 26 · CA 15 · BBA +2.",
     "support": "partial",
@@ -4426,7 +4434,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Construct · PV 256 · CA 11 · BBA +24.",
     "support": "reference",
@@ -4458,7 +4467,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Construct · PV 148 · CA 12 · BBA +12.",
     "support": "reference",
@@ -4490,7 +4500,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Construct · PV 84 · CA 13 · BBA +6.",
     "support": "reference",
@@ -4522,7 +4533,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Construct · PV 52 · CA 14 · BBA +3.",
     "support": "reference",
@@ -4554,7 +4566,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Construct · PV 31 · CA 14 · BBA +1.",
     "support": "reference",
@@ -4586,7 +4599,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Construct · PV 15 · CA 14 · BBA +0.",
     "support": "reference",
@@ -4680,7 +4694,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Monstrous Humanoid · PV 45 · CA 20 · BBA +7.",
     "support": "reference",
@@ -4953,7 +4968,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 22 · CA 13 · BBA +3.",
     "support": "reference",
@@ -5897,7 +5913,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Plant · PV 30 · CA 15 · BBA +3.",
     "support": "reference",
@@ -5960,7 +5977,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Aberration · PV 133 · CA 20 · BBA +10.",
     "support": "reference",
@@ -6163,7 +6181,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 58 · CA 18 · BBA +9.",
     "support": "reference",
@@ -6195,7 +6214,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 48 · CA 24 · BBA +0.",
     "support": "automated",
@@ -6225,7 +6245,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 66 · CA 24 · BBA +7.",
     "support": "reference",
@@ -6352,7 +6373,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 11 · CA 23 · BBA +2.",
     "support": "reference",
@@ -6382,7 +6404,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 66 · CA 19 · BBA +7.",
     "support": "reference",
@@ -7031,7 +7054,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Outsider · PV 126 · CA 29 · BBA +12.",
     "support": "reference",
@@ -7501,7 +7525,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 45 · CA 19 · BBA +6.",
     "support": "reference",
@@ -7599,7 +7624,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 150 · CA 22 · BBA +12.",
     "support": "reference",
@@ -7722,7 +7748,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 94 · CA 20 · BBA +9.",
     "support": "reference",
@@ -7752,7 +7779,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Elemental · PV 38 · CA 22 · BBA +5.",
     "support": "reference",
@@ -8490,7 +8518,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Ooze · PV 115 · CA 3 · BBA +7.",
     "support": "reference",
@@ -8923,7 +8952,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Magical Beast · PV 22 · CA 16 · BBA +4.",
     "support": "automated",
@@ -8984,7 +9014,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 10 · CA 16 · BBA +0.",
     "support": "reference",
@@ -9660,7 +9691,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 95 · CA 25 · BBA +10.",
     "support": "reference",
@@ -10446,7 +10478,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 45 · CA 20 · BBA +6.",
     "support": "reference",
@@ -11575,7 +11608,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Undead · PV 42 · CA 16 · BBA +3.",
     "support": "automated",
@@ -11868,7 +11902,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Undead · PV 71 · CA 14 · BBA +5.",
     "support": "partial",
@@ -12517,7 +12552,8 @@
       "bestiario",
       "dvinte-variant",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Giant · PV 112 · CA 21 · BBA +6.",
     "support": "partial",
@@ -12549,7 +12585,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Magical Beast · PV 155 · CA 24 · BBA +13.",
     "support": "reference",
@@ -12610,7 +12647,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Monstrous Humanoid · PV 26 · CA 14 · BBA +4.",
     "support": "automated",
@@ -12642,7 +12680,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Vermin · PV 31 · CA 18 · BBA +6.",
     "support": "reference",
@@ -12672,7 +12711,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 103 · CA 25 · BBA +9.",
     "support": "reference",
@@ -12961,7 +13001,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Outsider · PV 44 · CA 16 · BBA +8.",
     "support": "reference",
@@ -13454,7 +13495,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Undead · PV 58 · CA 13 · BBA +4.",
     "support": "automated",
@@ -13486,7 +13528,8 @@
       "bestiario",
       "core",
       "small",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Aberration · PV 16 · CA 17 · BBA +2.",
     "support": "automated",
@@ -13735,7 +13778,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Construct · PV 90 · CA 22 · BBA +8.",
     "support": "reference",
@@ -14460,7 +14504,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Aberration · PV 45 · CA 19 · BBA +4.",
     "support": "reference",
@@ -14522,7 +14567,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Giant · PV 178 · CA 25 · BBA +12.",
     "support": "reference",
@@ -14554,7 +14600,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Undead · PV 110 · CA 13 · BBA +8.",
     "support": "automated",
@@ -14677,7 +14724,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 27 · CA 14 · BBA +5.",
     "support": "reference",
@@ -17033,7 +17081,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 58 · CA 21 · BBA +9.",
     "support": "reference",
@@ -17065,7 +17114,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 58 · CA 21 · BBA +9.",
     "support": "reference",
@@ -17799,7 +17849,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Elemental · PV 33 · CA 21 · BBA +4.",
     "support": "reference",
@@ -19318,7 +19369,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Aberration · PV 58 · CA 14 · BBA +6.",
     "support": "reference",
@@ -19349,7 +19401,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Magical Beast · PV 6 · CA 17 · BBA +1.",
     "support": "reference",
@@ -20038,7 +20091,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Aberration · PV 145 · CA 24 · BBA +11.",
     "support": "reference",
@@ -20129,7 +20183,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Monstrous Humanoid · PV 16 · CA 19 · BBA +3.",
     "support": "reference",
@@ -20190,7 +20245,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Aberration · PV 60 · CA 18 · BBA +6.",
     "support": "reference",
@@ -20755,7 +20811,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Undead · PV 78 · CA 24 · BBA +6.",
     "support": "reference",
@@ -20845,7 +20902,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Magical Beast · PV 68 · CA 17 · BBA +8.",
     "support": "reference",
@@ -22141,7 +22199,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 45 · CA 16 · BBA +7.",
     "support": "reference",
@@ -22483,7 +22542,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Monstrous Humanoid · PV 22 · CA 15 · BBA +4.",
     "support": "reference",
@@ -22542,7 +22602,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Dragon · PV 138 · CA 25 · BBA +12.",
     "support": "reference",
@@ -22573,7 +22634,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Magical Beast · PV 76 · CA 18 · BBA +9.",
     "support": "reference",
@@ -22605,7 +22667,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Undead · PV 104 · CA 25 · BBA +8.",
     "support": "partial",
@@ -22699,7 +22762,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 13 · CA 16 · BBA +2.",
     "support": "reference",
@@ -22730,7 +22794,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 45 · CA 17 · BBA +4.",
     "support": "reference",
@@ -22794,7 +22859,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 4 · CA 16 · BBA +1.",
     "support": "reference",
@@ -22884,7 +22950,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Fey · PV 14 · CA 17 · BBA +2.",
     "support": "reference",
@@ -22943,7 +23010,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 9 · CA 17 · BBA +1.",
     "support": "reference",
@@ -22975,7 +23043,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 17 · BBA +3.",
     "support": "reference",
@@ -23276,7 +23345,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 26 · CA 15 · BBA +4.",
     "support": "automated",
@@ -23608,7 +23678,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 16 · BBA +3.",
     "support": "reference",
@@ -23702,7 +23773,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Outsider · PV 65 · CA 18 · BBA +10.",
     "support": "reference",
@@ -23861,7 +23933,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Outsider · PV 112 · CA 22 · BBA +15.",
     "support": "reference",
@@ -23893,7 +23966,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Ooze · PV 290 · CA 1 · BBA +15.",
     "support": "reference",
@@ -23925,7 +23999,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 127 · CA 24 · BBA +15.",
     "support": "reference",
@@ -23957,7 +24032,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Outsider · PV 130 · CA 25 · BBA +0.",
     "support": "automated",
@@ -24815,7 +24891,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Outsider · PV 85 · CA 23 · BBA +9.",
     "support": "reference",
@@ -24903,7 +24980,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Aberration · PV 22 · CA 17 · BBA +3.",
     "support": "automated",
@@ -24967,7 +25045,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 11 · CA 14 · BBA +2.",
     "support": "automated",
@@ -25060,7 +25139,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Giant · PV 65 · CA 18 · BBA +7.",
     "support": "automated",
@@ -25092,7 +25172,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Undead · PV 65 · CA 11 · BBA +5.",
     "support": "automated",
@@ -26697,7 +26778,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 16 · BBA +3.",
     "support": "reference",
@@ -27212,7 +27294,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 26 · CA 19 · BBA +4.",
     "support": "reference",
@@ -27372,7 +27455,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Construct · PV 79 · CA 18 · BBA +6.",
     "support": "reference",
@@ -27435,7 +27519,8 @@
       "bestiario",
       "dvinte-variant",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Animal · PV 26 · CA 20 · BBA +3.",
     "support": "partial",
@@ -27590,7 +27675,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Aberration · PV 30 · CA 18 · BBA +3.",
     "support": "reference",
@@ -27939,7 +28025,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Dragon · PV 230 · CA 31 · BBA +20.",
     "support": "reference",
@@ -28183,7 +28270,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 102 · CA 28 · BBA +12.",
     "support": "reference",
@@ -28247,7 +28335,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Outsider · PV 39 · CA 19 · BBA +6.",
     "support": "reference",
@@ -28279,7 +28368,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 26 · CA 18 · BBA +4.",
     "support": "reference",
@@ -28571,7 +28661,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Magical Beast · PV 147 · CA 18 · BBA +14.",
     "support": "reference",
@@ -29196,7 +29287,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Outsider · PV 65 · CA 25 · BBA +10.",
     "support": "reference",
@@ -29227,7 +29319,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 29 · CA 17 · BBA +2.",
     "support": "reference",
@@ -29355,7 +29448,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Vermin · PV 22 · CA 17 · BBA +3.",
     "support": "reference",
@@ -29387,7 +29481,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Vermin · PV 11 · CA 17 · BBA +1.",
     "support": "reference",
@@ -29419,7 +29514,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 9 · CA 17 · BBA +1.",
     "support": "reference",
@@ -29451,7 +29547,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 13 · CA 14 · BBA +2.",
     "support": "reference",
@@ -29483,7 +29580,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Vermin · PV 13 · CA 16 · BBA +1.",
     "support": "reference",
@@ -29547,7 +29645,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Vermin · PV 26 · CA 14 · BBA +3.",
     "support": "reference",
@@ -29579,7 +29678,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Vermin · PV 52 · CA 19 · BBA +5.",
     "support": "reference",
@@ -29641,7 +29741,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Vermin · PV 32 · CA 14 · BBA +3.",
     "support": "reference",
@@ -29673,7 +29774,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Aberration · PV 42 · CA 19 · BBA +3.",
     "support": "reference",
@@ -29735,7 +29837,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Magical Beast · PV 58 · CA 16 · BBA +7.",
     "support": "reference",
@@ -29765,7 +29868,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Outsider · PV 174 · CA 27 · BBA +12.",
     "support": "reference",
@@ -30231,7 +30335,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 11 · CA 15 · BBA +1.",
     "support": "automated",
@@ -30358,7 +30463,8 @@
       "bestiario",
       "dvinte-variant",
       "small",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 8 · CA 13 · BBA +0.",
     "support": "automated",
@@ -30882,7 +30988,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Dragon · PV 125 · CA 29 · BBA +10.",
     "support": "reference",
@@ -31207,7 +31314,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 85 · CA 20 · BBA +8.",
     "support": "automated",
@@ -31301,7 +31409,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Magical Beast · PV 85 · CA 20 · BBA +9.",
     "support": "reference",
@@ -31333,7 +31442,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Ooze · PV 31 · CA 5 · BBA +2.",
     "support": "reference",
@@ -31365,7 +31475,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 125 · CA 19 · BBA +10.",
     "support": "reference",
@@ -31397,7 +31508,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Undead · PV 133 · CA 16 · BBA +10.",
     "support": "automated",
@@ -31619,7 +31731,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Undead · PV 58 · CA 14 · BBA +4.",
     "support": "partial",
@@ -32288,7 +32401,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Monstrous Humanoid · PV 49 · CA 22 · BBA +9.",
     "support": "reference",
@@ -32351,7 +32465,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Aberration · PV 9 · CA 16 · BBA +1.",
     "support": "automated",
@@ -32413,7 +32528,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Fey · PV 2 · CA 18 · BBA +0.",
     "support": "reference",
@@ -32443,7 +32559,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Monstrous Humanoid · PV 11 · CA 15 · BBA +2.",
     "support": "automated",
@@ -32475,7 +32592,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Aberration · PV 93 · CA 18 · BBA +8.",
     "support": "reference",
@@ -32788,7 +32906,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Giant · PV 6 · CA 13 · BBA +1.",
     "support": "reference",
@@ -33372,7 +33491,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Monstrous Humanoid · PV 103 · CA 23 · BBA +14.",
     "support": "reference",
@@ -33839,7 +33959,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Outsider · PV 60 · CA 21 · BBA +8.",
     "support": "reference",
@@ -33936,7 +34057,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 93 · CA 20 · BBA +12.",
     "support": "reference",
@@ -34244,7 +34366,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Outsider · PV 138 · CA 23 · BBA +10.",
     "support": "reference",
@@ -34488,7 +34611,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Giant · PV 185 · CA 16 · BBA +14.",
     "support": "reference",
@@ -34520,7 +34644,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Giant · PV 185 · CA 22 · BBA +14.",
     "support": "reference",
@@ -34552,7 +34677,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Giant · PV 185 · CA 19 · BBA +14.",
     "support": "reference",
@@ -34583,7 +34709,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Magical Beast · PV 25 · CA 15 · BBA +3.",
     "support": "automated",
@@ -34705,7 +34832,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Magical Beast · PV 102 · CA 23 · BBA +12.",
     "support": "automated",
@@ -35213,7 +35341,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Construct · PV 11 · CA 14 · BBA +1.",
     "support": "reference",
@@ -35670,7 +35799,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Outsider · PV 33 · CA 19 · BBA +6.",
     "support": "reference",
@@ -35761,7 +35891,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 39 · CA 17 · BBA +6.",
     "support": "reference",
@@ -36048,7 +36179,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Outsider · PV 147 · CA 32 · BBA +14.",
     "support": "reference",
@@ -36080,7 +36212,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 18 · BBA +3.",
     "support": "reference",
@@ -36273,7 +36406,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 13 · CA 20 · BBA +3.",
     "support": "reference",
@@ -37402,7 +37536,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 42 · CA 21 · BBA +4.",
     "support": "reference",
@@ -37677,7 +37812,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Elemental · PV 52 · CA 17 · BBA +6.",
     "support": "automated",
@@ -38435,7 +38571,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Outsider · PV 33 · CA 18 · BBA +6.",
     "support": "reference",
@@ -38589,7 +38726,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 16 · CA 20 · BBA +3.",
     "support": "reference",
@@ -38621,7 +38759,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 22 · BBA +3.",
     "support": "reference",
@@ -38896,7 +39035,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Magical Beast · PV 290 · CA 20 · BBA +20.",
     "support": "reference",
@@ -38926,7 +39066,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Magical Beast · PV 11 · CA 15 · BBA +2.",
     "support": "reference",
@@ -39016,7 +39157,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Magical Beast · PV 58 · CA 18 · BBA +9.",
     "support": "reference",
@@ -39046,7 +39188,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Magical Beast · PV 59 · CA 20 · BBA +7.",
     "support": "reference",
@@ -39141,7 +39284,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 4 · CA 15 · BBA +1.",
     "support": "reference",
@@ -39542,7 +39686,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Outsider · PV 114 · CA 27 · BBA +12.",
     "support": "reference",
@@ -39858,7 +40003,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Outsider · PV 45 · CA 17 · BBA +7.",
     "support": "reference",
@@ -40106,7 +40252,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 11 · CA 15 · BBA +1.",
     "support": "automated",
@@ -40261,7 +40408,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Vermin · PV 21 · CA 18 · BBA +4.",
     "support": "reference",
@@ -41403,7 +41551,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 16 · BBA +3.",
     "support": "reference",
@@ -41433,7 +41582,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Elemental · PV 11 · CA 17 · BBA +1.",
     "support": "reference",
@@ -42991,7 +43141,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 52 · CA 15 · BBA +7.",
     "support": "reference",
@@ -43362,7 +43513,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 22 · CA 23 · BBA +0.",
     "support": "automated",
@@ -43427,7 +43579,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Undead · PV 81 · CA 16 · BBA +6.",
     "support": "automated",
@@ -44010,7 +44163,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Vermin · PV 132 · CA 19 · BBA +18.",
     "support": "reference",
@@ -44042,7 +44196,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Vermin · PV 66 · CA 18 · BBA +9.",
     "support": "reference",
@@ -44074,7 +44229,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Vermin · PV 33 · CA 16 · BBA +4.",
     "support": "reference",
@@ -44106,7 +44262,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 13 · CA 14 · BBA +2.",
     "support": "reference",
@@ -44234,7 +44391,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Vermin · PV 300 · CA 26 · BBA +30.",
     "support": "reference",
@@ -44266,7 +44424,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Vermin · PV 150 · CA 24 · BBA +15.",
     "support": "reference",
@@ -44298,7 +44457,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Vermin · PV 75 · CA 20 · BBA +7.",
     "support": "reference",
@@ -44330,7 +44490,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Vermin · PV 32 · CA 16 · BBA +3.",
     "support": "reference",
@@ -44362,7 +44523,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 13 · CA 14 · BBA +1.",
     "support": "reference",
@@ -44458,7 +44620,8 @@
       "monstro",
       "bestiario",
       "core",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Vermin · PV 208 · CA 22 · BBA +24.",
     "support": "reference",
@@ -44490,7 +44653,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Vermin · PV 104 · CA 19 · BBA +12.",
     "support": "reference",
@@ -44522,7 +44686,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Vermin · PV 52 · CA 16 · BBA +6.",
     "support": "reference",
@@ -45702,7 +45867,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 114 · CA 24 · BBA +12.",
     "support": "reference",
@@ -45802,7 +45968,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Outsider · PV 68 · CA 22 · BBA +8.",
     "support": "reference",
@@ -45864,7 +46031,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 45 · CA 24 · BBA +6.",
     "support": "reference",
@@ -45896,7 +46064,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Outsider · PV 172 · CA 26 · BBA +15.",
     "support": "reference",
@@ -46048,7 +46217,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Fey · PV 3 · CA 14 · BBA +0.",
     "support": "reference",
@@ -46080,7 +46250,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 112 · CA 18 · BBA +15.",
     "support": "reference",
@@ -46204,7 +46375,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Fey · PV 27 · CA 17 · BBA +3.",
     "support": "reference",
@@ -46463,7 +46635,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Giant · PV 79 · CA 19 · BBA +7.",
     "support": "reference",
@@ -46495,7 +46668,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Giant · PV 37 · CA 18 · BBA +3.",
     "support": "reference",
@@ -46527,7 +46701,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 55 · CA 15 · BBA +4.",
     "support": "automated",
@@ -47147,7 +47322,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 16 · BBA +3.",
     "support": "reference",
@@ -47459,7 +47635,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 26 · CA 15 · BBA +4.",
     "support": "automated",
@@ -47524,7 +47701,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Undead · PV 32 · CA 13 · BBA +2.",
     "support": "automated",
@@ -48228,7 +48406,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 34 · CA 14 · BBA +4.",
     "support": "automated",
@@ -48716,7 +48895,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Plant · PV 15 · CA 14 · BBA +1.",
     "support": "automated",
@@ -48840,7 +49020,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Magical Beast · PV 42 · CA 15 · BBA +5.",
     "support": "reference",
@@ -48870,7 +49051,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 97 · CA 17 · BBA +11.",
     "support": "automated",
@@ -48900,7 +49082,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Monstrous Humanoid · PV 57 · CA 18 · BBA +6.",
     "support": "reference",
@@ -49295,7 +49478,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Fey · PV 3 · CA 16 · BBA +0.",
     "support": "reference",
@@ -53237,7 +53421,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Dragon · PV 15 · CA 18 · BBA +2.",
     "support": "reference",
@@ -53300,7 +53485,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Construct · PV 112 · CA 28 · BBA +11.",
     "support": "reference",
@@ -53331,7 +53517,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "fine"
+      "fine",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Magical Beast · PV 1 · CA 20 · BBA +1.",
     "support": "reference",
@@ -53363,7 +53550,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Magical Beast · PV 31 · CA 17 · BBA +3.",
     "support": "reference",
@@ -53425,7 +53613,8 @@
       "monstro",
       "bestiario",
       "core",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 12 · Magical Beast · PV 200 · CA 19 · BBA +16.",
     "support": "reference",
@@ -53520,7 +53709,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 13 · CA 18 · BBA +3.",
     "support": "reference",
@@ -53761,7 +53951,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 10 · Outsider · PV 52 · CA 21 · BBA +7.",
     "support": "reference",
@@ -53972,7 +54163,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 25 · CA 15 · BBA +4.",
     "support": "reference",
@@ -54127,7 +54319,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 16 · CA 25 · BBA +3.",
     "support": "reference",
@@ -54871,7 +55064,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Magical Beast · PV 73 · CA 20 · BBA +7.",
     "support": "reference",
@@ -55440,7 +55634,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Construct · PV 135 · CA 21 · BBA +7.",
     "support": "reference",
@@ -60021,7 +60216,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Aberration · PV 27 · CA 18 · BBA +3.",
     "support": "reference",
@@ -60194,7 +60390,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Monstrous Humanoid · PV 11 · CA 16 · BBA +2.",
     "support": "reference",
@@ -60286,7 +60483,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 16 · BBA +3.",
     "support": "reference",
@@ -60410,7 +60608,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Fey · PV 22 · CA 15 · BBA +2.",
     "support": "reference",
@@ -60940,7 +61139,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Magical Beast · PV 51 · CA 18 · BBA +6.",
     "support": "reference",
@@ -60972,7 +61172,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Monstrous Humanoid · PV 19 · CA 14 · BBA +3.",
     "support": "reference",
@@ -61486,7 +61687,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 19 · CA 13 · BBA +1.",
     "support": "partial",
@@ -61640,7 +61842,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Outsider · PV 30 · CA 14 · BBA +4.",
     "support": "partial",
@@ -62468,7 +62671,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Magical Beast · PV 13 · CA 16 · BBA +2.",
     "support": "reference",
@@ -62726,7 +62930,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Plant · PV 11 · CA 13 · BBA +1.",
     "support": "reference",
@@ -63637,7 +63842,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Aberration · PV 11 · CA 13 · BBA +1.",
     "support": "reference",
@@ -67115,7 +67321,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Magical Beast · PV 42 · CA 14 · BBA +4.",
     "support": "reference",
@@ -67147,7 +67354,8 @@
       "monstro",
       "bestiario",
       "core",
-      "diminutive"
+      "diminutive",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Vermin · PV 9 · CA 17 · BBA +1.",
     "support": "reference",
@@ -67339,7 +67547,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Aberration · PV 76 · CA 16 · BBA +6.",
     "support": "reference",
@@ -68402,7 +68611,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 13 · CA 16 · BBA +3.",
     "support": "reference",
@@ -68927,7 +69137,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Giant · PV 199 · CA 27 · BBA +14.",
     "support": "reference",
@@ -69139,7 +69350,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Outsider · PV 33 · CA 20 · BBA +6.",
     "support": "reference",
@@ -70026,7 +70238,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 8 · CA 23 · BBA +1.",
     "support": "reference",
@@ -70842,7 +71055,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Aberration · PV 52 · CA 15 · BBA +6.",
     "support": "reference",
@@ -70935,7 +71149,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Plant · PV 94 · CA 16 · BBA +6.",
     "support": "reference",
@@ -71084,7 +71299,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Elemental · PV 16 · CA 18 · BBA +2.",
     "support": "reference",
@@ -71146,7 +71362,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Aberration · PV 13 · CA 17 · BBA +2.",
     "support": "reference",
@@ -71178,7 +71395,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 13 · Aberration · PV 133 · CA 23 · BBA +10.",
     "support": "reference",
@@ -72870,7 +73088,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Plant · PV 66 · CA 20 · BBA +5.",
     "support": "reference",
@@ -73057,7 +73276,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 16 · CA 16 · BBA +3.",
     "support": "reference",
@@ -73088,7 +73308,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Humanoid · PV 13 · CA 15 · BBA +1.",
     "support": "reference",
@@ -73120,7 +73341,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Undead · PV 29 · CA 16 · BBA +2.",
     "support": "automated",
@@ -73184,7 +73406,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 11 · Giant · PV 130 · CA 21 · BBA +10.",
     "support": "reference",
@@ -73216,7 +73439,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Undead · PV 39 · CA 14 · BBA +3.",
     "support": "automated",
@@ -73525,7 +73749,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Plant · PV 45 · CA 16 · BBA +4.",
     "support": "reference",
@@ -73621,7 +73846,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Monstrous Humanoid · PV 22 · CA 13 · BBA +4.",
     "support": "partial",
@@ -73837,7 +74063,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Magical Beast · PV 42 · CA 18 · BBA +4.",
     "support": "automated",
@@ -74047,7 +74274,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Undead · PV 29 · CA 15 · BBA +2.",
     "support": "partial",
@@ -74110,7 +74338,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Outsider · PV 5 · CA 12 · BBA +1.",
     "support": "reference",
@@ -74352,7 +74581,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Plant · PV 15 · CA 13 · BBA +1.",
     "support": "reference",
@@ -77898,7 +78128,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 16 · BBA +3.",
     "support": "reference",
@@ -77930,7 +78161,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 7 · Aberration · PV 59 · CA 15 · BBA +5.",
     "support": "reference",
@@ -78301,7 +78533,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 62 · CA 17 · BBA +5.",
     "support": "reference",
@@ -78333,7 +78566,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 62 · CA 15 · BBA +5.",
     "support": "automated",
@@ -78365,7 +78599,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 62 · CA 17 · BBA +5.",
     "support": "reference",
@@ -78397,7 +78632,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Humanoid · PV 34 · CA 18 · BBA +3.",
     "support": "reference",
@@ -78429,7 +78665,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Humanoid · PV 34 · CA 18 · BBA +3.",
     "support": "automated",
@@ -78461,7 +78698,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Humanoid · PV 34 · CA 18 · BBA +3.",
     "support": "reference",
@@ -78493,7 +78731,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Humanoid · PV 12 · CA 17 · BBA +1.",
     "support": "reference",
@@ -78525,7 +78764,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Humanoid · PV 12 · CA 15 · BBA +1.",
     "support": "automated",
@@ -78557,7 +78797,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 2 · Humanoid · PV 12 · CA 16 · BBA +1.",
     "support": "reference",
@@ -78589,7 +78830,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 50 · CA 17 · BBA +5.",
     "support": "automated",
@@ -78621,7 +78863,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 50 · CA 16 · BBA +5.",
     "support": "reference",
@@ -78653,7 +78896,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Humanoid · PV 50 · CA 16 · BBA +5.",
     "support": "reference",
@@ -78685,7 +78929,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Humanoid · PV 20 · CA 17 · BBA +2.",
     "support": "automated",
@@ -78717,7 +78962,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Humanoid · PV 20 · CA 16 · BBA +2.",
     "support": "reference",
@@ -78845,7 +79091,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Humanoid · PV 20 · CA 16 · BBA +2.",
     "support": "partial",
@@ -79486,7 +79733,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Aberration · PV 40 · CA 29 · BBA +6.",
     "support": "automated",
@@ -79673,7 +79921,8 @@
       "bestiario",
       "core",
       "large",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Magical Beast · PV 51 · CA 15 · BBA +6.",
     "support": "automated",
@@ -79829,7 +80078,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1 · Undead · PV 13 · CA 15 · BBA +1.",
     "support": "automated",
@@ -80047,7 +80297,8 @@
       "bestiario",
       "core",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 5 · Undead · PV 32 · CA 15 · BBA +2.",
     "support": "partial",
@@ -80112,7 +80363,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 4 · Undead · PV 94 · CA 21 · BBA +7.",
     "support": "automated",
@@ -80174,7 +80426,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 6 · Outsider · PV 32 · CA 20 · BBA +5.",
     "support": "reference",
@@ -80236,7 +80489,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 3 · Outsider · PV 19 · CA 20 · BBA +3.",
     "support": "partial",
@@ -80268,7 +80522,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 8 · Undead · PV 123 · CA 12 · BBA +9.",
     "support": "automated",
@@ -80298,7 +80553,8 @@
       "monstro",
       "bestiario",
       "core",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Magical Beast · PV 102 · CA 18 · BBA +12.",
     "support": "reference",
@@ -80328,7 +80584,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 9 · Construct · PV 74 · CA 27 · BBA +6.",
     "support": "reference",

@@ -11,6 +11,8 @@ import {
 import { projectCombatForPlayer } from "@/lib/game/gm-campaign/projection";
 import type { GmCampaignSettings } from "@/lib/game/gm-campaign/types";
 import { figureLoadoutKey } from "@/lib/minis/board-scene";
+import { kaykitAttackClip } from "@/lib/minis/kaykit";
+import { miniSpec } from "@/lib/minis/manifest";
 import { applyAction, getLegalActions, publicAc, startCombat } from "@/lib/rules/combat/engine";
 import { makeCombatant } from "@/lib/rules/combat/factory";
 import {
@@ -310,10 +312,22 @@ describe("Fatia B — Motor autoritativo de Forma Selvagem, equipamentos, PV e v
     expect(transformed.maxHp).toBe(baseMaxHp);
     expect(transformed.hp).toBe(baseMaxHp - 20 + 8);
     expect(transformed.nonlethalDamage).toBe(2);
-    // Metadados de forma e loadout 3D honesto (fallback provisório até chegar GLB próprio)
+    // Metadados de forma e loadout 3D com GLB próprio do Codex integrado
     expect(transformed.activeTransformation?.formId).toBe("fleshraker");
     expect(transformed.activeTransformation?.remainingDurationSeconds).toBe(8 * 3600);
-    expect(transformed.activeTransformation?.visualAssetStatus).toBe("fallback");
+    expect(transformed.activeTransformation?.visualAssetStatus).toBe("unique");
+    expect(miniSpec("fleshraker")?.url).toBe("/minis/tokens/monsters/fleshraker.glb");
+    expect(miniSpec("cave-troll")?.url).toBe("/minis/tokens/monsters/cave-troll.glb");
+    expect(kaykitAttackClip("fleshraker", "natural", "claw-left")).toBe("Claw_Left");
+    expect(kaykitAttackClip("fleshraker", "natural", "claw-right")).toBe("Attack");
+    expect(kaykitAttackClip("fleshraker", "natural", "bite")).toBe("Bite");
+    expect(kaykitAttackClip("fleshraker", "natural", "tail")).toBe("Tail");
+    expect(kaykitAttackClip("cave-troll", "natural", "bite")).toBe("Bite");
+    // Forma sem GLB próprio continua sinalizando honestamente "fallback"
+    const fallbackForms = listEligibleTransformationForms(hero, "wild-shape").filter(
+      (f) => f.visualAssetStatus === "fallback",
+    );
+    expect(fallbackForms.length).toBeGreaterThan(0);
     expect(figureLoadoutKey(transformed)).not.toBe(baseKey);
     expect(state.log.some((e) => e.type === "transform" && e.transformationFormId === "fleshraker")).toBe(
       true,
@@ -847,7 +861,7 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
       name: "Dino Sauro",
       team: "party",
       kind: "monster",
-      miniId: "fleshraker",
+      miniId: "fleshraker-dino",
       position: { x: 4, y: 3 }, // adjacente ao Summit — deve bloquear sobreposição ao crescer para Grande!
       size: "medium",
       reachFeet: 5,
@@ -904,7 +918,9 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
     const dinoAfterSummitTransform = state.combatants.find((c) => c.id === "companion-dino-sauro")!;
 
     expect(summitFleshraker.miniId).toBe("fleshraker");
-    expect(dinoAfterSummitTransform.miniId).toBe("fleshraker");
+    expect(dinoAfterSummitTransform.miniId).toBe("fleshraker-dino");
+    expect(miniSpec("fleshraker")!.height * miniSpec("fleshraker")!.scale).toBeCloseTo(0.88, 3);
+    expect(miniSpec("fleshraker-dino")!.height * miniSpec("fleshraker-dino")!.scale).toBeCloseTo(0.83, 3);
     expect(figureLoadoutKey(summitFleshraker)).not.toBe(figureLoadoutKey(dinoAfterSummitTransform));
 
     // Summit recebe bônus de Metamorfo (+4 FOR/+4 CON, +26 PV, alcance 10 pés); Dino mantém ficha própria intacta!

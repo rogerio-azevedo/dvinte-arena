@@ -36,6 +36,7 @@ export interface DiceStage {
   label: string;
   modifiers?: RollModifier[];
   cover?: number;
+  attackId?: string;
   attackKind?: CombatEvent["attackKind"];
   opposed?: OpposedCheckSummary;
   natural?: 1 | 20;
@@ -184,6 +185,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
                 type: "miss",
                 actorId: open.actorId,
                 targetId: open.targetId,
+                ...(attack.attackId ? { attackId: attack.attackId } : {}),
                 attackKind: attack.attackKind,
                 dice: attack.dice,
                 message: "",
@@ -506,6 +508,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         label: attackLabel(batch.actorName, batch.targetName),
         modifiers: event.modifiers,
         cover: event.cover,
+        ...(event.attackId ? { attackId: event.attackId } : {}),
         attackKind: event.attackKind,
       });
       if (event.type === "miss") flushBatch();
@@ -578,6 +581,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
           type: attack.outcome === "miss" ? "miss" : "hit",
           actorId: open!.actorId,
           targetId: open!.targetId,
+          ...(attack.attackId ? { attackId: attack.attackId } : {}),
           attackKind: attack.attackKind,
           dice: attack.dice,
           message: "",
@@ -590,6 +594,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         type: "damage",
         actorId: open!.actorId,
         targetId: open!.targetId,
+        ...(event.attackId ?? attack?.attackId ? { attackId: event.attackId ?? attack?.attackId } : {}),
         attackKind: event.attackKind ?? attack?.attackKind,
         total: event.total,
         dealt: event.dealt,

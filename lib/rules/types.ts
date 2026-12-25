@@ -903,6 +903,7 @@ export interface CombatEvent {
   bonus?: number;
   dc?: number;
   total?: number;
+  attackId?: string;
   attackKind?: AttackKind;
   path?: Position[];
   tag?: string;

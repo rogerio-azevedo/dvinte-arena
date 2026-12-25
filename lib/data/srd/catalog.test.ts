@@ -46,7 +46,7 @@ describe("SRD monster catalog", () => {
     const expectedUniqueIds = new Set<string>([
       ...RED_DRAGON_MONSTER_IDS,
       ...DRAGON_COLOR_TOKENS.flatMap(t => t.monsterIds),
-      ...CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [...t.monsterIds]).filter((id) =>
+      ...CAMPAIGN_MONSTER_TOKENS.flatMap((t) => [t.id, ...t.monsterIds]).filter((id) =>
         catalog.some((entry) => entry.id === id),
       ),
     ]);

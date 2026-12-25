@@ -5,6 +5,7 @@ export type AttackOutcome = "hit" | "miss" | "crit";
 export interface AttackFx {
   actorId?: string;
   targetId: string;
+  attackId?: string;
   attackKind?: AttackKind;
   outcome: AttackOutcome;
   damage?: number;
@@ -48,6 +49,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
       open = {
         actorId: event.actorId,
         targetId: event.targetId,
+        ...(event.attackId ? { attackId: event.attackId } : {}),
         attackKind: event.attackKind,
         outcome: event.type,
         killed: false,
@@ -77,6 +79,7 @@ export function buildAttackFx(events: CombatEvent[], combatants: Combatant[]): A
       open = {
         actorId: event.actorId,
         targetId: event.targetId,
+        ...(event.attackId ? { attackId: event.attackId } : {}),
         attackKind: event.attackKind,
         outcome: "hit",
         damage: effectiveDamage,
