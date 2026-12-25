@@ -1,4 +1,10 @@
 import { z } from "zod";
+import type { PrestigeAlignmentConflict } from "@/lib/game/alignment";
+import {
+  gmGrantPrestigeAlignmentExceptionBaseSchema,
+  gmRevokePrestigeAlignmentExceptionBaseSchema,
+  type GmPrestigeAlignmentExceptionSummary,
+} from "./prestige-alignment-exception";
 import type {
   GmHeroBindingArtifactsPolicy,
   GmHeroBindingAuditAction,
@@ -57,11 +63,23 @@ export const gmHeroRepairOrphanedRunsInputSchema = z.object({
   idempotencyKey: idempotencyKeySchema,
 });
 
+export const gmHeroGrantAlignmentExceptionInputSchema =
+  gmGrantPrestigeAlignmentExceptionBaseSchema.extend({
+    action: z.literal("grant_alignment_exception"),
+  });
+
+export const gmHeroRevokeAlignmentExceptionInputSchema =
+  gmRevokePrestigeAlignmentExceptionBaseSchema.extend({
+    action: z.literal("revoke_alignment_exception"),
+  });
+
 export const gmHeroBindingActionSchema = z.discriminatedUnion("action", [
   gmHeroBindingPreviewInputSchema,
   gmHeroBindRosterInputSchema,
   gmHeroUnlinkInputSchema,
   gmHeroRepairOrphanedRunsInputSchema,
+  gmHeroGrantAlignmentExceptionInputSchema,
+  gmHeroRevokeAlignmentExceptionInputSchema,
 ]);
 
 export const gmHeroBindingInviteCreateSchema = z.object({
@@ -127,6 +145,10 @@ export interface HeroBindingPreviewRosterSummary {
   publicSummary: string;
   legacyIncomplete: boolean;
   validationErrors: string[];
+  sheetHash?: string;
+  prestigeAlignmentConflicts?: PrestigeAlignmentConflict[];
+  nonAlignmentErrors?: string[];
+  appliedAlignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   rosterArtifacts: HeroBindingArtifactRef[];
 }
 
@@ -245,6 +267,7 @@ export interface GmHeroBindingStatePayload {
   recentAudit: HeroBindingAuditSummary[];
   archivedHeroes: ArchivedCampaignHeroSummary[];
   archivedRoster: ArchivedRosterSummary[];
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
 }
 
 export type TargetedBindingInvitePreviewResponse =

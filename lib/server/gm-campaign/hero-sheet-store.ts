@@ -2,7 +2,11 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { EconomyLedgerEntry } from "@/lib/data/compendium/schema";
 import { db } from "@/lib/db/client";
 import { gmCampaign, gmHero, gmMember, gmSession } from "@/lib/db/schema";
-import { replaceAlignment } from "@/lib/game/alignment";
+import {
+  alignmentRestrictionForBuild,
+  replaceAlignment,
+  type VerifiedPrestigeAlignmentException,
+} from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import { replaceFeats, type FeatSelection } from "@/lib/game/feats";
 import { isCampaignArtifactInstance } from "@/lib/game/gm-campaign/artifacts";
@@ -20,6 +24,7 @@ import {
 } from "@/lib/server/economy";
 import { applyGrimoireCommand, type GrimoireCommand } from "@/lib/server/grimoire";
 import { GmCampaignError } from "./errors";
+import { resolveVerifiedExceptionsForCampaignHero } from "./prestige-alignment-exception";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -102,6 +107,7 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
     hero: typeof gmHero.$inferSelect;
     camp: typeof gmCampaign.$inferSelect;
     isGm: boolean;
+    approvedPrestigeAlignmentExceptions: readonly VerifiedPrestigeAlignmentException[];
   }) => { build: CharacterBuild; extra?: TExtra; syncVitalsOnLevelChange?: boolean },
 ): Promise<{ character: CharacterBuild; extra?: TExtra }> {
   return db.transaction(async (tx) => {
@@ -149,10 +155,18 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
     }
 
     const oldMaxHp = summarizeBuild(hero.build).hp;
+    const preMutationExceptions = resolveVerifiedExceptionsForCampaignHero({
+      settings: camp.settings,
+      campaignId,
+      ownerUserId: hero.ownerId,
+      heroId: hero.id,
+      build: hero.build,
+    });
     const { build: rawNextBuild, extra, syncVitalsOnLevelChange } = mutator({
       hero,
       camp,
       isGm,
+      approvedPrestigeAlignmentExceptions: preMutationExceptions.verified,
     });
 
     // Mantém o id da ficha de campanha como autoridade 100% isolada de `character`
@@ -161,6 +175,27 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
       id: hero.id,
       ownerId: hero.ownerId,
     };
+
+    // Revalida o requisito de tendência após a mutação usando o hash estrutural relevante da ficha resultante
+    // (exige nova aprovação do Mestre caso tenha havido alteração relevante ou revogação).
+    const postMutationExceptions = resolveVerifiedExceptionsForCampaignHero({
+      settings: camp.settings,
+      campaignId,
+      ownerUserId: hero.ownerId,
+      heroId: hero.id,
+      build: nextBuild,
+    });
+    const postAlignErr = alignmentRestrictionForBuild(nextBuild, nextBuild.alignment, {
+      approvedPrestigeAlignmentExceptions: postMutationExceptions.verified,
+    });
+    if (postAlignErr) {
+      throw new GmCampaignError(
+        `${postAlignErr} (exige exceção individual ativa do Mestre para esta ficha e revisão na campanha).`,
+        422,
+        hero.revision,
+        "PRESTIGE_ALIGNMENT_EXCEPTION_REQUIRED",
+      );
+    }
 
     const nextLevel = totalCharacterLevel(nextBuild);
     const nextSummary = summarizeBuild(nextBuild);
@@ -240,7 +275,7 @@ export async function runCampaignHeroClasses(
     userId,
     campaignId,
     heroId,
-    ({ hero, isGm }) => {
+    ({ hero, isGm, approvedPrestigeAlignmentExceptions }) => {
       if (command.action === "remove-level" && !isGm) {
         throw new GmCampaignError(
           "Apenas o Mestre pode reduzir o nível de um herói da campanha.",
@@ -260,6 +295,7 @@ export async function runCampaignHeroClasses(
       }
       const result = applyClassLevelCommand(hero.build, command, {
         allowGmRitualApproval: isGm,
+        approvedPrestigeAlignmentExceptions,
       });
       if (!result.ok) {
         throw new GmCampaignError(result.error, result.status ?? 400);
@@ -345,11 +381,18 @@ export async function runCampaignHeroAlignment(
   alignment: string,
   heroId?: string,
 ): Promise<{ character: CharacterBuild }> {
-  const { character } = await mutateCampaignHero(userId, campaignId, heroId, ({ hero }) => {
-    const result = replaceAlignment(hero.build, alignment);
-    if (!result.ok) throw new GmCampaignError(result.error, 400);
-    return { build: result.build };
-  });
+  const { character } = await mutateCampaignHero(
+    userId,
+    campaignId,
+    heroId,
+    ({ hero, approvedPrestigeAlignmentExceptions }) => {
+      const result = replaceAlignment(hero.build, alignment, {
+        approvedPrestigeAlignmentExceptions,
+      });
+      if (!result.ok) throw new GmCampaignError(result.error, 400);
+      return { build: result.build };
+    },
+  );
   return { character };
 }
 

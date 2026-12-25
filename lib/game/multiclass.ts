@@ -50,6 +50,7 @@ import {
   warlockMaxInvocationGrade,
   type InvocationGrade,
 } from "@/lib/rules/warlock";
+import type { AlignmentValidationOptions } from "./alignment";
 import type {
   Ability,
   AbilityScores,
@@ -1228,6 +1229,7 @@ function preEntryBuildForPrestige(
 export function checkPrestigeRequirements(
   build: CharacterBuild,
   prestigeId: string,
+  options?: AlignmentValidationOptions,
 ): PrestigeEligibilityResult {
   const def = getPrestigeClass(prestigeId);
   if (!def) {
@@ -1261,27 +1263,38 @@ export function checkPrestigeRequirements(
     checks.push({ labelPt: `Raça: ${req.raceIds.join(" ou ")}`, met });
   }
 
+  const hasAlignmentException = Boolean(
+    options?.approvedPrestigeAlignmentExceptions?.some(
+      (item) =>
+        item.prestigeClassId === prestigeId && item.allowedAlignment === build.alignment,
+    ),
+  );
+  const pushAlignmentCheck = (labelPt: string, metByRule: boolean) => {
+    const waived = !metByRule && hasAlignmentException;
+    checks.push({
+      labelPt: waived ? `${labelPt} (exceção individual do Mestre: ${build.alignment})` : labelPt,
+      met: metByRule || waived,
+    });
+  };
+
   if (req.alignment === "lawful") {
-    checks.push({ labelPt: "Tendência: qualquer Leal", met: build.alignment.startsWith("L") });
+    pushAlignmentCheck("Tendência: qualquer Leal", build.alignment.startsWith("L"));
   } else if (req.alignment === "non-lawful") {
-    checks.push({ labelPt: "Tendência: qualquer não-Leal", met: !build.alignment.startsWith("L") });
+    pushAlignmentCheck("Tendência: qualquer não-Leal", !build.alignment.startsWith("L"));
   } else if (req.alignment === "evil") {
-    checks.push({ labelPt: "Tendência: qualquer Maligna", met: build.alignment.endsWith("M") });
+    pushAlignmentCheck("Tendência: qualquer Maligna", build.alignment.endsWith("M"));
   } else if (req.alignment === "lawful-good-or-neutral") {
-    checks.push({
-      labelPt: "Tendência: Leal e Bom ou Leal e Neutro",
-      met: build.alignment === "LB" || build.alignment === "LN",
-    });
+    pushAlignmentCheck(
+      "Tendência: Leal e Bom ou Leal e Neutro",
+      build.alignment === "LB" || build.alignment === "LN",
+    );
   } else if (req.alignment === "neutral-good") {
-    checks.push({
-      labelPt: "Tendência: Neutro e Bom",
-      met: build.alignment === "NB",
-    });
+    pushAlignmentCheck("Tendência: Neutro e Bom", build.alignment === "NB");
   } else if (req.alignment === "chaotic-or-evil") {
-    checks.push({
-      labelPt: "Tendência: Caótica ou Maligna",
-      met: build.alignment.startsWith("C") || build.alignment.endsWith("M"),
-    });
+    pushAlignmentCheck(
+      "Tendência: Caótica ou Maligna",
+      build.alignment.startsWith("C") || build.alignment.endsWith("M"),
+    );
   }
 
   if (req.minBab !== undefined) {

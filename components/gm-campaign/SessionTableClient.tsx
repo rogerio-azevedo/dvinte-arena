@@ -4228,6 +4228,11 @@ function SessionTableLive({
                   featsEditable={!encounter}
                   alignmentEditable={!encounter}
                   tokenEditable={!encounter}
+                  approvedPrestigeAlignmentExceptions={
+                    snapshot.viewerRole === "player"
+                      ? snapshot.myHeroAlignmentExceptions
+                      : undefined
+                  }
                   combat={
                     encounter
                       ? {
@@ -4326,6 +4331,14 @@ function SessionTableLive({
                     alignmentEditable={!encounter}
                     tokenEditable={!encounter}
                     gmRitualEditable={!encounter}
+                    gmAlignmentExceptions={
+                      snapshot.viewerRole === "gm"
+                        ? (snapshot.alignmentExceptions ?? []).filter(
+                            (ex) =>
+                              ex.status === "active" && !ex.stale && ex.heroId === heroBuild.id,
+                          )
+                        : undefined
+                    }
                     combat={
                       liveCombatant
                         ? {

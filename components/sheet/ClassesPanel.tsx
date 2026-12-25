@@ -31,6 +31,7 @@ import {
   warlockUnlockedFeatures,
   type InvocationGrade,
 } from "@/lib/rules/warlock";
+import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import type { CharacterBuild } from "@/lib/rules/types";
 
 const GRADE_PT: Record<InvocationGrade, string> = {
@@ -44,6 +45,7 @@ export function ClassesPanel({
   build,
   editable,
   gmRitualEditable = false,
+  approvedPrestigeAlignmentExceptions,
   onChanged,
   onEditDomains,
   performClass = runCharacterClassCommand,
@@ -52,6 +54,8 @@ export function ClassesPanel({
   editable: boolean;
   /** Somente true quando o Mestre inspeciona ficha de campanha (nunca para jogador comum/ficha global). */
   gmRitualEditable?: boolean;
+  /** Exceções individuais de tendência verificadas no servidor para a campanha atual. */
+  approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
   onChanged?: (next: CharacterBuild) => void;
   onEditDomains?: () => void;
   performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
@@ -588,7 +592,9 @@ export function ClassesPanel({
             const hay = [p.name, p.id, ...(p.aliases ?? [])].map(foldSearchText);
             return hay.some((item) => item.includes(q));
           }).map((p) => {
-            const req = checkPrestigeRequirements(build, p.id);
+            const req = checkPrestigeRequirements(build, p.id, {
+              approvedPrestigeAlignmentExceptions,
+            });
             const support = describePrestigeClassSupport(p);
             if (eligibleOnly && !req.eligible) return null;
             const compatibleBaseCasters =

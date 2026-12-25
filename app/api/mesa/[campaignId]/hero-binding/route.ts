@@ -7,6 +7,10 @@ import {
   requireHeroBindingEnabled,
   unlinkCampaignHeroFromMember,
 } from "@/lib/server/gm-campaign/hero-binding-store";
+import {
+  grantCampaignPrestigeAlignmentException,
+  revokeCampaignPrestigeAlignmentException,
+} from "@/lib/server/gm-campaign/prestige-alignment-exception";
 import { repairOrphanedEncounterRunsForCampaign } from "@/lib/server/gm-campaign/store";
 
 type Context = { params: Promise<{ campaignId: string }> };
@@ -52,6 +56,29 @@ export function POST(request: Request, ctx: Context) {
       return repairOrphanedEncounterRunsForCampaign(userId, cid, {
         idempotencyKey: input.idempotencyKey,
         reason: input.reason,
+      });
+    }
+
+    if (input.action === "grant_alignment_exception") {
+      return grantCampaignPrestigeAlignmentException(userId, cid, {
+        targetUserId: input.targetUserId,
+        rosterId: input.rosterId,
+        heroId: input.heroId,
+        prestigeClassId: input.prestigeClassId,
+        allowedAlignment: input.allowedAlignment,
+        expectedRosterRevision: input.expectedRosterRevision,
+        expectedHeroRevision: input.expectedHeroRevision,
+        expectedSheetHash: input.expectedSheetHash,
+        reason: input.reason,
+        idempotencyKey: input.idempotencyKey,
+      });
+    }
+
+    if (input.action === "revoke_alignment_exception") {
+      return revokeCampaignPrestigeAlignmentException(userId, cid, {
+        exceptionId: input.exceptionId,
+        reason: input.reason,
+        idempotencyKey: input.idempotencyKey,
       });
     }
 

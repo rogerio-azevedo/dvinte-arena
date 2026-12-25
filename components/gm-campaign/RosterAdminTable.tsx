@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
 import type { HeroBindingInviteSummary } from "@/lib/game/gm-campaign/hero-binding";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import type { GmRosterHero } from "@/lib/game/gm-campaign/organizer";
 import { isIncompleteLegacyDraft } from "@/lib/rules/legacy-import";
 import {
@@ -22,6 +23,8 @@ interface RosterAdminTableProps {
   hasEligibleRoster?: boolean;
   pendingInviteByRosterId?: Map<string, HeroBindingInviteSummary>;
   pendingInviteByUserId?: Map<string, HeroBindingInviteSummary>;
+  alignmentExceptionsByHeroId?: Map<string, GmPrestigeAlignmentExceptionSummary[]>;
+  alignmentExceptionsByRosterId?: Map<string, GmPrestigeAlignmentExceptionSummary[]>;
   highlightedRosterId?: string;
   sortField: RosterSortField;
   sortDirection: RosterSortDirection;
@@ -142,6 +145,8 @@ export function RosterAdminTable({
   hasEligibleRoster = false,
   pendingInviteByRosterId,
   pendingInviteByUserId,
+  alignmentExceptionsByHeroId,
+  alignmentExceptionsByRosterId,
   highlightedRosterId,
   sortField,
   sortDirection,
@@ -283,6 +288,12 @@ export function RosterAdminTable({
                 const pendingInvite =
                   (entry.rosterId ? pendingInviteByRosterId?.get(entry.rosterId) : undefined) ??
                   (entry.ownerUserId ? pendingInviteByUserId?.get(entry.ownerUserId) : undefined);
+                const entryExceptions = [
+                  ...(entry.heroId ? (alignmentExceptionsByHeroId?.get(entry.heroId) ?? []) : []),
+                  ...(!entry.heroId && entry.rosterId
+                    ? (alignmentExceptionsByRosterId?.get(entry.rosterId) ?? [])
+                    : []),
+                ];
                 const canShowSecondaryMenu = Boolean(
                   isGm &&
                     (entry.rosterItem || (heroBindingEnabled && isConnectedPlayerHero)),
@@ -377,6 +388,19 @@ export function RosterAdminTable({
                           {isGm && pendingInvite && (
                             <span className="rounded-full border border-sky-700/60 bg-sky-950/45 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
                               Convite pendente
+                            </span>
+                          )}
+                          {isGm && entryExceptions.length > 0 && (
+                            <span
+                              title={entryExceptions
+                                .map(
+                                  (ex) =>
+                                    `${ex.prestigeClassName} (${ex.allowedAlignment}): ${ex.reason}`,
+                                )
+                                .join(" | ")}
+                              className="rounded-full border border-amber-500/70 bg-amber-950/55 px-1.5 py-0.5 text-[10px] font-medium text-amber-200"
+                            >
+                              Exceção GM: tendência
                             </span>
                           )}
                         </div>
@@ -624,6 +648,12 @@ export function RosterAdminTable({
           const pendingInvite =
             (entry.rosterId ? pendingInviteByRosterId?.get(entry.rosterId) : undefined) ??
             (entry.ownerUserId ? pendingInviteByUserId?.get(entry.ownerUserId) : undefined);
+          const entryExceptions = [
+            ...(entry.heroId ? (alignmentExceptionsByHeroId?.get(entry.heroId) ?? []) : []),
+            ...(!entry.heroId && entry.rosterId
+              ? (alignmentExceptionsByRosterId?.get(entry.rosterId) ?? [])
+              : []),
+          ];
 
           return (
             <article
@@ -676,6 +706,11 @@ export function RosterAdminTable({
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-700/60 bg-amber-950/45 px-2 py-0.5 text-[10px] font-medium text-amber-200">
                     ◌ {entry.playerLabel ? `Elenco · ${entry.playerLabel}` : "Pré-cadastrado"}
+                  </span>
+                )}
+                {isGm && entryExceptions.length > 0 && (
+                  <span className="rounded-full border border-amber-500/70 bg-amber-950/55 px-2 py-0.5 text-[10px] font-medium text-amber-200">
+                    Exceção GM: tendência
                   </span>
                 )}
                 {isGm && isIncomplete && (

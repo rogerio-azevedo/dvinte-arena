@@ -424,4 +424,391 @@ describe("UI de vínculo de herói, desvínculo do elenco e convite direcionado"
     expect(link.getAttribute("href")).toContain("/entrar?next=");
     expect(link.getAttribute("href")).toContain("auth-required-token");
   });
+
+  it("permite ao Mestre conceder exceção individual de tendência na tela de vínculo com motivo obrigatório e mantém demais erros bloqueados", async () => {
+    const onRefresh = vi.fn(async () => undefined);
+    const bindingState: GmHeroBindingStatePayload = {
+      enabled: true,
+      invites: [],
+      recentAudit: [],
+      archivedHeroes: [],
+      archivedRoster: [],
+      alignmentExceptions: [
+        {
+          id: "77777777-7777-4777-8777-777777777777",
+          campaignId: CAMPAIGN_ID,
+          targetUserId: "user-maccrux",
+          rosterId: ROSTER_ID,
+          heroId: HERO_ID,
+          prestigeClassId: "church-inquisitor",
+          prestigeClassName: "Inquisidor da Igreja",
+          allowedAlignment: "NB",
+          rosterRevision: 2,
+          heroRevision: 1,
+          sheetHash: "a".repeat(64),
+          fullSheetHash: "b".repeat(64),
+          reason: "Exceção ativa para inspeção na tabela",
+          grantedByUserId: "gm-1",
+          grantedAt: NOW,
+          status: "active",
+          revokedAt: null,
+          revokedByUserId: null,
+          revokeReason: null,
+          boundAt: NOW,
+          stale: false,
+        },
+      ],
+    };
+
+    let exceptionGranted = false;
+    let grantedPayload: Record<string, unknown> | null = null;
+    let bindSubmitted = false;
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === `/api/mesa/${CAMPAIGN_ID}/hero-binding` && (!init?.method || init.method === "GET")) {
+        return new Response(JSON.stringify(bindingState), { status: 200 });
+      }
+      if (url === `/api/mesa/${CAMPAIGN_ID}/hero-binding` && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        if (body.action === "grant_alignment_exception") {
+          grantedPayload = body;
+          exceptionGranted = true;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              idempotentReplay: false,
+              exception: {
+                id: "88888888-8888-4888-8888-888888888888",
+                campaignId: CAMPAIGN_ID,
+                targetUserId: "user-maccrux",
+                rosterId: ROSTER_ID,
+                heroId: null,
+                prestigeClassId: "church-inquisitor",
+                prestigeClassName: "Inquisidor da Igreja",
+                allowedAlignment: "NB",
+                rosterRevision: 2,
+                heroRevision: null,
+                sheetHash: "c".repeat(64),
+                fullSheetHash: "d".repeat(64),
+                reason: String(body.reason),
+                grantedByUserId: "gm-1",
+                grantedAt: NOW,
+                status: "active",
+                revokedAt: null,
+                revokedByUserId: null,
+                revokeReason: null,
+                boundAt: null,
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (body.action === "preview") {
+          const preview: HeroBindingPreviewResult = {
+            canProceed: exceptionGranted,
+            requiresArtifactDecision: false,
+            blockers: exceptionGranted
+              ? []
+              : [
+                  {
+                    code: "PRESTIGE_ALIGNMENT_CONFLICT:church-inquisitor",
+                    message: "Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro.",
+                  },
+                ],
+            member: {
+              userId: "user-maccrux",
+              alias: "Diego",
+              role: "player",
+              joinedAt: NOW,
+            },
+            currentHero: null,
+            targetRoster: {
+              id: ROSTER_ID,
+              name: "Ramza QA",
+              playerLabel: "Diego",
+              raceId: "human",
+              classId: "cleric",
+              classSummary:
+                "Clérigo 3 / Inquisidor da Igreja 3 / Servo Radiante de Pelor 6 / Contemplativo 1",
+              level: 13,
+              currentHp: 85,
+              maxHp: 85,
+              xp: 78000,
+              goldCp: 10000,
+              revision: 2,
+              originLabel: "Pré-cadastro da campanha (SRD 3.5)",
+              publicSummary: "Ficha QA",
+              legacyIncomplete: false,
+              validationErrors: exceptionGranted
+                ? []
+                : ["Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro."],
+              sheetHash: "d".repeat(64),
+              prestigeAlignmentConflicts: exceptionGranted
+                ? []
+                : [
+                    {
+                      prestigeClassId: "church-inquisitor",
+                      prestigeClassName: "Inquisidor da Igreja",
+                      requiredAlignment: "lawful-good-or-neutral",
+                      actualAlignment: "NB",
+                      message: "Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro.",
+                    },
+                  ],
+              nonAlignmentErrors: [],
+              appliedAlignmentExceptions: exceptionGranted
+                ? [
+                    {
+                      id: "88888888-8888-4888-8888-888888888888",
+                      campaignId: CAMPAIGN_ID,
+                      targetUserId: "user-maccrux",
+                      rosterId: ROSTER_ID,
+                      heroId: null,
+                      prestigeClassId: "church-inquisitor",
+                      prestigeClassName: "Inquisidor da Igreja",
+                      allowedAlignment: "NB",
+                      rosterRevision: 2,
+                      heroRevision: null,
+                      sheetHash: "c".repeat(64),
+                      fullSheetHash: "d".repeat(64),
+                      reason: "Aprovação individual do Mestre para Ramza NB",
+                      grantedByUserId: "gm-1",
+                      grantedAt: NOW,
+                      status: "active",
+                      revokedAt: null,
+                      revokedByUserId: null,
+                      revokeReason: null,
+                      boundAt: null,
+                    },
+                  ]
+                : [],
+              rosterArtifacts: [],
+            },
+            guarantees: [
+              "A ficha global da conta e demais campanhas deste jogador permanecem 100% intactas.",
+            ],
+          };
+          return new Response(JSON.stringify(preview), { status: 200 });
+        }
+        if (body.action === "bind") {
+          bindSubmitted = true;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              idempotentReplay: false,
+              auditId: "audit-ramza",
+              campaignId: CAMPAIGN_ID,
+              targetUserId: "user-maccrux",
+              newHeroId: "new-ramza-hero",
+              newHeroName: "Ramza QA",
+              sourceRosterId: ROSTER_ID,
+              previousHeroId: null,
+              previousHeroName: null,
+              preservedRosterId: null,
+              migratedArtifactInstanceIds: [],
+              returnedArtifactInstanceIds: [],
+              previousHeroArtifactsPolicy: "block",
+            }),
+            { status: 200 },
+          );
+        }
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const joinedMembers: CampaignJoinedMember[] = [
+      {
+        userId: "user-maccrux",
+        role: "player",
+        alias: "Diego",
+        hero: {
+          id: HERO_ID,
+          name: "Helena",
+          classId: "cleric",
+          level: 10,
+          revision: 1,
+          vitals: { currentHp: 60, maxHpSnapshot: 60, conditions: [] },
+        },
+      },
+    ];
+
+    render(
+      <CampaignOverviewPanel
+        campaignId={CAMPAIGN_ID}
+        isGm={true}
+        heroBindingEnabled={true}
+        overview={makeOverview([ROSTER_TARGET])}
+        joinedMembers={joinedMembers}
+        onRefresh={onRefresh}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    // Badge de exceção ativa aparece ao GM na tabela do elenco
+    await waitFor(() =>
+      expect(screen.getAllByText("Exceção GM: tendência").length).toBeGreaterThan(0),
+    );
+
+    // Abre modal de vinculação
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações para Baltazar Fixture" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Vincular ficha ao jogador" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Vincular ficha pré-cadastrada ao jogador" });
+
+    // Painel de exceção individual aparece e botão de confirmação segue bloqueado
+    await waitFor(() =>
+      expect(within(dialog).getByTestId("gm-alignment-exception-panel")).toBeTruthy(),
+    );
+    const submitBtn = within(dialog).getByRole("button", {
+      name: "Confirmar vinculação",
+    }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    const grantBtn = within(dialog).getByRole("button", {
+      name: /Permitir exceção: Inquisidor da Igreja/i,
+    }) as HTMLButtonElement;
+    expect(grantBtn.disabled).toBe(true);
+
+    // Preenche motivo obrigatório e autoriza
+    fireEvent.change(
+      within(dialog).getByLabelText("Motivo da exceção individual de tendência"),
+      { target: { value: "Aprovação individual do Mestre para Ramza NB" } },
+    );
+    expect(grantBtn.disabled).toBe(false);
+    fireEvent.click(grantBtn);
+
+    await waitFor(() => expect(grantedPayload).not.toBeNull());
+    expect(grantedPayload).toMatchObject({
+      action: "grant_alignment_exception",
+      targetUserId: "user-maccrux",
+      rosterId: ROSTER_ID,
+      prestigeClassId: "church-inquisitor",
+      allowedAlignment: "NB",
+      expectedRosterRevision: 2,
+      expectedSheetHash: "d".repeat(64),
+      reason: "Aprovação individual do Mestre para Ramza NB",
+    });
+
+    // Prévia recarregada exibe exceção ativa e libera confirmação
+    await waitFor(() =>
+      expect(within(dialog).getByTestId("gm-alignment-exception-active")).toBeTruthy(),
+    );
+    const checkboxes = within(dialog).getAllByRole("checkbox");
+    fireEvent.click(checkboxes[checkboxes.length - 1]!);
+    expect(submitBtn.disabled).toBe(false);
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => expect(bindSubmitted).toBe(true));
+  });
+
+  it("mantém botão de confirmação bloqueado quando existem erros não relacionados à tendência junto ao conflito de prestígio", async () => {
+    const onRefresh = vi.fn(async () => undefined);
+    const previewWithOtherErrors: HeroBindingPreviewResult = {
+      canProceed: false,
+      requiresArtifactDecision: false,
+      blockers: [
+        {
+          code: "BUILD_VALIDATION_FAILED",
+          message: "A compra de pontos deve somar exatamente 25.",
+        },
+        {
+          code: "PRESTIGE_ALIGNMENT_CONFLICT:church-inquisitor",
+          message: "Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro.",
+        },
+      ],
+      member: {
+        userId: "user-maccrux",
+        alias: "Diego",
+        role: "player",
+        joinedAt: NOW,
+      },
+      currentHero: null,
+      targetRoster: {
+        id: ROSTER_ID,
+        name: "Ramza Atributos Excedidos",
+        playerLabel: "Diego",
+        raceId: "human",
+        classId: "cleric",
+        classSummary: "Clérigo 3 / Inquisidor da Igreja 3",
+        level: 6,
+        currentHp: 45,
+        maxHp: 45,
+        xp: 15000,
+        goldCp: 1000,
+        revision: 1,
+        originLabel: "Pré-cadastro da campanha (SRD 3.5)",
+        publicSummary: "Ficha com atributos excedidos",
+        legacyIncomplete: false,
+        validationErrors: [
+          "A compra de pontos deve somar exatamente 25.",
+          "Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro.",
+        ],
+        sheetHash: "e".repeat(64),
+        prestigeAlignmentConflicts: [
+          {
+            prestigeClassId: "church-inquisitor",
+            prestigeClassName: "Inquisidor da Igreja",
+            requiredAlignment: "lawful-good-or-neutral",
+            actualAlignment: "NB",
+            message: "Inquisidor da Igreja exige tendência Leal e Bom ou Leal e Neutro.",
+          },
+        ],
+        nonAlignmentErrors: ["A compra de pontos deve somar exatamente 25."],
+        appliedAlignmentExceptions: [],
+        rosterArtifacts: [],
+      },
+      guarantees: [],
+    };
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === `/api/mesa/${CAMPAIGN_ID}/hero-binding` && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            enabled: true,
+            invites: [],
+            recentAudit: [],
+            archivedHeroes: [],
+            archivedRoster: [],
+            alignmentExceptions: [],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === `/api/mesa/${CAMPAIGN_ID}/hero-binding` && init?.method === "POST") {
+        return new Response(JSON.stringify(previewWithOtherErrors), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const joinedMembers: CampaignJoinedMember[] = [
+      { userId: "user-maccrux", role: "player", alias: "Diego", hero: null },
+    ];
+
+    render(
+      <CampaignOverviewPanel
+        campaignId={CAMPAIGN_ID}
+        isGm={true}
+        heroBindingEnabled={true}
+        overview={makeOverview([ROSTER_TARGET])}
+        joinedMembers={joinedMembers}
+        onRefresh={onRefresh}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Mais ações para Baltazar Fixture" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Vincular ficha ao jogador" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Vincular ficha pré-cadastrada ao jogador" });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(/existem outros erros de validação nesta ficha que continuarão bloqueando/i),
+      ).toBeTruthy(),
+    );
+    const submitBtn = within(dialog).getByRole("button", {
+      name: "Confirmar vinculação",
+    }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+  });
 });

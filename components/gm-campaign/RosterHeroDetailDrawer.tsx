@@ -19,6 +19,7 @@ import {
 import { focusedWeaponId, summarizeBuild } from "@/lib/game/build-character";
 import { spellSchoolsInGame } from "@/lib/game/feats";
 import type { GmRosterHero } from "@/lib/game/gm-campaign/organizer";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import { ALIGNMENT_LABEL } from "@/lib/game/labels";
 import {
   formatClassSummaryPt,
@@ -30,7 +31,7 @@ import {
 import { formatCp } from "@/lib/game/shop";
 import { abilityModifier } from "@/lib/rules/character";
 import type { CharacterBuild } from "@/lib/rules/types";
-import { gmFetch } from "./client-api";
+import { gmFetch, newIdempotencyKey } from "./client-api";
 
 export type RosterDrawerTab = "story" | "sheet" | "inventory";
 
@@ -378,6 +379,7 @@ interface RosterHeroDetailDrawerProps {
   activeTab: RosterDrawerTab;
   startEditing?: boolean;
   busy?: boolean;
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   onTabChange: (tab: RosterDrawerTab) => void;
   onClose: () => void;
   onRefresh: () => Promise<void>;
@@ -391,6 +393,7 @@ export function RosterHeroDetailDrawer({
   activeTab,
   startEditing = false,
   busy = false,
+  alignmentExceptions = [],
   onTabChange,
   onClose,
   onRefresh,
@@ -514,6 +517,30 @@ export function RosterHeroDetailDrawer({
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao atualizar personagem.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRevokeAlignmentException(exceptionId: string) {
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/alignment-exceptions`, {
+        method: "DELETE",
+        json: {
+          exceptionId,
+          reason: "Revogada pelo Mestre no painel da ficha da campanha.",
+          idempotencyKey: newIdempotencyKey("align_rev"),
+        },
+      });
+      setFeedback("Exceção individual de tendência revogada.");
+      await onRefresh();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Erro ao revogar exceção individual de tendência.",
+      );
     } finally {
       setSaving(false);
     }
@@ -657,6 +684,49 @@ export function RosterHeroDetailDrawer({
           {feedback && (
             <div className="mb-4 rounded-xl border border-emerald-700/60 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
               {feedback}
+            </div>
+          )}
+
+          {isGm && alignmentExceptions.length > 0 && (
+            <div
+              data-testid="drawer-gm-alignment-exceptions"
+              className="mb-4 space-y-2 rounded-xl border border-amber-600/60 bg-amber-950/30 p-3 text-xs text-amber-100"
+            >
+              <p className="font-semibold text-[#f0c36a]">
+                Exceção individual de tendência do Mestre ({alignmentExceptions.length})
+              </p>
+              <ul className="space-y-1.5">
+                {alignmentExceptions.map((ex) => (
+                  <li
+                    key={ex.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-700/40 bg-[#16100c] px-2.5 py-2 text-[11px]"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="font-semibold text-[#f3e6d0]">
+                        {ex.prestigeClassName} · {ex.allowedAlignment} (
+                        {ALIGNMENT_LABEL[ex.allowedAlignment] ?? ex.allowedAlignment})
+                        {ex.stale && (
+                          <span className="ml-1.5 rounded bg-red-950/80 px-1.5 py-0.5 text-[10px] text-red-200">
+                            Alteração detectada — exige nova aprovação
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[#c9b498]">Motivo: {ex.reason}</p>
+                      <p className="text-[10px] text-[#8f7b65]">
+                        Concedida em {new Date(ex.grantedAt).toLocaleString("pt-BR")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={saving || busy}
+                      onClick={() => void handleRevokeAlignmentException(ex.id)}
+                      className="rounded border border-red-700/60 px-2.5 py-1 text-[11px] text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                    >
+                      Revogar exceção
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

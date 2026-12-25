@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { PrestigeAlignmentConflict } from "@/lib/game/alignment";
 import type {
   GmHeroBindingArtifactsPolicy,
   HeroBindingPreviewResult,
 } from "@/lib/game/gm-campaign/hero-binding";
+import { ALIGNMENT_LABEL } from "@/lib/game/labels";
 import type { GmRosterHero } from "@/lib/game/gm-campaign/organizer";
 import { formatCp } from "@/lib/game/shop";
 import { GmApiClientError, gmFetch, newIdempotencyKey } from "./client-api";
@@ -67,6 +69,9 @@ export function HeroBindingModal({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [repairBusy, setRepairBusy] = useState(false);
+  const [exceptionBusy, setExceptionBusy] = useState(false);
+  const [exceptionReason, setExceptionReason] = useState("");
+  const [exceptionFeedback, setExceptionFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [repairFeedback, setRepairFeedback] = useState<string | null>(null);
   const [unlinkNeedsArtifactDecision, setUnlinkNeedsArtifactDecision] = useState(false);
@@ -162,6 +167,76 @@ export function HeroBindingModal({
       );
     } finally {
       setRepairBusy(false);
+    }
+  }
+
+  async function handleGrantAlignmentException(conflict: PrestigeAlignmentConflict) {
+    if (!preview || exceptionBusy || busy) return;
+    const trimmedReason = exceptionReason.trim();
+    if (trimmedReason.length < 5) {
+      setError("Informe um motivo com pelo menos 5 caracteres para autorizar a exceção individual.");
+      return;
+    }
+    setExceptionBusy(true);
+    setError(null);
+    setExceptionFeedback(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/hero-binding`, {
+        method: "POST",
+        json: {
+          action: "grant_alignment_exception",
+          targetUserId: preview.member.userId,
+          rosterId: preview.targetRoster.id,
+          prestigeClassId: conflict.prestigeClassId,
+          allowedAlignment: conflict.actualAlignment,
+          expectedRosterRevision: preview.targetRoster.revision,
+          ...(preview.targetRoster.sheetHash
+            ? { expectedSheetHash: preview.targetRoster.sheetHash }
+            : {}),
+          reason: trimmedReason,
+          idempotencyKey: newIdempotencyKey("align_ex"),
+        },
+      });
+      setExceptionReason("");
+      setExceptionFeedback(
+        `Exceção individual concedida pelo Mestre para ${conflict.prestigeClassName} (${conflict.actualAlignment}) nesta campanha e revisão.`,
+      );
+      setPreviewNonce((n) => n + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Falha ao conceder exceção individual de tendência.",
+      );
+    } finally {
+      setExceptionBusy(false);
+    }
+  }
+
+  async function handleRevokeAlignmentException(exceptionId: string, label: string) {
+    if (exceptionBusy || busy) return;
+    setExceptionBusy(true);
+    setError(null);
+    setExceptionFeedback(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/hero-binding`, {
+        method: "POST",
+        json: {
+          action: "revoke_alignment_exception",
+          exceptionId,
+          reason: "Revogada pelo Mestre na tela de vínculo.",
+          idempotencyKey: newIdempotencyKey("align_rev"),
+        },
+      });
+      setConfirmed(false);
+      setExceptionFeedback(`Exceção individual revogada (${label}).`);
+      setPreviewNonce((n) => n + 1);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Falha ao revogar exceção individual de tendência.",
+      );
+    } finally {
+      setExceptionBusy(false);
     }
   }
 
@@ -585,6 +660,115 @@ export function HeroBindingModal({
                         {repairFeedback && (
                           <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 p-3 text-xs text-emerald-200">
                             {repairFeedback}
+                          </div>
+                        )}
+
+                        {exceptionFeedback && (
+                          <div className="rounded-xl border border-emerald-700/60 bg-emerald-950/40 p-3 text-xs text-emerald-200">
+                            {exceptionFeedback}
+                          </div>
+                        )}
+
+                        {(preview.targetRoster.prestigeAlignmentConflicts?.length ?? 0) > 0 && (
+                          <div
+                            data-testid="gm-alignment-exception-panel"
+                            className="space-y-2.5 rounded-xl border border-amber-600/70 bg-amber-950/35 p-3 text-xs text-amber-100"
+                          >
+                            <div className="space-y-1">
+                              <p className="font-semibold text-[#f0c36a]">
+                                Exceção individual de tendência (exclusiva do Mestre)
+                              </p>
+                              <p className="text-[11px] text-amber-100/90">
+                                Esta ficha bloqueia requisito de tendência de classe de prestígio.
+                                Como Mestre, você pode autorizar uma exceção auditável e revogável
+                                vinculada <strong>somente</strong> a esta campanha, ao jogador{" "}
+                                <strong>{preview.member.alias}</strong>, à ficha{" "}
+                                <strong>{preview.targetRoster.name}</strong> (rev{" "}
+                                {preview.targetRoster.revision}) e à tendência concreta abaixo — sem
+                                alterar regras globais, Arena ou demais requisitos.
+                              </p>
+                              {(preview.targetRoster.nonAlignmentErrors?.length ?? 0) > 0 && (
+                                <p className="text-[11px] font-medium text-red-200">
+                                  Atenção: existem outros erros de validação nesta ficha que
+                                  continuarão bloqueando o vínculo mesmo após autorizar a tendência.
+                                </p>
+                              )}
+                            </div>
+
+                            <label className="flex flex-col gap-1 text-[11px] text-amber-200">
+                              Motivo da exceção (obrigatório, mín. 5 caracteres)
+                              <input
+                                aria-label="Motivo da exceção individual de tendência"
+                                maxLength={300}
+                                value={exceptionReason}
+                                onChange={(e) => setExceptionReason(e.target.value)}
+                                placeholder="Ex.: Exceção individual aprovada pelo Mestre para este herói nesta campanha"
+                                className="rounded-lg border border-amber-700/60 bg-[#140f0c] px-3 py-2 text-xs text-[#f3e6d0]"
+                              />
+                            </label>
+
+                            <div className="flex flex-wrap gap-2">
+                              {preview.targetRoster.prestigeAlignmentConflicts!.map((conflict) => (
+                                <button
+                                  key={`${conflict.prestigeClassId}:${conflict.actualAlignment}`}
+                                  type="button"
+                                  disabled={
+                                    exceptionBusy || busy || exceptionReason.trim().length < 5
+                                  }
+                                  onClick={() => void handleGrantAlignmentException(conflict)}
+                                  className="rounded-lg border border-amber-400/80 bg-amber-900/65 px-3 py-1.5 text-xs font-semibold text-amber-50 hover:bg-amber-800/80 disabled:opacity-45"
+                                >
+                                  {exceptionBusy
+                                    ? "Autorizando..."
+                                    : `Permitir exceção: ${conflict.prestigeClassName} (${ALIGNMENT_LABEL[conflict.actualAlignment]} / ${conflict.actualAlignment})`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(preview.targetRoster.appliedAlignmentExceptions?.length ?? 0) > 0 && (
+                          <div
+                            data-testid="gm-alignment-exception-active"
+                            className="space-y-2 rounded-xl border border-amber-500/60 bg-[#231910] p-3 text-xs text-amber-100"
+                          >
+                            <p className="font-semibold text-[#f0c36a]">
+                              Exceção individual do Mestre ativa para este vínculo
+                            </p>
+                            <ul className="space-y-1.5">
+                              {preview.targetRoster.appliedAlignmentExceptions!.map((ex) => (
+                                <li
+                                  key={ex.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-700/40 bg-[#16100c] px-2.5 py-2 text-[11px]"
+                                >
+                                  <div className="space-y-0.5">
+                                    <p className="font-semibold text-[#f3e6d0]">
+                                      {ex.prestigeClassName} · tendência {ex.allowedAlignment} (
+                                      {ALIGNMENT_LABEL[ex.allowedAlignment]})
+                                    </p>
+                                    <p className="text-[#c9b498]">Motivo: {ex.reason}</p>
+                                    <p className="text-[10px] text-[#8f7b65]">
+                                      Concedida em{" "}
+                                      {new Date(ex.grantedAt).toLocaleString("pt-BR")} · rev{" "}
+                                      {ex.rosterRevision ?? preview.targetRoster.revision}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={exceptionBusy || busy}
+                                    onClick={() =>
+                                      void handleRevokeAlignmentException(
+                                        ex.id,
+                                        `${ex.prestigeClassName} (${ex.allowedAlignment})`,
+                                      )
+                                    }
+                                    className="rounded border border-red-700/60 px-2.5 py-1 text-[11px] text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                                  >
+                                    Revogar exceção
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
                         )}
 

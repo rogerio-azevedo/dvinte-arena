@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
 import { CLASSES, isPrestigeClassId, listKnownGmRitualIds } from "@/lib/data/srd";
-import { baseClassAlignmentError } from "@/lib/game/alignment";
+import {
+  baseClassAlignmentError,
+  type VerifiedPrestigeAlignmentException,
+} from "@/lib/game/alignment";
 import {
   checkPrestigeRequirements,
   classLevelOf,
@@ -34,6 +37,8 @@ export type ClassLevelCommand = z.infer<typeof ClassLevelCommandSchema>;
 export interface ClassLevelCommandOptions {
   /** Somente true para o Mestre da campanha (nunca para ficha global ou jogador comum). */
   allowGmRitualApproval?: boolean;
+  /** Somente exceções verificadas no servidor para a campanha/herói atual (nunca ficha global ou input do cliente). */
+  approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
 }
 
 export type ClassLevelResult =
@@ -92,7 +97,9 @@ export function applyClassLevelCommand(
         level: priorLevel,
         classes: prior,
       };
-      const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId);
+      const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId, {
+        approvedPrestigeAlignmentExceptions: options?.approvedPrestigeAlignmentExceptions,
+      });
       if (!recheck.eligible) {
         return {
           ok: false,
@@ -118,7 +125,9 @@ export function applyClassLevelCommand(
     }
 
     if (isPrestige) {
-      const check = checkPrestigeRequirements(current, command.classId);
+      const check = checkPrestigeRequirements(current, command.classId, {
+        approvedPrestigeAlignmentExceptions: options?.approvedPrestigeAlignmentExceptions,
+      });
       if (!check.eligible) {
         return {
           ok: false,
@@ -196,7 +205,9 @@ export function applyClassLevelCommand(
       level: priorLevel,
       classes: prior,
     };
-    const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId);
+    const recheck = checkPrestigeRequirements(withoutThisPrestige, entry.classId, {
+      approvedPrestigeAlignmentExceptions: options?.approvedPrestigeAlignmentExceptions,
+    });
     if (!recheck.eligible) {
       return {
         ok: false,

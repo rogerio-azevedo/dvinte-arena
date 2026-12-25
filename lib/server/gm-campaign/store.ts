@@ -33,6 +33,7 @@ import {
   gmSessionCopilotConfig,
   gmSessionPlan,
 } from "@/lib/db/schema";
+import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { combatantFromBuild, summarizeBuild } from "@/lib/game/build-character";
 import { generateCharacter } from "@/lib/game/generate-character";
 import {
@@ -159,6 +160,7 @@ import {
   resolveScenePerceptionCheck,
   setHeroStance,
 } from "@/lib/tabletop/scene";
+import { stripServerManagedCampaignSettings } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import { GmCampaignError } from "./errors";
 import { resolveCampaignCustomMapTx } from "./map-store";
 import {
@@ -169,6 +171,10 @@ import {
   revokeIncompatibleLeasesOnCampaignPolicyChangeTx,
   syncStalePcLeaseStatusTx,
 } from "./pc-control-store";
+import {
+  listCampaignPrestigeAlignmentExceptionsInTx,
+  resolveVerifiedExceptionsForCampaignHero,
+} from "./prestige-alignment-exception";
 import { loadSessionPresenceMapTx } from "./presence-store";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -587,7 +593,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         description: camp.description,
         status: camp.status,
         revision: camp.revision,
-        settings: camp.settings,
+        settings: stripServerManagedCampaignSettings(camp.settings),
         artifactsEnabled: isGmArtifactsEnabled(),
         heroBindingEnabled: isGmHeroBindingEnabledForCampaign(camp.id),
         pcTemporaryControlEnabled: isGmPcTemporaryControlEnabled(),
@@ -611,6 +617,15 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         const hiddenOwnArtifactIds = ownHero
           ? await loadHiddenArtifactInstanceIdsForPlayerInTx(tx, campaignId, ownHero.id)
           : new Set<string>();
+        const ownAlignmentExceptions = ownHero
+          ? resolveVerifiedExceptionsForCampaignHero({
+              settings: camp.settings,
+              campaignId,
+              ownerUserId: ownHero.ownerId,
+              heroId: ownHero.id,
+              build: ownHero.build,
+            }).verified
+          : [];
         return {
           ...base,
           myHero: ownHero
@@ -623,10 +638,19 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                   hiddenArtifactInstanceIds: hiddenOwnArtifactIds,
                 }),
                 vitals: ownHero.vitals,
+                ...(ownAlignmentExceptions.length > 0
+                  ? { approvedPrestigeAlignmentExceptions: ownAlignmentExceptions }
+                  : {}),
               }
             : null,
         };
       }
+
+      const alignmentExceptions = await listCampaignPrestigeAlignmentExceptionsInTx(
+        tx,
+        campaignId,
+        camp.settings,
+      );
 
       const invites = await tx
         .select({
@@ -675,6 +699,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
           latestRevisionNumber: e.latestRevisionNumber,
           updatedAt: e.updatedAt.toISOString(),
         })),
+        alignmentExceptions,
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -713,6 +738,15 @@ export async function updateGmCampaign(
     }
     const now = new Date();
     const nextRevision = camp.revision + 1;
+    const nextSettings =
+      input.settings !== undefined
+        ? {
+            ...stripServerManagedCampaignSettings(input.settings),
+            ...(camp.settings.prestigeAlignmentExceptions?.length
+              ? { prestigeAlignmentExceptions: camp.settings.prestigeAlignmentExceptions }
+              : {}),
+          }
+        : undefined;
     await tx
       .update(gmCampaign)
       .set({
@@ -720,7 +754,7 @@ export async function updateGmCampaign(
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.privateNotes !== undefined ? { privateNotes: input.privateNotes } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
-        ...(input.settings !== undefined ? { settings: input.settings } : {}),
+        ...(nextSettings !== undefined ? { settings: nextSettings } : {}),
         revision: nextRevision,
         updatedAt: now,
       })
@@ -2269,6 +2303,25 @@ export async function readGmSessionSnapshot(
         tx,
       );
 
+      const effectivePlayerView = member.role !== "gm" || Boolean(options?.viewAsPlayer);
+      const gmAlignmentExceptions = !effectivePlayerView
+        ? await listCampaignPrestigeAlignmentExceptionsInTx(tx, campaignId, camp.settings)
+        : undefined;
+      const ownHeroForExceptions = effectivePlayerView
+        ? member.role === "gm" && options?.viewAsPlayer && options.asHeroId
+          ? heroes.find((h) => h.id === options.asHeroId) ?? heroes[0]
+          : heroByUser.get(userId)
+        : undefined;
+      const myHeroAlignmentExceptions = ownHeroForExceptions
+        ? resolveVerifiedExceptionsForCampaignHero({
+            settings: camp.settings,
+            campaignId,
+            ownerUserId: ownHeroForExceptions.ownerId,
+            heroId: ownHeroForExceptions.id,
+            build: ownHeroForExceptions.build,
+          }).verified
+        : undefined;
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
@@ -2289,7 +2342,13 @@ export async function readGmSessionSnapshot(
         recentlyReclaimedNotices,
         ...(ownedArtifacts ? { ownedArtifacts } : {}),
         ...(artifactRevelations ? { artifactRevelations } : {}),
+        ...(myHeroAlignmentExceptions && myHeroAlignmentExceptions.length > 0
+          ? { myHeroAlignmentExceptions }
+          : {}),
         ...(campaignArtifacts ? { campaignArtifacts } : {}),
+        ...(gmAlignmentExceptions && gmAlignmentExceptions.length > 0
+          ? { alignmentExceptions: gmAlignmentExceptions }
+          : {}),
         ...(hiddenOwnArtifactInstanceIds ? { hiddenOwnArtifactInstanceIds } : {}),
         members: members.map((m) => {
           const h = heroByUser.get(m.userId);
@@ -3109,6 +3168,26 @@ export async function executeGmSessionCommand(
             "Convide ao menos um jogador com herói vinculado antes de iniciar o encontro.",
             400,
           );
+        }
+        for (const h of heroes) {
+          const resolvedEx = resolveVerifiedExceptionsForCampaignHero({
+            settings: camp.settings,
+            campaignId,
+            ownerUserId: h.userId,
+            heroId: h.heroId,
+            build: h.build,
+          });
+          const alignErr = alignmentRestrictionForBuild(h.build, h.build.alignment, {
+            approvedPrestigeAlignmentExceptions: resolvedEx.verified,
+          });
+          if (alignErr) {
+            throw new GmCampaignError(
+              `O herói "${h.build.name}" não atende à tendência exigida (${alignErr}) e precisa de exceção individual ativa do Mestre antes do combate.`,
+              422,
+              undefined,
+              "PRESTIGE_ALIGNMENT_EXCEPTION_REQUIRED",
+            );
+          }
         }
         const artifactPowersByHeroId = await loadCampaignHeroArtifactPowersInTx(
           tx,

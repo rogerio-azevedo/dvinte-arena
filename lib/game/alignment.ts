@@ -4,12 +4,39 @@ import {
   getDeity,
   getPrestigeClass,
   isPrestigeClassId,
+  type PrestigeClassDef,
 } from "@/lib/data/srd";
 import { ALIGNMENTS } from "@/lib/game/labels";
 import { classLevelOf, normalizedClasses } from "@/lib/game/multiclass";
 import type { Alignment, CharacterBuild } from "@/lib/rules/types";
 
 const VALID_ALIGNMENTS = new Set<Alignment>(["LB", "NB", "CB", "LN", "N", "CN", "LM", "NM", "CM"]);
+
+export type PrestigeAlignmentRequirement = NonNullable<
+  PrestigeClassDef["requirements"]["alignment"]
+>;
+
+/**
+ * Exceção de tendência de classe de prestígio já verificada no servidor
+ * (campanha + jogador + ficha/herói + classe + tendência concreta + revisão/hash + digest).
+ * Nunca deve ser construída a partir de payload enviado pelo cliente.
+ */
+export interface VerifiedPrestigeAlignmentException {
+  prestigeClassId: string;
+  allowedAlignment: Alignment;
+}
+
+export interface AlignmentValidationOptions {
+  approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
+}
+
+export interface PrestigeAlignmentConflict {
+  prestigeClassId: string;
+  prestigeClassName: string;
+  requiredAlignment: PrestigeAlignmentRequirement;
+  actualAlignment: Alignment;
+  message: string;
+}
 
 export function isAlignment(value: unknown): value is Alignment {
   return typeof value === "string" && VALID_ALIGNMENTS.has(value as Alignment);
@@ -66,15 +93,60 @@ function prestigeAlignmentError(prestigeId: string, alignment: Alignment): strin
   return null;
 }
 
+export function hasVerifiedPrestigeAlignmentException(
+  options: AlignmentValidationOptions | undefined,
+  prestigeClassId: string,
+  alignment: Alignment,
+): boolean {
+  const list = options?.approvedPrestigeAlignmentExceptions;
+  if (!list || list.length === 0) return false;
+  return list.some(
+    (item) => item.prestigeClassId === prestigeClassId && item.allowedAlignment === alignment,
+  );
+}
+
+export function prestigeAlignmentConflictsForBuild(
+  build: Pick<CharacterBuild, "classId" | "level" | "classes">,
+  alignment: Alignment,
+  options?: AlignmentValidationOptions,
+): PrestigeAlignmentConflict[] {
+  const conflicts: PrestigeAlignmentConflict[] = [];
+  const seen = new Set<string>();
+  for (const entry of normalizedClasses(build)) {
+    if (!isPrestigeClassId(entry.classId) || seen.has(entry.classId)) continue;
+    seen.add(entry.classId);
+    const def = getPrestigeClass(entry.classId);
+    const req = def?.requirements.alignment;
+    if (!def || !req) continue;
+    const err = prestigeAlignmentError(entry.classId, alignment);
+    if (!err) continue;
+    if (hasVerifiedPrestigeAlignmentException(options, entry.classId, alignment)) {
+      continue;
+    }
+    conflicts.push({
+      prestigeClassId: entry.classId,
+      prestigeClassName: def.name,
+      requiredAlignment: req,
+      actualAlignment: alignment,
+      message: err,
+    });
+  }
+  return conflicts;
+}
+
 export function alignmentRestrictionForBuild(
   build: Pick<CharacterBuild, "classId" | "level" | "classes" | "deityId" | "domains">,
   alignment: Alignment,
+  options?: AlignmentValidationOptions,
 ): string | null {
   for (const entry of normalizedClasses(build)) {
-    const err = isPrestigeClassId(entry.classId)
-      ? prestigeAlignmentError(entry.classId, alignment)
-      : baseClassAlignmentError(entry.classId, alignment);
+    if (isPrestigeClassId(entry.classId)) continue;
+    const err = baseClassAlignmentError(entry.classId, alignment);
     if (err) return err;
+  }
+  const prestigeConflicts = prestigeAlignmentConflictsForBuild(build, alignment, options);
+  if (prestigeConflicts.length > 0) {
+    return prestigeConflicts[0]!.message;
   }
   if (classLevelOf(build, "cleric") > 0) {
     const deity = getDeity(build.deityId);
@@ -93,11 +165,12 @@ export function alignmentRestrictionForBuild(
 export function replaceAlignment(
   build: CharacterBuild,
   alignment: unknown,
+  options?: AlignmentValidationOptions,
 ): { ok: true; build: CharacterBuild } | { ok: false; error: string } {
   if (!isAlignment(alignment)) {
     return { ok: false, error: "Escolha uma tendência válida." };
   }
-  const restriction = alignmentRestrictionForBuild(build, alignment);
+  const restriction = alignmentRestrictionForBuild(build, alignment, options);
   if (restriction) {
     return { ok: false, error: restriction };
   }

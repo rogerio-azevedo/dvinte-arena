@@ -6,6 +6,7 @@ import type {
   GmHeroBindingStatePayload,
   HeroBindingInviteSummary,
 } from "@/lib/game/gm-campaign/hero-binding";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import type {
   GmCampaignOverview,
   GmContentVisibility,
@@ -34,6 +35,7 @@ interface CampaignOverviewPanelProps {
   campaignId: string;
   isGm: boolean;
   heroBindingEnabled?: boolean;
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   overview: GmCampaignOverview;
   joinedMembers: CampaignJoinedMember[];
   initialRosterId?: string;
@@ -60,6 +62,7 @@ export function CampaignOverviewPanel({
   campaignId,
   isGm,
   heroBindingEnabled = false,
+  alignmentExceptions,
   overview,
   joinedMembers,
   initialRosterId,
@@ -203,6 +206,34 @@ export function CampaignOverviewPanel({
     }
     return map;
   }, [effectiveBindingState?.invites]);
+
+  const activeAlignmentExceptions = useMemo(() => {
+    const source =
+      effectiveBindingState?.alignmentExceptions ?? alignmentExceptions ?? [];
+    return source.filter((ex) => ex.status === "active");
+  }, [effectiveBindingState?.alignmentExceptions, alignmentExceptions]);
+
+  const alignmentExceptionsByHeroId = useMemo(() => {
+    const map = new Map<string, GmPrestigeAlignmentExceptionSummary[]>();
+    for (const ex of activeAlignmentExceptions) {
+      if (!ex.heroId) continue;
+      const list = map.get(ex.heroId) ?? [];
+      list.push(ex);
+      map.set(ex.heroId, list);
+    }
+    return map;
+  }, [activeAlignmentExceptions]);
+
+  const alignmentExceptionsByRosterId = useMemo(() => {
+    const map = new Map<string, GmPrestigeAlignmentExceptionSummary[]>();
+    for (const ex of activeAlignmentExceptions) {
+      if (ex.heroId || !ex.rosterId) continue;
+      const list = map.get(ex.rosterId) ?? [];
+      list.push(ex);
+      map.set(ex.rosterId, list);
+    }
+    return map;
+  }, [activeAlignmentExceptions]);
 
   async function handleRevokeBindingInvite(inviteId: string) {
     setBusy(true);
@@ -884,6 +915,8 @@ export function CampaignOverviewPanel({
           hasEligibleRoster={eligibleRoster.length > 0}
           pendingInviteByRosterId={pendingInviteByRosterId}
           pendingInviteByUserId={pendingInviteByUserId}
+          alignmentExceptionsByHeroId={alignmentExceptionsByHeroId}
+          alignmentExceptionsByRosterId={alignmentExceptionsByRosterId}
           highlightedRosterId={initialRosterId}
           sortField={rosterSortField}
           sortDirection={rosterSortDirection}
@@ -1202,6 +1235,18 @@ export function CampaignOverviewPanel({
         activeTab={drawerTab}
         startEditing={drawerStartEditing}
         busy={busy}
+        alignmentExceptions={
+          drawerEntry
+            ? [
+                ...(drawerEntry.heroId
+                  ? (alignmentExceptionsByHeroId.get(drawerEntry.heroId) ?? [])
+                  : []),
+                ...(!drawerEntry.heroId && drawerEntry.rosterId
+                  ? (alignmentExceptionsByRosterId.get(drawerEntry.rosterId) ?? [])
+                  : []),
+              ]
+            : []
+        }
         onTabChange={(tab) => {
           setDrawerTab(tab);
           if (tab !== "story") setDrawerStartEditing(false);
@@ -1210,7 +1255,9 @@ export function CampaignOverviewPanel({
           setDrawerEntryKey(null);
           setDrawerStartEditing(false);
         }}
-        onRefresh={onRefresh}
+        onRefresh={async () => {
+          await Promise.all([onRefresh(), loadBindingState()]);
+        }}
         onArchiveRoster={isGm ? handleArchiveRoster : undefined}
       />
 

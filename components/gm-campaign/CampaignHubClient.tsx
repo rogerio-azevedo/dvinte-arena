@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import type {
   PlayerArtifactsPayload,
 } from "@/lib/game/gm-campaign/artifacts";
 import type { GmCustomMapSummary } from "@/lib/game/gm-campaign/map-draft";
 import { DEFAULT_THEATER_MAP_REF } from "@/lib/game/gm-campaign/map-ref";
 import type { GmCampaignOverview } from "@/lib/game/gm-campaign/organizer";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import {
   DEFAULT_GM_SHOP_POLICY,
   type GmCampaignSettings,
@@ -93,6 +95,7 @@ interface CampaignDetail {
   }>;
   creatures?: GmCreatureSpec[];
   encounters?: SavedEncounterSummary[];
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   myHero?: {
     id: string;
     name: string;
@@ -100,6 +103,7 @@ interface CampaignDetail {
     level: number;
     build: CharacterBuild;
     vitals: HeroVitals;
+    approvedPrestigeAlignmentExceptions?: VerifiedPrestigeAlignmentException[];
   } | null;
 }
 
@@ -899,6 +903,7 @@ export function CampaignHubClient({
           campaignId={detail.id}
           isGm={isGm}
           heroBindingEnabled={detail.heroBindingEnabled === true}
+          alignmentExceptions={detail.alignmentExceptions}
           overview={overview}
           joinedMembers={detail.members}
           initialRosterId={initialRosterId}
@@ -1641,6 +1646,9 @@ export function CampaignHubClient({
                     featsEditable
                     alignmentEditable
                     tokenEditable
+                    approvedPrestigeAlignmentExceptions={
+                      detail.myHero.approvedPrestigeAlignmentExceptions
+                    }
                     campaignArtifacts={playerArtifacts?.ownedArtifacts}
                     campaignRevelations={playerArtifacts?.revelations}
                     {...heroCallbacks}

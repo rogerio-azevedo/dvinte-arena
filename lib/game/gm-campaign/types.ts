@@ -46,6 +46,11 @@ import type {
   PublicPcControlLeaseView,
   ReclaimedPcControlNotice,
 } from "./pc-control";
+import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
+import type {
+  GmPrestigeAlignmentExceptionRecord,
+  GmPrestigeAlignmentExceptionSummary,
+} from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
 
 export const GM_CAMPAIGN_SCHEMA_VERSION = 1 as const;
@@ -117,6 +122,12 @@ export interface GmCampaignSettings {
   absenceControlPolicy?: GmCampaignAbsencePolicy;
   /** Timer opcional (segundos) para Ataque de Oportunidade. Ausente/null = desligado (sem recusa automática). */
   aooTimerSeconds?: number | null;
+  /**
+   * Exceções individuais de tendência de classe de prestígio concedidas pelo Mestre.
+   * Gerenciado EXCLUSIVAMENTE no servidor (ignorado em schemas de input, preservado em
+   * `updateGmCampaign` e removido de projeções para jogadores).
+   */
+  prestigeAlignmentExceptions?: GmPrestigeAlignmentExceptionRecord[];
 }
 
 export const DEFAULT_GM_CAMPAIGN_SETTINGS: GmCampaignSettings = {
@@ -468,6 +479,8 @@ export interface PlayerSessionSnapshot extends GmSessionSnapshotBase {
   viewerRole: "player";
   ownedArtifacts?: PlayerOwnedArtifactView[];
   artifactRevelations?: PlayerArtifactRevelationView[];
+  /** Somente pares mínimos `{ prestigeClassId, allowedAlignment }` ativos para o herói do próprio jogador. */
+  myHeroAlignmentExceptions?: VerifiedPrestigeAlignmentException[];
   encounter: {
     runId?: string;
     title: string;
@@ -554,6 +567,8 @@ export interface GmSessionSnapshot extends GmSessionSnapshotBase {
       revision: number;
     }>;
   }>;
+  /** GM only: exceções individuais de tendência ativas/históricas desta campanha (sem digest interno). */
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   encounter: {
     runId?: string;
     encounterId: string;

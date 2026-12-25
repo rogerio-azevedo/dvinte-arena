@@ -1,3 +1,4 @@
+import type { VerifiedPrestigeAlignmentException } from "@/lib/game/alignment";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
@@ -35,6 +36,10 @@ import {
   type PublicPcControlLeaseView,
   type ReclaimedPcControlNotice,
 } from "./pc-control";
+import {
+  stripServerManagedCampaignSettings,
+  type GmPrestigeAlignmentExceptionSummary,
+} from "./prestige-alignment-exception";
 import type { GmSessionPresenceState } from "./presence";
 import type {
   GmCampaignSettings,
@@ -1008,7 +1013,9 @@ export function projectSessionSnapshot(input: {
   artifactsEnabled?: boolean;
   ownedArtifacts?: PlayerSessionSnapshot["ownedArtifacts"];
   artifactRevelations?: PlayerSessionSnapshot["artifactRevelations"];
+  myHeroAlignmentExceptions?: VerifiedPrestigeAlignmentException[];
   campaignArtifacts?: GmSessionSnapshot["campaignArtifacts"];
+  alignmentExceptions?: GmPrestigeAlignmentExceptionSummary[];
   hiddenOwnArtifactInstanceIds?: ReadonlySet<string>;
   events: readonly GmEventEntry[];
   nowMs: number;
@@ -1128,7 +1135,10 @@ export function projectSessionSnapshot(input: {
       ...(input.artifactRevelations
         ? { artifactRevelations: structuredClone(input.artifactRevelations) }
         : {}),
-      settings: structuredClone(input.settings),
+      ...(input.myHeroAlignmentExceptions && input.myHeroAlignmentExceptions.length > 0
+        ? { myHeroAlignmentExceptions: structuredClone(input.myHeroAlignmentExceptions) }
+        : {}),
+      settings: stripServerManagedCampaignSettings(input.settings),
       members: projectedMembers,
       scene: projectedScene,
       events: projectedEvents,
@@ -1192,7 +1202,7 @@ export function projectSessionSnapshot(input: {
       ? { pcTemporaryControlEnabled: input.pcTemporaryControlEnabled }
       : {}),
     activePcControlLeases: publicActiveLeases,
-    settings: structuredClone(input.settings),
+    settings: stripServerManagedCampaignSettings(input.settings),
     members: projectedMembers,
     scene: projectedScene,
     events: projectedEvents,
@@ -1211,6 +1221,9 @@ export function projectSessionSnapshot(input: {
     ...(input.planSnapshot ? { planSnapshot: structuredClone(input.planSnapshot) } : {}),
     ...(input.campaignArtifacts
       ? { campaignArtifacts: structuredClone(input.campaignArtifacts) }
+      : {}),
+    ...(input.alignmentExceptions
+      ? { alignmentExceptions: structuredClone(input.alignmentExceptions) }
       : {}),
     encounter: gmEncounter,
   };

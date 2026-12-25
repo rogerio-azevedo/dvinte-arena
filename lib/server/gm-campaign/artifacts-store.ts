@@ -8,6 +8,7 @@ import {
   gmArtifactInstance,
   gmArtifactRevelation,
   gmAsset,
+  gmCampaign,
   gmCampaignRoster,
   gmEncounterRun,
   gmEvent,
@@ -16,6 +17,7 @@ import {
   gmNpc,
   gmSession,
 } from "@/lib/db/schema";
+import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import { combatantFromBuild } from "@/lib/game/build-character";
 import {
   attachArtifactToBuild,
@@ -67,6 +69,7 @@ import {
 } from "./artifact-spell-resolver";
 import { GmCampaignError } from "./errors";
 import { isGmArtifactsEnabled } from "./flag";
+import { resolveVerifiedExceptionsForCampaignHero } from "./prestige-alignment-exception";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -1470,6 +1473,29 @@ export async function changeCampaignHeroEquipment(
 
     if (!hero) {
       throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
+    }
+
+    const [camp] = await tx
+      .select({ settings: gmCampaign.settings })
+      .from(gmCampaign)
+      .where(eq(gmCampaign.id, campaignId));
+    const verifiedExceptions = resolveVerifiedExceptionsForCampaignHero({
+      settings: camp?.settings,
+      campaignId,
+      ownerUserId: hero.ownerId,
+      heroId: hero.id,
+      build: hero.build,
+    });
+    const alignErr = alignmentRestrictionForBuild(hero.build, hero.build.alignment, {
+      approvedPrestigeAlignmentExceptions: verifiedExceptions.verified,
+    });
+    if (alignErr) {
+      throw new GmCampaignError(
+        `${alignErr} (exige exceção individual ativa do Mestre para esta ficha na campanha).`,
+        422,
+        hero.revision,
+        "PRESTIGE_ALIGNMENT_EXCEPTION_REQUIRED",
+      );
     }
 
     const result =

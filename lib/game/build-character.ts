@@ -71,7 +71,10 @@ import type {
   LegacyImportAudit,
   Position,
 } from "@/lib/rules/types";
-import { alignmentRestrictionForBuild } from "./alignment";
+import {
+  alignmentRestrictionForBuild,
+  type AlignmentValidationOptions,
+} from "./alignment";
 import { featBlockReason, hasTurnUndead } from "./feats";
 import { ABILITY_LABEL } from "./labels";
 import {
@@ -200,7 +203,10 @@ function levelScoresError(level: number, levelScores?: Partial<AbilityScores>): 
   return null;
 }
 
-export function validateBuild(build: CharacterBuild): string[] {
+export function validateBuild(
+  build: CharacterBuild,
+  options?: AlignmentValidationOptions,
+): string[] {
   const errors: string[] = [];
   if (build.abilityMethod === "gm-legacy-import") {
     try {
@@ -273,7 +279,7 @@ export function validateBuild(build: CharacterBuild): string[] {
   }
   try {
     const cls = getClass(build.classId);
-    const alignError = alignmentRestrictionForBuild(build, build.alignment);
+    const alignError = alignmentRestrictionForBuild(build, build.alignment, options);
     if (alignError) errors.push(alignError);
     if (build.warlockInvocations && build.warlockInvocations.length > 0) {
       const invoking = effectiveInvokingProgression(build);

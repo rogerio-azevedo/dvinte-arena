@@ -16,7 +16,11 @@ import {
 import { changeToken } from "@/lib/client/token";
 import type { CompendiumCharacterContext } from "@/lib/data/compendium/display";
 import { DEITY_CAUSE_ID, getClericDomain, getDeity } from "@/lib/data/srd";
-import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
+import {
+  alignmentRestrictionForBuild,
+  type VerifiedPrestigeAlignmentException,
+} from "@/lib/game/alignment";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import { summarizeBuild } from "@/lib/game/build-character";
 import type { FeatSelection } from "@/lib/game/feats";
 import {
@@ -67,6 +71,8 @@ export function CharacterSheet({
   alignmentEditable = editable,
   tokenEditable = editable,
   gmRitualEditable = false,
+  gmAlignmentExceptions,
+  approvedPrestigeAlignmentExceptions,
   combat,
   party,
   campaignArtifacts,
@@ -91,6 +97,10 @@ export function CharacterSheet({
   tokenEditable?: boolean;
   /** Somente true quando o Mestre inspeciona ficha de campanha (aprovação narrativa/ritual). */
   gmRitualEditable?: boolean;
+  /** Somente GM: exceções individuais de tendência ativas para exibição auditável na ficha. */
+  gmAlignmentExceptions?: readonly GmPrestigeAlignmentExceptionSummary[];
+  /** Pares mínimos verificados pelo servidor na campanha para manter a aba Classes sincronizada. */
+  approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
   combat?: SheetCombat | null;
   party?: { id: string; name: string }[];
   /** Artefatos de campanha possuídos pelo herói (integrados ao inventário existente, sem inventário paralelo). */
@@ -118,6 +128,17 @@ export function CharacterSheet({
   const [draftToken, setDraftToken] = useState<{ heroId: string; tokenId: string } | null>(null);
   const [alignmentEditor, setAlignmentEditor] = useState<{ heroId: string; alignment: Alignment } | null>(null);
   const [domainEditRequest, setDomainEditRequest] = useState(0);
+  const activeGmAlignmentExceptions = !sandboxMode ? (gmAlignmentExceptions ?? []) : [];
+  const effectiveApprovedPrestigeAlignmentExceptions:
+    | readonly VerifiedPrestigeAlignmentException[]
+    | undefined = sandboxMode
+    ? undefined
+    : activeGmAlignmentExceptions.length > 0
+      ? activeGmAlignmentExceptions.map((ex) => ({
+          prestigeClassId: ex.prestigeClassId,
+          allowedAlignment: ex.allowedAlignment,
+        }))
+      : approvedPrestigeAlignmentExceptions;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -322,6 +343,24 @@ export function CharacterSheet({
           </div>
 
           {/* Faixa clássica de Dados Básicos Físicos */}
+          {activeGmAlignmentExceptions.length > 0 && (
+            <div
+              data-testid="sheet-gm-alignment-exception-banner"
+              className="rounded-xl border border-amber-600/60 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-100"
+            >
+              <p className="font-semibold text-[#f0c36a]">
+                Exceção individual de tendência do Mestre ativa nesta campanha
+              </p>
+              <ul className="mt-1 space-y-0.5 text-[#e6d5bd]">
+                {activeGmAlignmentExceptions.map((ex) => (
+                  <li key={ex.id}>
+                    <strong>{ex.prestigeClassName}</strong> ({ex.allowedAlignment} ·{" "}
+                    {ALIGNMENT_LABEL[ex.allowedAlignment]}) — {ex.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <dl className="grid grid-cols-3 gap-1.5 border-t border-[#2a1f16] pt-2.5 text-[11px] sm:grid-cols-4">
             <div className="rounded-lg bg-[#140f0c] px-2 py-1">
               <dt className="text-[9px] uppercase tracking-wider text-[#9b866e]">Tamanho</dt>
@@ -395,7 +434,9 @@ export function CharacterSheet({
             </div>
             <div className="grid grid-cols-3 gap-1.5">
               {ALIGNMENTS.map((item) => {
-                const restriction = alignmentRestrictionForBuild(build, item.id);
+                const restriction = alignmentRestrictionForBuild(build, item.id, {
+                  approvedPrestigeAlignmentExceptions: effectiveApprovedPrestigeAlignmentExceptions,
+                });
                 const selected = draftAlignment === item.id;
                 return (
                   <button
@@ -419,7 +460,12 @@ export function CharacterSheet({
                 );
               })}
             </div>
-            {ALIGNMENTS.some((item) => alignmentRestrictionForBuild(build, item.id) !== null) && (
+            {ALIGNMENTS.some(
+              (item) =>
+                alignmentRestrictionForBuild(build, item.id, {
+                  approvedPrestigeAlignmentExceptions: effectiveApprovedPrestigeAlignmentExceptions,
+                }) !== null,
+            ) && (
               <p className="text-[11px] text-[#9b866e]">
                 Opções desativadas conflitam com os requisitos de tendência das classes ativas.
               </p>
@@ -555,6 +601,7 @@ export function CharacterSheet({
             build={build}
             editable={permanentEditable}
             gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
+            approvedPrestigeAlignmentExceptions={effectiveApprovedPrestigeAlignmentExceptions}
             performClass={performClass}
             onChanged={onChanged}
             onEditDomains={permanentEditable && selectableDomainLimit > 0 ? openDomainsEditor : undefined}

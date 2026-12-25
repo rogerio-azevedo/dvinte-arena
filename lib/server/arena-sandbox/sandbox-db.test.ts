@@ -27,6 +27,7 @@ function makeJusticiarCampaignBuild(heroId: string, ownerId: string, campaignId:
     id: heroId,
     name: "Sintético Kael",
     ownerId,
+    alignment: "LB",
     level: 13,
     xp: 90500, // Perto do nível 14 (91.000 XP) para validar level-up temporário em PvE (A05)
     classes: [

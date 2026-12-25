@@ -18,6 +18,11 @@ import {
   lobby,
   lobbyPlayer,
 } from "@/lib/db/schema";
+import {
+  prestigeAlignmentConflictsForBuild,
+  type PrestigeAlignmentConflict,
+  type VerifiedPrestigeAlignmentException,
+} from "@/lib/game/alignment";
 import { combatantFromBuild, summarizeBuild, validateBuild } from "@/lib/game/build-character";
 import {
   detachArtifactFromBuild,
@@ -38,6 +43,7 @@ import type {
   HeroUnlinkReceipt,
   TargetedBindingInvitePreviewResponse,
 } from "@/lib/game/gm-campaign/hero-binding";
+import type { GmPrestigeAlignmentExceptionSummary } from "@/lib/game/gm-campaign/prestige-alignment-exception";
 import { formatClassSummaryPt, totalCharacterLevel } from "@/lib/game/multiclass";
 import { isIncompleteLegacyDraft } from "@/lib/rules/legacy-import";
 import type { CharacterBuild, HeroVitals } from "@/lib/rules/types";
@@ -49,6 +55,13 @@ import {
 } from "./artifacts-store";
 import { GmCampaignError } from "./errors";
 import { isGmHeroBindingEnabled, isGmHeroBindingEnabledForCampaign } from "./flag";
+import {
+  applyAlignmentExceptionsOnHeroBind,
+  computeRosterBuildFullHash,
+  listCampaignPrestigeAlignmentExceptionsInTx,
+  resolveVerifiedExceptionsForRosterBinding,
+  revokeHeroAlignmentExceptionsOnUnlink,
+} from "./prestige-alignment-exception";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -175,65 +188,126 @@ function stripCampaignArtifactsFromBuild(build: CharacterBuild): CharacterBuild 
 export function validateRosterBuildForBinding(
   build: CharacterBuild,
   campaignId: string,
+  options?: {
+    approvedPrestigeAlignmentExceptions?: readonly VerifiedPrestigeAlignmentException[];
+    appliedAlignmentExceptions?: readonly GmPrestigeAlignmentExceptionSummary[];
+  },
 ): {
   valid: boolean;
   legacyIncomplete: boolean;
   code?: string;
   errors: string[];
+  sheetHash: string;
+  prestigeAlignmentConflicts: PrestigeAlignmentConflict[];
+  nonAlignmentErrors: string[];
+  appliedAlignmentExceptions: GmPrestigeAlignmentExceptionSummary[];
 } {
+  const sheetHash = computeRosterBuildFullHash(build);
+  const appliedAlignmentExceptions = [...(options?.appliedAlignmentExceptions ?? [])];
   const blockingPending = (build.legacyImport?.pendingReviewItems ?? []).filter(
     (item) => item.blockingPublish !== false,
   );
   if (isIncompleteLegacyDraft(build) || blockingPending.length > 0) {
+    const errors = [
+      blockingPending.length > 0
+        ? `Ficha legada incompleta (LEGACY_DRAFT_INCOMPLETE): ${blockingPending.length} pendência(s) bloqueante(s) aguardam confirmação do jogador/Mestre.`
+        : "Ficha legada marcada como rascunho incompleto (LEGACY_DRAFT_INCOMPLETE) e não pode ser vinculada até confirmação do Mestre.",
+    ];
     return {
       valid: false,
       legacyIncomplete: true,
       code: "LEGACY_DRAFT_INCOMPLETE",
-      errors: [
-        blockingPending.length > 0
-          ? `Ficha legada incompleta (LEGACY_DRAFT_INCOMPLETE): ${blockingPending.length} pendência(s) bloqueante(s) aguardam confirmação do jogador/Mestre.`
-          : "Ficha legada marcada como rascunho incompleto (LEGACY_DRAFT_INCOMPLETE) e não pode ser vinculada até confirmação do Mestre.",
-      ],
+      errors,
+      sheetHash,
+      prestigeAlignmentConflicts: [],
+      nonAlignmentErrors: errors,
+      appliedAlignmentExceptions,
     };
   }
 
   if (build.legacyImport && build.legacyImport.authorizedCampaignId !== campaignId) {
+    const errors = [
+      "A autorização de importação legada desta ficha pertence a outra campanha e não pode ser vinculada aqui.",
+    ];
     return {
       valid: false,
       legacyIncomplete: false,
       code: "LEGACY_IMPORT_CAMPAIGN_MISMATCH",
-      errors: [
-        "A autorização de importação legada desta ficha pertence a outra campanha e não pode ser vinculada aqui.",
-      ],
+      errors,
+      sheetHash,
+      prestigeAlignmentConflicts: [],
+      nonAlignmentErrors: errors,
+      appliedAlignmentExceptions,
     };
   }
 
-  const buildErrors = validateBuild(build);
+  const approved = options?.approvedPrestigeAlignmentExceptions ?? [];
+  const prestigeAlignmentConflicts = prestigeAlignmentConflictsForBuild(
+    build,
+    build.alignment,
+    { approvedPrestigeAlignmentExceptions: approved },
+  );
+
+  const buildErrors = validateBuild(build, {
+    approvedPrestigeAlignmentExceptions: approved,
+  });
+
+  // Classificação puramente estrutural no nível do requisito (sem filtragem por string)
+  const nonAlignmentErrors = validateBuild(build, {
+    approvedPrestigeAlignmentExceptions: [
+      ...approved,
+      ...prestigeAlignmentConflicts.map((c) => ({
+        prestigeClassId: c.prestigeClassId,
+        allowedAlignment: c.actualAlignment,
+      })),
+    ],
+  });
+
   if (buildErrors.length > 0) {
     return {
       valid: false,
       legacyIncomplete: false,
-      code: "BUILD_VALIDATION_FAILED",
+      code:
+        prestigeAlignmentConflicts.length > 0 && nonAlignmentErrors.length === 0
+          ? "PRESTIGE_ALIGNMENT_CONFLICT"
+          : "BUILD_VALIDATION_FAILED",
       errors: buildErrors,
+      sheetHash,
+      prestigeAlignmentConflicts,
+      nonAlignmentErrors,
+      appliedAlignmentExceptions,
     };
   }
 
   try {
     combatantFromBuild(build, { x: 0, y: 0 });
   } catch (err) {
+    const errors = [
+      err instanceof Error
+        ? `Ficha não executável em combate: ${err.message}`
+        : "Ficha não executável em combate.",
+    ];
     return {
       valid: false,
       legacyIncomplete: false,
       code: "BUILD_VALIDATION_FAILED",
-      errors: [
-        err instanceof Error
-          ? `Ficha não executável em combate: ${err.message}`
-          : "Ficha não executável em combate.",
-      ],
+      errors,
+      sheetHash,
+      prestigeAlignmentConflicts: [],
+      nonAlignmentErrors: errors,
+      appliedAlignmentExceptions,
     };
   }
 
-  return { valid: true, legacyIncomplete: false, errors: [] };
+  return {
+    valid: true,
+    legacyIncomplete: false,
+    errors: [],
+    sheetHash,
+    prestigeAlignmentConflicts: [],
+    nonAlignmentErrors: [],
+    appliedAlignmentExceptions,
+  };
 }
 
 async function countOrphanedClosedSessionRunsTx(tx: Tx, campaignId: string): Promise<number> {
@@ -469,6 +543,10 @@ function summarizeTargetRoster(
     publicSummary: roster.publicSummary,
     legacyIncomplete: validation.legacyIncomplete,
     validationErrors: validation.errors,
+    sheetHash: validation.sheetHash,
+    prestigeAlignmentConflicts: validation.prestigeAlignmentConflicts,
+    nonAlignmentErrors: validation.nonAlignmentErrors,
+    appliedAlignmentExceptions: validation.appliedAlignmentExceptions,
     rosterArtifacts: rosterArtifacts.map((a) => ({
       instanceId: a.instanceId,
       name: a.name,
@@ -793,15 +871,30 @@ async function executeHeroRosterBindingTx(
     );
   }
 
-  // 6. Valida contrato da ficha alvo (rejeita LEGACY_DRAFT_INCOMPLETE e fichas inválidas)
-  const buildCheck = validateRosterBuildForBinding(targetRoster.build, params.campaignId);
+  // 6. Valida contrato da ficha alvo (verificando exceção individual do Mestre no nível do requisito)
+  const verifiedExceptions = resolveVerifiedExceptionsForRosterBinding({
+    settings: camp.settings,
+    campaignId: params.campaignId,
+    targetUserId: params.targetUserId,
+    rosterId: targetRoster.id,
+    rosterRevision: targetRoster.revision,
+    build: targetRoster.build,
+  });
+  const buildCheck = validateRosterBuildForBinding(targetRoster.build, params.campaignId, {
+    approvedPrestigeAlignmentExceptions: verifiedExceptions.verified,
+    appliedAlignmentExceptions: verifiedExceptions.summaries,
+  });
   if (!buildCheck.valid) {
     throw new GmCampaignError(
       buildCheck.errors[0] ?? "A ficha pré-cadastrada não atende às regras da campanha.",
       422,
       targetRoster.revision,
       buildCheck.code ?? "BUILD_VALIDATION_FAILED",
-      { validationErrors: buildCheck.errors },
+      {
+        validationErrors: buildCheck.errors,
+        prestigeAlignmentConflicts: buildCheck.prestigeAlignmentConflicts,
+        nonAlignmentErrors: buildCheck.nonAlignmentErrors,
+      },
     );
   }
 
@@ -943,14 +1036,28 @@ async function executeHeroRosterBindingTx(
     now: params.now,
   });
 
-  // 13. Incrementa revisão da campanha
+  // 13. Incrementa revisão da campanha e vincula exceções de tendência aplicadas ao novo herói
+  const auditId = randomUUID();
+  const updatedExceptions = applyAlignmentExceptionsOnHeroBind({
+    settings: camp.settings,
+    appliedExceptionIds: verifiedExceptions.records.map((r) => r.id),
+    newHeroId,
+    newHeroRevision: 1,
+    previousHeroId: activeHero?.id ?? null,
+    actorUserId: params.actorUserId,
+    auditId,
+    nowIso: params.now.toISOString(),
+  });
   await tx
     .update(gmCampaign)
-    .set({ revision: camp.revision + 1, updatedAt: params.now })
+    .set({
+      ...(updatedExceptions.changed ? { settings: updatedExceptions.settings } : {}),
+      revision: camp.revision + 1,
+      updatedAt: params.now,
+    })
     .where(eq(gmCampaign.id, params.campaignId));
 
   // 14. Registra auditoria imutável + recibo de idempotência
-  const auditId = randomUUID();
   const receipt: HeroBindingMutationReceipt = {
     ok: true,
     idempotentReplay: false,
@@ -994,6 +1101,14 @@ async function executeHeroRosterBindingTx(
       migratedArtifactInstanceIds,
       returnedArtifactInstanceIds,
       campaignRevisionAfter: camp.revision + 1,
+      appliedAlignmentExceptions: verifiedExceptions.summaries.map((s) => ({
+        id: s.id,
+        prestigeClassId: s.prestigeClassId,
+        allowedAlignment: s.allowedAlignment,
+        grantedByUserId: s.grantedByUserId,
+        grantedAt: s.grantedAt,
+        reason: s.reason,
+      })),
     },
     createdAt: params.now,
   });
@@ -1015,7 +1130,11 @@ export async function previewHeroRosterBinding(
     async (tx) => {
       await requireGm(tx, campaignId, gmUserId);
       const [camp] = await tx
-        .select({ id: gmCampaign.id, status: gmCampaign.status })
+        .select({
+          id: gmCampaign.id,
+          status: gmCampaign.status,
+          settings: gmCampaign.settings,
+        })
         .from(gmCampaign)
         .where(eq(gmCampaign.id, campaignId));
       if (!camp || camp.status === "archived") {
@@ -1085,12 +1204,40 @@ export async function previewHeroRosterBinding(
         });
       }
 
-      const buildCheck = validateRosterBuildForBinding(targetRoster.build, campaignId);
+      const verifiedExceptions = resolveVerifiedExceptionsForRosterBinding({
+        settings: camp.settings,
+        campaignId,
+        targetUserId: input.targetUserId,
+        rosterId: targetRoster.id,
+        rosterRevision: targetRoster.revision,
+        build: targetRoster.build,
+      });
+      const buildCheck = validateRosterBuildForBinding(targetRoster.build, campaignId, {
+        approvedPrestigeAlignmentExceptions: verifiedExceptions.verified,
+        appliedAlignmentExceptions: verifiedExceptions.summaries,
+      });
       if (!buildCheck.valid) {
-        blockers.push({
-          code: buildCheck.code ?? "BUILD_VALIDATION_FAILED",
-          message: buildCheck.errors[0] ?? "Ficha pré-cadastrada inválida.",
-        });
+        if (buildCheck.nonAlignmentErrors.length > 0) {
+          blockers.push({
+            code: buildCheck.code ?? "BUILD_VALIDATION_FAILED",
+            message: buildCheck.nonAlignmentErrors[0] ?? "Ficha pré-cadastrada inválida.",
+          });
+        }
+        for (const conflict of buildCheck.prestigeAlignmentConflicts) {
+          blockers.push({
+            code: `PRESTIGE_ALIGNMENT_CONFLICT:${conflict.prestigeClassId}`,
+            message: conflict.message,
+          });
+        }
+        if (
+          buildCheck.nonAlignmentErrors.length === 0 &&
+          buildCheck.prestigeAlignmentConflicts.length === 0
+        ) {
+          blockers.push({
+            code: buildCheck.code ?? "BUILD_VALIDATION_FAILED",
+            message: buildCheck.errors[0] ?? "Ficha pré-cadastrada inválida.",
+          });
+        }
       }
 
       const runtimeBlockers = await collectRuntimeBlockersTx(tx, {
@@ -1378,9 +1525,19 @@ export async function unlinkCampaignHeroFromMember(
       now,
     });
 
+    const revokedHeroExceptions = revokeHeroAlignmentExceptionsOnUnlink({
+      settings: camp.settings,
+      heroId: activeHero.id,
+      actorUserId: gmUserId,
+      nowIso: now.toISOString(),
+    });
     await tx
       .update(gmCampaign)
-      .set({ revision: camp.revision + 1, updatedAt: now })
+      .set({
+        ...(revokedHeroExceptions.changed ? { settings: revokedHeroExceptions.settings } : {}),
+        revision: camp.revision + 1,
+        updatedAt: now,
+      })
       .where(eq(gmCampaign.id, campaignId));
 
     const auditId = randomUUID();
@@ -1566,14 +1723,29 @@ export async function createHeroBindingInvite(
       );
     }
 
-    const buildCheck = validateRosterBuildForBinding(targetRoster.build, campaignId);
+    const verifiedExceptions = resolveVerifiedExceptionsForRosterBinding({
+      settings: camp.settings,
+      campaignId,
+      targetUserId: input.targetUserId,
+      rosterId: targetRoster.id,
+      rosterRevision: targetRoster.revision,
+      build: targetRoster.build,
+    });
+    const buildCheck = validateRosterBuildForBinding(targetRoster.build, campaignId, {
+      approvedPrestigeAlignmentExceptions: verifiedExceptions.verified,
+      appliedAlignmentExceptions: verifiedExceptions.summaries,
+    });
     if (!buildCheck.valid) {
       throw new GmCampaignError(
         buildCheck.errors[0] ?? "Ficha pré-cadastrada inválida para vinculação.",
         422,
         targetRoster.revision,
         buildCheck.code ?? "BUILD_VALIDATION_FAILED",
-        { validationErrors: buildCheck.errors },
+        {
+          validationErrors: buildCheck.errors,
+          prestigeAlignmentConflicts: buildCheck.prestigeAlignmentConflicts,
+          nonAlignmentErrors: buildCheck.nonAlignmentErrors,
+        },
       );
     }
 
@@ -1781,7 +1953,12 @@ export async function previewHeroBindingInvite(
       }
 
       const [camp] = await tx
-        .select({ id: gmCampaign.id, title: gmCampaign.title, status: gmCampaign.status })
+        .select({
+          id: gmCampaign.id,
+          title: gmCampaign.title,
+          status: gmCampaign.status,
+          settings: gmCampaign.settings,
+        })
         .from(gmCampaign)
         .where(eq(gmCampaign.id, invite.campaignId));
       const [member] = await tx
@@ -1860,7 +2037,18 @@ export async function previewHeroBindingInvite(
         };
       }
 
-      const buildCheck = validateRosterBuildForBinding(targetRoster.build, camp.id);
+      const verifiedExceptions = resolveVerifiedExceptionsForRosterBinding({
+        settings: camp.settings,
+        campaignId: camp.id,
+        targetUserId: invite.intendedUserId,
+        rosterId: targetRoster.id,
+        rosterRevision: targetRoster.revision,
+        build: targetRoster.build,
+      });
+      const buildCheck = validateRosterBuildForBinding(targetRoster.build, camp.id, {
+        approvedPrestigeAlignmentExceptions: verifiedExceptions.verified,
+        appliedAlignmentExceptions: verifiedExceptions.summaries,
+      });
       if (!buildCheck.valid) {
         return {
           valid: false as const,
@@ -2112,6 +2300,16 @@ export async function listHeroBindingState(
       await requireGm(tx, campaignId, gmUserId);
       const nowMs = Date.now();
 
+      const [camp] = await tx
+        .select({ settings: gmCampaign.settings })
+        .from(gmCampaign)
+        .where(eq(gmCampaign.id, campaignId));
+      const alignmentExceptions = await listCampaignPrestigeAlignmentExceptionsInTx(
+        tx,
+        campaignId,
+        camp?.settings,
+      );
+
       const members = await tx
         .select({ userId: gmMember.userId, alias: gmMember.alias })
         .from(gmMember)
@@ -2226,6 +2424,7 @@ export async function listHeroBindingState(
         recentAudit,
         archivedHeroes,
         archivedRoster,
+        alignmentExceptions,
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
