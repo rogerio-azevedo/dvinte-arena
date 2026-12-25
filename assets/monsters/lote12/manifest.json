@@ -274,8 +274,8 @@
     "size": "large",
     "targetHeight": 1.18,
     "url": "/minis/tokens/monsters/weretiger-tiger-form.glb",
-    "bytes": 304524,
-    "sha256": "79d15deba2360122a8146a9e63e8d682a89fd8a693c0681e066c960ecacd6fa1",
+    "bytes": 384232,
+    "sha256": "fcc34ac19f1082064c51eaa7361cd5a626e3ecdccaab9db8bd9c90de5706fbfe",
     "clips": [
       {
         "name": "Idle",
@@ -283,7 +283,7 @@
       },
       {
         "name": "Walk",
-        "duration": 1.06
+        "duration": 1
       },
       {
         "name": "Attack",

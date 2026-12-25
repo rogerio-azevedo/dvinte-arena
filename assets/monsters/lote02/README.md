@@ -15,8 +15,15 @@ Dez miniaturas 3D próprias e autocontidas em GLB (malhas, cores por vértice RG
 | Megaraptor | `megaraptor` | Grande 2×2 | 6 | 1,48 | `talons` | 540 ms |
 | Elasmossauro | `elasmosaurus` | Enorme 3×3 | 7 | 1,78 | `bite` | 560 ms |
 
-## Reprodução
+## Família dos felinos
+
+Os sete felinos deste lote e a forma animal do homem-tigre (`weretiger-tiger-form`, lote 12) compartilham a construção em `feline.ts` e os movimentos de `motion.ts`. Orelhas, mandíbula, patas e cauda são articuladas. Na queda lateral a juba cede ao tocar o chão.
+
+O clipe `Attack` representa o ataque principal. No guepardo e no leopardo, `Contact` acompanha a cabeça e a mandíbula fecha no impacto. Nos leões e tigres, o ponto acompanha a garra dianteira esquerda (`PawFL`). O contato ocorre na metade do clipe. O porte e a altura continuam definidos pelo registro de cada ficha.
+
+## Reprodução dos dois lotes
 
 ```sh
 node --import tsx assets/monsters/lote02/build.ts
+node --import tsx assets/monsters/lote12/build.ts
 ```

@@ -102,7 +102,9 @@ describe("Bestiário Global — Lote 02 (felinos e répteis pré-históricos)", 
       const center = bindBounds.getCenter(new T.Vector3());
 
       if (family === "feline") {
+        expect(contact?.parent?.name).toBe(attackId === "bite" ? "Head" : "PawFL");
         for (const suffix of ["FR", "FL", "BR", "BL"]) {
+          expect(scene.getObjectByName("Ankle" + suffix)).toBeDefined();
           const paw = scene.getObjectByName("Paw" + suffix)!;
           expect(paw).toBeDefined();
           const p = paw.getWorldPosition(new T.Vector3()).sub(center).multiplyScalar(scale);
@@ -136,6 +138,11 @@ describe("Bestiário Global — Lote 02 (felinos e répteis pré-históricos)", 
           expect(box.min.y).toBeGreaterThan(-0.005);
           expect(box.min.y).toBeLessThan(0.025);
 
+          if (family === "feline" && attackId === "bite" && clip.name === "Attack") {
+            const jaw = scene.getObjectByName("Jaw")!;
+            if (i === 18) expect(jaw.rotation.x).toBeGreaterThan(0.45);
+            if (i === 24) expect(jaw.rotation.x).toBeCloseTo(0, 2);
+          }
           if (clip.name === "Death" && i === 48) {
             expect(box.max.y * scale).toBeLessThan(token.targetHeight * 0.65);
           }

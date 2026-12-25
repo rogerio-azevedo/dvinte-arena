@@ -7,6 +7,7 @@ export interface QuadLegRig {
   footRest: [number, number, number];
   upper: T.Group;
   lower: T.Group;
+  ankle?: T.Group;
   foot: T.Group;
 }
 
@@ -62,6 +63,10 @@ function bell(t: number, center: number, width: number) {
 }
 
 export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationClip[] {
+  const feline = rig.family === "feline";
+  const bites = rig.id === "cheetah" || rig.id === "leopard";
+  const mane = feline ? rig.neckSegments[0]?.getObjectByName("Mane") : undefined;
+  const ears = feline ? ["EarL", "EarR"].map((name) => rig.head.getObjectByName(name)!) : [];
   const neckBases = rig.neckSegments.map((n) => ({
     pos: n.position.clone(),
     rot: n.rotation.clone(),
@@ -102,28 +107,35 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
 
     if (rig.family === "feline") {
       if (idle) {
-        by += sin(a) * 0.012;
-        rx += sin(a) * 0.016;
+        by += sin(a) * 0.013;
+        rx += sin(a) * 0.018;
       } else if (walk) {
-        by += Math.abs(sin(a)) * 0.032 - 0.012;
-        rx += sin(a * 2) * 0.038;
-        rz += sin(a) * 0.045;
+        by += sin(a * 2) * 0.018;
+        rx += sin(a * 2) * 0.024;
+        ry += sin(a) * 0.049;
+        rz += sin(a) * 0.042;
       } else if (attack) {
-        // Predatory crouch -> explosive forward pounce & raking claw swipe
-        by += -windup * 0.08 + rear * 0.18;
-        bz += -windup * 0.1 + strike * 0.2;
-        rx += windup * 0.1 - rear * 0.36 + strike * 0.14;
-        ry += -windup * 0.18 + strike * 0.26;
+        by += -windup * 0.119 + rear * (bites ? 0.036 : 0.097);
+        bz += -windup * 0.107 + strike * (bites ? 0.397 : 0.306);
+        rx += windup * 0.128 + (bites ? strike * 0.069 : -rear * 0.136);
+        ry += bites ? 0 : windup * 0.23 - strike * 0.23;
       } else if (hit) {
-        by -= hitPulse * 0.04;
-        bz -= hitPulse * 0.08;
-        rx += hitPulse * 0.16;
+        by -= hitPulse * 0.073;
+        bz -= hitPulse * 0.13;
+        rx -= hitPulse * 0.153;
+        rz += hitPulse * 0.157;
       } else if (death) {
         by = T.MathUtils.lerp(rig.bodyY, rig.collapseY, fall);
-        rx += fall * 0.12;
-        rz += fall * rig.collapseRoll;
-        rig.body.scale.set(1 + fall * 0.08, 1 - fall * 0.22, 1 + fall * 0.04);
+        rz = fall * rig.collapseRoll;
       }
+      if (mane) mane.scale.x = 1 - 0.32 * fall;
+      ears.forEach((ear, i) => {
+        ear.rotation.x =
+          -0.58 * strike -
+          0.45 * hitPulse -
+          0.68 * fall -
+          (idle ? 0.38 * bell(t, 0.34 + i * 0.085, 0.06) : 0);
+      });
     } else if (rig.family === "raptor") {
       if (idle) {
         by += sin(a) * 0.018;
@@ -191,9 +203,7 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
           dry = sin(phase) * 0.11;
         } else if (attack) {
           // Coil neck back on windup, then extend cleanly forward with exact peak at t = 0.5!
-          drx =
-            windup * (idx < 2 ? -0.32 : 0.22) +
-            strike * (idx === 0 ? 0.26 : idx === 1 ? 0.14 : -0.14);
+          drx = windup * (idx < 2 ? -0.32 : 0.22) + strike * (idx === 0 ? 0.26 : idx === 1 ? 0.14 : -0.14);
           dry = -windup * 0.08;
         } else if (hit) {
           drx = -hitPulse * 0.18;
@@ -216,8 +226,8 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
           drx = sin(a * 2 - idx * 0.5) * 0.075;
           dry = sin(a) * 0.06;
         } else if (attack) {
-          drx = -windup * 0.22 + strike * 0.32;
-          dry = strike * 0.08;
+          drx = feline ? -windup * 0.097 + strike * (bites ? 0.34 : 0.143) : -windup * 0.22 + strike * 0.32;
+          dry = feline ? (bites ? 0 : 0.216) * strike : strike * 0.08;
         } else if (hit) {
           drx = -hitPulse * 0.26;
           dry = hitPulse * 0.18;
@@ -252,6 +262,10 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
       hrx = fall * 0.22;
       jrx = fall * 0.26;
     }
+    if (feline && attack) {
+      hrx = bites ? -0.205 * strike : -0.11 * rear;
+      jrx = bites ? 0.72 * bell(t, 0.378, 0.122) : 0.58 * rear;
+    }
     rig.head.rotation.set(headBase.rot.x + hrx, headBase.rot.y + hry, headBase.rot.z);
     rig.jaw.rotation.set(jawBase.rot.x + jrx, jawBase.rot.y, jawBase.rot.z);
 
@@ -259,15 +273,19 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
     rig.tail.forEach((seg, idx) => {
       const base = tailBases[idx]!;
       seg.position.copy(base.pos);
-      const sway =
-        idle
-          ? sin(a - idx * 0.7) * (0.09 + idx * 0.05)
-          : walk
-            ? sin(a * 2 - idx * 0.7) * (0.14 + idx * 0.05)
-            : attack
-              ? strike * 0.15
-              : 0;
+      const sway = idle
+        ? sin(a - idx * 0.7) * (0.09 + idx * 0.05)
+        : walk
+          ? sin(a * 2 - idx * 0.7) * (0.14 + idx * 0.05)
+          : attack
+            ? strike * 0.15
+            : 0;
       const droop = death ? -fall * 0.22 : 0;
+      if (feline) {
+        const wave = idle || walk ? sin(a - idx * 0.61) * (0.059 + idx * 0.017) : 0;
+        seg.rotation.set(base.rot.x + 0.068 * strike, (base.rot.y + wave) * (1 - fall) - 0.012 * fall, 0);
+        return;
+      }
       seg.rotation.set(base.rot.x + droop, base.rot.y + sway, base.rot.z + sway * 0.3);
     });
 
@@ -328,58 +346,39 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
       const footTarget = new T.Vector3(...leg.footRest);
 
       if (rig.family === "feline") {
+        // A rolling diagonal stride with independent wrists and hocks.
+        const phase = a + (leg.rear ? PI + 0.35 : 0) + (leg.side > 0 ? 0 : PI);
+        const lift = walk ? Math.max(0, sin(phase)) : 0;
+        const swipe = !leg.rear && leg.side === 1 && !bites;
         if (walk) {
-          const phase = a + (leg.rear ? PI : 0) + (leg.side > 0 ? 0 : PI);
-          footTarget.z += -cos(phase) * 0.24;
-          footTarget.y += Math.max(0, sin(phase)) * 0.13;
+          footTarget.z -= cos(phase) * rig.bodyY * 0.36;
+          footTarget.y += lift * 0.144;
         } else if (attack) {
-          if (!leg.rear) {
-            const isStrike = leg.side < 0; // Right forepaw carries Contact
-            if (isStrike) {
-              footTarget.y += rear * 0.36 + windup * 0.18 - strike * 0.05;
-              footTarget.z += -windup * 0.14 + strike * 0.62;
-              footTarget.x += -windup * 0.18 + strike * 0.22;
-            } else {
-              footTarget.y += rear * 0.28;
-              footTarget.z += rear * 0.16;
-            }
-          } else {
-            footTarget.z -= rear * 0.06;
-          }
-        } else if (hit && !leg.rear) {
-          footTarget.z -= hitPulse * 0.05;
+          if (swipe) {
+            footTarget.y += 0.31 * rear + 0.174 * windup + 0.21 * strike;
+            footTarget.x += 0.283 * windup - 0.142 * strike;
+            footTarget.z += 0.795 * strike - 0.093 * windup;
+          } else if (!leg.rear) {
+            footTarget.z += 0.291 * strike;
+            footTarget.y += 0.146 * rear;
+          } else footTarget.z += 0.084 * strike;
         } else if (death) {
-          footTarget.x += leg.side * fall * 0.3;
-          footTarget.z += fall * (leg.rear ? -0.18 : 0.2);
+          footTarget.x += fall * (rig.bodyY * 0.69);
+          footTarget.y += fall * (leg.side === 1 ? 0.208 : 0.017);
+          footTarget.z += fall * (leg.rear ? -0.178 : 0.157);
         }
-
-        const mid = hipWorld.clone().lerp(footTarget, 0.5);
-        const dist = hipWorld.distanceTo(footTarget);
-        const restDist = new T.Vector3(...leg.hip)
-          .add(new T.Vector3(0, rig.bodyY, 0))
-          .distanceTo(new T.Vector3(...leg.footRest));
-        const maxSpan = restDist * 1.08;
-        const flex = Math.max(0.015, Math.sqrt(Math.max(0, maxSpan * maxSpan - dist * dist)) * 0.34);
-        const liftFlex = !leg.rear && (walk || attack) ? Math.max(0, footTarget.y) * 0.25 : 0;
-
-        mid.z += leg.rear ? -(0.06 + flex * 0.4) : -(0.03 + flex * 0.22) + liftFlex;
-        mid.x += leg.side * 0.035;
-        mid.y += 0.015;
-
+        const joint = footTarget
+          .clone()
+          .add(new T.Vector3(0, leg.rear ? 0.206 : 0.145, leg.rear ? -0.084 : -0.017));
+        const mid = hipWorld.clone().lerp(joint, 0.505);
+        mid.z += (leg.rear ? 1 : -1) * (0.092 + 0.057 * lift + 0.067 * windup);
+        mid.x += leg.side * 0.033;
         orientLink(leg.upper, hipWorld, mid);
-        orientLink(leg.lower, mid, footTarget);
-
+        orientLink(leg.lower, mid, joint);
+        const heel = footTarget.clone().add(new T.Vector3(0, 0.063, 0));
+        orientLink(leg.ankle!, joint, heel);
         leg.foot.position.copy(footTarget);
-        if (death) {
-          leg.foot.rotation.set(fall * 0.35, 0, fall * rig.collapseRoll * 0.5);
-        } else if (attack && !leg.rear) {
-          leg.foot.rotation.set(-rear * 0.55 - strike * 0.45, 0, leg.side < 0 ? strike * 0.28 : 0);
-        } else if (walk) {
-          const phase = a + (leg.rear ? PI : 0) + (leg.side > 0 ? 0 : PI);
-          leg.foot.rotation.set(-Math.max(0, sin(phase)) * 0.35, 0, 0);
-        } else {
-          leg.foot.rotation.set(0, 0, 0);
-        }
+        leg.foot.rotation.set(-0.33 * lift - (swipe ? 0.415 * strike : 0), 0, swipe ? -0.47 * strike : 0);
       } else if (rig.family === "raptor") {
         // Bipedal theropod legs: left anchors while right lashes forward with deadly sickle-talon during Attack!
         const isStrikeLeg = leg.side < 0; // Right talon carries Contact
@@ -490,9 +489,7 @@ export function animateLote02(rig: Lote02Rig, impactCueMs: number): T.AnimationC
     for (const [key, values] of data) {
       const isQuat = key.endsWith(".quaternion");
       const width = isQuat ? 4 : 3;
-      const constant = values.every(
-        (v, idx) => Math.abs(v - values[idx % width]) < 1e-6,
-      );
+      const constant = values.every((v, idx) => Math.abs(v - values[idx % width]) < 1e-6);
       if (constant) {
         const [nodeName, prop] = key.split(".");
         const base = rig.root

@@ -27,8 +27,8 @@
       "cheetah"
     ],
     "notes": "Felino veloz Médio (1×1) de corpo esguio, marcas lacrimais escuras, manchas no dorso e bote ágil.",
-    "bytes": 592368,
-    "sha256": "ad1f9970625432d3f6049e3a9b401c8f1187143a80131b6581ad5c257fec6c95",
+    "bytes": 388972,
+    "sha256": "312a126a7f313117b56d21d4d68e9a31e93f60d610076dbc879a990f93c6c9ea",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -65,8 +65,8 @@
       "leopard"
     ],
     "notes": "Leopardo Médio (1×1) compacto com pelagem dourada, rosetas escuras e bote de garras/mordida.",
-    "bytes": 594536,
-    "sha256": "d9a862a20f683b2b86877a97f8f7de0849545dc7978e715ee0c37b7285d55508",
+    "bytes": 405536,
+    "sha256": "5649cbd04e4701b7a8fe7f05799f23ba000ce555c3f4ba0964ad33cd28b8707d",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -104,8 +104,8 @@
       "lion"
     ],
     "notes": "Leão Grande (2×2) de pelagem fulva, juba volumosa castanho-escura e cauda com tufo.",
-    "bytes": 498488,
-    "sha256": "6e446e93400bb5e19e8ada1ad9f9002863c7008ec53c31b76277571cbc903392",
+    "bytes": 379124,
+    "sha256": "f0643fb96f61e0477ba87c7ea68ec9981f25b3d7a113fbef8a87f366056f8d87",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -143,8 +143,8 @@
       "tiger"
     ],
     "notes": "Tigre Grande (2×2) laranja-queimado com listras negras contínuas, focinho claro e patada de bote.",
-    "bytes": 511404,
-    "sha256": "a939ec189ad169efdb9ee3fcfd07548cdcd8ff316f387f980db34a67ba3d5b00",
+    "bytes": 383352,
+    "sha256": "5a5a75e585768ef8012747a4303189e32f84307cba143a92bc2ab135aef65c17",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -182,8 +182,8 @@
       "dire-lion"
     ],
     "notes": "Leão atroz pré-histórico com juba eriçada de placas ósseas, presas alongadas e olhar âmbar.",
-    "bytes": 497524,
-    "sha256": "e86129bd7474ea303383b30025fce0659297c4be93084d9e1381778d72ffdf32",
+    "bytes": 384528,
+    "sha256": "4cddbf5f77178b727beb30027c07541f8028cb8a8b125641f25328797d744fe4",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -221,8 +221,8 @@
       "dire-tiger"
     ],
     "notes": "Tigre atroz dente-de-sabre com presas curvas salientes, crista dorsal óssea e listras espessas.",
-    "bytes": 508320,
-    "sha256": "624938fbf51af6d6adb6e574ea3fa4175087a8ec71d19b9991bfbc0a0f84bc7a",
+    "bytes": 388828,
+    "sha256": "ac5a49334bcc65af8e0b60d5e6d6029655a0c728a3aa8edfc52cc4427cdcec3b",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
@@ -260,8 +260,8 @@
       "legendary-tiger"
     ],
     "notes": "Tigre lendário ancestral de pelagem marfim-prateada, listras índigo-negras, colar de juba e presas longas.",
-    "bytes": 525764,
-    "sha256": "9fcbcc1e9a122fec0cc332cc963be0d24122ec233f7383a8e1045b33b22eb401",
+    "bytes": 403044,
+    "sha256": "b1c957e691e1f5e5da2e903b51e2af27c119e39c321b7ecea694df07bd3148c2",
     "seconds": {
       "Idle": 2.6,
       "Walk": 1,
