@@ -5,8 +5,8 @@
     "size": "medium",
     "targetHeight": 0.76,
     "url": "/minis/tokens/monsters/baboon.glb",
-    "bytes": 171572,
-    "sha256": "ad63ece7746bdb91c979a0249d135cc77181850bdaa291e534c9aaedfc8a6f85",
+    "bytes": 171428,
+    "sha256": "029a05a7a81d4991ebe5758ae501429a82bd0faf232a398329d6335c6f8a70b7",
     "clips": [
       {
         "name": "Idle",
@@ -36,8 +36,8 @@
     "size": "small",
     "targetHeight": 0.44,
     "url": "/minis/tokens/monsters/badger.glb",
-    "bytes": 145148,
-    "sha256": "c721baf78f09a5cd8e4360422d184aca7e8b092777b8fbfdb937108c512e4054",
+    "bytes": 120300,
+    "sha256": "2a78fe0da5cdec87aa124dae858a472c6b6b39f3b621e8345423d665156bd6d1",
     "clips": [
       {
         "name": "Idle",
@@ -98,8 +98,8 @@
     "size": "tiny",
     "targetHeight": 0.44,
     "url": "/minis/tokens/monsters/cat.glb",
-    "bytes": 156464,
-    "sha256": "b901a2f7402f85576c711173d6cdbefef9051e750c780799a09bc59fc0f9d2eb",
+    "bytes": 116056,
+    "sha256": "5701bdc4629121c8c6a7df4b911eb38721a7e6460cd812691314114700863075",
     "clips": [
       {
         "name": "Idle",
@@ -129,8 +129,8 @@
     "size": "small",
     "targetHeight": 0.5,
     "url": "/minis/tokens/monsters/dire-rat.glb",
-    "bytes": 130336,
-    "sha256": "02aa251d9b25aaaf875b026de6bc77361950ddee55419215491fc4df211dbf0f",
+    "bytes": 128752,
+    "sha256": "dd34ea61c34dc878db92e05a487a032ca677e722db29b73787b33b97f5672565",
     "clips": [
       {
         "name": "Idle",
@@ -160,8 +160,8 @@
     "size": "small",
     "targetHeight": 0.56,
     "url": "/minis/tokens/monsters/dog.glb",
-    "bytes": 142280,
-    "sha256": "288bb0ec91ef7ee2aefd5658b64e613c366b427140bb8987f147fef9536f7696",
+    "bytes": 131016,
+    "sha256": "4cc4764c1f34be2a587f2d5f70deafc183caf7d2610c006bdb5ce535af1733e5",
     "clips": [
       {
         "name": "Idle",
@@ -191,8 +191,8 @@
     "size": "medium",
     "targetHeight": 0.9,
     "url": "/minis/tokens/monsters/donkey.glb",
-    "bytes": 121496,
-    "sha256": "e29aa28ec0666439d4e46e5f2185d2472035b98b792022c1669d75c541e7711d",
+    "bytes": 160076,
+    "sha256": "e2f291b25355b93c10b9cca405fe814c9e407bea16449fe3e355196cae7fb8a0",
     "clips": [
       {
         "name": "Idle",
@@ -253,8 +253,8 @@
     "size": "tiny",
     "targetHeight": 0.48,
     "url": "/minis/tokens/monsters/hawk.glb",
-    "bytes": 153836,
-    "sha256": "c651be49ead942bb299b01a956670edb94691ae26f046a51ecd29219386bf538",
+    "bytes": 331844,
+    "sha256": "a639101e15fe13e8849791637e43874ce91b9864b9310484d647020647e36cce",
     "clips": [
       {
         "name": "Idle",
@@ -284,8 +284,8 @@
     "size": "tiny",
     "targetHeight": 0.34,
     "url": "/minis/tokens/monsters/lizard.glb",
-    "bytes": 139504,
-    "sha256": "f804a3405f4037af371f8c3f2f20a294db24ad2aa61dd5419110e0de7a22422f",
+    "bytes": 121200,
+    "sha256": "f118be8bdd54f0e59e788af726a21c28643b9d046feba1e87689692024018ae8",
     "clips": [
       {
         "name": "Idle",

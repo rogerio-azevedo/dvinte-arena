@@ -36,3 +36,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 - [Lote 06 · 7 modelos](wildshape/06.png) — Aplica pigmentação aos cefalópodes e refina orca, rinoceronte e carcaju.
 
 - [Lote 01 · 5 modelos](wildshape/01.png) — Refina a musculatura das montarias e ajusta a proteção do cavalo de guerra.
+
+- [Lote 34 · 8 modelos](wildshape/34.png) — Detalha a plumagem do falcão e os volumes de sete animais pequenos.

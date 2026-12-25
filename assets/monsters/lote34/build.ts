@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import { surface } from "../wildshape/surface";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -38,7 +39,7 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, impac
 
 // 1. BABOON — Agile olive-ochre quadrupedal monkey with shaggy mantle, dog-like muzzle & high-arched curved tail
 function buildBaboon(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("baboon");
   const fur = 0x7d6b43;
   const mane = 0x9c8856;
   const belly = 0xb9a87c;
@@ -126,7 +127,7 @@ function buildBaboon(impactCueMs: number) {
 
 // 2. BADGER — Low-slung stocky burrowing mustelid, bold black/white head stripes, silver-gray coat, digging claws
 function buildBadger(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("badger");
   const coat = 0x7a7c82;
   const dark = 0x1e1d22;
   const white = 0xedf0f5;
@@ -283,7 +284,7 @@ function buildBat(impactCueMs: number) {
 
 // 4. CAT — Lithe ginger-tabby feline with white paws/bib, pointed ears, upright S-curved tail & swift claw swipe
 function buildCat(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("cat");
   const coat = 0xc9732e;
   const stripe = 0x7c3c14;
   const cream = 0xf4e8d4;
@@ -365,7 +366,7 @@ function buildCat(impactCueMs: number) {
 
 // 5. DIRE RAT — Hunched oversized feral sewer rat with bristly dark fur, buck teeth, pink ears & long scaly tail
 function buildDireRat(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("dire-rat");
   const fur = 0x4c4036;
   const bristle = 0x2f2620;
   const belly = 0x736355;
@@ -445,7 +446,7 @@ function buildDireRat(impactCueMs: number) {
 
 // 6. DOG — Alert russet-chestnut camp/hunting hound with dark saddle, floppy hound ears, leather collar & brass ring
 function buildDog(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("dog");
   const coat = 0xa95b2a;
   const saddle = 0x38271c;
   const cream = 0xe8d4b2;
@@ -525,7 +526,7 @@ function buildDog(impactCueMs: number) {
 
 // 7. DONKEY — Sturdy grey-taupe Medium equid with huge dark-tipped ears, shoulder cross-stripe, pale muzzle & pack halter
 function buildDonkey(impactCueMs: number) {
-  const { rock, rod, box, finish } = sculpt();
+  const { rock, rod, box, finish } = anatomy("donkey");
   const coat = 0x8d8983;
   const dark = 0x3b3733;
   const pale = 0xe3dacb;
@@ -713,7 +714,7 @@ function buildEagle(impactCueMs: number) {
 
 // 9. HAWK — Sleek Tiny falcon/hawk raptor with slate-blue swept pointed wings, barred cream-russet breast & diving stoop
 function buildHawk(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("hawk");
   const slate = 0x4b5869;
   const darkSlate = 0x262f3b;
   const breast = 0xe8d9c0;
@@ -752,6 +753,16 @@ function buildHawk(impactCueMs: number) {
     rock(inner, slate, [s * 0.16, 0.03, -0.05], [0.18, 0.026, 0.11], [0.08, s * -0.28, s * 0.14], true);
     const outer = joint(inner, s < 0 ? "WingTipR" : "WingTipL", [s * 0.3, 0.04, -0.09]);
     rod(outer, darkSlate, [0, 0, 0], [s * 0.34, -0.02, -0.18], 0.052, 0.008, 5);
+    // Overlapping secondaries and primaries remain attached to their own wing joint.
+    for(let j=0;j<9;j++) {
+      const u=j/8;
+      const x=.325-.195*u;
+      const z=-.155-.118*u;
+      rock(inner,j%2?slate:darkSlate,[s*(.035+u*.28),.003+.025*u,-.091],[.033,.012,.119],[.06,-s*.19,0],true);
+      const length=Math.hypot(x,z);
+      rock(outer,j%2?darkSlate:slate,[s*x*.5,-.009-.012*u,z*.5],
+        [.026,.009,length*.53],[0,Math.atan2(s*x,z),0],true);
+    }
     return { s, inner, outer };
   });
 
@@ -798,7 +809,7 @@ function buildHawk(impactCueMs: number) {
 
 // 10. LIZARD — Agile Tiny emerald-and-amber banded forest lizard with splayed reptilian limbs, dorsal crest & sinuous tail
 function buildLizard(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("lizard");
   const scale = 0x3b8c47;
   const band = 0x8e6b29;
   const belly = 0xb9cc7a;
