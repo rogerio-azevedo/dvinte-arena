@@ -2727,7 +2727,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 25 · Construct · PV 337 · CA 37 · BBA +40.",
     "support": "reference",
@@ -3997,7 +3998,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 22 · Construct · PV 420 · CA 37 · BBA +28.",
     "support": "reference",
@@ -27449,7 +27451,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 27 · Construct · PV 630 · CA 45 · BBA +75.",
     "support": "reference",
@@ -38426,7 +38429,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 33 · Construct · PV 603 · CA 60 · BBA +72.",
     "support": "reference",
@@ -40198,7 +40202,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 33 · Construct · PV 608 · CA 60 · BBA +72.",
     "support": "reference",
@@ -42529,7 +42534,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 15 · Construct · PV 112 · CA 34 · BBA +11.",
     "support": "reference",
@@ -43936,7 +43942,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 21 · Construct · PV 238 · CA 42 · BBA +27.",
     "support": "automated",
@@ -62099,7 +62106,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 26 · Undead · PV 227 · CA 48 · BBA +17.",
     "support": "partial",
@@ -68807,7 +68815,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 24 · Construct · PV 432 · CA 44 · BBA +48.",
     "support": "reference",
@@ -80041,7 +80050,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 23 · Undead · PV 208 · CA 46 · BBA +16.",
     "support": "reference",

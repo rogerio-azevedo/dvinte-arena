@@ -1,0 +1,312 @@
+[
+  {
+    "id": "shape-of-fire",
+    "label": "Forma de fogo",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/shape-of-fire.glb",
+    "bytes": 47932,
+    "sha256": "c7e6fc0d1551a5fef137a8c9eced5cbb0f9e8909aba53f57e0f61abdff0f379d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.96
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "winterwight",
+    "label": "Aparição do inverno",
+    "size": "medium",
+    "targetHeight": 1.02,
+    "url": "/minis/tokens/monsters/winterwight.glb",
+    "bytes": 59804,
+    "sha256": "0fee8951195b4061e4541f026f68a2b1e77efccbd0f7ec9ac5edb4f558a33a03",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "adamantine-golem",
+    "label": "Golem de adamante",
+    "size": "huge",
+    "targetHeight": 2.42,
+    "url": "/minis/tokens/monsters/adamantine-golem.glb",
+    "bytes": 60440,
+    "sha256": "e73692b69408e93675b3a15b4fc9bde53730f9619396428e8a8036fea52e0042",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "anaxim",
+    "label": "Anaxim",
+    "size": "medium",
+    "targetHeight": 1.08,
+    "url": "/minis/tokens/monsters/anaxim.glb",
+    "bytes": 64580,
+    "sha256": "ee74e329b68d0fd52adec485e09ea629dbccdbbb931eb7ddcdeba295bd758521",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "flesh-colossus",
+    "label": "Colosso de carne",
+    "size": "colossal",
+    "targetHeight": 4.1,
+    "url": "/minis/tokens/monsters/flesh-colossus.glb",
+    "bytes": 68424,
+    "sha256": "5a03718bb72277a3b30d70b99351c244f28b5f5aee587f9c5ed12af1903d23e5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "iron-colossus",
+    "label": "Colosso de ferro",
+    "size": "colossal",
+    "targetHeight": 4.2,
+    "url": "/minis/tokens/monsters/iron-colossus.glb",
+    "bytes": 66600,
+    "sha256": "6caa9801f85670460edf80b6a278fa40ea2e80072869969fe30edf99335bd2e6",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "living-vault",
+    "label": "Cofre vivo",
+    "size": "colossal",
+    "targetHeight": 3.85,
+    "url": "/minis/tokens/monsters/living-vault.glb",
+    "bytes": 91188,
+    "sha256": "5a98a9bddd951e3f3a7020f9c05f951dbc0d391f80dbd99cfdfc782043e2f429",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.12
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "marut",
+    "label": "Marut",
+    "size": "large",
+    "targetHeight": 1.82,
+    "url": "/minis/tokens/monsters/marut.glb",
+    "bytes": 68948,
+    "sha256": "4d643ceb4705f15638e3c5dfb2d0303a31c580e221dcd23b0aa6fd2a1dbc3a0e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "mithral-golem",
+    "label": "Golem de mithral",
+    "size": "huge",
+    "targetHeight": 2.38,
+    "url": "/minis/tokens/monsters/mithral-golem.glb",
+    "bytes": 66004,
+    "sha256": "b92068eff01adef7c2be0837500f8e46f8f382a89aa494bfc1943466a14b0d37",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  },
+  {
+    "id": "stone-colossus",
+    "label": "Colosso de pedra",
+    "size": "colossal",
+    "targetHeight": 4.15,
+    "url": "/minis/tokens/monsters/stone-colossus.glb",
+    "bytes": 74840,
+    "sha256": "6afe7171b45f3c148d486579ff8e2202605fa5164d4fe08c1920e9685fee2a26",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.15
+      },
+      {
+        "name": "Walk",
+        "duration": 0.98
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.58
+      },
+      {
+        "name": "Death",
+        "duration": 1.12
+      }
+    ]
+  }
+]

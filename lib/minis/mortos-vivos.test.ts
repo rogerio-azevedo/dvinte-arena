@@ -238,15 +238,17 @@ test.each(matrix)(
   },
 );
 
-test("keeps remaining epic undead sentinel generic and preserves unique lord/aberration models", () => {
+test("keeps remaining epic dragon sentinel generic and preserves unique lord/epic undead and aberration models", () => {
   for (const untouchedId of [
-    "winterwight",
+    "prismatic-dragon-young-adult",
   ]) {
     expect(resolveMonsterToken(untouchedId)).toBeUndefined();
     expect(miniSpec(untouchedId)?.url).toBe(KAYKIT_GENERIC_ENEMY);
   }
   expect(resolveMonsterToken("mummy-lord-10th-level-cleric")?.id).toBe("mummy-lord-10th-level-cleric");
   expect(miniSpec("mummy-lord-10th-level-cleric")?.url).toBe("/minis/tokens/monsters/mummy-lord-10th-level-cleric.glb");
+  expect(resolveMonsterToken("winterwight")?.id).toBe("winterwight");
+  expect(miniSpec("winterwight")?.url).toBe("/minis/tokens/monsters/winterwight.glb");
   for (const id of ["aboleth", "chuul", "otyugh", "roper"]) {
     expect(resolveMonsterToken(id)?.id).toBe(id);
     expect(miniSpec(id)?.url).toBe(`/minis/tokens/monsters/${id}.glb`);

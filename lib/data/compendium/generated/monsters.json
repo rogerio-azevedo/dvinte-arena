@@ -922,7 +922,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -963,7 +964,7 @@
       "will": 18
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Trample",
     "specialQualitiesText": "Construct traits, magic immunity, damage reduction 20/epic and adamantine"
   },
@@ -1721,7 +1722,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -1762,7 +1764,7 @@
       "will": 17
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rend 4d6+18, sonic blast, spell-like abilities, summon iron golem",
     "specialQualitiesText": "Abomination traits, magic immunity, construct traits, fast healing 15, spell resistance 34, damage reduction 10/chaotic and epic and adamantine"
   },
@@ -15523,7 +15525,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -15564,7 +15567,7 @@
       "will": 33
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Frightful presence, horrific appearance, stomp, stench",
     "specialQualitiesText": "Construct traits, magic immunity, damage reduction 15/Epic and adamantine, negative energy affinity"
   },
@@ -23309,7 +23312,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -23350,7 +23354,7 @@
       "will": 33
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon",
     "specialQualitiesText": "Construct traits, magic immunity, antimagic field, rustproof, damage reduction 20/Epic and adamantine"
   },
@@ -24529,7 +24533,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24570,7 +24575,7 @@
       "will": 33
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Imprisonment",
     "specialQualitiesText": "Recognition, safekeeping, construct traits, magic immunity, damage reduction 15/epic and adamantine"
   },
@@ -25250,7 +25255,8 @@
       "monstro",
       "bestiario",
       "core",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25291,7 +25297,7 @@
       "will": 8
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Fists of thunder and lightning, spell-like abilities",
     "specialQualitiesText": "Construct traits, damage reduction 15/chaotic, darkvision 60 ft., fast healing 10, low-light vision, spell resistance 25"
   },
@@ -25798,7 +25804,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25838,7 +25845,7 @@
       "will": 12
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Construct traits, magic immunity, damage reduction 15/epic and adamantine, alacrity"
   },
   {
@@ -33380,7 +33387,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -33421,7 +33429,7 @@
       "will": 26
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Blazefire, create spawn, spell-like abilities",
     "specialQualitiesText": "Undead traits, incorporeal traits, turn resistance +6, fire subtype, heat aura, spell resistance 36, damage reduction 10/epic"
   },
@@ -35535,7 +35543,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -35576,7 +35585,7 @@
       "will": 21
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Shatter",
     "specialQualitiesText": "Construct traits, magic immunity, antimagic field, damage reduction 10/Epic and adamantine"
   },
@@ -40925,7 +40934,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -40966,7 +40976,7 @@
       "will": 24
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Rend 6d8+31, blightfire, spell-like abilities",
     "specialQualitiesText": "Undead traits, cold subtype, cold aura, spell resistance 34, damage reduction 10/-"
   },

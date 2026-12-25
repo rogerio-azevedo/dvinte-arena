@@ -1566,4 +1566,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 43 undead, golems, anaxim, living vault, and colossi with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Forma de fogo\s*Grande/, "shape-of-fire", "large", "480 ms"],
+      [/^Aparição do inverno\s*Médio/, "winterwight", "medium", "455 ms"],
+      [/^Golem de adamante\s*Enorme/, "adamantine-golem", "huge", "525 ms"],
+      [/^Anaxim\s*Médio/, "anaxim", "medium", "450 ms"],
+      [/^Colosso de carne\s*Colossal/, "flesh-colossus", "colossal", "560 ms"],
+      [/^Colosso de ferro\s*Colossal/, "iron-colossus", "colossal", "565 ms"],
+      [/^Cofre vivo\s*Colossal/, "living-vault", "colossal", "560 ms"],
+      [/^Marut\s*Grande/, "marut", "large", "495 ms"],
+      [/^Golem de mithral\s*Enorme/, "mithral-golem", "huge", "510 ms"],
+      [/^Colosso de pedra\s*Colossal/, "stone-colossus", "colossal", "565 ms"],
+      [/^Forma de fogo\s*Grande/, "shape-of-fire", "large", "480 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
