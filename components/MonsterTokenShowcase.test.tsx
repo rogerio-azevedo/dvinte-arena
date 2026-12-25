@@ -537,4 +537,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 10 magical beasts with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Lamia\s*Grande/, "lamia", "large", "485 ms"],
+      [/^Lammasu\s*Grande/, "lammasu", "large", "515 ms"],
+      [/^Coruja gigante\s*Grande/, "owl-giant", "large", "485 ms"],
+      [/^Pégaso\s*Grande/, "pegasus", "large", "510 ms"],
+      [/^Aranha etérea\s*Grande/, "phase-spider", "large", "485 ms"],
+      [/^Marionetista\s*Minúsculo/, "puppeteer", "fine", "400 ms"],
+      [/^Marionetista esfolador de carne\s*Pequeno/, "puppeteer-flesh-harrower", "small", "430 ms"],
+      [/^Verme púrpura\s*Imenso/, "purple-worm", "gargantuan", "600 ms"],
+      [/^Remorhaz\s*Enorme/, "remorhaz", "huge", "565 ms"],
+      [/^Gato marinho\s*Grande/, "sea-cat", "large", "495 ms"],
+      [/^Lamia\s*Grande/, "lamia", "large", "485 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

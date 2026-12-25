@@ -1,0 +1,322 @@
+[
+  {
+    "id": "lamia",
+    "label": "Lamia",
+    "size": "large",
+    "url": "/minis/tokens/monsters/lamia.glb",
+    "targetHeight": 1.62,
+    "impactCueMs": 485,
+    "bytes": 331076,
+    "sha256": "3532d6be1e77993aedd6927ec0f7b2edcd07b1e4b5d91478a7d313e597c61c36",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "lammasu",
+    "label": "Lammasu",
+    "size": "large",
+    "url": "/minis/tokens/monsters/lammasu.glb",
+    "targetHeight": 1.66,
+    "impactCueMs": 515,
+    "bytes": 375872,
+    "sha256": "7998624d9a3f6f44074286d1d16730ff1dfc2ca42a914e48f05f99bef0845155",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "owl-giant",
+    "label": "Coruja gigante",
+    "size": "large",
+    "url": "/minis/tokens/monsters/owl-giant.glb",
+    "targetHeight": 1.48,
+    "impactCueMs": 485,
+    "bytes": 156692,
+    "sha256": "8114f6517bab4014b20e3e5a153304949326e56691339617e1f1139343fb989e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "pegasus",
+    "label": "Pégaso",
+    "size": "large",
+    "url": "/minis/tokens/monsters/pegasus.glb",
+    "targetHeight": 1.64,
+    "impactCueMs": 510,
+    "bytes": 309648,
+    "sha256": "deacd15cfbcda4d7367d0c478b2b3601f2014d9eaa09c4a899e4405bcddf47c5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "phase-spider",
+    "label": "Aranha etérea",
+    "size": "large",
+    "url": "/minis/tokens/monsters/phase-spider.glb",
+    "targetHeight": 1.06,
+    "impactCueMs": 485,
+    "bytes": 150560,
+    "sha256": "e67b0fec1d5da3b2af0654f7be1e00cb8dfce4bf7de06da134929a73391dddf5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.97
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "puppeteer",
+    "label": "Marionetista",
+    "size": "fine",
+    "url": "/minis/tokens/monsters/puppeteer.glb",
+    "targetHeight": 0.28,
+    "impactCueMs": 400,
+    "bytes": 67212,
+    "sha256": "8b4b701190d0cec1c053e159ee97ad837be3638ab68fddb194a408c34d0c8671",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.8
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "puppeteer-flesh-harrower",
+    "label": "Marionetista esfolador de carne",
+    "size": "small",
+    "url": "/minis/tokens/monsters/puppeteer-flesh-harrower.glb",
+    "targetHeight": 0.46,
+    "impactCueMs": 430,
+    "bytes": 69240,
+    "sha256": "e987248e97f52bebd0c5515d99445d57f8f3f04e05340648e4663f29a2c77089",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "purple-worm",
+    "label": "Verme púrpura",
+    "size": "gargantuan",
+    "url": "/minis/tokens/monsters/purple-worm.glb",
+    "targetHeight": 2.68,
+    "impactCueMs": 600,
+    "bytes": 119884,
+    "sha256": "635b29d49dd7fb66ec859b8bc0dff8cc501b1c4d4a19cffd382e7e9dbc408574",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.2
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "remorhaz",
+    "label": "Remorhaz",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/remorhaz.glb",
+    "targetHeight": 1.98,
+    "impactCueMs": 565,
+    "bytes": 128776,
+    "sha256": "785c6062f20c9895d629c8b5bd6f6214692084ebd2747c820fc21e1b695db584",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "sea-cat",
+    "label": "Gato marinho",
+    "size": "large",
+    "url": "/minis/tokens/monsters/sea-cat.glb",
+    "targetHeight": 1.18,
+    "impactCueMs": 495,
+    "bytes": 148552,
+    "sha256": "c1e111c6165c54b8f19eae451f7ed98e652f13b887054cd6b7df01df54582f24",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.44
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
