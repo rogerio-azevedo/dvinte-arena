@@ -70,7 +70,7 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       expect(board.getAttribute("data-fx-target")).toBe(board.getAttribute("data-actor"));
     }
     fireEvent.click(findButton("Fallback genérico"));
-    expect(board.getAttribute("data-mini")).toBe("aasimar-1st-level-warrior");
+    expect(board.getAttribute("data-mini")).toBe("prismatic-dragon-young-adult");
     fireEvent.click(findButton(/Aranha Gigante/));
     expect(board.getAttribute("data-mini")).toBe("monstrous-spider-medium");
   });
@@ -1361,6 +1361,38 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
       [/^Aranha monstruosa minúscula\s*Miúdo/, "monstrous-spider-tiny", "tiny", "410 ms"],
       [/^Anão guerreiro de 1º nível\s*Médio/, "dwarf-1st-level-warrior", "medium", "455 ms"],
       [/^Doninha\s*Miúdo/, "weasel", "tiny", "410 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
+  test("switches directly across Lote 37 warriors, aquatic folk, psionics, and aasimar with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Elfo guerreiro de 1º nível\s*Médio/, "elf-1st-level-warrior", "medium", "440 ms"],
+      [/^Gnomo guerreiro de 1º nível\s*Pequeno/, "gnome-1st-level-warrior", "small", "430 ms"],
+      [/^Halfling guerreiro de 1º nível\s*Pequeno/, "halfling-1st-level-warrior", "small", "425 ms"],
+      [/^Guerreiro humano\s*Médio/, "human-warrior", "medium", "450 ms"],
+      [/^Locathah\s*Médio/, "locathah", "medium", "450 ms"],
+      [/^Mênade guerreira de 1º nível\s*Médio/, "maenad-1st-level-warrior", "medium", "445 ms"],
+      [/^Povo do mar guerreiro de 1º nível\s*Médio/, "merfolk-1st-level-warrior", "medium", "455 ms"],
+      [/^Xeph guerreiro de 1º nível\s*Médio/, "xeph-1st-level-warrior", "medium", "430 ms"],
+      [/^Dromite guerreiro de 1º nível\s*Pequeno/, "dromite-1st-level-warrior", "small", "430 ms"],
+      [/^Aasimar guerreiro de 1º nível\s*Médio/, "aasimar-1st-level-warrior", "medium", "445 ms"],
+      [/^Elfo guerreiro de 1º nível\s*Médio/, "elf-1st-level-warrior", "medium", "440 ms"],
     ] as const) {
       fireEvent.click(findBtn(label));
       expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);

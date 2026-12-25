@@ -127,7 +127,7 @@ function buildPreviewCombat(
       name: mode === "fallback-generic" ? "Modelo genérico KayKit" : "Sem GLB (Peão fallback)",
       team: "monsters",
       kind: "monster",
-      miniId: mode === "fallback-generic" ? "aasimar-1st-level-warrior" : "unknown-missing-token-id",
+      miniId: mode === "fallback-generic" ? "prismatic-dragon-young-adult" : "unknown-missing-token-id",
       size: "medium",
       position: { x: 5, y: 2 },
       abilities: { str: 12, dex: 10, con: 12, int: 0, wis: 10, cha: 1 },

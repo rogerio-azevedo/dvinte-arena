@@ -45,11 +45,11 @@ describe("kaykitLoadout", () => {
   });
 
   test("generic monsters carry the skeleton blade and shield while embedded monsters keep their own weapons", () => {
-    expect(kaykitLoadout("aasimar-1st-level-warrior", "claw", false)).toEqual({
+    expect(kaykitLoadout("prismatic-dragon-young-adult", "claw", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
-    expect(kaykitLoadout("aasimar-1st-level-warrior", "scimitar", false)).toEqual({
+    expect(kaykitLoadout("prismatic-dragon-young-adult", "scimitar", false)).toEqual({
       right: "Skeleton_Blade",
       left: "Skeleton_Shield_Small_A",
     });
@@ -128,7 +128,8 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("chain-devil", "melee", "chain")).toBe("Attack");
     expect(kaykitAttackClip("vrock", "natural", "claw")).toBe("Attack");
     expect(kaykitAttackClip("gnoll", "melee", "battleaxe")).toBe("Attack");
-    expect(kaykitAttackClip("aasimar-1st-level-warrior", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
+    expect(kaykitAttackClip("aasimar-1st-level-warrior", "melee", "longsword")).toBe("Attack");
+    expect(kaykitAttackClip("prismatic-dragon-young-adult", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
     expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 

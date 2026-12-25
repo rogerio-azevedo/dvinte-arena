@@ -1,0 +1,312 @@
+[
+  {
+    "id": "elf-1st-level-warrior",
+    "label": "Elfo guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/elf-1st-level-warrior.glb",
+    "bytes": 190604,
+    "sha256": "9b1eee75189c466236e0afe59d10d9d0fbd396e3c01217b85b80a7d04068a685",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "gnome-1st-level-warrior",
+    "label": "Gnomo guerreiro de 1º nível",
+    "size": "small",
+    "targetHeight": 0.64,
+    "url": "/minis/tokens/monsters/gnome-1st-level-warrior.glb",
+    "bytes": 189016,
+    "sha256": "d4dab027e49f0fb9cf0306b6c845d279802499252223b82998b075aff9d5ce63",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "halfling-1st-level-warrior",
+    "label": "Halfling guerreiro de 1º nível",
+    "size": "small",
+    "targetHeight": 0.6,
+    "url": "/minis/tokens/monsters/halfling-1st-level-warrior.glb",
+    "bytes": 187344,
+    "sha256": "12a11afe382f6baf833b8f4b1d1ada90a273e5376ac2239b39704da7088c49b2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.85
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "human-warrior",
+    "label": "Guerreiro humano",
+    "size": "medium",
+    "targetHeight": 0.9,
+    "url": "/minis/tokens/monsters/human-warrior.glb",
+    "bytes": 173884,
+    "sha256": "839fd2af28ad301f261afe156e884f30756f7b28b8155b168f9db61b6683eea0",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "locathah",
+    "label": "Locathah",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/locathah.glb",
+    "bytes": 140856,
+    "sha256": "5060e2943f95641a5481c26efe124fbdfe3211ca361bb09f0f0daa641278a9bb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "maenad-1st-level-warrior",
+    "label": "Mênade guerreira de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/maenad-1st-level-warrior.glb",
+    "bytes": 183652,
+    "sha256": "9aa497db509e4b161ca72e04c6d38a1ec3c6527e22a61a77e2467a5101dd78d3",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "merfolk-1st-level-warrior",
+    "label": "Povo do mar guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.94,
+    "url": "/minis/tokens/monsters/merfolk-1st-level-warrior.glb",
+    "bytes": 152920,
+    "sha256": "348ce9e1f822fb8ec2a5ca91c59831dc1ac5ed99b9ebe58c5af1014e83eb2000",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "xeph-1st-level-warrior",
+    "label": "Xeph guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.88,
+    "url": "/minis/tokens/monsters/xeph-1st-level-warrior.glb",
+    "bytes": 174688,
+    "sha256": "4194457bbd92ab449680217d075b2fe19cdcd4aac3255ccc5705503f80f6a528",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "dromite-1st-level-warrior",
+    "label": "Dromite guerreiro de 1º nível",
+    "size": "small",
+    "targetHeight": 0.64,
+    "url": "/minis/tokens/monsters/dromite-1st-level-warrior.glb",
+    "bytes": 182576,
+    "sha256": "4301a4e1fe3527aec69613374bf2961062c32e85081b7dc12eca4bd64df97dc1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "aasimar-1st-level-warrior",
+    "label": "Aasimar guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.95,
+    "url": "/minis/tokens/monsters/aasimar-1st-level-warrior.glb",
+    "bytes": 200808,
+    "sha256": "24fe05a9866b42d65dbe8a26ba2392091600035717cbac204590c12813301351",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.06
+      }
+    ]
+  }
+]

@@ -555,7 +555,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -596,7 +597,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Daylight",
     "specialQualitiesText": "Darkvision 60 ft., acid resistance 5, cold resistance 5, electricity resistance 5"
   },
@@ -12811,7 +12812,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -12852,7 +12854,7 @@
       "will": -2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Psi-like abilities",
     "specialQualitiesText": "Darkvision 60 ft., fire resistance 5, scent"
   },
@@ -14403,7 +14405,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -14444,7 +14447,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "None",
     "specialQualitiesText": "Elven traits"
   },
@@ -18262,7 +18265,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -18302,7 +18306,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Gnome traits"
   },
   {
@@ -21089,7 +21093,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -21130,7 +21135,7 @@
       "will": 0
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Halfling traits",
     "specialQualitiesText": "Halfling traits"
   },
@@ -22676,7 +22681,8 @@
       "bestiario",
       "dvinte-variant",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -22716,7 +22722,7 @@
     },
     "hasCuratedTactics": true,
     "tacticalProfile": "soldier",
-    "tokenStatus": "generic"
+    "tokenStatus": "unique"
   },
   {
     "id": "human-warrior-skeleton",
@@ -24736,7 +24742,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24776,7 +24783,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic"
+    "tokenStatus": "unique"
   },
   {
     "id": "locust-swarm",
@@ -24856,7 +24863,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -24897,7 +24905,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Psi-like abilities",
     "specialQualitiesText": "Outburst"
   },
@@ -25460,7 +25468,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -25500,7 +25509,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Amphibious, low-light vision"
   },
   {
@@ -41417,7 +41426,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -41457,7 +41467,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Burst, darkvision 60 ft."
   },
   {

@@ -312,7 +312,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Outsider · PV 5 · CA 16 · BBA +1.",
     "support": "reference",
@@ -22834,7 +22835,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Monstrous Humanoid · PV 5 · CA 18 · BBA +1.",
     "support": "reference",
@@ -24260,7 +24262,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 4 · CA 15 · BBA +1.",
     "support": "reference",
@@ -30407,7 +30410,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 6 · CA 16 · BBA +1.",
     "support": "automated",
@@ -33039,7 +33043,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 5 · CA 16 · BBA +1.",
     "support": "reference",
@@ -35998,7 +36003,8 @@
       "bestiario",
       "dvinte-variant",
       "medium",
-      "ia-tatica-curada"
+      "ia-tatica-curada",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 6 · CA 15 · BBA +1.",
     "support": "automated",
@@ -40360,7 +40366,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 9 · CA 14 · BBA +1.",
     "support": "automated",
@@ -40804,7 +40811,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 5 · CA 14 · BBA +1.",
     "support": "reference",
@@ -43186,7 +43194,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 6 · CA 13 · BBA +1.",
     "support": "automated",
@@ -80427,7 +80436,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "summaryPt": "ND 1/2 · Humanoid · PV 5 · CA 15 · BBA +1.",
     "support": "automated",
