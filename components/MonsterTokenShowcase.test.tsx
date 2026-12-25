@@ -677,4 +677,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 15 monstrous centipedes, scorpions, and spiders with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Centopeia monstruosa imensa\s*Imenso/, "monstrous-centipede-gargantuan", "gargantuan", "565 ms"],
+      [/^Centopeia monstruosa colossal\s*Colossal/, "monstrous-centipede-colossal", "colossal", "610 ms"],
+      [/^Escorpião monstruoso médio\s*Médio/, "monstrous-scorpion-medium", "medium", "445 ms"],
+      [/^Escorpião monstruoso grande\s*Grande/, "monstrous-scorpion-large", "large", "495 ms"],
+      [/^Escorpião monstruoso enorme\s*Enorme/, "monstrous-scorpion-huge", "huge", "545 ms"],
+      [/^Escorpião monstruoso imenso\s*Imenso/, "monstrous-scorpion-gargantuan", "gargantuan", "585 ms"],
+      [/^Escorpião monstruoso colossal\s*Colossal/, "monstrous-scorpion-colossal", "colossal", "630 ms"],
+      [/^Aranha monstruosa enorme\s*Enorme/, "monstrous-spider-huge", "huge", "530 ms"],
+      [/^Aranha monstruosa imensa\s*Imenso/, "monstrous-spider-gargantuan", "gargantuan", "575 ms"],
+      [/^Aranha monstruosa colossal\s*Colossal/, "monstrous-spider-colossal", "colossal", "620 ms"],
+      [/^Escorpião monstruoso colossal\s*Colossal/, "monstrous-scorpion-colossal", "colossal", "630 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

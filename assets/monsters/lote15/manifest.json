@@ -1,0 +1,302 @@
+[
+  {
+    "id": "monstrous-centipede-gargantuan",
+    "size": "gargantuan",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/monstrous-centipede-gargantuan.glb",
+    "bytes": 252180,
+    "sha256": "023d3efbc08adc4e025a72a84c2b0fca1ad34a064470e9ec6db999ef7ed9005b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.13
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-colossal",
+    "size": "colossal",
+    "targetHeight": 2.28,
+    "url": "/minis/tokens/monsters/monstrous-centipede-colossal.glb",
+    "bytes": 252020,
+    "sha256": "6153cd837d281d2bbc61024f9c36f0663967d2671f5720e45382baafd6179c58",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.22
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-medium",
+    "size": "medium",
+    "targetHeight": 0.72,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-medium.glb",
+    "bytes": 193112,
+    "sha256": "863f45de9081dbb3f54b37cb2a2221c51eefd95ab5b40a6a08f76696ae5d3051",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-large",
+    "size": "large",
+    "targetHeight": 1.12,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-large.glb",
+    "bytes": 193072,
+    "sha256": "bbc8365bb1c3dfaf0c95896e97b9e6e783ef965d538118b34f4b65f79c2c467e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-huge",
+    "size": "huge",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-huge.glb",
+    "bytes": 193364,
+    "sha256": "3d77ee00c229134c8c0d379da227d00fb794aa81a8f1216315b9eb5b44c3f45b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-gargantuan",
+    "size": "gargantuan",
+    "targetHeight": 2.08,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-gargantuan.glb",
+    "bytes": 193048,
+    "sha256": "2d9215ce200a9067165222f4011a9447f90204c85e59c6bc4203c1d7a06a9a18",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.17
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-scorpion-colossal",
+    "size": "colossal",
+    "targetHeight": 2.72,
+    "url": "/minis/tokens/monsters/monstrous-scorpion-colossal.glb",
+    "bytes": 193820,
+    "sha256": "67d72d5d87eacb1494e5964f268246e81811b0921475a7aee9efd0fccfe2d74f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.26
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-spider-huge",
+    "size": "huge",
+    "targetHeight": 1.38,
+    "url": "/minis/tokens/monsters/monstrous-spider-huge.glb",
+    "bytes": 140504,
+    "sha256": "b3ae6734b9e5d1c9f00539a04171bf961b52be3fdb7d8f70719522b31b2eb026",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-spider-gargantuan",
+    "size": "gargantuan",
+    "targetHeight": 1.86,
+    "url": "/minis/tokens/monsters/monstrous-spider-gargantuan.glb",
+    "bytes": 140596,
+    "sha256": "2c669b4654b92e9b0c0f9a310dccd108ef7784e135b9b9cec025fdd07e34a775",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-spider-colossal",
+    "size": "colossal",
+    "targetHeight": 2.46,
+    "url": "/minis/tokens/monsters/monstrous-spider-colossal.glb",
+    "bytes": 140856,
+    "sha256": "c51f1feb62fe9749992b312cfce48c2319b0d9f532a25222bff8ce4321bb12fb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.24
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
