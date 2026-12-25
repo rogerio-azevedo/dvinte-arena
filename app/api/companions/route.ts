@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db/client";
-import { character, gmHero, gmMember } from "@/lib/db/schema";
+import { character, gmHero, gmMember, heroCompanion } from "@/lib/db/schema";
 import {
   ANIMAL_COMPANION_TRICKS,
   computeAnimalCompanionSheet,
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
       { status: 503 },
     );
   }
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   if (!isAnimalCompanionsAllowedForUser(user.id, user.email)) {
     return Response.json({ error: "Recurso em homologação restrita." }, { status: 403 });
@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
       { status: 503 },
     );
   }
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   if (!isAnimalCompanionsAllowedForUser(user.id, user.email)) {
     return Response.json({ error: "Recurso em homologação restrita." }, { status: 403 });
@@ -204,7 +204,7 @@ export async function DELETE(request: NextRequest) {
       { status: 503 },
     );
   }
-  const user = await getSessionUser();
+  const user = await getSessionUser(request);
   if (!user) return Response.json({ error: "Não autenticado" }, { status: 401 });
   if (!isAnimalCompanionsAllowedForUser(user.id, user.email)) {
     return Response.json({ error: "Recurso em homologação restrita." }, { status: 403 });
@@ -215,9 +215,30 @@ export async function DELETE(request: NextRequest) {
     return Response.json({ error: "companionId obrigatório." }, { status: 400 });
   }
 
+  let actorRole: "gm" | "player" = "player";
+  const compRows = await db
+    .select({ campaignId: heroCompanion.campaignId })
+    .from(heroCompanion)
+    .where(eq(heroCompanion.id, parsed.data.companionId))
+    .limit(1);
+  if (compRows[0]?.campaignId) {
+    const memberRows = await db
+      .select({ role: gmMember.role })
+      .from(gmMember)
+      .where(
+        and(
+          eq(gmMember.campaignId, compRows[0].campaignId),
+          eq(gmMember.userId, user.id),
+          eq(gmMember.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (memberRows[0]?.role === "gm") actorRole = "gm";
+  }
+
   try {
     const dismissed = await dismissCompanionForOwner({
-      actor: { userId: user.id, email: user.email, role: "player" },
+      actor: { userId: user.id, email: user.email, role: actorRole },
       companionId: parsed.data.companionId,
     });
     return Response.json({ companionId: dismissed.id, status: dismissed.status });

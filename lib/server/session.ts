@@ -8,9 +8,10 @@ export interface UserRecord {
   image?: string | null;
 }
 
-export async function getSessionUser(): Promise<UserRecord | null> {
+export async function getSessionUser(request?: Request): Promise<UserRecord | null> {
   const session = await auth.api.getSession({
-    headers: await headers(),
+    headers: request ? request.headers : await headers(),
+    ...(request ? { query: { disableCookieCache: true } } : {}),
   });
   if (!session?.user) return null;
   return {
