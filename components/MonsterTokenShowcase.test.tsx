@@ -889,4 +889,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 22 aberrations with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Manto vivo\s*Grande/, "cloaker", "large", "505 ms"],
+      [/^Naga sombria\s*Grande/, "dark-naga", "large", "515 ms"],
+      [/^Escavador\s*Enorme/, "delver", "huge", "555 ms"],
+      [/^Destrachan\s*Grande/, "destrachan", "large", "515 ms"],
+      [/^Dríder\s*Grande/, "drider", "large", "510 ms"],
+      [/^Ladrão etéreo\s*Médio/, "ethereal-filcher", "medium", "455 ms"],
+      [/^Folugub\s*Médio/, "folugub", "medium", "440 ms"],
+      [/^Boca balbuciante\s*Médio/, "gibbering-mouther", "medium", "450 ms"],
+      [/^Grick\s*Médio/, "grick", "medium", "455 ms"],
+      [/^Naga guardiã\s*Grande/, "guardian-naga", "large", "520 ms"],
+      [/^Dríder\s*Grande/, "drider", "large", "510 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

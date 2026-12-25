@@ -1,0 +1,302 @@
+[
+  {
+    "id": "cloaker",
+    "size": "large",
+    "targetHeight": 1.48,
+    "url": "/minis/tokens/monsters/cloaker.glb",
+    "bytes": 68716,
+    "sha256": "de6da9fcb8112671dd64ebcde76260890544ed1c770e529b399b91fdd19e3504",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.28
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "dark-naga",
+    "size": "large",
+    "targetHeight": 1.58,
+    "url": "/minis/tokens/monsters/dark-naga.glb",
+    "bytes": 94336,
+    "sha256": "4fe021ca830990a59dd91253beeff2d09197893c10dcde985903183de6c453cf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "delver",
+    "size": "huge",
+    "targetHeight": 1.88,
+    "url": "/minis/tokens/monsters/delver.glb",
+    "bytes": 131676,
+    "sha256": "b07f4849b5662503c58374ec2d0372f5d478a597610642d1e82abcbc1f11ec01",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.24
+      },
+      {
+        "name": "Attack",
+        "duration": 1.11
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "destrachan",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/destrachan.glb",
+    "bytes": 144396,
+    "sha256": "8715ea2db1321051e7bac7d59a63fcbaddd72052184cd133f32751d4145ad6f1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 1.03
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "drider",
+    "size": "large",
+    "targetHeight": 1.7,
+    "url": "/minis/tokens/monsters/drider.glb",
+    "bytes": 272216,
+    "sha256": "2792a6002b5acd966138fd208e335015091275c9986f42d930f52d2cc07fbafb",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ethereal-filcher",
+    "size": "medium",
+    "targetHeight": 1.04,
+    "url": "/minis/tokens/monsters/ethereal-filcher.glb",
+    "bytes": 82304,
+    "sha256": "ac3f766d9de74f166278a9a815301d1c7cabfc0356bfa255b36cc79b7588c037",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 0.96
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "folugub",
+    "size": "medium",
+    "targetHeight": 0.78,
+    "url": "/minis/tokens/monsters/folugub.glb",
+    "bytes": 65032,
+    "sha256": "d7e4cdccc13d6b35bb5f72bd9c71b0965dd17c562277a9d29e8a00e4ff781a6f",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "gibbering-mouther",
+    "size": "medium",
+    "targetHeight": 0.84,
+    "url": "/minis/tokens/monsters/gibbering-mouther.glb",
+    "bytes": 214904,
+    "sha256": "949342c5dc932e541df561cb8eb8072be30a76801d51fd110a3442ceb8b88904",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.18
+      },
+      {
+        "name": "Attack",
+        "duration": 0.9
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "grick",
+    "size": "medium",
+    "targetHeight": 0.96,
+    "url": "/minis/tokens/monsters/grick.glb",
+    "bytes": 60508,
+    "sha256": "e98249fc59b8fc9a495a8840916f6251a7f30ce3bbeba2370b24ef88e4ecc7b2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack",
+        "duration": 0.91
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "guardian-naga",
+    "size": "large",
+    "targetHeight": 1.64,
+    "url": "/minis/tokens/monsters/guardian-naga.glb",
+    "bytes": 98860,
+    "sha256": "68c949db2dc0258837e0dc5b925cdd7b6af9c030e1c2ad0400b1db9d9a5d2094",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
