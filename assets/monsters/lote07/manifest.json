@@ -1,0 +1,418 @@
+[
+  {
+    "id": "seven-headed-hydra",
+    "label": "Hidra de sete cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/seven-headed-hydra.glb",
+    "targetHeight": 2.2,
+    "impactCueMs": 525,
+    "bytes": 1661216,
+    "sha256": "301590beb6b80ae405c8b3701995e0a52a934492cb865f37530447114ff1a1ca",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.05
+      },
+      {
+        "name": "Attack_Head7",
+        "duration": 1.05
+      },
+      {
+        "name": "Attack_Head2",
+        "duration": 1.05
+      },
+      {
+        "name": "Attack_Head5",
+        "duration": 1.05
+      }
+    ]
+  },
+  {
+    "id": "eight-headed-hydra",
+    "label": "Hidra de oito cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/eight-headed-hydra.glb",
+    "targetHeight": 2.22,
+    "impactCueMs": 530,
+    "bytes": 1642772,
+    "sha256": "895c458ac74dad7599c75735a2b7355b92eb921871bd9ebb4ae544de8735b52e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack_Head8",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack_Head2",
+        "duration": 1.06
+      },
+      {
+        "name": "Attack_Head6",
+        "duration": 1.06
+      }
+    ]
+  },
+  {
+    "id": "nine-headed-hydra",
+    "label": "Hidra de nove cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/nine-headed-hydra.glb",
+    "targetHeight": 2.24,
+    "impactCueMs": 535,
+    "bytes": 1790164,
+    "sha256": "dae47fb9d5e97e74a5d57885c4cfd85c5a20dffb8bd177fca558170905166a5e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.07
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.07
+      },
+      {
+        "name": "Attack_Head9",
+        "duration": 1.07
+      },
+      {
+        "name": "Attack_Head3",
+        "duration": 1.07
+      },
+      {
+        "name": "Attack_Head6",
+        "duration": 1.07
+      }
+    ]
+  },
+  {
+    "id": "ten-headed-hydra",
+    "label": "Hidra de dez cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/ten-headed-hydra.glb",
+    "targetHeight": 2.26,
+    "impactCueMs": 540,
+    "bytes": 1936944,
+    "sha256": "7293fb0ce8e3138b8ef12404d711ff8b2d7e1167aba706896267c9cf8c49d992",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.08
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack_Head10",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack_Head3",
+        "duration": 1.08
+      },
+      {
+        "name": "Attack_Head7",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "eleven-headed-hydra",
+    "label": "Hidra de onze cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/eleven-headed-hydra.glb",
+    "targetHeight": 2.28,
+    "impactCueMs": 545,
+    "bytes": 2069524,
+    "sha256": "4b450691993817ef99f71eac4fff464d508c090ca0c0cf6dedb30b29e00bdeab",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.09
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.09
+      },
+      {
+        "name": "Attack_Head11",
+        "duration": 1.09
+      },
+      {
+        "name": "Attack_Head3",
+        "duration": 1.09
+      },
+      {
+        "name": "Attack_Head8",
+        "duration": 1.09
+      }
+    ]
+  },
+  {
+    "id": "twelve-headed-hydra",
+    "label": "Hidra de doze cabeças",
+    "size": "huge",
+    "url": "/minis/tokens/monsters/twelve-headed-hydra.glb",
+    "targetHeight": 2.3,
+    "impactCueMs": 550,
+    "bytes": 2218988,
+    "sha256": "8f5344886268e2e1c33ba88b42086a1ce248ffaf7f1ff86a7a54d364585422ab",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.66
+      },
+      {
+        "name": "Walk",
+        "duration": 1.145
+      },
+      {
+        "name": "Attack",
+        "duration": 1.1
+      },
+      {
+        "name": "Hit",
+        "duration": 0.525
+      },
+      {
+        "name": "Death",
+        "duration": 1.495
+      },
+      {
+        "name": "Attack_Head1",
+        "duration": 1.1
+      },
+      {
+        "name": "Attack_Head12",
+        "duration": 1.1
+      },
+      {
+        "name": "Attack_Head3",
+        "duration": 1.1
+      },
+      {
+        "name": "Attack_Head9",
+        "duration": 1.1
+      }
+    ]
+  },
+  {
+    "id": "hieracosphinx",
+    "label": "Hieracosfinge",
+    "size": "large",
+    "url": "/minis/tokens/monsters/hieracosphinx.glb",
+    "targetHeight": 1.52,
+    "impactCueMs": 475,
+    "bytes": 342952,
+    "sha256": "48f18b25dc3b85df1210f7d71cd535bff4f83d45ff58c6678706b3555284ca03",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.42
+      }
+    ]
+  },
+  {
+    "id": "criosphinx",
+    "label": "Criosfinge",
+    "size": "large",
+    "url": "/minis/tokens/monsters/criosphinx.glb",
+    "targetHeight": 1.58,
+    "impactCueMs": 505,
+    "bytes": 386004,
+    "sha256": "20835f55a966723ddae4cb1d2c0aa50573c422a59ec77c94f72d5d9887f09de8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.01
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.42
+      }
+    ]
+  },
+  {
+    "id": "gynosphinx",
+    "label": "Ginosfinge",
+    "size": "large",
+    "url": "/minis/tokens/monsters/gynosphinx.glb",
+    "targetHeight": 1.56,
+    "impactCueMs": 495,
+    "bytes": 390748,
+    "sha256": "fccfc7cc066f153b9a85484104edf43149fe50b92de1fd24aa70195256390c26",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 0.99
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.42
+      }
+    ]
+  },
+  {
+    "id": "androsphinx",
+    "label": "Androsfinge",
+    "size": "large",
+    "url": "/minis/tokens/monsters/androsphinx.glb",
+    "targetHeight": 1.68,
+    "impactCueMs": 525,
+    "bytes": 443308,
+    "sha256": "b05ac8c348cae7ab9e37b553d001aa80b6f2db2e6860ea4ea453b4fa7ca599a1",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.7
+      },
+      {
+        "name": "Walk",
+        "duration": 1.66
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.42
+      }
+    ]
+  }
+]

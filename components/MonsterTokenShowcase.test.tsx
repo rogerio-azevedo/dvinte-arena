@@ -453,4 +453,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 07 hydras (7-12) and winged sphinxes with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Hidra de sete cabeças\s*Enorme/, "seven-headed-hydra", "huge", "525 ms"],
+      [/^Hidra de oito cabeças\s*Enorme/, "eight-headed-hydra", "huge", "530 ms"],
+      [/^Hidra de nove cabeças\s*Enorme/, "nine-headed-hydra", "huge", "535 ms"],
+      [/^Hidra de dez cabeças\s*Enorme/, "ten-headed-hydra", "huge", "540 ms"],
+      [/^Hidra de onze cabeças\s*Enorme/, "eleven-headed-hydra", "huge", "545 ms"],
+      [/^Hidra de doze cabeças\s*Enorme/, "twelve-headed-hydra", "huge", "550 ms"],
+      [/^Hieracosfinge\s*Grande/, "hieracosphinx", "large", "475 ms"],
+      [/^Criosfinge\s*Grande/, "criosphinx", "large", "505 ms"],
+      [/^Ginosfinge\s*Grande/, "gynosphinx", "large", "495 ms"],
+      [/^Androsfinge\s*Grande/, "androsphinx", "large", "525 ms"],
+      [/^Androsfinge\s*Grande/, "androsphinx", "large", "525 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });
