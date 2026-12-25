@@ -1,0 +1,389 @@
+[
+  {
+    "id": "horse-light",
+    "label": "Cavalo leve",
+    "displayName": "Cavalo leve",
+    "url": "/minis/tokens/monsters/horse-light.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.9199999999999999,
+    "targetHeight": 1.38,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 510,
+    "walkTimeScale": 1.18,
+    "monsterIds": [
+      "horse-light"
+    ],
+    "notes": "Montaria veloz alazã com crina escura, sela leve de viagem e golpe de cascos dianteiros.",
+    "bytes": 493988,
+    "sha256": "564ab6efc09bd70706931d21d06d1eb9ea39092d003f71e9358b07b4b838b502",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.96,
+      "Attack": 1.02,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "horse-heavy",
+    "label": "Cavalo pesado",
+    "displayName": "Cavalo pesado",
+    "url": "/minis/tokens/monsters/horse-heavy.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.9866666666666667,
+    "targetHeight": 1.48,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 550,
+    "walkTimeScale": 1,
+    "heavyImpactShake": 0.14,
+    "monsterIds": [
+      "horse-heavy"
+    ],
+    "notes": "Cavalo de tração tordilho-escuro com peito largo, arreio de colarinho e boletos peludos.",
+    "bytes": 493020,
+    "sha256": "30f974e4e3ff4f390f11d30c4125fa496623a52a7460c01ac6bae2dac317f240",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.96,
+      "Attack": 1.1,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "mule",
+    "label": "Mula",
+    "displayName": "Mula",
+    "url": "/minis/tokens/monsters/mule.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.8533333333333334,
+    "targetHeight": 1.28,
+    "previewYaw": -0.76,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 500,
+    "walkTimeScale": 0.96,
+    "monsterIds": [
+      "mule"
+    ],
+    "notes": "Mula de carga pardo-acinzentada com orelhas longas, crina curta ereta, focinho claro e alforjes.",
+    "bytes": 497472,
+    "sha256": "30e2030ab804fa887f9a69db4bfb23aabd8ea3c22eb1f10f03114e21f616c5fa",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.96,
+      "Attack": 1,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "warhorse-light",
+    "label": "Cavalo de guerra leve",
+    "displayName": "Cavalo de guerra leve",
+    "url": "/minis/tokens/monsters/warhorse-light.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.96,
+    "targetHeight": 1.44,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 515,
+    "walkTimeScale": 1.15,
+    "heavyImpactShake": 0.16,
+    "monsterIds": [
+      "warhorse-light"
+    ],
+    "notes": "Corcel de guerra escuro com barda de couro cravado, gualdrapa carmesim e testeira reforçada.",
+    "bytes": 510256,
+    "sha256": "f498b0404696c1a3799b2c63f370983d15a2bca228e9194173c601465934b706",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.96,
+      "Attack": 1.03,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "warhorse-heavy",
+    "label": "Cavalo de guerra pesado",
+    "displayName": "Cavalo de guerra pesado",
+    "url": "/minis/tokens/monsters/warhorse-heavy.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 1.04,
+    "targetHeight": 1.56,
+    "previewYaw": -0.78,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 560,
+    "walkTimeScale": 1.02,
+    "heavyImpactShake": 0.24,
+    "monsterIds": [
+      "warhorse-heavy"
+    ],
+    "notes": "Destrier pesado com barda completa de aço e latão, crinal articulado e gualdrapa azul-real.",
+    "bytes": 588880,
+    "sha256": "8a72d9350110fe2965d8536dbe0c871e4d801cf7a4103df2957b54b000c2bf42",
+    "seconds": {
+      "Idle": 2.6,
+      "Walk": 0.96,
+      "Attack": 1.12,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "bear-black",
+    "label": "Urso negro",
+    "displayName": "Urso negro",
+    "url": "/minis/tokens/monsters/bear-black.glb",
+    "kind": "embedded",
+    "size": "medium",
+    "footprintLabel": "Médio · 1×1 (quadrúpede)",
+    "scale": 0.8666666666666667,
+    "targetHeight": 0.78,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 470,
+    "walkTimeScale": 1.05,
+    "monsterIds": [
+      "bear-black"
+    ],
+    "notes": "Urso negro Médio (1×1) de pelagem escura, focinho castanho-claro e patada erguida.",
+    "bytes": 451824,
+    "sha256": "9e72634bedfea75dcba851ef262ad776eb399837d8cb9211c0bd6af4efe00ff7",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 0.9400000000000001,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "bear-brown",
+    "label": "Urso pardo",
+    "displayName": "Urso pardo",
+    "url": "/minis/tokens/monsters/bear-brown.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.8533333333333334,
+    "targetHeight": 1.28,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 520,
+    "walkTimeScale": 0.98,
+    "heavyImpactShake": 0.2,
+    "monsterIds": [
+      "bear-brown"
+    ],
+    "notes": "Urso pardo Grande (2×2) com corcova muscular nos ombros, pelagem canela e garras curvas.",
+    "bytes": 453096,
+    "sha256": "d0111cdb760173ba23e97686fbd2ab0da1df7bc0d0e4533916b286706215f9c6",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 1.04,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "bear-polar",
+    "label": "Urso polar",
+    "displayName": "Urso polar",
+    "url": "/minis/tokens/monsters/bear-polar.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.88,
+    "targetHeight": 1.32,
+    "previewYaw": -0.68,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 525,
+    "walkTimeScale": 1,
+    "heavyImpactShake": 0.2,
+    "monsterIds": [
+      "bear-polar"
+    ],
+    "notes": "Urso polar ártico com pescoço mais alongado, crânio afilado, pelagem marfim e patas largas.",
+    "bytes": 453560,
+    "sha256": "3d953281964354e54933a918e6fbbae201faf1829cd018d34746cb8cd343201d",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 1.05,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "dire-bear",
+    "label": "Urso atroz",
+    "displayName": "Urso atroz",
+    "url": "/minis/tokens/monsters/dire-bear.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 0.9866666666666667,
+    "targetHeight": 1.48,
+    "previewYaw": -0.66,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 545,
+    "walkTimeScale": 0.94,
+    "heavyImpactShake": 0.28,
+    "monsterIds": [
+      "dire-bear"
+    ],
+    "notes": "Urso atroz pré-histórico com cristas ósseas nos ombros e dorso, presas salientes e garras longas.",
+    "bytes": 453536,
+    "sha256": "9edf1c1fabb19243eb06c44b9ad16b5f59c30b0f205cf931ef3d0e2192ff5e4a",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 1.09,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  },
+  {
+    "id": "legendary-bear",
+    "label": "Urso lendário",
+    "displayName": "Urso lendário",
+    "url": "/minis/tokens/monsters/legendary-bear.glb",
+    "kind": "embedded",
+    "size": "large",
+    "footprintLabel": "Grande · 2×2 (quadrúpede)",
+    "scale": 1.0533333333333335,
+    "targetHeight": 1.58,
+    "previewYaw": -0.66,
+    "attack": "melee",
+    "clips": {
+      "idle": "Idle",
+      "walk": "Walk",
+      "hit": "Hit",
+      "death": "Death"
+    },
+    "attackClips": {
+      "melee": "Attack",
+      "natural": "Attack"
+    },
+    "impactCueMs": 560,
+    "walkTimeScale": 1.02,
+    "heavyImpactShake": 0.34,
+    "monsterIds": [
+      "legendary-bear"
+    ],
+    "notes": "Urso lendário ancestral com juba prateada, porte monumental, cicatrizes de batalha e olhar âmbar.",
+    "bytes": 476732,
+    "sha256": "6814cff1b12918f48d42d1c3cd9836c396922484d3702625070397c75315ca77",
+    "seconds": {
+      "Idle": 2.8,
+      "Walk": 1.18,
+      "Attack": 1.12,
+      "Hit": 0.52,
+      "Death": 1.38
+    }
+  }
+]

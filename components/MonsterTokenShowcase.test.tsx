@@ -281,4 +281,36 @@ describe("MonsterTokenShowcase", () => {
     }
   });
 
+  test("switches directly across Lote 01 equids and bears with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/Cavalo leve/, "horse-light", "large", "510 ms"],
+      [/Cavalo pesado/, "horse-heavy", "large", "550 ms"],
+      [/Mula/, "mule", "large", "500 ms"],
+      [/Cavalo de guerra leve/, "warhorse-light", "large", "515 ms"],
+      [/Cavalo de guerra pesado/, "warhorse-heavy", "large", "560 ms"],
+      [/Urso negro/, "bear-black", "medium", "470 ms"],
+      [/Urso pardo/, "bear-brown", "large", "520 ms"],
+      [/Urso polar/, "bear-polar", "large", "525 ms"],
+      [/Urso atroz/, "dire-bear", "large", "545 ms"],
+      [/Urso lendário/, "legendary-bear", "large", "560 ms"],
+      [/Cavalo leve/, "horse-light", "large", "510 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Mover" }));
+      expect(board.getAttribute("data-move-actor")).toBe(board.getAttribute("data-actor"));
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(board.getAttribute("data-fx-kind")).toBe("natural");
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+      expect(screen.getByRole("status").textContent).toContain("Death");
+    }
+  });
+
 });
