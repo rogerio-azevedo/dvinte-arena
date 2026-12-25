@@ -680,6 +680,13 @@ export function validateTransformationRequest(
   let canVoluntarilyRevert = true;
 
   if (input.sourceKind === "wild-shape") {
+    if (actor.companionMeta) {
+      return {
+        ok: false,
+        code: "invalid-source",
+        error: `${actor.name} é um companheiro independente e não compartilha a Forma Selvagem do dono.`,
+      };
+    }
     const druidLevel = actor.druidLevel ?? 0;
     const limits = druidWildShapeLimits(druidLevel);
     if (!limits) {

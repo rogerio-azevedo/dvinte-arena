@@ -1521,7 +1521,8 @@ export class BoardScene {
               ? "DORMINDO"
               : ""
         : "";
-    const label = conditionLabel(combatant) || stanceLabel;
+    const companionLabel = combatant.companionMeta ? "COMPANHEIRO" : "";
+    const label = conditionLabel(combatant) || stanceLabel || companionLabel;
     const raging = isRaging(combatant.conditions);
     const ringKey = `${combatant.team}|${label}|${raging ? 1 : 0}`;
     if (ringKey !== mini.ringKey) {
@@ -3079,5 +3080,8 @@ export function figureLoadoutKey(combatant: Combatant): string {
   const formKey = combatant.activeTransformation
     ? `${combatant.activeTransformation.formId}@${combatant.activeTransformation.formRevision}`
     : "base";
-  return `${combatantVisualMiniId(combatant) ?? ""}:${combatant.size}:${formKey}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
+  const companionKey = combatant.companionMeta
+    ? `companion:${combatant.companionMeta.companionId}`
+    : "self";
+  return `${combatantVisualMiniId(combatant) ?? ""}:${combatant.size}:${formKey}:${companionKey}:${figureWeaponId(combatant) ?? ""}:${combatant.shieldBonus > 0 ? 1 : 0}`;
 }

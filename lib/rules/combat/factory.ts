@@ -35,6 +35,7 @@ export function makeCombatant(input: {
   miniId?: string;
   portrait?: Combatant["portrait"];
   ownerId?: string;
+  companionMeta?: Combatant["companionMeta"];
   size?: Size;
   armorBonus?: number;
   shieldBonus?: number;
@@ -110,6 +111,7 @@ export function makeCombatant(input: {
     name: input.name,
     team: input.team,
     ownerId: input.ownerId,
+    ...(input.companionMeta ? { companionMeta: { ...input.companionMeta } } : {}),
     kind: input.kind ?? (input.team === "party" ? "pc" : "monster"),
     miniId: input.miniId,
     ...(input.portrait ? { portrait: input.portrait } : {}),

@@ -986,11 +986,25 @@ export interface CombatantArtifactPowerSnapshot {
   };
 }
 
+/**
+ * Metadados de vínculo de companheiro animal, familiar ou montaria especial como combatente independente.
+ * Contrato compartilhado: companheiro nunca é segundo token do dono, nunca herda Forma Selvagem
+ * nem bônus de Metamorfo de Guerra do dono, e sobrevive intacto às transformações/reversões do dono.
+ */
+export interface CombatantCompanionMeta {
+  companionId: string;
+  ownerCombatantId: string;
+  kind: "animal-companion" | "familiar" | "special-mount";
+  speciesId: string;
+}
+
 export interface Combatant {
   id: string;
   name: string;
   team: Team;
   ownerId?: string;
+  /** Identidade opcional quando o combatente é um companheiro/familiar independente vinculado a outro combatente. */
+  companionMeta?: CombatantCompanionMeta;
   kind: "pc" | "monster";
   miniId?: string;
   portrait?: CharacterPortrait;

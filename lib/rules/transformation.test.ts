@@ -20,6 +20,7 @@ import {
 import {
   COMBAT_ROUND_SECONDS,
   canCastSpellInCurrentForm,
+  deriveTransformedAttacks,
   deriveTransformedSpecialAbilities,
   formatTransformationDurationPt,
   isEligiblePolymorphForm,
@@ -27,7 +28,9 @@ import {
   listEligibleTransformationForms,
   parseMonsterHitDiceCount,
   tickTransformationGameTime,
+  validateTransformationRequest,
 } from "@/lib/rules/transformation";
+import { isWarshaperTransformed } from "@/lib/rules/warshaper";
 import type { ArenaMap, CharacterBuild, Combatant } from "@/lib/rules/types";
 
 function openMap(width = 10, height = 10, walls: string[] = []): ArenaMap {
@@ -830,5 +833,134 @@ describe("Fatia B — Magia Natural, Polymorph (Troll das Cavernas), Dissipaçã
     const aiChoice2 = chooseMonsterAction(afterAiTransform);
     expect(aiChoice2.type).not.toBe("transform");
     expect(aiChoice2.type).not.toBe("revert-form");
+  });
+
+  test("Coordenação com Companheiro Animal independente: Summit transformado em Fleshraker e Dino Sauro (6 DV, FOR 18/DES 20/AN +8) coexistem sem mistura de ficha, colisão ou bônus de Metamorfo", () => {
+    const summit = combatantFromBuild(makeDruidWarshaperBuild({ id: "hero-summit" }), { x: 3, y: 3 });
+    summit.initiativeBonus = 25;
+
+    // Companheiro animal Fleshraker (Druida efetivo 8-3=5 -> +2 DV total 6, +2 AN total +8, +1 FOR/DES -> 18/20)
+    const baseFleshraker = MONSTERS.find((m) => m.id === "fleshraker")!;
+    const dinoDerived = deriveTransformedAttacks(baseFleshraker);
+    const dinoSauro = makeCombatant({
+      id: "companion-dino-sauro",
+      name: "Dino Sauro",
+      team: "party",
+      kind: "monster",
+      miniId: "fleshraker",
+      position: { x: 4, y: 3 }, // adjacente ao Summit — deve bloquear sobreposição ao crescer para Grande!
+      size: "medium",
+      reachFeet: 5,
+      speed: 50,
+      level: 6,
+      bab: 4, // 6 DV Animal (3/4 BBA = +4)
+      hp: 45,
+      naturalArmor: 8,
+      abilities: { str: 18, dex: 20, con: 15, int: 2, wis: 14, cha: 12 },
+      attacks: dinoDerived.attacks,
+      naturalSlots: dinoDerived.naturalSlots,
+      abilitiesSpec: baseFleshraker.abilitiesSpec,
+      companionMeta: {
+        companionId: "dino-sauro",
+        ownerCombatantId: "hero-summit",
+        kind: "animal-companion",
+        speciesId: "fleshraker",
+      },
+      // Mesmo se alguém erroneamente passasse warshaperLevel/druidLevel, o contrato isola o companheiro!
+      warshaperLevel: 5,
+      druidLevel: 8,
+      wildShapeUsesMax: 3,
+    });
+    dinoSauro.initiativeBonus = 15;
+
+    const enemy = makeDummyEnemy({ position: { x: 8, y: 3 }, initiativeBonus: -20 });
+    let state = startCombat({
+      seed: 303,
+      party: [summit, dinoSauro],
+      monsters: [enemy],
+      map: openMap(),
+    });
+
+    // 1. Companheiro nunca herda Forma Selvagem nem bônus de Metamorfo de Guerra
+    const illegalCompanionWildShape = validateTransformationRequest(
+      state,
+      state.combatants.find((c) => c.id === "companion-dino-sauro")!,
+      { sourceKind: "wild-shape", formId: "megaraptor" },
+    );
+    expect(illegalCompanionWildShape.ok).toBe(false);
+    if (!illegalCompanionWildShape.ok) {
+      expect(illegalCompanionWildShape.code).toBe("invalid-source");
+    }
+
+    // 2. Summit se transforma em Fleshraker -> dois Fleshrakers simultâneos e distinguíveis no time aliado!
+    state = applyAction(state, {
+      type: "transform",
+      actorId: "hero-summit",
+      formId: "fleshraker",
+      transformationSource: "wild-shape",
+    });
+
+    const summitFleshraker = state.combatants.find((c) => c.id === "hero-summit")!;
+    const dinoAfterSummitTransform = state.combatants.find((c) => c.id === "companion-dino-sauro")!;
+
+    expect(summitFleshraker.miniId).toBe("fleshraker");
+    expect(dinoAfterSummitTransform.miniId).toBe("fleshraker");
+    expect(figureLoadoutKey(summitFleshraker)).not.toBe(figureLoadoutKey(dinoAfterSummitTransform));
+
+    // Summit recebe bônus de Metamorfo (+4 FOR/+4 CON, +26 PV, alcance 10 pés); Dino mantém ficha própria intacta!
+    expect(summitFleshraker.abilities.str).toBe(21); // 17 + 4
+    expect(summitFleshraker.abilities.con).toBe(19); // 15 + 4
+    expect(summitFleshraker.reachFeet).toBe(10);
+    expect(dinoAfterSummitTransform.abilities.str).toBe(18);
+    expect(dinoAfterSummitTransform.abilities.dex).toBe(20);
+    expect(dinoAfterSummitTransform.abilities.con).toBe(15);
+    expect(dinoAfterSummitTransform.naturalArmor).toBe(8);
+    expect(dinoAfterSummitTransform.reachFeet).toBe(5);
+    expect(dinoAfterSummitTransform.hp).toBe(45);
+    expect(dinoAfterSummitTransform.maxHp).toBe(45);
+    expect(dinoAfterSummitTransform.activeTransformation).toBeUndefined();
+    expect(isWarshaperTransformed(summitFleshraker, 1)).toBe(true);
+    expect(isWarshaperTransformed(dinoAfterSummitTransform, 1)).toBe(false);
+
+    // 3. Summit usa Multiforme para Megaraptor (Grande 2×2): âncora NUNCA sobrepõe o quadrado (4,3) de Dino Sauro!
+    state = applyAction(state, { type: "end-turn", actorId: "hero-summit" });
+    state = applyAction(state, { type: "end-turn", actorId: "companion-dino-sauro" });
+    state = applyAction(state, { type: "end-turn", actorId: "enemy-1" });
+    state = applyAction(state, {
+      type: "transform",
+      actorId: "hero-summit",
+      formId: "megaraptor",
+      transformationSource: "wild-shape",
+    });
+
+    const summitMega = state.combatants.find((c) => c.id === "hero-summit")!;
+    const dinoDuringMega = state.combatants.find((c) => c.id === "companion-dino-sauro")!;
+    expect(summitMega.size).toBe("large");
+    const megaCells = [
+      { x: summitMega.position.x, y: summitMega.position.y },
+      { x: summitMega.position.x + 1, y: summitMega.position.y },
+      { x: summitMega.position.x, y: summitMega.position.y + 1 },
+      { x: summitMega.position.x + 1, y: summitMega.position.y + 1 },
+    ];
+    expect(
+      megaCells.some((c) => c.x === dinoDuringMega.position.x && c.y === dinoDuringMega.position.y),
+    ).toBe(false);
+
+    // 4. Dano sofrido em Dino Sauro permanece independente quando Summit reverte à forma natural
+    dinoDuringMega.hp -= 12;
+    state = applyAction(state, { type: "end-turn", actorId: "hero-summit" });
+    state = applyAction(state, { type: "end-turn", actorId: "companion-dino-sauro" });
+    state = applyAction(state, { type: "end-turn", actorId: "enemy-1" });
+    state = applyAction(state, { type: "revert-form", actorId: "hero-summit" });
+
+    const summitReverted = state.combatants.find((c) => c.id === "hero-summit")!;
+    const dinoAfterRevert = state.combatants.find((c) => c.id === "companion-dino-sauro")!;
+    expect(summitReverted.activeTransformation).toBeUndefined();
+    expect(dinoAfterRevert.id).toBe("companion-dino-sauro");
+    expect(dinoAfterRevert.hp).toBe(33);
+    expect(dinoAfterRevert.maxHp).toBe(45);
+    expect(dinoAfterRevert.abilities.str).toBe(18);
+    expect(dinoAfterRevert.abilities.dex).toBe(20);
+    expect(dinoAfterRevert.naturalArmor).toBe(8);
   });
 });

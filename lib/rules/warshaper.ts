@@ -84,11 +84,12 @@ const WEAPON_KIND_PATTERN: Record<MorphicWeaponKind, RegExp> = {
   sting: /sting|ferrao|ferrão/i,
 };
 
-/** Retorna true somente se o personagem tem nível mínimo de Metamorfo de Guerra E está fora da forma natural. */
+/** Retorna true somente se o personagem (nunca um companheiro animal/familiar) tem nível mínimo de Metamorfo de Guerra E está fora da forma natural. */
 export function isWarshaperTransformed(
-  actor: Pick<Combatant, "warshaperLevel" | "activeTransformation">,
+  actor: Pick<Combatant, "warshaperLevel" | "activeTransformation" | "companionMeta">,
   minLevel = 1,
 ): boolean {
+  if (actor.companionMeta) return false;
   return (actor.warshaperLevel ?? 0) >= minLevel && Boolean(actor.activeTransformation);
 }
 
@@ -111,11 +112,11 @@ export function morphicBodyAbilityBonuses(
   return { str: 4, con: 4 };
 }
 
-/** Bônus de PV de Corpo Mórfico (+2 PV atuais e máximos por DV/nível — não são PV temporários comuns). */
+/** Bônus de PV de Corpo Mórfico (+2 PV atuais e máximos por DV/nível — não são PV temporários comuns; nunca aplicado a companheiros). */
 export function morphicBodyHpBonusForActor(
-  actor: Pick<Combatant, "warshaperLevel" | "level">,
+  actor: Pick<Combatant, "warshaperLevel" | "level" | "companionMeta">,
 ): number {
-  if ((actor.warshaperLevel ?? 0) < 2) return 0;
+  if (actor.companionMeta || (actor.warshaperLevel ?? 0) < 2) return 0;
   return 2 * Math.max(1, actor.level);
 }
 
