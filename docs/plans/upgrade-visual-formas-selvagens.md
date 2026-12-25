@@ -5,7 +5,7 @@ Objetivo: elevar qualidade visual de todas as formas selvagens disponíveis no m
 ## Inventário real
 O resolvedor `listEligibleTransformationForms(actor, "wild-shape")` em lib/rules/transformation.ts retornou 53 formas no perfil Druida 8/Metamorfo de Guerra 5 (nível total 13), e 76 no Druida 20, sem filtro artificial. Todas foram marcadas unique, mas qualidade visual não equivale a cobertura. Usar essa função para reconstruir a lista na base atual; não usar todos os monstros animal indiscriminadamente. Priorizar formas do Summit e opções que o Rogério citou: urso polar, águia. Nenhuma mudança de fichas ou dados privados é necessária.
 
-**Primeiro lote sugerido:** bear-polar, eagle, bear-brown, bear-black, dire-bear, dire-lion, tiger, dire-wolf, fleshraker, megaraptor (verifique se já são Codex premium; se sim, manter e antecipar próximas formas). 
+**Primeiro lote sugerido:** bear-polar, eagle, bear-brown, bear-black, dire-bear, dire-lion, tiger, dire-wolf, fleshraker, megaraptor (verifique se já são Codex premium; se sim, manter e antecipar próximas formas).
 **53 Summit:** fleshraker, megaraptor, deinonychus, bear-brown, bear-polar, dire-wolf, dire-lion, tiger, wolf, bear-black, eagle, dire-boar, dire-ape, octopus-giant, rhinoceros, shark-large, bison, dire-wolverine, lion, warhorse-heavy, dire-bat, manta-ray, ape, camel, wolverine, warhorse-light, horse-light, horse-heavy, constrictor-snake, crocodile, dire-weasel, cheetah, boar, lizard-monitor, leopard, squid, mule, dire-badger, shark-medium, snake-large-viper, porpoise, donkey, dog-riding, hyena, octopus, pony, pony-war, snake-medium-viper, baboon, dog, dire-rat, badger, snake-small-viper.
 **23 adicionais Druida20:** legendary-bear, tyrannosaurus, dire-shark, dire-tiger, triceratops, squid-giant, dire-bear, constrictor-snake-giant, elephant, elasmosaurus, shark-huge, orca, crocodile-giant, snake-huge-viper, owl, hawk, monkey, weasel, cat, lizard, raven, rat, snake-tiny-viper.
 Este inventário representa as formas que o aplicativo expõe hoje, não uma declaração de implementação completa de toda a Forma Selvagem 3.5.
@@ -34,3 +34,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 - [Lote 03 · 10 modelos](wildshape/03.png) — Modela espiras contínuas, pele dos tubarões e perfis dos dinossauros.
 
 - [Lote 06 · 7 modelos](wildshape/06.png) — Aplica pigmentação aos cefalópodes e refina orca, rinoceronte e carcaju.
+
+- [Lote 01 · 5 modelos](wildshape/01.png) — Refina a musculatura das montarias e ajusta a proteção do cavalo de guerra.

@@ -27,8 +27,8 @@
       "horse-light"
     ],
     "notes": "Montaria veloz alazã com crina escura, sela leve de viagem e golpe de cascos dianteiros.",
-    "bytes": 493988,
-    "sha256": "564ab6efc09bd70706931d21d06d1eb9ea39092d003f71e9358b07b4b838b502",
+    "bytes": 533052,
+    "sha256": "f8c3e5fb7f19178fab23f15e7bb359381a81c52f9d0cc7ba3130d83a6a4a3e24",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.96,
@@ -66,8 +66,8 @@
       "horse-heavy"
     ],
     "notes": "Cavalo de tração tordilho-escuro com peito largo, arreio de colarinho e boletos peludos.",
-    "bytes": 493020,
-    "sha256": "30f974e4e3ff4f390f11d30c4125fa496623a52a7460c01ac6bae2dac317f240",
+    "bytes": 537260,
+    "sha256": "6751fbfcdadf6e54f1384885bf60b3023d3fa5a07ec6a5540bf85d5a7ba02ed5",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.96,
@@ -104,8 +104,8 @@
       "mule"
     ],
     "notes": "Mula de carga pardo-acinzentada com orelhas longas, crina curta ereta, focinho claro e alforjes.",
-    "bytes": 497472,
-    "sha256": "30e2030ab804fa887f9a69db4bfb23aabd8ea3c22eb1f10f03114e21f616c5fa",
+    "bytes": 514756,
+    "sha256": "82faf1de54e93ce1e31b68c90c08b7a0b36afc142182966e35bf51f61a2c10ef",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.96,
@@ -143,8 +143,8 @@
       "warhorse-light"
     ],
     "notes": "Corcel de guerra escuro com barda de couro cravado, gualdrapa carmesim e testeira reforçada.",
-    "bytes": 510256,
-    "sha256": "f498b0404696c1a3799b2c63f370983d15a2bca228e9194173c601465934b706",
+    "bytes": 533580,
+    "sha256": "c7d8248413869725034af8539d5c60501ade4357e86448901a9075a0a68b594b",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.96,
@@ -182,8 +182,8 @@
       "warhorse-heavy"
     ],
     "notes": "Destrier pesado com barda completa de aço e latão, crinal articulado e gualdrapa azul-real.",
-    "bytes": 588880,
-    "sha256": "8a72d9350110fe2965d8536dbe0c871e4d801cf7a4103df2957b54b000c2bf42",
+    "bytes": 662824,
+    "sha256": "75d257901fdc49288a2e00e2cf92670ba395b1a2bdaa45c4bc8439b989eb8ee3",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.96,

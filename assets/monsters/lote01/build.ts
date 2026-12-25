@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import { surface } from "../wildshape/surface";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -6,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { BESTIARIO_LOTE01_TOKENS } from "../../../lib/minis/bestiario-lote01";
 import { exportGlb } from "../../../scripts/tokens/export";
-import { sculpt, joint, type Point } from "../forja/sculpt";
+import { joint, type Point } from "../forja/sculpt";
 import { animateLote01, type LegRig, type Lote01Rig } from "./motion";
 
 const SIDES: readonly (-1 | 1)[] = [-1, 1];
@@ -280,7 +281,7 @@ function optimizeGeometry(root: T.Group) {
 
 function buildEquid(id: string): Lote01Rig {
   const s = EQUID_SPECS[id]!;
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, box, rod, plate, curl, finish } = brush;
 
   const root = new T.Group();
@@ -475,7 +476,7 @@ function buildEquid(id: string): Lote01Rig {
       plate(
         body,
         royalBlue,
-        [side * (s.chestW * 0.98), 0.12, 0.46],
+        [side * (s.chestW * 1.22), 0.12, 0.46],
         [
           [0, 0.16],
           [0.94, 0.16],
@@ -489,7 +490,7 @@ function buildEquid(id: string): Lote01Rig {
       plate(
         body,
         gold,
-        [side * (s.chestW * 1.0), -0.22, 0.48],
+        [side * (s.chestW * 1.24), -0.22, 0.48],
         [
           [0, 0.035],
           [0.98, 0.035],
@@ -505,8 +506,8 @@ function buildEquid(id: string): Lote01Rig {
     rock(body, steel, [0, 0.07, s.barrelL * 0.62], [s.chestW * 1.14, s.barrelH * 0.94, 0.28], [-0.16, 0, 0], true);
     rock(body, steel, [0, 0.09, -s.barrelL * 0.6], [s.chestW * 1.12, s.barrelH * 0.9, 0.3], [0.14, 0, 0], true);
     for (const side of SIDES) {
-      rock(body, steelDark, [side * (s.chestW * 0.98), 0.12, 0.0], [0.06, 0.18, 0.3], [0, 0, side * 0.12], true);
-      rod(body, gold, [side * (s.chestW * 1.03), 0.12, -0.22], [side * (s.chestW * 1.03), 0.12, 0.22], 0.016, 0.016, 5);
+      rock(body, steelDark, [side * (s.chestW * 1.25), 0.12, 0.0], [0.06, 0.18, 0.3], [0, 0, side * 0.12], true);
+      rod(body, gold, [side * (s.chestW * 1.46), 0.12, -0.22], [side * (s.chestW * 1.46), 0.12, 0.22], 0.016, 0.016, 5);
     }
     plate(
       body,
