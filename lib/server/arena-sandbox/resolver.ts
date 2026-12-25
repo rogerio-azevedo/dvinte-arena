@@ -208,6 +208,20 @@ export async function resolvePlayableHero(
     };
   }
 
+  if (found.hero.status !== "active" || found.hero.archivedAt !== null) {
+    logArenaSandboxEvent({
+      event: "access_denied",
+      surface,
+      reason: "campaign_hero_archived",
+    });
+    return {
+      ok: false,
+      status: 404,
+      error: "Personagem de campanha indisponível.",
+      reason: "campaign_hero_archived",
+    };
+  }
+
   // Checa se a ficha de elenco vinculada foi arquivada pelo mestre
   const [archivedRoster] = await tx
     .select({ id: gmCampaignRoster.id })
@@ -308,7 +322,12 @@ export async function listSelectableCampaignHeroes(
       ),
     )
     .where(
-      and(eq(gmHero.ownerId, userId), eq(gmCampaign.status, "active")),
+      and(
+        eq(gmHero.ownerId, userId),
+        eq(gmCampaign.status, "active"),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+      ),
     )
     .orderBy(desc(gmHero.updatedAt));
 
@@ -385,6 +404,8 @@ export async function assertCampaignParticipantStillAuthorized(
       campaignStatus: gmCampaign.status,
       memberStatus: gmMember.status,
       heroOwnerId: gmHero.ownerId,
+      heroStatus: gmHero.status,
+      heroArchivedAt: gmHero.archivedAt,
     })
     .from(gmHero)
     .innerJoin(gmCampaign, eq(gmCampaign.id, gmHero.campaignId))
@@ -417,6 +438,19 @@ export async function assertCampaignParticipantStillAuthorized(
       ok: false,
       status: 403,
       error: "Seu acesso a esta campanha foi revogado ou a campanha está indisponível.",
+    };
+  }
+
+  if (found.heroStatus !== "active" || found.heroArchivedAt !== null) {
+    logArenaSandboxEvent({
+      event: "access_denied",
+      surface: input.surface,
+      reason: "active_run_campaign_hero_archived",
+    });
+    return {
+      ok: false,
+      status: 403,
+      error: "Seu personagem de campanha não está mais ativo para este treino.",
     };
   }
 

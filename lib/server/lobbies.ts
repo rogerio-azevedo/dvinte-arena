@@ -198,7 +198,13 @@ async function view(
               eq(gmMember.userId, gmHero.ownerId),
             ),
           )
-          .where(inArray(gmHero.id, campaignHeroIds));
+          .where(
+            and(
+              inArray(gmHero.id, campaignHeroIds),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          );
 
   const playerHeroes: Record<string, LobbyPlayerCharacterView> = {};
   for (const playerId of record.playerIds) {

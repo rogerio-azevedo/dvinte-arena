@@ -140,7 +140,8 @@ import {
   rowToArtifactDefinition,
   rowToArtifactInstance,
 } from "./artifacts-store";
-import { isGmArtifactsEnabled, isGmPcTemporaryControlEnabled } from "./flag";
+import { isGmArtifactsEnabled, isGmHeroBindingEnabled, isGmPcTemporaryControlEnabled } from "./flag";
+import { isIncompleteLegacyDraft } from "@/lib/rules/legacy-import";
 import { ownsCharacter } from "@/lib/server/character-owner";
 import {
   alertCampParty,
@@ -215,7 +216,13 @@ async function loadHeroesWithMembers(tx: Tx, campaignId: string): Promise<GmHero
         eq(gmMember.status, "active"),
       ),
     )
-    .where(eq(gmHero.campaignId, campaignId));
+    .where(
+      and(
+        eq(gmHero.campaignId, campaignId),
+        eq(gmHero.status, "active"),
+        isNull(gmHero.archivedAt),
+      ),
+    );
   return rows;
 }
 
@@ -520,7 +527,13 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
       const heroes = await tx
         .select()
         .from(gmHero)
-        .where(eq(gmHero.campaignId, campaignId));
+        .where(
+          and(
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
       const heroByUser = new Map(heroes.map((h) => [h.ownerId, h]));
 
       const sessions = await tx
@@ -554,6 +567,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
                 name: h.name,
                 classId: h.classId,
                 level: h.level,
+                revision: h.revision,
                 vitals: h.vitals,
                 ...(member.role === "gm" ? { build: h.build } : {}),
               }
@@ -569,6 +583,7 @@ export async function getGmCampaignDetail(userId: string, campaignId: string) {
         revision: camp.revision,
         settings: camp.settings,
         artifactsEnabled: isGmArtifactsEnabled(),
+        heroBindingEnabled: isGmHeroBindingEnabled(),
         pcTemporaryControlEnabled: isGmPcTemporaryControlEnabled(),
         myAbsencePreference: normalizeMemberAbsencePreference(member.absencePreference),
         role: member.role,
@@ -834,13 +849,14 @@ export async function previewGmInvite(rawToken: string) {
     return { valid: false as const };
   }
 
-  const openRoster = await db
+  const openRosterRows = await db
     .select({
       id: gmCampaignRoster.id,
       name: gmCampaignRoster.name,
       classId: gmCampaignRoster.classId,
       level: gmCampaignRoster.level,
       expectedPlayerAlias: gmCampaignRoster.playerLabel,
+      build: gmCampaignRoster.build,
     })
     .from(gmCampaignRoster)
     .where(
@@ -850,6 +866,15 @@ export async function previewGmInvite(rawToken: string) {
         isNull(gmCampaignRoster.linkedHeroId),
       ),
     );
+  const openRoster = openRosterRows
+    .filter((r) => !isIncompleteLegacyDraft(r.build))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      classId: r.classId,
+      level: r.level,
+      expectedPlayerAlias: r.expectedPlayerAlias,
+    }));
 
   return {
     valid: true as const,
@@ -936,6 +961,14 @@ export async function acceptGmInvite(
           409,
         );
       }
+      if (isIncompleteLegacyDraft(rosterRow.build)) {
+        throw new GmCampaignError(
+          "Esta ficha pré-cadastrada ainda possui escolhas pendentes (LEGACY_DRAFT_INCOMPLETE) e não pode ser reivindicada até confirmação do mestre.",
+          422,
+          rosterRow.revision,
+          "LEGACY_DRAFT_INCOMPLETE",
+        );
+      }
       claimedRosterId = rosterRow.id;
       heroBuild = {
         ...structuredClone(rosterRow.build),
@@ -990,6 +1023,9 @@ export async function acceptGmInvite(
       campaignId: camp.id,
       ownerId: userId,
       sourceCharacterId,
+      sourceRosterId: claimedRosterId,
+      status: "active",
+      revision: 1,
       name: heroBuild.name,
       classId: heroBuild.classId,
       level: heroBuild.level,
@@ -1854,7 +1890,13 @@ export async function readGmSessionSnapshot(
       const heroes = await tx
         .select()
         .from(gmHero)
-        .where(eq(gmHero.campaignId, campaignId));
+        .where(
+          and(
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
       const heroByUser = new Map(heroes.map((h) => [h.ownerId, h]));
 
       let runData: GmEncounterRunData | null = null;
@@ -4176,7 +4218,14 @@ export async function executeGmSessionCommand(
         const [heroRow] = await tx
           .select()
           .from(gmHero)
-          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)));
+          .where(
+            and(
+              eq(gmHero.id, cmd.heroId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          );
         if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
         if (!cmd.itemId && !cmd.goldDeltaCp) {
           throw new GmCampaignError("Informe ouro ou um item do compêndio para conceder.", 400);
@@ -4258,7 +4307,14 @@ export async function executeGmSessionCommand(
         const [heroRow] = await tx
           .select()
           .from(gmHero)
-          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)));
+          .where(
+            and(
+              eq(gmHero.id, cmd.heroId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          );
         if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
 
         const identified = applyGmIdentifyItemOnBuild(heroRow.build, cmd.instanceId);
@@ -4358,7 +4414,14 @@ export async function executeGmSessionCommand(
         const [heroRow] = await tx
           .select()
           .from(gmHero)
-          .where(and(eq(gmHero.id, instRow.holderId), eq(gmHero.campaignId, campaignId)))
+          .where(
+            and(
+              eq(gmHero.id, instRow.holderId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
           .for("update");
         if (!heroRow) throw new GmCampaignError("Herói portador não encontrado.", 404);
         if (!isGm && heroRow.ownerId !== userId) {
@@ -5125,7 +5188,14 @@ export async function executeGmSessionCommand(
         const [heroRow] = await tx
           .select()
           .from(gmHero)
-          .where(and(eq(gmHero.id, cmd.heroId), eq(gmHero.campaignId, campaignId)))
+          .where(
+            and(
+              eq(gmHero.id, cmd.heroId),
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
+          )
           .for("update");
         if (!heroRow) throw new GmCampaignError("Herói não encontrado nesta campanha.", 404);
         if (!isGm && heroRow.ownerId !== userId) {

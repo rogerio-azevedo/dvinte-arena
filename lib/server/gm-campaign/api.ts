@@ -105,7 +105,9 @@ export async function gmApi(
       return Response.json(
         {
           error: err.message,
+          ...(err.code ? { code: err.code } : {}),
           ...(err.currentRevision !== undefined ? { currentRevision: err.currentRevision } : {}),
+          ...(err.details ? { details: err.details } : {}),
         },
         { status: err.status, headers },
       );

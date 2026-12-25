@@ -574,7 +574,13 @@ export async function getCampaignOverview(
       const [heroCount] = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(gmHero)
-        .where(eq(gmHero.campaignId, campaignId));
+        .where(
+          and(
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
       const [creatureCount] = isGm
         ? await tx
             .select({ count: sql<number>`count(*)::int` })
@@ -1867,7 +1873,14 @@ export async function updateRosterHeroTx(
       const [heroRow] = await tx
         .select({ id: gmHero.id, ownerId: gmHero.ownerId })
         .from(gmHero)
-        .where(and(eq(gmHero.id, input.linkedHeroId), eq(gmHero.campaignId, campaignId)));
+        .where(
+          and(
+            eq(gmHero.id, input.linkedHeroId),
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
       if (!heroRow) {
         throw new GmCampaignError("Herói da campanha não encontrado para vínculo.", 404);
       }

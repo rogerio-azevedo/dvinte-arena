@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CLASSES, RACES } from "@/lib/data/srd";
+import type {
+  GmHeroBindingStatePayload,
+  HeroBindingInviteSummary,
+} from "@/lib/game/gm-campaign/hero-binding";
 import type {
   GmCampaignOverview,
   GmContentVisibility,
@@ -9,6 +13,7 @@ import type {
   GmProgressionMethod,
   GmRosterHero,
 } from "@/lib/game/gm-campaign/organizer";
+import { HeroBindingModal, type HeroBindingModalMode } from "./HeroBindingModal";
 import {
   RosterAdminTable,
   type RosterSortDirection,
@@ -27,6 +32,7 @@ import { gmFetch } from "./client-api";
 interface CampaignOverviewPanelProps {
   campaignId: string;
   isGm: boolean;
+  heroBindingEnabled?: boolean;
   overview: GmCampaignOverview;
   joinedMembers: CampaignJoinedMember[];
   initialRosterId?: string;
@@ -52,6 +58,7 @@ const PROGRESSION_LABELS: Record<GmProgressionMethod, string> = {
 export function CampaignOverviewPanel({
   campaignId,
   isGm,
+  heroBindingEnabled = false,
   overview,
   joinedMembers,
   initialRosterId,
@@ -116,6 +123,122 @@ export function CampaignOverviewPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Estado de vinculação/desvinculação e convites direcionados (Fatia A/B)
+  const [bindingState, setBindingState] = useState<GmHeroBindingStatePayload | null>(null);
+  const [bindingModal, setBindingModal] = useState<{
+    mode: HeroBindingModalMode;
+    initialUserId?: string;
+    initialRosterId?: string;
+  } | null>(null);
+  const [showArchivedRoster, setShowArchivedRoster] = useState(false);
+
+  const loadBindingState = useCallback(async () => {
+    if (!isGm || !heroBindingEnabled) {
+      setBindingState(null);
+      return;
+    }
+    try {
+      const data = await gmFetch<GmHeroBindingStatePayload>(
+        `/api/mesa/${campaignId}/hero-binding`,
+      );
+      setBindingState(data);
+    } catch {
+      setBindingState(null);
+    }
+  }, [campaignId, heroBindingEnabled, isGm]);
+
+  useEffect(() => {
+    if (!isGm || !heroBindingEnabled) return;
+    let active = true;
+    gmFetch<GmHeroBindingStatePayload>(`/api/mesa/${campaignId}/hero-binding`)
+      .then((data) => {
+        if (active) setBindingState(data);
+      })
+      .catch(() => {
+        if (active) setBindingState(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [campaignId, heroBindingEnabled, isGm, overview.roster.length, joinedMembers.length]);
+
+  const effectiveBindingState = isGm && heroBindingEnabled ? bindingState : null;
+
+  const playerMembers = useMemo(
+    () => joinedMembers.filter((m) => m.role === "player"),
+    [joinedMembers],
+  );
+  const unlinkedPlayerMembers = useMemo(
+    () => playerMembers.filter((m) => !m.hero),
+    [playerMembers],
+  );
+  const eligibleRoster = useMemo(
+    () =>
+      roster.filter(
+        (r) =>
+          r.archivedAt === null && r.linkedHeroId === null && r.claimedByUserId === null,
+      ),
+    [roster],
+  );
+
+  const pendingInviteByRosterId = useMemo(() => {
+    const map = new Map<string, HeroBindingInviteSummary>();
+    for (const inv of effectiveBindingState?.invites ?? []) {
+      if (inv.effectiveStatus === "pending" && !map.has(inv.rosterId)) {
+        map.set(inv.rosterId, inv);
+      }
+    }
+    return map;
+  }, [effectiveBindingState?.invites]);
+
+  const pendingInviteByUserId = useMemo(() => {
+    const map = new Map<string, HeroBindingInviteSummary>();
+    for (const inv of effectiveBindingState?.invites ?? []) {
+      if (inv.effectiveStatus === "pending" && !map.has(inv.intendedUserId)) {
+        map.set(inv.intendedUserId, inv);
+      }
+    }
+    return map;
+  }, [effectiveBindingState?.invites]);
+
+  async function handleRevokeBindingInvite(inviteId: string) {
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/hero-binding/invites`, {
+        method: "DELETE",
+        json: { inviteId },
+      });
+      setFeedback("Convite de vinculação revogado.");
+      await loadBindingState();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Erro ao revogar convite de vinculação.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRestoreArchivedRoster(rosterId: string, name: string) {
+    setBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await gmFetch(`/api/mesa/${campaignId}/roster/${rosterId}`, {
+        method: "POST",
+        json: { action: "restore" },
+      });
+      setFeedback(`${name} foi restaurado para o elenco pré-cadastrado.`);
+      await Promise.all([onRefresh(), loadBindingState()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao restaurar ficha arquivada.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const unifiedRoster = useMemo(
     () => buildCampaignRosterEntries(joinedMembers, roster),
@@ -745,6 +868,11 @@ export function CampaignOverviewPanel({
         <RosterAdminTable
           entries={filteredAndSortedRoster}
           isGm={isGm}
+          heroBindingEnabled={heroBindingEnabled}
+          hasPlayerMembers={playerMembers.length > 0}
+          hasEligibleRoster={eligibleRoster.length > 0}
+          pendingInviteByRosterId={pendingInviteByRosterId}
+          pendingInviteByUserId={pendingInviteByUserId}
           highlightedRosterId={initialRosterId}
           sortField={rosterSortField}
           sortDirection={rosterSortDirection}
@@ -752,7 +880,214 @@ export function CampaignOverviewPanel({
           onToggleSort={handleToggleRosterSort}
           onOpenDrawer={handleOpenRosterDrawer}
           onArchiveRoster={(item) => void handleArchiveRoster(item)}
+          onBindEntry={(entry) =>
+            setBindingModal({
+              mode: "bind",
+              initialUserId: entry.ownerUserId ?? undefined,
+              initialRosterId: !entry.isConnected ? entry.rosterId ?? undefined : undefined,
+            })
+          }
+          onInviteBindEntry={(entry) =>
+            setBindingModal({
+              mode: "invite",
+              initialUserId: entry.ownerUserId ?? undefined,
+              initialRosterId: !entry.isConnected ? entry.rosterId ?? undefined : undefined,
+            })
+          }
+          onUnlinkEntry={(entry) =>
+            setBindingModal({
+              mode: "unlink",
+              initialUserId: entry.ownerUserId ?? undefined,
+            })
+          }
         />
+
+        {/* Membros ativos sem ficha vinculada (estado transitório válido) */}
+        {unlinkedPlayerMembers.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-amber-700/40 bg-[#18110d] p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-semibold text-amber-200">
+                Jogadores ativos sem ficha vinculada ({unlinkedPlayerMembers.length})
+              </p>
+              <span className="text-[11px] text-[#8f7b65]">
+                Participação ativa preservada · aguardando vinculação
+              </span>
+            </div>
+            <div className="space-y-2">
+              {unlinkedPlayerMembers.map((member) => {
+                const pendingInv = pendingInviteByUserId.get(member.userId);
+                return (
+                  <div
+                    key={member.userId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3a2a1c] bg-[#140f0c] px-3 py-2"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-[#f3e6d0]">{member.alias}</span>
+                        <span className="rounded-full border border-amber-700/60 bg-amber-950/40 px-2 py-0.5 text-[10px] text-amber-200">
+                          Sem ficha vinculada
+                        </span>
+                        {isGm && pendingInv && (
+                          <span className="rounded-full border border-sky-700/60 bg-sky-950/40 px-2 py-0.5 text-[10px] text-sky-200">
+                            Convite pendente ({pendingInv.rosterName})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {isGm && heroBindingEnabled && eligibleRoster.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setBindingModal({
+                              mode: "bind",
+                              initialUserId: member.userId,
+                            })
+                          }
+                          className="rounded-lg border border-[#d4a054]/60 bg-[#2a1d13] px-2.5 py-1 text-[11px] font-medium text-[#f0c36a] hover:bg-[#3a2819]"
+                        >
+                          Vincular ficha
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setBindingModal({
+                              mode: "invite",
+                              initialUserId: member.userId,
+                            })
+                          }
+                          className="rounded-lg border border-sky-800/60 bg-sky-950/35 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-950/55"
+                        >
+                          Gerar convite de vinculação
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Convites direcionados de vinculação (Mestre) */}
+        {isGm &&
+          heroBindingEnabled &&
+          effectiveBindingState &&
+          effectiveBindingState.invites.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-3.5 text-xs">
+              <p className="font-semibold text-[#f0c36a]">
+                Convites de vinculação ({effectiveBindingState.invites.length})
+              </p>
+              <div className="space-y-1.5">
+                {effectiveBindingState.invites.slice(0, 8).map((inv) => {
+                  const statusLabel =
+                    inv.effectiveStatus === "pending"
+                      ? "Convite pendente"
+                      : inv.effectiveStatus === "accepted"
+                        ? "Aceito"
+                        : inv.effectiveStatus === "revoked"
+                          ? "Revogado"
+                          : "Expirado";
+                  const statusClass =
+                    inv.effectiveStatus === "pending"
+                      ? "border-sky-700/60 bg-sky-950/40 text-sky-200"
+                      : inv.effectiveStatus === "accepted"
+                        ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-200"
+                        : "border-[#3a2a1c] bg-[#140f0c] text-[#8f7b65]";
+                  return (
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2c2016] bg-[#140f0c] px-3 py-2 text-[11px]"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-[#f3e6d0]">
+                            {inv.rosterName}
+                          </span>
+                          <span className="text-[#8f7b65]">→</span>
+                          <span className="text-[#e6d7be]">{inv.intendedAlias}</span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] ${statusClass}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-[#8f7b65]">
+                          {inv.expectedActiveHeroName
+                            ? `Substitui ${inv.expectedActiveHeroName} · `
+                            : ""}
+                          Expira em {new Date(inv.expiresAt).toLocaleString("pt-BR")}
+                        </p>
+                      </div>
+                      {inv.effectiveStatus === "pending" && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRevokeBindingInvite(inv.id)}
+                          className="rounded border border-red-800/50 px-2.5 py-1 text-[11px] text-red-300 hover:bg-red-950/40 disabled:opacity-50"
+                        >
+                          Revogar
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+        {/* Fichas preservadas/arquivadas recuperáveis (Mestre) */}
+        {isGm &&
+          heroBindingEnabled &&
+          effectiveBindingState &&
+          effectiveBindingState.archivedRoster.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[#3a2a1c] bg-[#18110d] p-3.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-[#d6c3a9]">
+                  Fichas arquivadas / recuperáveis ({effectiveBindingState.archivedRoster.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedRoster((v) => !v)}
+                  className="text-[11px] text-[#f0c36a] hover:underline"
+                >
+                  {showArchivedRoster ? "Ocultar" : "Mostrar"}
+                </button>
+              </div>
+              {showArchivedRoster && (
+                <div className="space-y-1.5 pt-1">
+                  {effectiveBindingState.archivedRoster.map((arch) => (
+                    <div
+                      key={arch.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2c2016] bg-[#140f0c] px-3 py-2 text-[11px]"
+                    >
+                      <div>
+                        <p className="font-medium text-[#f3e6d0]">
+                          {arch.name}{" "}
+                          <span className="text-[#8f7b65]">
+                            · {arch.classSummary} · Nv {arch.level}
+                          </span>
+                        </p>
+                        {arch.publicSummary && (
+                          <p className="text-[10px] text-[#8f7b65]">{arch.publicSummary}</p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRestoreArchivedRoster(arch.id, arch.name)}
+                        className="rounded border border-[#d4a054]/60 px-2.5 py-1 text-[11px] text-[#f0c36a] hover:bg-[#2a1d13] disabled:opacity-50"
+                      >
+                        Restaurar para o elenco
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
       </section>
 
       {/* Pendências narrativas & Ganchos */}
@@ -867,6 +1202,23 @@ export function CampaignOverviewPanel({
         onRefresh={onRefresh}
         onArchiveRoster={isGm ? handleArchiveRoster : undefined}
       />
+
+      {/* Modal transacional de vinculação / convite / desvinculação (Fatia A & B) */}
+      {isGm && heroBindingEnabled && bindingModal && (
+        <HeroBindingModal
+          campaignId={campaignId}
+          mode={bindingModal.mode}
+          playerMembers={playerMembers}
+          eligibleRoster={eligibleRoster}
+          initialUserId={bindingModal.initialUserId}
+          initialRosterId={bindingModal.initialRosterId}
+          onClose={() => setBindingModal(null)}
+          onCompleted={async (msg) => {
+            setFeedback(msg);
+            await Promise.all([onRefresh(), loadBindingState()]);
+          }}
+        />
+      )}
     </div>
   );
 }

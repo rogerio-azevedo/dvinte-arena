@@ -52,6 +52,7 @@ interface CampaignDetail {
   revision: number;
   settings: GmCampaignSettings;
   artifactsEnabled?: boolean;
+  heroBindingEnabled?: boolean;
   pcTemporaryControlEnabled?: boolean;
   myAbsencePreference?: GmMemberAbsencePreference;
   role: "gm" | "player";
@@ -68,6 +69,7 @@ interface CampaignDetail {
       name: string;
       classId: string;
       level: number;
+      revision?: number;
       vitals: HeroVitals;
       build?: CharacterBuild;
     } | null;
@@ -896,6 +898,7 @@ export function CampaignHubClient({
         <CampaignOverviewPanel
           campaignId={detail.id}
           isGm={isGm}
+          heroBindingEnabled={detail.heroBindingEnabled === true}
           overview={overview}
           joinedMembers={detail.members}
           initialRosterId={initialRosterId}
@@ -1588,6 +1591,20 @@ export function CampaignHubClient({
                   </>
                 );
               })()}
+            </section>
+          )}
+
+          {/* Estado transitório válido: jogador ativo sem ficha vinculada */}
+          {!isGm && !detail.myHero && (
+            <section className="space-y-2 rounded-2xl border border-amber-700/50 bg-[#221812] p-5 lg:col-span-2">
+              <h2 className="text-base font-semibold text-amber-200">
+                Participação ativa · sem ficha vinculada
+              </h2>
+              <p className="text-xs text-[#b9a48a]">
+                Você continua como membro ativo desta campanha, mas não possui um herói vinculado no
+                elenco ativo no momento. Aguarde o Mestre vincular sua ficha ou enviar um link de
+                vinculação. Suas fichas globais e outras campanhas permanecem intactas.
+              </p>
             </section>
           )}
 

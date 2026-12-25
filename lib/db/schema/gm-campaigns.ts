@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   integer,
   jsonb,
@@ -109,17 +110,34 @@ export const gmHero = pgTable(
     campaignId: gmCampaignRef(),
     ownerId: account("owner_id"),
     sourceCharacterId: text("source_character_id"),
+    sourceRosterId: text("source_roster_id"),
+    status: text("status").$type<"active" | "archived">().notNull().default("active"),
+    revision: integer("revision").notNull().default(1),
     name: text("name").notNull(),
     classId: text("class_id").notNull(),
     level: integer("level").notNull(),
     build: jsonb("build").$type<CharacterBuild>().notNull(),
     vitals: jsonb("vitals").$type<HeroVitals>().notNull(),
+    archivedAt: time("archived_at"),
+    archivedReason: text("archived_reason"),
+    archivedByUserId: text("archived_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    supersededByHeroId: text("superseded_by_hero_id"),
+    preservedRosterId: text("preserved_roster_id"),
     createdAt: time("created_at").defaultNow().notNull(),
     updatedAt: time("updated_at").defaultNow().notNull(),
   },
   (t) => [
-    unique("gm_hero_campaign_owner").on(t.campaignId, t.ownerId),
+    uniqueIndex("gm_hero_active_campaign_owner_uidx")
+      .on(t.campaignId, t.ownerId)
+      .where(sql`${t.status} = 'active' AND ${t.archivedAt} IS NULL`),
     index("gm_hero_campaign_idx").on(t.campaignId),
+    index("gm_hero_campaign_owner_status_idx").on(t.campaignId, t.ownerId, t.status),
+    check(
+      "gm_hero_status_archived_check",
+      sql`(${t.status} = 'active' AND ${t.archivedAt} IS NULL) OR (${t.status} = 'archived' AND ${t.archivedAt} IS NOT NULL)`,
+    ),
   ],
 );
 

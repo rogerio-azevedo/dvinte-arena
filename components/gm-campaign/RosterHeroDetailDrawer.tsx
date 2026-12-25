@@ -43,6 +43,7 @@ export interface CampaignJoinedMember {
     name: string;
     classId: string;
     level: number;
+    revision?: number;
     vitals: {
       currentHp: number;
       maxHpSnapshot?: number;
@@ -58,6 +59,8 @@ export interface CampaignRosterEntry {
   source: "joined" | "roster" | "linked";
   rosterId: string | null;
   heroId: string | null;
+  ownerUserId: string | null;
+  heroRevision?: number;
   name: string;
   playerLabel: string;
   isConnected: boolean;
@@ -155,6 +158,8 @@ export function buildCampaignRosterEntries(
         source: "linked",
         rosterId: item.id,
         heroId: linkedMember.hero.id,
+        ownerUserId: linkedMember.userId,
+        heroRevision: linkedMember.hero.revision,
         name: linkedMember.hero.name || item.name,
         playerLabel: linkedMember.alias || item.playerLabel,
         isConnected: true,
@@ -176,6 +181,7 @@ export function buildCampaignRosterEntries(
       source: "roster",
       rosterId: item.id,
       heroId: item.linkedHeroId,
+      ownerUserId: item.claimedByUserId,
       name: item.name,
       playerLabel: item.playerLabel,
       isConnected: false,
@@ -200,6 +206,8 @@ export function buildCampaignRosterEntries(
       source: "joined",
       rosterId: null,
       heroId: h.id,
+      ownerUserId: member.userId,
+      heroRevision: h.revision,
       name: h.name,
       playerLabel: member.alias,
       isConnected: true,

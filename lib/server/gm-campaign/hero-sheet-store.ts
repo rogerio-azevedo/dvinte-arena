@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { EconomyLedgerEntry } from "@/lib/data/compendium/schema";
 import { db } from "@/lib/db/client";
 import { gmCampaign, gmHero, gmMember, gmSession } from "@/lib/db/schema";
@@ -122,12 +122,26 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
         ? await tx
             .select()
             .from(gmHero)
-            .where(and(eq(gmHero.id, heroId), eq(gmHero.campaignId, campaignId)))
+            .where(
+              and(
+                eq(gmHero.id, heroId),
+                eq(gmHero.campaignId, campaignId),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            )
             .for("update")
         : await tx
             .select()
             .from(gmHero)
-            .where(and(eq(gmHero.campaignId, campaignId), eq(gmHero.ownerId, userId)))
+            .where(
+              and(
+                eq(gmHero.campaignId, campaignId),
+                eq(gmHero.ownerId, userId),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            )
             .for("update");
 
     if (!hero) {
@@ -176,6 +190,7 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
         level: nextLevel,
         build: nextBuild,
         vitals: nextVitals,
+        revision: hero.revision + 1,
         updatedAt: now,
       })
       .where(eq(gmHero.id, hero.id));
@@ -357,7 +372,14 @@ export async function transferCampaignHeroItem(
     const [sender] = await tx
       .select()
       .from(gmHero)
-      .where(and(eq(gmHero.campaignId, campaignId), eq(gmHero.ownerId, userId)))
+      .where(
+        and(
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.ownerId, userId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      )
       .for("update");
     if (!sender) throw new GmCampaignError("Seu herói não está vinculado à campanha.", 404);
     if (sender.id === input.targetHeroId) {
@@ -367,7 +389,14 @@ export async function transferCampaignHeroItem(
     const [receiver] = await tx
       .select()
       .from(gmHero)
-      .where(and(eq(gmHero.id, input.targetHeroId), eq(gmHero.campaignId, campaignId)))
+      .where(
+        and(
+          eq(gmHero.id, input.targetHeroId),
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      )
       .for("update");
     if (!receiver) throw new GmCampaignError("Herói destinatário não encontrado na campanha.", 404);
 

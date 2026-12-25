@@ -916,8 +916,17 @@ export async function applySessionSettlement(
       .from(gmHero)
       .where(
         input.heroIds && input.heroIds.length > 0
-          ? and(eq(gmHero.campaignId, campaignId), inArray(gmHero.id, input.heroIds))
-          : eq(gmHero.campaignId, campaignId),
+          ? and(
+              eq(gmHero.campaignId, campaignId),
+              inArray(gmHero.id, input.heroIds),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            )
+          : and(
+              eq(gmHero.campaignId, campaignId),
+              eq(gmHero.status, "active"),
+              isNull(gmHero.archivedAt),
+            ),
       )
       .for("update");
 

@@ -311,7 +311,14 @@ async function validateHolder(
     const [hero] = await tx
       .select({ id: gmHero.id, name: gmHero.name })
       .from(gmHero)
-      .where(and(eq(gmHero.id, holderId), eq(gmHero.campaignId, campaignId)));
+      .where(
+        and(
+          eq(gmHero.id, holderId),
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      );
     if (!hero) throw new GmCampaignError("Herói de destino não pertence a esta campanha.", 404);
     return { holderId: hero.id, holderLabel: hero.name };
   }
@@ -563,7 +570,14 @@ export async function getCampaignArtifactsPayload(
       const [ownHero] = await tx
         .select({ id: gmHero.id })
         .from(gmHero)
-        .where(and(eq(gmHero.campaignId, campaignId), eq(gmHero.ownerId, userId)));
+        .where(
+          and(
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.ownerId, userId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
 
       const ownedArtifacts: PlayerOwnedArtifactView[] = [];
       const ownedDefIds = new Set<string>();
@@ -623,9 +637,12 @@ export async function getCampaignArtifactsPayload(
         name: gmHero.name,
         classId: gmHero.classId,
         level: gmHero.level,
+        status: gmHero.status,
+        archivedAt: gmHero.archivedAt,
       })
       .from(gmHero)
       .where(eq(gmHero.campaignId, campaignId));
+    const activeHeroes = heroes.filter((h) => h.status === "active" && h.archivedAt === null);
     const roster = await tx
       .select({
         id: gmCampaignRoster.id,
@@ -664,7 +681,12 @@ export async function getCampaignArtifactsPayload(
       .limit(120);
 
     const aliasByUser = new Map(members.map((m) => [m.userId, m.alias]));
-    const heroNameById = new Map(heroes.map((h) => [h.id, h.name]));
+    const heroNameById = new Map(
+      heroes.map((h) => [
+        h.id,
+        h.status === "active" && h.archivedAt === null ? h.name : `${h.name} (Arquivado)`,
+      ]),
+    );
     const rosterNameById = new Map(roster.map((r) => [r.id, `${r.name} (Elenco)`]));
     const npcNameById = new Map(npcs.map((n) => [n.id, `${n.name} (NPC)`]));
 
@@ -694,7 +716,7 @@ export async function getCampaignArtifactsPayload(
       custodyLog: logRows.map(rowToCustodyEntry),
       revelations: revRows.map(rowToRevelation),
       holders: {
-        heroes: heroes.map((h) => ({
+        heroes: activeHeroes.map((h) => ({
           id: h.id,
           userId: h.ownerId,
           name: h.name,
@@ -1263,7 +1285,14 @@ export async function patchCampaignArtifactInstance(
       const [ownHero] = await tx
         .select({ id: gmHero.id })
         .from(gmHero)
-        .where(and(eq(gmHero.campaignId, campaignId), eq(gmHero.ownerId, userId)));
+        .where(
+          and(
+            eq(gmHero.campaignId, campaignId),
+            eq(gmHero.ownerId, userId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        );
       if (!ownHero || instRow.holderKind !== "hero" || instRow.holderId !== ownHero.id) {
         throw new GmCampaignError("Você só pode manipular artefatos sob posse do seu próprio herói.", 403);
       }
@@ -1416,12 +1445,26 @@ export async function changeCampaignHeroEquipment(
         ? await tx
             .select()
             .from(gmHero)
-            .where(and(eq(gmHero.id, command.heroId), eq(gmHero.campaignId, campaignId)))
+            .where(
+              and(
+                eq(gmHero.id, command.heroId),
+                eq(gmHero.campaignId, campaignId),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            )
             .for("update")
         : await tx
             .select()
             .from(gmHero)
-            .where(and(eq(gmHero.campaignId, campaignId), eq(gmHero.ownerId, userId)))
+            .where(
+              and(
+                eq(gmHero.campaignId, campaignId),
+                eq(gmHero.ownerId, userId),
+                eq(gmHero.status, "active"),
+                isNull(gmHero.archivedAt),
+              ),
+            )
             .for("update");
 
     if (!hero) {
@@ -1816,7 +1859,14 @@ export async function previewArtifactSpellSubstitution(
     const [heroRow] = await tx
       .select()
       .from(gmHero)
-      .where(and(eq(gmHero.id, instRow.holderId), eq(gmHero.campaignId, campaignId)));
+      .where(
+        and(
+          eq(gmHero.id, instRow.holderId),
+          eq(gmHero.campaignId, campaignId),
+          eq(gmHero.status, "active"),
+          isNull(gmHero.archivedAt),
+        ),
+      );
     if (!heroRow) throw new GmCampaignError("Herói portador não encontrado.", 404);
     if (!isGm && heroRow.ownerId !== userId) {
       throw new GmCampaignError("Você não tem permissão para consultar artefatos de outro jogador.", 403);
@@ -2002,6 +2052,114 @@ export async function loadHiddenArtifactInstanceIdsForPlayerInTx(
   }
 }
 
+export interface HolderArtifactSummary {
+  instanceId: string;
+  definitionId: string;
+  name: string;
+  equipState: GmArtifactEquipState;
+  identified: boolean;
+}
+
+export async function listHolderArtifactsInTx(
+  tx: Tx,
+  campaignId: string,
+  holderKind: "hero" | "roster",
+  holderId: string,
+  options?: { forUpdate?: boolean },
+): Promise<HolderArtifactSummary[]> {
+  if (!isGmArtifactsEnabled()) return [];
+  try {
+    const baseQuery = tx
+      .select({
+        instanceId: gmArtifactInstance.id,
+        definitionId: gmArtifactInstance.definitionId,
+        equipState: gmArtifactInstance.equipState,
+        identified: gmArtifactInstance.identified,
+        name: gmArtifactDefinition.name,
+      })
+      .from(gmArtifactInstance)
+      .innerJoin(
+        gmArtifactDefinition,
+        eq(gmArtifactDefinition.id, gmArtifactInstance.definitionId),
+      )
+      .where(
+        and(
+          eq(gmArtifactInstance.campaignId, campaignId),
+          eq(gmArtifactInstance.holderKind, holderKind),
+          eq(gmArtifactInstance.holderId, holderId),
+        ),
+      );
+    const rows = options?.forUpdate ? await baseQuery.for("update") : await baseQuery;
+    return rows.map((r) => ({
+      instanceId: r.instanceId,
+      definitionId: r.definitionId,
+      name: r.name,
+      equipState: r.equipState,
+      identified: r.identified,
+    }));
+  } catch (err) {
+    if (pgErrorCode(err) === "42P01") return [];
+    throw err;
+  }
+}
+
+export async function returnHeroArtifactsToVaultInTx(
+  tx: Tx,
+  params: {
+    campaignId: string;
+    heroId: string;
+    actorUserId: string;
+    reason: string;
+    now: Date;
+  },
+): Promise<string[]> {
+  if (!isGmArtifactsEnabled()) return [];
+  try {
+    const rows = await tx
+      .select()
+      .from(gmArtifactInstance)
+      .where(
+        and(
+          eq(gmArtifactInstance.campaignId, params.campaignId),
+          eq(gmArtifactInstance.holderKind, "hero"),
+          eq(gmArtifactInstance.holderId, params.heroId),
+        ),
+      )
+      .for("update");
+    const returnedIds: string[] = [];
+    for (const row of rows) {
+      await tx
+        .update(gmArtifactInstance)
+        .set({
+          holderKind: "vault",
+          holderId: null,
+          equipState: "stored",
+          revision: row.revision + 1,
+          updatedAt: params.now,
+        })
+        .where(eq(gmArtifactInstance.id, row.id));
+      await appendCustodyLog(tx, {
+        campaignId: params.campaignId,
+        definitionId: row.definitionId,
+        instanceId: row.id,
+        actorUserId: params.actorUserId,
+        action: "transferred",
+        fromHolderKind: "hero",
+        fromHolderId: params.heroId,
+        toHolderKind: "vault",
+        toHolderId: null,
+        summary: `Artefato devolvido ao Cofre da campanha (${params.reason}).`,
+        payload: { preservedCharges: row.powerCharges, restEpoch: row.restEpoch },
+      });
+      returnedIds.push(row.id);
+    }
+    return returnedIds;
+  } catch (err) {
+    if (pgErrorCode(err) === "42P01") return [];
+    throw err;
+  }
+}
+
 export async function migrateRosterArtifactsToHeroInTx(
   tx: Tx,
   params: {
@@ -2011,8 +2169,9 @@ export async function migrateRosterArtifactsToHeroInTx(
     claimingUserId: string;
     now: Date;
   },
-): Promise<void> {
-  if (!isGmArtifactsEnabled()) return;
+): Promise<string[]> {
+  if (!isGmArtifactsEnabled()) return [];
+  const migratedIds: string[] = [];
   try {
     const rows = await tx
       .select()
@@ -2048,9 +2207,12 @@ export async function migrateRosterArtifactsToHeroInTx(
         summary: "Posse de artefato vinculada ao herói após reivindicação da ficha do elenco.",
         payload: { preservedCharges: row.powerCharges, restEpoch: row.restEpoch },
       });
+      migratedIds.push(row.id);
     }
+    return migratedIds;
   } catch (err) {
     if (pgErrorCode(err) !== "42P01") throw err;
+    return migratedIds;
   }
 }
 

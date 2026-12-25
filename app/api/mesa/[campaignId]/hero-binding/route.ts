@@ -1,0 +1,56 @@
+import { gmHeroBindingActionSchema } from "@/lib/game/gm-campaign/hero-binding";
+import { assertCampaignUuid, gmApi, parseGmBody } from "@/lib/server/gm-campaign/api";
+import {
+  bindRosterHeroToMemberAsGm,
+  listHeroBindingState,
+  previewHeroRosterBinding,
+  unlinkCampaignHeroFromMember,
+} from "@/lib/server/gm-campaign/hero-binding-store";
+
+type Context = { params: Promise<{ campaignId: string }> };
+
+export function GET(request: Request, ctx: Context) {
+  return gmApi(request, async ({ userId }) => {
+    const { campaignId } = await ctx.params;
+    return listHeroBindingState(userId, assertCampaignUuid(campaignId));
+  });
+}
+
+export function POST(request: Request, ctx: Context) {
+  return gmApi(request, async ({ userId }) => {
+    const { campaignId } = await ctx.params;
+    const cid = assertCampaignUuid(campaignId);
+    const input = await parseGmBody(request, gmHeroBindingActionSchema);
+
+    if (input.action === "preview") {
+      return previewHeroRosterBinding(userId, cid, {
+        targetUserId: input.targetUserId,
+        rosterId: input.rosterId,
+      });
+    }
+
+    if (input.action === "bind") {
+      return bindRosterHeroToMemberAsGm(userId, cid, {
+        targetUserId: input.targetUserId,
+        rosterId: input.rosterId,
+        expectedRosterRevision: input.expectedRosterRevision,
+        expectedActiveHeroId: input.expectedActiveHeroId,
+        expectedActiveHeroRevision: input.expectedActiveHeroRevision,
+        preservePreviousHeroAsRoster: input.preservePreviousHeroAsRoster,
+        previousHeroArtifactsPolicy: input.previousHeroArtifactsPolicy,
+        reason: input.reason,
+        idempotencyKey: input.idempotencyKey,
+      });
+    }
+
+    return unlinkCampaignHeroFromMember(userId, cid, {
+      targetUserId: input.targetUserId,
+      expectedActiveHeroId: input.expectedActiveHeroId,
+      expectedActiveHeroRevision: input.expectedActiveHeroRevision,
+      preserveAsRoster: input.preserveAsRoster,
+      previousHeroArtifactsPolicy: input.previousHeroArtifactsPolicy,
+      reason: input.reason,
+      idempotencyKey: input.idempotencyKey,
+    });
+  });
+}

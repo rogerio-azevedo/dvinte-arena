@@ -197,6 +197,13 @@
       "when": 1798151035137,
       "tag": "0027_gm_pc_control_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798163228933,
+      "tag": "0028_gm_hero_binding_lifecycle",
+      "breakpoints": true
     }
   ]
 }

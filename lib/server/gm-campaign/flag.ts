@@ -18,6 +18,21 @@ export function isGmArtifactsEnabled(
 }
 
 /**
+ * Vinculação/desvinculação de fichas pré-cadastradas a membros ativos da campanha e convite
+ * direcionado de vinculação. Suporta kill-switch instantâneo (GM_HERO_BINDING_ENABLED=false)
+ * e permanece fail-closed em produção até ativação explícita pós-migration 0028.
+ */
+export function isGmHeroBindingEnabled(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!isGmCampaignEnabled(env)) return false;
+  const raw = env.GM_HERO_BINDING_ENABLED?.trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "off") return false;
+  if (raw === "true" || raw === "1" || raw === "on") return true;
+  return env.NODE_ENV !== "production";
+}
+
+/**
  * Controle temporário de PC de jogador ausente (Manual Mestre / IA local) — fail-closed em TODOS
  * os ambientes (desligado por padrão até ativação explícita via GM_PC_TEMPORARY_CONTROL_ENABLED=true).
  * Quando desligado ou em rollback, bloqueia criação e execução de leases sem alterar gmHero.ownerId.

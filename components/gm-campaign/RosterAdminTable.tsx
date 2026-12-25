@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CharacterAvatar } from "@/components/CharacterAvatar";
+import type { HeroBindingInviteSummary } from "@/lib/game/gm-campaign/hero-binding";
 import type { GmRosterHero } from "@/lib/game/gm-campaign/organizer";
+import { isIncompleteLegacyDraft } from "@/lib/rules/legacy-import";
 import {
   describeRosterHero,
   type CampaignRosterEntry,
@@ -15,6 +17,11 @@ export type RosterSortDirection = "asc" | "desc";
 interface RosterAdminTableProps {
   entries: CampaignRosterEntry[];
   isGm: boolean;
+  heroBindingEnabled?: boolean;
+  hasPlayerMembers?: boolean;
+  hasEligibleRoster?: boolean;
+  pendingInviteByRosterId?: Map<string, HeroBindingInviteSummary>;
+  pendingInviteByUserId?: Map<string, HeroBindingInviteSummary>;
   highlightedRosterId?: string;
   sortField: RosterSortField;
   sortDirection: RosterSortDirection;
@@ -22,6 +29,9 @@ interface RosterAdminTableProps {
   onToggleSort: (field: RosterSortField) => void;
   onOpenDrawer: (entry: CampaignRosterEntry, tab: RosterDrawerTab, startEditing?: boolean) => void;
   onArchiveRoster: (item: GmRosterHero) => void;
+  onBindEntry?: (entry: CampaignRosterEntry) => void;
+  onInviteBindEntry?: (entry: CampaignRosterEntry) => void;
+  onUnlinkEntry?: (entry: CampaignRosterEntry) => void;
 }
 
 function StoryIcon() {
@@ -127,6 +137,11 @@ function hpColorClass(currentHp: number, maxHp: number | null): string {
 export function RosterAdminTable({
   entries,
   isGm,
+  heroBindingEnabled = false,
+  hasPlayerMembers = false,
+  hasEligibleRoster = false,
+  pendingInviteByRosterId,
+  pendingInviteByUserId,
   highlightedRosterId,
   sortField,
   sortDirection,
@@ -134,6 +149,9 @@ export function RosterAdminTable({
   onToggleSort,
   onOpenDrawer,
   onArchiveRoster,
+  onBindEntry,
+  onInviteBindEntry,
+  onUnlinkEntry,
 }: RosterAdminTableProps) {
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -255,6 +273,20 @@ export function RosterAdminTable({
                 const isHighlighted = Boolean(
                   highlightedRosterId && entry.rosterId === highlightedRosterId,
                 );
+                const isUnclaimedRoster = Boolean(!entry.isConnected && entry.rosterItem);
+                const isConnectedPlayerHero = Boolean(
+                  entry.isConnected && entry.heroId && entry.ownerUserId,
+                );
+                const isIncomplete = Boolean(
+                  entry.build && isIncompleteLegacyDraft(entry.build),
+                );
+                const pendingInvite =
+                  (entry.rosterId ? pendingInviteByRosterId?.get(entry.rosterId) : undefined) ??
+                  (entry.ownerUserId ? pendingInviteByUserId?.get(entry.ownerUserId) : undefined);
+                const canShowSecondaryMenu = Boolean(
+                  isGm &&
+                    (entry.rosterItem || (heroBindingEnabled && isConnectedPlayerHero)),
+                );
 
                 return (
                   <tr
@@ -321,21 +353,33 @@ export function RosterAdminTable({
                     {/* Jogador / status de vínculo */}
                     <td className="whitespace-nowrap px-3 py-2.5 align-middle">
                       <div className="space-y-1">
-                        {entry.isConnected ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-800/60 bg-emerald-950/45 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
-                            <span aria-hidden="true" className="text-[10px]">
-                              ●
+                        <div className="flex flex-wrap items-center gap-1">
+                          {entry.isConnected ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-800/60 bg-emerald-950/45 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+                              <span aria-hidden="true" className="text-[10px]">
+                                ●
+                              </span>
+                              Conectado
                             </span>
-                            Conectado
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-700/60 bg-amber-950/45 px-2 py-0.5 text-[11px] font-medium text-amber-200">
-                            <span aria-hidden="true" className="text-[10px]">
-                              ◌
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-700/60 bg-amber-950/45 px-2 py-0.5 text-[11px] font-medium text-amber-200">
+                              <span aria-hidden="true" className="text-[10px]">
+                                ◌
+                              </span>
+                              {entry.playerLabel ? "Elenco" : "Pré-cadastrado"}
                             </span>
-                            {entry.playerLabel ? "Elenco" : "Pré-cadastrado"}
-                          </span>
-                        )}
+                          )}
+                          {isGm && isIncomplete && (
+                            <span className="rounded-full border border-red-700/60 bg-red-950/45 px-1.5 py-0.5 text-[10px] font-medium text-red-200">
+                              Incompleta
+                            </span>
+                          )}
+                          {isGm && pendingInvite && (
+                            <span className="rounded-full border border-sky-700/60 bg-sky-950/45 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
+                              Convite pendente
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#b9a48a]">
                           {entry.playerLabel || "Aguardando jogador"}
                         </p>
@@ -414,7 +458,7 @@ export function RosterAdminTable({
                           <span>Inventário</span>
                         </button>
 
-                        {isGm && entry.rosterItem && (
+                        {canShowSecondaryMenu && (
                           <div
                             className="relative"
                             ref={isMenuOpen ? menuContainerRef : null}
@@ -424,7 +468,7 @@ export function RosterAdminTable({
                               aria-haspopup="menu"
                               aria-expanded={isMenuOpen}
                               aria-label={`Mais ações para ${entry.name}`}
-                              title="Editar ou arquivar"
+                              title="Vincular, convidar, editar ou arquivar"
                               onClick={() =>
                                 setOpenMenuKey(isMenuOpen ? null : entry.key)
                               }
@@ -437,34 +481,122 @@ export function RosterAdminTable({
                               <div
                                 role="menu"
                                 aria-label={`Menu secundário de ${entry.name}`}
-                                className={`absolute right-0 z-30 w-40 overflow-hidden rounded-xl border border-[#4a3624] bg-[#1a120e] py-1 text-left shadow-xl ${
+                                className={`absolute right-0 z-30 w-52 overflow-hidden rounded-xl border border-[#4a3624] bg-[#1a120e] py-1 text-left shadow-xl ${
                                   openMenuUpward ? "bottom-full mb-1" : "mt-1"
                                 }`}
                               >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuKey(null);
-                                    onOpenDrawer(entry, "story", true);
-                                  }}
-                                  className="flex w-full items-center px-3 py-2 text-xs text-[#f3e6d0] hover:bg-[#2a1d14]"
-                                >
-                                  Editar registro
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={busy}
-                                  onClick={() => {
-                                    const item = entry.rosterItem;
-                                    setOpenMenuKey(null);
-                                    if (item) onArchiveRoster(item);
-                                  }}
-                                  className="flex w-full items-center px-3 py-2 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-50"
-                                >
-                                  Arquivar do elenco
-                                </button>
+                                {heroBindingEnabled &&
+                                  isUnclaimedRoster &&
+                                  hasPlayerMembers &&
+                                  onBindEntry && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy || isIncomplete}
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onBindEntry(entry);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs font-medium text-[#f0c36a] hover:bg-[#2a1d14] disabled:opacity-45"
+                                    >
+                                      Vincular ficha ao jogador
+                                    </button>
+                                  )}
+                                {heroBindingEnabled &&
+                                  isUnclaimedRoster &&
+                                  hasPlayerMembers &&
+                                  onInviteBindEntry && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy || isIncomplete}
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onInviteBindEntry(entry);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs text-sky-200 hover:bg-[#2a1d14] disabled:opacity-45"
+                                    >
+                                      Gerar convite de vinculação
+                                    </button>
+                                  )}
+                                {heroBindingEnabled &&
+                                  isConnectedPlayerHero &&
+                                  hasEligibleRoster &&
+                                  onBindEntry && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onBindEntry(entry);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs font-medium text-[#f0c36a] hover:bg-[#2a1d14] disabled:opacity-45"
+                                    >
+                                      Vincular outra ficha
+                                    </button>
+                                  )}
+                                {heroBindingEnabled &&
+                                  isConnectedPlayerHero &&
+                                  hasEligibleRoster &&
+                                  onInviteBindEntry && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onInviteBindEntry(entry);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs text-sky-200 hover:bg-[#2a1d14] disabled:opacity-45"
+                                    >
+                                      Gerar convite de vinculação
+                                    </button>
+                                  )}
+                                {heroBindingEnabled &&
+                                  isConnectedPlayerHero &&
+                                  onUnlinkEntry && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onUnlinkEntry(entry);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs text-amber-300 hover:bg-amber-950/35 disabled:opacity-50"
+                                    >
+                                      Desvincular do elenco
+                                    </button>
+                                  )}
+                                {entry.rosterItem && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenMenuKey(null);
+                                        onOpenDrawer(entry, "story", true);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs text-[#f3e6d0] hover:bg-[#2a1d14]"
+                                    >
+                                      Editar registro
+                                    </button>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        const item = entry.rosterItem;
+                                        setOpenMenuKey(null);
+                                        if (item) onArchiveRoster(item);
+                                      }}
+                                      className="flex w-full items-center px-3 py-2 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-50"
+                                    >
+                                      Arquivar do elenco
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             )}
                           </div>
@@ -484,6 +616,14 @@ export function RosterAdminTable({
         {entries.map((entry) => {
           const info = describeRosterHero(entry);
           const nonlethal = Math.max(0, entry.vitals.nonlethalDamage ?? 0);
+          const isUnclaimedRoster = Boolean(!entry.isConnected && entry.rosterItem);
+          const isConnectedPlayerHero = Boolean(
+            entry.isConnected && entry.heroId && entry.ownerUserId,
+          );
+          const isIncomplete = Boolean(entry.build && isIncompleteLegacyDraft(entry.build));
+          const pendingInvite =
+            (entry.rosterId ? pendingInviteByRosterId?.get(entry.rosterId) : undefined) ??
+            (entry.ownerUserId ? pendingInviteByUserId?.get(entry.ownerUserId) : undefined);
 
           return (
             <article
@@ -538,6 +678,16 @@ export function RosterAdminTable({
                     ◌ {entry.playerLabel ? `Elenco · ${entry.playerLabel}` : "Pré-cadastrado"}
                   </span>
                 )}
+                {isGm && isIncomplete && (
+                  <span className="rounded-full border border-red-700/60 bg-red-950/45 px-2 py-0.5 text-[10px] font-medium text-red-200">
+                    Incompleta
+                  </span>
+                )}
+                {isGm && pendingInvite && (
+                  <span className="rounded-full border border-sky-700/60 bg-sky-950/45 px-2 py-0.5 text-[10px] font-medium text-sky-200">
+                    Convite pendente
+                  </span>
+                )}
                 <span className="rounded-full border border-[#3a2a1c] bg-[#16100c] px-2 py-0.5 text-[10px] tabular-nums text-[#e6d5bd]">
                   PV {entry.vitals.currentHp}/{info.maxHp ?? "?"}
                   {nonlethal > 0 ? ` · NL ${nonlethal}` : ""}
@@ -578,6 +728,54 @@ export function RosterAdminTable({
                   <InventoryIcon />
                   Inventário
                 </button>
+                {isGm && heroBindingEnabled && isUnclaimedRoster && hasPlayerMembers && (
+                  <>
+                    {onBindEntry && (
+                      <button
+                        type="button"
+                        disabled={busy || isIncomplete}
+                        onClick={() => onBindEntry(entry)}
+                        className="rounded-lg border border-[#d4a054]/60 bg-[#2a1d13] px-2.5 py-1.5 text-[11px] font-medium text-[#f0c36a] disabled:opacity-45"
+                      >
+                        Vincular ficha
+                      </button>
+                    )}
+                    {onInviteBindEntry && (
+                      <button
+                        type="button"
+                        disabled={busy || isIncomplete}
+                        onClick={() => onInviteBindEntry(entry)}
+                        className="rounded-lg border border-sky-800/60 bg-sky-950/35 px-2.5 py-1.5 text-[11px] font-medium text-sky-200 disabled:opacity-45"
+                      >
+                        Gerar convite
+                      </button>
+                    )}
+                  </>
+                )}
+                {isGm && heroBindingEnabled && isConnectedPlayerHero && (
+                  <>
+                    {hasEligibleRoster && onBindEntry && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onBindEntry(entry)}
+                        className="rounded-lg border border-[#d4a054]/60 bg-[#2a1d13] px-2.5 py-1.5 text-[11px] font-medium text-[#f0c36a] disabled:opacity-45"
+                      >
+                        Vincular ficha
+                      </button>
+                    )}
+                    {onUnlinkEntry && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onUnlinkEntry(entry)}
+                        className="rounded-lg border border-amber-800/60 bg-amber-950/35 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 disabled:opacity-50"
+                      >
+                        Desvincular do elenco
+                      </button>
+                    )}
+                  </>
+                )}
                 {isGm && entry.rosterItem && (
                   <>
                     <button
