@@ -1,3 +1,5 @@
+import { coil } from "../wildshape/coil";
+import { anatomy } from "../wildshape/anatomy";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createHash } from "node:crypto";
@@ -5,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { BESTIARIO_LOTE03_TOKENS } from "../../../lib/minis/bestiario-lote03";
 import { exportGlb } from "../../../scripts/tokens/export";
-import { sculpt, joint, type Point } from "../forja/sculpt";
+import { joint, type Point } from "../forja/sculpt";
 import { animateLote03, type LegRig, type Lote03Rig } from "./motion";
 
 const SIDES: readonly (-1 | 1)[] = [-1, 1];
@@ -23,7 +25,7 @@ function optimizeGeometry(root: T.Group) {
 }
 
 function buildTRex(): Lote03Rig {
-  const brush = sculpt();
+  const brush = anatomy("tyrannosaurus");
   const { rock, box, rod, lit, finish } = brush;
 
   const skin = 0x566337;
@@ -171,7 +173,7 @@ function buildTRex(): Lote03Rig {
 }
 
 function buildTriceratops(): Lote03Rig {
-  const brush = sculpt();
+  const brush = anatomy("triceratops");
   const { rock, rod, plate, finish } = brush;
 
   const skin = 0x7c5c43;
@@ -305,7 +307,7 @@ function buildTriceratops(): Lote03Rig {
     legs,
     bodyY,
     collapseY: 0.34,
-    collapseRoll: 0.4,
+    collapseRoll: 0.26,
   };
 }
 
@@ -362,7 +364,7 @@ const SHARK_SPECS: Record<string, SharkSpec> = {
 function buildShark(id: string): Lote03Rig {
   const s = SHARK_SPECS[id]!;
   const sc = s.scale;
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, rod, plate, lit, finish } = brush;
   const eyeCol = s.litEye ? lit(s.eye) : s.eye;
   const tooth = 0xf7f2e4;
@@ -583,8 +585,8 @@ function buildSnake(id: string): Lote03Rig {
   const s = SNAKE_SPECS[id]!;
   const sc = s.scale;
   const g = s.girth * sc;
-  const brush = sculpt();
-  const { rock, rod, plate, curl, lit, finish } = brush;
+  const brush = anatomy(id);
+  const { rock, rod, plate, lit, finish } = brush;
   const eyeCol = s.litEye ? lit(s.eye) : s.eye;
 
   const root = new T.Group();
@@ -604,14 +606,8 @@ function buildSnake(id: string): Lote03Rig {
     coilPts.push([Math.cos(ang) * rad, y, Math.sin(ang) * rad - 0.08 * sc]);
     coilRadii.push(g * (0.45 + Math.sin(f * PI) * 0.65));
   }
-  curl(body, s.scaleCol, coilPts, coilRadii);
-  // Patterned dorsal diamond blotches along the coil!
-  for (let i = 2; i < steps - 1; i += 2) {
-    const p = coilPts[i]!;
-    rock(body, s.patternCol, [p[0], p[1] + coilRadii[i]! * 0.72, p[2]], [coilRadii[i]! * 0.85, coilRadii[i]! * 0.42, coilRadii[i]! * 0.85], [0, 0, 0], true);
-  }
+  coil(body, coilPts, coilRadii, s.scaleCol, s.patternCol, s.belly);
 
-  // Rising poised strike neck (3 articulated segments!)
   const startPt = coilPts[coilPts.length - 1]!;
   const neckSpecs = [
     { len: 0.24 * sc, r0: g * 0.96, r1: g * 0.84, pitch: -1.18 },

@@ -28,8 +28,8 @@
       "tyrannosaurus"
     ],
     "notes": "Tiranossauro Enorme (3×3) bípede com mandíbula maciça, braços curtos e investida de mordida.",
-    "bytes": 421948,
-    "sha256": "db07a9e4c2b020edc487635b1ad748f2839864a45893cb4b64758cc9579536f4",
+    "bytes": 488656,
+    "sha256": "e76b556d9d346441b10bc7a85a2a534a48d7a6fe883fe429ed3e40b3911a6fdc",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -67,8 +67,8 @@
       "triceratops"
     ],
     "notes": "Tricerátops Enorme (3×3) quadrúpede blindado com escudo ósseo, três chifres e chifrada frontal.",
-    "bytes": 483404,
-    "sha256": "ce47028ceff6a5cd32a31e514119a29aacd560eb0eb0259bbd493473782f7a1d",
+    "bytes": 511360,
+    "sha256": "bfc2f158507d0ec09747fe0fd9cef1b64c663f844fd071ad7f3c4a56682656e3",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.08,
@@ -105,8 +105,8 @@
       "shark-medium"
     ],
     "notes": "Tubarão Médio (1×1) de recife em nado visual sinuoso com barbatana dorsal e bote de mordida.",
-    "bytes": 151376,
-    "sha256": "8f6e79e8ee75572344af70409f21b517c09a61914c152c66b43f85ba6313b2c6",
+    "bytes": 170940,
+    "sha256": "2b48d0a6a51476b200f4d9b13e43ed1dc667f8f669ee91be250ed0e650dd10b2",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.12,
@@ -144,8 +144,8 @@
       "shark-large"
     ],
     "notes": "Tubarão Grande (2×2) rajado em nado visual com dorso musculoso e bote de mandíbula.",
-    "bytes": 187360,
-    "sha256": "b2c501493e162d76dae979200ef410942b92cba12dc76dce356d43fc3b3e7199",
+    "bytes": 245224,
+    "sha256": "c3a2d1ba770259bd53eb4387825710af656e8d25fd769c2dcfe902512deb03e8",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.12,
@@ -183,8 +183,8 @@
       "shark-huge"
     ],
     "notes": "Grande tubarão branco Enorme (3×3) em nado visual com mandíbula serrilhada e barbatana alta.",
-    "bytes": 152624,
-    "sha256": "094e892b250c3dbe4c483dc4edc2abd3a8d09d8ba7078a6f2104eb6945566a44",
+    "bytes": 174672,
+    "sha256": "f02062b24f38c4a85e9f21850678bcc5b1b7f08179535f4dc667b1a96a10b4d1",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.12,
@@ -222,8 +222,8 @@
       "dire-shark"
     ],
     "notes": "Megalodonte/Tubarão atroz pré-histórico Enorme (3×3) com cristas ósseas dorsais e fileiras duplas de presas.",
-    "bytes": 159100,
-    "sha256": "1008c0f513c0288f46fd87e111c14e73b06795cf49b2175eec69d478fb328448",
+    "bytes": 209564,
+    "sha256": "bcd83bd5fdb2ed34d5809d0491be4a6a68e7e003614e2f5defc7500d65625e76",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.12,
@@ -260,8 +260,8 @@
       "snake-medium-viper"
     ],
     "notes": "Víbora esmeralda Média (1×1) enrodilhada pronta para o bote com presas de veneno e língua bifurcada.",
-    "bytes": 227380,
-    "sha256": "f3e82c5967dc991950fbb386241e7141d873a84ad6f056f577655aaa3c4bfe42",
+    "bytes": 200952,
+    "sha256": "ef0b2dc05c89316c73aad912bad9ca09f3d235eff1ec5bb81fbddc5b18a5c9eb",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -298,8 +298,8 @@
       "constrictor-snake"
     ],
     "notes": "Cobra constritora Média (1×1) espessa de padrão bronze-chocolate em espiral muscular com bote.",
-    "bytes": 226820,
-    "sha256": "70e0db974bb335748cdce2a6c0b1515cd6473db5781fe1e014ffbde4ceb95bd1",
+    "bytes": 193564,
+    "sha256": "4e24823c3e448bc817b2946c7cf047f88e5782521b3cc0e5be79f9c86b056eba",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -337,8 +337,8 @@
       "snake-large-viper"
     ],
     "notes": "Víbora Grande (2×2) ocre-obsidiana com capelo estreito, escamas losangulares e bote veloz.",
-    "bytes": 233136,
-    "sha256": "240e9a04c210649fee64c7077a9dd688a4cadd9496c929adfbfd24f162243e64",
+    "bytes": 216852,
+    "sha256": "fbe499cdf31619626d6662b6abf2d0d77ed75b7b39587d3c10ef7badcbe4c1d4",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
@@ -376,8 +376,8 @@
       "snake-huge-viper"
     ],
     "notes": "Víbora colossal Enorme (3×3) carmesim-ébano com capelo expandido, crista dourada e presas curvas.",
-    "bytes": 234640,
-    "sha256": "442744df4767cc4d74e1002e2d5ec789c7c49ad906bf2eb6979cb6967c2c543d",
+    "bytes": 223544,
+    "sha256": "24e5027d478f5442df632f01651102f565006bdd2f64895fc7b73d7bb693eb72",
     "seconds": {
       "Idle": 2.8,
       "Walk": 1.18,
