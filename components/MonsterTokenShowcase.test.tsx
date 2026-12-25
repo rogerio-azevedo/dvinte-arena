@@ -649,4 +649,32 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 14 giants and monstrous centipedes with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    for (const [label, id, size, cue] of [
+      [/^Gigante das colinas licantropo-javali atroz em forma híbrida de javali\s*Grande/, "hill-giant-dire-wereboar-hybrid-boar-form", "large", "535 ms"],
+      [/^Gigante das nuvens\s*Enorme/, "cloud-giant", "huge", "575 ms"],
+      [/^Ettin\s*Grande/, "ettin", "large", "530 ms"],
+      [/^Meio-gigante guerreiro de 1º nível\s*Médio/, "half-giant-1st-level-warrior", "medium", "475 ms"],
+      [/^Ogro bárbaro de 4º nível\s*Grande/, "ogre-4th-level-barbarian", "large", "520 ms"],
+      [/^Ogro mago\s*Grande/, "ogre-mage", "large", "525 ms"],
+      [/^Gigante da tempestade\s*Enorme/, "storm-giant", "huge", "585 ms"],
+      [/^Caçador troll patrulheiro de 6º nível\s*Grande/, "troll-hunter-6th-level-ranger", "large", "510 ms"],
+      [/^Centopeia monstruosa grande\s*Grande/, "monstrous-centipede-large", "large", "470 ms"],
+      [/^Centopeia monstruosa enorme\s*Enorme/, "monstrous-centipede-huge", "huge", "525 ms"],
+      [/^Ettin\s*Grande/, "ettin", "large", "530 ms"],
+    ] as const) {
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(screen.getByRole("button", { name: "Morrer" }));
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

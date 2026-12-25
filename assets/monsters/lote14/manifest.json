@@ -1,0 +1,302 @@
+[
+  {
+    "id": "hill-giant-dire-wereboar-hybrid-boar-form",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/hill-giant-dire-wereboar-hybrid-boar-form.glb",
+    "bytes": 147552,
+    "sha256": "ba919dd9c23b4886cdc2853f8181fbff65b44acaa78e3a1d4a77113e0c58bb06",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.07
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "cloud-giant",
+    "size": "huge",
+    "targetHeight": 2.38,
+    "url": "/minis/tokens/monsters/cloud-giant.glb",
+    "bytes": 150972,
+    "sha256": "0abb82a42fd56af5df550f9e5ec3c1c41080b545c8bd5cc4c33ebe72a2c7ccfa",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.15
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ettin",
+    "size": "large",
+    "targetHeight": 1.76,
+    "url": "/minis/tokens/monsters/ettin.glb",
+    "bytes": 180312,
+    "sha256": "b10e110318038050a2efa272ccca9652aa06a3f9091b04d6cc070cb1b9aa295e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.06
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "half-giant-1st-level-warrior",
+    "size": "medium",
+    "targetHeight": 1.08,
+    "url": "/minis/tokens/monsters/half-giant-1st-level-warrior.glb",
+    "bytes": 150376,
+    "sha256": "8a1177072ae8b07b3cfa409674785885401af034958338e4e05281a0d21debce",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ogre-4th-level-barbarian",
+    "size": "large",
+    "targetHeight": 1.66,
+    "url": "/minis/tokens/monsters/ogre-4th-level-barbarian.glb",
+    "bytes": 150804,
+    "sha256": "efd48dcc425b6e00cdfd2af3e4696cff375f98fdf1e0c0cf132c3746c7eb595c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "ogre-mage",
+    "size": "large",
+    "targetHeight": 1.72,
+    "url": "/minis/tokens/monsters/ogre-mage.glb",
+    "bytes": 152588,
+    "sha256": "0ed757569297e92fd4f281a1c4a6b0099781643a18a106cc79dec60618df2a0e",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "storm-giant",
+    "size": "huge",
+    "targetHeight": 2.48,
+    "url": "/minis/tokens/monsters/storm-giant.glb",
+    "bytes": 158072,
+    "sha256": "97dcd577e7f679e75b270e4f4c5264260743e9e70a6906a69e3f49fca279ba48",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.17
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "troll-hunter-6th-level-ranger",
+    "size": "large",
+    "targetHeight": 1.68,
+    "url": "/minis/tokens/monsters/troll-hunter-6th-level-ranger.glb",
+    "bytes": 151016,
+    "sha256": "d9c30b46063bbbbd09b658f8518a92f2360452bf6b85b9b961ea0be3a5d75acf",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.04
+      },
+      {
+        "name": "Attack",
+        "duration": 1.02
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-large",
+    "size": "large",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/monstrous-centipede-large.glb",
+    "bytes": 252052,
+    "sha256": "2a9b5acc7d87c0d585930d8255f0b0513869a37e823dd6d4aae492262d1189cc",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  },
+  {
+    "id": "monstrous-centipede-huge",
+    "size": "huge",
+    "targetHeight": 1.28,
+    "url": "/minis/tokens/monsters/monstrous-centipede-huge.glb",
+    "bytes": 252108,
+    "sha256": "fc7ac318b6c20156aec6fdaf8b74ba59e6e861dfc3733de3ddc761ab4e53c3f8",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.6
+      },
+      {
+        "name": "Walk",
+        "duration": 1.12
+      },
+      {
+        "name": "Attack",
+        "duration": 1.05
+      },
+      {
+        "name": "Hit",
+        "duration": 0.52
+      },
+      {
+        "name": "Death",
+        "duration": 1.4
+      }
+    ]
+  }
+]
