@@ -298,8 +298,8 @@
       "deinonychus"
     ],
     "notes": "Predador bípede emplumado Médio (1×1) com crista rubra, cauda rígida e golpe de garra-foice.",
-    "bytes": 328560,
-    "sha256": "c2d2a328f9a19b495de4e476626b0faa503466fb3c1cc81dee81d16fa51dfad0",
+    "bytes": 491688,
+    "sha256": "3c11fed12437e830bd1ca9adba8fe5bf7126cd23379ad712577ac439d1fedf4e",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.88,
@@ -337,8 +337,8 @@
       "megaraptor"
     ],
     "notes": "Megaraptor Grande (2×2) de escamas ardósia-carmesim, crista óssea e enormes garras-foice.",
-    "bytes": 330712,
-    "sha256": "4d484e82b73780e7820555132df7e493594a816517262b2b518d838206a518a0",
+    "bytes": 439372,
+    "sha256": "e5961da6e73a407e3481d3f171e236efd38163c4abfb2edbb883e71212776e0f",
     "seconds": {
       "Idle": 2.6,
       "Walk": 0.88,
@@ -376,8 +376,8 @@
       "elasmosaurus"
     ],
     "notes": "Plesiossauro marinho Enorme (3×3) com quatro nadadeiras e pescoço longo sinuoso em bote de mordida.",
-    "bytes": 301256,
-    "sha256": "c478da841ab8357c35a38fd0dbf28c8343ae90a8b60afc556caf95d60e3f949b",
+    "bytes": 402668,
+    "sha256": "cdd70344151f6025981edba41c6f673e070cb5c99ea6d9c19e82c1fd6221571b",
     "seconds": {
       "Idle": 3,
       "Walk": 1.56,

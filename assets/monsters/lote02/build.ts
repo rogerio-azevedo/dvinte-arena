@@ -1,3 +1,4 @@
+import { anatomy } from "../wildshape/anatomy";
 import {buildFeline,FELINE_SPECS} from "./feline";
 import * as T from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -6,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { BESTIARIO_LOTE02_TOKENS } from "../../../lib/minis/bestiario-lote02";
 import { exportGlb } from "../../../scripts/tokens/export";
-import { sculpt, joint, type Point } from "../forja/sculpt";
+import { joint, type Point } from "../forja/sculpt";
 import {
   animateLote02,
   type FlipperRig,
@@ -31,7 +32,7 @@ function optimizeGeometry(root: T.Group) {
 
 function buildRaptor(id: string): Lote02Rig {
   const mega = id === "megaraptor";
-  const brush = sculpt();
+  const brush = anatomy(id);
   const { rock, rod, lit, finish } = brush;
 
   const skin = mega ? 0x3b3545 : 0x3e6e44;
@@ -97,6 +98,9 @@ function buildRaptor(id: string): Lote02Rig {
   for (const side of SIDES) {
     rock(head, 0x151218, [side * 0.096 * sc, 0.045 * sc, 0.1 * sc], [0.026 * sc, 0.03 * sc, 0.03 * sc], [0, 0, 0], true);
     rock(head, eyeCol, [side * 0.106 * sc, 0.045 * sc, 0.112 * sc], [0.02 * sc, 0.024 * sc, 0.02 * sc], [0, 0, 0], true);
+    rock(head,0x130f0e,[side*.119*sc,.046*sc,.121*sc],[.008*sc,.014*sc,.007*sc]);
+    rock(head,shade,[side*.058*sc,.003*sc,.316*sc],[.009*sc,.009*sc,.02*sc]);
+    rod(head,shade,[side*.075*sc,.074*sc,.156*sc],[side*.118*sc,.09*sc,.039*sc],.016*sc,.023*sc);
     for (let t = 0; t < 4; t++) {
       rod(
         head,
@@ -164,6 +168,12 @@ function buildRaptor(id: string): Lote02Rig {
         );
       }
     }
+    if(!mega && i>=2) {
+      for(const side of SIDES) for(let k=0;k<5;k++){
+        const z=-.04*k;
+        rock(seg,k%2?accent:crest,[side*.059,.008,z-.11],[.023,.012,.12],[0,-side*.53,0],true);
+      }
+    }
     tail.push(seg);
     tParent = seg;
   }
@@ -228,7 +238,7 @@ function buildRaptor(id: string): Lote02Rig {
 }
 
 function buildElasmosaurus(): Lote02Rig {
-  const brush = sculpt();
+  const brush = anatomy("elasmosaurus");
   const { rock, rod, plate, finish } = brush;
 
   const skin = 0x265f75;
