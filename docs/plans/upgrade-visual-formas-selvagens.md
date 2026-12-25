@@ -38,3 +38,5 @@ O [inventário](wildshape/audit.csv) registra o último commit de cada GLB na ba
 - [Lote 01 · 5 modelos](wildshape/01.png) — Refina a musculatura das montarias e ajusta a proteção do cavalo de guerra.
 
 - [Lote 34 · 8 modelos](wildshape/34.png) — Detalha a plumagem do falcão e os volumes de sete animais pequenos.
+
+- [Lote 35 · 9 modelos](wildshape/35.png) — Diferencia asas de coruja e corvo, serpentes, pôneis e outros animais.

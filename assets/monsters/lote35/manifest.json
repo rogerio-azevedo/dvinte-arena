@@ -5,8 +5,8 @@
     "size": "tiny",
     "targetHeight": 0.44,
     "url": "/minis/tokens/monsters/monkey.glb",
-    "bytes": 133416,
-    "sha256": "cec3f728f21b65fd5a41485e6f04cc7ef00bbd3fd99c0367fc3eb14b935d717b",
+    "bytes": 92476,
+    "sha256": "e6c9ac4f6610045121acd0e0481cd2c60efa972017533afe67fdf614d21e9b32",
     "clips": [
       {
         "name": "Idle",
@@ -36,8 +36,8 @@
     "size": "tiny",
     "targetHeight": 0.46,
     "url": "/minis/tokens/monsters/owl.glb",
-    "bytes": 171248,
-    "sha256": "a3f3d361c1ed5c43252ca7595ea61a28fc6b077e98058a98d694a40f5bd6e7bc",
+    "bytes": 343824,
+    "sha256": "0213eaa14da8ab6c6318ff4ad5351286c4e80549c5ac2af787421c2b153b5048",
     "clips": [
       {
         "name": "Idle",
@@ -67,8 +67,8 @@
     "size": "medium",
     "targetHeight": 0.92,
     "url": "/minis/tokens/monsters/pony.glb",
-    "bytes": 106332,
-    "sha256": "d2ce52f039b8f5d68c360fa5a4f820bd100d3ca0d317368e0c630f067c344d8e",
+    "bytes": 152160,
+    "sha256": "ad9a8d754f85cde4986f55d41968a3de5d0f9bb0438bd14e6762b8d66a6b2ed4",
     "clips": [
       {
         "name": "Idle",
@@ -98,8 +98,8 @@
     "size": "medium",
     "targetHeight": 0.96,
     "url": "/minis/tokens/monsters/pony-war.glb",
-    "bytes": 133064,
-    "sha256": "ac3b560a3f81a09bdf83fd2d09487983784b7cc2e71211ef99adcb2cf59f9ead",
+    "bytes": 192224,
+    "sha256": "5caec15f04abf9f6b55babd7170a1224d835cb704eecaa9bb0190f10cca02003",
     "clips": [
       {
         "name": "Idle",
@@ -129,8 +129,8 @@
     "size": "medium",
     "targetHeight": 0.62,
     "url": "/minis/tokens/monsters/porpoise.glb",
-    "bytes": 89960,
-    "sha256": "83f5323ca5e0e54e60fe09b75d20275ea603d1e028d6c17157061e4e66815381",
+    "bytes": 100508,
+    "sha256": "d552f6c159595359165cd1e7f9c3c1b4235e975f4da96693ddf3c79db8a3268f",
     "clips": [
       {
         "name": "Idle",
@@ -160,8 +160,8 @@
     "size": "tiny",
     "targetHeight": 0.3,
     "url": "/minis/tokens/monsters/rat.glb",
-    "bytes": 117780,
-    "sha256": "85e91aef9b79c6888965cf7e1339a561a4e77da7875145eb7187d33806019155",
+    "bytes": 82088,
+    "sha256": "df8ceab9829c89128da35c763e63c27ccfb2707bd54bd08404898ba2d12912c9",
     "clips": [
       {
         "name": "Idle",
@@ -191,8 +191,8 @@
     "size": "tiny",
     "targetHeight": 0.44,
     "url": "/minis/tokens/monsters/raven.glb",
-    "bytes": 127228,
-    "sha256": "f1030b04dca3851fc6d73174d6ade91007c4a6439f2735b329e830e43df0a542",
+    "bytes": 328692,
+    "sha256": "e608748c6e8923e8cc1d1de219001284adc6eb131ac32373920bd971e57e3b23",
     "clips": [
       {
         "name": "Idle",
@@ -222,8 +222,8 @@
     "size": "small",
     "targetHeight": 0.46,
     "url": "/minis/tokens/monsters/snake-small-viper.glb",
-    "bytes": 60896,
-    "sha256": "c291ab52734ac5c563f229c54c673add46e7696988cab98973ad56a62d2d7376",
+    "bytes": 134688,
+    "sha256": "104c9af41ddd94e0956c8fa7fe3305939835df4c45f0f19fc0ef8176c57f9161",
     "clips": [
       {
         "name": "Idle",
@@ -253,8 +253,8 @@
     "size": "tiny",
     "targetHeight": 0.34,
     "url": "/minis/tokens/monsters/snake-tiny-viper.glb",
-    "bytes": 60896,
-    "sha256": "4852f74c710eeed26ea3b03c83f940ae0717bc22c80bd23500f56adf2df0e621",
+    "bytes": 134692,
+    "sha256": "e9c8e1ae4832ed08c1a1f2f12404dab77181092c8c52b35c0ebc7dbfd25180bf",
     "clips": [
       {
         "name": "Idle",

@@ -1,3 +1,5 @@
+import { coil } from "../wildshape/coil";
+import { anatomy } from "../wildshape/anatomy";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,7 +39,7 @@ function bakeClips(root: T.Group, pose: (name: string, t: number) => void, impac
 
 // 1. MONKEY — Nimble Tiny capuchin tree monkey with cream face/chest mask, dark crown cap & spiral prehensile tail
 function buildMonkey(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("monkey");
   const fur = 0x6f4324;
   const dark = 0x2e1a10;
   const cream = 0xe8cfb0;
@@ -110,7 +112,7 @@ function buildMonkey(impactCueMs: number) {
 
 // 2. OWL — Nocturnal Tiny horned/barn owl with heart-shaped pale facial disc, ear tufts, huge golden eyes & soft rounded wings
 function buildOwl(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("owl");
   const plumage = 0x8b6748;
   const darkPlume = 0x4c3624;
   const cream = 0xf0e4ce;
@@ -147,6 +149,16 @@ function buildOwl(impactCueMs: number) {
     const outer = joint(inner, s < 0 ? "WingTipR" : "WingTipL", [s * 0.31, 0.03, -0.03]);
     rock(outer, darkPlume, [s * 0.14, -0.01, -0.03], [0.16, 0.022, 0.12], [0.08, 0, s * -0.1], true);
     rock(outer, cream, [s * 0.12, -0.015, -0.02], [0.11, 0.015, 0.08], [0.08, 0, s * -0.1], true);
+    // Overlapping secondaries and primaries remain attached to their own wing joint.
+    for(let j=0;j<9;j++) {
+      const u=j/8;
+      const x=.31-.19*u*u;
+      const z=.02-.269*u;
+      rock(inner,j%2?plumage:darkPlume,[s*(.035+u*.28),.003+.025*u,-.091],[.033,.012,.119],[.06,-s*.19,0],true);
+      const length=Math.hypot(x,z);
+      rock(outer,j%2?darkPlume:plumage,[s*x*.5,-.009-.012*u,z*.5],
+        [.026,.009,length*.53],[0,Math.atan2(s*x,z),0],true);
+    }
     return { s, inner, outer };
   });
 
@@ -192,7 +204,7 @@ function buildOwl(impactCueMs: number) {
 
 // 3 & 4. PONY / WAR PONY — Compact Medium riding pony vs steel-barded crimson cavalry warpony
 function buildPony(war: boolean, impactCueMs: number) {
-  const { rock, rod, box, finish } = sculpt();
+  const { rock, rod, box, finish } = anatomy(war ? "pony-war" : "pony");
   const coat = war ? 0x3b2c26 : 0xa65f2e;
   const belly = war ? 0x56433a : 0xd4a472;
   const mane = war ? 0x1b1514 : 0xe8d7b2;
@@ -290,7 +302,7 @@ function buildPony(war: boolean, impactCueMs: number) {
 
 // 5. PORPOISE — Sleek slate-blue marine cetacean with pale belly, curved dorsal fin, pectoral flippers & horizontal flukes
 function buildPorpoise(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("porpoise");
   const back = 0x4b6378;
   const dark = 0x2b3c4d;
   const belly = 0xdce4eb;
@@ -359,7 +371,7 @@ function buildPorpoise(impactCueMs: number) {
 
 // 6. RAT — Natural Tiny brown familiar rat (smooth tawny-brown fur, pink ears, slender pink tail — no dire spines!)
 function buildRat(impactCueMs: number) {
-  const { rock, rod, finish } = sculpt();
+  const { rock, rod, finish } = anatomy("rat");
   const fur = 0x7d624a;
   const belly = 0xbaa690;
   const pink = 0xd69696;
@@ -424,7 +436,7 @@ function buildRat(impactCueMs: number) {
 
 // 7. RAVEN — Glossy blue-black iridescent Tiny corvid with heavy straight black beak, ruffled throat & wedge tail
 function buildRaven(impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy("raven");
   const black = 0x1c1e26;
   const sheen = 0x2c3652;
   const beak = 0x2d2c33;
@@ -460,6 +472,16 @@ function buildRaven(impactCueMs: number) {
     rock(outer, sheen, [s * 0.15, -0.01, -0.04], [0.17, 0.02, 0.1], [0.1, 0, s * -0.14], true);
     for (let f = 0; f < 3; f++) {
       rod(outer, black, [s * 0.22, -0.01, 0.02 - f * 0.04], [s * 0.34, 0.0 - f * 0.01, -0.01 - f * 0.06], 0.013, 0.005, 4);
+    }
+    // Overlapping secondaries and primaries remain attached to their own wing joint.
+    for(let j=0;j<9;j++) {
+      const u=j/8;
+      const x=.342-.206*u*u;
+      const z=.02-.269*u;
+      rock(inner,j%2?sheen:black,[s*(.035+u*.28),.003+.025*u,-.091],[.033,.012,.119],[.06,-s*.19,0],true);
+      const length=Math.hypot(x,z);
+      rock(outer,j%2?black:sheen,[s*x*.5,-.009-.012*u,z*.5],
+        [.026,.009,length*.53],[0,Math.atan2(s*x,z),0],true);
     }
     return { s, inner, outer };
   });
@@ -506,7 +528,7 @@ function buildRaven(impactCueMs: number) {
 
 // 8 & 9. SNAKE VIPERS (Small olive diamond pit viper vs Tiny crimson-gold-black coral viper)
 function buildViper(coral: boolean, impactCueMs: number) {
-  const { rock, rod, lit, finish } = sculpt();
+  const { rock, rod, lit, finish } = anatomy(coral ? "snake-tiny-viper" : "snake-small-viper");
   const base = coral ? 0xc22b26 : 0x566b38;
   const band = coral ? 0x1c181a : 0x2c361e;
   const accent = coral ? 0xf2c94c : 0xc4b57a;
@@ -517,15 +539,16 @@ function buildViper(coral: boolean, impactCueMs: number) {
   const body = joint(root, "Body", [0, 0.08, 0]);
 
   // Coiled lower body resting cleanly on the ground
-  const segCount = 6;
-  for (let i = 0; i < segCount; i++) {
-    const a0 = (i / segCount) * PI * 1.45 - 0.5;
-    const a1 = ((i + 1) / segCount) * PI * 1.45 - 0.5;
-    const r0 = 0.22 - i * 0.012;
-    const r1 = 0.22 - (i + 1) * 0.012;
-    const c = i % 3 === 0 ? base : i % 3 === 1 ? band : accent;
-    rod(body, c, [sin(a0) * r0, 0.04, cos(a0) * r0 - 0.08], [sin(a1) * r1, 0.04, cos(a1) * r1 - 0.08], 0.056 - i * 0.006, 0.05 - i * 0.006, 7);
+  const points: [number,number,number][] = [];
+  const radii: number[] = [];
+  for (let i=0; i<=14; i++) {
+    const u=i/14;
+    const angle=u*PI*1.7-.5;
+    const radius=.2-.073*u;
+    points.push([sin(angle)*radius,.04-.018*u,cos(angle)*radius-.08]);
+    radii.push(.056-.042*u*u);
   }
+  coil(body,points,radii,base,band,accent,coral);
 
   // Rising S-shaped striking neck
   const neck0 = joint(body, "Neck0", [-0.08, 0.06, 0.08]);
