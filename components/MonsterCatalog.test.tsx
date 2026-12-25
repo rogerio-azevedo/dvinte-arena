@@ -1158,4 +1158,30 @@ describe("MonsterCatalog", () => {
       expect(preview.getAttribute("data-size")).toBe(entry.size);
     }
   });
+
+  test("switches directly across all 10 Lote 38 tokens as unique animated tokens", () => {
+    const ids = [
+      "formian-worker",
+      "tiefling-1st-level-warrior",
+      "elan-1st-level-warrior",
+      "brain-mole",
+      "stirge",
+      "animated-object-tiny",
+      "kobold-zombie",
+      "brachyurus",
+      "prismasaurus",
+      "sirrush",
+    ];
+    const entries = listMonsterCatalog().filter((entry) => ids.includes(entry.id));
+    expect(entries).toHaveLength(10);
+    render(<MonsterCatalog entries={entries} />);
+    for (const id of [...ids, ids[0]]) {
+      const entry = entries.find((item) => item.id === id)!;
+      expect(entry.token).toBe("unique");
+      fireEvent.click(screen.getByRole("cell", { name: entry.name }));
+      const preview = screen.getByTestId("monster-preview");
+      expect(preview.getAttribute("data-monster")).toBe(id);
+      expect(preview.getAttribute("data-size")).toBe(entry.size);
+    }
+  });
 });

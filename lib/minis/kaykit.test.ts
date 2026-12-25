@@ -130,7 +130,8 @@ describe("kaykitAttackClip", () => {
     expect(kaykitAttackClip("gnoll", "melee", "battleaxe")).toBe("Attack");
     expect(kaykitAttackClip("aasimar-1st-level-warrior", "melee", "longsword")).toBe("Attack");
     expect(kaykitAttackClip("prismatic-dragon-young-adult", "melee", "claw")).toBe("Melee_1H_Attack_Slice_Horizontal");
-    expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
+    expect(kaykitAttackClip("stirge", "touch", "touch")).toBe("Attack");
+    expect(kaykitAttackClip("prismatic-dragon-young-adult", "touch", "touch")).toBe("Melee_1H_Attack_Stab");
   });
 
   test("picks dedicated attack clips for the red dragon", () => {

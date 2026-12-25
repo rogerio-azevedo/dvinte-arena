@@ -1,0 +1,312 @@
+[
+  {
+    "id": "formian-worker",
+    "label": "Formiano operário",
+    "size": "small",
+    "targetHeight": 0.64,
+    "url": "/minis/tokens/monsters/formian-worker.glb",
+    "bytes": 98212,
+    "sha256": "9555aa6e44c73415fc1cde2239d56ebc110fa730bebb10e6beec5b0507c31a38",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.86
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "tiefling-1st-level-warrior",
+    "label": "Tiferino guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/tiefling-1st-level-warrior.glb",
+    "bytes": 154660,
+    "sha256": "6b050bb1022e0d5b7f282276790d394bfc2b45e2c3de0a3f2829bee70247d967",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.88
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "elan-1st-level-warrior",
+    "label": "Elan guerreiro de 1º nível",
+    "size": "medium",
+    "targetHeight": 0.92,
+    "url": "/minis/tokens/monsters/elan-1st-level-warrior.glb",
+    "bytes": 166732,
+    "sha256": "e39f33ab40001b746b4265d069245d8de4d0e36a72ce1aa498ebbe3a1cae42e2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "brain-mole",
+    "label": "Toupeira cerebral",
+    "size": "tiny",
+    "targetHeight": 0.3,
+    "url": "/minis/tokens/monsters/brain-mole.glb",
+    "bytes": 89932,
+    "sha256": "c7cac0cbf605cb05dfcc54557021492d7ec65b1ccc135d747993525d3a8f3fa5",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.82
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "stirge",
+    "label": "Stirge",
+    "size": "tiny",
+    "targetHeight": 0.42,
+    "url": "/minis/tokens/monsters/stirge.glb",
+    "bytes": 116392,
+    "sha256": "ca0b22922326484ec4aa0be098595c1a3c76c51880ca3c353472bb35f671bf0b",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.83
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "animated-object-tiny",
+    "label": "Objeto animado minúsculo",
+    "size": "tiny",
+    "targetHeight": 0.42,
+    "url": "/minis/tokens/monsters/animated-object-tiny.glb",
+    "bytes": 85292,
+    "sha256": "deb7062f259a184a597ac7dc5862a30632e2be42bcc8b87d4941aeb90051fe5c",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.84
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "kobold-zombie",
+    "label": "Zumbi de kobold",
+    "size": "small",
+    "targetHeight": 0.56,
+    "url": "/minis/tokens/monsters/kobold-zombie.glb",
+    "bytes": 101412,
+    "sha256": "61e0fa2dbf1c11726248b849e733eef3f0cc8118c01aeb4387f50ffcdd3e8e7d",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.89
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "brachyurus",
+    "label": "Brachyurus",
+    "size": "large",
+    "targetHeight": 1.48,
+    "url": "/minis/tokens/monsters/brachyurus.glb",
+    "bytes": 141920,
+    "sha256": "32c19f6e1a1a92bfbbea128c248959447b2f0da1346060f991104c538c920de2",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.94
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "prismasaurus",
+    "label": "Prismasaurus",
+    "size": "huge",
+    "targetHeight": 2.35,
+    "url": "/minis/tokens/monsters/prismasaurus.glb",
+    "bytes": 130292,
+    "sha256": "5069410db474f235f59daa4d8aa20982fd86cc55b226b2f8a916b44c05002775",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 1.04
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  },
+  {
+    "id": "sirrush",
+    "label": "Sirrush",
+    "size": "large",
+    "targetHeight": 1.56,
+    "url": "/minis/tokens/monsters/sirrush.glb",
+    "bytes": 129960,
+    "sha256": "2ff7a0dc80f2c4567dca04a74b4d6788e7d3a6b273fc3debe8ec217b17b1a555",
+    "clips": [
+      {
+        "name": "Idle",
+        "duration": 2.05
+      },
+      {
+        "name": "Walk",
+        "duration": 0.94
+      },
+      {
+        "name": "Attack",
+        "duration": 0.95
+      },
+      {
+        "name": "Hit",
+        "duration": 0.56
+      },
+      {
+        "name": "Death",
+        "duration": 1.08
+      }
+    ]
+  }
+]

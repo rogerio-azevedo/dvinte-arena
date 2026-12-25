@@ -2398,7 +2398,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -2439,7 +2440,7 @@
       "will": -5
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "See text",
     "specialQualitiesText": "Construct traits, darkvision 60 ft., low-light vision; also see text"
   },
@@ -6188,7 +6189,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -6229,7 +6231,7 @@
       "will": 25
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Frightful howl, savage 15d6+25",
     "specialQualitiesText": "Blindsight 240 ft., damage reduction 10/epic, darkvision 60 ft., fast healing 10, low-light vision, spell resistance 32, scent, acid resistance 20, cold resistance 20, electricity resistance 20, fire resistance 20, sonic resistance 20"
   },
@@ -6249,7 +6251,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -6290,7 +6293,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Cascade flu, psi-like abilities",
     "specialQualitiesText": "Low-light vision, power conversion, scent"
   },
@@ -13919,7 +13922,8 @@
       "monstro",
       "bestiario",
       "psionic",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -13959,7 +13963,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Repletion, resilience, resistance"
   },
   {
@@ -16734,7 +16738,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -16774,7 +16779,7 @@
       "will": 2
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Cure serious wounds, hive mind, immunity to poison, petrification, and cold, make whole, electricity resistance 10, fire resistance 10, sonic resistance 10"
   },
   {
@@ -23657,7 +23662,8 @@
       "monstro",
       "bestiario",
       "core",
-      "small"
+      "small",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -23697,7 +23703,7 @@
       "will": 3
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialQualitiesText": "Single actions only, damage reduction 5/slashing, darkvision 60 ft., undead traits"
   },
   {
@@ -29976,7 +29982,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30017,7 +30024,7 @@
       "will": 24
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Prismatic emanations",
     "specialQualitiesText": "Immunities, prismatic blur, spell resistance 38, damage reduction 10/-"
   },
@@ -34510,7 +34517,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "large"
+      "large",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -34551,7 +34559,7 @@
       "will": 27
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Pounce, stunning roar",
     "specialQualitiesText": "Blindsight 300 ft., damage reduction 10/epic, darkvision 60 ft., fast healing 20, low-light vision, spell resistance 39, scent; acid resistance 10, cold resistance 10, electricity resistance 10, fire resistance 10, sonic resistance 10"
   },
@@ -35436,7 +35444,8 @@
       "monstro",
       "bestiario",
       "core",
-      "tiny"
+      "tiny",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -35477,7 +35486,7 @@
       "will": 1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Attach, blood drain",
     "specialQualitiesText": "Darkvision 60 ft., low-light vision"
   },
@@ -36471,7 +36480,8 @@
       "monstro",
       "bestiario",
       "core",
-      "medium"
+      "medium",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -36512,7 +36522,7 @@
       "will": -1
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Darkness",
     "specialQualitiesText": "Darkvision 60 ft., cold resistance 5, electricity resistance 5, fire resistance 5"
   },
