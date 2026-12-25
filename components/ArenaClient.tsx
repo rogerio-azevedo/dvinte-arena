@@ -24,6 +24,7 @@ import {
 import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import type { EquipmentCommand } from "@/lib/client/equipment";
 import type { TradeCommand } from "@/lib/client/trade";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
 import type { HeroLightItemId } from "@/lib/campaign/vision";
@@ -84,6 +85,7 @@ export function ArenaClient({
   onSandboxEquipment,
   trades = [],
   you = null,
+  diceStylesByUserId,
   onTradeCommand,
   shell,
   topBanner,
@@ -119,6 +121,7 @@ export function ArenaClient({
   onSandboxEquipment?: (buildId: string, command: EquipmentCommand) => Promise<CharacterBuild>;
   trades?: ArenaTrade[];
   you?: string | null;
+  diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
   onTradeCommand?: (command: TradeCommand) => void | Promise<void>;
   shell?: {
     exitHref?: string;
@@ -264,6 +267,8 @@ export function ArenaClient({
     previewFacing,
     previewFacingActorId: actor?.id ?? null,
     onPresentingChange,
+    you,
+    diceStylesByUserId,
   });
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)

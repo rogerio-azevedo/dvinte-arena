@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMyDiceStyle } from "@/lib/client/dice-style";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { DiceBatch, DiceStage } from "@/lib/game/dice-feed";
 import { eventToDiceBatch } from "@/lib/game/gm-campaign/event-dice";
 import type { GmEventEntry } from "@/lib/game/gm-campaign/types";
@@ -42,13 +44,22 @@ export function useSceneDicePresentation({
   has3dBoard,
   muted,
   presentationEpoch,
+  you = null,
+  diceStylesByUserId,
+  heroOwnerByHeroId,
+  gmUserId = null,
 }: {
   events: readonly GmEventEntry[];
   inCombat: boolean;
   has3dBoard: boolean;
   muted: boolean;
   presentationEpoch: number;
+  you?: string | null;
+  diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
+  heroOwnerByHeroId?: Record<string, string>;
+  gmUserId?: string | null;
 }) {
+  const { style: myDiceStyle } = useMyDiceStyle();
   const seenIdsRef = useRef<Set<string> | null>(null);
   const lastEpochRef = useRef(presentationEpoch);
   const queueRef = useRef<DiceBatch[]>([]);
@@ -215,6 +226,17 @@ export function useSceneDicePresentation({
     if (!activeBatch || !has3dBoard) return undefined;
     const stage = activeBatch.stages[0];
     if (!stage || stage.dice.length === 0) return undefined;
+    const heroOwnerId = activeBatch.actorId
+      ? heroOwnerByHeroId?.[activeBatch.actorId]
+      : undefined;
+    const rollerUserId = heroOwnerId ?? activeBatch.actorUserId ?? gmUserId ?? undefined;
+    const customization = rollerUserId
+      ? you && rollerUserId === you
+        ? myDiceStyle
+        : diceStylesByUserId
+          ? (diceStylesByUserId[rollerUserId] ?? null)
+          : myDiceStyle
+      : myDiceStyle;
     return {
       key: activeBatch.id,
       throws: stage.dice.map((d) => ({
@@ -224,8 +246,18 @@ export function useSceneDicePresentation({
       })),
       monster: false,
       fading,
+      customization,
     };
-  }, [activeBatch, has3dBoard, fading]);
+  }, [
+    activeBatch,
+    has3dBoard,
+    fading,
+    heroOwnerByHeroId,
+    gmUserId,
+    you,
+    myDiceStyle,
+    diceStylesByUserId,
+  ]);
 
   const view = useMemo<SceneDiceView>(
     () => ({

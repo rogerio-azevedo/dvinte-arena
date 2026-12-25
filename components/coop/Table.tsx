@@ -352,7 +352,10 @@ export function Table({ id }: { id: string }) {
         />
       </>
     );
-  if (state && activeCampStage && activeChapter && state.progress.activeCamp && !group)
+  if (state && activeCampStage && activeChapter && state.progress.activeCamp && !group) {
+    const diceStylesByUserId = Object.fromEntries(
+      state.members.map((m) => [m.userId, m.diceStyle ?? null]),
+    );
     return (
       <CampaignCampScene
         mode="coop"
@@ -360,6 +363,8 @@ export function Table({ id }: { id: string }) {
         stage={activeCampStage}
         camp={state.progress.activeCamp}
         party={state.party}
+        you={state.you}
+        diceStylesByUserId={diceStylesByUserId}
         controlledHeroId={myHero?.id ?? null}
         canLead={admin}
         externalVision={state.campVision ?? null}
@@ -389,6 +394,7 @@ export function Table({ id }: { id: string }) {
         onEvade={() => void play({ type: "camp-evade" })}
       />
     );
+  }
   return (
     <main className={s.page}>
       <nav>

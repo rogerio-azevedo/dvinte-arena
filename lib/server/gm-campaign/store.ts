@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { chooseAiAooReaction, playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
+import { loadUserDiceStyles } from "@/lib/server/dice-styles";
 import { db } from "@/lib/db/client";
 import {
   character,
@@ -2263,6 +2264,11 @@ export async function readGmSessionSnapshot(
         }
       }
 
+      const diceStyles = await loadUserDiceStyles(
+        members.map((m) => m.userId),
+        tx,
+      );
+
       return projectSessionSnapshot({
         campaignId: camp.id,
         campaignTitle: camp.title,
@@ -2298,6 +2304,7 @@ export async function readGmSessionSnapshot(
             vitals: h?.vitals ?? null,
             online: presenceState === "online",
             presenceState,
+            diceStyle: diceStyles[m.userId] ?? null,
             absencePreference: normalizeMemberAbsencePreference(m.absencePreference),
           };
         }),

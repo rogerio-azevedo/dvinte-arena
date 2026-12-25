@@ -1,10 +1,17 @@
 import * as THREE from "three";
 import type { DiceStageKind } from "@/lib/game/dice-feed";
 import {
-  d4FaceCornerLabels,
-  dieFaceLabels,
-  type DieModel,
-} from "./polyhedra";
+  derivePatternColor,
+  dieAppearanceSignature,
+  resolveDieAppearance,
+  type DiceCustomization,
+  type DieAppearance,
+} from "./styles";
+import {
+  d4CornerPlacement,
+  paintDieMaterials,
+  type D4CornerPlacement,
+} from "./textures";
 import {
   BOARD_DICE_FLOOR_Y,
   DICE_FIXED_DT,
@@ -21,10 +28,13 @@ import {
   type DiceWorld,
 } from "./throw";
 
+export { d4CornerPlacement, type D4CornerPlacement };
+
 export interface BoardDieThrow {
   sides: number;
   value: number;
   kind: DiceStageKind;
+  appearance?: DieAppearance | null;
 }
 
 export interface BoardDiceState {
@@ -32,6 +42,7 @@ export interface BoardDiceState {
   throws: BoardDieThrow[];
   monster?: boolean;
   fading?: boolean;
+  customization?: DiceCustomization | null;
 }
 
 export interface BoardDiceContext {
@@ -43,7 +54,6 @@ export interface BoardDiceContext {
 }
 
 const FADE_DURATION_S = 0.3;
-const TEXTURE_SIZE = 256;
 
 const PALETTE: Record<string, { dice: string; label: string }> = {
   attack: { dice: "#f4efe4", label: "#1a120e" },
@@ -59,127 +69,31 @@ interface DieView {
   materials: THREE.MeshStandardMaterial[];
 }
 
-function createTextTexture(
-  text: string,
-  color: string,
-  backColor: string,
-  anisotropy: number,
-): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE;
-  const context = canvas.getContext("2d");
-  if (context) {
-    context.fillStyle = backColor;
-    context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-    context.font = `bold ${Math.round(TEXTURE_SIZE / 3)}pt Arial, sans-serif`;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = color;
-    context.fillText(text, TEXTURE_SIZE / 2, TEXTURE_SIZE / 2);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export interface D4CornerPlacement {
-  /** Posição no canvas em pixels (origem no canto superior esquerdo). */
-  x: number;
-  y: number;
-  /** Rotação em radianos (horária no Canvas 2D) para o topo do dígito apontar para o vértice. */
-  rotation: number;
-}
-
-/**
- * Mapeia o índice de canto `k ∈ {0, 1, 2}` de uma face do tetraedro em `D4_FACES`
- * para a posição e rotação no canvas correspondente ao UV `af + k * (2π/3)` (`af = 7π/6`).
- * - `k = 0` (210°): canto inferior esquerdo → rotação `4π/3` (-120°)
- * - `k = 1` (330°): canto inferior direito → rotação `2π/3` (+120°)
- * - `k = 2` (90°):  topo central → rotação `0`
- */
-export function d4CornerPlacement(cornerIndex: number, textureSize = TEXTURE_SIZE): D4CornerPlacement {
-  const rotations = [(Math.PI * 4) / 3, (Math.PI * 2) / 3, 0];
-  const rotation = rotations[cornerIndex] ?? 0;
-  const half = textureSize / 2;
-  const offset = textureSize * 0.27;
+function defaultDieAppearance(kind: DiceStageKind, monster: boolean): DieAppearance {
+  const colors =
+    monster && (kind === "attack" || kind === "confirm")
+      ? PALETTE.monster
+      : (PALETTE[kind] ?? PALETTE.attack);
   return {
-    x: half + Math.sin(rotation) * offset,
-    y: half - Math.cos(rotation) * offset,
-    rotation,
+    diceColor: colors.dice,
+    labelColor: colors.label,
+    pattern: "solid",
+    patternColor: derivePatternColor(colors.dice),
+    finish: "matte",
   };
 }
 
-function createD4Texture(
-  corners: string[],
-  color: string,
-  backColor: string,
-  anisotropy: number,
-): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE;
-  const context = canvas.getContext("2d");
-  if (context) {
-    context.fillStyle = backColor;
-    context.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-    context.fillStyle = color;
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.font = `bold ${Math.round(TEXTURE_SIZE / 5.5)}pt Arial, sans-serif`;
-    const half = TEXTURE_SIZE / 2;
-    const offset = TEXTURE_SIZE * 0.27;
-    corners.forEach((text, index) => {
-      const { rotation } = d4CornerPlacement(index, TEXTURE_SIZE);
-      context.save();
-      context.translate(half, half);
-      context.rotate(rotation);
-      context.fillText(text, 0, -offset);
-      context.restore();
-    });
+export function resolveThrowAppearance(
+  item: BoardDieThrow,
+  monster: boolean,
+  customization?: DiceCustomization | null,
+): DieAppearance {
+  if (item.appearance) return item.appearance;
+  if (!monster && customization) {
+    const custom = resolveDieAppearance(customization, item.sides);
+    if (custom) return custom;
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function dieColors(kind: DiceStageKind, monster: boolean): { dice: string; label: string } {
-  if (monster && (kind === "attack" || kind === "confirm")) return PALETTE.monster;
-  return PALETTE[kind] ?? PALETTE.attack;
-}
-
-function paintDie(
-  die: DieModel,
-  colors: { dice: string; label: string },
-  anisotropy: number,
-): THREE.MeshStandardMaterial[] {
-  const makeMaterial = (map: THREE.CanvasTexture | null) =>
-    new THREE.MeshStandardMaterial({
-      color: map ? 0xffffff : colors.dice,
-      roughness: 0.56,
-      metalness: 0.04,
-      flatShading: true,
-      map,
-    });
-
-  if (die.read === "vertex") {
-    const corners = d4FaceCornerLabels(die);
-    return [
-      makeMaterial(createTextTexture(" ", colors.label, colors.dice, anisotropy)),
-      ...corners.map((label) =>
-        makeMaterial(createD4Texture(label, colors.label, colors.dice, anisotropy)),
-      ),
-    ];
-  }
-  return dieFaceLabels(die).map((text) =>
-    makeMaterial(createTextTexture(text, colors.label, colors.dice, anisotropy)),
-  );
+  return defaultDieAppearance(item.kind, monster);
 }
 
 function copyCannonToMesh(
@@ -198,8 +112,13 @@ function copyCannonToMesh(
   );
 }
 
-function throwSignature(item: BoardDieThrow, monster: boolean): string {
-  return `${monster ? "m" : "p"}:${item.kind}:${item.sides}:${item.value}`;
+function throwSignature(
+  item: BoardDieThrow,
+  monster: boolean,
+  customization?: DiceCustomization | null,
+): string {
+  const appearance = resolveThrowAppearance(item, monster, customization);
+  return `${monster ? "m" : "p"}:${item.kind}:${item.sides}:${item.value}:${dieAppearanceSignature(appearance)}`;
 }
 
 function arraysEqual(a: string[], b: string[]): boolean {
@@ -255,7 +174,10 @@ export class BoardDice {
     }
 
     const monster = Boolean(state.monster);
-    const nextSignatures = state.throws.map((item) => throwSignature(item, monster));
+    const customization = state.customization ?? null;
+    const nextSignatures = state.throws.map((item) =>
+      throwSignature(item, monster, customization),
+    );
     this.fading = Boolean(state.fading);
 
     if (this.rollKey === state.key && arraysEqual(this.signatures, nextSignatures)) {
@@ -273,13 +195,14 @@ export class BoardDice {
       this.appendThrows(
         state.throws.slice(this.signatures.length),
         monster,
+        customization,
         context,
       );
       this.signatures = nextSignatures;
       return;
     }
 
-    this.playFresh(state.key, state.throws, monster, context);
+    this.playFresh(state.key, state.throws, monster, customization, context);
     this.signatures = nextSignatures;
   }
 
@@ -346,6 +269,7 @@ export class BoardDice {
     key: string,
     throws: BoardDieThrow[],
     monster: boolean,
+    customization: DiceCustomization | null,
     context: BoardDiceContext,
   ): void {
     this.clear();
@@ -381,12 +305,13 @@ export class BoardDice {
 
     this.session = session;
     this.rollKey = key;
-    this.mountViews(throws, monster, plan.added, plan.restingSnapshots);
+    this.mountViews(throws, monster, customization, plan.added, plan.restingSnapshots);
   }
 
   private appendThrows(
     nextThrows: BoardDieThrow[],
     monster: boolean,
+    customization: DiceCustomization | null,
     context: BoardDiceContext,
   ): void {
     const session = this.session;
@@ -405,12 +330,13 @@ export class BoardDice {
       rng: this.options.rng,
     });
 
-    this.mountViews(nextThrows, monster, plan.added, plan.restingSnapshots);
+    this.mountViews(nextThrows, monster, customization, plan.added, plan.restingSnapshots);
   }
 
   private mountViews(
     throws: BoardDieThrow[],
     monster: boolean,
+    customization: DiceCustomization | null,
     added: DiceWorld["dice"],
     restingSnapshots: ReturnType<typeof planBoardDice>["restingSnapshots"],
   ): void {
@@ -421,8 +347,8 @@ export class BoardDice {
       if (reducedMotion) {
         restoreBody(instance.body, restingSnapshots[index]!);
       }
-      const colors = dieColors(throws[index]!.kind, monster);
-      const materials = paintDie(instance.die, colors, anisotropy);
+      const appearance = resolveThrowAppearance(throws[index]!, monster, customization);
+      const materials = paintDieMaterials(instance.die, appearance, anisotropy);
       const mesh = new THREE.Mesh(instance.die.geometry, materials);
       mesh.castShadow = true;
       mesh.receiveShadow = true;

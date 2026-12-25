@@ -1,4 +1,5 @@
 import { summarizeBuild } from "@/lib/game/build-character";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { currentActor, getLegalActions } from "@/lib/rules/combat/engine";
 import { isOutOfFight } from "@/lib/rules/conditions";
 import { distanceFeet } from "@/lib/rules/grid";
@@ -986,6 +987,7 @@ export function projectSessionSnapshot(input: {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    diceStyle?: DiceCustomization | null;
     absencePreference?: GmMemberAbsencePreference;
   }>;
   scene: GmSessionSceneState;
@@ -1082,6 +1084,7 @@ export function projectSessionSnapshot(input: {
       vitals: structuredClone(m.vitals),
       online: m.online,
       ...(m.presenceState ? { presenceState: m.presenceState } : {}),
+      ...(m.diceStyle !== undefined ? { diceStyle: m.diceStyle } : {}),
       ...(includePref && m.absencePreference
         ? { absencePreference: structuredClone(m.absencePreference) }
         : {}),

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { CampaignWorldMap } from "@/components/campaign/CampaignWorldMap";
 import { ChapterPathGraph } from "@/components/campaign/ChapterPathGraph";
 import { PostCombatBar } from "@/components/campaign/PostCombatBar";
@@ -455,10 +456,19 @@ export function Battle({
       void play({ type: "explore-move", destination: item.position });
     }
   };
+  const diceStylesByUserId = useMemo(() => {
+    const map: Record<string, DiceCustomization | null | undefined> = {};
+    for (const member of state.members) {
+      map[member.userId] = member.diceStyle ?? null;
+    }
+    return map;
+  }, [state.members]);
   return (
     <ArenaClient
       skipInitialPlayback
       presentationEpoch={presentationEpoch}
+      you={state.you}
+      diceStylesByUserId={diceStylesByUserId}
       title={encounter?.title ?? chapter.title}
       combat={combat}
       vision={state.combatVision ?? null}

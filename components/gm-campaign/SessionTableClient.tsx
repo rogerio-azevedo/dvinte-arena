@@ -14,6 +14,8 @@ import { HeroCard, HeroLine } from "@/components/arena/HeroCard";
 import { InitiativeStrip } from "@/components/arena/InitiativeTracker";
 import { TurnBanner } from "@/components/arena/TurnBanner";
 import { useCombatPresentation } from "@/components/arena/useCombatPresentation";
+import { DiceCustomizerButton } from "@/components/dice/DiceCustomizerContext";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { usePhone } from "@/components/arena/usePhone";
 import { useTacticalControls } from "@/components/arena/useTacticalControls";
 import { CharacterSheet } from "@/components/sheet/CharacterSheet";
@@ -996,6 +998,30 @@ function SessionTableLive({
     return buildPreviewCombatFromScene(snapshot.scene);
   }, [encounter, snapshot.scene]);
 
+  const diceStylesByUserId = useMemo(() => {
+    const map: Record<string, DiceCustomization | null | undefined> = {};
+    for (const member of snapshot.members) {
+      map[member.userId] = member.diceStyle ?? null;
+    }
+    return map;
+  }, [snapshot.members]);
+
+  const heroOwnerByHeroId = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const member of snapshot.members) {
+      if (member.heroId) map[member.heroId] = member.userId;
+    }
+    for (const hero of snapshot.scene.party) {
+      if (hero.ownerId) map[hero.id] = hero.ownerId;
+    }
+    return map;
+  }, [snapshot.members, snapshot.scene.party]);
+
+  const gmUserId = useMemo(
+    () => snapshot.members.find((m) => m.role === "gm")?.userId ?? null,
+    [snapshot.members],
+  );
+
   const presentation = useCombatPresentation({
     combat: boardCombat,
     phone,
@@ -1003,6 +1029,8 @@ function SessionTableLive({
     presentationEpoch,
     boardRef,
     stageRef,
+    you: snapshot.you,
+    diceStylesByUserId,
   });
 
   const sceneDice = useSceneDicePresentation({
@@ -1011,6 +1039,10 @@ function SessionTableLive({
     has3dBoard: !isTheaterMode,
     muted: presentation.muted,
     presentationEpoch,
+    you: snapshot.you,
+    diceStylesByUserId,
+    heroOwnerByHeroId,
+    gmUserId,
   });
 
   const activeBoardDice =
@@ -1851,6 +1883,10 @@ function SessionTableLive({
           >
             CC
           </button>
+          <DiceCustomizerButton
+            label="Dados"
+            className="inline-flex items-center gap-1.5 rounded border border-[#3a2a1c] px-2 py-1 text-[11px] text-[#b9a48a] transition-colors hover:border-[#d4a054]/60 hover:text-[#f0c36a]"
+          />
           <button
             type="button"
             onClick={() => presentation.setMuted(!presentation.muted)}

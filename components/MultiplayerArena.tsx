@@ -17,6 +17,7 @@ import { tradeForUser, type ArenaTrade } from "@/lib/game/trade";
 import { LOBBY_HEARTBEAT_MS } from "@/lib/server/lobby-presence";
 import { ArenaClient } from "./ArenaClient";
 import type { DamageTally } from "@/lib/game/damage-meter";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { CharacterBuild, CombatAction, CombatState, StageReward } from "@/lib/rules/types";
 
 const activeArenaMounts = new Map<string, number>();
@@ -47,6 +48,7 @@ interface ArenaPayload {
   reward?: StageReward | null;
   damageHistory?: DamageTally;
   trades?: ArenaTrade[];
+  diceStyles?: Record<string, DiceCustomization>;
 }
 
 export function MultiplayerArena({ arenaId }: { arenaId: string }) {
@@ -350,6 +352,7 @@ export function MultiplayerArena({ arenaId }: { arenaId: string }) {
         sandbox={isSandbox}
         trades={isSandbox ? [] : (data.trades ?? [])}
         you={data.you}
+        diceStylesByUserId={data.diceStyles}
         onTradeCommand={isSandbox ? undefined : onTradeCommand}
         canEditBuild={(build) => build.ownerId === data.you && data.mode !== "pvp"}
         onSandboxEquipment={

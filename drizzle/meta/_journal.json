@@ -211,6 +211,13 @@
       "when": 1798208055136,
       "tag": "0029_hero_companions",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798226886613,
+      "tag": "0030_user_dice_style",
+      "breakpoints": true
     }
   ]
 }

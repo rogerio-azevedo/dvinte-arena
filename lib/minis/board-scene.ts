@@ -95,7 +95,12 @@ import {
   terrainDiceObstacles,
   terrainLayoutKey,
 } from "./terrain-scene";
-import { BoardDice, type BoardDiceState } from "@/lib/dice3d/board-dice";
+import {
+  BoardDice,
+  resolveThrowAppearance,
+  type BoardDiceState,
+} from "@/lib/dice3d/board-dice";
+import { dieAppearanceSignature } from "@/lib/dice3d/styles";
 import type { BoardObstacle } from "@/lib/dice3d/throw";
 
 export type { BoardDiceState };
@@ -597,7 +602,14 @@ export class BoardScene {
   private syncDice(): void {
     const dice = this.props.dice;
     const throwsKey = dice?.throws.length
-      ? `${dice.key}|${dice.monster ? 1 : 0}|${dice.fading ? 1 : 0}|${dice.throws.map((t) => `${t.kind}:${t.sides}:${t.value}`).join(",")}`
+      ? `${dice.key}|${dice.monster ? 1 : 0}|${dice.fading ? 1 : 0}|${dice.throws
+          .map(
+            (t) =>
+              `${t.kind}:${t.sides}:${t.value}:${dieAppearanceSignature(
+                resolveThrowAppearance(t, Boolean(dice.monster), dice.customization),
+              )}`,
+          )
+          .join(",")}`
       : "";
     if (throwsKey === this.diceSyncKey) return;
     this.diceSyncKey = throwsKey;

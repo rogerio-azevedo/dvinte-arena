@@ -114,6 +114,7 @@ export function eventToDiceBatch(event: GmEventEntry): DiceBatch | null {
     return {
       id: `evt:${event.id}`,
       actorId: check.actorId,
+      ...(event.actorUserId ? { actorUserId: event.actorUserId } : {}),
       targetId: check.targetId,
       actorName,
       targetName: check.sourceLabel || "",
@@ -150,6 +151,7 @@ export function eventToDiceBatch(event: GmEventEntry): DiceBatch | null {
     return {
       id: `evt:${event.id}`,
       actorId: check.heroId,
+      ...(event.actorUserId ? { actorUserId: event.actorUserId } : {}),
       actorName: check.heroName,
       targetName: check.skillName,
       stages: [stage],
@@ -176,6 +178,7 @@ export function eventToDiceBatch(event: GmEventEntry): DiceBatch | null {
     };
     return {
       id: `evt:${event.id}`,
+      ...(event.actorUserId ? { actorUserId: event.actorUserId } : {}),
       actorName: `Mestre${secretTag}`,
       targetName: payload.roll.expr,
       stages: [stage],

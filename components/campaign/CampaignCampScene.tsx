@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
+import { useMyDiceStyle } from "@/lib/client/dice-style";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import {
   disposeSceneAudio,
   panForBoardOrigin,
@@ -85,6 +87,8 @@ export interface CampaignCampSceneProps {
   stage: CampaignCampStage;
   camp: CampaignCampState;
   party: CharacterBuild[];
+  you?: string | null;
+  diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
   /** In Co-op, restricts movement/stance controls to the local player's hero. */
   controlledHeroId?: string | null;
   /** In Co-op, only host/cohost starts night watch, combat, or withdrawal. */
@@ -122,6 +126,8 @@ export function CampaignCampScene({
   stage,
   camp,
   party,
+  you = null,
+  diceStylesByUserId,
   controlledHeroId = null,
   canLead = true,
   externalVision = null,
@@ -141,6 +147,7 @@ export function CampaignCampScene({
   onStartCombat,
   onEvade,
 }: CampaignCampSceneProps) {
+  const { style: myDiceStyle } = useMyDiceStyle();
   const [soloSelectedHeroId, setSoloSelectedHeroId] = useState<string | null>(
     () => party[0]?.id ?? null,
   );
@@ -248,10 +255,19 @@ export function CampaignCampScene({
     lastCheckIdRef.current = check.id;
     for (const id of diceTimersRef.current) window.clearTimeout(id);
     diceTimersRef.current = [];
+    const checkHero = party.find((h) => h.id === check.heroId);
+    const rollerOwnerId = checkHero?.ownerId;
+    const customization =
+      mode === "coop" && rollerOwnerId
+        ? you && rollerOwnerId === you
+          ? myDiceStyle
+          : (diceStylesByUserId?.[rollerOwnerId] ?? null)
+        : myDiceStyle;
     setTableDice({
       key: check.id,
       throws: [{ sides: 20, value: check.d20, kind: "attack" }],
       fading: false,
+      customization,
     });
     const fadeId = window.setTimeout(() => {
       setTableDice((cur) => (cur && cur.key === check.id ? { ...cur, fading: true } : cur));
@@ -261,7 +277,7 @@ export function CampaignCampScene({
       diceTimersRef.current.push(clearId);
     }, 2200);
     diceTimersRef.current.push(fadeId);
-  }, [camp.check]);
+  }, [camp.check, party, mode, you, myDiceStyle, diceStylesByUserId]);
 
   useEffect(() => {
     return () => {

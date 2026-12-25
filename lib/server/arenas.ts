@@ -10,6 +10,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { isArenaCampaignSandboxEnabled } from "./arena-sandbox/flag";
 import { assertCampaignParticipantStillAuthorized } from "./arena-sandbox/resolver";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
+import { loadUserDiceStyles } from "./dice-styles";
 import type { ArenaParticipantRecord, ArenaRecord } from "./models";
 
 function toParticipantRecord(
@@ -67,7 +68,9 @@ export async function loadArena(id: string): Promise<ArenaRecord | null> {
     .select()
     .from(arenaParticipant)
     .where(eq(arenaParticipant.arenaId, id));
-  return toRecord(row, participants);
+  const record = toRecord(row, participants);
+  const diceStyles = await loadUserDiceStyles(participants.map((p) => p.userId));
+  return { ...record, diceStyles };
 }
 
 export interface CreateArenaParticipantInput {
@@ -283,12 +286,18 @@ export async function saveArena(
         : p;
     });
 
+    const diceStyles = await loadUserDiceStyles(
+      refreshedParticipants.map((p) => p.userId),
+      tx,
+    );
+
     return {
       ok: true as const,
       arena: {
         ...record,
         participants: refreshedParticipants,
         builds: refreshedParticipants.map((p) => p.buildSnapshot),
+        diceStyles,
         version: nextVersion,
         updatedAt,
       },

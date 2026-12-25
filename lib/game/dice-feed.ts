@@ -51,6 +51,7 @@ export interface DiceStage {
 export interface DiceBatch {
   id: string;
   actorId?: string;
+  actorUserId?: string;
   targetId?: string;
   actorName: string;
   targetName: string;

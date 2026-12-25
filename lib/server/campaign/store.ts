@@ -15,6 +15,7 @@ import type { CampaignSettings } from "@/lib/campaign/types";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
+import { loadUserDiceStyles } from "../dice-styles";
 import {
   CampaignError,
   cloneHeroForCoop,
@@ -254,6 +255,10 @@ export async function readCampaign(actorId: string, id: string) {
       const session = await activeSession(tx, id);
       requireRule(!session || session.participants.includes(actorId), "denied");
       const members = await accepted(tx, id);
+      const diceStyles = await loadUserDiceStyles(
+        members.map((m) => m.userId),
+        tx,
+      );
       const save = restore(row.snapshot, row.revision, members);
       const projected = projectCoopStateForPlayer(save, actorId);
       return {
@@ -270,6 +275,7 @@ export async function readCampaign(actorId: string, id: string) {
           classId: m.classId,
           heroName: m.hero?.name ?? null,
           heroLevel: m.hero?.level ?? null,
+          ...(diceStyles[m.userId] ? { diceStyle: diceStyles[m.userId] } : {}),
         })),
         reward:
           save.checkpoint?.plan && save.activeCombat?.status === "party_won"

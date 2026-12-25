@@ -1,4 +1,5 @@
 import type { BoardScenePreset } from "@/lib/minis/caravan-scenery";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type {
   AiDifficulty,
   ArenaMap,
@@ -454,6 +455,8 @@ export interface GmSessionSnapshotBase {
     vitals: HeroVitals | null;
     online: boolean;
     presenceState?: GmSessionPresenceState;
+    /** Personalização de dados 3D do usuário (visível para toda a mesa). */
+    diceStyle?: DiceCustomization | null;
     /** Exposto apenas ao próprio jogador (sua preferência) e ao Mestre; nunca vazado a terceiros. */
     absencePreference?: GmMemberAbsencePreference;
   }>;

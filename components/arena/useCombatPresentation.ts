@@ -10,7 +10,9 @@ import {
   type RefObject,
 } from "react";
 import type { ArenaBoardHandle } from "@/components/ArenaBoard3D";
+import { useMyDiceStyle } from "@/lib/client/dice-style";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
 import { shouldHoldFalls } from "@/lib/game/board-anim";
 import { positionsBeforePlayback } from "@/lib/game/dice-feed";
@@ -54,6 +56,8 @@ export interface UseCombatPresentationOptions {
   previewFacing?: number | null;
   previewFacingActorId?: string | null;
   onPresentingChange?: (presenting: boolean) => void;
+  you?: string | null;
+  diceStylesByUserId?: Record<string, DiceCustomization | null | undefined>;
 }
 
 /**
@@ -71,8 +75,11 @@ export function useCombatPresentation({
   previewFacing = null,
   previewFacingActorId = null,
   onPresentingChange,
+  you = null,
+  diceStylesByUserId,
 }: UseCombatPresentationOptions) {
   const muted = useDiceMuted();
+  const { style: myDiceStyle } = useMyDiceStyle();
   const [animating, setAnimating] = useState(false);
   const [zone, setZone] = useState<DiceZoneRect | null>(null);
   const avoidRef = useRef<AvoidRect[]>([]);
@@ -165,9 +172,33 @@ export function useCombatPresentation({
     ];
   }, []);
 
+  const throwingActor = view.ownerId
+    ? combat.combatants.find((c) => c.id === view.ownerId)
+    : undefined;
   const monsterThrow = Boolean(
-    view.ownerId && combat.combatants.find((c) => c.id === view.ownerId)?.team === "monsters",
+    throwingActor &&
+      throwingActor.team === "monsters" &&
+      throwingActor.kind !== "pc",
   );
+  const throwingOwnerId =
+    throwingActor?.ownerId ??
+    (throwingActor?.companionMeta?.ownerCombatantId
+      ? combat.combatants.find(
+          (c) => c.id === throwingActor.companionMeta?.ownerCombatantId,
+        )?.ownerId
+      : undefined);
+
+  const activeDiceCustomization = useMemo<DiceCustomization | null>(() => {
+    if (monsterThrow) return null;
+    if (throwingOwnerId) {
+      if (you && throwingOwnerId === you) return myDiceStyle;
+      if (diceStylesByUserId) {
+        return diceStylesByUserId[throwingOwnerId] ?? null;
+      }
+      return myDiceStyle;
+    }
+    return myDiceStyle;
+  }, [monsterThrow, throwingOwnerId, you, myDiceStyle, diceStylesByUserId]);
 
   const boardDice = useMemo<BoardDiceState>(
     () => ({
@@ -175,8 +206,15 @@ export function useCombatPresentation({
       throws: view.throws,
       monster: monsterThrow,
       fading: view.fading,
+      customization: activeDiceCustomization,
     }),
-    [view.batch?.id, view.throws, monsterThrow, view.fading],
+    [
+      view.batch?.id,
+      view.throws,
+      monsterThrow,
+      view.fading,
+      activeDiceCustomization,
+    ],
   );
 
   return {

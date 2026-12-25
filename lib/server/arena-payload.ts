@@ -77,6 +77,7 @@ export function arenaPayload(
     reward: record.reward,
     damageHistory: record.damageHistory,
     trades: progressionPolicy === "sandbox" ? [] : record.trades,
+    diceStyles: record.diceStyles ?? {},
     you,
   };
 }

@@ -1,4 +1,5 @@
 import type { ArenaDifficulty } from "@/lib/game/arena-difficulty";
+import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type {
   ArenaParticipantSourceKind,
   ArenaProgressionPolicy,
@@ -58,5 +59,6 @@ export interface ArenaRecord {
   reward: StageReward | null;
   damageHistory: DamageTally;
   trades: ArenaTrade[];
+  diceStyles?: Record<string, DiceCustomization>;
   updatedAt: Date;
 }

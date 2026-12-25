@@ -13,3 +13,4 @@ export * from "./gm-campaign-artifacts";
 export * from "./gm-hero-binding";
 export * from "./gm-copilot";
 export * from "./companions";
+export * from "./dice-styles";

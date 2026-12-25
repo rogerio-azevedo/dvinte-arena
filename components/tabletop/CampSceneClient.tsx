@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import Link from "next/link";
 import { ArenaBoard3D, type ArenaBoardHandle } from "@/components/ArenaBoard3D";
 import { ArenaClient } from "@/components/ArenaClient";
+import { useMyDiceStyle } from "@/lib/client/dice-style";
 import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import { stepMonsterAction } from "@/lib/ai/tactics";
 import { defaultPilotParty } from "@/lib/campaign/party";
@@ -142,6 +143,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
   const [combatError, setCombatError] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(false);
 
+  const { style: myDiceStyle } = useMyDiceStyle();
   const [appliedSavedRoster, setAppliedSavedRoster] = useState(false);
   const [tableDice, setTableDice] = useState<BoardDiceState | undefined>(undefined);
   const [rollingCheck, setRollingCheck] = useState<SceneCheckRecord | null>(null);
@@ -652,6 +654,7 @@ export function CampSceneClient({ returnHref = "/mesa" }: { returnHref?: string 
       key: check.id,
       throws: [{ sides: 20, value: check.d20, kind: "attack" }],
       fading: false,
+      customization: myDiceStyle,
     });
     if (!muted && typeof Audio !== "undefined") {
       try {

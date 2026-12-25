@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { DiceCustomizerButton } from "@/components/dice/DiceCustomizerContext";
 
 export function GameShell({
   title,
@@ -86,6 +87,7 @@ export function GameShell({
               Centralizar
             </button>
           )}
+          <DiceCustomizerButton compact label="Dados" />
           <button
             type="button"
             className="shrink-0 rounded-full bg-[#3a2a1c] px-2.5 py-1 text-xs sm:px-3 phone:h-9"

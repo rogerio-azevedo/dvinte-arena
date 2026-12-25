@@ -379,4 +379,73 @@ describe("BoardScene integrated 3D dice geometry", () => {
     expect(onToken).not.toHaveBeenCalled();
     expect(onSquare).toHaveBeenCalledWith({ x: 6, y: 5 });
   });
+
+  it("paints custom finishes and per-die overrides across d20 and damage dice, and updates when customization changes", () => {
+    const customization = {
+      all: {
+        diceColor: "#121736",
+        labelColor: "#f7e3a1",
+        pattern: "galaxy" as const,
+        patternColor: "#8b5cf6",
+        finish: "gloss" as const,
+      },
+      bySides: {
+        20: {
+          diceColor: "#17131a",
+          labelColor: "#ffe099",
+          pattern: "crackle" as const,
+          patternColor: "#ff5a1f",
+          finish: "metallic" as const,
+        },
+      },
+    };
+
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "custom-roll-1",
+        throws: [
+          { sides: 20, value: 20, kind: "attack" },
+          { sides: 8, value: 7, kind: "damage" },
+        ],
+        monster: false,
+        fading: false,
+        customization,
+      },
+    });
+
+    expect(inspect.boardDice.meshes).toHaveLength(2);
+    const d20Mats = inspect.boardDice.meshes[0]!.material as THREE.MeshStandardMaterial[];
+    const d8Mats = inspect.boardDice.meshes[1]!.material as THREE.MeshStandardMaterial[];
+    // d20 uses metallic override; d8 uses gloss base set
+    expect(d20Mats[0]!.metalness).toBeGreaterThan(0.25);
+    expect(d8Mats[0]!.metalness).toBeLessThan(0.15);
+    expect(d8Mats[0]!.roughness).toBeLessThan(0.3);
+
+    // Updating customization with same key re-syncs materials instead of being skipped
+    board.update({
+      ...baseProps,
+      dice: {
+        key: "custom-roll-1",
+        throws: [
+          { sides: 20, value: 20, kind: "attack" },
+          { sides: 8, value: 7, kind: "damage" },
+        ],
+        monster: false,
+        fading: false,
+        customization: {
+          all: {
+            diceColor: "#f4efe4",
+            labelColor: "#1a120e",
+            pattern: "solid",
+            patternColor: "#d9ccb4",
+            finish: "matte",
+          },
+        },
+      },
+    });
+    const updatedD20Mats = inspect.boardDice.meshes[0]!.material as THREE.MeshStandardMaterial[];
+    expect(updatedD20Mats[0]!.roughness).toBeGreaterThan(0.6);
+    expect(updatedD20Mats[0]!.metalness).toBeLessThan(0.05);
+  });
 });
