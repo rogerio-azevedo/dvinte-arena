@@ -1,4 +1,8 @@
 import {
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
+} from "@/lib/data/compendium/glossary";
+import {
   DEITY_CAUSE_ID,
   FEATS,
   KNOWLEDGE_SKILL_IDS,
@@ -9,6 +13,7 @@ import {
   domainAlignmentError,
   getCatalogItem,
   getClass,
+  getClericDomain,
   getDeity,
   getRace,
   isKnowledgeSkillId,
@@ -344,9 +349,16 @@ export function validateBuild(
           errors.push(`Você pode escolher no máximo ${maxDomains} domínios divinos.`);
         } else {
           const hasRadiantBonus = classLevelOf(build, "radiant-servant-of-pelor") >= 5;
+          const hasGmSpellDomain = Boolean(
+            build.gmApprovedRituals?.includes(SPELL_DOMAIN_GM_APPROVAL_ID),
+          );
           for (const dom of build.domains) {
-            if (!isSelectableClericDomain(dom, hasRadiantBonus)) {
-              errors.push(`Domínio inválido: ${dom}`);
+            if (!isSelectableClericDomain(dom, hasRadiantBonus, hasGmSpellDomain)) {
+              errors.push(
+                (SPELL_COMPENDIUM_GM_DOMAINS as readonly string[]).includes(dom)
+                  ? "Domínio do Feitiço (Spell) requer aprovação do Mestre na campanha (spell-domain-gm-approval)."
+                  : `Domínio inválido: ${dom}`,
+              );
               break;
             }
             const domAlignErr = domainAlignmentError(dom, build.alignment);
@@ -354,7 +366,12 @@ export function validateBuild(
               errors.push(domAlignErr);
               break;
             }
-            const domDeityErr = clericDomainDeityError(dom, build.deityId, hasRadiantBonus);
+            const domDeityErr = clericDomainDeityError(
+              dom,
+              build.deityId,
+              hasRadiantBonus,
+              hasGmSpellDomain,
+            );
             if (domDeityErr) {
               errors.push(domDeityErr);
               break;
@@ -552,6 +569,18 @@ export function skillFeatBonus(build: CharacterBuild, skillId: string): number {
   return bonus;
 }
 
+function domainSkillBonusParts(build: CharacterBuild, skillId: string): RollModifier[] {
+  const parts: RollModifier[] = [];
+  for (const domId of effectiveDomains(build)) {
+    const def = getClericDomain(domId);
+    const amount = def?.skillBonuses?.[skillId];
+    if (amount) {
+      parts.push({ label: def.name, value: amount });
+    }
+  }
+  return parts;
+}
+
 export function focusedWeaponId(build: CharacterBuild): string | null {
   if (!build.feats.includes("weapon-focus")) return null;
   if (build.weaponFocusId) return build.weaponFocusId;
@@ -736,6 +765,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
     const item = loadout.skills[skill.id] ?? 0;
     const penalty = loadout.armorCheck * skill.armorCheck;
     const talent = skillFeatBonus(build, skill.id);
+    const domainParts = domainSkillBonusParts(build, skill.id);
     const parts = [
       { label: "graduação", value: ranks },
       ...(skill.noAbilityMod
@@ -744,6 +774,7 @@ export function summarizeBuild(build: CharacterBuild): BuildSummary {
       { label: "raça", value: racial },
       { label: "item", value: item },
       { label: "talento", value: talent },
+      ...domainParts,
       { label: "armadura", value: penalty },
     ];
     return {
@@ -1311,7 +1342,8 @@ export function combatantFromBuild(
     spellPenetration: 0,
     concentration:
       (build.skillRanks.concentration ?? 0) +
-      (prestigePassives.isConstruct ? 0 : abilityModifier(scores.con)),
+      (prestigePassives.isConstruct ? 0 : abilityModifier(scores.con)) +
+      totalOf(domainSkillBonusParts(build, "concentration")),
     escapeArtist: escapeArtistSkill?.total,
     climb: climbSkill?.total,
     heal: healSkill?.total,

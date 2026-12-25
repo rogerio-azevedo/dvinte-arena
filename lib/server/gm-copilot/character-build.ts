@@ -20,6 +20,10 @@ import {
   type CatalogItem,
 } from "@/lib/data/srd";
 import {
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
+} from "@/lib/data/compendium/glossary";
+import {
   compendiumMagicItemToLegacyCatalogItem,
   toLegacySlot,
   typedBonusesToLegacyItemBonuses,
@@ -1957,6 +1961,14 @@ export function compileAndValidateCharacterBlueprint(
   };
   const maxDomains = maxSelectableDomains(classCoreForDomains);
   const hasRadiantBonus = classLevelOf(classCoreForDomains, "radiant-servant-of-pelor") >= 5;
+  const ritualApprovalAuthorized = Boolean(
+    options?.allowGmRitualApproval ||
+      options?.allowLegacyImport ||
+      options?.legacyImportActor,
+  );
+  const hasGmSpellDomain =
+    ritualApprovalAuthorized &&
+    Boolean(blueprint.gmApprovedRituals?.includes(SPELL_DOMAIN_GM_APPROVAL_ID));
   let domains: string[] | undefined;
   if (blueprint.domains !== undefined) {
     if (maxDomains === 0 && blueprint.domains.length > 0) {
@@ -1985,12 +1997,17 @@ export function compileAndValidateCharacterBlueprint(
         });
       }
       for (const dom of uniqueDomains) {
-        if (!isSelectableClericDomain(dom, hasRadiantBonus)) {
+        if (!isSelectableClericDomain(dom, hasRadiantBonus, hasGmSpellDomain)) {
+          const isGmSpell = (SPELL_COMPENDIUM_GM_DOMAINS as readonly string[]).includes(dom);
           errors.push({
             field: "domains",
-            code: "UNKNOWN_DOMAIN",
-            message: `Domínio inválido ou não selecionável para esta classe: "${dom}".`,
-            suggestion: "Consulte get_character_catalog(category='domains').",
+            code: isGmSpell ? "GM_DOMAIN_APPROVAL_REQUIRED" : "UNKNOWN_DOMAIN",
+            message: isGmSpell
+              ? "Domínio do Feitiço (Spell) requer aprovação auditada do Mestre (spell-domain-gm-approval em gmApprovedRituals)."
+              : `Domínio inválido ou não selecionável para esta classe: "${dom}".`,
+            suggestion: isGmSpell
+              ? "Inclua 'spell-domain-gm-approval' em gmApprovedRituals com autorização do Mestre."
+              : "Consulte get_character_catalog(category='domains').",
           });
           continue;
         }
@@ -2003,7 +2020,12 @@ export function compileAndValidateCharacterBlueprint(
           });
           continue;
         }
-        const domDeityErr = clericDomainDeityError(dom, blueprint.deityId, hasRadiantBonus);
+        const domDeityErr = clericDomainDeityError(
+          dom,
+          blueprint.deityId,
+          hasRadiantBonus,
+          hasGmSpellDomain,
+        );
         if (domDeityErr) {
           errors.push({
             field: "domains",
@@ -2019,6 +2041,7 @@ export function compileAndValidateCharacterBlueprint(
       blueprint.deityId,
       alignment,
       hasRadiantBonus,
+      hasGmSpellDomain,
     );
     const preferredOrder = [
       ...autoRequiredDomains,
@@ -2030,7 +2053,7 @@ export function compileAndValidateCharacterBlueprint(
     const autoDoms = Array.from(new Set(preferredOrder))
       .filter(
         (dom) =>
-          isSelectableClericDomain(dom, hasRadiantBonus) &&
+          isSelectableClericDomain(dom, hasRadiantBonus, hasGmSpellDomain) &&
           allowedPool.includes(dom),
       )
       .slice(0, maxDomains);
@@ -2397,11 +2420,6 @@ export function compileAndValidateCharacterBlueprint(
   const rawGmRituals = blueprint.gmApprovedRituals
     ? Array.from(new Set(blueprint.gmApprovedRituals))
     : undefined;
-  const ritualApprovalAuthorized = Boolean(
-    options?.allowGmRitualApproval ||
-      options?.allowLegacyImport ||
-      options?.legacyImportActor,
-  );
   let gmApprovedRituals: string[] | undefined;
   if (rawGmRituals && rawGmRituals.length > 0) {
     if (!ritualApprovalAuthorized) {

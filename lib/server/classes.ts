@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
+import {
+  RADIANT_BONUS_DOMAINS,
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
+} from "@/lib/data/compendium/glossary";
 import { CLASSES, isPrestigeClassId, listKnownGmRitualIds } from "@/lib/data/srd";
 import {
   baseClassAlignmentError,
@@ -85,6 +89,17 @@ export function applyClassLevelCommand(
       ...current,
       gmApprovedRituals: nextRituals.length > 0 ? nextRituals : undefined,
     };
+    if (
+      command.ritualId === SPELL_DOMAIN_GM_APPROVAL_ID &&
+      candidate.domains?.some((dom) => (SPELL_COMPENDIUM_GM_DOMAINS as readonly string[]).includes(dom))
+    ) {
+      return {
+        ok: false,
+        error:
+          "Remova o Domínio do Feitiço (Spell) da ficha antes de revogar esta aprovação do Mestre.",
+        status: 400,
+      };
+    }
     const stackForCheck = normalizedClasses(candidate);
     for (let i = 0; i < stackForCheck.length; i += 1) {
       const entry = stackForCheck[i]!;

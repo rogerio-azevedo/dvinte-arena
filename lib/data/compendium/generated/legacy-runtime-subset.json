@@ -5678,7 +5678,8 @@
     ],
     "levelsByList": {
       "sorcerer": 1,
-      "wizard": 1
+      "wizard": 1,
+      "domain:spell": 1
     },
     "components": {
       "verbal": true,

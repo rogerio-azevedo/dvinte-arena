@@ -6,8 +6,8 @@ import type { CharacterBuild } from "@/lib/rules/types";
 export type GrimoireCommandInput =
   | { action: "learn"; spellId: string }
   | { action: "forget"; spellId: string }
-  | { action: "prepare"; spellId: string; slotCircle?: number }
-  | { action: "unprepare"; spellId: string; slotCircle: number }
+  | { action: "prepare"; spellId: string; slotCircle?: number; domainSlot?: boolean }
+  | { action: "unprepare"; spellId: string; slotCircle: number; domainSlot?: boolean }
   | { action: "set-domains"; domains: string[] }
   | { action: "rest"; clearPrepared?: boolean };
 

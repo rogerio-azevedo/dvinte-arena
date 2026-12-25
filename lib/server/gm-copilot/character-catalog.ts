@@ -385,9 +385,11 @@ export function queryCharacterCatalog(filter: CharacterCatalogFilter): Record<st
       shortName: dom.shortName,
       source: dom.source,
       coreSelectable: isCoreClericDomain(dom.id),
+      requiresGmApprovalId: dom.requiresGmApprovalId ?? null,
       grantedPower: dom.grantedPowerPt,
       note: dom.notePt ?? null,
       grantsClassSkills: dom.classSkills ? [...dom.classSkills] : [],
+      skillBonuses: dom.skillBonuses ?? null,
       supportStatus: "executable" as EngineSupportTier,
     })).filter((d) => matchesSearch(searchFolded, [d.id, d.name, d.shortName, d.grantedPower]));
     const page = paginate(filtered, filter.cursor, filter.limit);

@@ -1,7 +1,12 @@
-import { CLERIC_CORE_DOMAINS, RADIANT_BONUS_DOMAINS } from "@/lib/data/compendium/glossary";
+import {
+  CLERIC_CORE_DOMAINS,
+  RADIANT_BONUS_DOMAINS,
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
+} from "@/lib/data/compendium/glossary";
 import { KNOWLEDGE_SKILL_IDS } from "./classes";
 
-export type ClericDomainSource = "srd35" | "complete-divine";
+export type ClericDomainSource = "srd35" | "complete-divine" | "spell-compendium";
 
 export interface ClericDomainDef {
   id: string;
@@ -9,6 +14,10 @@ export interface ClericDomainDef {
   shortName: string;
   grantedPowerPt: string;
   classSkills?: readonly string[];
+  /** Bônus numéricos concedidos diretamente pelo poder do domínio em perícias (ex.: Spell Domain +2 Concentração e Identificar Magia). */
+  skillBonuses?: Readonly<Record<string, number>>;
+  /** Quando definido, exige aprovação auditada do Mestre (`gmApprovedRituals`) para seleção. */
+  requiresGmApprovalId?: string;
   source: ClericDomainSource;
   notePt?: string;
 }
@@ -215,6 +224,18 @@ export const CLERIC_DOMAINS_CATALOG: readonly ClericDomainDef[] = [
     notePt: "Concedido automaticamente por Inquisidor da Igreja (nv 1)",
     source: "complete-divine",
   },
+  {
+    id: "domain:spell",
+    name: "Domínio do Feitiço (Spell)",
+    shortName: "Feitiço (Spell)",
+    grantedPowerPt:
+      "+2 nos testes de Concentração e Identificar Magia (Spellcraft).",
+    skillBonuses: { concentration: 2, spellcraft: 2 },
+    requiresGmApprovalId: SPELL_DOMAIN_GM_APPROVAL_ID,
+    notePt:
+      "Suplemento Spell Compendium (p. 280) — requer aprovação do Mestre na campanha",
+    source: "spell-compendium",
+  },
 ];
 
 const DOMAIN_BY_ID = new Map<string, ClericDomainDef>(
@@ -223,6 +244,7 @@ const DOMAIN_BY_ID = new Map<string, ClericDomainDef>(
 
 const CORE_DOMAIN_SET = new Set<string>(CLERIC_CORE_DOMAINS);
 const RADIANT_BONUS_SET = new Set<string>(RADIANT_BONUS_DOMAINS);
+const GM_SPELL_DOMAIN_SET = new Set<string>(SPELL_COMPENDIUM_GM_DOMAINS);
 
 export function getClericDomain(id: string): ClericDomainDef | undefined {
   return DOMAIN_BY_ID.get(id);
@@ -232,6 +254,18 @@ export function isCoreClericDomain(id: string): boolean {
   return CORE_DOMAIN_SET.has(id);
 }
 
-export function isSelectableClericDomain(id: string, includeRadiantBonus = false): boolean {
-  return CORE_DOMAIN_SET.has(id) || (includeRadiantBonus && RADIANT_BONUS_SET.has(id));
+export function isGmSpellDomain(id: string): boolean {
+  return GM_SPELL_DOMAIN_SET.has(id);
+}
+
+export function isSelectableClericDomain(
+  id: string,
+  includeRadiantBonus = false,
+  includeGmSpellDomain = false,
+): boolean {
+  return (
+    CORE_DOMAIN_SET.has(id) ||
+    (includeRadiantBonus && RADIANT_BONUS_SET.has(id)) ||
+    (includeGmSpellDomain && GM_SPELL_DOMAIN_SET.has(id))
+  );
 }

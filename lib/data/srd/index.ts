@@ -25,6 +25,7 @@ export {
   CLERIC_DOMAINS_CATALOG,
   getClericDomain,
   isCoreClericDomain,
+  isGmSpellDomain,
   isSelectableClericDomain,
 } from "./domains";
 export type { ClericDomainDef, ClericDomainSource } from "./domains";

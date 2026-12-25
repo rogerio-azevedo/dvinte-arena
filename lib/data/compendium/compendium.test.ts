@@ -81,7 +81,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(manifest.crossRefErrors).toEqual([]);
     expect(manifest.shards).toHaveLength(17);
 
-    expect(entries.length).toBe(2609);
+    expect(entries.length).toBe(2611);
     expect(index).toHaveLength(entries.length);
     expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
 
@@ -93,7 +93,7 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getPotionShard()).toHaveLength(85);
     expect(getMagicItemShard()).toHaveLength(588);
     expect(getEquipmentAbilityShard()).toHaveLength(75);
-    expect(getSpellShard()).toHaveLength(613);
+    expect(getSpellShard()).toHaveLength(615);
     expect(getFeatShard()).toHaveLength(112);
     expect(getSkillShard()).toHaveLength(36);
     expect(getClassShard()).toHaveLength(13);
@@ -124,6 +124,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
       "vigor-mass-lesser",
       "spikes",
       "luminous-armor-greater",
+      "anyspell",
+      "anyspell-greater",
     ]);
 
     for (const entry of entries) {
@@ -250,9 +252,9 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(getCatalogItem("rope")?.price).toBe(1);
   });
 
-  test("613 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
+  test("615 magias cobrem SRD 0–9, 7 listas base, assassino/algoz, domínios core/variantes e suplementares", () => {
     const spells = getSpellShard();
-    expect(spells).toHaveLength(613);
+    expect(spells).toHaveLength(615);
 
     // Todos os círculos 0..9 presentes
     for (let circle = 0; circle <= 9; circle += 1) {
@@ -307,6 +309,23 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(inq.total).toBe(9);
     const glory = searchCompendium({ kinds: ["spell"], spellList: "domain:glory", pageSize: 20 });
     expect(glory.total).toBe(7);
+    const spellDom = searchCompendium({ kinds: ["spell"], spellList: "domain:spell", pageSize: 20 });
+    expect(spellDom.total).toBe(9);
+    expect(spellDom.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining([
+        "mage-armor",
+        "silence",
+        "anyspell",
+        "mnemonic-enhancer",
+        "break-enchantment",
+        "anyspell-greater",
+        "limited-wish",
+        "antimagic-field",
+        "mages-disjunction",
+      ]),
+    );
+    expect(resolveCompendiumEntry("anyspell", "spell").support).toBe("reference");
+    expect(resolveCompendiumEntry("anyspell-greater", "spell").support).toBe("reference");
 
     // Herança de magias derivadas (Greater / Mass)
     const massCure = resolveCompendiumEntry("cure-light-wounds-mass", "spell") as SpellEntry;

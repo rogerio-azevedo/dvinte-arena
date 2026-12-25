@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   CLERIC_CORE_DOMAINS,
   RADIANT_BONUS_DOMAINS,
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
 } from "@/lib/data/compendium/glossary";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import type { SpellEntry } from "@/lib/data/compendium/schema";
@@ -57,10 +59,22 @@ export const VARIANT_DOMAIN_SPELLS: Readonly<Record<string, Readonly<Record<stri
     "righteous-wrath-of-the-faithful": 7,
     sunburst: 8,
   },
+  "domain:spell": {
+    "mage-armor": 1,
+    silence: 2,
+    anyspell: 3,
+    "mnemonic-enhancer": 4,
+    "break-enchantment": 5,
+    "anyspell-greater": 6,
+    "limited-wish": 7,
+    "antimagic-field": 8,
+    "mages-disjunction": 9,
+  },
 };
 
 const VALID_DOMAINS = new Set<string>(CLERIC_DOMAINS);
 const VALID_RADIANT_BONUS_DOMAINS = new Set<string>(RADIANT_BONUS_DOMAINS);
+const VALID_GM_SPELL_DOMAINS = new Set<string>(SPELL_COMPENDIUM_GM_DOMAINS);
 
 const BONUS_SPELLS = [
   [],
@@ -246,16 +260,35 @@ export function applyGrimoireCommand(
       };
     }
     const hasRadiantBonus = classLevelOf(current, "radiant-servant-of-pelor") >= 5;
+    const hasGmSpellDomain = Boolean(
+      current.gmApprovedRituals?.includes(SPELL_DOMAIN_GM_APPROVAL_ID),
+    );
     for (const dom of unique) {
-      const allowed = VALID_DOMAINS.has(dom) || (hasRadiantBonus && VALID_RADIANT_BONUS_DOMAINS.has(dom));
+      const allowed =
+        VALID_DOMAINS.has(dom) ||
+        (hasRadiantBonus && VALID_RADIANT_BONUS_DOMAINS.has(dom)) ||
+        (hasGmSpellDomain && VALID_GM_SPELL_DOMAINS.has(dom));
       if (!allowed) {
+        if (VALID_GM_SPELL_DOMAINS.has(dom)) {
+          return {
+            ok: false,
+            error:
+              "Domínio do Feitiço (Spell) requer aprovação do Mestre na campanha (spell-domain-gm-approval).",
+            status: 400,
+          };
+        }
         return { ok: false, error: `Domínio inválido: ${dom}`, status: 400 };
       }
       const domAlignErr = domainAlignmentError(dom, current.alignment);
       if (domAlignErr) {
         return { ok: false, error: domAlignErr, status: 400 };
       }
-      const domDeityErr = clericDomainDeityError(dom, current.deityId, hasRadiantBonus);
+      const domDeityErr = clericDomainDeityError(
+        dom,
+        current.deityId,
+        hasRadiantBonus,
+        hasGmSpellDomain,
+      );
       if (domDeityErr) {
         return { ok: false, error: domDeityErr, status: 400 };
       }

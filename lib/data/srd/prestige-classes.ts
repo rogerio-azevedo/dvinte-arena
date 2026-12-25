@@ -1,3 +1,4 @@
+import { SPELL_DOMAIN_GM_APPROVAL_ID } from "@/lib/data/compendium/glossary";
 import type { Ability, BabProgression, SaveProgression } from "@/lib/rules/types";
 import {
   CONTEMPLATIVE_RITUAL_ID,
@@ -994,7 +995,8 @@ export function getPrestigeClass(id: string): PrestigeClassDef | null {
 }
 
 export function listKnownGmRitualIds(): string[] {
-  return PRESTIGE_CLASSES.map((p) => p.requirements.requiresGmRitualApproval?.id).filter(
+  const prestigeIds = PRESTIGE_CLASSES.map((p) => p.requirements.requiresGmRitualApproval?.id).filter(
     (id): id is string => Boolean(id),
   );
+  return [...prestigeIds, SPELL_DOMAIN_GM_APPROVAL_ID];
 }

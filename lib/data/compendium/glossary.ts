@@ -108,6 +108,11 @@ export const CLERIC_CORE_DOMAINS = [
 
 export const RADIANT_BONUS_DOMAINS = ["domain:glory", "domain:purification"] as const;
 
+export const SPELL_COMPENDIUM_GM_DOMAINS = ["domain:spell"] as const;
+
+/** ID canônico de aprovação auditada do Mestre para liberar o Domínio do Feitiço (Spell Compendium, p. 280). */
+export const SPELL_DOMAIN_GM_APPROVAL_ID = "spell-domain-gm-approval" as const;
+
 export const SPELL_LIST_PT: Record<string, string> = {
   wizard: "Mago",
   sorcerer: "Feiticeiro",
@@ -141,10 +146,11 @@ export const SPELL_LIST_PT: Record<string, string> = {
   "domain:trickery": "Domínio da Enganação",
   "domain:war": "Domínio da Guerra",
   "domain:water": "Domínio da Água",
-  // Domínios variantes (Complete Divine)
+  // Domínios variantes (Complete Divine / Spell Compendium)
   "domain:glory": "Domínio da Glória",
   "domain:inquisition": "Domínio da Inquisição",
   "domain:purification": "Domínio da Purificação",
+  "domain:spell": "Domínio do Feitiço (Spell)",
 };
 
 export const BODY_SLOT_PT: Record<string, string> = {

@@ -22,8 +22,8 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(res.status).toBe(200);
     const data = (await res.json()) as CompendiumSearchApiResponse;
     expect(data.items[0]?.id).toBe("fireball");
-    expect(data.meta?.totalEntries).toBe(2609);
-    expect(data.meta?.countsByKind.spell).toBe(613);
+    expect(data.meta?.totalEntries).toBe(2611);
+    expect(data.meta?.countsByKind.spell).toBe(615);
     expect(data.meta?.countsByKind["prestige-class"]).toBe(22);
     expect(data.meta?.countsByKind.monster).toBe(684);
 
@@ -34,6 +34,16 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     const asnData = (await asnRes.json()) as CompendiumSearchApiResponse;
     expect(asnData.total).toBeGreaterThanOrEqual(5);
     expect(asnData.items.every((item) => item.spellLevels?.assassin === 4)).toBe(true);
+
+    // Filtro por Domínio do Feitiço (Spell Domain, SpC p. 280) — 9 círculos completos
+    const spellDomRes = await searchGet(
+      makeReq("/api/compendium?kind=spell&spellList=domain:spell&pageSize=20"),
+    );
+    const spellDomData = (await spellDomRes.json()) as CompendiumSearchApiResponse;
+    expect(spellDomData.total).toBe(9);
+    expect(spellDomData.items.map((item) => item.id)).toEqual(
+      expect.arrayContaining(["anyspell", "anyspell-greater", "mage-armor", "antimagic-field"]),
+    );
 
     // Filtro de monstros por ND e escopo + ordenação
     const monRes = await searchGet(
@@ -127,6 +137,13 @@ describe("API do Compêndio SRD 3.5 (/api/compendium)", () => {
     expect(contData.entry.editionScope).toBe("dvinte-variant");
     expect(contData.entry.support).toBe("partial");
     expect(contData.related.some((r) => r.id === "cleric")).toBe(true);
+
+    const anyspellRes = await callEntry("anyspell", "?kind=spell");
+    expect(anyspellRes.status).toBe(200);
+    const anyspellData = (await anyspellRes.json()) as CompendiumEntryApiResponse;
+    expect(anyspellData.entry.editionScope).toBe("dvinte-variant");
+    expect(anyspellData.entry.support).toBe("reference");
+    expect(anyspellData.related.some((r) => r.id === "anyspell-greater")).toBe(true);
 
     // 404 estrito sem fallback silencioso
     const missingRes = await callEntry("item-totalmente-inexistente");

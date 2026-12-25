@@ -2,6 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useCompendium } from "@/components/compendium/CompendiumContext";
+import {
+  runCharacterClassCommand,
+  type ClassLevelCommandInput,
+} from "@/lib/client/classes";
 import { fetchCompendiumSearch } from "@/lib/client/compendium";
 import {
   runCharacterGrimoireCommand,
@@ -17,6 +21,8 @@ import {
   CLERIC_CORE_DOMAINS,
   RADIANT_BONUS_DOMAINS,
   SCHOOL_PT,
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  SPELL_DOMAIN_GM_APPROVAL_ID,
   SUPPORT_LEVEL_PT,
 } from "@/lib/data/compendium/glossary";
 import type { CompendiumIndexEntry } from "@/lib/data/compendium/schema";
@@ -48,18 +54,22 @@ export function SpellsPanel({
   character,
   build,
   editable = false,
+  gmRitualEditable = false,
   openDomainsSignal = 0,
   onChanged,
   performGrimoire = runCharacterGrimoireCommand,
+  performClass = runCharacterClassCommand,
 }: {
   spells: string[];
   remaining?: { id: string; remaining: number }[];
   character?: CompendiumCharacterContext;
   build?: CharacterBuild;
   editable?: boolean;
+  gmRitualEditable?: boolean;
   openDomainsSignal?: number;
   onChanged?: (next: CharacterBuild) => void;
   performGrimoire?: (id: string, command: GrimoireCommandInput) => Promise<CharacterBuild>;
+  performClass?: (id: string, command: ClassLevelCommandInput) => Promise<CharacterBuild>;
 }) {
   const { openEntry } = useCompendium();
   const [browsing, setBrowsing] = useState(false);
@@ -101,6 +111,9 @@ export function SpellsPanel({
   const hasRadiantBonusDomain = build
     ? classLevelOf(build, "radiant-servant-of-pelor") >= 5
     : false;
+  const hasGmSpellDomain = Boolean(
+    build?.gmApprovedRituals?.includes(SPELL_DOMAIN_GM_APPROVAL_ID),
+  );
   const contemplativeLevel = build ? classLevelOf(build, "contemplative") : 0;
   const contemplativeBonusDomains =
     (contemplativeLevel >= 1 ? 1 : 0) + (contemplativeLevel >= 6 ? 1 : 0);
@@ -109,8 +122,9 @@ export function SpellsPanel({
     return [
       ...base,
       ...(hasRadiantBonusDomain ? RADIANT_BONUS_DOMAINS : []),
+      ...(hasGmSpellDomain ? SPELL_COMPENDIUM_GM_DOMAINS : []),
     ];
-  }, [deity, hasRadiantBonusDomain]);
+  }, [deity, hasRadiantBonusDomain, hasGmSpellDomain]);
   if (openDomainsSignal !== lastDomainsSignal) {
     setLastDomainsSignal(openDomainsSignal);
     if (openDomainsSignal > 0 && editable && selectableDomainLimit > 0) {
@@ -224,11 +238,39 @@ export function SpellsPanel({
     }
   }
 
+  async function toggleGmSpellDomainApproval() {
+    if (!build || !editable || !gmRitualEditable || busy) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const next = await performClass(build.id, {
+        action: "set-ritual-approval",
+        ritualId: SPELL_DOMAIN_GM_APPROVAL_ID,
+        approved: !hasGmSpellDomain,
+      });
+      onChanged?.(next);
+      setFeedback({
+        kind: "ok",
+        text: hasGmSpellDomain
+          ? "Aprovação do Domínio do Feitiço (Spell) revogada"
+          : "Domínio do Feitiço (Spell) liberado pelo Mestre",
+      });
+    } catch (err) {
+      setFeedback({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Erro ao atualizar aprovação do Mestre.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const grimoire = build?.grimoire;
   const snapshots = grimoire?.spellSnapshots ?? {};
   const knownIds = grimoire?.knownSpells ?? [];
   const spellbookIds = grimoire?.spellbook ?? [];
   const preparedMap = grimoire?.preparedSpells ?? {};
+  const domainPreparedMap = grimoire?.domainPreparedSpells ?? {};
 
   if (!isCaster && spells.length === 0) {
     return <p className="text-sm text-[#b9a48a]">Este herói não conjura magias.</p>;
@@ -361,6 +403,7 @@ export function SpellsPanel({
                         dom,
                         build.deityId,
                         hasRadiantBonusDomain,
+                        hasGmSpellDomain,
                       );
                       const blockedReason = alignErr ?? deityErr;
                       const atLimit = !selected && draftDomains.length >= selectableDomainLimit;
@@ -404,32 +447,48 @@ export function SpellsPanel({
                       })}
                     </ul>
                   )}
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setDraftDomains(build.domains ?? []);
-                        setEditingDomains(false);
-                      }}
-                      className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#b9a48a]"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        const saved = await runGrimoire(
-                          { action: "set-domains", domains: draftDomains },
-                          "Domínios atualizados",
-                        );
-                        if (saved) setEditingDomains(false);
-                      }}
-                      className="rounded-full bg-[#c45c26] px-3 py-0.5 text-[10px] text-white disabled:opacity-40"
-                    >
-                      Salvar domínios
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {gmRitualEditable ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void toggleGmSpellDomainApproval()}
+                        className="rounded-full border border-[#d4a054]/60 bg-[#2a1d12] px-2.5 py-0.5 text-[10px] text-[#f0c36a] hover:border-[#f0c36a] disabled:opacity-40"
+                      >
+                        {hasGmSpellDomain
+                          ? "Revogar Domínio do Feitiço (GM)"
+                          : "Liberar Domínio do Feitiço (GM)"}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setDraftDomains(build.domains ?? []);
+                          setEditingDomains(false);
+                        }}
+                        className="rounded-full border border-[#3a2a1c] px-2.5 py-0.5 text-[10px] text-[#b9a48a]"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          const saved = await runGrimoire(
+                            { action: "set-domains", domains: draftDomains },
+                            "Domínios atualizados",
+                          );
+                          if (saved) setEditingDomains(false);
+                        }}
+                        className="rounded-full bg-[#c45c26] px-3 py-0.5 text-[10px] text-white disabled:opacity-40"
+                      >
+                        Salvar domínios
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -602,12 +661,18 @@ export function SpellsPanel({
                       <button
                         type="button"
                         disabled={busy || !unlocked}
-                        onClick={() =>
+                        onClick={() => {
+                          const isDomainList = effectiveBrowseList.startsWith("domain:");
                           void runGrimoire(
-                            { action: "prepare", spellId: item.id, slotCircle: circle },
-                            `${item.namePt} preparada (${circle}º)`,
-                          )
-                        }
+                            {
+                              action: "prepare",
+                              spellId: item.id,
+                              slotCircle: circle,
+                              ...(isDomainList ? { domainSlot: true } : {}),
+                            },
+                            `${item.namePt} preparada (${isDomainList ? "domínio " : ""}${circle}º)`,
+                          );
+                        }}
                         className="rounded-full bg-[#c45c26] px-2.5 py-0.5 text-[11px] text-white disabled:opacity-40"
                       >
                         Preparar
@@ -676,7 +741,8 @@ export function SpellsPanel({
         </section>
       )}
 
-      {Object.entries(preparedMap).some(([, arr]) => arr.length > 0) && (
+      {(Object.entries(preparedMap).some(([, arr]) => arr.length > 0) ||
+        Object.keys(domainPreparedMap).length > 0) && (
         <section className="grid gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-[#d4a054]">
@@ -696,6 +762,50 @@ export function SpellsPanel({
             )}
           </div>
           <ul className="grid gap-1.5">
+            {Object.entries(domainPreparedMap).map(([circleKey, id]) => {
+              const parts = circleKey.split(":");
+              const circleNum = Number(parts[parts.length - 1]);
+              const snap = snapshots[id];
+              const label = snap?.namePt ?? id;
+              return (
+                <li
+                  key={`dom-${circleKey}-${id}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#4a3522] bg-[#18110c] px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <span className="font-medium text-[#f0e2c0]">{label}</span>
+                    <span className="ml-2 text-[10px] text-[#f0c36a]">
+                      Domínio · {circleNum}º
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      aria-label={`Consultar magia ${label} no compêndio`}
+                      onClick={() => openEntry(id, { kind: "spell", character })}
+                      className="rounded-full border border-[#3a2a1c] px-1.5 py-0 text-[10px] text-[#d4a054]"
+                    >
+                      ⓘ
+                    </button>
+                    {editable && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runGrimoire(
+                            { action: "unprepare", spellId: id, slotCircle: circleNum, domainSlot: true },
+                            `${label} despreparada`,
+                          )
+                        }
+                        className="text-[11px] text-[#c45c26] hover:underline"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
             {Object.entries(preparedMap).flatMap(([circleKey, list]) => {
               const parts = circleKey.split(":");
               const circleNum = Number(parts[parts.length - 1]);

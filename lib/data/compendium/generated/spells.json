@@ -1553,7 +1553,8 @@
       "domain:magic": 6,
       "domain:protection": 6,
       "sorcerer": 6,
-      "wizard": 6
+      "wizard": 6,
+      "domain:spell": 8
     },
     "components": {
       "verbal": true,
@@ -1753,6 +1754,169 @@
     "spellResistance": {
       "applies": true,
       "textPt": "Sim"
+    }
+  },
+  {
+    "id": "anyspell",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Anyspell",
+    "nameEn": "Anyspell",
+    "aliases": [
+      "anyspell",
+      "qualquer magia",
+      "qualquer magia menor"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-3",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 14 (Domínio do Feitiço / Spell Domain; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "anyspell",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Lê um pergaminho arcano ou grimório e prepara qualquer magia arcana de até 2º círculo no espaço de domínio de 3º círculo (Domínio do Feitiço).",
+    "descriptionPt": "Transmutação (Spell Compendium, p. 14 — exclusiva do Domínio do Feitiço / Spell Domain). Permite ler e preparar uma única magia arcana de até 2º círculo a partir de um pergaminho arcano ou grimório escrito, ocupando seu espaço de domínio de 3º círculo. A magia escolhida é conjurada como magia arcana (sujeita a falha arcana por armadura, usando seu nível de conjurador divino e Sabedoria) sem consumir ou apagar o pergaminho ou grimório utilizado. A seleção e o registro da magia arcana preparada ficam sob arbitragem do Mestre na mesa.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "relatedIds": [
+      "anyspell-greater"
+    ],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "domain:spell": 3
+    },
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": true,
+      "divineFocus": true,
+      "xpCost": false,
+      "materialTextPt": "Pergaminho arcano ou grimório escrito contendo a magia escolhida (não consumido)."
+    },
+    "castingTimePt": "15 minutos",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
+    }
+  },
+  {
+    "id": "anyspell-greater",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "dvinte-variant",
+    "namePt": "Anyspell Maior",
+    "nameEn": "Anyspell, Greater",
+    "aliases": [
+      "anyspell, greater",
+      "greater anyspell",
+      "anyspell greater",
+      "anyspell maior",
+      "qualquer magia maior"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-6",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "source": {
+      "collection": "Suplemento D&D 3.5 — Spell Compendium, p. 15 (Domínio do Feitiço / Spell Domain; apenas regras mecânicas em texto próprio)",
+      "file": "scripts/compendium/parsers/spells.ts",
+      "anchor": "anyspell-greater",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "non-ogl-supplement-mechanics",
+      "oglStatus": "mechanics-only-non-ogl"
+    },
+    "translation": {
+      "status": "reviewed-pt",
+      "wave": 1
+    },
+    "summaryPt": "Como Anyspell, mas prepara qualquer magia arcana de até 5º círculo no espaço de domínio de 6º círculo a partir de pergaminho ou grimório.",
+    "descriptionPt": "Transmutação (Spell Compendium, p. 15 — exclusiva do Domínio do Feitiço / Spell Domain). Funciona como Anyspell, mas permite ler e preparar qualquer magia arcana de até 5º círculo a partir de um pergaminho arcano ou grimório escrito, ocupando seu espaço de domínio de 6º círculo. A magia escolhida é conjurada como magia arcana (sujeita a falha arcana por armadura, usando seu nível de conjurador divino e Sabedoria) sem consumir ou apagar o pergaminho ou grimório utilizado. A seleção e o uso da magia arcana preparada ficam sob arbitragem do Mestre na mesa.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "relatedIds": [
+      "anyspell"
+    ],
+    "kind": "spell",
+    "school": "transmutation",
+    "descriptors": [],
+    "levelsByList": {
+      "domain:spell": 6
+    },
+    "baseSpellId": "anyspell",
+    "components": {
+      "verbal": true,
+      "somatic": true,
+      "material": false,
+      "focus": true,
+      "divineFocus": true,
+      "xpCost": false,
+      "materialTextPt": "Pergaminho arcano ou grimório escrito contendo a magia escolhida (não consumido)."
+    },
+    "castingTimePt": "15 minutos",
+    "range": {
+      "kind": "personal",
+      "baseFeet": 0,
+      "textPt": "Pessoal"
+    },
+    "targeting": {
+      "kind": "self",
+      "textPt": "Você"
+    },
+    "duration": {
+      "kind": "instantaneous",
+      "textPt": "Instantânea"
+    },
+    "savingThrow": {
+      "save": "none",
+      "effect": "none",
+      "textPt": "Nenhum"
+    },
+    "spellResistance": {
+      "applies": false,
+      "textPt": "Não"
     }
   },
   {
@@ -3995,7 +4159,8 @@
       "domain:luck": 5,
       "paladin": 4,
       "sorcerer": 5,
-      "wizard": 5
+      "wizard": 5,
+      "domain:spell": 5
     },
     "components": {
       "verbal": true,
@@ -25324,7 +25489,8 @@
     "descriptors": [],
     "levelsByList": {
       "sorcerer": 7,
-      "wizard": 7
+      "wizard": 7,
+      "domain:spell": 7
     },
     "components": {
       "verbal": true,
@@ -25923,7 +26089,8 @@
     ],
     "levelsByList": {
       "sorcerer": 1,
-      "wizard": 1
+      "wizard": 1,
+      "domain:spell": 1
     },
     "components": {
       "verbal": true,
@@ -26088,7 +26255,8 @@
     "levelsByList": {
       "domain:magic": 9,
       "sorcerer": 9,
-      "wizard": 9
+      "wizard": 9,
+      "domain:spell": 9
     },
     "components": {
       "verbal": true,
@@ -29322,7 +29490,8 @@
     "school": "transmutation",
     "descriptors": [],
     "levelsByList": {
-      "wizard": 4
+      "wizard": 4,
+      "domain:spell": 4
     },
     "components": {
       "verbal": true,
@@ -39816,7 +39985,8 @@
     "descriptors": [],
     "levelsByList": {
       "bard": 2,
-      "cleric": 2
+      "cleric": 2,
+      "domain:spell": 2
     },
     "components": {
       "verbal": true,

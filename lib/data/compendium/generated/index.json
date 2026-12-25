@@ -4779,7 +4779,8 @@
       "domain:magic": 6,
       "domain:protection": 6,
       "sorcerer": 6,
-      "wizard": 6
+      "wizard": 6,
+      "domain:spell": 8
     },
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -4873,6 +4874,72 @@
     "priced": true,
     "slot": "goods",
     "translationStatus": "structured-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "anyspell",
+    "kind": "spell",
+    "editionScope": "dvinte-variant",
+    "namePt": "Anyspell",
+    "nameEn": "Anyspell",
+    "aliases": [
+      "anyspell",
+      "qualquer magia",
+      "qualquer magia menor"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-3",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Lê um pergaminho arcano ou grimório e prepara qualquer magia arcana de até 2º círculo no espaço de domínio de 3º círculo (Domínio do Feitiço).",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "domain:spell": 3
+    },
+    "translationStatus": "reviewed-pt",
+    "rulesVersion": "srd-3.5-v1"
+  },
+  {
+    "id": "anyspell-greater",
+    "kind": "spell",
+    "editionScope": "dvinte-variant",
+    "namePt": "Anyspell Maior",
+    "nameEn": "Anyspell, Greater",
+    "aliases": [
+      "anyspell, greater",
+      "greater anyspell",
+      "anyspell greater",
+      "anyspell maior",
+      "qualquer magia maior"
+    ],
+    "tags": [
+      "magia",
+      "transmutation",
+      "circulo-6",
+      "spell-compendium",
+      "dvinte-variant"
+    ],
+    "summaryPt": "Como Anyspell, mas prepara qualquer magia arcana de até 5º círculo no espaço de domínio de 6º círculo a partir de pergaminho ou grimório.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "sheet"
+    ],
+    "priceCp": null,
+    "priced": false,
+    "spellLevels": {
+      "domain:spell": 6
+    },
+    "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
   },
   {
@@ -10998,7 +11065,8 @@
       "domain:luck": 5,
       "paladin": 4,
       "sorcerer": 5,
-      "wizard": 5
+      "wizard": 5,
+      "domain:spell": 5
     },
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -40137,7 +40205,8 @@
     "priced": false,
     "spellLevels": {
       "sorcerer": 7,
-      "wizard": 7
+      "wizard": 7,
+      "domain:spell": 7
     },
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -40976,7 +41045,8 @@
     "priced": false,
     "spellLevels": {
       "sorcerer": 1,
-      "wizard": 1
+      "wizard": 1,
+      "domain:spell": 1
     },
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -41039,7 +41109,8 @@
     "spellLevels": {
       "domain:magic": 9,
       "sorcerer": 9,
-      "wizard": 9
+      "wizard": 9,
+      "domain:spell": 9
     },
     "translationStatus": "structured-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -44081,7 +44152,8 @@
     "priceCp": null,
     "priced": false,
     "spellLevels": {
-      "wizard": 4
+      "wizard": 4,
+      "domain:spell": 4
     },
     "translationStatus": "structured-pt",
     "rulesVersion": "srd-3.5-v1"
@@ -63411,7 +63483,8 @@
     "priced": false,
     "spellLevels": {
       "bard": 2,
-      "cleric": 2
+      "cleric": 2,
+      "domain:spell": 2
     },
     "translationStatus": "reviewed-pt",
     "rulesVersion": "srd-3.5-v1"

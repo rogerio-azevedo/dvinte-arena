@@ -12,7 +12,10 @@ import { effectiveSaveBreakdown } from "../checks";
 import { hasCondition } from "../conditions";
 import { collectSpellLightSources } from "../vision";
 import { validateSpellSubstitution } from "./artifact-substitution";
-import { combatantFromBuild } from "@/lib/game/build-character";
+import { combatantFromBuild, summarizeBuild, validateBuild } from "@/lib/game/build-character";
+import { SPELL_DOMAIN_GM_APPROVAL_ID } from "@/lib/data/compendium/glossary";
+import { applyClassLevelCommand } from "@/lib/server/classes";
+import { compileAndValidateCharacterBlueprint } from "@/lib/server/gm-copilot/character-build";
 import { applyGrimoireCommand } from "@/lib/server/grimoire";
 import { resolveCompendiumSubstitutionSpell } from "@/lib/server/gm-campaign/artifact-spell-resolver";
 import type { Alignment, ArenaMap, CharacterBuild, CombatState, Combatant } from "../types";
@@ -802,5 +805,154 @@ describe("Magias suplementares prioritárias (Spell Compendium / BoED) e buffs S
       inCombat: false,
     });
     expect(blockedSub.ok).toBe(false);
+  });
+
+  test("Spell Domain (Domínio do Feitiço, SpC p. 280): exige aprovação GM, aplica +2 Concentração/Identificar Magia e libera Anyspell/Anyspell Maior", () => {
+    const baseCleric: CharacterBuild = {
+      id: "ramza-spell-domain",
+      name: "Ramza",
+      raceId: "human",
+      classId: "cleric",
+      level: 13,
+      alignment: "LB",
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:good"],
+      classes: [
+        { classId: "cleric", level: 12 },
+        { classId: "contemplative", level: 1 },
+      ],
+      gmApprovedRituals: ["contemplative-divine-contact"],
+      baseScores: { str: 10, dex: 10, con: 14, int: 12, wis: 16, cha: 12 },
+      levelScores: { wis: 3 },
+      skillRanks: {
+        concentration: 10,
+        spellcraft: 8,
+        "knowledge-religion": 13,
+      },
+      feats: ["extra-turning", "toughness"],
+      weaponId: "mace",
+      armorId: "chain-shirt",
+      shieldId: "heavy-steel",
+      spells: [],
+      xp: 78000,
+    };
+
+    // 1) Sem aprovação GM, não pode selecionar domain:spell no Grimório nem passar em validateBuild
+    const deniedDomain = applyGrimoireCommand(baseCleric, {
+      action: "set-domains",
+      domains: ["domain:sun", "domain:good", "domain:spell"],
+    });
+    expect(deniedDomain.ok).toBe(false);
+    if (!deniedDomain.ok) {
+      expect(deniedDomain.error).toMatch(/aprovação do Mestre/i);
+    }
+
+    const unapprovedValidation = validateBuild({
+      ...baseCleric,
+      domains: ["domain:sun", "domain:good", "domain:spell"],
+    });
+    expect(unapprovedValidation.some((e) => /aprovação do Mestre/i.test(e))).toBe(true);
+
+    // 2) Jogador comum não pode auto-aprovar spell-domain-gm-approval (403)
+    const selfApprove = applyClassLevelCommand(baseCleric, {
+      action: "set-ritual-approval",
+      ritualId: SPELL_DOMAIN_GM_APPROVAL_ID,
+      approved: true,
+    });
+    expect(selfApprove.ok).toBe(false);
+    if (!selfApprove.ok) expect(selfApprove.status).toBe(403);
+
+    // 3) Mestre aprova spell-domain-gm-approval -> seleciona domain:spell legalmente
+    const gmApproved = applyClassLevelCommand(
+      baseCleric,
+      {
+        action: "set-ritual-approval",
+        ritualId: SPELL_DOMAIN_GM_APPROVAL_ID,
+        approved: true,
+      },
+      { allowGmRitualApproval: true },
+    );
+    expect(gmApproved.ok).toBe(true);
+    if (!gmApproved.ok) return;
+
+    const baseSummary = summarizeBuild(gmApproved.build);
+    const baseConc = baseSummary.skills.find((s) => s.id === "concentration")!.total;
+    const baseSpellcraft = baseSummary.skills.find((s) => s.id === "spellcraft")!.total;
+    const baseCombatant = combatantFromBuild(gmApproved.build, { x: 2, y: 2 });
+
+    const withSpellDom = applyGrimoireCommand(gmApproved.build, {
+      action: "set-domains",
+      domains: ["domain:sun", "domain:good", "domain:spell"],
+    });
+    expect(withSpellDom.ok).toBe(true);
+    if (!withSpellDom.ok) return;
+
+    // 4) Poder concedido (+2 Concentração e +2 Identificar Magia) na ficha e em combate
+    const domSummary = summarizeBuild(withSpellDom.build);
+    expect(domSummary.skills.find((s) => s.id === "concentration")!.total).toBe(baseConc + 2);
+    expect(domSummary.skills.find((s) => s.id === "spellcraft")!.total).toBe(baseSpellcraft + 2);
+    const domCombatant = combatantFromBuild(withSpellDom.build, { x: 2, y: 2 });
+    expect(domCombatant.concentration).toBe((baseCombatant.concentration ?? 0) + 2);
+
+    // 5) Prepara Anyspell (3º) e Anyspell Maior (6º) nos espaços de domínio
+    const prepAnyspell = applyGrimoireCommand(withSpellDom.build, {
+      action: "prepare",
+      spellId: "anyspell",
+      slotCircle: 3,
+      domainSlot: true,
+    });
+    expect(prepAnyspell.ok).toBe(true);
+    if (!prepAnyspell.ok) return;
+    expect(prepAnyspell.build.grimoire?.domainPreparedSpells?.["3"]).toBe("anyspell");
+
+    const prepGreater = applyGrimoireCommand(prepAnyspell.build, {
+      action: "prepare",
+      spellId: "anyspell-greater",
+      slotCircle: 6,
+      domainSlot: true,
+    });
+    expect(prepGreater.ok).toBe(true);
+    if (!prepGreater.ok) return;
+    expect(prepGreater.build.grimoire?.domainPreparedSpells?.["6"]).toBe("anyspell-greater");
+
+    // 6) Revogar aprovação GM enquanto domain:spell está ativo é bloqueado até remover o domínio
+    const blockedRevoke = applyClassLevelCommand(
+      prepGreater.build,
+      {
+        action: "set-ritual-approval",
+        ritualId: SPELL_DOMAIN_GM_APPROVAL_ID,
+        approved: false,
+      },
+      { allowGmRitualApproval: true },
+    );
+    expect(blockedRevoke.ok).toBe(false);
+    if (!blockedRevoke.ok) expect(blockedRevoke.status).toBe(400);
+
+    // 7) MCP Blueprint: rejeita domain:spell sem autorização GM e aceita com allowGmRitualApproval
+    const mcpBase = {
+      name: "Clérigo do Feitiço",
+      raceId: "human",
+      classId: "cleric",
+      level: 5,
+      alignment: "NB" as const,
+      deityId: "pelor",
+      domains: ["domain:sun", "domain:spell"],
+      mode: "auto" as const,
+      pointBuyBudget: 25 as const,
+      gmApprovedRituals: [SPELL_DOMAIN_GM_APPROVAL_ID],
+    };
+    const mcpDenied = compileAndValidateCharacterBlueprint(mcpBase);
+    expect(mcpDenied.valid).toBe(false);
+    expect(
+      mcpDenied.errors.some(
+        (e) => e.code === "GM_DOMAIN_APPROVAL_REQUIRED" || e.code === "GM_RITUAL_APPROVAL_NOT_AUTHORIZED",
+      ),
+    ).toBe(true);
+
+    const mcpAllowed = compileAndValidateCharacterBlueprint(mcpBase, {
+      allowGmRitualApproval: true,
+    });
+    expect(mcpAllowed.valid).toBe(true);
+    expect(mcpAllowed.build?.domains).toContain("domain:spell");
   });
 });

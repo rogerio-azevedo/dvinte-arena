@@ -626,7 +626,9 @@ export function CharacterSheet({
             character={characterContext}
             build={build}
             editable={permanentEditable}
+            gmRitualEditable={Boolean(gmRitualEditable && !sandboxMode)}
             performGrimoire={performGrimoire}
+            performClass={performClass}
             openDomainsSignal={domainEditRequest}
             onChanged={onChanged}
           />

@@ -1,4 +1,9 @@
-import { CLERIC_CORE_DOMAINS, RADIANT_BONUS_DOMAINS, foldSearchText } from "@/lib/data/compendium/glossary";
+import {
+  CLERIC_CORE_DOMAINS,
+  RADIANT_BONUS_DOMAINS,
+  SPELL_COMPENDIUM_GM_DOMAINS,
+  foldSearchText,
+} from "@/lib/data/compendium/glossary";
 import { ALIGNMENTS, ALIGNMENT_LABEL } from "@/lib/game/labels";
 import type { Alignment } from "@/lib/rules/types";
 import { getClericDomain } from "./domains";
@@ -439,7 +444,13 @@ export function clericDomainDeityError(
   domainId: string,
   deityId: string | undefined,
   includeRadiantBonus = false,
+  includeGmSpellDomain = false,
 ): string | null {
+  if ((SPELL_COMPENDIUM_GM_DOMAINS as readonly string[]).includes(domainId)) {
+    return includeGmSpellDomain
+      ? null
+      : "Domínio do Feitiço (Spell) requer aprovação do Mestre na campanha (spell-domain-gm-approval).";
+  }
   if (!deityId || deityId === DEITY_CAUSE_ID) return null;
   if (includeRadiantBonus && (RADIANT_BONUS_DOMAINS as readonly string[]).includes(domainId)) {
     return null;
@@ -456,12 +467,15 @@ export function selectableDomainsForCleric(
   deityId: string | undefined,
   alignment: Alignment,
   includeRadiantBonus = false,
+  includeGmSpellDomain = false,
 ): string[] {
   const deity = getDeity(deityId);
   const basePool: readonly string[] = deity ? deity.domains : CLERIC_CORE_DOMAINS;
-  const fullPool = includeRadiantBonus
-    ? [...basePool, ...RADIANT_BONUS_DOMAINS]
-    : [...basePool];
+  const fullPool = [
+    ...basePool,
+    ...(includeRadiantBonus ? RADIANT_BONUS_DOMAINS : []),
+    ...(includeGmSpellDomain ? SPELL_COMPENDIUM_GM_DOMAINS : []),
+  ];
   return fullPool.filter((domId) => domainAlignmentError(domId, alignment) === null);
 }
 
