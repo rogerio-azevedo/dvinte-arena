@@ -27,6 +27,7 @@ import type { TradeCommand } from "@/lib/client/trade";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import type { CharacterBuild, CombatAction, CombatState, HighlightSquare, Position, SquareTone, StageReward, Team } from "@/lib/rules/types";
 import type { ViewerVisionProjection } from "@/lib/rules/vision";
+import { visionMatchesMap } from "@/lib/minis/cloud-of-war";
 import type { HeroLightItemId } from "@/lib/campaign/vision";
 import { CharacterSheet } from "./sheet/CharacterSheet";
 import { getSpell } from "@/lib/rules/spells/catalog";
@@ -92,6 +93,7 @@ export function ArenaClient({
   accessibleTargets = false,
   scenePreset,
   vision = null,
+  projectLocalDisplayVision,
   viewerTeam: viewerTeamProp,
   presentationEpoch = 0,
   lightItems = [],
@@ -134,6 +136,11 @@ export function ArenaClient({
   accessibleTargets?: boolean;
   scenePreset?: BoardScenePreset;
   vision?: ViewerVisionProjection | null;
+  /**
+   * Somente modo local: projeta a visão para as posições exibidas durante animação passo a passo
+   * sem recomputar visão no multiplayer nem revelar inimigos ocultos.
+   */
+  projectLocalDisplayVision?: (displayCombat: CombatState) => ViewerVisionProjection | null;
   viewerTeam?: Team;
   presentationEpoch?: number;
   lightItems?: Array<{ id: HeroLightItemId; label: string; active: boolean; title?: string }>;
@@ -230,6 +237,12 @@ export function ArenaClient({
   const [climbPromptEdgeId, setClimbPromptEdgeId] = useState<string | null>(null);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const [tradeOpen, setTradeOpen] = useState(false);
+  const [moveStepState, setMoveStepState] = useState<{
+    epoch: number;
+    moveKey: string | null;
+    actorId: string;
+    position: Position | null;
+  } | null>(null);
   const phone = usePhone();
   const [phonePanel, setPhonePanel] = useState<PhonePanel | null>(null);
   const sheetAooKey = pending
@@ -270,6 +283,91 @@ export function ArenaClient({
     you,
     diceStylesByUserId,
   });
+  const currentMoveKey =
+    view.lastMoveShown && view.lastMoveShown.path.length >= 2
+      ? `${view.lastMoveShown.actorId}:${view.lastMoveShown.path.map((p) => `${p.x},${p.y}`).join(">")}`
+      : null;
+
+  const handleMoveStep = useCallback(
+    (step: { actorId: string; position: Position } | null) => {
+      if (!step) {
+        setMoveStepState((current) =>
+          currentMoveKey
+            ? {
+                epoch: presentationEpoch,
+                moveKey: currentMoveKey,
+                actorId: view.lastMoveShown?.actorId ?? current?.actorId ?? "",
+                position: null,
+              }
+            : null,
+        );
+        return;
+      }
+      setMoveStepState({
+        epoch: presentationEpoch,
+        moveKey: currentMoveKey,
+        actorId: step.actorId,
+        position: step.position,
+      });
+    },
+    [presentationEpoch, currentMoveKey, view.lastMoveShown?.actorId],
+  );
+
+  const activeMoveStep = useMemo<{ actorId: string; position: Position } | null>(() => {
+    if (!presenting) return null;
+    if (
+      moveStepState &&
+      moveStepState.epoch === presentationEpoch &&
+      (moveStepState.moveKey === currentMoveKey || currentMoveKey === null)
+    ) {
+      return moveStepState.position
+        ? { actorId: moveStepState.actorId, position: moveStepState.position }
+        : null;
+    }
+    if (view.lastMoveShown && view.lastMoveShown.path.length >= 2) {
+      return {
+        actorId: view.lastMoveShown.actorId,
+        position: view.lastMoveShown.path[0]!,
+      };
+    }
+    return null;
+  }, [presenting, moveStepState, presentationEpoch, currentMoveKey, view.lastMoveShown]);
+
+  const effectiveVision = useMemo<ViewerVisionProjection | null>(() => {
+    if (!vision) return null;
+    if (!visionMatchesMap(vision, displayCombat.map)) {
+      return vision;
+    }
+    if (!vision.enabled || vision.gmTranslucentOverlay || !projectLocalDisplayVision) {
+      return vision;
+    }
+    const positionsLagBehindAuthoritative =
+      Boolean(activeMoveStep) ||
+      displayCombat.combatants.some((dc) => {
+        const auth = combat.combatants.find((c) => c.id === dc.id);
+        return (
+          auth !== undefined &&
+          (auth.position.x !== dc.position.x || auth.position.y !== dc.position.y)
+        );
+      });
+    if (!positionsLagBehindAuthoritative) {
+      return vision;
+    }
+    const stepCombat: CombatState = activeMoveStep
+      ? {
+          ...displayCombat,
+          combatants: displayCombat.combatants.map((c) =>
+            c.id === activeMoveStep.actorId ? { ...c, position: activeMoveStep.position } : c,
+          ),
+        }
+      : displayCombat;
+    const localProjection = projectLocalDisplayVision(stepCombat);
+    if (!localProjection || !visionMatchesMap(localProjection, displayCombat.map)) {
+      return vision;
+    }
+    return localProjection;
+  }, [vision, displayCombat, combat, activeMoveStep, projectLocalDisplayVision]);
+
   const displayActor = actor
     ? (displayCombat.combatants.find((c) => c.id === actor.id) ?? actor)
     : null;
@@ -837,7 +935,7 @@ export function ArenaClient({
               combat={displayCombat}
               scenePreset={scenePreset}
               sceneMode={postCombatMode ? "exploration" : "combat"}
-              vision={vision}
+              vision={effectiveVision}
               viewerTeam={viewerTeam}
               resetEpoch={presentationEpoch}
               liveCue={postCombatMode?.liveCue ?? null}
@@ -870,6 +968,7 @@ export function ArenaClient({
                   : undefined
               }
               onAnimatingChange={setAnimating}
+              onMoveStep={projectLocalDisplayVision ? handleMoveStep : undefined}
               onFxDone={handleFxDone}
               onDiceSettled={notifySettled}
             />
@@ -921,12 +1020,19 @@ export function ArenaClient({
                     data-testid="vision-hud"
                     className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-[#d4a054]/30 bg-[#140f0c]/90 px-3 py-1 text-[11px] text-[#e6d7be] shadow-lg backdrop-blur-sm"
                   >
-                    <span className="font-medium text-[#f0c36a]">
+                    <span
+                      title={
+                        vision.ambientLight === "darkness"
+                          ? "Iluminação ambiente do local; fontes de luz ativas e sentidos continuam iluminando ao redor."
+                          : undefined
+                      }
+                      className="font-medium text-[#f0c36a]"
+                    >
                       {vision.ambientLight === "darkness"
-                        ? "Escuridão total"
+                        ? "Ambiente: Escuridão total"
                         : vision.ambientLight === "dim"
-                          ? "Penumbra"
-                          : "Luz clara"}
+                          ? "Ambiente: Penumbra"
+                          : "Ambiente: Luz clara"}
                     </span>
                     <span className="text-[#b9a48a]">
                       {vision.observerSummary.badges.join(" · ")}

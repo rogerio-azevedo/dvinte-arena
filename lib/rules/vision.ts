@@ -208,6 +208,8 @@ export interface ProjectedLightSource {
   dimFeet: number;
   colorHex?: number;
   polarity?: "light" | "darkness";
+  /** Presente apenas para fontes ancoradas em um observador autorizado (nunca vaza ator inimigo oculto). */
+  anchorActorId?: string;
 }
 
 export interface ViewerVisionProjection {
@@ -928,6 +930,8 @@ export function buildViewerVisionProjection(input: {
     ? [...vision.lightSources, ...input.extraLightSources]
     : vision.lightSources;
 
+  const observerIds = new Set(input.observers.map((o) => o.id));
+
   if (!vision.enabled || vision.mode === "off") {
     const allBright = new Array<CellVisionCode>(cellCount).fill(CELL_VISION_CODE["visible-bright"]);
     const allLights: ProjectedLightSource[] = [];
@@ -935,6 +939,10 @@ export function buildViewerVisionProjection(input: {
       if (!source.active) continue;
       const pos = resolveLightSourcePosition(source, input.actorPositions);
       if (!pos) continue;
+      const anchorActorId =
+        source.anchor.kind === "actor" && observerIds.has(source.anchor.actorId)
+          ? source.anchor.actorId
+          : undefined;
       allLights.push({
         id: source.id,
         kind: source.kind,
@@ -943,6 +951,7 @@ export function buildViewerVisionProjection(input: {
         dimFeet: source.dimFeet,
         colorHex: source.colorHex,
         polarity: source.polarity,
+        ...(anchorActorId ? { anchorActorId } : {}),
       });
     }
     return {
@@ -1008,6 +1017,10 @@ export function buildViewerVisionProjection(input: {
       }
     }
     if (illuminatesVisible) {
+      const anchorActorId =
+        entry.source.anchor.kind === "actor" && observerIds.has(entry.source.anchor.actorId)
+          ? entry.source.anchor.actorId
+          : undefined;
       visibleLightSources.push({
         id: entry.source.id,
         kind: entry.source.kind,
@@ -1016,6 +1029,7 @@ export function buildViewerVisionProjection(input: {
         dimFeet: entry.source.dimFeet,
         colorHex: entry.source.colorHex,
         polarity: entry.source.polarity,
+        ...(anchorActorId ? { anchorActorId } : {}),
       });
     }
   }

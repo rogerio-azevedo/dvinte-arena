@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import { CharacterWizard } from "@/components/CharacterWizard";
 import { stepMonsterAction } from "@/lib/ai/tactics";
@@ -84,6 +84,7 @@ import {
   type PostCombatSense,
 } from "@/lib/campaign/post-combat";
 import { chebyshevSquares } from "@/lib/rules/grid";
+import { LIGHT_SOURCE_PRESETS } from "@/lib/rules/vision";
 import type { CharacterBuild, CombatAction, CombatState, Position } from "@/lib/rules/types";
 import { CampaignCampScene } from "./CampaignCampScene";
 import { CampaignExploration } from "./CampaignExploration";
@@ -219,6 +220,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   }, [firstChapter, save.party, save.chapterAttempts, save.settings, setupLocked, settings]);
 
   const activeCombat = save.phase === "combat" ? save.activeCombat : null;
+  const activeCombatScopeKey = activeCombat
+    ? `${activeChapter.id}:${stage?.kind === "encounter" || stage?.kind === "camp" ? stage.encounter.id : "main"}:${save.checkpoint?.attempt ?? 0}:${activeCombat.seed}:${activeCombat.map.width}x${activeCombat.map.height}`
+    : null;
+  const [preMoveExplored, setPreMoveExplored] = useState<{
+    scopeKey: string;
+    exploredByKey: Record<string, string>;
+  } | null>(null);
   const busy = monstersActing(activeCombat);
   const combatProjection = useMemo(
     () =>
@@ -232,6 +240,31 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   );
   const hiddenMonsterActing = currentActorIsHiddenMonster(activeCombat, combatProjection);
 
+  const handlePresentingChange = useCallback((nextPresenting: boolean) => {
+    setPresenting(nextPresenting);
+    if (!nextPresenting) {
+      setPreMoveExplored(null);
+    }
+  }, []);
+
+  const projectLocalDisplayVision = useCallback(
+    (displayCombat: CombatState) => {
+      if (!save.activeCombatVision?.enabled) return null;
+      const stepExplored =
+        activeCombatScopeKey && preMoveExplored?.scopeKey === activeCombatScopeKey
+          ? preMoveExplored.exploredByKey
+          : save.activeCombatVision.exploredByKey;
+      return projectCampaignCombatForViewer({
+        combat: displayCombat,
+        vision: {
+          ...save.activeCombatVision,
+          exploredByKey: stepExplored,
+        },
+      }).vision;
+    },
+    [save.activeCombatVision, activeCombatScopeKey, preMoveExplored],
+  );
+
   useEffect(() => {
     if (!activeCombat || !monstersActing(activeCombat) || presenting) return;
     const delayMs = hiddenMonsterActing ? 180 : 700;
@@ -240,6 +273,12 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       if (latest.phase !== "combat" || !latest.activeCombat || !monstersActing(latest.activeCombat)) {
         return;
       }
+      if (activeCombatScopeKey && latest.activeCombatVision?.enabled) {
+        setPreMoveExplored({
+          scopeKey: activeCombatScopeKey,
+          exploredByKey: latest.activeCombatVision.exploredByKey,
+        });
+      }
       const nextCombat = stepMonsterAction(latest.activeCombat, {
         aooMode: "prompt",
         vision: latest.activeCombatVision,
@@ -247,7 +286,14 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
       commitCampaignSave(updateActiveCombat(latest, nextCombat));
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [activeCombat, hiddenMonsterActing, presenting, getClientCampaignSnapshot, commitCampaignSave]);
+  }, [
+    activeCombat,
+    activeCombatScopeKey,
+    hiddenMonsterActing,
+    presenting,
+    getClientCampaignSnapshot,
+    commitCampaignSave,
+  ]);
 
   function handleAction(action: CombatAction) {
     const latest = getClientCampaignSnapshot().save;
@@ -256,6 +302,12 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const reacting = action.type === "aoo" || action.type === "decline-aoo";
     if (monstersActing(combat) && !reacting) return;
     try {
+      if (activeCombatScopeKey && latest.activeCombatVision?.enabled) {
+        setPreMoveExplored({
+          scopeKey: activeCombatScopeKey,
+          exploredByKey: latest.activeCombatVision.exploredByKey,
+        });
+      }
       const nextCombat = latest.activeCombatVision?.enabled
         ? resolveCampaignActionWithFogBump({
             combat,
@@ -274,6 +326,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   function handleToggleLight(heroId: string, itemId: HeroLightItemId, active: boolean) {
     try {
       const latest = getClientCampaignSnapshot().save;
+      setPreMoveExplored(null);
       commitCampaignSave(toggleActiveCombatHeroLight(latest, heroId, itemId, active));
       setError(null);
     } catch (err) {
@@ -587,13 +640,41 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     const activeLightIds = activePartyHero
       ? new Set(getHeroActiveLightIds(save.activeCombatVision, activePartyHero.id))
       : new Set<HeroLightItemId>();
+    const brenaLentTorch = Boolean(
+      save.journeys?.[activeChapter.id]?.events.includes("bridge-brena-torch-lent"),
+    );
     const lightItems =
       fogActive && activePartyHero
         ? heroOwnedLightItems(activePartyHero).map((item) => ({
             ...item,
             active: activeLightIds.has(item.id),
+            title:
+              item.id === "torch" && brenaLentTorch
+                ? `Tocha emprestada por Brena na mochila de ${activePartyHero.name}`
+                : `${item.label} na mochila de ${activePartyHero.name}`,
           }))
         : [];
+    const activePartyLights = fogActive
+      ? save.party.flatMap((hero) =>
+          getHeroActiveLightIds(save.activeCombatVision, hero.id).map((itemId) => ({
+            heroName: hero.name,
+            label: LIGHT_SOURCE_PRESETS[itemId].label,
+          })),
+        )
+      : [];
+    const carrierWithoutActiveLight =
+      fogActive && activePartyLights.length === 0
+        ? save.party.find((hero) => heroOwnedLightItems(hero).length > 0) ?? null
+        : null;
+    const lightStatusText = !fogActive
+      ? null
+      : activePartyLights.length === 1
+        ? `🔥 ${activePartyLights[0]!.label} ativa com ${activePartyLights[0]!.heroName}`
+        : activePartyLights.length > 1
+          ? `🔥 Luz ativa: ${activePartyLights.map((entry) => `${entry.label} (${entry.heroName})`).join(", ")}`
+          : carrierWithoutActiveLight
+            ? `${heroOwnedLightItems(carrierWithoutActiveLight)[0]!.label} apagada com ${carrierWithoutActiveLight.name}`
+            : null;
     const postCombatMarkers = isExploringPostCombat ? buildPostCombatMarkers(save) : [];
     const postCombatLiveCue = isExploringPostCombat
       ? buildPostCombatLiveCue(save.postCombat?.activeCue)
@@ -662,10 +743,13 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           </div>
         )}
         <ArenaClient
+          key={activeCombatScopeKey ?? activeChapter.id}
           title={activeEncounterStage ? activeEncounterStage.encounter.title : activeChapter.encounter?.title ?? activeChapter.title}
           combat={displayedCombat}
           vision={combatVision}
+          projectLocalDisplayVision={fogActive ? projectLocalDisplayVision : undefined}
           lightItems={lightItems}
+          lightStatusText={lightStatusText}
           onToggleLight={
             activePartyHero
               ? (itemId, active) => handleToggleLight(activePartyHero.id, itemId, active)
@@ -717,7 +801,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
           busy={busy}
           onAction={handleAction}
           canEditBuild={() => false}
-          onPresentingChange={setPresenting}
+          onPresentingChange={handlePresentingChange}
           accessibleTargets
           shell={{
             exitLabel: onSelectSave ? "Partidas" : "Campanha",

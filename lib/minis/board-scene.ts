@@ -84,6 +84,8 @@ import {
   applyDarkvisionTint,
   clearDarkvisionTint,
   lightRigForAmbient,
+  resolveTokenVisionDisplay,
+  visionMatchesMap,
 } from "./cloud-of-war";
 import { spawnPerceptionCueFx, type ActivePerceptionCueFx } from "./fx/perception-cues";
 import { CELL_VISION_CODE, type ViewerVisionProjection } from "@/lib/rules/vision";
@@ -161,6 +163,8 @@ export interface BoardSceneProps {
   /** Optional drag-drop handler receiving the dragged token ID (used in formation/exploration mode). */
   onDropToken?: (id: string, pos: Position) => boolean;
   onAnimatingChange?: (animating: boolean) => void;
+  /** Chamado quando a animação de movimento muda de célula (null ao concluir/cancelar). */
+  onMoveStep?: (step: { actorId: string; position: Position } | null) => void;
   onFxDone?: () => void;
   onDiceSettled?: () => void;
 }
@@ -366,7 +370,9 @@ export class BoardScene {
   private gridMaterial: THREE.LineBasicMaterial | null = null;
   private cloudOfWar: CloudOfWarLayer | null = null;
   private lastVisionSynced: ViewerVisionProjection | null | undefined = undefined;
+  private lastViewerTeam: Team | undefined = undefined;
   private visionSyncPrimed = false;
+  private lastMoveStepKey: string | null = null;
   private seenTransformEvents = new Set<string>();
   private fogObjects: THREE.Object3D[] = [];
   private diceSyncKey = "";
@@ -488,6 +494,7 @@ export class BoardScene {
     const epochChanged = (props.resetEpoch ?? 0) !== (previous.resetEpoch ?? 0);
     if (epochChanged && this.moving) {
       this.moving = null;
+      this.reportMoveStep(null);
     }
     const incomingMove =
       !epochChanged &&
@@ -525,10 +532,20 @@ export class BoardScene {
       );
       if (cueHandle) this.activeCueFx.push(cueHandle);
     }
-    if (!this.visionSyncPrimed || this.lastVisionSynced !== props.vision || mapKey !== previousMapKey) {
+    const visionChanged =
+      !this.visionSyncPrimed ||
+      this.lastVisionSynced !== props.vision ||
+      mapKey !== previousMapKey ||
+      epochChanged ||
+      this.lastViewerTeam !== props.viewerTeam;
+    if (visionChanged) {
       this.visionSyncPrimed = true;
       this.lastVisionSynced = props.vision;
-      this.syncVisionState(epochChanged);
+      this.lastViewerTeam = props.viewerTeam;
+      this.syncVisionState(epochChanged || mapKey !== previousMapKey);
+    } else {
+      this.syncMinisVision();
+      this.syncMovingDynamicLights();
     }
     this.syncDice();
     this.reportAnimating();
@@ -1138,6 +1155,7 @@ export class BoardScene {
       );
     }
     this.syncHoldLinks();
+    this.syncMinisVision();
     this.primed = true;
   }
 
@@ -1500,6 +1518,7 @@ export class BoardScene {
         mesh.material = Array.isArray(mesh.material) ? cloned : cloned[0];
       });
       mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
+      this.syncMinisVision();
       if (mini.darkvisionTinted && !mini.raging) {
         applyDarkvisionTint(mini.flashMaterials, mini.rageBaseColors, mini.flash);
       }
@@ -1720,33 +1739,38 @@ export class BoardScene {
 
   private syncVisionState(snap: boolean): void {
     const vision = this.props.vision ?? null;
+    const map = this.props.combat.map;
+    const visionValid = visionMatchesMap(vision, map);
     const isCampNight = this.sceneryPreset() === "camp-night";
-    const fogActive = Boolean(vision?.enabled);
+    const fogActive = Boolean(vision?.enabled && visionValid);
     if (fogActive !== this.fogPixelRatioActive && typeof window !== "undefined") {
       this.fogPixelRatioActive = fogActive;
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, fogActive ? 1.5 : 2));
     }
 
     if (this.cloudOfWar) {
-      if (!this.cloudOfWar.matchesDimensions(this.props.combat.map.width, this.props.combat.map.height)) {
+      if (!this.cloudOfWar.matchesDimensions(map.width, map.height)) {
         this.scene.remove(this.cloudOfWar.group);
         this.cloudOfWar.dispose();
-        this.cloudOfWar = new CloudOfWarLayer(this.props.combat.map, this.reducedMotion);
+        this.cloudOfWar = new CloudOfWarLayer(map, this.reducedMotion);
         this.scene.add(this.cloudOfWar.group);
       }
-      this.cloudOfWar.sync(vision, snap);
+      this.cloudOfWar.sync(visionValid ? vision : null, snap);
     }
 
     // Iluminação global modulada pelo ambiente de visão (bright | dim | darkness)
-    const effectiveAmbient = vision?.ambientLight ?? this.props.customVisual?.ambientLight;
+    const effectiveAmbient =
+      (visionValid ? vision?.ambientLight : undefined) ?? this.props.customVisual?.ambientLight;
     const hasDarkvisionCells = Boolean(
-      vision?.enabled &&
+      vision &&
+        visionValid &&
+        vision.enabled &&
         !vision.gmTranslucentOverlay &&
         vision.cells.some((c) => c === CELL_VISION_CODE["visible-darkvision"]),
     );
     const liftDarkness =
       hasDarkvisionCells ||
-      !vision?.enabled ||
+      !fogActive ||
       Boolean(vision?.gmTranslucentOverlay);
     const rig = lightRigForAmbient(effectiveAmbient, isCampNight, liftDarkness);
     this.ambientLight.color.setHex(rig.ambientColor);
@@ -1761,7 +1785,7 @@ export class BoardScene {
     }
 
     // Fogueira 3D do acampamento acompanha o estado da fonte "campfire"/"bonfire"
-    if (vision) {
+    if (vision && visionValid) {
       this.campfireLit = vision.visibleLightSources.some(
         (s) => s.kind === "campfire" || s.kind === "bonfire",
       );
@@ -1771,7 +1795,7 @@ export class BoardScene {
 
     // Pool fixo de até 4 PointLights dinâmicas (tochas, lanternas, braseiros, magia Luz)
     const MAX_DYNAMIC_LIGHTS = 4;
-    const extraSources = (vision?.visibleLightSources ?? [])
+    const extraSources = (visionValid ? (vision?.visibleLightSources ?? []) : [])
       .filter((s) => s.polarity !== "darkness" && !(isCampNight && (s.kind === "campfire" || s.kind === "bonfire")))
       .slice(0, MAX_DYNAMIC_LIGHTS);
 
@@ -1787,42 +1811,81 @@ export class BoardScene {
       if (!src) {
         light.intensity = 0;
         light.visible = false;
+        light.userData.anchorActorId = null;
+        light.userData.baseWorldPos = null;
         continue;
       }
       const world = this.cellToWorld(src.position);
       light.visible = true;
       light.color.setHex(src.colorHex ?? 0xff9d47);
       light.position.set(world.x, world.y + 1.15, world.z);
+      light.userData.anchorActorId = src.anchorActorId ?? null;
+      light.userData.baseWorldPos = { x: world.x, y: world.y + 1.15, z: world.z };
       light.distance = Math.max(4, (src.dimFeet / 5) * 1.45);
       light.intensity = Math.min(11, 5.5 + (src.brightFeet / 5) * 0.9);
     }
 
-    // Visibilidade e tonalidade monocromática de Visão no Escuro nas miniaturas
-    const enforceHide = Boolean(vision && vision.enabled && !vision.gmTranslucentOverlay);
+    this.syncMovingDynamicLights();
+    this.syncMinisVision();
+    // Oculta obstáculos 3D e árvores fora da área explorada/visível (evita copas furando as nuvens)
+    this.syncSceneryFogVisibility(visionValid ? vision : null);
+  }
+
+  private syncMovingDynamicLights(): void {
+    const moving = this.moving;
+    const movingMini = moving ? this.minis.get(moving.id) : undefined;
+    for (const light of this.dynamicPointLights) {
+      if (!light.visible) continue;
+      const anchorActorId = light.userData.anchorActorId as string | null | undefined;
+      if (moving && movingMini && anchorActorId && anchorActorId === moving.id) {
+        light.position.set(
+          movingMini.root.position.x,
+          movingMini.root.position.y + 1.15,
+          movingMini.root.position.z,
+        );
+        continue;
+      }
+      const basePos = light.userData.baseWorldPos as
+        | { x: number; y: number; z: number }
+        | null
+        | undefined;
+      if (basePos) {
+        light.position.set(basePos.x, basePos.y, basePos.z);
+      }
+    }
+  }
+
+  private syncMinisVision(): void {
+    const vision = this.props.vision ?? null;
+    const viewerTeam = this.props.viewerTeam ?? "party";
+    const map = this.props.combat.map;
+    const moving = this.moving;
     for (const combatant of this.props.combat.combatants) {
       const mini = this.minis.get(combatant.id);
       if (!mini) continue;
-      if (!enforceHide || !vision) {
-        mini.root.visible = true;
-        if (mini.darkvisionTinted) {
-          mini.darkvisionTinted = false;
-          if (!mini.raging) clearDarkvisionTint(mini.flashMaterials, mini.rageBaseColors);
-        }
-        continue;
-      }
-      const idx = combatant.position.y * vision.width + combatant.position.x;
-      const code = vision.cells[idx] ?? 0;
-      const visible = code >= CELL_VISION_CODE["visible-darkvision"];
-      mini.root.visible = visible;
+      const overridePos =
+        moving && moving.id === combatant.id
+          ? this.worldToCell(mini.root.position)
+          : undefined;
+      const display = resolveTokenVisionDisplay(
+        combatant,
+        vision,
+        map,
+        viewerTeam,
+        overridePos,
+      );
+      mini.root.visible = display.visible;
 
-      const wantsDarkvision = visible && code === CELL_VISION_CODE["visible-darkvision"];
-      if (wantsDarkvision !== mini.darkvisionTinted) {
-        mini.darkvisionTinted = wantsDarkvision;
-        if (mini.flashMaterials.length > 0 && mini.rageBaseColors.length !== mini.flashMaterials.length) {
+      if (display.darkvisionTinted !== mini.darkvisionTinted) {
+        mini.darkvisionTinted = display.darkvisionTinted;
+        if (
+          mini.flashMaterials.length > 0 &&
+          mini.rageBaseColors.length !== mini.flashMaterials.length
+        ) {
           mini.rageBaseColors = captureRageBaseColors(mini.flashMaterials);
         }
         if (!mini.raging) {
-          if (wantsDarkvision) {
+          if (display.darkvisionTinted) {
             applyDarkvisionTint(mini.flashMaterials, mini.rageBaseColors, mini.flash);
           } else {
             clearDarkvisionTint(mini.flashMaterials, mini.rageBaseColors);
@@ -1830,8 +1893,13 @@ export class BoardScene {
         }
       }
     }
-    // Oculta obstáculos 3D e árvores fora da área explorada/visível (evita copas furando as nuvens)
-    this.syncSceneryFogVisibility(vision);
+  }
+
+  private reportMoveStep(step: { actorId: string; position: Position } | null): void {
+    const nextKey = step ? `${step.actorId}:${step.position.x},${step.position.y}` : null;
+    if (nextKey === this.lastMoveStepKey) return;
+    this.lastMoveStepKey = nextKey;
+    this.props.onMoveStep?.(step);
   }
 
   private syncSceneryFogVisibility(vision: ViewerVisionProjection | null): void {
@@ -1839,7 +1907,7 @@ export class BoardScene {
       vision &&
         vision.enabled &&
         !vision.gmTranslucentOverlay &&
-        vision.cells.length === vision.width * vision.height,
+        visionMatchesMap(vision, this.props.combat.map),
     );
     const width = vision?.width ?? this.props.combat.map.width;
     const height = vision?.height ?? this.props.combat.map.height;
@@ -2141,11 +2209,18 @@ export class BoardScene {
     this.applyRestingPose(mini);
     if (this.reducedMotion) {
       mini.root.position.copy(this.cellToWorld(path[path.length - 1]));
+      this.lastMoveStepKey = null;
+      this.props.onMoveStep?.(null);
+      this.syncMinisVision();
+      this.syncMovingDynamicLights();
       return;
     }
     mini.root.position.copy(this.cellToWorld(path[0]));
     this.moving = { id, path, index: 1, started: performance.now(), stepMs: moveStepMs(tag), tag };
     this.playWalk(mini);
+    this.reportMoveStep({ actorId: id, position: path[0]! });
+    this.syncMinisVision();
+    this.syncMovingDynamicLights();
     this.reportAnimating();
   }
 
@@ -2155,6 +2230,8 @@ export class BoardScene {
     const mini = this.minis.get(move.id);
     if (!mini) {
       this.moving = null;
+      this.reportMoveStep(null);
+      this.syncMovingDynamicLights();
       this.reportAnimating();
       return;
     }
@@ -2182,9 +2259,16 @@ export class BoardScene {
       this.playIdle(mini);
       mini.root.position.copy(to);
       this.moving = null;
+      this.reportMoveStep(null);
       this.syncMinis();
+      this.syncMovingDynamicLights();
       this.reportAnimating();
+      return;
     }
+    const stepPos = t >= 0.5 ? move.path[move.index]! : move.path[move.index - 1]!;
+    this.reportMoveStep({ actorId: move.id, position: stepPos });
+    this.syncMinisVision();
+    this.syncMovingDynamicLights();
   }
 
   private reportAnimating(): void {

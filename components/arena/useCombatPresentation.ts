@@ -15,7 +15,11 @@ import type { BoardDiceState } from "@/lib/dice3d/board-dice";
 import type { DiceCustomization } from "@/lib/dice3d/styles";
 import { pickDiceZone, type AvoidRect, type DiceZoneRect } from "@/lib/dice3d/zone";
 import { shouldHoldFalls } from "@/lib/game/board-anim";
-import { positionsBeforePlayback } from "@/lib/game/dice-feed";
+import {
+  logUsesExplicitSeq,
+  positionsBeforePlayback,
+  unseenEventsForPlayback,
+} from "@/lib/game/dice-feed";
 import { withDisplayedHp, withDisplayedPositions } from "@/lib/game/hp-display";
 import type { CombatState } from "@/lib/rules/types";
 import { useDiceFeed } from "./useDiceFeed";
@@ -92,9 +96,14 @@ export function useCombatPresentation({
     presentationEpoch,
   );
 
+  const unseenEvents = useMemo(
+    () => unseenEventsForPlayback(combat.log, view.logSeen, view.seqSeen),
+    [combat.log, view.logSeen, view.seqSeen],
+  );
+
   const displayCombat = useMemo(() => {
     const positions = {
-      ...positionsBeforePlayback(combat.combatants, combat.log.slice(view.logSeen)),
+      ...positionsBeforePlayback(combat.combatants, unseenEvents),
       ...view.positionsShown,
     };
     const shown = withDisplayedPositions(
@@ -113,16 +122,19 @@ export function useCombatPresentation({
     };
   }, [
     combat,
+    unseenEvents,
     view.hpShown,
     view.positionsShown,
     view.lastMoveShown,
-    view.logSeen,
     previewFacing,
     previewFacingActorId,
   ]);
 
   const presenting = animating || view.playing || view.fx.length > 0;
-  const holdFalls = shouldHoldFalls(presenting, combat.log.length, view.logSeen);
+  const hasPendingLog = logUsesExplicitSeq(combat.log)
+    ? unseenEvents.length > 0
+    : combat.log.length !== view.logSeen;
+  const holdFalls = shouldHoldFalls(presenting, hasPendingLog ? 1 : 0, 0);
 
   useEffect(() => {
     onPresentingChange?.(presenting);

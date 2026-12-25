@@ -426,11 +426,15 @@ export function Battle({
         (src) => src.id.startsWith(`hero-light:${allyTorchHolder.id}:`),
       ),
   );
-  const lightStatusText = allyTorchHolder
-    ? allyLightLit
-      ? `🔥 Luz ativa com ${allyTorchHolder.name}${brenaLentTorch ? " (tocha de Brena)" : ""}`
-      : `Tocha na mochila de ${allyTorchHolder.name}${brenaLentTorch ? " (emprestada por Brena)" : ""}`
-    : null;
+  const activeOwnLights = lightItems.filter((item) => item.active);
+  const lightStatusText =
+    activeOwnLights.length > 0 && myHero
+      ? `🔥 ${activeOwnLights.map((item) => item.label).join(", ")} ativa com ${myHero.name}${brenaLentTorch && activeOwnLights.some((i) => i.id === "torch") ? " (tocha de Brena)" : ""}`
+      : allyTorchHolder
+        ? allyLightLit
+          ? `🔥 Luz ativa com ${allyTorchHolder.name}${brenaLentTorch ? " (tocha de Brena)" : ""}`
+          : `Tocha na mochila de ${allyTorchHolder.name}${brenaLentTorch ? " (emprestada por Brena)" : ""}`
+        : null;
   const isExploringPostCombat = Boolean(won && progress.postCombat?.active);
   const fullSaveForExplore = {
     ...progress,

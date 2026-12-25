@@ -690,6 +690,26 @@ export function positionsBeforePlayback(
   return held;
 }
 
+export function logUsesExplicitSeq(log: readonly CombatEvent[]): boolean {
+  return log.some((event) => event.seq !== undefined);
+}
+
+/**
+ * Retorna apenas os eventos ainda não processados pelo playback visual.
+ * Quando o log usa `seq` explícito (projeções filtradas por Fog of War), filtra por `seq > seqSeen`
+ * para que eventos antigos re-revelados ao acender/apagar luz nunca rebobinem posições já concluídas.
+ */
+export function unseenEventsForPlayback(
+  log: readonly CombatEvent[],
+  logSeen: number,
+  seqSeen: number,
+): CombatEvent[] {
+  if (logUsesExplicitSeq(log)) {
+    return log.filter((event, index) => (event.seq ?? index) > seqSeen);
+  }
+  return log.slice(logSeen);
+}
+
 export function initialSeenLog(combat: Pick<CombatState, "round" | "log">): number {
   return combat.round <= 1 ? 0 : combat.log.length;
 }

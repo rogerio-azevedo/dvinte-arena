@@ -1641,10 +1641,13 @@ function SessionTableLive({
   const isMobileCombat = phone && Boolean(encounter);
 
   const rawVision = snapshot.encounter ? snapshot.encounter.vision : snapshot.scene.vision;
-  const boardVision =
-    rawVision && isGmUi && !gmFogContour
-      ? { ...rawVision, enabled: false }
-      : (rawVision ?? null);
+  const boardVision = useMemo(
+    () =>
+      rawVision && isGmUi && !gmFogContour
+        ? { ...rawVision, enabled: false }
+        : (rawVision ?? null),
+    [rawVision, isGmUi, gmFogContour],
+  );
   const myHeroBuild = myHeroId
     ? (snapshot.scene.party.find((h) => h.id === myHeroId) ?? null)
     : null;

@@ -12,9 +12,13 @@ import { CAMPFIRE_CELL, CAMPFIRE_CLEARING_MAP } from "@/lib/tabletop/scene";
 import {
   CloudOfWarLayer,
   applyDarkvisionTint,
+  bestFootprintVisionCode,
   clearDarkvisionTint,
   encodeCellVisionRgba,
+  isAuthorizedVisibleAlly,
   lightRigForAmbient,
+  resolveTokenVisionDisplay,
+  visionMatchesMap,
 } from "./cloud-of-war";
 
 describe("3D Cloud of War layer & darkvision visual helpers", () => {
@@ -145,5 +149,91 @@ describe("3D Cloud of War layer & darkvision visual helpers", () => {
     expect(dim.keyIntensity).toBeGreaterThan(dark.keyIntensity);
     expect(darkDv.keyIntensity).toBeGreaterThan(dark.keyIntensity);
     expect(darkDv.ambientIntensity).toBeGreaterThan(dark.ambientIntensity);
+  });
+
+  test("separates authorized ally visibility, individual policy, PvP viewerTeam, multi-cell footprint, and darkvision tint", () => {
+    const map = { width: 10, height: 10 };
+    const cells = new Array(100).fill(CELL_VISION_CODE.unexplored);
+    cells[3 * 10 + 4] = CELL_VISION_CODE["visible-darkvision"];
+    cells[5 * 10 + 5] = CELL_VISION_CODE["visible-bright"];
+
+    const partyVision = {
+      enabled: true,
+      mode: "party" as const,
+      ambientLight: "darkness" as const,
+      width: 10,
+      height: 10,
+      cells,
+      visibleLightSources: [],
+      observerSummary: { heroId: null, heroName: null, badges: ["Visão do grupo"] },
+    };
+
+    expect(visionMatchesMap(partyVision, map)).toBe(true);
+    expect(visionMatchesMap(partyVision, { width: 12, height: 10 })).toBe(false);
+
+    const ally = { id: "legolas", team: "party" as const, position: { x: 1, y: 1 }, size: "medium" as const };
+    const enemy = { id: "orc", team: "monsters" as const, position: { x: 1, y: 2 }, size: "medium" as const };
+    const largeEnemy = { id: "troll", team: "monsters" as const, position: { x: 3, y: 3 }, size: "large" as const };
+
+    expect(isAuthorizedVisibleAlly(ally, partyVision, "party")).toBe(true);
+    expect(isAuthorizedVisibleAlly(enemy, partyVision, "party")).toBe(false);
+    expect(isAuthorizedVisibleAlly(enemy, partyVision, "monsters")).toBe(true);
+    expect(isAuthorizedVisibleAlly(ally, partyVision, "monsters")).toBe(false);
+
+    // Ally on unexplored cell stays visible without darkvision tint
+    expect(resolveTokenVisionDisplay(ally, partyVision, map, "party")).toEqual({
+      visible: true,
+      darkvisionTinted: false,
+    });
+    // Enemy on unexplored cell stays hidden
+    expect(resolveTokenVisionDisplay(enemy, partyVision, map, "party")).toEqual({
+      visible: false,
+      darkvisionTinted: false,
+    });
+    // Large enemy touching (4,3) darkvision cell is visible + darkvisionTinted
+    expect(bestFootprintVisionCode(partyVision, largeEnemy.position, largeEnemy.size)).toBe(
+      CELL_VISION_CODE["visible-darkvision"],
+    );
+    expect(resolveTokenVisionDisplay(largeEnemy, partyVision, map, "party")).toEqual({
+      visible: true,
+      darkvisionTinted: true,
+    });
+
+    // Individual mode: only observer hero (and companion) bypasses cell fog; distant teammate obeys fog
+    const individualVision = {
+      ...partyVision,
+      mode: "individual" as const,
+      observerSummary: { heroId: "callie", heroName: "Callie", badges: ["Visão normal"] },
+    };
+    const callie = { id: "callie", team: "party" as const, position: { x: 1, y: 1 }, size: "medium" as const };
+    const companion = {
+      id: "dino",
+      team: "party" as const,
+      position: { x: 1, y: 2 },
+      size: "medium" as const,
+      companionMeta: { companionId: "c1", ownerCombatantId: "callie", kind: "animal-companion" as const, speciesId: "wolf" },
+    };
+    expect(resolveTokenVisionDisplay(callie, individualVision, map, "party")).toEqual({
+      visible: true,
+      darkvisionTinted: false,
+    });
+    expect(resolveTokenVisionDisplay(companion, individualVision, map, "party")).toEqual({
+      visible: true,
+      darkvisionTinted: false,
+    });
+    expect(resolveTokenVisionDisplay(ally, individualVision, map, "party")).toEqual({
+      visible: false,
+      darkvisionTinted: false,
+    });
+
+    // Mismatched map dimensions: fail-closed for enemies, keep authorized ally visible
+    expect(resolveTokenVisionDisplay(ally, partyVision, { width: 12, height: 10 }, "party")).toEqual({
+      visible: true,
+      darkvisionTinted: false,
+    });
+    expect(resolveTokenVisionDisplay(enemy, partyVision, { width: 12, height: 10 }, "party")).toEqual({
+      visible: false,
+      darkvisionTinted: false,
+    });
   });
 });

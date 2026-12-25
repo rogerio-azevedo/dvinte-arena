@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { ArenaMap } from "@/lib/rules/types";
+import { footprintCells } from "@/lib/rules/terrain";
+import type { ArenaMap, Combatant, Position, Size, Team } from "@/lib/rules/types";
 import {
   CELL_VISION_CODE,
   type AmbientLightLevel,
@@ -7,6 +8,105 @@ import {
   type ViewerVisionProjection,
 } from "@/lib/rules/vision";
 import { surfaceWorldY } from "./terrain-scene";
+
+export interface TokenVisionDisplay {
+  visible: boolean;
+  darkvisionTinted: boolean;
+}
+
+/**
+ * Confirma que a projeção de visão corresponde exatamente às dimensões do mapa atual
+ * (evita ler índices de outra fase/mapa durante transições).
+ */
+export function visionMatchesMap(
+  vision: Pick<ViewerVisionProjection, "width" | "height" | "cells"> | null | undefined,
+  map: Pick<ArenaMap, "width" | "height">,
+): boolean {
+  return Boolean(
+    vision &&
+      vision.width === map.width &&
+      vision.height === map.height &&
+      vision.cells.length === vision.width * vision.height,
+  );
+}
+
+/**
+ * Determina se um combatente já autorizado no DTO pertence ao espectador/equipe visível
+ * e nunca deve desaparecer por atraso de animação ou ausência de luz.
+ * - Modo `party`: toda a equipe `viewerTeam` (respeita PvP via `viewerTeam`).
+ * - Modo `individual`: apenas o próprio herói observador (`observerSummary.heroId`) e seu companheiro.
+ * - Inimigos/adversários (`team !== viewerTeam`): nunca retornam `true`.
+ */
+export function isAuthorizedVisibleAlly(
+  combatant: Pick<Combatant, "id" | "team" | "companionMeta">,
+  vision: Pick<ViewerVisionProjection, "mode" | "observerSummary">,
+  viewerTeam: Team = "party",
+): boolean {
+  if (combatant.team !== viewerTeam) return false;
+  if (vision.mode === "party" || vision.mode === "off") return true;
+  if (vision.mode === "individual") {
+    const viewerHeroId = vision.observerSummary.heroId;
+    if (!viewerHeroId) return false;
+    return (
+      combatant.id === viewerHeroId ||
+      combatant.companionMeta?.ownerCombatantId === viewerHeroId
+    );
+  }
+  return false;
+}
+
+/**
+ * Retorna o maior `CellVisionCode` (0..4) dentre todas as células da pegada do token.
+ */
+export function bestFootprintVisionCode(
+  vision: Pick<ViewerVisionProjection, "width" | "height" | "cells">,
+  position: Position,
+  size: Size = "medium",
+): CellVisionCode {
+  if (vision.cells.length !== vision.width * vision.height) {
+    return CELL_VISION_CODE.unexplored;
+  }
+  let best: CellVisionCode = CELL_VISION_CODE.unexplored;
+  for (const cell of footprintCells(position, size)) {
+    if (cell.x < 0 || cell.y < 0 || cell.x >= vision.width || cell.y >= vision.height) {
+      continue;
+    }
+    const code = (vision.cells[cell.y * vision.width + cell.x] ?? 0) as CellVisionCode;
+    if (code > best) best = code;
+  }
+  return best;
+}
+
+/**
+ * Separa claramente visibilidade de ator autorizado, visibilidade celular da pegada e
+ * tonalidade monocromática de Visão no Escuro, sem jamais revelar células extras no terreno.
+ */
+export function resolveTokenVisionDisplay(
+  combatant: Pick<Combatant, "id" | "team" | "position" | "size" | "companionMeta">,
+  vision: ViewerVisionProjection | null | undefined,
+  map: Pick<ArenaMap, "width" | "height">,
+  viewerTeam: Team = "party",
+  overridePosition?: Position,
+): TokenVisionDisplay {
+  if (!vision || !vision.enabled || vision.gmTranslucentOverlay) {
+    return { visible: true, darkvisionTinted: false };
+  }
+  const authorizedAlly = isAuthorizedVisibleAlly(combatant, vision, viewerTeam);
+  if (!visionMatchesMap(vision, map)) {
+    // Falha fechada para inimigos se a projeção pertence a outro mapa; aliados autorizados permanecem visíveis.
+    return { visible: authorizedAlly, darkvisionTinted: false };
+  }
+  const bestCode = bestFootprintVisionCode(
+    vision,
+    overridePosition ?? combatant.position,
+    combatant.size,
+  );
+  const cellVisible = bestCode >= CELL_VISION_CODE["visible-darkvision"];
+  return {
+    visible: authorizedAlly || cellVisible,
+    darkvisionTinted: cellVisible && bestCode === CELL_VISION_CODE["visible-darkvision"],
+  };
+}
 
 export interface SceneLightRigPreset {
   ambientColor: number;

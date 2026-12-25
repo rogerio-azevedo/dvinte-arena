@@ -5,6 +5,7 @@ import type { AttackFx } from "@/lib/game/attack-fx";
 import {
   batchNeedsDamagePause,
   initialSeenLog,
+  logUsesExplicitSeq,
   playbackSteps,
   positionsBeforePlayback,
   turnPassedSinceDice,
@@ -33,6 +34,7 @@ export interface DiceFeedView {
   positionsShown: Record<string, Position>;
   lastMoveShown: LastMove | undefined;
   logSeen: number;
+  seqSeen: number;
 }
 
 const DICE_READ_MS = 1500;
@@ -49,18 +51,27 @@ const EMPTY: DiceFeedView = {
   positionsShown: {},
   lastMoveShown: undefined,
   logSeen: 0,
+  seqSeen: -1,
 };
 
 function openingView(combat: CombatState, skipInitialPlayback: boolean): DiceFeedView {
   const seen = skipInitialPlayback ? combat.log.length : initialSeenLog(combat);
+  const seqSeen = maxSeqInLog(combat.log, seen);
   const fresh = combat.log.slice(seen);
   const steps = playbackSteps(fresh, combat.combatants);
-  if (steps.length === 0) return { ...EMPTY, logSeen: combat.log.length };
+  if (steps.length === 0) {
+    return {
+      ...EMPTY,
+      logSeen: combat.log.length,
+      seqSeen: maxSeqInLog(combat.log),
+    };
+  }
   return {
     ...EMPTY,
     playing: true,
     positionsShown: positionsBeforePlayback(combat.combatants, fresh),
     logSeen: seen,
+    seqSeen,
   };
 }
 
@@ -93,10 +104,6 @@ function maxSeqInLog(log: CombatEvent[], upTo = log.length): number {
     if (seq > max) max = seq;
   }
   return max;
-}
-
-function logUsesExplicitSeq(log: CombatEvent[]): boolean {
-  return log.some((event) => event.seq !== undefined);
 }
 
 /** `autoDismiss` clears the dice after the reading time instead of waiting for the turn to pass. */
@@ -178,7 +185,7 @@ export function useDiceFeed(
     lastHp.current = {};
     hpShownRef.current = {};
     positionsShownRef.current = {};
-    setView({ ...EMPTY, logSeen: seen });
+    setView({ ...EMPTY, logSeen: seen, seqSeen: seq });
   };
 
   useEffect(() => {
@@ -435,7 +442,9 @@ export function useDiceFeed(
         seenLog.current = combat.log.length;
         for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
         setView((current) =>
-          current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
+          current.logSeen === combat.log.length && current.seqSeen === seenSeq.current
+            ? current
+            : { ...current, logSeen: combat.log.length, seqSeen: seenSeq.current },
         );
         return;
       }
@@ -453,7 +462,9 @@ export function useDiceFeed(
         seenSeq.current = Math.max(seenSeq.current, maxSeqInLog(combat.log));
         for (const combatant of combat.combatants) lastHp.current[combatant.id] = combatant.hp;
         setView((current) =>
-          current.logSeen === combat.log.length ? current : { ...current, logSeen: combat.log.length },
+          current.logSeen === combat.log.length && current.seqSeen === seenSeq.current
+            ? current
+            : { ...current, logSeen: combat.log.length, seqSeen: seenSeq.current },
         );
         return;
       }
@@ -482,8 +493,14 @@ export function useDiceFeed(
       if (releaseHp) hpShownRef.current = {};
       setView((current) => {
         const hpShown = releaseHp ? {} : current.hpShown;
-        if (current.logSeen === combat.log.length && hpShown === current.hpShown) return current;
-        return { ...current, hpShown, logSeen: combat.log.length };
+        if (
+          current.logSeen === combat.log.length &&
+          current.seqSeen === seenSeq.current &&
+          hpShown === current.hpShown
+        ) {
+          return current;
+        }
+        return { ...current, hpShown, logSeen: combat.log.length, seqSeen: seenSeq.current };
       });
       return;
     }
@@ -499,6 +516,7 @@ export function useDiceFeed(
       playing: true,
       positionsShown: heldPositions,
       logSeen: combat.log.length,
+      seqSeen: seenSeq.current,
     }));
     queue.current.push(...steps);
     void pump();
