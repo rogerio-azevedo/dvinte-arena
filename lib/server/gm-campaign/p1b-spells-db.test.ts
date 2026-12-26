@@ -233,7 +233,7 @@ describe.skipIf(!QA_DB_URL)(
           await command(p1.id, {
             type: "scene_cast_buff",
             heroId: clericHeroId,
-            targetHeroId: fighterHeroId,
+            targetHeroId: clericHeroId, // SR on caster: its own cure bypasses its own SR; fighter remains eligible.
             preparedEntryId: srEntry.entryId,
             metamagic: { featId: "extend-spell", paidWithDmm: true },
           });
@@ -245,7 +245,7 @@ describe.skipIf(!QA_DB_URL)(
           expect(clericVitalsAfterBuff?.spentPreparedEntryIds ?? []).not.toContain(restEntry.entryId);
           expect(clericVitalsAfterBuff?.spentPreparedEntryIds ?? []).not.toContain(greaterRestEntry.entryId);
           expect(
-            fighterVitalsAfterBuff?.activeEffects?.find((e) => e.effectSpecId === "spell:spell-resistance"),
+            clericVitalsAfterBuff?.activeEffects?.find((e) => e.effectSpecId === "spell:spell-resistance"),
           ).toMatchObject({
             spellResistanceValue: 28,
             remainingRounds: 320,
@@ -273,7 +273,8 @@ describe.skipIf(!QA_DB_URL)(
           const combat0 = snapCombat.encounter!.combat;
           const combatFighter = combat0.combatants.find((c) => c.id === fighterHeroId)!;
           // RM 28 sobreviveu exploração -> combate!
-          expect(effectiveSpellResistance(combatFighter)).toBe(28);
+          expect(effectiveSpellResistance(combat0.combatants.find(c=>c.id===clericHeroId)!)).toBe(28);
+          expect(effectiveSpellResistance(combatFighter)).toBe(0);
           expect(combatFighter.conditions).toEqual(
             expect.arrayContaining(["exhausted", "blinded", "deafened", "diseased"]),
           );
@@ -451,7 +452,7 @@ describe.skipIf(!QA_DB_URL)(
           const fighterPostRest = afterRest.members.find((m) => m.heroId === fighterHeroId)!.vitals!;
           const clericPostRest = afterRest.members.find((m) => m.heroId === clericHeroId)!.vitals!;
           expect(
-            fighterPostRest.activeEffects?.some((e) => e.effectSpecId === "spell:spell-resistance"),
+            clericPostRest.activeEffects?.some((e) => e.effectSpecId === "spell:spell-resistance"),
           ).toBe(false);
           expect(fighterPostRest.conditions).not.toContain("exhausted");
           expect(fighterPostRest.conditions).not.toContain("fatigued");
