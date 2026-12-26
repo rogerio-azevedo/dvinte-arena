@@ -406,7 +406,7 @@ function matchesLegalAction(candidate: CombatAction, legal: CombatAction): boole
   if (candidate.consumableInstanceId !== legal.consumableInstanceId) return false;
   if (candidate.abilityId !== legal.abilityId) return false;
   if (candidate.edgeId !== legal.edgeId) return false;
-  if (candidate.type === "hop-up" && candidate.expectedRevision !== legal.expectedRevision) return false;
+  if ((candidate.type === "hop-up" || candidate.type === "jump-down") && candidate.expectedRevision !== legal.expectedRevision) return false;
   if (candidate.holdId !== legal.holdId) return false;
   if (candidate.escapeMethod !== legal.escapeMethod) return false;
   if ((candidate.damageMode ?? "lethal") !== (legal.damageMode ?? "lethal")) return false;

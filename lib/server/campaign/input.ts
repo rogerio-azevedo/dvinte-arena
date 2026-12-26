@@ -41,6 +41,7 @@ const action = z.strictObject({
     "five-foot-step",
     "climb",
     "hop-up",
+    "jump-down",
     "fly",
     "attack",
     "full-attack",

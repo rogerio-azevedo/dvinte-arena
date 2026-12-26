@@ -160,6 +160,7 @@ export const delegatedCombatActionSchema = z
       "five-foot-step",
       "climb",
       "hop-up",
+      "jump-down",
       "fly",
       "attack",
       "full-attack",
@@ -341,6 +342,8 @@ export function describeLegalAction(
       return `Mover até ${destStr}`;
     case "five-foot-step":
       return `Passo de 1,5 m até ${destStr}`;
+    case "jump-down":
+      return `Descida por salto${destStr ? ` até ${destStr}` : ""}`;
     case "hop-up":
       return `Salto curto${destStr ? ` até ${destStr}` : ""}`;
     case "climb":

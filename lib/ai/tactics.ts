@@ -1723,7 +1723,8 @@ export function evaluateMonsterActions(
     options.visibleEnemyIds !== undefined
       ? options.visibleEnemyIds
       : resolveAiVisibleEnemyIds(state, actor, options.vision);
-  const allLegal = getLegalActions(state, actor.id);
+  // Descer por salto com risco de dano exige escolha consciente, nunca delegação automática.
+  const allLegal = getLegalActions(state, actor.id).filter(action => action.type !== "jump-down");
   const enemies = livingEnemies(state, actor, visibleEnemyIds);
 
   // Sem inimigos visíveis sob Cloud of War: mantém guarda (defesa total ou encerrar turno) sem onisciência.
@@ -1910,7 +1911,7 @@ export function stepAiAction(
     const still = currentActor(next);
     if (still.id !== actor.id) return next;
     const rawLeftover = getLegalActions(next, actor.id).filter(
-      (a) => a.type !== "end-turn" && a.type !== "grapple-release",
+      (a) => a.type !== "end-turn" && a.type !== "grapple-release" && a.type !== "jump-down",
     );
     const leftover = options.pcPolicy
       ? rawLeftover.filter(options.pcPolicy.isActionAllowed)

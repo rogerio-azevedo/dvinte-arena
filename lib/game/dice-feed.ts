@@ -533,7 +533,7 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
       continue;
     }
 
-    if ((event.type === "climb" || event.type === "climb-fail" || event.type === "hop-up" || event.type === "hop-up-fail") && event.dice && event.dice.length > 0) {
+    if ((event.type === "climb" || event.type === "climb-fail" || event.type === "hop-up" || event.type === "hop-up-fail" || event.type === "jump-down" || event.type === "jump-down-fail") && event.dice && event.dice.length > 0) {
       const batch = startBatch(event);
       batch.stages.push({
         kind: "skill",
@@ -541,8 +541,8 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         bonus: event.bonus ?? 0,
         total: event.total ?? sumDice(event.dice) + (event.bonus ?? 0),
         dc: event.dc,
-        outcome: event.type === "climb" || event.type === "hop-up" ? "success" : "fail",
-        label: `${batch.actorName} · ${event.type.startsWith("hop-up") ? "Saltar" : "Escalar"}`,
+        outcome: event.type === "climb" || event.type === "hop-up" || event.type === "jump-down" ? "success" : "fail",
+        label: `${batch.actorName} · ${event.type.startsWith("hop-up") || event.type.startsWith("jump-down") ? "Saltar" : "Escalar"}`,
         modifiers: event.modifiers,
       });
       const next = events[index + 1];
@@ -557,7 +557,8 @@ export function segmentByTurn(events: CombatEvent[], combatants: Combatant[]): T
         dice: event.dice,
         bonus: 0,
         total: event.total ?? sumDice(event.dice),
-        label: event.type === "fall-impact" ? "Impacto de queda (opcional)" : "Dano de queda",
+        label: event.type === "fall-impact" ? "Impacto de queda (opcional)" : event.nonlethal ? "Dano de queda (não letal)" : "Dano de queda",
+        ...(event.nonlethal ? { nonlethal: true } : {}),
         ...(event.dealt !== undefined && event.dealt !== event.total
           ? { dealt: event.dealt, ...(event.type === "fall-impact" ? { drLabel: "Reflexos/defesas" } : {}) }
           : {}),
@@ -773,7 +774,7 @@ export function playbackSteps(events: CombatEvent[], combatants: Combatant[]): P
       steps.push({ kind: "move", actorId: event.actorId, path, flightPath: fp, tag });
       continue;
     }
-    if ((event.type === "climb" || event.type === "climb-fail" || event.type === "hop-up" || event.type === "hop-up-fail") && event.actorId && event.path && event.path.length > 1) {
+    if ((event.type === "climb" || event.type === "climb-fail" || event.type === "hop-up" || event.type === "hop-up-fail" || event.type === "jump-down" || event.type === "jump-down-fail") && event.actorId && event.path && event.path.length > 1) {
       // Primeiro rola o d20 de Escalar/Saltar; depois anima a ação autorizada no 3D.
       chunk.push(event);
       flush();
@@ -799,6 +800,8 @@ export function positionsBeforePlayback(
       event.type === "climb" ||
       event.type === "climb-fail" ||
       event.type === "hop-up" ||
+      event.type === "jump-down" ||
+      event.type === "jump-down-fail" ||
       FLIGHT_MOVE_EVENT_TYPES.has(event.type);
     if (!isMoveLike || !event.actorId) continue;
     const startPos =

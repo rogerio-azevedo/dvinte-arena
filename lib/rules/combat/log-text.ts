@@ -284,7 +284,7 @@ export function logTag(type: string): string | null {
   }
   if (type === "constrict") return "Constrição";
   if (type === "climb" || type === "climb-fail") return "Escalar";
-  if (type === "hop-up" || type === "hop-up-fail") return "Saltar";
+  if (type === "hop-up" || type === "hop-up-fail" || type === "jump-down" || type === "jump-down-fail") return "Saltar";
   if (type === "fly" || type === "fly-hover" || type === "fly-land" || type === "fly-takeoff") return "Voo";
   if (type === "fly-stall" || type === "fly-descent") return "Descenso";
   if (type === "transform") return "Transformação";

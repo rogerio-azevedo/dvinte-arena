@@ -49,6 +49,7 @@ const VALID_EDGE_MODES: ReadonlySet<TerrainEdgeMode> = new Set([
   "ramp",
   "climb",
   "hop",
+  "drop",
 ]);
 
 const VALID_SIZES: ReadonlySet<Size> = new Set(SIZE_ORDER);
@@ -326,6 +327,11 @@ export function validateTerrainLayout(map: ArenaMap): string[] {
       const rise = (surfaceMap.get(edge.to)?.elevationFeet ?? 0) - (surfaceMap.get(edge.from)?.elevationFeet ?? 0);
       if (edge.traverseFeet !== 10 || edge.dc !== 10 || rise < 1 || rise > 2 || edge.requiresFreeHands) {
         errors.push(`Salto curto ${edge.id} exige elevação de 1–2 pés, CD 10, percurso 10 pés e mãos livres não obrigatórias`);
+      }
+    } else if (edge.mode === "drop") {
+      const drop = (surfaceMap.get(edge.from)?.elevationFeet ?? 0) - (surfaceMap.get(edge.to)?.elevationFeet ?? 0);
+      if (edge.dc !== 15 || drop < 10 || drop > 20 || edge.traverseFeet !== drop + 5 || edge.requiresFreeHands) {
+        errors.push(`Descida por salto ${edge.id} exige desnível de 10–20 pés, CD 15 e custo de altura + 5 pés`);
       }
     } else if (edge.dc !== undefined && (!Number.isInteger(edge.dc) || edge.dc < 0)) {
       errors.push(`dc inválido na transição ${edge.id}`);
@@ -606,7 +612,7 @@ export function evaluateWalkStep(
   const explicitWalk = edgesFrom(map, from).find(
     (edge) =>
       edge.to === toKey &&
-      edge.mode !== "climb" && edge.mode !== "hop" &&
+      edge.mode !== "climb" && edge.mode !== "hop" && edge.mode !== "drop" &&
       (!edge.allowedSizes || edge.allowedSizes.includes(size)),
   );
   if (explicitWalk) {
@@ -1637,6 +1643,36 @@ export function canUseHopEdge(map: ArenaMap, actor: Combatant, edge: TerrainEdge
   // Altura física de espaço corporal, com 1 pé de margem para o arco visual/elevação.
   const top = destHeight + verticalSpaceFeet(actor.size) + 1;
   return top <= ceilingAt(map, from) && top <= ceilingAt(map, to);
+}
+
+/** SRD Jump / Environment: descer deliberadamente; o teste reduz 10 pés.
+ * O primeiro dado restante é não letal; os restantes são letais.
+ * Recorte só de aterrissagem rígida explicitamente autorizada, sem água/terra macia.
+ */
+export const JUMP_DOWN_DC = 15;
+
+export function jumpDownDamageDice(heightFeet: number, success: boolean): { nonlethalDice: number; lethalDice: number } {
+  const dice = climbFallDamageDice(Math.max(0, heightFeet - (success ? 10 : 0)));
+  return { nonlethalDice: Math.min(1, dice), lethalDice: Math.max(0, dice - 1) };
+}
+
+export function canUseJumpDownEdge(map: ArenaMap, actor: Combatant, edge: TerrainEdge): boolean {
+  if (edge.mode !== "drop" || edge.dc !== JUMP_DOWN_DC || edge.requiresFreeHands ||
+      actor.kind !== "pc" || actor.activeTransformation || actor.incorporeal ||
+      (actor.size !== "small" && actor.size !== "medium") ||
+      (edge.allowedSizes && !edge.allowedSizes.includes(actor.size))) return false;
+  const from = parseCellKey(edge.from, map);
+  const to = parseCellKey(edge.to, map);
+  if (!from || !to || edge.from !== keyOf(actor.position) ||
+      Math.abs(from.x - to.x) + Math.abs(from.y - to.y) !== 1 ||
+      !footprintSupported(map, from, actor.size) || !footprintSupported(map, to, actor.size)) return false;
+  const fromHeight = elevationAt(map, from), toHeight = elevationAt(map, to);
+  const drop = fromHeight - toHeight;
+  // Conservador: primeiro deslocamento horizontal até a face, depois descida.
+  // Não atravessa teto, parede ou superfície no caminho.
+  const top = fromHeight + verticalSpaceFeet(actor.size) + 1;
+  return drop >= 10 && drop <= 20 && edge.traverseFeet === drop + 5 &&
+    top <= ceilingAt(map, from) && top <= ceilingAt(map, to);
 }
 
 export { pathLexKey };

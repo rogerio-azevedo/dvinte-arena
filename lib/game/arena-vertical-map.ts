@@ -110,3 +110,18 @@ export const VERTICAL_HOP_ARENA_MAP: ArenaMap = {
     ],
   },
 };
+
+
+/** Nova revisão apenas para novos treinos de salto, inclui descida pela torre. */
+export const VERTICAL_JUMP_ARENA_MAP: ArenaMap = {
+  ...VERTICAL_HOP_ARENA_MAP,
+  scenarioName: "Arena Vertical — Saltos de subida e descida",
+  terrainLayout: {
+    ...VERTICAL_HOP_ARENA_MAP.terrainLayout!,
+    revision: "arena-vertical-hop-v2",
+    transitions: [
+      ...VERTICAL_HOP_ARENA_MAP.terrainLayout!.transitions,
+      { id: "tower-jump-down-west", from: "10,8", to: "9,8", mode: "drop", traverseFeet: 15, dc: 15, allowedSizes: ["small", "medium"] },
+    ],
+  },
+};

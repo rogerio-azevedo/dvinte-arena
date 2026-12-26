@@ -959,7 +959,7 @@ export type TerrainSurfaceKind =
   | "stairs"
   | "ramp";
 
-export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb" | "hop";
+export type TerrainEdgeMode = "walk" | "stairs" | "ramp" | "climb" | "hop" | "drop";
 
 export interface TerrainSurface {
   /** Coordenada "x,y". */
@@ -1020,6 +1020,7 @@ export type CombatActionType =
   | "five-foot-step"
   | "climb"
   | "hop-up"
+  | "jump-down"
   | "fly"
   | "attack"
   | "full-attack"

@@ -2718,7 +2718,7 @@ export class BoardScene {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.22;
     } else if (move.tag === "hop-up") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k) + Math.sin(t * Math.PI) * 0.2;
-    } else if (move.tag === "fall") {
+    } else if (move.tag === "fall" || move.tag === "jump-down") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, t * t);
     } else if (fp || move.tag === "fly") {
       mini.root.position.y = THREE.MathUtils.lerp(from.y, to.y, k);

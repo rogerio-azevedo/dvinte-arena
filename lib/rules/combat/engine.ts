@@ -64,6 +64,9 @@ import {
   canOccupyAnchor,
   canUseClimbEdge,
   canUseHopEdge,
+  canUseJumpDownEdge,
+  jumpDownDamageDice,
+  JUMP_DOWN_DC,
   HOP_UP_COST_FEET,
   HOP_UP_DC,
   jumpModifier,
@@ -94,6 +97,7 @@ import {
   terrainPathCostFeet,
   validateTerrainLayout,
 } from "../terrain";
+import { jumpDownFeatherFall } from "./jump-down";
 import {
   canAirborneFiveFootStep,
   getBestFlightCapability,
@@ -7013,9 +7017,9 @@ function canPerformHop(state: CombatState, actor: Combatant, edge: NonNullable<R
     canUseHopEdge(state.map, actor, edge) && canOccupyAnchor(state, actor, to);
 }
 
-function spendHopMovement(actor: Combatant): void {
+function spendHopMovement(actor: Combatant, costFeet = HOP_UP_COST_FEET): void {
   const speed = effectiveSpeedFeet(actor);
-  actor.movedFeet = (actor.movedFeet ?? 0) + Math.min(HOP_UP_COST_FEET, remainingMoveFeet(actor));
+  actor.movedFeet = (actor.movedFeet ?? 0) + Math.min(costFeet, remainingMoveFeet(actor));
   actor.movedThisTurn = true;
   clearAttackSequence(actor);
   if (isSlowed(actor) || hasCondition(actor, "staggered")) {
@@ -7058,6 +7062,81 @@ function resolveHopUp(state: CombatState, actor: Combatant, action: CombatAction
     ...(success ? { path: [from, { ...to }], tag: "hop-up" } : {}),
     message: `${actor.name} ${success ? `salta para o patamar de ${formatMeters(elevationAt(state.map, to))}` : "não alcança o patamar"} (Saltar ${total} vs CD ${HOP_UP_DC}; custo ${formatMeters(HOP_UP_COST_FEET)})${prone ? " · Caído (destreinado)" : ""}.`,
   });
+}
+
+function canPerformJumpDown(state: CombatState, actor: Combatant, edge: NonNullable<ReturnType<typeof findEdge>>): boolean {
+  const to = parseCellKey(edge.to, state.map);
+  if (!to || !canUseJumpDownEdge(state.map, actor, edge) || !canOccupyAnchor(state, actor, to) ||
+      !canAct(actor) || hasCondition(actor, "prone") || hasCondition(actor, "disabled") ||
+      hasCondition(actor, "grappled") || hasCondition(actor, "blinded") ||
+      isCombatantAirborne(state.map, actor) ||
+      (isTacticsV2(state) && holdsForCombatant(state, actor.id).length > 0) ||
+      effectiveSpeedFeet(actor) < edge.traverseFeet || remainingMoveFeet(actor) < edge.traverseFeet ||
+      isDifficultTerrainCell(state, to)) return false;
+  // O patamar original e toda a coluna de aterrissagem devem estar livres.
+  // Não abre caminho por unidades voadoras ocultas/intermediárias ou obstáculos.
+  const fromHeight = elevationAt(state.map, actor.position);
+  const toHeight = elevationAt(state.map, to);
+  for (let z = toHeight; z <= fromHeight + 1; z++) {
+    const occupied = occupiedTerrainKeys(state, actor.id, { moverSize: actor.size, moverElevationFeet: z });
+    if (occupied.has(keyOf(to)) || (z >= fromHeight && occupied.has(keyOf(actor.position)))) return false;
+  }
+  return true;
+}
+
+function resolveJumpDown(state: CombatState, actor: Combatant, action: CombatAction, rng: Rng): void {
+  if (!hasTerrain(state.map) || action.expectedRevision !== state.map.terrainLayout.revision) {
+    throw new Error("Revisão de terreno divergente para descida");
+  }
+  const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+  if (!edge || !canPerformJumpDown(state, actor, edge)) throw new Error("Descida por salto indisponível");
+  const from = { ...actor.position };
+  const to = parseCellKey(edge.to, state.map)!;
+  const height = elevationAt(state.map, from) - elevationAt(state.map, to);
+  const protectedFall = jumpDownFeatherFall(state, actor, edge);
+  const bonus = jumpModifier(actor);
+  const roll = protectedFall ? undefined : rollD20(rng);
+  const total = roll === undefined ? undefined : roll + bonus;
+  const success = protectedFall || (total ?? 0) >= JUMP_DOWN_DC;
+  const damage = protectedFall ? { nonlethalDice: 0, lethalDice: 0 } : jumpDownDamageDice(height, success);
+  spendHopMovement(actor, edge.traverseFeet);
+  faceToward(actor, to);
+  actor.position = { ...to };
+  state.lastMove = { actorId: actor.id, path: [from, { ...to }], tag: "jump-down" };
+  // A descida ocorre mesmo quando o teste falha: o teste reduz dano, não
+  // altera a intenção de saltar. Queda Suave dá aterrissagem segura.
+  let prone = !protectedFall && (actor.jumpRanks ?? 0) <= 0 && (total ?? 0) < JUMP_DOWN_DC + 5;
+  log(state, {
+    type: success ? "jump-down" : "jump-down-fail",
+    actorId: actor.id,
+    ...(roll !== undefined ? { dice: [{ sides: 20, value: roll }], bonus, dc: JUMP_DOWN_DC, total,
+      modifiers: [{ label: "Saltar", value: bonus }] } : {}),
+    path: [from, { ...to }], tag: "jump-down",
+    message: `${actor.name} salta voluntariamente de ${formatMeters(height)} (${protectedFall ? "Queda Suave · sem dano" : `Saltar ${total} vs CD ${JUMP_DOWN_DC}`}; custo ${formatMeters(edge.traverseFeet)}).`,
+  });
+  if (damage.nonlethalDice > 0) {
+    const rolled = rollDice(rng, `${damage.nonlethalDice}d6`);
+    const result = hurtNonlethal(state, actor, rolled.total, { ignoreDr: true });
+    prone = prone || result.dealt > 0;
+    log(state, {
+      type: "fall", actorId: actor.id, nonlethal: true, dice: diceFromRolls(6, rolled.rolls),
+      total: rolled.total, dealt: result.dealt, nonlethalTotal: listedNonlethal(actor),
+      message: `${actor.name} sofre ${result.dealt} de dano não letal da descida voluntária${result.immune ? " (imune)" : ""}.`,
+    });
+  }
+  if (damage.lethalDice > 0) {
+    const rolled = rollDice(rng, `${damage.lethalDice}d6`);
+    const dealt = hurt(state, actor, rolled.total, { ignoreDr: true });
+    prone = prone || dealt > 0;
+    log(state, {
+      type: "fall", actorId: actor.id, dice: diceFromRolls(6, rolled.rolls), total: rolled.total, dealt,
+      message: `${actor.name} sofre ${dealt} de dano letal da descida voluntária.`,
+    });
+  }
+  if (prone && !hasCondition(actor, "dead")) {
+    addCondition(actor, "prone");
+    log(state, { type: "condition", actorId: actor.id, message: `${actor.name} aterrissa Caído.` });
+  }
 }
 
 function resolveClimb(
@@ -8384,6 +8463,13 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
     if (hasTerrain(state.map) && !actor.fiveFootStepUsed && !actor.swapSpentMove) {
       const revision = state.map.terrainLayout.revision;
       for (const edge of edgesFrom(state.map, actor.position)) {
+        if (edge.mode === "drop") {
+          if (canPerformJumpDown(state, actor, edge)) {
+            actions.push({ type: "jump-down", actorId: actor.id, edgeId: edge.id,
+              destination: parseCellKey(edge.to, state.map)!, expectedRevision: revision });
+          }
+          continue;
+        }
         if (edge.mode === "hop") {
           if (canPerformHop(state, actor, edge)) {
             actions.push({ type: "hop-up", actorId: actor.id, edgeId: edge.id,
@@ -9920,8 +10006,9 @@ function spendInterruptedMove(state: CombatState, actor: Combatant, action: Comb
     spendFlightBudget(actor, flySpeed, flySpeed, effectiveSpeedFeet(actor), isSlowed(actor));
     return;
   }
-  if (action.type === "hop-up") {
-    spendHopMovement(actor);
+  if (action.type === "hop-up" || action.type === "jump-down") {
+    const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
+    spendHopMovement(actor, action.type === "jump-down" ? (edge?.traverseFeet ?? actor.speed) : HOP_UP_COST_FEET);
     return;
   }
   if (action.type === "climb") {
@@ -9976,10 +10063,12 @@ function finishInterruptedAction(
   } else if (action.type === "five-foot-step") {
     actor.fiveFootStepUsed = true;
     actor.usedMove = true;
-  } else if (action.type === "hop-up") {
+  } else if (action.type === "hop-up" || action.type === "jump-down") {
     const edge = action.edgeId ? findEdge(state.map, action.edgeId) : undefined;
-    if (edge && canPerformHop(state, actor, edge)) {
-      resolveHopUp(state, actor, action, rng);
+    const down = action.type === "jump-down";
+    if (edge && (down ? canPerformJumpDown(state, actor, edge) : canPerformHop(state, actor, edge))) {
+      if (down) resolveJumpDown(state, actor, action, rng);
+      else resolveHopUp(state, actor, action, rng);
     } else {
       spendInterruptedMove(state, actor, action);
     }
@@ -10222,6 +10311,7 @@ function resumeAfterAoo(
       (pending.remainingFlightPath?.length ?? 0) > 1 ||
       pending.interrupted.type === "climb" ||
       pending.interrupted.type === "hop-up" ||
+      pending.interrupted.type === "jump-down" ||
       pending.interrupted.type === "fly")
   ) {
     spendInterruptedMove(state, mover, pending.interrupted, pending.remainingPath.slice(0, 1));
@@ -10852,19 +10942,23 @@ function applyActionImpl(
       actor.usedMove = true;
     } else if (result === "prone") spendInterruptedMove(next, actor, chosen, next.lastMove?.path);
     paused = result === "paused";
-  } else if (action.type === "hop-up") {
+  } else if (action.type === "hop-up" || action.type === "jump-down") {
     // Valida a aresta antes da reação; o d20 só ocorre após o AoO.
     const edge = chosen.edgeId ? findEdge(next.map, chosen.edgeId) : undefined;
-    if (!edge || !canPerformHop(next, actor, edge)) throw new Error("Salto curto indisponível");
+    const down = action.type === "jump-down";
+    if (down && options.aiAuto) throw new Error("Descida por salto requer escolha consciente.");
+    const canJump = () => edge && (down ? canPerformJumpDown(next, actor, edge) : canPerformHop(next, actor, edge));
+    const resolveJump = () => down ? resolveJumpDown(next, actor, chosen, rng) : resolveHopUp(next, actor, chosen, rng);
+    if (!canJump()) throw new Error("Salto indisponível");
     if (threatenedByEnemy(next, actor)) {
       const result = provokeAoo(next, actor, actor.position, rng, "salto em área ameaçada", {
         aooMode, interrupted: chosen, remainingPath: [], moveOpts: {}, movement: true,
       });
       if (result === "paused") paused = true;
-      else if (result === "ok" && canPerformHop(next, actor, edge)) resolveHopUp(next, actor, chosen, rng);
+      else if (result === "ok" && canJump()) resolveJump();
       else if (result === "prone" || result === "ok") spendInterruptedMove(next, actor, chosen);
     } else {
-      resolveHopUp(next, actor, chosen, rng);
+      resolveJump();
     }
   } else if (action.type === "climb") {
     const threatened = threatenedByEnemy(next, actor);
