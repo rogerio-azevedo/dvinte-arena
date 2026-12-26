@@ -98,7 +98,11 @@ test("all nine standard color variants retain the Codex rig, clips, exact ages a
   expect(force?.id).toBe("force-dragon-adult");
   expect(force?.url).toBe("/minis/tokens/monsters/force-dragon-adult.glb");
   expect(DRAGON_COLOR_TOKENS.some((token) => token.id === force?.id || token.url === force?.url)).toBe(false);
-  expect(resolveMonsterToken("prismatic-dragon-adult")).toBeUndefined();
+  // Lote 47: o prismático possui modelo próprio sem reutilizar o rig dos dragões padrão Codex.
+  const prismatic = resolveMonsterToken("prismatic-dragon-adult");
+  expect(prismatic?.id).toBe("prismatic-dragon-adult");
+  expect(prismatic?.url).toBe("/minis/tokens/monsters/prismatic-dragon-adult.glb");
+  expect(DRAGON_COLOR_TOKENS.some((token) => token.id === prismatic?.id || token.url === prismatic?.url)).toBe(false);
 }, 30000);
 
 test("all 120 standard dragon sheets show the breath forms described in their SRD text", async () => {

@@ -1694,4 +1694,36 @@ describe("MonsterTokenShowcase", { timeout: 25_000 }, () => {
     }
   });
 
+  test("switches directly across Lote 47 final force dragons and prismatic dragons with correct footprints and cues", () => {
+    render(<MonsterTokenShowcase />);
+    const board = screen.getByTestId("showcase-board");
+    const findBtn = (re: RegExp) =>
+      Array.from(document.querySelectorAll("button")).find((btn) => re.test(btn.textContent ?? ""))!;
+    const attackBtn = findBtn(/^Atacar$/);
+    const deathBtn = findBtn(/^Morrer$/);
+    for (const [label, id, size, cue] of [
+      [/^Dragão da força jovem\s*Imenso/, "force-dragon-young", "gargantuan", "530 ms"],
+      [/^Dragão da força jovem adulto\s*Imenso/, "force-dragon-young-adult", "gargantuan", "540 ms"],
+      [/^Dragão prismático muito jovem\s*Enorme/, "prismatic-dragon-very-young", "huge", "515 ms"],
+      [/^Dragão prismático juvenil\s*Imenso/, "prismatic-dragon-juvenile", "gargantuan", "535 ms"],
+      [/^Dragão prismático adulto\s*Colossal/, "prismatic-dragon-adult", "colossal", "555 ms"],
+      [/^Dragão prismático adulto maduro\s*Colossal/, "prismatic-dragon-mature-adult", "colossal", "560 ms"],
+      [/^Dragão prismático velho\s*Colossal/, "prismatic-dragon-old", "colossal", "565 ms"],
+      [/^Dragão prismático muito velho\s*Colossal/, "prismatic-dragon-very-old", "colossal", "570 ms"],
+      [/^Dragão prismático ancião\s*Colossal/, "prismatic-dragon-ancient", "colossal", "575 ms"],
+      [/^Dragão prismático grande wyrm\s*Colossal/, "prismatic-dragon-great-wyrm", "colossal", "585 ms"],
+      [/^Dragão da força jovem\s*Imenso/, "force-dragon-young", "gargantuan", "530 ms"],
+    ] as const) {
+      fireEvent.click(findBtn(label));
+      expect(board.getAttribute("data-actor")).toBe(`preview-monster-${id}`);
+      expect(board.getAttribute("data-mini")).toBe(id);
+      expect(board.getAttribute("data-size")).toBe(size);
+      fireEvent.click(attackBtn);
+      expect(board.getAttribute("data-fx-actor")).toBe(board.getAttribute("data-actor"));
+      expect(screen.getByRole("status").textContent).toContain(cue);
+      fireEvent.click(deathBtn);
+      expect(board.getAttribute("data-killed")).toBe("true");
+    }
+  });
+
 });

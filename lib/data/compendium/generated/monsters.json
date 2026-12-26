@@ -16396,7 +16396,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -16437,7 +16438,7 @@
       "will": 25
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (60 ft. cone of force 15d12, DC 32), crush 4d6+21 (DC 32), frightful presence (DC 33), tail sweep 2d6+21 (DC 32)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 15/magic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, spell resistance 30, spells (caster level 9th)"
   },
@@ -16457,7 +16458,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -16498,7 +16500,7 @@
       "will": 34
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (60 ft. cone of force 25d12, DC 41), crush 4d6+27 (DC 41), frightful presence (DC 42), tail sweep 2d6+27 (DC 41)",
     "specialQualitiesText": "Blindsense 60 ft., blur, damage reduction 15/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, resilient sphere, spell resistance 36, spells (caster level 15th)"
   },
@@ -30102,7 +30104,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30143,7 +30146,7 @@
       "will": 41
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (70 ft. prismatic spray effect, DC 49), crush 4d8+28 (DC 49), frightful presence (DC 49), tail sweep 2d8+28 (DC 49)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 15/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, rainbow pattern, spell resistance 54, spells (caster level 20th), sunbeam"
   },
@@ -30163,7 +30166,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30204,7 +30208,7 @@
       "will": 59
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (80 ft. prismatic spray effect, DC 67), crush 8d6+40 (DC 67), frightful presence (DC 67), tail sweep 4d6+40 (DC 67)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 25/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, prismatic wall, rainbow pattern, spell resistance 74, spells (caster level 32nd), sunbeam, sunburst"
   },
@@ -30224,7 +30228,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30265,7 +30270,7 @@
       "will": 68
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (80 ft. prismatic spray effect, DC 76), crush 8d6+46 (DC 76), frightful presence (DC 76), tail sweep 4d6+46 (DC 76)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 25/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, prismatic sphere, prismatic wall, rainbow pattern, spell resistance 86, spells (caster level 38th), sunbeam, sunburst"
   },
@@ -30285,7 +30290,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "gargantuan"
+      "gargantuan",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30326,7 +30332,7 @@
       "will": 32
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (60 ft. prismatic spray effect, DC 40), crush 4d6+22 (DC 40), frightful presence (DC 40), tail sweep 2d6+22 (DC 40)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 15/magic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, rainbow pattern, spell resistance 42, spells (caster level 13th)"
   },
@@ -30346,7 +30352,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30387,7 +30394,7 @@
       "will": 45
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (70 ft. prismatic spray effect, DC 53), crush 4d8+31 (DC 53), frightful presence (DC 53), tail sweep 2d8+31 (DC 53)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 20/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, rainbow pattern, spell resistance 60, spells (caster level 23rd), sunbeam"
   },
@@ -30407,7 +30414,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30448,7 +30456,7 @@
       "will": 50
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (70 ft. prismatic spray effect, DC 58), crush 4d8+34 (DC 58), frightful presence (DC 58), tail sweep 2d8+34 (DC 58)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 20/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, rainbow pattern, spell resistance 66, spells (caster level 26th), sunbeam, sunburst"
   },
@@ -30468,7 +30476,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "colossal"
+      "colossal",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30509,7 +30518,7 @@
       "will": 54
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (70 ft. prismatic spray effect, DC 62), crush 4d8+37 (DC 62), frightful presence (DC 62), tail sweep 2d8+37 (DC 62)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 25/epic, darkvision 120 ft., immunity to sleep and paralysis, keen senses, rainbow pattern, spell resistance 68, spells (caster level 29th), sunbeam, sunburst"
   },
@@ -30529,7 +30538,8 @@
       "monstro",
       "bestiario",
       "epic",
-      "huge"
+      "huge",
+      "token-3d-proprio"
     ],
     "source": {
       "collection": "Revised System Reference Document v3.5",
@@ -30570,7 +30580,7 @@
       "will": 23
     },
     "hasCuratedTactics": false,
-    "tokenStatus": "generic",
+    "tokenStatus": "unique",
     "specialAttacksText": "Breath weapon (50 ft. prismatic spray effect, DC 31), crush 2d8+16 (DC 31), frightful presence (DC 31), tail sweep 2d4+16 (DC 31)",
     "specialQualitiesText": "Blindsense 60 ft., damage reduction 10/magic, darkvision 120 ft., deflecting force, hypnotic pattern, immune to light and blindness, immunity to sleep and paralysis, keen senses, spell resistance 30, spells (caster level 8th)"
   },
