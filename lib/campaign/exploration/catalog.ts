@@ -1114,6 +1114,125 @@ export const EXPLORATION_TARGETS: readonly ExplorationTargetSpec[] = [
       },
     ],
   },
+  // -------------------------------------------------------------------------
+  // Capítulo 10 — Cidade Sitiada (Praças de Valdória)
+  // -------------------------------------------------------------------------
+  {
+    id: "city-barricade-signs",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch10-cidade-sitiada",
+    stageId: "city-arrival",
+    label: "Placas das praças e marcas na barricada",
+    intro:
+      "Sinais entalhados na esquina apontam para a Torre do Sino, o Arquivo e o Mercado; a barricada adiante mostra riscos de garras e passos arrastados.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "spot-city-barricade",
+        label: "Observar a barricada e a passarela dos guardas",
+        description: "Usar Observar para mapear terreno elevado e obstáculos na avenida.",
+        category: "exploration",
+        skillId: "spot",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "city-route-confirmed",
+          journalTitle: "Linha da barricada e passarela mapeadas",
+          text: "A barricada despedaçada no meio da rua dificulta avançar em linha reta, mas a passarela elevada dos guardas ao norte (1,5 m / guarita 3 m) domina todo o cruzamento.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A névoa fria entre as casas fechadas encobre parte do cruzamento.",
+        },
+      },
+      {
+        id: "knowledge-city-undead",
+        label: "Avaliar o comportamento dos zumbis e carniçais",
+        description: "Usar Conhecimento treinado para antecipar fraquezas e prioridades no combate.",
+        category: "exploration",
+        skillId: "knowledge",
+        requiresTrained: true,
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "city-route-confirmed",
+          journalTitle: "Prioridades contra os mortos na praça",
+          text: "Zumbis resistem melhor a golpes não cortantes, mas agem devagar; os carniçais são ágeis e tentam cercar. Abater os carniçais primeiro impede o flanqueamento.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "A pouca luz do crepúsculo não permite distinguir todos os mortos-vivos no cruzamento.",
+        },
+      },
+    ],
+  },
+  {
+    id: "city-spectral-echo-check",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch10-cidade-sitiada",
+    stageId: "city-arrival",
+    label: "Chamado repetitivo ecoando da praça do campanário",
+    intro:
+      "Você distinguiu um eco frio e perfeitamente idêntico repetindo-se na praça adiante — sinal de um espectro rondando o acesso à torre.",
+    kind: "location",
+    attemptPolicy: "once-per-hero",
+    visibility: "revealed",
+    unlockCondition: { kind: "confirmed-signal", id: "city-false-cry" },
+    actions: [
+      {
+        id: "listen-city-spectral-echo",
+        label: "Distinguir o eco espectral da voz humana",
+        description: "Usar Ouvir para não cair na isca sonora e localizar o foco da ameaça.",
+        category: "exploration",
+        skillId: "listen",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "city-spectral-echo-exposed",
+          journalTitle: "Eco espectral desmascarado",
+          text: "A repetição mecânica não vem de sobreviventes, mas da ressonância espectral diante do campanário — evitando emboscadas ao chegar à praça principal.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "O vento nas ruas vazias mistura os ecos antes que você localize a origem exata.",
+        },
+      },
+    ],
+  },
+  {
+    id: "city-maira-briefing",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch10-cidade-sitiada",
+    stageId: "city-choice",
+    label: "Relato tático de Capitã Maíra sobre a praça",
+    intro:
+      "Capitã Maíra mantém um esboço rápido da Praça do Campanário e dos pontos seguros perto da Arcada do Mercado.",
+    kind: "npc",
+    attemptPolicy: "once-per-hero",
+    visibility: "public",
+    actions: [
+      {
+        id: "diplomacy-maira-briefing",
+        label: "Coordenar rotas com Capitã Maíra",
+        description: "Usar Diplomacia para alinhar o aviso aos civis e o avanço ao campanário.",
+        category: "exploration",
+        skillId: "diplomacy",
+        check: { kind: "dc", base: 13, revealBefore: false },
+        onSuccess: {
+          kind: "discovery",
+          eventId: "city-maira-intel",
+          journalTitle: "Tática da Praça do Campanário",
+          text: "Maíra confirma que o Espectro flutua sobre a praça mas respeita alvenaria sólida e o teto baixo (6 m) da Arcada do Mercado ao sul. Os degraus norte dão acesso ao Plinto Duplo de 3 metros.",
+        },
+        onFailure: {
+          kind: "none",
+          text: "Entre alertas dos sentinelas, Maíra apenas reforça que o portão interior do campanário fica a leste.",
+        },
+      },
+    ],
+  },
 ];
 
 export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
@@ -1332,6 +1451,37 @@ export const PERCEPTION_SIGNALS: readonly PerceptionSignalSpec[] = [
     targetId: "aqueduct-catwalk-check",
     onMissed: {
       text: "O barulho da água abafa o eco; a passarela seca e o piso dos pilares continuam abertos.",
+    },
+  },
+  {
+    id: "city-false-cry",
+    version: EXPLORATION_VERSION,
+    chapterId: "ch10-cidade-sitiada",
+    stageId: "city-arrival",
+    cue: {
+      kind: "sound",
+      presentationId: "city-false-cry",
+      label: "Um pedido de socorro idêntico repetiu-se duas vezes no mesmo tom frio vindo da praça do campanário.",
+      accessibleDescription:
+        "Acontecimento na cena: eco repetitivo e gelado imitando uma voz distante sob o brilho azul do campanário.",
+    },
+    confirmation: {
+      prompt: "O que você percebeu nas ruas de Valdória?",
+      options: [
+        { id: "spectral-repeat", label: "Um eco frio repetindo a mesma frase idêntica vindo do campanário." },
+        { id: "mill-gear", label: "Engrenagens de madeira girando no alto do moinho." },
+        { id: "ogre-roar", label: "O rugido de um ogro perseguindo o grupo pela escada." },
+        { id: "river-barge", label: "Balsas de comerciantes atravessando a praça inundada." },
+      ],
+      correctOptionId: "spectral-repeat",
+      assistedModeAllowed: true,
+    },
+    eligibleSkills: ["listen", "knowledge"],
+    noticeWindowMs: 25_000,
+    answerWindowMs: 45_000,
+    targetId: "city-spectral-echo-check",
+    onMissed: {
+      text: "O eco se perde no crepúsculo; as barricadas e a rota até Maíra seguem acessíveis.",
     },
   },
 ];

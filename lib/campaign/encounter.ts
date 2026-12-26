@@ -51,11 +51,12 @@ export function isSavedAdaptivePlan(raw: unknown): raw is CampaignEncounterPlan 
   if (!gorgeRosterAllowed(p.encounterId, p.units)) return false;
   if (!towerRosterAllowed(p.encounterId, p.units)) return false;
   if (!aqueductRosterAllowed(p.encounterId, p.units)) return false;
+  if (!cityRosterAllowed(p.encounterId, p.units)) return false;
   const alphaIndices=p.units.flatMap((u,i)=>u?.miniId==="lobo-alfa"?[i]:[]);
   if(alphaIndices.length>1||(alphaIndices.length===1&&alphaIndices[0]!==0))return false;
   return p.units.every(u=>{
-    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube"].includes(u.templateId)) return false;
-    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube"].includes(u.templateId) && u.variantCr === undefined) return false;
+    if (!u || typeof u.name !== "string" || !["wolf","dire-wolf","goblin-1st-level-warrior","kobold-1st-level-warrior","hobgoblin-1st-level-warrior","human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube","human-commoner-zombie","spectre"].includes(u.templateId)) return false;
+    if (["human-warrior-skeleton","ghoul","orc-1st-level-warrior","monstrous-spider-small","monstrous-spider-medium","monstrous-spider-large","dire-bat","gargoyle","ogre","ochre-jelly","gelatinous-cube","human-commoner-zombie","spectre"].includes(u.templateId) && u.variantCr === undefined) return false;
     if (u.miniId !== undefined && !(
       (u.miniId === "guardiao-kobold" && u.templateId === "kobold-1st-level-warrior" && !!u.variantCr && u.variantCr >= 1) ||
       (u.miniId === "lobo-alfa" && u.templateId === "wolf" && p.encounterId === "valdoria-ch01-wolves") ||
@@ -74,6 +75,7 @@ function cryptRosterAllowed(encounterId:string, units:PlannedEncounterUnit[]):bo
   const ghoul = (u:PlannedEncounterUnit)=>u?.templateId==="ghoul" && u.variantCr!==undefined;
   if(encounterId==="valdoria-ch04-skeletons") return units.every(skeleton);
   if(encounterId==="valdoria-ch04-ghouls") return ghoul(units[0]!) && units.slice(1).every(skeleton);
+  if(encounterId==="valdoria-ch10-gate" || encounterId==="valdoria-ch10-spectres") return units.every(u=>u?.templateId!=="human-warrior-skeleton");
   return units.every(u=>u?.templateId!=="human-warrior-skeleton"&&u?.templateId!=="ghoul");
 }
 
@@ -167,6 +169,25 @@ function aqueductRosterAllowed(encounterId: string, units: PlannedEncounterUnit[
     return cube(units[0]!) && units.slice(1).every(ochre);
   }
   return units.every((u) => u?.templateId !== "ochre-jelly" && u?.templateId !== "gelatinous-cube");
+}
+
+function cityRosterAllowed(encounterId: string, units: PlannedEncounterUnit[]): boolean {
+  const zombie = (u: PlannedEncounterUnit) =>
+    u?.templateId === "human-commoner-zombie" && u.variantCr !== undefined && u.miniId === undefined;
+  const ghoul = (u: PlannedEncounterUnit) =>
+    u?.templateId === "ghoul" && u.variantCr !== undefined && u.miniId === undefined;
+  const spectre = (u: PlannedEncounterUnit) =>
+    u?.templateId === "spectre" &&
+    u.variantCr !== undefined &&
+    u.miniId === undefined &&
+    u.name === "Espectro do Campanário";
+  if (encounterId === "valdoria-ch10-gate") {
+    return units.every((u) => zombie(u) || ghoul(u));
+  }
+  if (encounterId === "valdoria-ch10-spectres") {
+    return spectre(units[0]!) && units.slice(1).every((u) => zombie(u) || ghoul(u));
+  }
+  return units.every((u) => u?.templateId !== "human-commoner-zombie" && u?.templateId !== "spectre");
 }
 
 function canPlaceFootprint(
@@ -624,7 +645,8 @@ export function buildCampaignChapterCombat(input: {
     !forestRosterAllowed(spec.id, plan.units) ||
     !gorgeRosterAllowed(spec.id, plan.units) ||
     !towerRosterAllowed(spec.id, plan.units) ||
-    !aqueductRosterAllowed(spec.id, plan.units)
+    !aqueductRosterAllowed(spec.id, plan.units) ||
+    !cityRosterAllowed(spec.id, plan.units)
   ) {
     throw new Error("Plano de encontro inválido.");
   }

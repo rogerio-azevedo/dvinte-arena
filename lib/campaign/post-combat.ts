@@ -1351,6 +1351,126 @@ export const POST_COMBAT_CATALOG: Record<string, PostCombatExplorationSpec> = {
       },
     ],
   },
+
+  "valdoria-ch10-gate": {
+    intro:
+      "A barricada do bairro baixo foi segura. Recolham os suprimentos da guarda antes de falar com Capitã Maíra.",
+    interactables: [
+      {
+        id: "ch10-gate-guard-chest",
+        label: "Caixa de provisões da guarda de Valdória",
+        description: "Arca lacrada com o brasão da guarda deixada junto à esquina leste.",
+        kind: "chest",
+        position: { x: 14, y: 5 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 95,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Suprimentos da guarda do bairro baixo",
+          journalText:
+            "Vocês recuperam 95 po em reservas de emergência, uma Poção de Curar Ferimentos Leves e Água Benta.",
+        },
+      },
+      {
+        id: "ch10-gate-fallen-satchel",
+        label: "Diário do vigia junto ao pátio sul",
+        description: "Pasta de couro esquecida sob os degraus de uma casa fechada.",
+        kind: "clue",
+        position: { x: 9, y: 10 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 70,
+          journalTitle: "Registro da noite do 13º toque",
+          journalText:
+            "As anotações do vigia registram que ninguém viu inimigos escalarem a torre antes do toque proibido — apenas uma luz acesa no alto com Mestre Odran. Junto havia 70 po.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch10-gate-page-flutter",
+        sense: "spot",
+        position: { x: 9, y: 10 },
+        triggerRadiusSquares: 5,
+        soundId: "bush-rustle",
+        fxKind: "ground_rustle",
+        accessibleLabel: "Páginas de um caderno com o brasão da guarda tremularam sob a porta sul.",
+        prompt: "O que você viu perto das casas ao sul?",
+        options: [
+          { id: "guard-journal", label: "Um caderno de registros da guarda preso sob os degraus ao sul." },
+          { id: "spider-silk", label: "Teias frescas fechando o portão dos aquedutos." },
+          { id: "mine-cart", label: "Uma vagoneta de cobre abandonada no meio da rua." },
+          { id: "gargoyle-statue", label: "Uma gárgula intacta pousando sobre a lanterna." },
+        ],
+        correctOptionId: "guard-journal",
+        dc: 12,
+        revealsInteractableId: "ch10-gate-fallen-satchel",
+        successText: "Você recupera o diário de turno do vigia da noite do 13º toque!",
+        failureText: "A neblina baixa esconde os papéis sob a sombra dos degraus.",
+      },
+    ],
+  },
+
+  "valdoria-ch10-spectres": {
+    intro:
+      "A Praça do Campanário foi limpa da névoa fria. Verifiquem o altar da praça e a arcada sul antes de ouvir o depoimento de Luan.",
+    interactables: [
+      {
+        id: "ch10-spectres-reliquary",
+        label: "Cofre consagrado da Praça do Campanário",
+        description: "Arca de bronze polido guardada diante da entrada da torre do sino.",
+        kind: "chest",
+        position: { x: 16, y: 6 },
+        visibility: "visible",
+        reward: {
+          goldPieces: 150,
+          itemIds: ["potion-cure-light-wounds", "holy-water"],
+          journalTitle: "Provisões consagradas do Campanário",
+          journalText:
+            "Vocês encontram 150 po, uma Poção de Curar Ferimentos Leves e um frasco de Água Benta para a subida final.",
+        },
+      },
+      {
+        id: "ch10-spectres-odran-note",
+        label: "Anotação rasgada sob a Arcada do Mercado",
+        description: "Folha de partitura de bronze caída sob os arcos baixos ao sul.",
+        kind: "clue",
+        position: { x: 10, y: 11 },
+        visibility: "hidden",
+        searchDc: 14,
+        reward: {
+          goldPieces: 65,
+          journalTitle: "Partitura rasgada da décima terceira nota",
+          journalText:
+            "A folha mostra doze intervalos harmônicos regulares e uma décima terceira marca rabiscada à margem, junto a 65 po de uma bolsa deixada para trás.",
+        },
+      },
+    ],
+    cues: [
+      {
+        id: "ch10-spectres-bronze-hum",
+        sense: "mixed",
+        position: { x: 10, y: 11 },
+        triggerRadiusSquares: 5,
+        soundId: "ward-chime",
+        fxKind: "sound_ripple",
+        accessibleLabel: "Um tilintar agudo de diapasão de bronze vibrou sob a Arcada do Mercado ao sul.",
+        prompt: "O que você percebeu sob a Arcada do Mercado?",
+        options: [
+          { id: "tuning-fork", label: "Um pequeno diapasão de bronze e folhas de partitura sob a arcada sul." },
+          { id: "wolf-pack", label: "Lobos atravessando a muralha norte da cidade." },
+          { id: "flood-gate", label: "As comportas dos aquedutos rompendo no meio da praça." },
+          { id: "goblin-wagon", label: "Goblins arrastando a carroça de Alden pela esquina." },
+        ],
+        correctOptionId: "tuning-fork",
+        dc: 13,
+        revealsInteractableId: "ch10-spectres-odran-note",
+        successText: "Sob a arcada você encontra o diapasão e a partitura rasgada de Odran!",
+        failureText: "Os ecos do sino rachado abafam a vibração antes que você localize o ponto.",
+      },
+    ],
+  },
 };
 
 function findFirstWalkableNear(map: ArenaMap, preferred: Position): Position {

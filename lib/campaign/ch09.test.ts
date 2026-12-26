@@ -101,7 +101,7 @@ describe("Chapter 09 — Passagem Inundada", () => {
     expect(isChapterPlayable(ch9)).toBe(true);
     expect(canAccessChapter(ch9, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7])).toBe(false);
     expect(canAccessChapter(ch9, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH10))).toBe(false);
+    expect(canAccessChapter(getCampaignChapter(CH10), [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8])).toBe(false);
 
     expect(CHAPTER09_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch09-intro.mp4");
     expect(CHAPTER09_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch09-poster.webp");
@@ -252,7 +252,7 @@ describe("Chapter 09 — Passagem Inundada", () => {
     expect(s.completedChapterIds).toContain(CH9);
     expect(s.claimedRewards[CH9]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH10)).toBe(s);
+    expect(openChapterIntro(s, CH10).activeChapterId).toBe(CH10);
     expect(reload(s).completedChapterIds).toContain(CH9);
   });
 

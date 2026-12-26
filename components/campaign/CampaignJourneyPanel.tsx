@@ -17,6 +17,11 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("city-bellkeeper-testimony")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Praça do Campanário liberada! Luan revelou que Mestre Odran estudava uma décima terceira nota.</p>;
+  if (progress.events.includes("city-refuge-warned")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados orientados por Capitã Maíra aos abrigos (sem XP adicional). Acesso pelos Degraus do Campanário ao norte.</p>;
+  if (progress.events.includes("city-tower-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pela avenida principal junto à Arcada do Mercado (teto 6 m).</p>;
+  if (progress.events.includes("city-gate-balcony")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: passarela elevada dos guardas ao norte (1,5 m).</p>;
+  if (progress.events.includes("city-gate-street")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: formação firme atrás da barricada da avenida.</p>;
   if (progress.events.includes("aqueduct-tuning-slot-found")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Cubo do Reservatório dissipado! Entalhe das doze marcas confirmado e escada para Valdória aberta.</p>;
   if (progress.events.includes("aqueduct-path-marked")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Rota seca marcada com carvão para Tavio (sem XP adicional). Acesso pela passarela elevada norte.</p>;
   if (progress.events.includes("aqueduct-path-unmarked")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço imediato pela passarela inferior do reservatório.</p>;

@@ -7,6 +7,7 @@ import { CHAPTER06_JOURNEY } from "./ch06";
 import { CHAPTER07_JOURNEY } from "./ch07";
 import { CHAPTER08_JOURNEY } from "./ch08";
 import { CHAPTER09_JOURNEY } from "./ch09";
+import { CHAPTER10_JOURNEY } from "./ch10";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -30,6 +31,8 @@ export const VALDORIA_MEDIA = {
   chapter08Poster: "/campaign/valedoria/ground/fortress-cobble-keep.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch09-poster.webp` ser publicado. */
   chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch10-poster.webp` ser publicado. */
+  chapter10Poster: "/campaign/valedoria/ground/valdoria-siege-square.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -232,9 +235,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Praças de Valdória",
     mapCoords: { x: 60, y: 42 },
     recommendedLevel: 7,
-    summary: "Defenda os portões de Valdória sob o cerco das hordas atraídas pelo sino partido.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Rompa o cerco dos mortos nas praças de Valdória, ajude Capitã Maíra a orientar os refugiados, vença o Espectro do Campanário e ouça o depoimento de Luan sobre Mestre Odran.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter10Poster,
+    journey: CHAPTER10_JOURNEY,
   },
   {
     id: "ch11-ultimo-sineiro",
