@@ -48,6 +48,10 @@ const STORY_DECISION_LABELS: Record<string, string> = {
   "city-refuge-warned": "Cap. 10 · Avisou os refugiados no pátio com Maíra",
   "city-tower-prioritized": "Cap. 10 · Avançou direto à Praça do Campanário",
   "city-bellkeeper-testimony": "Cap. 10 · Espectro vencido e depoimento de Luan obtido",
+  "bell-bronze-balcony": "Cap. 11 · Dominou a Galeria das Cordas no campanário",
+  "bell-bronze-hall": "Cap. 11 · Rompeu o salão dos autômatos pelo piso principal",
+  "bell-odran-heard": "Cap. 11 · Registrou o depoimento de Mestre Odran sob custódia",
+  "bell-odran-secured": "Cap. 11 · Manteve Odran sob vigilância imediata",
 };
 
 function defaultCoords(index: number, total: number): { x: number; y: number } {

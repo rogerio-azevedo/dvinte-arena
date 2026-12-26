@@ -8,6 +8,7 @@ import { CHAPTER07_JOURNEY } from "./ch07";
 import { CHAPTER08_JOURNEY } from "./ch08";
 import { CHAPTER09_JOURNEY } from "./ch09";
 import { CHAPTER10_JOURNEY } from "./ch10";
+import { CHAPTER11_JOURNEY } from "./ch11";
 
 /**
  * Contrato público de mídia da campanha "O Último Sino de Valdória".
@@ -33,6 +34,8 @@ export const VALDORIA_MEDIA = {
   chapter09Poster: "/campaign/valedoria/ground/aqueduct-wet-stone.webp",
   /** Fallback local até o asset final `/campaign/valedoria/scenes/ch10-poster.webp` ser publicado. */
   chapter10Poster: "/campaign/valedoria/ground/valdoria-siege-square.webp",
+  /** Fallback local até o asset final `/campaign/valedoria/scenes/ch11-poster.webp` ser publicado. */
+  chapter11Poster: "/campaign/valedoria/ground/copper-stone.webp",
 } as const;
 
 export const VALDORIA_CHAPTERS: CampaignChapter[] = [
@@ -249,9 +252,11 @@ export const VALDORIA_CHAPTERS: CampaignChapter[] = [
     location: "Campanário de Bronze",
     mapCoords: { x: 68, y: 24 },
     recommendedLevel: 8,
-    summary: "Suba ao campanário rachado e descubra a verdade sobre o último guardião do sino.",
-    status: "locked",
-    lockReason: "Capítulo planejado na campanha de 12 capítulos.",
+    summary:
+      "Suba os degraus do Campanário de Bronze, desative os Guardiões de Bronze, confronte Mestre Odran sob o sino rachado e abra o caminho aos alicerces de Valdória.",
+    status: "playable",
+    posterUrl: VALDORIA_MEDIA.chapter11Poster,
+    journey: CHAPTER11_JOURNEY,
   },
   {
     id: "ch12-coracao-do-abismo",

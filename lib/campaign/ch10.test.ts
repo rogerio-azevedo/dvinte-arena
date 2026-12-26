@@ -96,13 +96,13 @@ function unlockedCh10Save(
 }
 
 describe("Chapter 10 — Cidade Sitiada", () => {
-  test("preserves IDs, gates unlock strictly after Ch09, keeps Ch11 locked pending artOnly SRD sheets, and exposes valid fallback media", () => {
+  test("preserves IDs, gates unlock strictly after Ch09, chains into playable Ch11, and exposes valid fallback media", () => {
     expect(ch10.id).toBe(CH10);
     expect(ch10.number).toBe(10);
     expect(isChapterPlayable(ch10)).toBe(true);
     expect(canAccessChapter(ch10, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8])).toBe(false);
     expect(canAccessChapter(ch10, [FIRST_CHAPTER_ID, CH2, CH3, CH4, CH5, CH6, CH7, CH8, CH9])).toBe(true);
-    expect(isChapterPlayable(getCampaignChapter(CH11))).toBe(false);
+    expect(isChapterPlayable(getCampaignChapter(CH11))).toBe(true);
 
     expect(CHAPTER10_MEDIA_CONTRACT.introVideo).toBe("/campaign/valedoria/ch10-intro.mp4");
     expect(CHAPTER10_MEDIA_CONTRACT.poster).toBe("/campaign/valedoria/scenes/ch10-poster.webp");
@@ -255,7 +255,7 @@ describe("Chapter 10 — Cidade Sitiada", () => {
     expect(s.completedChapterIds).toContain(CH10);
     expect(s.claimedRewards[CH10]).toBeDefined();
     expect(finishChapterScreen(s)).toBe(s);
-    expect(openChapterIntro(s, CH11)).toBe(s);
+    expect(openChapterIntro(s, CH11).activeChapterId).toBe(CH11);
     expect(reload(s).completedChapterIds).toContain(CH10);
   });
 

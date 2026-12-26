@@ -125,6 +125,14 @@ const VALDORIA_LABELS: Record<CampaignBattlePreset, { name: string; desc: string
     name: "Praça do Campanário (Valdória Sitiada)",
     desc: "Praça monumental 20×14 com Arcada do Mercado (teto 6 m), Degraus do Campanário (1,5 m) e Plinto Duplo (3 m).",
   },
+  "valdoria-ch11-bronze": {
+    name: "Salão dos Autômatos (Campanário de Bronze)",
+    desc: "Salão 18×12 de bronze com Galeria das Cordas (1,5 m), púlpito (3 m) e engrenagens caídas.",
+  },
+  "valdoria-ch11-sineiro": {
+    name: "Câmara do Sino Rachado (Campanário de Bronze)",
+    desc: "Salão monumental 20×14 sob o sino partido com Coro de Bronze (1,5 m), Palanque (3 m) e pilares de cobertura.",
+  },
 };
 
 export const GM_MAP_PRESET_CATEGORY_LABELS: Record<GmMapPreset["category"], string> = {
@@ -183,7 +191,8 @@ const VALDORIA_PRESETS: GmMapPreset[] = (
     id.startsWith("valdoria-ch07-") ||
     id.startsWith("valdoria-ch08-") ||
     id.startsWith("valdoria-ch09-") ||
-    id.startsWith("valdoria-ch10-");
+    id.startsWith("valdoria-ch10-") ||
+    id.startsWith("valdoria-ch11-");
   return {
     id,
     name: meta.name,

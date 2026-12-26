@@ -17,6 +17,11 @@ const primary = "rounded-full bg-[#c45c26] px-5 py-2.5 text-sm font-semibold tex
 const secondary = "rounded-full border border-[#d4a054]/35 bg-[#221812] px-4 py-2 text-sm text-[#d4a054]";
 
 function QuestBadge({ progress }: { progress: CampaignJourneyProgress }) {
+  if (progress.events.includes("bell-odran-heard")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Depoimento de Odran registrado antes da custódia. Sequência das doze badaladas confirmada.</p>;
+  if (progress.events.includes("bell-odran-secured")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Odran mantido sob vigilância imediata. Luan garantiu a fórmula completa dos doze toques.</p>;
+  if (progress.events.includes("bell-sineiro-defeated")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Influência da 13ª nota quebrada! O acesso aos alicerces sob Valdória pode ser estabilizado.</p>;
+  if (progress.events.includes("bell-bronze-balcony")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#f0c36a]">Abordagem escolhida: Galeria das Cordas / Coro de Bronze elevado ao norte.</p>;
+  if (progress.events.includes("bell-bronze-hall")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Abordagem escolhida: avanço pelo piso principal com cobertura dos pilares.</p>;
   if (progress.events.includes("city-bellkeeper-testimony")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Praça do Campanário liberada! Luan revelou que Mestre Odran estudava uma décima terceira nota.</p>;
   if (progress.events.includes("city-refuge-warned")) return <p className="rounded-xl bg-[#22442c] px-4 py-3 text-sm text-[#9de6b1]">Refugiados orientados por Capitã Maíra aos abrigos (sem XP adicional). Acesso pelos Degraus do Campanário ao norte.</p>;
   if (progress.events.includes("city-tower-prioritized")) return <p className="rounded-xl bg-[#2a1d14] px-4 py-3 text-sm text-[#d4a054]">Avanço direto pela avenida principal junto à Arcada do Mercado (teto 6 m).</p>;

@@ -28,6 +28,8 @@ export const CAMPAIGN_GROUND:Record<CampaignGroundPreset,{asset:string;width:num
  "valdoria-ch09-cube":{asset:"aqueduct-wet-stone.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xbcd6d0},
  "valdoria-ch10-gate":{asset:"valdoria-siege-square.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xcad2e0},
  "valdoria-ch10-spectres":{asset:"valdoria-siege-square.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xbdc8dc},
+ "valdoria-ch11-bronze":{asset:"copper-stone.webp",width:18,height:12,textureWidth:16,textureHeight:11,tint:0xcbb797},
+ "valdoria-ch11-sineiro":{asset:"crypt-slate.webp",width:20,height:14,textureWidth:16,textureHeight:11,tint:0xa9bed4},
 };
 
 /** Larger than the entire permitted camera frustum on ground: play camera can
@@ -45,6 +47,7 @@ const FALLBACK:Record<CampaignGroundPreset,number>={
  "valdoria-ch08-orcs":0x574e46,"valdoria-ch08-ogre":0x4c433c,
  "valdoria-ch09-ochre":0x394b49,"valdoria-ch09-cube":0x314240,
  "valdoria-ch10-gate":0x41495a,"valdoria-ch10-spectres":0x384052,
+ "valdoria-ch11-bronze":0x5e503f,"valdoria-ch11-sineiro":0x455364,
 };
 /** Extends the existing image at its exact texel/world-unit scale, mirrored at
  * the texture border. Original pixel density stays unchanged; expanded outdoors
