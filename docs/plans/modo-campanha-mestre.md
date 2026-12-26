@@ -1,6 +1,6 @@
 # DVinte · Modo Campanha com Mestre
 
-**Status atualizado em 26/12: MESA GM PUBLICADA, HOMOLOGAÇÃO ABERTA.** Criador, paridade combate/UX, ficha viva, exploração, convites e presença/leases integram main. P2/P3 (direção avançada, interação autoritativa, segredo e editor/progressão ainda não homologados em todos os fluxos) permanecem abertos. Ver índice de frentes e planos de checks/visão; não refazer o que está implementado.
+**Status atualizado em 26/12: MESA GM PUBLICADA; GATES CRÍTICOS LOCAIS HOMOLOGADOS.** Criador, combate/UX, ficha viva, exploração, convites e presença/leases integram main. [QA de sigilo, ausência, idempotência, pausa e retorno](../qa-mesa-segunda-20261226.md), [persistência e restart real](../qa-coop-restart-20261226.md) e [controle do ausente, reassumir e SSE no browser](../qa-mesa-browser-ausente-20261226.md) aprovados em dados descartáveis. O gate browser detectou e corrigiu descarte de atualização de presença na mesma revisão. Piloto do deploy, sessão humana real de longa duração, P2/P3 (direção avançada, interação autoritativa, sigilo em todos os tipos de handout, editor/progressão nos fluxos restantes) seguem abertos. Ver índice de frentes e planos de checks/visão; não refazer o que está implementado.
 **Plano revisado de implementação para o Neon** · Base inspecionada: `origin/main 0091707` + implementações em curso na árvore de trabalho (**Mesa 3D/Soundboard/Percepção** e **Testes/Resistências/Opostos `checks-v3`**) · Sem alteração de código neste documento.
 
 ---
