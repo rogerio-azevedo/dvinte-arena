@@ -174,21 +174,27 @@ export function PostCombatBar({
       )}
 
       {/* Barra inferior de exploração livre pós-combate */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2 px-3">
+      <div className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex min-w-0 flex-col items-center gap-2 px-3 phone:relative phone:inset-auto phone:w-full phone:gap-1.5 phone:px-2 phone:pb-1">
         {accessibleCaptions && activeCueSpec && postCombat.activeCue && (
           <div
             role="status"
-            className="pointer-events-auto max-w-lg rounded-full border border-[#d4a054]/45 bg-[#1b1410]/95 px-3.5 py-1 text-[11px] text-[#f0c36a] shadow-lg backdrop-blur-sm"
+            aria-label="Legenda sensorial"
+            className="pointer-events-auto max-h-[min(14dvh,5rem)] max-w-full overflow-y-auto overscroll-contain rounded-xl border border-[#d4a054]/60 bg-[#1b1410] px-3.5 py-1.5 text-center text-sm leading-relaxed text-[#ffe1a6] shadow-lg break-words sm:max-w-xl sm:text-[15px]"
           >
             Legenda sensorial: {activeCueSpec.accessibleLabel}
           </div>
         )}
 
         {latestEntry && (
-          <div className="pointer-events-auto max-w-2xl rounded-xl border border-[#d4a054]/25 bg-[#140f0c]/90 px-3.5 py-1.5 text-center text-xs text-[#e6d7be] shadow-lg backdrop-blur-md">
+          <div
+            role="status"
+            aria-label="Resultado da exploração"
+            tabIndex={0}
+            className="pointer-events-auto max-h-[min(25dvh,9rem)] w-fit max-w-full overflow-y-auto overscroll-contain rounded-xl border border-[#d4a054]/45 bg-[#140f0c] px-3.5 py-2 text-center text-sm leading-relaxed text-[#fff1d9] shadow-lg break-words focus-visible:outline-2 focus-visible:outline-[#f0c36a] sm:max-w-3xl sm:text-base"
+          >
             {latestEntry.roll && (
               <span
-                className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${
                   latestEntry.roll.success
                     ? "bg-[#1f442a] text-[#9de6b1]"
                     : "bg-[#4a1e18] text-[#fecaca]"
@@ -203,9 +209,9 @@ export function PostCombatBar({
           </div>
         )}
 
-        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/92 px-3 py-2 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-[#d4a054]/30 bg-[#1a120e]/92 px-3 py-2 shadow-2xl backdrop-blur-md">
           {canSwitchHero && builds.length > 1 && onSelectHero && (
-            <div className="mr-1 flex items-center gap-1 border-r border-[#3a2a1c] pr-2">
+            <div className="mr-1 flex max-w-full flex-wrap items-center gap-1 border-r border-[#3a2a1c] pr-2">
               {builds.map((hero) => (
                 <button
                   key={hero.id}
@@ -284,7 +290,7 @@ export function PostCombatBar({
           </button>
         </div>
 
-        <p className="pointer-events-none text-[11px] text-[#cbb699]">
+        <p className="pointer-events-none max-w-full break-words text-center text-[11px] text-[#cbb699]">
           Clique em qualquer quadrado ou arraste {activeHero?.name ?? "seu herói"} para andar livremente
           {distantCount > 0
             ? ` · ${distantCount} ${distantCount === 1 ? "ponto de interesse visível" : "pontos de interesse visíveis"} no mapa`
