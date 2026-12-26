@@ -10,7 +10,6 @@ import {
   heroCompanion,
   user as userTable,
 } from "@/lib/db/schema";
-import { alignmentRestrictionForBuild } from "@/lib/game/alignment";
 import {
   isSandboxInstanceId,
   type ArenaProgressionPolicy,
@@ -199,19 +198,8 @@ export async function resolvePlayableHero(
       found.row.ownerId,
       found.ownerName ?? undefined,
     );
-    if (alignmentRestrictionForBuild(build, build.alignment) !== null) {
-      logArenaSandboxEvent({
-        event: "access_denied",
-        surface,
-        reason: "alignment_restriction_arena_blocked",
-      });
-      return {
-        ok: false,
-        status: 403,
-        error: "Este personagem não atende às regras globais de tendência exigidas na Arena.",
-        reason: "alignment_restriction_arena_blocked",
-      };
-    }
+    // Arena é treino livre para fichas oficiais já cadastradas. Pré-requisitos de
+    // tendência continuam validados na criação/edição e na campanha, não na entrada.
     const activeCompanion = await resolveActiveCompanionForHeroTx(tx, {
       userId,
       ownerEmail: found.ownerEmail,
@@ -408,22 +396,8 @@ export async function resolvePlayableHero(
     found.ownerName ?? undefined,
   );
 
-  // Exceções individuais de tendência são exclusivas da campanha — nunca liberam a Arena / Sandbox
-  if (alignmentRestrictionForBuild(build, build.alignment) !== null) {
-    logArenaSandboxEvent({
-      event: "access_denied",
-      surface,
-      reason: "campaign_alignment_exception_arena_blocked",
-    });
-    return {
-      ok: false,
-      status: 403,
-      error:
-        "Este herói utiliza exceção individual de tendência exclusiva da campanha e não pode entrar na Arena.",
-      reason: "campaign_alignment_exception_arena_blocked",
-    };
-  }
-
+  // O treino usa apenas o snapshot jogável; nunca transfere a exceção de
+  // tendência do Mestre para outra campanha ou para a edição da ficha global.
   const activeCompanion = await resolveActiveCompanionForHeroTx(tx, {
     userId,
     ownerEmail: found.ownerEmail,
@@ -548,9 +522,6 @@ export async function listSelectableCampaignHeroes(
       },
       userId,
     );
-    if (alignmentRestrictionForBuild(sanitized, sanitized.alignment) !== null) {
-      continue;
-    }
     const companion = activeCompanionByHeroId.get(row.heroId);
     let activeCompanionSummary: SelectableCampaignHeroSummary["activeCompanion"];
     let revisionCompanion: AnimalCompanionRecord | undefined;

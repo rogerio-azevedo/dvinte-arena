@@ -69,3 +69,7 @@
 - `npm run build` (`next build`): **compilado e otimizado com sucesso** (`55/55` rotas/páginas, incluindo `/api/mesa/[campaignId]/alignment-exceptions`)
 - Smoke HTTP local contra `next start` + PostgreSQL 15 descartável (`HTTP_SMOKE_ALL_PASSED`): preview bloqueado por padrão (`prestigeAlignmentConflicts=1`, `nonAlignmentErrors=0`) → não-GM `403` → GM concede exceção `200` → preview `canProceed=true` → vínculo `200` preservando Helena → ficha viva `200` → GM revoga `200` → ficha viva `422`.
 - **Governança:** nenhuma mutação real em Ramza ou Helena foi executada; commit pronto localmente na worktree isolada `feat/excecao-alinhamento-mestre`, baseado em `origin/main` (`061aeb5`), **aguardando coordenação de janela** antes de publicar (sem concorrer com Fog, magias suplementares ou bestiário).
+
+## Atualização de política — 25/12/2026, 21h15
+
+O Mestre autorizou explicitamente a Arena livre de bloqueios de tendência para fichas oficiais existentes. A restrição de entrada e ocultação na seleção é removida em `lib/server/arena-sandbox/resolver.ts`; continuam intactos ownership, flags/allowlist, elenco ativo, morte/arquivamento e isolamento de progresso, assim como validação da Forja/edição e exceções de campanha específicas. Essa decisão substitui apenas a antiga restrição de entrada na Arena/Sandbox documentada acima.

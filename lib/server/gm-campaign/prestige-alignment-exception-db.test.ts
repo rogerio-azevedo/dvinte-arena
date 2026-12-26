@@ -537,7 +537,7 @@ describe.skipIf(!HAS_QA_DB)(
         .where(eq(schema.gmHero.id, campBHeroId));
       expect(campBHeroAfter).toEqual(campBHeroBefore);
 
-      // 12. Isolamento total: global e Arena Sandbox REJEITAM Ramza NB/Inquisidor
+      // 12. Ficha global rejeita a composição; treino de Arena permite ficha já oficial sem propagar exceção.
       const globalAttempt = await charactersStore.upsertCharacter(diego.id, {
         ...makeRamzaRosterBuild(randomUUID()),
         ownerId: diego.id,
@@ -549,13 +549,13 @@ describe.skipIf(!HAS_QA_DB)(
         campaignId: campA.id,
         heroId: ramzaHeroId,
       });
-      expect(arenaResolve.ok).toBe(false);
-      if (!arenaResolve.ok) {
-        expect(arenaResolve.status).toBe(403);
-        expect(arenaResolve.reason).toBe("campaign_alignment_exception_arena_blocked");
+      expect(arenaResolve.ok).toBe(true);
+      if (arenaResolve.ok) {
+        expect(arenaResolve.hero.build.alignment).toBe("NB");
+        expect(arenaResolve.hero.build.classes).toContainEqual({ classId: "church-inquisitor", level: 3 });
       }
       const selectable = await sandboxResolver.listSelectableCampaignHeroes(diego.id, db);
-      expect(selectable.heroes.some((h) => h.ref.kind === "campaign-hero" && h.ref.heroId === ramzaHeroId)).toBe(false);
+      expect(selectable.heroes.some((h) => h.ref.kind === "campaign-hero" && h.ref.heroId === ramzaHeroId)).toBe(true);
 
       // 13. Visibilidade GM vs jogador: GM vê exceção ativa; settings nunca vaza raw exceptions ao jogador
       const gmDetail = await store.getGmCampaignDetail(gmA.id, campA.id);
