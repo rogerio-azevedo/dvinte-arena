@@ -6,14 +6,23 @@ import { CHAPTER02_JOURNEY } from "@/lib/campaign/ch02";
 import { CHAPTER03_JOURNEY } from "@/lib/campaign/ch03";
 import { CHAPTER04_JOURNEY } from "@/lib/campaign/ch04";
 import { CHAPTER05_JOURNEY } from "@/lib/campaign/ch05";
+import { CHAPTER06_JOURNEY } from "@/lib/campaign/ch06";
+import { CHAPTER07_JOURNEY } from "@/lib/campaign/ch07";
+import { CHAPTER08_JOURNEY } from "@/lib/campaign/ch08";
+import { CHAPTER09_JOURNEY } from "@/lib/campaign/ch09";
+import { CHAPTER10_JOURNEY } from "@/lib/campaign/ch10";
+import { CHAPTER11_JOURNEY } from "@/lib/campaign/ch11";
+import { CHAPTER12_JOURNEY } from "@/lib/campaign/ch12";
 import { CAMPAIGN_BATTLE_SCENERY,campaignBattlePreset } from "./campaign-battle-presets";
 import { resolveBoardScenePreset } from "./caravan-scenery";
 import { buildCampaignBattleScenery } from "./campaign-battle-scenery";
-const encounters=[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
+const encounters=[...CHAPTER02_JOURNEY.stages,...CHAPTER03_JOURNEY.stages,...CHAPTER04_JOURNEY.stages,...CHAPTER05_JOURNEY.stages,...CHAPTER06_JOURNEY.stages,...CHAPTER07_JOURNEY.stages,...CHAPTER08_JOURNEY.stages,...CHAPTER09_JOURNEY.stages,...CHAPTER10_JOURNEY.stages,...CHAPTER11_JOURNEY.stages,...CHAPTER12_JOURNEY.stages].flatMap(s=>s.kind==="encounter"?[s.encounter]:[]);
 const root=join(process.cwd(),"public/campaign/valedoria/scenery");
 describe("Scenery 3D for each Valdória journey battle",()=>{
- test("registry covers all 11 distinct fights, exact current walls without spawn or playable-cell overlap",()=>{
-  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY)).toHaveLength(11);
+ test("registry covers all 26 distinct fights from Chapters II–XII, exact current walls without spawn or playable-cell overlap",()=>{
+  expect(encounters).toHaveLength(26);
+  expect(new Set(encounters.map(encounter=>encounter.id)).size).toBe(26);
+  expect(Object.keys(CAMPAIGN_BATTLE_SCENERY).sort()).toEqual(encounters.map(encounter=>encounter.id).sort());
   for(const encounter of encounters){
    const id=campaignBattlePreset(encounter.id)!;expect(id).toBe(encounter.id);
    const spec=CAMPAIGN_BATTLE_SCENERY[id];expect(resolveBoardScenePreset(encounter.map,id)).toBe(id);
