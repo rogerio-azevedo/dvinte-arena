@@ -522,6 +522,7 @@ export function classifyCombatAction(
     case "rage":
     case "smite":
     case "lay-on-hands":
+    case "turn-undead":
     case "divine-wholeness":
     case "transform":
       return {

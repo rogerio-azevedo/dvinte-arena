@@ -118,6 +118,8 @@ export const GOODS: CatalogItem[] = [
   { id: "chain-10-ft", name: "Corrente (3 m)", slot: "goods", summary: "Corrente de ferro para captura e amarração (CD 26 Força para arrebentar).", price: 30, magical: false, bonuses: [] },
   { id: "manacles", name: "Algemas", slot: "goods", summary: "Algemas metálicas para captura de humanoides (CD 26 Força para arrebentar).", price: 15, magical: false, bonuses: [] },
   { id: "manacles-masterwork", name: "Algemas obra-prima", slot: "goods", summary: "Algemas reforçadas obra-prima (CD 28 Força; mangual leve obra-prima nas mãos de um Justiciar 3+).", price: 50, magical: false, bonuses: [] },
+  getLegacyGoodsFromCompendium("holy-symbol-wooden"),
+  getLegacyGoodsFromCompendium("holy-symbol-silver"),
   getLegacyGoodsFromCompendium("rations"),
   getLegacyGoodsFromCompendium("torch"),
   { id: "lantern-hooded", name: "Lanterna coberta", slot: "goods", summary: "Luz clara 9 m e penumbra até 18 m por 6 horas.", price: 7, magical: false, bonuses: [] },

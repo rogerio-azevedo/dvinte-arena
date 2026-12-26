@@ -154,8 +154,8 @@ describe("Compêndio SRD 3.5 — Fase 1C (base aberta completa em 17 shards)", (
     expect(oglDoc).toContain("END OF LICENSE");
   });
 
-  test("subconjunto leve de runtime (113 entradas) é idêntico às entradas canônicas dos shards completos", () => {
-    expect(rawLegacySubset).toHaveLength(113);
+  test("subconjunto leve de runtime (115 entradas) é idêntico às entradas canônicas dos shards completos", () => {
+    expect(rawLegacySubset).toHaveLength(115);
     for (const row of rawLegacySubset) {
       const canonical = resolveCompendiumEntry(row.id);
       expect(row).toEqual(canonical);

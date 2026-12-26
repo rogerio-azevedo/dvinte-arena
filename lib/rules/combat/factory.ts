@@ -1,4 +1,5 @@
 import { abilityModifier } from "../character";
+import { parseTurnResistance } from "../turn-undead";
 import { parseSrdHitDiceCount } from "../sleep-allocation";
 import type {
   AbilityScores,
@@ -19,6 +20,8 @@ export function makeCombatant(input: {
   hp: number;
   hitDiceText?: string;
   hitDiceCount?: number;
+  turnResistance?: number;
+  specialQualitiesText?: string;
   nonlethalDamage?: number;
   nonlethalImmune?: boolean;
   justiciarLevel?: number;
@@ -128,6 +131,7 @@ export function makeCombatant(input: {
 }): Combatant {
   const size = input.size ?? "medium";
   const dexMod = abilityModifier(input.abilities.dex);
+  const turnResistance = input.turnResistance ?? parseTurnResistance(input.specialQualitiesText);
   const hitDiceCount = input.hitDiceCount ?? parseSrdHitDiceCount(input.hitDiceText) ??
     ((input.kind ?? (input.team === "party" ? "pc" : "monster")) === "pc" ? (input.level ?? 1) : undefined);
   return {
@@ -144,6 +148,7 @@ export function makeCombatant(input: {
     abilities: input.abilities,
     hp: input.hp,
     ...(hitDiceCount !== undefined ? { hitDiceCount } : {}),
+    ...(turnResistance !== undefined ? { turnResistance } : {}),
     maxHp: input.hp,
     nonlethalDamage: Math.max(0, input.nonlethalDamage ?? 0),
     ...(input.nonlethalImmune ? { nonlethalImmune: true } : {}),

@@ -1,3 +1,4 @@
+import { effectiveTurningHitDice, maxTurningHitDice, resolveUndeadTurning, spendTurningAttempts, type TurningCandidate } from "../turn-undead";
 import { clearTemporaryHp, grantTemporaryHp } from "../temporary-hp";
 import { effectiveBab } from "../base-attack";
 import {
@@ -5264,10 +5265,73 @@ export function areaVictims(state: CombatState, actor: Combatant, focus: Combata
   });
 }
 
+/** Fatia estrita: só oferece expulsão normal quando nenhum resultado legal exigiria
+ * fuga, comando ou cower ainda não implementados. Dados ausentes bloqueiam a tentativa.
+ */
+function destructionOnlyTurningCandidates(state: CombatState, actor: Combatant): TurningCandidate[] | null {
+  const level = actor.turnUndeadLevel;
+  if (actor.turnUndeadMode !== "turn" || !actor.turnUndeadHasHolySymbol ||
+      actor.meldedEquipment || !level || (actor.turnUndeadRemaining ?? 0) < 1 ||
+      hasAntimagicSuppressionAt(state, actor)) return null;
+  const candidates: TurningCandidate[] = [];
+  for (const target of state.combatants) {
+    if (target.id === actor.id || hasCondition(target, "dead") || target.hp <= 0 ||
+        (!target.undead && !/\bundead\b/i.test(target.creatureType ?? ""))) continue;
+    const distance = combatDistanceFeet(state, actor, target);
+    if (distance > 60 || !hasCombatantLineOfEffect(state, actor, target)) continue;
+    if (hasAntimagicSuppressionAt(state, target)) continue;
+    if (target.hitDiceCount === undefined || target.turnResistance === undefined ||
+        !Number.isFinite(target.hitDiceCount) || target.hitDiceCount <= 0 ||
+        !Number.isFinite(target.turnResistance) || target.turnResistance < 0) return null;
+    const candidate = { id: target.id, distanceFeet: distance, hitDice: target.hitDiceCount, resistance: target.turnResistance };
+    const effectiveHd = effectiveTurningHitDice(candidate);
+    const maxCheck = 20 + abilityModifier(abilityScore(actor, "cha")) + (actor.turnUndeadReligionBonus ?? 0) + (actor.turnUndeadGlory ? 2 : 0);
+    if (effectiveHd > maxTurningHitDice(level, maxCheck)) continue;
+    if (target.team === actor.team || level < 2 * effectiveHd) return null;
+    candidates.push(candidate);
+  }
+  return candidates.length ? candidates : null;
+}
+
+function executeDestructionOnlyTurning(state: CombatState, actor: Combatant, rng: Rng): void {
+  const candidates = destructionOnlyTurningCandidates(state, actor);
+  const level = actor.turnUndeadLevel;
+  if (!level || !candidates || !hasStandardAction(actor)) {
+    throw new Error("Expulsão automática indisponível neste contexto; não foi gasta nenhuma tentativa.");
+  }
+  if (!spendTurningAttempts(actor, 1)) throw new Error("Tentativas de expulsão insuficientes.");
+  spendStandardAction(actor);
+  const cha = abilityModifier(abilityScore(actor, "cha"));
+  const checkBonus = cha + (actor.turnUndeadReligionBonus ?? 0) + (actor.turnUndeadGlory ? 2 : 0);
+  const checkRoll = rollD20(rng);
+  const checkTotal = checkRoll + checkBonus;
+  log(state, { type: "dice", tag: "turn-undead", actorId: actor.id, dice: [{ sides: 20, value: checkRoll }], bonus: checkBonus,
+    total: checkTotal, message: `${actor.name}: teste de expulsão (máx. ${maxTurningHitDice(level, checkTotal)} DV), 1 tentativa gasta.` });
+  if (!candidates.some(c => effectiveTurningHitDice(c) <= maxTurningHitDice(level, checkTotal))) return;
+  const damageDice = actor.turnUndeadGlory ? 3 : 2;
+  const damageRolls = Array.from({ length: damageDice }, () => rollDie(rng, 6));
+  const damageBonus = level + cha;
+  const damageTotal = damageRolls.reduce((sum, n) => sum + n, 0) + damageBonus;
+  log(state, { type: "dice", tag: "turn-undead-budget", actorId: actor.id, dice: damageRolls.map(value => ({ sides: 6, value })),
+    bonus: damageBonus, total: damageTotal, message: `${actor.name}: capacidade de expulsão ${Math.max(0, damageTotal)} DV (não é dano em PV).` });
+  const outcomes = resolveUndeadTurning({ level, checkTotal, damageTotal, candidates, mode: "turn" });
+  for (const outcome of outcomes) {
+    if (outcome.effect !== "destroy") throw new Error("Efeito de expulsão não automatizado.");
+    const target = state.combatants.find(c => c.id === outcome.id)!;
+    const hpBefore = target.hp;
+    target.hp = 0;
+    addCondition(target, "dead");
+    syncVitalConditions(target);
+    log(state, { type: "turn-undead-destroy", actorId: actor.id, targetId: target.id,
+      message: `${target.name} é destruído pela expulsão de mortos-vivos.` });
+    noteDown(state, target, hpBefore);
+  }
+  cleanupAndLogHolds(state);
+}
+
 function debitDivineMetamagic(state: CombatState, actor: Combatant, meta: NonNullable<CombatAction["metamagic"]>): void {
   const cost = metamagicCost(meta.featId);
-  actor.turnUndeadRemaining = (actor.turnUndeadRemaining ?? 0) - cost;
-  actor.turnUndeadSpent = (actor.turnUndeadSpent ?? 0) + cost;
+  if (!spendTurningAttempts(actor, cost)) throw new Error("Tentativas de expulsão insuficientes.");
   log(state, {type: "cast", actorId: actor.id, message:
     `${actor.name} usa Metamagia Divina (${meta.featId === "persistent-spell" ? "Persistente" : "Estender"}): ${cost} expulsões gastas, ${actor.turnUndeadRemaining} restantes.`});
 }
@@ -8266,6 +8330,9 @@ export function getLegalActions(state: CombatState, actorId?: string): CombatAct
   }
 
   const canStandard = hasStandardAction(actor);
+  if (canStandard && !globallyGrappled && destructionOnlyTurningCandidates(state, actor)) {
+    actions.push({ type: "turn-undead", actorId: actor.id });
+  }
   if (canStandard && !globallyGrappled && actor.layOnHands > 0) {
     for (const ally of allies) {
       if (ally.hp >= ally.maxHp && (ally.nonlethalDamage ?? 0) <= 0) continue;
@@ -10884,6 +10951,8 @@ function applyActionImpl(
       }
     }
     spendStandardAction(actor);
+  } else if (action.type === "turn-undead") {
+    executeDestructionOnlyTurning(next, actor, rng);
   } else if (action.type === "divine-wholeness") {
     const pool = actor.divineWholenessRemaining ?? 0;
     if (pool <= 0) {
@@ -11159,6 +11228,7 @@ function applyActionImpl(
     action.type === "total-defense" ||
     action.type === "withdraw" ||
     action.type === "cast" ||
+    action.type === "turn-undead" ||
     action.type === "eldritch-blast" ||
     action.type === "eldritch-glaive" ||
     action.type === "use-item" ||

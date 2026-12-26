@@ -714,6 +714,7 @@ function buildEncounterCombatant(
     miniId: unit.miniId ?? def.id,
     templateId: def.id,
     hitDiceText: def.hitDice,
+    specialQualitiesText: def.specialQualitiesText,
     position,
     abilities: def.abilities,
     hp: unit.hpOverride ?? def.hp,

@@ -1029,6 +1029,7 @@ export type CombatActionType =
   | "rage"
   | "smite"
   | "lay-on-hands"
+  | "turn-undead"
   | "divine-wholeness"
   | "stabilize"
   | "wake-ally"
@@ -1396,6 +1397,8 @@ export interface Combatant {
   maxHp: number;
   /** Dados de Vida reais (inclui DV fracionários); ausente quando a ficha não informa. */
   hitDiceCount?: number;
+  /** Extra DV para expulsão/repreensão; desconhecido quando não houver dados confiáveis. */
+  turnResistance?: number;
   /** Reserva de dano não letal / contusão (SRD 3.5 — separada dos PV; >= 0). */
   nonlethalDamage?: number;
   /** Imunidade explícita a dano não letal (além de mortos-vivos e constructos). */
@@ -1555,6 +1558,12 @@ export interface Combatant {
   conditions: Condition[];
   feats: string[];
   divineMetamagicFeatId?: string;
+  /** Nível de expulsão real, distinto de nível de personagem/conjurador. */
+  turnUndeadLevel?: number;
+  turnUndeadMode?: import("./turn-undead").TurningMode;
+  turnUndeadReligionBonus?: number;
+  turnUndeadGlory?: boolean;
+  turnUndeadHasHolySymbol?: boolean;
   turnUndeadMax?: number;
   turnUndeadRemaining?: number;
   turnUndeadSpent?: number;

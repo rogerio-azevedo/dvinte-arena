@@ -51,6 +51,7 @@ const action = z.strictObject({
     "smite",
     "lay-on-hands",
     "divine-wholeness",
+    "turn-undead",
     "stabilize",
     "wake-ally",
     "stand-up",

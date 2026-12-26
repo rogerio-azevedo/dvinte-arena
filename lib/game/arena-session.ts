@@ -193,6 +193,7 @@ export function startTacticalScenarioCombat(input: {
       miniId: def.id,
       templateId: def.id,
       hitDiceText: def.hitDice,
+      specialQualitiesText: def.specialQualitiesText,
       position: enemyPositions[index] ?? { x: 9, y: 5 + index },
       abilities: def.abilities,
       hp: def.hp,

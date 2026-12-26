@@ -1416,6 +1416,27 @@ export function combatantFromBuild(
     combatant.casterProgressions = casterProgressions;
   }
   combatant.divineMetamagicFeatId = build.divineMetamagicFeatId;
+  const clericTurning = classLevelOf(build, "cleric") + classLevelOf(build, "radiant-servant-of-pelor");
+  const paladinTurning = Math.max(0, classLevelOf(build, "paladin") - 3);
+  const contradictoryPools = classLevelOf(build, "blackguard") >= 3 || (clericTurning > 0 && paladinTurning > 0);
+  if (!contradictoryPools && clericTurning + paladinTurning > 0) {
+    const level = clericTurning + paladinTurning + (build.feats.includes("improved-turning") ? 1 : 0);
+    const deity = getDeity(build.deityId);
+    const alignment = build.alignment;
+    const mode = alignment?.endsWith("B") || (alignment?.endsWith("N") && deity?.alignment.endsWith("B"))
+      ? "turn"
+      : alignment?.endsWith("M") || (alignment?.endsWith("N") && deity?.alignment.endsWith("M"))
+        ? "rebuke" : paladinTurning > 0 ? "turn" : undefined;
+    combatant.turnUndeadLevel = level;
+    combatant.turnUndeadMode = mode;
+    combatant.turnUndeadGlory = effectiveDomains(build).includes("domain:glory");
+    combatant.turnUndeadReligionBonus = (build.skillRanks["knowledge-religion"] ?? 0) >= 5 ? 2 : 0;
+    const symbolIds = ["holy-symbol-wooden", "holy-symbol-silver"];
+    combatant.turnUndeadHasHolySymbol = [
+      ...(build.bag ?? []), ...(build.slotlessGear ?? []),
+      ...(build.inventoryInstances ?? []).filter(item => item.quantity > 0).map(item => item.itemId),
+    ].some(id => symbolIds.includes(id));
+  }
   if (summary.turnUndeadPerDay !== undefined) {
     combatant.turnUndeadMax = summary.turnUndeadPerDay;
     combatant.turnUndeadRemaining = summary.turnUndeadPerDay;

@@ -927,6 +927,7 @@ export function transitionSceneToCombat(
       miniId: def.id,
       templateId: def.id,
       hitDiceText: def.hitDice,
+      specialQualitiesText: def.specialQualitiesText,
       position: pos,
       abilities: def.abilities,
       hp: def.hp,

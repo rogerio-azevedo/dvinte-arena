@@ -350,7 +350,7 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "buckler",
   "light-wooden",
   "heavy-steel",
-  // 11 bens e poções legados
+  // 13 bens e poções de runtime (incluindo os símbolos sagrados)
   "potion-cure-light",
   "potion-cure-moderate",
   "potion-cure-serious",
@@ -360,6 +360,8 @@ const LEGACY_RUNTIME_SUBSET_IDS = new Set([
   "thieves-tools",
   "backpack",
   "rope",
+  "holy-symbol-wooden",
+  "holy-symbol-silver",
   "rations",
   "torch",
   // 13 itens mágicos no subconjunto de runtime (11 legados + Cintos da Força do Gigante +4/+6)

@@ -200,6 +200,7 @@ export function buildEncounter(input: {
       miniId: id,
       templateId: def.id,
       hitDiceText: def.hitDice,
+      specialQualitiesText: def.specialQualitiesText,
       position: spots[index],
       abilities: def.abilities,
       hp: def.hp,

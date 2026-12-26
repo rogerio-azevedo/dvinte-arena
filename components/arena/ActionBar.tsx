@@ -503,6 +503,7 @@ export function ActionBar({
   const spells = readySpells(actor);
   const can = (type: CombatAction["type"]) => legal.some((action) => action.type === type);
   const layOnHands = legal.find((action) => action.type === "lay-on-hands");
+  const turnUndead = legal.find((action) => action.type === "turn-undead");
   const divineWholeness = legal.find((action) => action.type === "divine-wholeness");
   const swaps = legal.filter((action) => action.type === "swap-weapon");
   const items = legal.filter((action) => action.type === "use-item");
@@ -697,6 +698,7 @@ export function ActionBar({
         can("smite") ||
         layOnHands ||
         divineWholeness ||
+        (actor.turnUndeadMax !== undefined && actor.turnUndeadRemaining !== undefined) ||
         monsterAbilities.length > 0 ||
         fiendishResilienceAction ||
         hellfireInfusionAction ||
@@ -1147,6 +1149,26 @@ export function ActionBar({
               <span className="font-medium">Cura pelas Mãos</span>
               <span className="text-xs text-[#f8cfc4]">Ação padrão</span>
             </button>
+          )}
+          {actor.turnUndeadMax !== undefined && actor.turnUndeadRemaining !== undefined && (
+            <div className="rounded-xl border border-[#d4a054]/45 bg-[#4d3414] p-3 text-sm text-white">
+              <div className="flex justify-between gap-2">
+                <span className="font-medium">Expulsão de mortos-vivos</span>
+                <span>{actor.turnUndeadRemaining}/{actor.turnUndeadMax}</span>
+              </div>
+              {turnUndead ? (
+                <button type="button" className="mt-2 w-full rounded-lg bg-[#66451b] p-2 text-white"
+                  disabled={disabled} onClick={() => { onAction(turnUndead); setDrawer(null); }}>
+                  Expulsar — destruição · ação padrão
+                </button>
+              ) : (
+                <p className="mt-1 text-xs text-[#f6deb0]">
+                  A automação atual cobre apenas destruição pela expulsão normal, em condições elegíveis.
+                  {actor.turnUndeadMode === "rebuke" ? " Repreender e comandar ainda exigem o Mestre." : !actor.turnUndeadHasHolySymbol ? " Requer símbolo sagrado no inventário." : " Fuga, alvos sem dados completos e Expulsão Maior ainda exigem o Mestre."}
+                </p>
+              )}
+              <p className="mt-1 text-xs text-[#f6deb0]">Compartilha tentativas com Metamagia Divina.</p>
+            </div>
           )}
           {divineWholeness && (
             <button

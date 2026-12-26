@@ -119,6 +119,12 @@ function redactEnemyCombatant(
       combatant: {
         ...structuredClone(c),
         hitDiceCount: undefined,
+        turnResistance: undefined,
+        turnUndeadLevel: undefined,
+        turnUndeadMode: undefined,
+        turnUndeadReligionBonus: undefined,
+        turnUndeadGlory: undefined,
+        turnUndeadHasHolySymbol: undefined,
         abilitiesSpec: undefined,
         spells: [],
         spellSlots: [],

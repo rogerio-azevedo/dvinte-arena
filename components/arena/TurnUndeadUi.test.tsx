@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ActionBar } from "./ActionBar";
+import { applyAction, getLegalActions, startCombat } from "@/lib/rules/combat/engine";
+import { makeCombatant } from "@/lib/rules/combat/factory";
+import type { CombatAction } from "@/lib/rules/types";
+
+afterEach(cleanup);
+test("Táticas mostra saldo, só executa opção legal e despacha destruição",()=>{
+  const abilities={str:10,dex:10,con:10,int:10,wis:16,cha:16};
+  const caster=makeCombatant({id:"turner-ui",name:"Clérigo",team:"party",position:{x:2,y:2},hp:30,bab:1,attacks:[],abilities});
+  Object.assign(caster,{turnUndeadLevel:9,turnUndeadMode:"turn",turnUndeadHasHolySymbol:true,
+    turnUndeadMax:6,turnUndeadRemaining:6,turnUndeadSpent:0});
+  const foe=makeCombatant({id:"skeleton-ui",name:"Esqueleto",team:"monsters",position:{x:4,y:2},hp:30,bab:1,
+    attacks:[],abilities,undead:true,hitDiceCount:1,turnResistance:0});
+  const state=startCombat({seed:90,party:[caster],monsters:[foe],map:{width:10,height:10,walls:[]}});
+  state.turnIndex=state.initiative.findIndex(x=>x.id===caster.id);
+  const live=state.combatants.find(c=>c.id===caster.id)!;
+  const click=vi.fn<(a:CombatAction)=>void>();
+  const props={actor:live,mode:"attack" as const,spellId:null,legal:getLegalActions(state),hint:"Escolha",disabled:false,
+    phone:true,combatantNames:{"skeleton-ui":"Esqueleto"},onMode:()=>{},onSpell:()=>{},onAction:click};
+  render(<ActionBar {...props}/>);
+  fireEvent.click(screen.getByRole("button",{name:/Táticas/i}));
+  expect(screen.getByText("6/6")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button",{name:/Expulsar — destruição/i}));
+  const act=click.mock.calls[0][0];
+  expect(act).toEqual({type:"turn-undead",actorId:caster.id});
+  expect(applyAction(state,act).combatants.find(c=>c.id===foe.id)?.conditions).toContain("dead");
+  cleanup();
+  live.turnUndeadHasHolySymbol=false;
+  render(<ActionBar {...props} legal={getLegalActions(state)}/>);
+  fireEvent.click(screen.getByRole("button",{name:/Táticas/i}));
+  expect(screen.queryByRole("button",{name:/Expulsar — destruição/i})).toBeNull();
+  expect(screen.getByText(/Requer símbolo sagrado/)).toBeTruthy();
+});

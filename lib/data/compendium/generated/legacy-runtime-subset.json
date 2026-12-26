@@ -4652,6 +4652,104 @@
     }
   },
   {
+    "id": "holy-symbol-silver",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Símbolo sagrado de prata",
+    "nameEn": "Holy symbol, silver",
+    "aliases": [
+      "holy symbol, silver",
+      "símbolo sagrado de prata",
+      "holy-symbol-silver"
+    ],
+    "tags": [
+      "bens",
+      "tool-kit"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#holy-symbol-silver",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Ferramentas e kits de perícia · 25 gp · 1 lb.",
+    "descriptionPt": "Símbolo sagrado de prata (Ferramentas e kits de perícia). Preço de referência: 25 gp; peso 1 lb.",
+    "descriptionEn": "Holy symbol, silver (tool-kit): Cost 25 gp; Weight 1 lb..",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "tool-kit",
+    "price": {
+      "kind": "priced",
+      "amountCp": 2500
+    },
+    "weightLb": 1,
+    "bonuses": []
+  },
+  {
+    "id": "holy-symbol-wooden",
+    "ruleset": "srd-3.5",
+    "rulesVersion": "srd-3.5-v1",
+    "editionScope": "core",
+    "namePt": "Símbolo sagrado de madeira",
+    "nameEn": "Holy symbol, wooden",
+    "aliases": [
+      "holy symbol, wooden",
+      "símbolo sagrado de madeira",
+      "holy-symbol-wooden"
+    ],
+    "tags": [
+      "bens",
+      "tool-kit"
+    ],
+    "source": {
+      "collection": "Revised System Reference Document v3.5",
+      "file": "basic-rules-and-legal/equipment.md",
+      "anchor": "table-goods-and-services#holy-symbol-wooden",
+      "commit": "c7f30a0ce11a579f75456746f278a4c75f67b4c1",
+      "license": "OGL-1.0a",
+      "oglStatus": "open-game-content"
+    },
+    "translation": {
+      "status": "structured-pt",
+      "wave": 1
+    },
+    "summaryPt": "Ferramentas e kits de perícia · 1 gp",
+    "descriptionPt": "Símbolo sagrado de madeira (Ferramentas e kits de perícia). Preço de referência: 1 gp.",
+    "descriptionEn": "Holy symbol, wooden (tool-kit): Cost 1 gp.",
+    "support": "reference",
+    "supportedModes": [
+      "compendium",
+      "shop",
+      "sheet",
+      "mesa"
+    ],
+    "relatedIds": [],
+    "kind": "goods",
+    "slot": "goods",
+    "category": "tool-kit",
+    "price": {
+      "kind": "priced",
+      "amountCp": 100
+    },
+    "weightLb": null,
+    "bonuses": []
+  },
+  {
     "id": "holy-water",
     "ruleset": "srd-3.5",
     "rulesVersion": "srd-3.5-v1",
