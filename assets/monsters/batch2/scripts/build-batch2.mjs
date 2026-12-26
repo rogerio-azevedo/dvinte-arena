@@ -33,10 +33,11 @@ function env(t,pts){
  }
  return pts.at(-1)[1];
 }
-function baked(name,seconds,nodes,morphs,pose) {
+function baked(name,seconds,nodes,morphs,pose,contact) {
  const count=Math.ceil(seconds*30),time=[], state=nodes.map(()=>({p:[],q:[],s:[]})), morphState=morphs.map(()=>[]);
  for(let i=0;i<=count;i++){
-  const t=i/count;time.push(seconds*t);pose(t);
+  const t=contact && i===Math.round(count*contact) ? contact : i/count;
+  time.push(seconds*t);pose(t);
   nodes.forEach((n,j)=>{state[j].p.push(...n.position.toArray());state[j].q.push(...n.quaternion.toArray());state[j].s.push(...n.scale.toArray())});
   morphs.forEach((n,j)=>morphState[j].push(...n.morphTargetInfluences));
  }
@@ -46,7 +47,7 @@ function baked(name,seconds,nodes,morphs,pose) {
  new T.VectorKeyframeTrack(n.name+'.scale',time,state[j].s)]),
  ...morphs.map((n,j)=>new T.NumberKeyframeTrack(n.name+'.morphTargetInfluences',time,morphState[j]))]);
 }
-const buildClips=(nodes,morphs,pose,seconds)=>['Idle','Walk','Attack','Hit','Death'].map((name,i)=>baked(name,seconds[i],nodes,morphs,t=>pose(name,t)));
+const buildClips=(nodes,morphs,pose,seconds,contact)=>['Idle','Walk','Attack','Hit','Death'].map((name,i)=>baked(name,seconds[i],nodes,morphs,t=>pose(name,t),name==='Attack'?contact:undefined));
 function setMorphs(o, transforms){
  const pos=o.geometry.attributes.position;
  o.geometry.morphAttributes.position=transforms.map(([name,fn])=>{
@@ -58,10 +59,16 @@ function setMorphs(o, transforms){
 }
 function gargoyle(){
  const scene=new T.Scene();scene.name='Gargula_Valdoria';
+ const attackSeconds=1.42, cueMs=834, contact=cueMs/(1000*attackSeconds);
  const core=group(scene,'GargCore',[0,.53,0]), spine=group(core,'GargSpine',[0,.076,0]), skull=group(spine,'GargSkull',[0,.368,.125]), jaw=group(skull,'GargJaw',[0,-.042,.05]), tail=group(core,'GargTail',[0,.02,-.205]), tip=group(tail,'GargTailEnd',[0,-.12,-.21]);
- const slate=mat('Ardósia desbastada',0x68777a), basalt=mat('Basalto azul',0x404952), light=mat('Ponta de calcário',0xa0a6a0), dark=mat('Sombra cinzelada',0x282f36);
- const rust=mat('Oxidação de bronze',0x5f8b7f), moss=mat('Líquen seco',0x748063), membrane=[mat('Basalto laminado',0x4d5561,{side:T.DoubleSide}),mat('Face mineral azulada',0x606a73,{side:T.DoubleSide}),mat('Face mineral grafite',0x3d4653,{side:T.DoubleSide})];
- const gleam=mat('Fresta de âmbar',0xffbc79,{emissive:0xcd6a1f,emissiveIntensity:.58});
+ const slate=mat('Ardósia desbastada',0x708495), basalt=mat('Basalto azul',0x33405a), light=mat('Ponta de calcário',0xd3cbb6), dark=mat('Sombra cinzelada',0x182235);
+ const rust=mat('Oxidação de bronze',0x5f8b7f), moss=mat('Líquen seco',0x748063), membrane=[mat('Basalto laminado',0x3f5266,{side:T.DoubleSide}),mat('Face mineral azulada',0x516987,{side:T.DoubleSide}),mat('Face mineral grafite',0x3d4653,{side:T.DoubleSide})];
+ const gleam=mat('Fresta de âmbar',0xffc343,{emissive:0xcd6a1f,emissiveIntensity:.58});
+ const bronze=mat('Pátina dourada',0xcf9039), jade=mat('Fissura de verdete',0x46b0a1);
+ skull.scale.setScalar(1.18);
+ ico(spine,'Fecho',[0,.173,.26],[.095,.116,.04],dark);
+ ico(spine,'Selo de bronze',[0,.173,.276],[.071,.096,.035],bronze);
+ ico(spine,'Brasa',[0,.173,.299],[.043,.061,.025],gleam);
  ell(core,'Quadril mineral',[0,.056,0],[.2,.16,.177],basalt,11);
  ell(spine,'Torso de pedra',[0,.146,.004],[.222,.244,.2],slate,12);
  ell(spine,'Peitoral de gárgula',[0,.176,.152],[.192,.151,.101],slate,11);
@@ -75,12 +82,18 @@ function gargoyle(){
  ell(jaw,'Mandíbula articulada',[0,-.022,.067],[.103,.038,.092],slate,11);
  ell(jaw,'Boca',[0,.005,.08],[.08,.014,.074],dark,9);
  for(const s of [-1,1]){
+  rod(spine,'Placa peitoral',[s*.046,.196,.253],[s*.224,.301,.119],.038,.068,basalt,5);
+  rod(spine,'Friso',[s*.048,.189,.281],[s*.216,.276,.169],.014,.02,bronze,5);
+  rod(skull,'Friso frontal',[0,.107,.136],[s*.109,.151,.073],.015,.023,bronze,5);
+  rod(skull,'Orelha pétrea',[s*.108,.065,.024],[s*.231,.125,-.06],.056,.003,slate,5);
+  rod(skull,'Presa',[s*.074,-.029,.176],[s*.076,-.094,.193],.02,.002,light,6);
+  ell(skull,'Narina',[s*.031,.022,.196],[.012,.011,.014],dark,7);
   ell(skull,'Órbita afundada',[s*.068,.065,.101],[.053,.028,.03],dark,9).rotation.z=s*.24;
-  ell(skull,'Olho em brasa',[s*.069,.064,.125],[.029,.012,.009],gleam,9).rotation.z=s*.28;
+  ell(skull,'Olho em brasa',[s*.069,.062,.134],[.042,.022,.019],gleam,9).rotation.z=s*.28;
   rod(skull,'Supercílio',[s*.023,.082,.133],[s*.115,.108,.085],.024,.038,basalt,5);
   ell(skull,'Malar',[s*.111,-.013,.073],[.055,.057,.069],slate,8);
-  rod(skull,'Chifre de base',[s*.085,.143,-.031],[s*.143,.206,-.084],.051,.034,basalt,7);
-  rod(skull,'Chifre curvo',[s*.143,.206,-.084],[s*.13,.279,-.132],.035,.002,light,7);
+  rod(skull,'Chifre de base',[s*.085,.143,-.031],[s*.194,.222,-.048],.069,.046,basalt,7);
+  rod(skull,'Chifre curvo',[s*.194,.222,-.048],[s*.159,.323,-.104],.046,.002,light,7);
   rod(skull,'Colmilho superior',[s*.063,-.034,.159],[s*.068,-.069,.161],.012,.002,light,6);
   ico(skull,'Orelha angular',[s*.135,.057,-.022],[.054,.052,.066],basalt).rotation.z=s*.48;
  }
@@ -93,14 +106,21 @@ function gargoyle(){
   const side=s<0?'L':'R', arm=group(spine,'GargArm'+side,[s*.208,.234,.023]), fore=group(arm,'GargFore'+side,[0,-.22,0]),
     leg=group(core,'GargLeg'+side,[s*.127,-.013,.005]), shin=group(leg,'GargShin'+side,[0,-.228,.008]), foot=group(shin,'GargFoot'+side,[0,-.226,-.007]);
   ico(arm,'Ombro talhado',[0,-.03,0],[.119,.125,.106],slate).rotation.z=s*.27;
+  ico(arm,'Couraça mineral',[s*.037,.011,.006],[.139,.107,.137],basalt);
+  ico(arm,'Cornija',[s*.052,.043,.006],[.123,.074,.126],slate);
+  rod(arm,'Pináculo',[s*.081,.071,.015],[s*.139,.171,-.017],.052,.002,light,5);
+  rod(fore,'Bracelete',[0,-.115,0],[0,-.149,0],.085,.08,bronze,7);
+  rod(fore,'Bracelete de pedra',[0,-.061,0],[0,-.115,0],.094,.085,slate,7);
+  rod(fore,'Fenda',[s*.052,-.055,.066],[s*.008,-.107,.086],.011,.005,jade,5);
   rod(arm,'Braço forte',[0,-.035,0],[0,-.23,0],.078,.052,slate);
   ico(fore,'Antebraço lascado',[0,-.088,0],[.076,.117,.071],basalt).rotation.z=-s*.14;
   rod(fore,'Placa externa',[s*.051,-.045,-.024],[s*.071,-.137,-.016],.041,.017,slate,6);
   ell(fore,'Mão contraída',[0,-.189,.009],[.075,.072,.067],slate,9);
   for(let i=-1;i<=1;i++){
-    const u=.036*i;rod(fore,'Dedos da garra',[u,-.195,.027],[u*1.04,-.261,.074],.024,.017,basalt,6);
-    rod(fore,'Garra',[u*1.04,-.256,.073],[u*.81,-.28,.116],.016,.001,light,6);
+    const u=.047*i;rod(fore,'Dedos da garra',[u,-.195,.027],[u*1.04,-.261,.074],.024,.017,basalt,6);
+    rod(fore,'Garra',[u*1.04,-.256,.073],[u*.87,-.335,.143],.023,.001,light,6);
   }
+  group(fore,'Claw_'+side,[0,-.335,.143]);
   ell(leg,'Coxa',[0,-.082,.018],[.095,.151,.105],slate,10);
   rod(shin,'Canela curta',[0,.012,0],[0,-.222,0],.065,.041,basalt);
   ico(shin,'Joelho',[0,-.035,.017],[.071,.072,.077],slate);
@@ -120,38 +140,71 @@ function gargoyle(){
    const x=s*(.205+i*.093),y=.159+i*.052;
    rod(wing,'Crosta mineral',[x,y,.003-i*.025],[x+s*.053,y+.035,-.007-i*.03],.012,.003,i%2?moss:rust,5);
   }
+  for(const i of [3,6,8]){
+   rod(wing,'Nervura',W[2],W[i],.017,.003,basalt,5);
+   ico(wing,'Dente',W[i],[.026,.061,.026],light);
+  }
+  rod(wing,'Nó de cobre',W[2],[s*.55,.48,-.108],.037,.009,bronze,6);
   wings.push({s,wing});
  }
  rod(spine,'Fissura patinada',[.107,.253,.163],[.155,.264,.133],.008,.004,rust,5);
  const nodes=[core,spine,skull,jaw,tail,tip,...limbs.flatMap(x=>[x.arm,x.fore,x.leg,x.shin,x.foot]),...wings.map(w=>w.wing)];
+ // Batch static facets in each joint's own coordinates. Keep the glowing inlays independent.
+ const stone=mat('Pedra do desfiladeiro',0xffffff,{vertexColors:true,side:T.DoubleSide});
+ for(const node of nodes){
+  const parts=node.children.filter(part=>part.isMesh && part.material!==gleam);
+  if(parts.length<2)continue;
+  const xyz=[],rgb=[];
+  for(const part of parts){
+   part.updateMatrix();
+   const g=part.geometry.index?part.geometry.toNonIndexed():part.geometry;
+   const positions=g.applyMatrix4(part.matrix).attributes.position;
+   xyz.push(...positions.array);
+   const color=part.material.color.toArray().map(v=>Math.round(255*v));
+   for(let i=0;i<positions.count;i++)rgb.push(...color);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('color',new T.Uint8BufferAttribute(rgb,3,true));
+  node.remove(...parts);
+  mesh(node,node.name+'_Stone',geometry,stone);
+ }
  function pose(mode,t){
    const w=mode==='Walk',a=mode==='Attack', p=TAU*t;
    const hit=mode==='Hit'?Math.sin(Math.PI*t)**2:0;
    const death=mode==='Death'?env(t,[[0,0],[.2,.03],[.69,1],[1,1]]):0;
    const lift=a?env(t,[[0,0],[.18,.03],[.39,.475],[.53,.33],[.62,.105],[.78,0],[1,0]]):w?.27+.083*(.5-.5*Math.cos(2*p)):0;
-   const surge=a?env(t,[[0,0],[.19,-.092],[.40,.01],[.55,.265],[.64,.4],[.8,.076],[1,0]]):0;
-   const rake=a?env(t,[[0,0],[.22,-.18],[.39,-.40],[.52,.54],[.60,1],[.75,.24],[1,0]]):0;
+   const surge=a?env(t,[[0,0],[.19,-.092],[.40,.01],[.55,.265],[contact,.45],[.8,.076],[1,0]]):0;
+   const rake=a?env(t,[[0,0],[.22,-.18],[.39,-.40],[.52,.54],[contact,1],[.75,.24],[1,0]]):0;
    const spread=a?env(t,[[0,0],[.21,.36],[.4,1],[.57,.93],[.72,.63],[1,0]]):w?1:0;
    const idle=Math.sin(p);
    core.position.set(hit*.032,.53+lift+(a?0:.010*idle)-.34*death-.048*hit,surge-.095*hit);
-   E(core,.12+.29*rake-.08*spread-.16*hit+.37*death,.10*rake,.05*hit+1.28*death);
+   E(core,.12+.29*rake-.08*spread-.16*hit+1.08*death,.10*rake,.05*hit+0.11*death);
    E(spine,.04-.21*rake-.06*idle,.09*rake-.07*hit,0);
    E(skull,.052+.13*rake-.11*spread+.06*idle+.14*hit,-.072*rake,0);E(jaw,.10+.40*Math.max(0,rake)+.10*hit,0,0);
-   E(tail,.09-.23*spread,.19*idle+.35*rake,0);E(tip,.18-.11*idle,.16*idle,0);
+   E(tail,.09-.23*spread-1.7*death,.19*idle+.35*rake,0);E(tip,.18-.11*idle-.75*death,.16*idle,0);
    for(const {s,arm,fore,leg,shin,foot} of limbs){
     const cycle=Math.sin(p+s*.48);
-    E(arm,.37-1.75*rake-.64*spread+(w?.16*cycle:0)+.45*death,.23*s*spread,s*(.16+.23*spread+.10*death));
-    E(fore,-.83+.42*Math.max(0,rake)-.11*spread,0,-s*.09*rake);
-    E(leg,-.20-.48*spread+(w?.15*cycle:0)+.38*death,0,-s*.055);
-    E(shin,.29+.87*spread+.30*death);E(foot,-.12-.20*spread,0,s*.09);
+    E(arm,.37-1.54*rake-.34*spread+(w?.16*cycle:0)+.49*death,.23*s*spread,s*(.16+.23*spread+.10*death));
+    E(fore,-.83+.69*Math.max(0,rake)-.11*spread,0,-s*.09*rake);
+    E(leg,-.20-.48*spread+(w?.15*cycle:0)+.64*death,0,-s*.055);
+    E(shin,.29+.87*spread+.16*death);E(foot,-.12-.20*spread-1.14*death,0,s*.09);
    }
    for(const {s,wing} of wings){
     const flap=w?Math.sin(2*p-.25):a?Math.sin(2.5*p-.50):0;
-    E(wing,-.18+.15*spread-.44*death,s*(.78-.67*spread+.43*death),s*(-.42+spread*(.76*flap+.43)+.48*death+.032*idle));
+    wing.scale.set(.84+.16*spread-.39*death,1,1);
+    E(wing,-.18+.15*spread+.24*death,s*(0.83-.74*spread-.85*death),s*(-.05+spread*(.76*flap+.05)-.49*death+.032*idle));
+   }
+   // Contact is solved before export so the claws and jaw stop on the base.
+   if(mode==='Walk'||mode==='Attack')core.position.y-=groundOffset;
+   else {
+    core.position.y-=new T.Box3().setFromObject(scene,true).min.y;
    }
  }
- const clips=buildClips(nodes,[],pose,[1.83,1.06,1.42,.53,1.29]);pose('Idle',0);
- return {scene,clips,spec:{id:'gargula',name:'Gárgula',chapter:7,size:'medium',footprintCells:1,targetHeight:1.06,attackClip:'Attack',impactCueMs:834,flying:true,notes:'Porte Médio no SRD. Ardósia talhada, olhos de âmbar, asas minerais abertas no voo e mergulho que fecha com garras. Altura de voo e mergulho embutidas no clipe; não somar outro lift automático.'},testNodes:['GargWingL','GargArmR'],root:'GargCore'};
+ pose('Idle',0);
+ const groundOffset=.53-core.position.y;
+ const clips=buildClips(nodes,[],pose,[1.83,1.06,attackSeconds,.53,1.29],contact);pose('Idle',0);
+ return {scene,clips,spec:{id:'gargula',name:'Gárgula',chapter:7,size:'medium',footprintCells:1,targetHeight:1.06,attackClip:'Attack',impactCueMs:cueMs,flying:true,notes:'Porte Médio no SRD. Ardósia talhada, olhos de âmbar, asas minerais abertas no voo e mergulho que fecha com garras. Altura de voo e mergulho embutidas no clipe; não somar outro lift automático.'},testNodes:['GargWingL','GargArmR'],root:'GargCore'};
 }
 function roundedCube(sx,sy,sz,r){
  const g=new T.BoxGeometry(sx,sy,sz,9,9,9), a=g.attributes.position, n=g.attributes.normal;
@@ -314,7 +367,7 @@ const models=[];
 for(const definition of definitions){
  const {scene,clips,spec,testNodes,morph,root}=definition(), file=resolve(rootDir,'glbs',spec.id+'.glb');
  scene.updateMatrixWorld(true);
- if(!mode||mode==='build'){
+ if(!mode||mode==='build'||(mode==='gargula'&&spec.id==='gargula')){
   const baseMin=new T.Box3().setFromObject(scene,true).min.y;
   if(Math.abs(baseMin)>.001){
    for(const child of scene.children)child.position.y-=baseMin;
