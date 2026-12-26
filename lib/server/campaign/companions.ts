@@ -8,6 +8,7 @@ import {
 } from "@/lib/db/schema";
 import {
   createStoryCompanionSnapshot,
+  storyMechanicalLegacyAudit,
   type StoryAuthorizedCompanionSource,
 } from "@/lib/campaign/companions";
 import type { CampaignSaveV1 } from "@/lib/campaign/types";
@@ -43,8 +44,7 @@ function rowToCharacterCompanionRecord(
     feats: [...(cfg.feats ?? [])],
     skillRanks: { ...(cfg.skillRanks ?? {}) },
     ...(cfg.bardingArmorId !== undefined ? { bardingArmorId: cfg.bardingArmorId } : {}),
-    ...(cfg.allowedGearNotes ? { allowedGearNotes: [...cfg.allowedGearNotes] } : {}),
-    ...(cfg.legacyAudit ? { legacyAudit: structuredClone(cfg.legacyAudit) } : {}),
+    ...(storyMechanicalLegacyAudit(cfg.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(cfg.legacyAudit) } : {}),
     vitals: structuredClone(row.vitals),
     revision: row.revision,
     createdAt: row.createdAt.toISOString(),
@@ -96,6 +96,7 @@ export async function listAuthorizedCharacterCompanionsForUser(
     .where(
       and(
         eq(heroCompanion.ownerContext, "character"),
+        eq(heroCompanion.kind, "animal-companion"),
         eq(heroCompanion.ownerUserId, input.userId),
         eq(heroCompanion.status, "active"),
         inArray(heroCompanion.ownerEntityId, [...buildById.keys()]),
@@ -107,7 +108,7 @@ export async function listAuthorizedCharacterCompanionsForUser(
   const results: StoryAuthorizedCompanionSource[] = [];
 
   for (const row of compRows) {
-    if (row.ownerContext !== "character" || row.ownerUserId !== input.userId) continue;
+    if (row.ownerContext !== "character" || row.kind !== "animal-companion" || row.ownerUserId !== input.userId) continue;
     const ownerBuild = buildById.get(row.ownerEntityId);
     if (!ownerBuild) continue;
     const pairKey = `${row.ownerEntityId}:${row.kind}`;

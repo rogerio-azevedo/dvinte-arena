@@ -199,6 +199,16 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     expect(dinoSnap!.ownerContext).toBe("character");
     expect(dinoSnap!.campaignId).toBeUndefined();
     expect(dinoSnap!.notes).toBeUndefined();
+    const woundedSource = { ...globalDino, notes: "segredo", allowedGearNotes: ["nota privada"],
+      legacyAudit: { authorizedByUserId: "private-id", authorizedAt: NOW, sourceRef: "private-ref", historicalMaxHp: 39, pendingReviewNotesPt: ["private-note"] },
+      vitals: { ...globalDino.vitals, currentHp: 17, nonlethalDamage: 3, conditions: ["fatigued"] as const },
+    };
+    const wounded = createStoryCompanionSnapshot({ sourceCompanion: { ...woundedSource, vitals: { ...woundedSource.vitals, conditions: [...woundedSource.vitals.conditions] } }, ownerHero: summitStory, ownerUserId: "user-a", timestamp: NOW })!;
+    expect(wounded.vitals.currentHp).toBe(17);
+    expect(wounded.vitals.nonlethalDamage).toBe(3);
+    expect(wounded.vitals.conditions).toContain("fatigued");
+    expect(JSON.stringify(wounded)).not.toMatch(/segredo|nota privada|private-id|private-ref|private-note/);
+
 
     let save = configureCampaign(
       createInitialCampaignSave([summitStory, ramzaStory, guntherStory], NOW),
@@ -433,7 +443,7 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
       companionSources: { [summit.id]: "char_j_summit" },
     });
 
-    // Conclui Capítulo 1 com Dino ferido (-9 PV) e fatigado -> descanso de fim de capítulo restaura Dino vivo
+    // Conclui Capítulo 1 com Dino ferido (-9 PV) e fatigado; sem descanso explícito, preserva vitais.
     save = startChapterCombat(save, FIRST_CHAPTER_ID, NOW);
     const dinoCid = companionCombatantId(dinoSnap.id);
     const ch1DamagedCombat: CombatState = {
@@ -471,10 +481,10 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     );
     expect(naturalRested[0]!.vitals.conditions).not.toContain("fatigued");
 
-    // Fim do Capítulo 1 aplica descanso completo entre capítulos (apenas para vivos)
+    // Final de capítulo sozinho não concede descanso gratuito.
     save = finishChapterScreen(reloadedMid, NOW);
-    expect(save.companions![0]!.vitals.currentHp).toBe(save.companions![0]!.vitals.maxHp);
-    expect(save.companions![0]!.vitals.conditions).toEqual([]);
+    expect(save.companions![0]!.vitals.currentHp).toBe(initialMaxHp - 9);
+    expect(save.companions![0]!.vitals.conditions).toContain("fatigued");
 
     // Capítulo 2 (Jornada multi-encontros: ambush -> tome -> capataz)
     save = openChapterIntro(save, CH2, NOW);
@@ -482,6 +492,7 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     save = startJourneyEncounter(save, NOW);
     const enc1Dino = save.activeCombat!.combatants.find((c) => c.id === dinoCid)!;
     expect(enc1Dino).toBeDefined();
+    expect(enc1Dino.hp).toBe(initialMaxHp - 9);
 
     // Encontro 1 do Cap. 2: Dino sofre 11 de dano e fica fatigado, sobrevive, grupo vence
     const enc1EndCombat: CombatState = {
@@ -960,6 +971,8 @@ describe("Modo História · Companheiro Animal (Fleshraker Dino, Solo + Coop, Jo
     const projA = projectCoopStateForPlayer(state, "player-a");
     expect(projA.progress.companions).toHaveLength(1);
     expect(projA.progress.companions![0]!.notes).toBeUndefined();
+    expect(projA.progress.companionSources).toBeUndefined();
+    expect(projA.progress.checkpoint?.companionsSnapshot).toBeUndefined();
 
     // Settlements geram recompensas APENAS para heróis (heroA e heroB), NUNCA para Dino!
     const won = winCombat(restored);

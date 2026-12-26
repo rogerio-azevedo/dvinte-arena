@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArenaClient } from "@/components/ArenaClient";
 import { CharacterWizard } from "@/components/CharacterWizard";
 import { stepMonsterAction } from "@/lib/ai/tactics";
@@ -178,6 +178,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   const [exploreHeroId, setExploreHeroId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
+  const companionStartPending = useRef(false);
   const [accountCompanions, setAccountCompanions] = useState<StoryAuthorizedCompanionSource[]>([]);
 
   useEffect(() => {
@@ -207,7 +208,7 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
   // Hidrata saves Solo (inclusive saves legados) SOMENTE em transição segura fora de combate ativo.
   useEffect(() => {
     if (accountCompanions.length === 0) return;
-    if (save.phase === "combat" && save.activeCombat?.status === "active") return;
+    if (save.activeCombat?.status === "active") return;
     const reconciled = reconcileStorySaveCompanions(save, accountCompanions);
     if (reconciled !== save) {
       commitCampaignSave(reconciled);
@@ -475,24 +476,46 @@ export function CampaignClient({ store = legacyCampaignStore, onSelectSave }: {
     commitCampaignSave(openChapterIntro(prepareNewCampaign(save), chapterId));
   }
 
-  function handleStartCombat(chapterId: string) {
-    try {
-      setError(null);
-      setPresenting(false);
-      const current = getClientCampaignSnapshot().save;
-      const prepared = reconcileStorySaveCompanions(current, accountCompanions);
-      commitCampaignSave(startChapterCombat(prepared, chapterId));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Não foi possível iniciar o capítulo.");
+  function enterCombatWithAuthorizedCompanions(chapterId: string, retry: boolean) {
+    if (companionStartPending.current) return;
+    setError(null);
+    setPresenting(false);
+    const initial = getClientCampaignSnapshot().save;
+    if (initial.activeCombat?.status === "active") {
+      if (!retry) commitCampaignSave(startChapterCombat(initial, chapterId));
+      return;
     }
+    const missing = initial.party.some(hero => Boolean(sourceCharacterIdFromStoryHeroId(hero.id)) &&
+      !initial.companions?.some(comp => comp.ownerEntityId === hero.id));
+    const enter = (sources: StoryAuthorizedCompanionSource[]) => {
+      const current = getClientCampaignSnapshot().save;
+      // A late fetch may not start a different chapter/scene or mutate an active combat.
+      if (current.activeChapterId !== initial.activeChapterId || current.phase !== initial.phase ||
+        journeyStage(current)?.id !== journeyStage(initial)?.id || current.activeCombat?.status === "active") return;
+      const prepared = reconcileStorySaveCompanions(current, sources);
+      commitCampaignSave(retry ? restartChapterFromCheckpoint(prepared) : startChapterCombat(prepared, chapterId));
+    };
+    if (!missing || charactersAuthStatus === "guest") {
+      try { enter(accountCompanions); } catch (err) {
+        setError(err instanceof Error ? err.message : "Não foi possível iniciar o capítulo.");
+      }
+      return;
+    }
+    // The account roster and companion endpoint are fetched independently. Don't
+    // let a fast click start a fight before the authorized companion fetch completes.
+    companionStartPending.current = true;
+    void fetchStoryAccountCompanions({ strict: true })
+      .then(sources => { setAccountCompanions(sources); enter(sources); })
+      .catch(err => setError(err instanceof Error ? err.message : "Não foi possível consultar os companheiros."))
+      .finally(() => { companionStartPending.current = false; });
+  }
+
+  function handleStartCombat(chapterId: string) {
+    enterCombatWithAuthorizedCompanions(chapterId, false);
   }
 
   function handleRestartCheckpoint() {
-    setError(null);
-    setPresenting(false);
-    const current = getClientCampaignSnapshot().save;
-    const prepared = reconcileStorySaveCompanions(current, accountCompanions);
-    commitCampaignSave(restartChapterFromCheckpoint(prepared));
+    enterCombatWithAuthorizedCompanions(save.activeChapterId, true);
   }
 
   function handleResetPilot() {

@@ -19,6 +19,7 @@ import {
   isPlayerControlledStoryCombatant,
   parseCompanionSources,
   parseStoryCompanions,
+  sanitizeStoryCompanionProjection,
 } from "@/lib/campaign/companions";
 import { isSavedAdaptivePlan } from "@/lib/campaign/encounter";
 import {
@@ -738,6 +739,19 @@ export function projectCoopStateForPlayer(
   campCue: EphemeralCueBroadcast | null;
 } {
   const baseProgress = snapshot(save).progress;
+  // Source IDs and private checkpoint copies are server-only. The camp displays
+  // only the mechanical snapshots of the active group, not the reserve roster.
+  delete baseProgress.companionSources;
+  if (baseProgress.checkpoint?.companionsSnapshot) {
+    const { companionsSnapshot: _snapshot, ...safeCheckpoint } = baseProgress.checkpoint;
+    void _snapshot;
+    baseProgress.checkpoint = safeCheckpoint;
+  }
+  if (baseProgress.companions) {
+    baseProgress.companions = baseProgress.companions
+      .filter(c => save.party.some(h => h.id === c.ownerEntityId))
+      .map(sanitizeStoryCompanionProjection);
+  }
   const myHero = save.party.find((h) => h.ownerId === actorId) ?? null;
 
   if (

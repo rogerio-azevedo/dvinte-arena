@@ -9,7 +9,6 @@ import { DEFAULT_CAMPAIGN_SETTINGS } from "./adaptive";
 import { createCampaignCampState } from "./camp";
 import {
   getActiveStoryCompanionsForParty,
-  restStoryCompanions,
   syncStoryCompanionsFromCombat,
 } from "./companions";
 import { buildCampaignChapterCombat } from "./encounter";
@@ -360,15 +359,9 @@ export function finishJourney(save: CampaignSaveV1, timestamp?: string): Campaig
   if (!progress || progress.completed || stage?.kind !== "ending" || !chapter?.journey || save.phase !== "chapter_scene" ||
       !chapter.journey.requiredEncounterIds.every((id) => progress.rewards[id])) return save;
   const updated: CampaignJourneyProgress = { ...progress, completed: true, completedStageIds: unique(progress.completedStageIds, stage.id) };
-  const restedCompanions = restStoryCompanions(
-    save.companions,
-    save.party,
-    { mode: "long-rest" },
-    timestamp,
-  );
+  // Final de capítulo não é, por si só, um descanso de 8 horas. Preservar vitais.
   return bump(save, {
     phase: "chapter_complete", journeys: storeJourney(save, updated), activeCombat: null, activeCombatVision: null, checkpoint: null, postCombat: null,
-    ...(restedCompanions !== undefined ? { companions: restedCompanions } : {}),
     completedChapterIds: unique(save.completedChapterIds, chapter.id),
     claimedRewards: { ...save.claimedRewards, [chapter.id]: save.claimedRewards[chapter.id] ?? {
       chapterId: chapter.id, grantedAt: timestamp ?? new Date().toISOString(), storyXpEach: 0,

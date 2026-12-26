@@ -26,8 +26,6 @@ const VALID_TOKEN_RE = /^[a-zA-Z0-9_:-]{1,128}$/;
 
 const VALID_KINDS: ReadonlySet<CompanionKind> = new Set([
   "animal-companion",
-  "familiar",
-  "special-mount",
 ]);
 
 const VALID_STATUSES: ReadonlySet<CompanionLifecycleStatus> = new Set([
@@ -145,6 +143,26 @@ export function sourceCharacterIdFromStoryHeroId(heroId: string): string | null 
   return raw.length > 0 ? raw : null;
 }
 
+/** Retém apenas o override mecânico já autorizado; nunca IDs, notas ou referências privadas. */
+export function storyMechanicalLegacyAudit(
+  audit: AnimalCompanionRecord["legacyAudit"],
+): AnimalCompanionRecord["legacyAudit"] {
+  if (!audit?.authorizedByUserId || !Number.isFinite(audit.historicalMaxHp) || (audit.historicalMaxHp ?? 0) < 1) return undefined;
+  return {
+    authorizedByUserId: "verified-story-snapshot",
+    authorizedAt: audit.authorizedAt,
+    historicalMaxHp: Math.floor(audit.historicalMaxHp!),
+    pendingReviewNotesPt: [],
+  };
+}
+
+export function sanitizeStoryCompanionProjection(record: AnimalCompanionRecord): AnimalCompanionRecord {
+  const { notes: _notes, campaignId: _campaignId, allowedGearNotes: _gear, legacyAudit, ...safe } = record;
+  void _notes; void _campaignId; void _gear;
+  const audit = storyMechanicalLegacyAudit(legacyAudit);
+  return { ...structuredClone(safe), ...(audit ? { legacyAudit: audit } : {}) };
+}
+
 /**
  * Cria um snapshot isolado de companheiro animal para uma aventura do Modo História:
  * - Aceita apenas `ownerContext === "character"` ativo e vivo.
@@ -159,7 +177,8 @@ export function createStoryCompanionSnapshot(input: {
   timestamp?: string;
 }): AnimalCompanionRecord | null {
   const { sourceCompanion, ownerHero, ownerUserId } = input;
-  if (sourceCompanion.ownerContext !== "character") return null;
+  if (sourceCompanion.ownerContext !== "character" || sourceCompanion.kind !== "animal-companion" ||
+      sourceCompanion.ownerUserId !== ownerUserId || (ownerHero.ownerId && ownerHero.ownerId !== ownerUserId)) return null;
   if (sourceCompanion.status !== "active") return null;
   if (isCompanionOfficiallyDead(sourceCompanion.vitals)) return null;
 
@@ -171,6 +190,9 @@ export function createStoryCompanionSnapshot(input: {
   }
 
   const ts = nowIso(input.timestamp);
+  const sourceVitals = parseCompanionVitals(sourceCompanion.vitals, sheet.maxHp, true);
+  if (!sourceVitals || isCompanionOfficiallyDead(sourceVitals)) return null;
+  const audit = storyMechanicalLegacyAudit(sourceCompanion.legacyAudit);
   return {
     id: storyCompanionSnapshotId(ownerHero.id, sourceCompanion.id),
     ownerContext: "character",
@@ -188,17 +210,12 @@ export function createStoryCompanionSnapshot(input: {
     ...(sourceCompanion.bardingArmorId !== undefined
       ? { bardingArmorId: sourceCompanion.bardingArmorId }
       : {}),
-    ...(sourceCompanion.allowedGearNotes
-      ? { allowedGearNotes: [...sourceCompanion.allowedGearNotes] }
-      : {}),
-    ...(sourceCompanion.legacyAudit
-      ? { legacyAudit: structuredClone(sourceCompanion.legacyAudit) }
-      : {}),
+    ...(audit ? { legacyAudit: audit } : {}),
+    // Esta é uma cópia persistente de História, não uma nova Arena com PV cheios.
     vitals: {
-      currentHp: sheet.maxHp,
+      ...sourceVitals,
+      currentHp: Math.min(sheet.maxHp, sourceVitals.currentHp),
       maxHp: sheet.maxHp,
-      nonlethalDamage: 0,
-      conditions: [],
       updatedAt: ts,
     },
     revision: 1,
@@ -393,7 +410,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
-      ...(rec.legacyAudit ? { legacyAudit: structuredClone(rec.legacyAudit) } : {}),
+      ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
     };
 
     let maxHpFromSheet = 1;
@@ -438,14 +455,7 @@ export function parseStoryCompanions(
       feats,
       skillRanks,
       ...(rec.bardingArmorId !== undefined ? { bardingArmorId: rec.bardingArmorId } : {}),
-      ...(Array.isArray(rec.allowedGearNotes)
-        ? {
-            allowedGearNotes: rec.allowedGearNotes.filter(
-              (n): n is string => typeof n === "string",
-            ),
-          }
-        : {}),
-      ...(rec.legacyAudit ? { legacyAudit: structuredClone(rec.legacyAudit) } : {}),
+      ...(storyMechanicalLegacyAudit(rec.legacyAudit) ? { legacyAudit: storyMechanicalLegacyAudit(rec.legacyAudit) } : {}),
       vitals,
       revision:
         typeof rec.revision === "number" && Number.isFinite(rec.revision) && rec.revision >= 1
@@ -683,7 +693,7 @@ export function reconcileStorySaveCompanions(
   timestamp?: string,
 ): CampaignSaveV1 {
   // Regra explícita de compatibilidade: nunca injetar no meio de um combate ativo!
-  if (save.phase === "combat" && save.activeCombat?.status === "active") {
+  if (save.activeCombat?.status === "active") {
     return save;
   }
   if (authorizedSources.length === 0) return save;

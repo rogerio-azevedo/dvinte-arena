@@ -12,7 +12,6 @@ import {
   getActiveStoryCompanionsForParty,
   parseCompanionSources,
   parseStoryCompanions,
-  restStoryCompanions,
   syncStoryCompanionsFromCombat,
 } from "./companions";
 import { buildCampaignChapterCombat, isSavedAdaptivePlan } from "./encounter";
@@ -709,19 +708,13 @@ export function finishChapterScreen(save: CampaignSaveV1, timestamp?: string): C
   if (!save.completedChapterIds.includes(save.activeChapterId)) {
     return save;
   }
-  const restedCompanions = restStoryCompanions(
-    save.companions,
-    save.party,
-    { mode: "long-rest" },
-    timestamp,
-  );
+  // Final de capítulo não é, por si só, um descanso de 8 horas. Preservar vitais.
   return bump(
     save,
     {
       phase: "chapter_complete",
       postCombat: null,
-      ...(restedCompanions !== undefined ? { companions: restedCompanions } : {}),
-    },
+      },
     timestamp,
   );
 }
