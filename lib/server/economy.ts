@@ -38,6 +38,7 @@ import { withoutOne } from "@/lib/game/inventory";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
+import { lockGlobalCharacterTx } from "./economy-locks";
 import { writeBuildAndSnapshot } from "./owned-build";
 
 const MAX_PROCESSED_KEYS = 50;
@@ -1129,6 +1130,7 @@ export async function executeCharacterEconomyCommand(
     };
   }
   return db.transaction(async (tx) => {
+    await lockGlobalCharacterTx(tx, characterId);
     const [row] = await tx
       .select()
       .from(character)

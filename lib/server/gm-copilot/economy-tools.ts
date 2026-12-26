@@ -22,6 +22,7 @@ import {
   shopPolicyFromCampaignSettings,
   type ShopPolicy,
 } from "@/lib/server/economy";
+import { computeCharacterEconomicStateHash } from "@/lib/server/economy-locks";
 import {
   checkActiveStateForShopTx,
   computeCartPreviewHash,
@@ -46,6 +47,7 @@ import {
   McpAuthzError,
   requireAuthorizedCampaignGrant,
   verifyUserAndPilotAccess,
+  verifyUserAndPilotAccessTx,
   writeCopilotAuditLog,
   type VerifiedMcpPrincipal,
 } from "./grants";
@@ -320,15 +322,15 @@ export async function runSearchShop(
   input: z.infer<typeof searchShopInputSchema>,
 ): Promise<ToolOutcome<Record<string, unknown>>> {
   try {
-    await verifyUserAndPilotAccess(principal);
+    const { consentedScopes } = await verifyUserAndPilotAccess(principal);
     const hasReadScope =
-      principal.tokenScopes.has("character:read") ||
-      principal.tokenScopes.has("campaign:shop:read") ||
-      principal.tokenScopes.has("campaign:read");
+      (principal.tokenScopes.has("character:read") && consentedScopes.has("character:read")) ||
+      (principal.tokenScopes.has("campaign:shop:read") && consentedScopes.has("campaign:shop:read")) ||
+      (principal.tokenScopes.has("campaign:read") && consentedScopes.has("campaign:read"));
 
     if (!hasReadScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente: requer "character:read", "campaign:shop:read" ou "campaign:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read", "campaign:shop:read" ou "campaign:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["character:read"],
@@ -341,10 +343,10 @@ export async function runSearchShop(
     let campaignPolicySummary: Record<string, unknown> | null = null;
 
     if (input.campaignId) {
-      // Valida que o principal tem acesso legítimo a esta campanha (GM grant ou hero shop grant)
+      // Valida autorização estritamente ANTES de consultar `gm_campaign.settings`
       let campSettings: typeof import("@/lib/db/schema").gmCampaign.$inferSelect.settings | null =
         null;
-      if (principal.tokenScopes.has("campaign:read")) {
+      if (principal.tokenScopes.has("campaign:read") && consentedScopes.has("campaign:read")) {
         try {
           await requireAuthorizedCampaignGrant(
             principal,
@@ -363,7 +365,11 @@ export async function runSearchShop(
           campSettings = null;
         }
       }
-      if (!campSettings && principal.tokenScopes.has("campaign:shop:read")) {
+      if (
+        !campSettings &&
+        principal.tokenScopes.has("campaign:shop:read") &&
+        consentedScopes.has("campaign:shop:read")
+      ) {
         const heroes = await listAuthorizedCampaignHeroesForPrincipal(principal, {
           campaignId: input.campaignId,
           requiredScope: "campaign:shop:read",
@@ -442,16 +448,18 @@ export async function runListMyCharacters(
   input: z.infer<typeof listMyCharactersInputSchema>,
 ): Promise<ToolOutcome<Record<string, unknown>>> {
   try {
-    await verifyUserAndPilotAccess(principal);
+    const { consentedScopes } = await verifyUserAndPilotAccess(principal);
 
     const wantsGlobal = input.contextType === "all" || input.contextType === "global";
     const wantsCampaign = input.contextType === "all" || input.contextType === "gm_hero";
-    const hasGlobalScope = principal.tokenScopes.has("character:read");
-    const hasCampaignScope = principal.tokenScopes.has("campaign:shop:read");
+    const hasGlobalScope =
+      principal.tokenScopes.has("character:read") && consentedScopes.has("character:read");
+    const hasCampaignScope =
+      principal.tokenScopes.has("campaign:shop:read") && consentedScopes.has("campaign:shop:read");
 
     if (input.contextType === "global" && !hasGlobalScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token: requer "character:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["character:read"],
@@ -459,7 +467,7 @@ export async function runListMyCharacters(
     }
     if (input.contextType === "gm_hero" && !hasCampaignScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token: requer "campaign:shop:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "campaign:shop:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["campaign:shop:read"],
@@ -467,7 +475,7 @@ export async function runListMyCharacters(
     }
     if (input.contextType === "all" && !hasGlobalScope && !hasCampaignScope) {
       throw new McpAuthzError(
-        'Escopo insuficiente no token: requer "character:read" e/ou "campaign:shop:read".',
+        'Escopo insuficiente no token ou consentimento OAuth: requer "character:read" e/ou "campaign:shop:read".',
         "INSUFFICIENT_SCOPE",
         403,
         ["character:read", "campaign:shop:read"],
@@ -609,9 +617,13 @@ export async function runListMyCharacters(
         },
         scopeAccess: {
           globalReadEnabled: hasGlobalScope,
-          globalWriteEnabled: principal.tokenScopes.has("character:shop:write"),
+          globalWriteEnabled:
+            principal.tokenScopes.has("character:shop:write") &&
+            consentedScopes.has("character:shop:write"),
           campaignHeroReadEnabled: hasCampaignScope,
-          campaignHeroWriteEnabled: principal.tokenScopes.has("campaign:shop:write"),
+          campaignHeroWriteEnabled:
+            principal.tokenScopes.has("campaign:shop:write") &&
+            consentedScopes.has("campaign:shop:write"),
         },
         notice:
           "Contextos global e gm_hero são sempre separados e nunca inferidos apenas pelo nome. Informe contextType + characterId (+ campaignId para gm_hero) nas próximas chamadas.",
@@ -861,11 +873,14 @@ export async function runPreviewCharacterShopCart(
       let ownerMaxCartCp: number | null = null;
       let activeState: Awaited<ReturnType<typeof checkActiveStateForShopTx>>;
 
+      const { consentedScopes } = await verifyUserAndPilotAccessTx(tx, principal);
+
       if (input.contextType === "global") {
         requiredWriteScope = "character:shop:write";
-        const readScope = principal.tokenScopes.has("character:read")
-          ? "character:read"
-          : "character:shop:write";
+        const readScope =
+          principal.tokenScopes.has("character:read") && consentedScopes.has("character:read")
+            ? "character:read"
+            : "character:shop:write";
         const grant = await requireAuthorizedGlobalCharacterGrantTx(
           tx,
           principal,
@@ -897,9 +912,11 @@ export async function runPreviewCharacterShopCart(
         };
       } else {
         requiredWriteScope = "campaign:shop:write";
-        const readScope = principal.tokenScopes.has("campaign:shop:read")
-          ? "campaign:shop:read"
-          : "campaign:shop:write";
+        const readScope =
+          principal.tokenScopes.has("campaign:shop:read") &&
+          consentedScopes.has("campaign:shop:read")
+            ? "campaign:shop:read"
+            : "campaign:shop:write";
         const grant = await requireAuthorizedCampaignHeroGrantTx(
           tx,
           principal,
@@ -965,6 +982,9 @@ export async function runPreviewCharacterShopCart(
         onSlotConflict: input.onSlotConflict,
       });
 
+      const economicStateHash = computeCharacterEconomicStateHash(currentBuild, {
+        heroRevision: contextObj.contextType === "gm_hero" ? currentRevision : null,
+      });
       const policySnapshotHash = hashShopPolicy(policy);
       const previewHash = computeCartPreviewHash({
         userId: principal.userId,
@@ -975,6 +995,7 @@ export async function runPreviewCharacterShopCart(
         targetOwnerUserId: contextObj.ownerUserId,
         expectedRevision: currentRevision,
         expectedShopRevision: currentShopRevision,
+        economicStateHash,
         maxBudgetCp,
         onSlotConflict: input.onSlotConflict,
         policySnapshotHash,
@@ -1014,6 +1035,7 @@ export async function runPreviewCharacterShopCart(
           statAfter: sim.statAfter,
           statDelta: sim.statDelta,
           warnings: sim.warnings,
+          economicStateHash,
           pricingFingerprint: sim.pricingFingerprint,
           shopPolicy: formatShopPolicySummary(policy, settlementLabel),
           isolationNote: contextObj.isolationNote,

@@ -41,6 +41,7 @@ import {
 import { validateArenaCompanionRoster } from "./companions/store";
 import type { AnimalCompanionRecord } from "@/lib/rules/companions";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
+import { lockEconomyTargetsTx, type EconomyLockTarget } from "./economy-locks";
 import {
   createArena,
   type CreateArenaParticipantInput,
@@ -784,6 +785,19 @@ async function start(
       "Todos os inscritos precisam estar online para começar.",
       409,
     );
+
+  // Coordena transacionalmente o início da Arena com compras/equipamento concorrentes (Tier 2).
+  const startLockTargets: EconomyLockTarget[] = [];
+  for (const ownerId of room.playerIds) {
+    const ref = selectedHeroRef(room, ownerId);
+    if (!ref) continue;
+    if (ref.kind === "account-character") {
+      startLockTargets.push({ kind: "global", characterId: ref.characterId });
+    } else {
+      startLockTargets.push({ kind: "gm_campaign", campaignId: ref.campaignId });
+    }
+  }
+  await lockEconomyTargetsTx(tx, startLockTargets);
 
   const resolvedEntries: { ownerId: string; resolved: ResolvedPlayableHero }[] = [];
   for (const ownerId of room.playerIds) {

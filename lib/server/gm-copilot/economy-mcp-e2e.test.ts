@@ -1555,3 +1555,1404 @@ describe.skipIf(!HAS_QA_DB)(
     });
   },
 );
+
+describe.skipIf(!HAS_QA_DB)(
+  "Hardening de Integridade & Segurança MCP Economia (Itens 1–5 — Postgres local descartável)",
+  () => {
+    const ORIGIN = "http://localhost:3000";
+    const RESOURCE = `${ORIGIN}/api/mcp`;
+    const RUN_TAG = `harden-${Date.now()}-${randomBytes(3).toString("hex")}`;
+    const USER_GM_EMAIL = `qa.harden.gm.${RUN_TAG}@dvinte.local`;
+    const USER_PLAYER_EMAIL = `qa.harden.pl.${RUN_TAG}@dvinte.local`;
+    const PASS = "HardenMcp!2026";
+    const CLIENT_ID = `https://harden-mcp-${RUN_TAG}.example/oauth/client.json`;
+    const REDIRECT_URI = "http://127.0.0.1:6274/oauth/callback";
+
+    let db: typeof import("@/lib/db/client").db;
+    let schema: typeof import("@/lib/db/schema");
+    let authRoutes: typeof import("@/app/api/auth/[...all]/route");
+    let mcpRoutes: typeof import("@/app/api/mcp/route");
+    let consentRoute: typeof import("@/app/api/mesa/conexoes-ia/consent/route");
+    let grantsRoute: typeof import("@/app/api/mesa/conexoes-ia/grants/route");
+    let revokeRoute: typeof import("@/app/api/mesa/conexoes-ia/revoke/route");
+    let heroPermRoute: typeof import("@/app/api/mesa/conexoes-ia/hero-permissions/route");
+    let cestaRoute: typeof import("@/app/api/mesa/conexoes-ia/cesta/[quoteId]/route");
+    let gmStore: typeof import("@/lib/server/gm-campaign/store");
+    let heroSheetStore: typeof import("@/lib/server/gm-campaign/hero-sheet-store");
+    let artifactsStore: typeof import("@/lib/server/gm-campaign/artifacts-store");
+    let equipmentStore: typeof import("@/lib/server/equipment");
+    let coopStore: typeof import("@/lib/server/campaign/store");
+    let economyGrants: typeof import("@/lib/server/gm-copilot/economy-grants");
+
+    let gmUserId = "";
+    let playerUserId = "";
+    let cookieGm = "";
+    let cookiePlayer = "";
+
+    let campaignId = "";
+    let gmGlobalCharId = "";
+    let gmUngrantedCharId = "";
+    let playerGlobalCharId = "";
+    let gmHeroId = "";
+    let playerHeroId = "";
+    let gmToken = "";
+    let playerToken = "";
+
+    function webHeaders(cookie: string): HeadersInit {
+      return {
+        host: "localhost:3000",
+        cookie,
+        origin: ORIGIN,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      };
+    }
+
+    async function callMcp(
+      token: string,
+      method: string,
+      params: Record<string, unknown> = {},
+    ) {
+      const res = await mcpRoutes.POST(
+        new Request(RESOURCE, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method, params }),
+        }),
+      );
+      const text = await res.text();
+      const ct = res.headers.get("content-type") ?? "";
+      let body: Record<string, unknown> = {};
+      if (ct.includes("text/event-stream")) {
+        const last = text
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trim())
+          .filter(Boolean)
+          .pop();
+        if (last) body = JSON.parse(last) as Record<string, unknown>;
+      } else if (text.trim()) {
+        body = JSON.parse(text) as Record<string, unknown>;
+      }
+      return { status: res.status, body };
+    }
+
+    async function runOAuth(params: {
+      cookie: string;
+      requestedScopes: string[];
+      acceptedScopes: string[];
+      campaignIds?: string[];
+      globalCharacterIds?: string[];
+      campaignHeroTargets?: Array<{ campaignId: string; heroId: string }>;
+    }): Promise<string> {
+      const verifier = randomBytes(32).toString("base64url");
+      const authzUrl = new URL(`${ORIGIN}/api/auth/oauth2/authorize`);
+      authzUrl.searchParams.set("response_type", "code");
+      authzUrl.searchParams.set("client_id", CLIENT_ID);
+      authzUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+      authzUrl.searchParams.set("scope", params.requestedScopes.join(" "));
+      authzUrl.searchParams.set("state", randomBytes(12).toString("hex"));
+      authzUrl.searchParams.set("code_challenge", pkceChallenge(verifier));
+      authzUrl.searchParams.set("code_challenge_method", "S256");
+      authzUrl.searchParams.set("resource", RESOURCE);
+      authzUrl.searchParams.set("prompt", "consent");
+
+      const authzRes = await authRoutes.GET(
+        new Request(authzUrl.toString(), { headers: { cookie: params.cookie } }),
+      );
+      expect(authzRes.status).toBe(302);
+      const signedQuery = extractSignedQueryFromUrl(authzRes.headers.get("location")!);
+
+      const commitRes = await consentRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/consent`, {
+          method: "POST",
+          headers: webHeaders(params.cookie),
+          body: JSON.stringify({
+            oauthQuery: signedQuery,
+            campaignIds: params.campaignIds ?? [],
+            globalCharacterIds: params.globalCharacterIds ?? [],
+            campaignHeroTargets: params.campaignHeroTargets ?? [],
+            scopes: params.acceptedScopes,
+            ttlDays: 30,
+          }),
+        }),
+      );
+      expect(commitRes.status).toBe(200);
+      const { acceptedScopeString } = (await commitRes.json()) as {
+        acceptedScopeString: string;
+      };
+
+      const oauthRes = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/oauth2/consent`, {
+          method: "POST",
+          headers: {
+            cookie: params.cookie,
+            origin: ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            accept: true,
+            scope: acceptedScopeString,
+            oauth_query: signedQuery,
+          }),
+        }),
+      );
+      expect(oauthRes.status).toBe(200);
+      const { url } = (await oauthRes.json()) as { url: string };
+      const code = new URL(url).searchParams.get("code")!;
+
+      const tokRes = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/oauth2/token`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            client_id: CLIENT_ID,
+            redirect_uri: REDIRECT_URI,
+            code,
+            code_verifier: verifier,
+            resource: RESOURCE,
+          }).toString(),
+        }),
+      );
+      expect(tokRes.status).toBe(200);
+      return ((await tokRes.json()) as { access_token: string }).access_token;
+    }
+
+    beforeAll(async () => {
+      if (!TEST_DB_URL || !isLoopbackUrl(TEST_DB_URL)) {
+        throw new Error("MCP_QA_DATABASE_URL precisa apontar para Postgres loopback local.");
+      }
+      process.env.DATABASE_URL = TEST_DB_URL;
+      process.env.BETTER_AUTH_URL = ORIGIN;
+      process.env.BETTER_AUTH_SECRET =
+        process.env.BETTER_AUTH_SECRET || "qa-secret-disposable-at-least-32-chars-long-2026";
+      process.env.MCP_RESOURCE_URL = RESOURCE;
+      process.env.GM_CAMPAIGN_ENABLED = "true";
+      process.env.MCP_ENABLED = "true";
+
+      db = (await import("@/lib/db/client")).db;
+      schema = await import("@/lib/db/schema");
+      authRoutes = await import("@/app/api/auth/[...all]/route");
+      mcpRoutes = await import("@/app/api/mcp/route");
+      consentRoute = await import("@/app/api/mesa/conexoes-ia/consent/route");
+      grantsRoute = await import("@/app/api/mesa/conexoes-ia/grants/route");
+      revokeRoute = await import("@/app/api/mesa/conexoes-ia/revoke/route");
+      heroPermRoute = await import("@/app/api/mesa/conexoes-ia/hero-permissions/route");
+      cestaRoute = await import("@/app/api/mesa/conexoes-ia/cesta/[quoteId]/route");
+      gmStore = await import("@/lib/server/gm-campaign/store");
+      heroSheetStore = await import("@/lib/server/gm-campaign/hero-sheet-store");
+      artifactsStore = await import("@/lib/server/gm-campaign/artifacts-store");
+      equipmentStore = await import("@/lib/server/equipment");
+      coopStore = await import("@/lib/server/campaign/store");
+      economyGrants = await import("@/lib/server/gm-copilot/economy-grants");
+
+      // Contas sintéticas isoladas
+      const suGm = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          body: JSON.stringify({ name: "GM Hardening", email: USER_GM_EMAIL, password: PASS }),
+        }),
+      );
+      cookieGm = extractCookies(suGm);
+      gmUserId = ((await suGm.json()) as { user: { id: string } }).user.id;
+      const siGm = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          body: JSON.stringify({ email: USER_GM_EMAIL, password: PASS }),
+        }),
+      );
+      cookieGm = mergeCookies(cookieGm, siGm);
+
+      const suPl = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/sign-up/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          body: JSON.stringify({ name: "Player Hardening", email: USER_PLAYER_EMAIL, password: PASS }),
+        }),
+      );
+      cookiePlayer = extractCookies(suPl);
+      playerUserId = ((await suPl.json()) as { user: { id: string } }).user.id;
+      const siPl = await authRoutes.POST(
+        new Request(`${ORIGIN}/api/auth/sign-in/email`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          body: JSON.stringify({ email: USER_PLAYER_EMAIL, password: PASS }),
+        }),
+      );
+      cookiePlayer = mergeCookies(cookiePlayer, siPl);
+
+      // OAuth resource + client sintético
+      const [resRow] = await db
+        .select({ id: schema.oauthResource.id })
+        .from(schema.oauthResource)
+        .where(eq(schema.oauthResource.identifier, RESOURCE));
+      if (!resRow) {
+        await db.insert(schema.oauthResource).values({
+          id: randomUUID(),
+          identifier: RESOURCE,
+          name: "DVinte MCP QA",
+          allowedScopes: [...GM_COPILOT_SCOPES],
+          disabled: false,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+      await db.insert(schema.oauthClient).values({
+        id: randomUUID(),
+        clientId: CLIENT_ID,
+        name: "Harden Client",
+        redirectUris: [REDIRECT_URI],
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        tokenEndpointAuthMethod: "none",
+        requirePKCE: true,
+        scopes: [...GM_COPILOT_OAUTH_SCOPES],
+        disabled: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await db.insert(schema.oauthClientResource).values({
+        id: randomUUID(),
+        clientId: CLIENT_ID,
+        resourceId: RESOURCE,
+        createdAt: new Date(),
+      });
+
+      // Campanha + 3 fichas globais + 2 gm_hero
+      const camp = await gmStore.createGmCampaign(gmUserId, {
+        title: `Campanha Hardening ${RUN_TAG}`,
+        description: "Testes de integridade.",
+        alias: "Mestre H",
+        idempotencyKey: `harden-camp-${RUN_TAG}`,
+      });
+      campaignId = camp.id;
+      await db.insert(schema.gmMember).values({
+        campaignId,
+        userId: playerUserId,
+        role: "player",
+        status: "active",
+        alias: "Jogador H",
+      });
+
+      gmGlobalCharId = `char-harden-gm-${RUN_TAG}`;
+      gmUngrantedCharId = `char-harden-ungranted-${RUN_TAG}`;
+      playerGlobalCharId = `char-harden-pl-${RUN_TAG}`;
+      gmHeroId = randomUUID();
+      playerHeroId = randomUUID();
+
+      const { createCampaignPilotHero } = await import("@/lib/campaign/party");
+      const basePilot = createCampaignPilotHero("druid", 42, 13);
+      const gmBuild: CharacterBuild = {
+        ...basePilot,
+        id: gmGlobalCharId,
+        ownerId: gmUserId,
+        name: "Summit Porter (Cópia Hardening)",
+        gear: { neck: "amulet-natural-armor-1" },
+        bag: ["ring-protection-1"],
+        goldCp: 9_570_000,
+        shopRevision: 0,
+      };
+      const gmUngranted = makeSyntheticSummit(gmUngrantedCharId, gmUserId, 2_000_000);
+      const plBuild = makeSyntheticRamza(playerGlobalCharId, playerUserId, 9_570_000);
+
+      await db.insert(schema.character).values([
+        {
+          id: gmGlobalCharId,
+          ownerId: gmUserId,
+          name: gmBuild.name,
+          raceId: gmBuild.raceId,
+          classId: gmBuild.classId,
+          level: gmBuild.level,
+          xp: gmBuild.xp,
+          build: gmBuild,
+        },
+        {
+          id: gmUngrantedCharId,
+          ownerId: gmUserId,
+          name: "Personagem Sem Grant",
+          raceId: gmUngranted.raceId,
+          classId: gmUngranted.classId,
+          level: gmUngranted.level,
+          xp: gmUngranted.xp,
+          build: gmUngranted,
+        },
+        {
+          id: playerGlobalCharId,
+          ownerId: playerUserId,
+          name: plBuild.name,
+          raceId: plBuild.raceId,
+          classId: plBuild.classId,
+          level: plBuild.level,
+          xp: plBuild.xp,
+          build: plBuild,
+        },
+      ]);
+
+      await db.insert(schema.gmHero).values([
+        {
+          id: gmHeroId,
+          campaignId,
+          ownerId: gmUserId,
+          status: "active",
+          revision: 1,
+          name: gmBuild.name,
+          classId: gmBuild.classId,
+          level: gmBuild.level,
+          build: { ...gmBuild, id: gmHeroId, goldCp: 3_300_000 },
+          vitals: {
+            currentHp: 111,
+            maxHpSnapshot: 111,
+            conditions: [],
+            updatedAt: new Date().toISOString(),
+          },
+        },
+        {
+          id: playerHeroId,
+          campaignId,
+          ownerId: playerUserId,
+          status: "active",
+          revision: 1,
+          name: plBuild.name,
+          classId: plBuild.classId,
+          level: plBuild.level,
+          build: { ...plBuild, id: playerHeroId, goldCp: 3_300_000 },
+          vitals: {
+            currentHp: 120,
+            maxHpSnapshot: 120,
+            conditions: [],
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      ]);
+
+      // Tokens OAuth completos (GM e Jogador)
+      gmToken = await runOAuth({
+        cookie: cookieGm,
+        requestedScopes: [
+          "openid",
+          "offline_access",
+          "campaign:read",
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        acceptedScopes: [
+          "campaign:read",
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        campaignIds: [campaignId],
+        globalCharacterIds: [gmGlobalCharId],
+        campaignHeroTargets: [{ campaignId, heroId: gmHeroId }],
+      });
+
+      playerToken = await runOAuth({
+        cookie: cookiePlayer,
+        requestedScopes: [
+          "openid",
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        acceptedScopes: [
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        globalCharacterIds: [playerGlobalCharId],
+        campaignHeroTargets: [{ campaignId, heroId: playerHeroId }],
+      });
+    });
+
+    it("Item (1): checkActiveStateForShopTx sem limit prematuro (arenas >5 e História Coop >20 com clone) + coordenação transacional combate vs compra", async () => {
+      // 1A. Insere 8 arenas SANDBOX ativas + 1 arena LEGACY-PERSISTENT ativa para gmGlobalCharId
+      // (a implementação antiga com .limit(5) deixaria a arena persistente passar batida!)
+      const dummyCombat = {
+        status: "active",
+        round: 1,
+        turnIndex: 0,
+        combatants: [],
+        log: [],
+      } as unknown as typeof schema.arena.$inferInsert["combat"];
+      const dummyBuild = makeSyntheticSummit(gmGlobalCharId, gmUserId, 9_570_000);
+
+      for (let i = 0; i < 8; i += 1) {
+        const aId = `arena-sb-${RUN_TAG}-${i}`;
+        await db.insert(schema.arena).values({
+          id: aId,
+          mode: "multiplayer",
+          progressionPolicy: "sandbox",
+          stage: 1,
+          seed: 100 + i,
+          title: `Sandbox ${i}`,
+          combat: dummyCombat,
+          actionLog: [],
+          status: "active",
+        });
+        await db.insert(schema.arenaParticipant).values({
+          arenaId: aId,
+          userId: gmUserId,
+          characterId: null,
+          instanceId: `sandbox_${aId}`,
+          sourceKind: "account-character",
+          sourceCharacterId: gmGlobalCharId,
+          buildSnapshot: dummyBuild,
+        });
+      }
+
+      const persistentArenaId = `arena-real-${RUN_TAG}`;
+      await db.insert(schema.arena).values({
+        id: persistentArenaId,
+        mode: "multiplayer",
+        progressionPolicy: "legacy-persistent",
+        stage: 1,
+        seed: 999,
+        title: "Arena Persistente Ativa",
+        combat: dummyCombat,
+        actionLog: [],
+        status: "active",
+      });
+      await db.insert(schema.arenaParticipant).values({
+        arenaId: persistentArenaId,
+        userId: gmUserId,
+        characterId: gmGlobalCharId,
+        instanceId: gmGlobalCharId,
+        sourceKind: "account-character",
+        sourceCharacterId: gmGlobalCharId,
+        buildSnapshot: dummyBuild,
+      });
+
+      const invDuringArena = await callMcp(gmToken, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "global", characterId: gmGlobalCharId },
+      });
+      const arenaState = (
+        invDuringArena.body.result as {
+          structuredContent: {
+            activeState: { canModifyNow: boolean; blockedCode?: string };
+          };
+        }
+      ).structuredContent.activeState;
+      expect(arenaState.canModifyNow).toBe(false);
+      expect(arenaState.blockedCode).toBe("ACTIVE_COMBAT_BLOCKED");
+
+      // Encerra arena persistente -> volta a liberar (as 8 sandbox não bloqueiam)
+      await db
+        .update(schema.arena)
+        .set({ status: "party_won" })
+        .where(eq(schema.arena.id, persistentArenaId));
+
+      // 1B. Cria 25 sessões de História Coop NÃO relacionadas abertas (estouraria o antigo .limit(20)!)
+      for (let i = 0; i < 25; i += 1) {
+        const otherCampId = await coopStore.createCampaign(
+          playerUserId,
+          `noise-coop-${RUN_TAG}-${i}`,
+          { classId: "fighter" },
+          { version: 1, difficulty: "adventurer", startingLevel: 1 },
+          { title: `Ruído ${i}`, alias: "Ruído" },
+        );
+        await coopStore.executeCampaign(playerUserId, {
+          campaignId: otherCampId,
+          sessionId: null,
+          expectedRevision: 1,
+          key: `open-noise-${i}`,
+          command: { type: "open" },
+        });
+      }
+
+      // Cria 1 campanha real de História Coop a partir de gmGlobalCharId (cloneHeroForCoop gera NOVO UUID + companionSources!)
+      const coopCampId = await coopStore.createCampaign(
+        gmUserId,
+        `real-coop-${RUN_TAG}`,
+        { characterId: gmGlobalCharId },
+        { version: 1, difficulty: "adventurer", startingLevel: 13 },
+        { title: "História Coop Real", alias: "Summit" },
+      );
+      const opened = await coopStore.executeCampaign(gmUserId, {
+        campaignId: coopCampId,
+        sessionId: null,
+        expectedRevision: 1,
+        key: `open-real-${RUN_TAG}`,
+        command: { type: "open" },
+      });
+
+      // Mesmo com >25 sessões abertas e herói clonado com UUID distinto, detecta e bloqueia!
+      const invDuringCoop = await callMcp(gmToken, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "global", characterId: gmGlobalCharId },
+      });
+      const coopState = (
+        invDuringCoop.body.result as {
+          structuredContent: {
+            activeState: { canModifyNow: boolean; blockedCode?: string };
+          };
+        }
+      ).structuredContent.activeState;
+      expect(coopState.canModifyNow).toBe(false);
+      expect(coopState.blockedCode).toBe("ACTIVE_SESSION_BLOCKED");
+
+      // Fecha a sessão Coop -> libera novamente
+      const closed = await coopStore.executeCampaign(gmUserId, {
+        campaignId: coopCampId,
+        sessionId: opened.sessionId,
+        expectedRevision: opened.revision,
+        key: `close-real-${RUN_TAG}`,
+        command: { type: "close" },
+      });
+
+      // 1C. Corrida transacional real: abrir sessão História Coop vs executar compra aprovada em gmGlobalCharId
+      const racePrevRes = await callMcp(gmToken, "tools/call", {
+        name: "preview_character_shop_cart",
+        arguments: {
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: 0,
+          operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+        },
+      });
+      const racePrev = (
+        racePrevRes.body.result as {
+          structuredContent: { quoteId: string; previewHash: string };
+        }
+      ).structuredContent;
+      await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${racePrev.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ quoteId: racePrev.quoteId }) },
+      );
+
+      const [execRace, coopOpenRace] = await Promise.allSettled([
+        callMcp(gmToken, "tools/call", {
+          name: "execute_character_shop_cart",
+          arguments: {
+            quoteId: racePrev.quoteId,
+            previewHash: racePrev.previewHash,
+            idempotencyKey: `race-coop-vs-shop-${RUN_TAG}`,
+            contextType: "global",
+            characterId: gmGlobalCharId,
+            expectedRevision: 0,
+          },
+        }),
+        coopStore.executeCampaign(gmUserId, {
+          campaignId: coopCampId,
+          sessionId: null,
+          expectedRevision: closed.revision,
+          key: `reopen-race-${RUN_TAG}`,
+          command: { type: "open" },
+        }),
+      ]);
+
+      // Zero deadlocks; coop abriu e a compra ou completou antes da abertura ou foi rejeitada com ACTIVE_SESSION_BLOCKED
+      expect(coopOpenRace.status).toBe("fulfilled");
+      expect(execRace.status).toBe("fulfilled");
+      const execOk =
+        execRace.status === "fulfilled" &&
+        !(execRace.value.body.result as { isError?: boolean }).isError;
+      const [charPostRace] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      if (execOk) {
+        expect(charPostRace!.build.goldCp).toBe(9_570_000 - 5_000);
+        expect(charPostRace!.build.shopRevision).toBe(1);
+      } else {
+        expect(charPostRace!.build.goldCp).toBe(9_570_000);
+        expect(charPostRace!.build.shopRevision ?? 0).toBe(0);
+      }
+
+      // Fecha a sessão Coop para os próximos testes
+      if (coopOpenRace.status === "fulfilled") {
+        await coopStore.executeCampaign(gmUserId, {
+          campaignId: coopCampId,
+          sessionId: coopOpenRace.value.sessionId,
+          expectedRevision: coopOpenRace.value.revision,
+          key: `close-after-race-${RUN_TAG}`,
+          command: { type: "close" },
+        });
+      }
+    });
+
+    it("Item (2): autorização antes de consultar ficha + resposta estritamente uniforme sem oráculo de existência ou contexto", async () => {
+      const globalProbes = [
+        `char-nonexistent-${randomUUID()}`, // inexistente
+        playerGlobalCharId, // ficha global de outra conta
+        gmUngrantedCharId, // ficha própria sem grant
+        gmHeroId, // ID de gm_hero passado no contexto global
+        `sandbox_${randomUUID()}`, // instância sandbox
+      ];
+
+      const globalResponses: Array<{ errorCode?: string; message?: string }> = [];
+      for (const probeId of globalProbes) {
+        const res = await callMcp(gmToken, "tools/call", {
+          name: "get_character_inventory",
+          arguments: { contextType: "global", characterId: probeId },
+        });
+        const r = res.body.result as {
+          isError?: boolean;
+          structuredContent: { errorCode?: string; message?: string };
+        };
+        expect(r.isError).toBe(true);
+        globalResponses.push({
+          errorCode: r.structuredContent.errorCode,
+          message: r.structuredContent.message,
+        });
+      }
+      // Todas as 5 sondas devolvem código e mensagem IDÊNTICOS (zero oráculo!)
+      for (const resp of globalResponses) {
+        expect(resp.errorCode).toBe("GRANT_NOT_FOUND");
+        expect(resp.message).toBe(economyGrants.UNIFORM_GLOBAL_CHARACTER_DENIED_MSG);
+      }
+
+      const heroProbes: Array<{ campId: string; heroId: string }> = [
+        { campId: randomUUID(), heroId: randomUUID() }, // inexistente
+        { campId: campaignId, heroId: playerHeroId }, // herói de jogador sem permissão
+        { campId: campaignId, heroId: gmGlobalCharId }, // ID global passado como gm_hero
+        { campId: campaignId, heroId: `sandbox_${randomUUID()}` }, // sandbox
+      ];
+
+      const heroResponses: Array<{ errorCode?: string; message?: string }> = [];
+      for (const p of heroProbes) {
+        const res = await callMcp(gmToken, "tools/call", {
+          name: "get_character_inventory",
+          arguments: {
+            contextType: "gm_hero",
+            campaignId: p.campId,
+            characterId: p.heroId,
+          },
+        });
+        const r = res.body.result as {
+          isError?: boolean;
+          structuredContent: { errorCode?: string; message?: string };
+        };
+        expect(r.isError).toBe(true);
+        heroResponses.push({
+          errorCode: r.structuredContent.errorCode,
+          message: r.structuredContent.message,
+        });
+      }
+      for (const resp of heroResponses) {
+        expect(resp.errorCode).toBe("GRANT_NOT_FOUND");
+        expect(resp.message).toBe(economyGrants.UNIFORM_CAMPAIGN_HERO_DENIED_MSG);
+      }
+
+      // Tentativa de grant de herói de jogador sem permissão devolve 403 uniforme sem vazar o nome do herói ("Ramza")
+      const unpermGrantA = await grantsRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grants`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({
+            mode: "campaign_hero",
+            clientId: CLIENT_ID,
+            targets: [{ campaignId, heroId: playerHeroId }],
+            scopes: ["campaign:shop:read"],
+          }),
+        }),
+      );
+      const unpermGrantB = await grantsRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grants`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({
+            mode: "campaign_hero",
+            clientId: CLIENT_ID,
+            targets: [{ campaignId, heroId: randomUUID() }],
+            scopes: ["campaign:shop:read"],
+          }),
+        }),
+      );
+      expect(unpermGrantA.status).toBe(403);
+      expect(unpermGrantB.status).toBe(403);
+      const bodyA = (await unpermGrantA.json()) as { error: string };
+      const bodyB = (await unpermGrantB.json()) as { error: string };
+      expect(bodyA.error).not.toContain("Ramza");
+      expect(bodyA.error).toBe(bodyB.error);
+
+      // Sondagem de quoteId alheio (pertencente ao jogador) devolve resposta uniforme igual a quoteId inexistente
+      const plPrev = (
+        (
+          await callMcp(playerToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: playerGlobalCharId,
+              expectedRevision: 0,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      const [currGmChar] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const gmRev = currGmChar!.build.shopRevision ?? 0;
+
+      const probeForeignQuote = await callMcp(gmToken, "tools/call", {
+        name: "execute_character_shop_cart",
+        arguments: {
+          quoteId: plPrev.quoteId,
+          previewHash: plPrev.previewHash,
+          idempotencyKey: `probe-foreign-quote-${RUN_TAG}`,
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: gmRev,
+        },
+      });
+      const probeMissingQuote = await callMcp(gmToken, "tools/call", {
+        name: "execute_character_shop_cart",
+        arguments: {
+          quoteId: randomUUID(),
+          previewHash: plPrev.previewHash,
+          idempotencyKey: `probe-missing-quote-${RUN_TAG}`,
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: gmRev,
+        },
+      });
+      expect(
+        (probeForeignQuote.body.result as { structuredContent: { errorCode: string; message: string } })
+          .structuredContent,
+      ).toEqual(
+        (probeMissingQuote.body.result as { structuredContent: { errorCode: string; message: string } })
+          .structuredContent,
+      );
+    });
+
+    it("Item (3): vínculo ao estado econômico integral (rotas web de equipamento/loja e drift sem bump de revisão), validado no GET e no commit", async () => {
+      // 3A. Rota web `changeEquipment` em personagem global invalida cotação existente (mesmo com preços idênticos!)
+      const [char0] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const rev0 = char0!.build.shopRevision ?? 0;
+
+      const q1 = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: gmGlobalCharId,
+              expectedRevision: rev0,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      // Usuário equipa item pela rota web existente (preço de catálogo não mudou!)
+      const eqRes = await equipmentStore.changeEquipment(gmUserId, gmGlobalCharId, {
+        action: "equip",
+        itemId: "ring-protection-1",
+      });
+      expect(eqRes.ok).toBe(true);
+
+      // GET /cesta/[quoteId] detecta imediatamente e marca como stale
+      const getStaleRes = await cestaRoute.GET(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${q1.quoteId}`, {
+          headers: { cookie: cookieGm },
+        }),
+        { params: Promise.resolve({ quoteId: q1.quoteId }) },
+      );
+      expect(getStaleRes.status).toBe(200);
+      const getStaleJson = (await getStaleRes.json()) as {
+        status: string;
+        liveStaleReason: string | null;
+      };
+      expect(getStaleJson.status).toBe("stale");
+      expect(getStaleJson.liveStaleReason).toBeTruthy();
+
+      // POST approve rejeita com 409 exigindo nova prévia
+      const postApproveStale = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${q1.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ quoteId: q1.quoteId }) },
+      );
+      expect(postApproveStale.status).toBe(409);
+
+      // 3B. Drift direto de estado econômico SEM incrementar shopRevision (mesma revisão e mesmos preços!)
+      const [char1] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const rev1 = char1!.build.shopRevision ?? 0;
+
+      const q2 = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: gmGlobalCharId,
+              expectedRevision: rev1,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      // Usuário aprova antes da alteração paralela
+      const approveQ2 = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${q2.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ quoteId: q2.quoteId }) },
+      );
+      expect(approveQ2.status).toBe(200);
+
+      // Altera `bag` e `goldCp` mantendo EXATAMENTE o mesmo `shopRevision` (simula rota legada sem bump de revisão!)
+      await db
+        .update(schema.character)
+        .set({
+          build: {
+            ...char1!.build,
+            goldCp: (char1!.build.goldCp ?? 0) - 100,
+            bag: [...(char1!.build.bag ?? []), "torch"],
+            shopRevision: rev1,
+          },
+        })
+        .where(eq(schema.character.id, gmGlobalCharId));
+
+      // Commit de execução MCP detecta divergência em `economicStateHash`, persiste `status='stale'` e bloqueia!
+      const execQ2 = await callMcp(gmToken, "tools/call", {
+        name: "execute_character_shop_cart",
+        arguments: {
+          quoteId: q2.quoteId,
+          previewHash: q2.previewHash,
+          idempotencyKey: `drift-same-rev-${RUN_TAG}`,
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: rev1,
+        },
+      });
+      expect((execQ2.body.result as { isError?: boolean }).isError).toBe(true);
+      const [q2Db] = await db
+        .select({ status: schema.mcpShopCartQuote.status })
+        .from(schema.mcpShopCartQuote)
+        .where(eq(schema.mcpShopCartQuote.id, q2.quoteId));
+      expect(q2Db?.status).toBe("stale");
+
+      // 3C. Rota web `changeCampaignHeroEquipment` em gm_hero invalida cotação existente e exige nova prévia/aprovação
+      const [hero0] = await db
+        .select()
+        .from(schema.gmHero)
+        .where(eq(schema.gmHero.id, gmHeroId));
+      const qHero = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "gm_hero",
+              campaignId,
+              characterId: gmHeroId,
+              expectedRevision: hero0!.revision,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      await artifactsStore.changeCampaignHeroEquipment(gmUserId, campaignId, {
+        action: "unequip",
+        slot: "neck",
+        heroId: gmHeroId,
+      });
+
+      const getHeroStale = await cestaRoute.GET(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qHero.quoteId}`, {
+          headers: { cookie: cookieGm },
+        }),
+        { params: Promise.resolve({ quoteId: qHero.quoteId }) },
+      );
+      const getHeroStaleJson = (await getHeroStale.json()) as { status: string };
+      expect(getHeroStaleJson.status).toBe("stale");
+
+      const approveHeroStale = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qHero.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve_and_execute" }),
+        }),
+        { params: Promise.resolve({ quoteId: qHero.quoteId }) },
+      );
+      expect(approveHeroStale.status).toBe(409);
+
+      // Gera NOVA prévia na nova revisão -> aprova e executa com sucesso!
+      const [hero1] = await db
+        .select()
+        .from(schema.gmHero)
+        .where(eq(schema.gmHero.id, gmHeroId));
+      expect(hero1!.revision).toBe(hero0!.revision + 1);
+      const qHeroFresh = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "gm_hero",
+              campaignId,
+              characterId: gmHeroId,
+              expectedRevision: hero1!.revision,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      const freshExec = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qHeroFresh.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve_and_execute" }),
+        }),
+        { params: Promise.resolve({ quoteId: qHeroFresh.quoteId }) },
+      );
+      expect(freshExec.status).toBe(200);
+      expect(((await freshExec.json()) as { status: string }).status).toBe("executed");
+    });
+
+    it("Item (4): ordem unificada de locks sob concorrência pesada (aprovação, execução, revogação, equipamento, loja e sessão) — zero deadlocks e integridade", async () => {
+      // 4A. Tempestade concorrente em personagem global (approve_and_execute vs execute MCP vs changeEquipment vs revoke grant)
+      const [charBefore] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const goldBefore = charBefore!.build.goldCp ?? 0;
+      const revBefore = charBefore!.build.shopRevision ?? 0;
+
+      const stormQuote = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: gmGlobalCharId,
+              expectedRevision: revBefore,
+              operations: [{ action: "buy", itemId: "ring-protection-1", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      const [grantRow] = await db
+        .select({ id: schema.mcpCharacterGrant.id })
+        .from(schema.mcpCharacterGrant)
+        .where(
+          and(
+            eq(schema.mcpCharacterGrant.userId, gmUserId),
+            eq(schema.mcpCharacterGrant.characterId, gmGlobalCharId),
+          ),
+        );
+
+      const globalStorm = await Promise.allSettled([
+        cestaRoute.POST(
+          new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${stormQuote.quoteId}`, {
+            method: "POST",
+            headers: webHeaders(cookieGm),
+            body: JSON.stringify({ action: "approve_and_execute" }),
+          }),
+          { params: Promise.resolve({ quoteId: stormQuote.quoteId }) },
+        ),
+        callMcp(gmToken, "tools/call", {
+          name: "execute_character_shop_cart",
+          arguments: {
+            quoteId: stormQuote.quoteId,
+            previewHash: stormQuote.previewHash,
+            idempotencyKey: `storm-global-${RUN_TAG}`,
+            contextType: "global",
+            characterId: gmGlobalCharId,
+            expectedRevision: revBefore,
+          },
+        }),
+        equipmentStore.changeEquipment(gmUserId, gmGlobalCharId, {
+          action: "unequip",
+          slot: "ring1",
+        }),
+        revokeRoute.POST(
+          new Request(`${ORIGIN}/api/mesa/conexoes-ia/revoke`, {
+            method: "POST",
+            headers: webHeaders(cookieGm),
+            body: JSON.stringify({ mode: "character_grant", grantId: grantRow!.id }),
+          }),
+        ),
+      ]);
+
+      // NENHUMA promise pode rejeitar com deadlock 40P01!
+      for (const r of globalStorm) {
+        if (r.status === "rejected") {
+          expect(String(r.reason)).not.toMatch(/deadlock|40P01/i);
+        }
+      }
+
+      // Saldo foi debitado NO MÁXIMO 1 vez (200.000 PC) ou 0 vezes (se revogação/equipamento venceu primeiro)
+      const [charAfter] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const deltaGold = goldBefore - (charAfter!.build.goldCp ?? 0);
+      expect([0, 200_000]).toContain(deltaGold);
+
+      // Re-concede grant global para o teste 5
+      await grantsRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grants`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({
+            mode: "global_character",
+            clientId: CLIENT_ID,
+            characterIds: [gmGlobalCharId],
+            scopes: ["character:read", "character:shop:write"],
+          }),
+        }),
+      );
+
+      // 4B. Tempestade concorrente em gm_hero de jogador (GM execute vs dono revogando permissão vs loja web vs openGmSession)
+      const permRes = await heroPermRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/hero-permissions`, {
+          method: "POST",
+          headers: webHeaders(cookiePlayer),
+          body: JSON.stringify({
+            action: "grant",
+            campaignId,
+            heroId: playerHeroId,
+            allowRead: true,
+            allowWrite: true,
+            maxCartGp: 15_000,
+          }),
+        }),
+      );
+      const { id: permId } = (await permRes.json()) as { id: string };
+
+      await grantsRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grants`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({
+            mode: "campaign_hero",
+            clientId: CLIENT_ID,
+            targets: [{ campaignId, heroId: playerHeroId }],
+            scopes: ["campaign:shop:read", "campaign:shop:write"],
+          }),
+        }),
+      );
+
+      const [plHeroBefore] = await db
+        .select()
+        .from(schema.gmHero)
+        .where(eq(schema.gmHero.id, playerHeroId));
+      const plHeroGoldBefore = plHeroBefore!.build.goldCp ?? 0;
+
+      const gmHeroQuote = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "gm_hero",
+              campaignId,
+              characterId: playerHeroId,
+              expectedRevision: plHeroBefore!.revision,
+              operations: [{ action: "buy", itemId: "ring-protection-1", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string; previewHash: string } }
+      ).structuredContent;
+
+      await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${gmHeroQuote.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ quoteId: gmHeroQuote.quoteId }) },
+      );
+
+      const heroStorm = await Promise.allSettled([
+        callMcp(gmToken, "tools/call", {
+          name: "execute_character_shop_cart",
+          arguments: {
+            quoteId: gmHeroQuote.quoteId,
+            previewHash: gmHeroQuote.previewHash,
+            idempotencyKey: `storm-hero-${RUN_TAG}`,
+            contextType: "gm_hero",
+            campaignId,
+            characterId: playerHeroId,
+            expectedRevision: plHeroBefore!.revision,
+          },
+        }),
+        heroPermRoute.POST(
+          new Request(`${ORIGIN}/api/mesa/conexoes-ia/hero-permissions`, {
+            method: "POST",
+            headers: webHeaders(cookiePlayer),
+            body: JSON.stringify({ action: "revoke", permissionId: permId }),
+          }),
+        ),
+        heroSheetStore.runCampaignHeroShop(
+          playerUserId,
+          campaignId,
+          { action: "buy", itemId: "potion-cure-light", quantity: 1 },
+          playerHeroId,
+        ),
+        gmStore.openGmSession(gmUserId, campaignId, { title: "Sessão Corrida" }),
+      ]);
+
+      for (const r of heroStorm) {
+        if (r.status === "rejected") {
+          expect(String(r.reason)).not.toMatch(/deadlock|40P01/i);
+        }
+      }
+
+      // Cada compra que venceu debitou exatamente seu valor (5.000 PC poção, 200.000 PC anel) sem dupla cobrança
+      const [plHeroAfter] = await db
+        .select()
+        .from(schema.gmHero)
+        .where(eq(schema.gmHero.id, playerHeroId));
+      const spentCp = plHeroGoldBefore - (plHeroAfter!.build.goldCp ?? 0);
+      expect([0, 5_000, 200_000, 205_000]).toContain(spentCp);
+
+      // Fecha eventual sessão aberta para o teste 5
+      await db
+        .update(schema.gmSession)
+        .set({ phase: "closed", closedAt: new Date() })
+        .where(eq(schema.gmSession.campaignId, campaignId));
+    });
+
+    it("Item (5): valida escopos vigentes em oauth_consent junto com grants e token, e sincroniza estreitamento de consentimento", async () => {
+      // 5A. Cria cotação aprovada em gmGlobalCharId enquanto consentimento tem character:shop:write
+      const [charNow] = await db
+        .select()
+        .from(schema.character)
+        .where(eq(schema.character.id, gmGlobalCharId));
+      const revNow = charNow!.build.shopRevision ?? 0;
+
+      const qConsent = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: gmGlobalCharId,
+              expectedRevision: revNow,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as {
+          structuredContent: {
+            quoteId: string;
+            previewHash: string;
+            canExecuteAfterApproval: boolean;
+          };
+        }
+      ).structuredContent;
+      expect(qConsent.canExecuteAfterApproval).toBe(true);
+
+      await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qConsent.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve" }),
+        }),
+        { params: Promise.resolve({ quoteId: qConsent.quoteId }) },
+      );
+
+      // Estreita oauth_consent.scopes diretamente (remove character:shop:write) mantendo JWT não expirado e grant antigo no banco!
+      await db
+        .update(schema.oauthConsent)
+        .set({
+          scopes: ["openid", "offline_access", "campaign:read", "character:read"],
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.oauthConsent.userId, gmUserId),
+            eq(schema.oauthConsent.clientId, CLIENT_ID),
+          ),
+        );
+
+      // Leitura (`character:read`) continua liberada...
+      const readStillOk = await callMcp(gmToken, "tools/call", {
+        name: "get_character_inventory",
+        arguments: { contextType: "global", characterId: gmGlobalCharId },
+      });
+      expect((readStillOk.body.result as { isError?: boolean }).isError).toBeFalsy();
+
+      // ...mas prévia já cai para somente leitura (não emite cotação executável)
+      const prevAfterNarrow = await callMcp(gmToken, "tools/call", {
+        name: "preview_character_shop_cart",
+        arguments: {
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: revNow,
+          operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+        },
+      });
+      expect(
+        (
+          prevAfterNarrow.body.result as {
+            structuredContent: { canExecuteAfterApproval: boolean; quoteId: string | null };
+          }
+        ).structuredContent.canExecuteAfterApproval,
+      ).toBe(false);
+
+      // ...e execução MCP com o JWT antigo + grant antigo FALHA IMEDIATAMENTE com INSUFFICIENT_SCOPE!
+      const execAfterNarrow = await callMcp(gmToken, "tools/call", {
+        name: "execute_character_shop_cart",
+        arguments: {
+          quoteId: qConsent.quoteId,
+          previewHash: qConsent.previewHash,
+          idempotencyKey: `narrow-consent-exec-${RUN_TAG}`,
+          contextType: "global",
+          characterId: gmGlobalCharId,
+          expectedRevision: revNow,
+        },
+      });
+      const execNarrowRes = execAfterNarrow.body.result as {
+        isError?: boolean;
+        structuredContent: { errorCode?: string };
+      };
+      expect(execNarrowRes.isError).toBe(true);
+      expect(execNarrowRes.structuredContent.errorCode).toBe("INSUFFICIENT_SCOPE");
+
+      // GET /cesta/[quoteId] e POST approve_and_execute também recusam quando consentimento perdeu character:shop:write
+      const getAfterNarrow = await cestaRoute.GET(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qConsent.quoteId}`, {
+          headers: { cookie: cookieGm },
+        }),
+        { params: Promise.resolve({ quoteId: qConsent.quoteId }) },
+      );
+      expect(
+        ((await getAfterNarrow.json()) as { liveStaleReason: string | null }).liveStaleReason,
+      ).toBeTruthy();
+
+      const postAfterNarrow = await cestaRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/cesta/${qConsent.quoteId}`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({ action: "approve_and_execute" }),
+        }),
+        { params: Promise.resolve({ quoteId: qConsent.quoteId }) },
+      );
+      expect(postAfterNarrow.status).toBe(403);
+
+      // 5B. Reautorização estreitando escopos via POST /api/mesa/conexoes-ia/consent sincroniza grants antigos e cancela cotações abertas!
+      // Restaura consentimento completo temporariamente para testar o estreitamento via rota oficial /consent
+      await db
+        .update(schema.oauthConsent)
+        .set({
+          scopes: [
+            "openid",
+            "offline_access",
+            "campaign:read",
+            "character:read",
+            "character:shop:write",
+            "campaign:shop:read",
+            "campaign:shop:write",
+          ],
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.oauthConsent.userId, gmUserId),
+            eq(schema.oauthConsent.clientId, CLIENT_ID),
+          ),
+        );
+
+      const qOpenBeforeConsentNarrow = (
+        (
+          await callMcp(gmToken, "tools/call", {
+            name: "preview_character_shop_cart",
+            arguments: {
+              contextType: "global",
+              characterId: gmGlobalCharId,
+              expectedRevision: revNow,
+              operations: [{ action: "buy", itemId: "potion-cure-light", quantity: 1 }],
+            },
+          })
+        ).body.result as { structuredContent: { quoteId: string } }
+      ).structuredContent;
+
+      // Usuário reautoriza removendo character:shop:write e campaign:shop:* (mantém só campaign:read e character:read)
+      await runOAuth({
+        cookie: cookieGm,
+        requestedScopes: [
+          "openid",
+          "offline_access",
+          "campaign:read",
+          "character:read",
+          "character:shop:write",
+          "campaign:shop:read",
+          "campaign:shop:write",
+        ],
+        acceptedScopes: ["campaign:read", "character:read"],
+        campaignIds: [campaignId],
+        globalCharacterIds: [gmGlobalCharId],
+      });
+
+      // Grants antigos de character e campaign_hero foram sincronizados (nenhum mantém write ou escopo removido!)
+      const activeCharGrants = await db
+        .select()
+        .from(schema.mcpCharacterGrant)
+        .where(
+          and(
+            eq(schema.mcpCharacterGrant.userId, gmUserId),
+            eq(schema.mcpCharacterGrant.clientId, CLIENT_ID),
+          ),
+        );
+      for (const g of activeCharGrants.filter((x) => x.revokedAt === null)) {
+        expect(g.scopes).toEqual(["character:read"]);
+      }
+
+      const activeHeroGrants = await db
+        .select()
+        .from(schema.mcpCampaignHeroGrant)
+        .where(
+          and(
+            eq(schema.mcpCampaignHeroGrant.userId, gmUserId),
+            eq(schema.mcpCampaignHeroGrant.clientId, CLIENT_ID),
+          ),
+        );
+      expect(activeHeroGrants.filter((x) => x.revokedAt === null)).toHaveLength(0);
+
+      // Cotação aberta antes do estreitamento foi automaticamente cancelada (rejected)!
+      const [cancelledQuote] = await db
+        .select({ status: schema.mcpShopCartQuote.status })
+        .from(schema.mcpShopCartQuote)
+        .where(eq(schema.mcpShopCartQuote.id, qOpenBeforeConsentNarrow.quoteId));
+      expect(cancelledQuote?.status).toBe("rejected");
+
+      // Tentar conceder character:shop:write via /api/mesa/conexoes-ia/grants após estreitamento é recusado (403)
+      const tryEscalateGrant = await grantsRoute.POST(
+        new Request(`${ORIGIN}/api/mesa/conexoes-ia/grants`, {
+          method: "POST",
+          headers: webHeaders(cookieGm),
+          body: JSON.stringify({
+            mode: "global_character",
+            clientId: CLIENT_ID,
+            characterIds: [gmGlobalCharId],
+            scopes: ["character:read", "character:shop:write"],
+          }),
+        }),
+      );
+      expect(tryEscalateGrant.status).toBe(403);
+    });
+  },
+);

@@ -7,9 +7,18 @@ export async function changeEquipment(
   id: string,
   command: { action: "equip"; itemId: string; slot?: EquipSlot } | { action: "unequip"; slot: EquipSlot },
 ): Promise<OwnedBuildResult> {
-  return updateOwnedBuild(userId, id, (current) =>
-    command.action === "equip"
-      ? equipItem(current, command.itemId, command.slot)
-      : unequipItem(current, command.slot),
-  );
+  return updateOwnedBuild(userId, id, (current) => {
+    const res =
+      command.action === "equip"
+        ? equipItem(current, command.itemId, command.slot)
+        : unequipItem(current, command.slot);
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      build: {
+        ...res.build,
+        shopRevision: (current.shopRevision ?? 0) + 1,
+      },
+    };
+  });
 }

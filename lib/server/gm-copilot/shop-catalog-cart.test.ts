@@ -8,6 +8,7 @@ import {
   GM_COPILOT_SCOPE_DESCRIPTORS,
 } from "@/lib/game/gm-copilot/scopes";
 import type { CharacterBuild } from "@/lib/rules/types";
+import { computeCharacterEconomicStateHash } from "@/lib/server/economy-locks";
 import {
   assertCharacterNonEconomyInvariants,
   simulateCharacterShopCart,
@@ -290,5 +291,50 @@ describe("P1/P2 — Simulador de Cesta Determinístico (33.000/95.700 PO, slots,
       { unitPriceOverrideCp: (_id, cp) => cp + 50_000 },
     );
     expect(baseSim.pricingFingerprint).not.toBe(driftedSim.pricingFingerprint);
+  });
+
+  it("computeCharacterEconomicStateHash detecta qualquer drift de saldo, revisão, slots, mochila ou instâncias mesmo com preços iguais", () => {
+    const base = computeCharacterEconomicStateHash(summitDruidFixture, { heroRevision: null });
+    expect(base).toMatch(/^[a-f0-9]{64}$/);
+    expect(computeCharacterEconomicStateHash(summitDruidFixture, { heroRevision: null })).toBe(
+      base,
+    );
+
+    // Mudança de saldo
+    expect(
+      computeCharacterEconomicStateHash(
+        { ...summitDruidFixture, goldCp: (summitDruidFixture.goldCp ?? 0) - 100 },
+        { heroRevision: null },
+      ),
+    ).not.toBe(base);
+
+    // Mudança de slot/equipamento mantendo mesma shopRevision
+    expect(
+      computeCharacterEconomicStateHash(
+        { ...summitDruidFixture, gear: { ...summitDruidFixture.gear, ring1: "ring-protection-1" } },
+        { heroRevision: null },
+      ),
+    ).not.toBe(base);
+
+    // Mudança na mochila mantendo mesma shopRevision
+    expect(
+      computeCharacterEconomicStateHash(
+        { ...summitDruidFixture, bag: [...(summitDruidFixture.bag ?? []), "torch"] },
+        { heroRevision: null },
+      ),
+    ).not.toBe(base);
+
+    // Mudança de slotlessGear
+    expect(
+      computeCharacterEconomicStateHash(
+        { ...summitDruidFixture, slotlessGear: ["nightstick"] },
+        { heroRevision: null },
+      ),
+    ).not.toBe(base);
+
+    // Mudança de revisão de herói de campanha
+    expect(computeCharacterEconomicStateHash(summitDruidFixture, { heroRevision: 1 })).not.toBe(
+      computeCharacterEconomicStateHash(summitDruidFixture, { heroRevision: 2 }),
+    );
   });
 });

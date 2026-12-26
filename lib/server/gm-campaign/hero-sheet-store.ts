@@ -19,6 +19,7 @@ import { anyspellDomainEntryId, anyspellSpecForCircle, isAnyspellSpellId } from 
 import { xpForLevel } from "@/lib/rules/character";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { applyClassLevelCommand, type ClassLevelCommand } from "@/lib/server/classes";
+import { lockGmCampaignEconomyTx } from "@/lib/server/economy-locks";
 import {
   applyEconomyCommand,
   shopPolicyFromCampaignSettings,
@@ -113,6 +114,7 @@ async function mutateCampaignHero<TExtra = Record<string, never>>(
   }) => { build: CharacterBuild; extra?: TExtra; syncVitalsOnLevelChange?: boolean },
 ): Promise<{ character: CharacterBuild; extra?: TExtra }> {
   return db.transaction(async (tx) => {
+    await lockGmCampaignEconomyTx(tx, campaignId);
     const member = await requireCampaignMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
     await assertNoActiveCombat(tx, campaignId);
@@ -442,6 +444,7 @@ export async function transferCampaignHeroItem(
   },
 ): Promise<{ fromBuild: CharacterBuild; toBuild: CharacterBuild; summary: string }> {
   return db.transaction(async (tx) => {
+    await lockGmCampaignEconomyTx(tx, campaignId);
     await requireCampaignMember(tx, campaignId, userId);
     await assertNoActiveCombat(tx, campaignId);
 
@@ -539,14 +542,17 @@ export async function transferCampaignHeroItem(
       throw new GmCampaignError("Informe ouro ou um item da mochila para transferir.", 400);
     }
 
+    fromBuild.shopRevision = (fromBuild.shopRevision ?? 0) + 1;
+    toBuild.shopRevision = (toBuild.shopRevision ?? 0) + 1;
+
     const now = new Date();
     await tx
       .update(gmHero)
-      .set({ build: fromBuild, updatedAt: now })
+      .set({ build: fromBuild, revision: sender.revision + 1, updatedAt: now })
       .where(eq(gmHero.id, sender.id));
     await tx
       .update(gmHero)
-      .set({ build: toBuild, updatedAt: now })
+      .set({ build: toBuild, revision: receiver.revision + 1, updatedAt: now })
       .where(eq(gmHero.id, receiver.id));
 
     await syncHeroesIntoOpenSessions(

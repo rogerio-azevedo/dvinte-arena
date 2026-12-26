@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle
 import { chooseAiAooReaction, playAiUnitTurn, stepAiAction } from "@/lib/ai/tactics";
 import { findCompendiumEntry } from "@/lib/data/compendium/query";
 import { loadUserDiceStyles } from "@/lib/server/dice-styles";
+import { lockGmCampaignEconomyTx } from "@/lib/server/economy-locks";
 import { db } from "@/lib/db/client";
 import {
   character,
@@ -1904,6 +1905,7 @@ export async function openGmSession(
   },
 ) {
   return db.transaction(async (tx) => {
+    await lockGmCampaignEconomyTx(tx, campaignId);
     await requireGm(tx, campaignId, userId);
     const [camp] = await tx
       .select()
@@ -2960,6 +2962,9 @@ export async function executeGmSessionCommand(
   const payloadHash = stableHash(envelope.command);
 
   return db.transaction(async (tx) => {
+    if (envelope.command.type === "start_encounter") {
+      await lockGmCampaignEconomyTx(tx, campaignId);
+    }
     const [sess] = await tx
       .select()
       .from(gmSession)

@@ -29,7 +29,10 @@ import {
   saveUserCampaignHeroGrants,
   saveUserGlobalCharacterGrants,
 } from "@/lib/server/gm-copilot/economy-grants";
-import { saveUserCampaignGrants } from "@/lib/server/gm-copilot/grants";
+import {
+  saveUserCampaignGrants,
+  syncUserConsentScopesAndGrants,
+} from "@/lib/server/gm-copilot/grants";
 import { DVINTE_CLIENT_SCOPE_PARAM } from "@/lib/server/gm-copilot/oauth-authorize";
 
 const consentCommitSchema = z.object({
@@ -269,6 +272,16 @@ export async function POST(request: Request) {
       finalOAuthScopes.push("offline_access");
     }
     for (const s of acceptedCopilot) finalOAuthScopes.push(s);
+
+    // Sincroniza grants antigos e cotações abertas com o conjunto de escopos vigente,
+    // estreitando imediatamente qualquer escopo removido (grants antigos jamais ampliam).
+    await syncUserConsentScopesAndGrants({
+      userId: identity.userId,
+      clientId,
+      acceptedCopilotScopes: acceptedCopilot,
+      finalOAuthScopes,
+      origin,
+    });
 
     return {
       ok: true,

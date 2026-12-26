@@ -53,6 +53,7 @@ import {
 } from "@/lib/game/gm-campaign/artifacts";
 import { applyHeroVitalsToCombatant } from "@/lib/game/gm-campaign/engine";
 import { equipItem, unequipItem } from "@/lib/game/inventory";
+import { lockGmCampaignEconomyTx } from "@/lib/server/economy-locks";
 import {
   validateSpellSubstitution,
   type SpellSubstitutionValidationResult,
@@ -1430,6 +1431,7 @@ export async function changeCampaignHeroEquipment(
     | { action: "unequip"; slot: EquipSlot; heroId?: string },
 ): Promise<{ build: CharacterBuild; heroId: string }> {
   return db.transaction(async (tx) => {
+    await lockGmCampaignEconomyTx(tx, campaignId);
     const member = await requireActiveMember(tx, campaignId, userId);
     const isGm = member.role === "gm";
 
@@ -1506,10 +1508,15 @@ export async function changeCampaignHeroEquipment(
       throw new GmCampaignError(result.error, 400);
     }
 
+    const nextBuild: CharacterBuild = {
+      ...result.build,
+      shopRevision: (hero.build.shopRevision ?? 0) + 1,
+    };
+
     const now = new Date();
     await tx
       .update(gmHero)
-      .set({ build: result.build, updatedAt: now })
+      .set({ build: nextBuild, revision: hero.revision + 1, updatedAt: now })
       .where(eq(gmHero.id, hero.id));
 
     // Sincroniza automaticamente `equipState` de todos os artefatos portados por este herói!
@@ -1564,8 +1571,8 @@ export async function changeCampaignHeroEquipment(
       }
     }
 
-    await syncHeroBuildToOpenSessions(tx, campaignId, hero.id, result.build, now);
-    return { build: result.build, heroId: hero.id };
+    await syncHeroBuildToOpenSessions(tx, campaignId, hero.id, nextBuild, now);
+    return { build: nextBuild, heroId: hero.id };
   });
 }
 

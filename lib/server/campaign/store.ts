@@ -15,6 +15,11 @@ import type { CampaignSettings } from "@/lib/campaign/types";
 import { parseCampaignSettings } from "@/lib/campaign/adaptive";
 import type { CharacterBuild } from "@/lib/rules/types";
 import { ownsCharacter } from "../character-owner";
+import {
+  lockEconomyTargetsTx,
+  lockGlobalCharacterTx,
+  type EconomyLockTarget,
+} from "../economy-locks";
 import { loadUserDiceStyles } from "../dice-styles";
 import {
   hydrateLegacyCoopCompanionsTx,
@@ -151,6 +156,9 @@ export async function createCampaign(
     ? { type: "create", characterId, settings: config, ...identity }
     : { type: "create", classId, settings: config, ...identity };
   return db.transaction(async (tx) => {
+    if (characterId) {
+      await lockGlobalCharacterTx(tx, characterId);
+    }
     const [already] = await tx
       .select({ id: campaign.id })
       .from(campaign)
@@ -450,6 +458,27 @@ export async function executeCampaign(
     requireRule((session?.id ?? null) === sessionId, "conflict");
     const members = await accepted(tx, id);
     const before = restore(row.snapshot, row.revision, members);
+    if (
+      cmd.type === "open" ||
+      cmd.type === "start" ||
+      cmd.type === "retry" ||
+      cmd.type === "roster" ||
+      (cmd.type === "accept" && cmd.characterId)
+    ) {
+      const lockTargets: EconomyLockTarget[] = [];
+      if (cmd.type === "accept" && cmd.characterId) {
+        lockTargets.push({ kind: "global", characterId: cmd.characterId });
+      }
+      for (const m of members) {
+        if (m.hero?.id) lockTargets.push({ kind: "global", characterId: m.hero.id });
+      }
+      for (const sourceId of Object.values(before.companionSources ?? {})) {
+        if (sourceId && sourceId !== "none") {
+          lockTargets.push({ kind: "global", characterId: sourceId });
+        }
+      }
+      await lockEconomyTargetsTx(tx, lockTargets);
+    }
     const now = new Date();
     const inActiveCombat =
       before.phase === "combat" && before.activeCombat?.status === "active";

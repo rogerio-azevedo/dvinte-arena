@@ -6,6 +6,7 @@ import type { CharacterBuild } from "@/lib/rules/types";
 import { buildContainsSandboxArtifacts } from "./arena-sandbox/snapshot";
 import { logArenaSandboxEvent } from "./arena-sandbox/telemetry";
 import { ownsCharacter } from "./character-owner";
+import { lockGlobalCharacterTx } from "./economy-locks";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -87,6 +88,7 @@ export async function updateOwnedBuild(
   }
 
   return db.transaction(async (tx) => {
+    await lockGlobalCharacterTx(tx, id);
     const [row] = await tx
       .select()
       .from(character)

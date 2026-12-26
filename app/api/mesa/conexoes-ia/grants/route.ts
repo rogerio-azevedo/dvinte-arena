@@ -98,6 +98,7 @@ export async function POST(request: Request) {
         scopes: normalizeCharacterGlobalScopes(body.scopes),
         ttlDays: body.ttlDays,
         origin,
+        requireActiveConsentScopes: true,
       });
     }
 
@@ -110,6 +111,7 @@ export async function POST(request: Request) {
         scopes: normalizeCampaignHeroShopScopes(body.scopes),
         ttlDays: body.ttlDays,
         origin,
+        requireActiveConsentScopes: true,
       });
     }
 
@@ -121,6 +123,7 @@ export async function POST(request: Request) {
       scopes: normalizeCampaignTableScopes(body.scopes),
       ttlDays: body.ttlDays,
       origin,
+      requireActiveConsentScopes: true,
     });
   });
 }

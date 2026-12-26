@@ -305,6 +305,8 @@ export async function POST(request: Request) {
       }
     >();
 
+    const consentedScopeSet = new Set(existingOAuthConsentScopes);
+
     for (const h of ownCampaignHeroes) {
       if (h.campaignStatus === "archived") continue;
       const key = `${h.campaignId}:${h.heroId}`;
@@ -322,7 +324,11 @@ export async function POST(request: Request) {
         canGrantWrite: h.campaignStatus === "active",
         maxCartGp: null,
         alreadyAuthorized: Boolean(existing),
-        existingScopes: existing ? normalizeCampaignHeroShopScopes(existing.scopes) : [],
+        existingScopes: existing
+          ? normalizeCampaignHeroShopScopes(existing.scopes).filter((s) =>
+              consentedScopeSet.has(s),
+            )
+          : [],
         existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
       });
     }
@@ -345,7 +351,11 @@ export async function POST(request: Request) {
         canGrantWrite: Boolean(h.allowWrite && h.campaignStatus === "active"),
         maxCartGp: h.maxCartGp ?? null,
         alreadyAuthorized: Boolean(existing),
-        existingScopes: existing ? normalizeCampaignHeroShopScopes(existing.scopes) : [],
+        existingScopes: existing
+          ? normalizeCampaignHeroShopScopes(existing.scopes).filter((s) =>
+              consentedScopeSet.has(s),
+            )
+          : [],
         existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
       });
     }
@@ -367,17 +377,23 @@ export async function POST(request: Request) {
       availableScopes: GM_COPILOT_SCOPE_DESCRIPTORS,
       gmCampaigns: gmCampaignRows.map((c) => {
         const existing = existingByCampaign.get(c.id);
+        const consentedSet = new Set(existingOAuthConsentScopes);
         return {
           id: c.id,
           title: c.title,
           status: c.status,
           alreadyAuthorized: Boolean(existing),
-          existingScopes: existing ? normalizeCampaignTableScopes(existing.scopes) : [],
+          existingScopes: existing
+            ? normalizeCampaignTableScopes(existing.scopes).filter((s) =>
+                consentedSet.has(s),
+              )
+            : [],
           existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
         };
       }),
       globalCharacters: globalCharRows.map((c) => {
         const existing = existingByChar.get(c.id);
+        const consentedSet = new Set(existingOAuthConsentScopes);
         return {
           id: c.id,
           name: c.name,
@@ -385,7 +401,11 @@ export async function POST(request: Request) {
           classSummary: formatClassSummaryPt(c.build),
           goldCp: c.build.goldCp ?? 0,
           alreadyAuthorized: Boolean(existing),
-          existingScopes: existing ? normalizeCharacterGlobalScopes(existing.scopes) : [],
+          existingScopes: existing
+            ? normalizeCharacterGlobalScopes(existing.scopes).filter((s) =>
+                consentedSet.has(s),
+              )
+            : [],
           existingExpiresAt: existing ? existing.expiresAt.toISOString() : null,
         };
       }),

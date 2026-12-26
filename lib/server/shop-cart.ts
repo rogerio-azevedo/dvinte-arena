@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { hydrateLegacyInventory } from "@/lib/data/compendium/adapters";
 import { COMPENDIUM_RULES_VERSION } from "@/lib/data/compendium/legal";
@@ -15,6 +15,8 @@ import { db } from "@/lib/db/client";
 import {
   arena,
   arenaParticipant,
+  campaign,
+  campaignEvent,
   campaignMember,
   campaignSession,
   character,
@@ -55,6 +57,12 @@ import {
   type EconomyCommand,
   type ShopPolicy,
 } from "@/lib/server/economy";
+import {
+  computeCharacterEconomicStateHash,
+  lockGlobalCharacterTx,
+  lockGmCampaignEconomyTx,
+  lockMcpPrincipalClientTx,
+} from "@/lib/server/economy-locks";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import { isGmArtifactsEnabled } from "@/lib/server/gm-campaign/flag";
 import { resolveVerifiedExceptionsForCampaignHero } from "@/lib/server/gm-campaign/prestige-alignment-exception";
@@ -1105,8 +1113,12 @@ export interface ActiveStateCheckResult {
 
 /**
  * Verifica se a ficha alvo possui combate ou sessão ativa em andamento.
- * Exige checkpoint seguro antes de aplicar compras/equipamento via MCP e nunca altera
- * snapshots de saves/sandbox/combate retroativamente.
+ * - NUNCA aplica `.limit()` antes de filtrar pelo personagem/contexto no SQL.
+ * - Verifica TODAS as arenas persistentes ativas, TODAS as campanhas/sessões de
+ *   História Coop (incluindo heróis clonados via `companionSources` / `campaign_event`)
+ *   e TODAS as sessões/encontros ativos da Mesa (`gm_session` / `gm_encounter_run`).
+ * - Exige checkpoint seguro antes de aplicar compras/equipamento via MCP e nunca altera
+ *   snapshots de saves/sandbox/combate retroativamente.
  */
 export async function checkActiveStateForShopTx(
   tx: CopilotDbTx,
@@ -1115,25 +1127,26 @@ export async function checkActiveStateForShopTx(
     | { contextType: "gm_hero"; campaignId: string; heroId: string },
 ): Promise<ActiveStateCheckResult> {
   if (params.contextType === "global") {
-    const activeArenas = await tx
+    // 1. Arenas persistentes ativas (filtro completo no SQL antes do limit(1))
+    const [blockingArena] = await tx
       .select({
         arenaId: arena.id,
         mode: arena.mode,
-        progressionPolicy: arena.progressionPolicy,
       })
       .from(arenaParticipant)
       .innerJoin(arena, eq(arena.id, arenaParticipant.arenaId))
       .where(
         and(
           eq(arena.status, "active"),
-          eq(arenaParticipant.characterId, params.characterId),
+          ne(arena.progressionPolicy, "sandbox"),
+          or(
+            eq(arenaParticipant.characterId, params.characterId),
+            eq(arenaParticipant.sourceCharacterId, params.characterId),
+          ),
         ),
       )
-      .limit(5);
+      .limit(1);
 
-    const blockingArena = activeArenas.find(
-      (a) => a.progressionPolicy !== "sandbox",
-    );
     if (blockingArena) {
       return {
         canModifyNow: false,
@@ -1147,30 +1160,72 @@ export async function checkActiveStateForShopTx(
       };
     }
 
-    const openStorySessions = await tx
-      .select({
-        sessionId: campaignSession.id,
-        hero: campaignMember.hero,
-      })
-      .from(campaignSession)
-      .innerJoin(
-        campaignMember,
-        eq(campaignMember.campaignId, campaignSession.campaignId),
+    // Predicado SQL que vincula o personagem global a uma campanha de História Coop:
+    // - diretamente em `campaign_member.hero->>'id'`
+    // - via mapa de origem clonada `campaign.snapshot->'companionSources'`
+    // - via histórico de entrada/aceite em `campaign_event`
+    const coopCharacterMatchSql = sql`(
+      (${campaignMember.hero}->>'id' = ${params.characterId})
+      OR EXISTS (
+        SELECT 1
+        FROM jsonb_each_text(COALESCE(${campaign.snapshot}->'companionSources', '{}'::jsonb)) AS kv(hero_id, source_char_id)
+        WHERE kv.source_char_id = ${params.characterId}
       )
-      .where(isNull(campaignSession.closedAt))
-      .limit(20);
+      OR EXISTS (
+        SELECT 1
+        FROM ${campaignEvent} ce
+        WHERE ce.campaign_id = ${campaign.id}
+          AND (
+            ce.command->>'characterId' = ${params.characterId}
+            OR ce.command->'action'->>'characterId' = ${params.characterId}
+          )
+      )
+    )`;
 
-    const inOpenStory = openStorySessions.some(
-      (row) => row.hero && row.hero.id === params.characterId,
-    );
-    if (inOpenStory) {
+    // 2. Combate ativo em qualquer campanha de História Coop vinculada a este personagem
+    const [activeCoopCombat] = await tx
+      .select({ campaignId: campaign.id })
+      .from(campaign)
+      .leftJoin(campaignMember, eq(campaignMember.campaignId, campaign.id))
+      .where(
+        and(
+          sql`${campaign.snapshot}->>'phase' = 'combat'`,
+          sql`${campaign.snapshot}->'activeCombat'->>'status' = 'active'`,
+          coopCharacterMatchSql,
+        ),
+      )
+      .limit(1);
+
+    if (activeCoopCombat) {
+      return {
+        canModifyNow: false,
+        hasActiveCombat: true,
+        hasActiveSession: true,
+        blockedCode: "ACTIVE_COMBAT_BLOCKED",
+        blockedReason:
+          "Este personagem global está em combate ativo no Modo História Coop. Conclua o combate e feche a sessão (checkpoint seguro) antes de comprar/equipar via MCP.",
+        nextEntryNotice:
+          "Alterações na ficha global valem apenas para a próxima entrada; saves/combates em andamento permanecem intactos.",
+      };
+    }
+
+    // 3. Sessão aberta em qualquer campanha de História Coop vinculada a este personagem (sem limit prematuro)
+    const [openCoopSession] = await tx
+      .select({ sessionId: campaignSession.id })
+      .from(campaignSession)
+      .innerJoin(campaign, eq(campaign.id, campaignSession.campaignId))
+      .leftJoin(campaignMember, eq(campaignMember.campaignId, campaign.id))
+      .where(and(isNull(campaignSession.closedAt), coopCharacterMatchSql))
+      .limit(1);
+
+    if (openCoopSession) {
       return {
         canModifyNow: false,
         hasActiveCombat: false,
         hasActiveSession: true,
         blockedCode: "ACTIVE_SESSION_BLOCKED",
         blockedReason:
-          "Este personagem global está em uma sessão aberta do Modo História. Feche a sessão (checkpoint seguro) antes de comprar/equipar via MCP; saves em andamento não recebem escrita retroativa.",
+          "Este personagem global está em uma sessão aberta do Modo História Coop. Feche a sessão (checkpoint seguro) antes de comprar/equipar via MCP; saves em andamento não recebem escrita retroativa.",
         nextEntryNotice:
           "Alterações na ficha global valem apenas para a próxima entrada; saves/sandbox já criados permanecem intactos.",
       };
@@ -1185,7 +1240,7 @@ export async function checkActiveStateForShopTx(
     };
   }
 
-  // gm_hero
+  // gm_hero: verifica TODAS as sessões abertas, encontros ativos e arenas persistentes vinculadas
   const openSessions = await tx
     .select({
       id: gmSession.id,
@@ -1195,11 +1250,14 @@ export async function checkActiveStateForShopTx(
     .where(
       and(
         eq(gmSession.campaignId, params.campaignId),
-        inArray(gmSession.phase, ["scene", "combat", "paused"]),
+        or(
+          isNull(gmSession.closedAt),
+          inArray(gmSession.phase, ["scene", "combat", "paused"]),
+        ),
       ),
     );
 
-  const activeRuns = await tx
+  const [activeRun] = await tx
     .select({ id: gmEncounterRun.id })
     .from(gmEncounterRun)
     .where(
@@ -1210,8 +1268,24 @@ export async function checkActiveStateForShopTx(
     )
     .limit(1);
 
+  const [blockingHeroArena] = await tx
+    .select({ arenaId: arena.id })
+    .from(arenaParticipant)
+    .innerJoin(arena, eq(arena.id, arenaParticipant.arenaId))
+    .where(
+      and(
+        eq(arena.status, "active"),
+        ne(arena.progressionPolicy, "sandbox"),
+        eq(arenaParticipant.sourceCampaignId, params.campaignId),
+        eq(arenaParticipant.sourceGmHeroId, params.heroId),
+      ),
+    )
+    .limit(1);
+
   const hasCombat =
-    activeRuns.length > 0 || openSessions.some((s) => s.phase === "combat");
+    Boolean(activeRun) ||
+    Boolean(blockingHeroArena) ||
+    openSessions.some((s) => s.phase === "combat");
   if (hasCombat) {
     return {
       canModifyNow: false,
@@ -1256,6 +1330,7 @@ export function computeCartPreviewHash(params: {
   targetOwnerUserId: string;
   expectedRevision: number;
   expectedShopRevision: number;
+  economicStateHash: string;
   maxBudgetCp: number | null;
   onSlotConflict: "displace_to_bag" | "fail";
   policySnapshotHash: string;
@@ -1263,6 +1338,135 @@ export function computeCartPreviewHash(params: {
   operations: readonly ShopCartOperation[];
 }): string {
   return hashPayload(params);
+}
+
+interface QuoteStateDriftCheck {
+  ok: true;
+  sim: CartSimulationResult;
+  currentBuild: CharacterBuild;
+  policy: ShopPolicy;
+}
+
+interface QuoteStateDriftFailure {
+  ok: false;
+  stale: boolean;
+  reason: string;
+  currentRevision?: number;
+  domainError?: McpDomainValidationError;
+}
+
+/**
+ * Revalida integralmente o estado econômico da ficha (saldo, instâncias, slots, equipamento,
+ * revisões, política e preços canônicos) em relação à cotação original.
+ * Qualquer divergência exige nova prévia e nova aprovação — mesmo que os preços não tenham mudado.
+ */
+function validateQuoteAgainstCurrentBuild(params: {
+  quoteRow: typeof mcpShopCartQuote.$inferSelect;
+  currentBuild: CharacterBuild;
+  currentRevision: number;
+  currentShopRevision: number;
+  heroRevision: number | null;
+  policy: ShopPolicy;
+  ownerMaxCartCp: number | null;
+  idempotencyKey?: string;
+}): QuoteStateDriftCheck | QuoteStateDriftFailure {
+  const {
+    quoteRow,
+    currentBuild,
+    currentRevision,
+    currentShopRevision,
+    heroRevision,
+    policy,
+    ownerMaxCartCp,
+    idempotencyKey,
+  } = params;
+
+  if (
+    currentRevision !== quoteRow.expectedRevision ||
+    currentShopRevision !== quoteRow.expectedShopRevision
+  ) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason: `Revisão desatualizada: a ficha está na revisão ${currentRevision} (loja ${currentShopRevision}), mas a cotação era para revisão ${quoteRow.expectedRevision} (loja ${quoteRow.expectedShopRevision}). Gere uma nova prévia e aprove novamente.`,
+    };
+  }
+
+  const summaryObj = quoteRow.summaryJson as {
+    economicStateHash?: string;
+    pricingFingerprint?: string;
+  };
+  const liveEconomicStateHash = computeCharacterEconomicStateHash(currentBuild, {
+    heroRevision,
+  });
+  if (
+    summaryObj.economicStateHash &&
+    summaryObj.economicStateHash !== liveEconomicStateHash
+  ) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        "O estado econômico ou de equipamento da ficha (saldo, instâncias, slots ou mochila) mudou desde a prévia. Gere uma nova prévia e aprove novamente.",
+    };
+  }
+
+  const currentPolicyHash = hashShopPolicy(policy);
+  if (currentPolicyHash !== quoteRow.policySnapshotHash) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        "A política de loja mudou desde a prévia aprovada. Gere uma nova prévia e aprove novamente.",
+    };
+  }
+
+  const operations = ShopCartOperationsListSchema.parse(quoteRow.operationsJson);
+  const sim = simulateCharacterShopCart(currentBuild, operations, policy, {
+    maxBudgetCp: quoteRow.maxBudgetCp,
+    ownerMaxCartCp,
+    onSlotConflict: quoteRow.onSlotConflict,
+    cartIdempotencyKey: idempotencyKey,
+  });
+
+  if (!sim.valid) {
+    // Se falhou por teto reduzido pelo dono ou saldo/estado alterado, marca como stale quando aplicável
+    const firstErr = sim.errors[0];
+    if (firstErr?.code === "OWNER_BUDGET_LIMIT_EXCEEDED") {
+      return {
+        ok: false,
+        stale: true,
+        currentRevision,
+        reason: `${firstErr.message} Gere uma nova prévia dentro do novo teto.`,
+      };
+    }
+    return {
+      ok: false,
+      stale: false,
+      reason: firstErr?.message ?? "Falha ao revalidar cesta no servidor.",
+      domainError: new McpDomainValidationError(
+        firstErr?.code ?? "CART_EXECUTION_FAILED",
+        firstErr?.message ?? "Falha ao revalidar cesta no servidor.",
+        { errors: sim.errors, warnings: sim.warnings },
+      ),
+    };
+  }
+
+  const quotedPricingFp = String(summaryObj.pricingFingerprint ?? "");
+  if (quotedPricingFp && quotedPricingFp !== sim.pricingFingerprint) {
+    return {
+      ok: false,
+      stale: true,
+      currentRevision,
+      reason:
+        "Os preços ou valores de revenda mudaram desde a prévia aprovada. Gere uma nova prévia e aprove novamente.",
+    };
+  }
+
+  return { ok: true, sim, currentBuild, policy };
 }
 
 export function shopCartApprovalUrls(quoteId: string): {
@@ -1276,10 +1480,17 @@ export function shopCartApprovalUrls(quoteId: string): {
   };
 }
 
+type CoreExecuteOutcome =
+  | { kind: "executed"; receipt: Record<string, unknown> }
+  | { kind: "stale"; message: string; currentRevision?: number };
+
 /**
  * Executa a persistência atômica da cesta (compartilhada entre MCP `execute_character_shop_cart`
  * e o clique "Aprovar e executar agora" na UI web DVinte).
- * Tudo acontece dentro de `tx` — qualquer erro faz rollback integral no Postgres.
+ * - Se detectar drift de estado econômico (saldo, instâncias, slots, equipamento, revisões,
+ *   política ou preços), marca a cotação como `stale` sem alterar a ficha e retorna `{ kind: "stale" }`
+ *   para que a transação persista `status='stale'` antes de lançar 409.
+ * - Qualquer erro de domínio ou invariante lança exceção e faz rollback integral no Postgres.
  */
 async function executeApprovedQuoteCoreTx(
   tx: CopilotDbTx,
@@ -1302,13 +1513,12 @@ async function executeApprovedQuoteCoreTx(
           heroRow: typeof gmHero.$inferSelect;
         };
   },
-): Promise<Record<string, unknown>> {
+): Promise<CoreExecuteOutcome> {
   const { quoteRow, actingUserId, idempotencyKey, auditAction, correlationId, origin, target } =
     params;
   const now = new Date();
-  const operations = ShopCartOperationsListSchema.parse(quoteRow.operationsJson);
 
-  // 1. Checa integridade de dono, revisão e estado ativo
+  // 1. Contexto GLOBAL
   if (target.contextType === "global") {
     const { charRow } = target;
     if (charRow.ownerId !== quoteRow.targetOwnerUserId || charRow.ownerId !== actingUserId) {
@@ -1316,18 +1526,6 @@ async function executeApprovedQuoteCoreTx(
         "A propriedade deste personagem global mudou desde a prévia.",
         "ROLE_REVOKED",
         403,
-      );
-    }
-    const currentShopRev = charRow.build.shopRevision ?? 0;
-    if (currentShopRev !== quoteRow.expectedRevision) {
-      await tx
-        .update(mcpShopCartQuote)
-        .set({ status: "stale", updatedAt: now })
-        .where(eq(mcpShopCartQuote.id, quoteRow.id));
-      throw new GmCampaignError(
-        `Revisão desatualizada: a ficha global está na revisão ${currentShopRev}, mas a cotação era para revisão ${quoteRow.expectedRevision}. Gere uma nova prévia.`,
-        409,
-        currentShopRev,
       );
     }
 
@@ -1342,54 +1540,40 @@ async function executeApprovedQuoteCoreTx(
       );
     }
 
-    const policy = DEFAULT_SHOP_POLICY;
-    const currentPolicyHash = hashShopPolicy(policy);
-    if (currentPolicyHash !== quoteRow.policySnapshotHash) {
-      await tx
-        .update(mcpShopCartQuote)
-        .set({ status: "stale", updatedAt: now })
-        .where(eq(mcpShopCartQuote.id, quoteRow.id));
-      throw new GmCampaignError(
-        "A política da loja mudou desde a prévia. Gere uma nova prévia antes de executar.",
-        409,
-      );
-    }
-
     const currentBuild: CharacterBuild = {
       ...charRow.build,
       id: charRow.id,
       ownerId: charRow.ownerId,
     };
+    const currentShopRev = currentBuild.shopRevision ?? 0;
 
-    const sim = simulateCharacterShopCart(currentBuild, operations, policy, {
-      maxBudgetCp: quoteRow.maxBudgetCp,
-      onSlotConflict: quoteRow.onSlotConflict,
-      cartIdempotencyKey: idempotencyKey,
+    const check = validateQuoteAgainstCurrentBuild({
+      quoteRow,
+      currentBuild,
+      currentRevision: currentShopRev,
+      currentShopRevision: currentShopRev,
+      heroRevision: null,
+      policy: DEFAULT_SHOP_POLICY,
+      ownerMaxCartCp: null,
+      idempotencyKey,
     });
 
-    if (!sim.valid) {
-      throw new McpDomainValidationError(
-        sim.errors[0]?.code ?? "CART_EXECUTION_FAILED",
-        sim.errors[0]?.message ?? "Falha ao revalidar cesta no servidor.",
-        { errors: sim.errors, warnings: sim.warnings },
-      );
+    if (!check.ok) {
+      if (check.stale) {
+        await tx
+          .update(mcpShopCartQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(eq(mcpShopCartQuote.id, quoteRow.id));
+        return {
+          kind: "stale",
+          message: check.reason,
+          currentRevision: check.currentRevision,
+        };
+      }
+      throw check.domainError ?? new GmCampaignError(check.reason, 400);
     }
 
-    // Revalida preços canônicos (nenhum drift silencioso!)
-    const quotedPricingFp = String(
-      (quoteRow.summaryJson as { pricingFingerprint?: string }).pricingFingerprint ?? "",
-    );
-    if (quotedPricingFp && quotedPricingFp !== sim.pricingFingerprint) {
-      await tx
-        .update(mcpShopCartQuote)
-        .set({ status: "stale", updatedAt: now })
-        .where(eq(mcpShopCartQuote.id, quoteRow.id));
-      throw new GmCampaignError(
-        "Os preços ou valores de revenda mudaram desde a prévia aprovada. Gere uma nova prévia.",
-        409,
-      );
-    }
-
+    const { sim } = check;
     const nextBuild: CharacterBuild = {
       ...sim.finalBuild,
       id: charRow.id,
@@ -1465,38 +1649,21 @@ async function executeApprovedQuoteCoreTx(
       outcome: "ok",
     });
 
-    return receipt;
+    return { kind: "executed", receipt };
   }
 
-  // Contexto gm_hero
+  // 2. Contexto GM_HERO
   const { campRow, heroRow } = target;
   if (heroRow.ownerId !== quoteRow.targetOwnerUserId) {
     await tx
       .update(mcpShopCartQuote)
       .set({ status: "stale", updatedAt: now })
       .where(eq(mcpShopCartQuote.id, quoteRow.id));
-    throw new McpAuthzError(
-      "O dono deste herói de campanha mudou desde a prévia.",
-      "ROLE_REVOKED",
-      403,
-    );
-  }
-
-  const currentHeroRev = heroRow.revision;
-  const currentShopRev = heroRow.build.shopRevision ?? 0;
-  if (
-    currentHeroRev !== quoteRow.expectedRevision ||
-    currentShopRev !== quoteRow.expectedShopRevision
-  ) {
-    await tx
-      .update(mcpShopCartQuote)
-      .set({ status: "stale", updatedAt: now })
-      .where(eq(mcpShopCartQuote.id, quoteRow.id));
-    throw new GmCampaignError(
-      `Revisão desatualizada: o herói de campanha está na revisão ${currentHeroRev} (loja ${currentShopRev}), mas a cotação era para revisão ${quoteRow.expectedRevision} (loja ${quoteRow.expectedShopRevision}). Gere uma nova prévia.`,
-      409,
-      currentHeroRev,
-    );
+    return {
+      kind: "stale",
+      message: "O dono deste herói de campanha mudou desde a prévia. Gere uma nova prévia.",
+      currentRevision: heroRow.revision,
+    };
   }
 
   const activeState = await checkActiveStateForShopTx(tx, {
@@ -1512,53 +1679,41 @@ async function executeApprovedQuoteCoreTx(
   }
 
   const policy = shopPolicyFromCampaignSettings(campRow.settings);
-  const currentPolicyHash = hashShopPolicy(policy);
-  if (currentPolicyHash !== quoteRow.policySnapshotHash) {
-    await tx
-      .update(mcpShopCartQuote)
-      .set({ status: "stale", updatedAt: now })
-      .where(eq(mcpShopCartQuote.id, quoteRow.id));
-    throw new GmCampaignError(
-      "A política de loja da campanha mudou desde a prévia aprovada. Gere uma nova prévia.",
-      409,
-    );
-  }
-
   const currentBuild: CharacterBuild = {
     ...heroRow.build,
     id: heroRow.id,
     ownerId: heroRow.ownerId,
   };
+  const currentHeroRev = heroRow.revision;
+  const currentShopRev = currentBuild.shopRevision ?? 0;
 
-  const sim = simulateCharacterShopCart(currentBuild, operations, policy, {
-    maxBudgetCp: quoteRow.maxBudgetCp,
+  const check = validateQuoteAgainstCurrentBuild({
+    quoteRow,
+    currentBuild,
+    currentRevision: currentHeroRev,
+    currentShopRevision: currentShopRev,
+    heroRevision: currentHeroRev,
+    policy,
     ownerMaxCartCp: params.ownerMaxCartCp,
-    onSlotConflict: quoteRow.onSlotConflict,
-    cartIdempotencyKey: idempotencyKey,
+    idempotencyKey,
   });
 
-  if (!sim.valid) {
-    throw new McpDomainValidationError(
-      sim.errors[0]?.code ?? "CART_EXECUTION_FAILED",
-      sim.errors[0]?.message ?? "Falha ao revalidar cesta do herói no servidor.",
-      { errors: sim.errors, warnings: sim.warnings },
-    );
+  if (!check.ok) {
+    if (check.stale) {
+      await tx
+        .update(mcpShopCartQuote)
+        .set({ status: "stale", updatedAt: now })
+        .where(eq(mcpShopCartQuote.id, quoteRow.id));
+      return {
+        kind: "stale",
+        message: check.reason,
+        currentRevision: check.currentRevision,
+      };
+    }
+    throw check.domainError ?? new GmCampaignError(check.reason, 400);
   }
 
-  const quotedPricingFp = String(
-    (quoteRow.summaryJson as { pricingFingerprint?: string }).pricingFingerprint ?? "",
-  );
-  if (quotedPricingFp && quotedPricingFp !== sim.pricingFingerprint) {
-    await tx
-      .update(mcpShopCartQuote)
-      .set({ status: "stale", updatedAt: now })
-      .where(eq(mcpShopCartQuote.id, quoteRow.id));
-    throw new GmCampaignError(
-      "Os preços ou valores de revenda mudaram desde a prévia aprovada. Gere uma nova prévia.",
-      409,
-    );
-  }
-
+  const { sim } = check;
   const nextBuild: CharacterBuild = {
     ...sim.finalBuild,
     id: heroRow.id,
@@ -1616,7 +1771,7 @@ async function executeApprovedQuoteCoreTx(
     })
     .where(eq(gmHero.id, heroRow.id));
 
-  // Sincroniza `equipState` de artefatos de campanha portados por este herói (se houver)
+  // Tier 8: sincroniza `equipState` de artefatos de campanha portados por este herói (se houver)
   if (isGmArtifactsEnabled()) {
     const heldArtifacts = await tx
       .select()
@@ -1713,12 +1868,16 @@ async function executeApprovedQuoteCoreTx(
     outcome: "ok",
   });
 
-  return receipt;
+  return { kind: "executed", receipt };
 }
 
 /**
  * Executa uma cesta previamente cotada e APROVADA pelo usuário, chamada via MCP
- * (`execute_character_shop_cart`). Totalmente atômica, idempotente e fail-closed.
+ * (`execute_character_shop_cart`).
+ * Segue estritamente a hierarquia global de locks:
+ *   Tier 1 (Auth) -> Tier 2 (Target) -> Tier 3 (oauth_consent) -> Tier 4 (grant) ->
+ *   Tier 5 (gm_hero_shop_permission) -> Tier 6 (mcp_shop_cart_quote) ->
+ *   Tier 7 (character / gm_hero) -> Tier 8 (idempotency / artifacts / audit).
  */
 export async function executeMcpApprovedShopCart(input: {
   principal: VerifiedMcpPrincipal;
@@ -1754,10 +1913,171 @@ export async function executeMcpApprovedShopCart(input: {
     expectedRevision: input.expectedRevision,
   });
 
-  const lockKey = `mcp-shop|${input.principal.userId}|${input.principal.clientId}|${input.contextType}|${input.characterId}|${campaignKey}|${input.idempotencyKey}`;
+  const txOutcome = await db.transaction(async (tx) => {
+    // Tier 1 -> Tier 2: locks determinísticos ANTES de qualquer row lock
+    await lockMcpPrincipalClientTx(tx, input.principal.userId, input.principal.clientId);
+    if (input.contextType === "global") {
+      await lockGlobalCharacterTx(tx, input.characterId);
+    } else {
+      await lockGmCampaignEconomyTx(tx, input.campaignId!);
+    }
 
-  return db.transaction(async (tx) => {
-    // 1. Revalida TODAS as permissões + locks na mesma transação
+    const now = new Date();
+    let lockedQuoteRow: typeof mcpShopCartQuote.$inferSelect | null = null;
+    let earlyReplay: { replay: true; payload: Record<string, unknown> } | null = null;
+
+    // Callback executado em Tier 6 (após validação de consent/grant/perm e ANTES de carregar/travar Tier 7 character/gm_hero)
+    const lockQuoteAndCheckIdempotencyTier6 = async () => {
+      const [prior] = await tx
+        .select()
+        .from(mcpShopIdempotency)
+        .where(
+          and(
+            eq(mcpShopIdempotency.userId, input.principal.userId),
+            eq(mcpShopIdempotency.clientId, input.principal.clientId),
+            eq(mcpShopIdempotency.contextType, input.contextType),
+            eq(mcpShopIdempotency.characterId, input.characterId),
+            eq(mcpShopIdempotency.campaignKey, campaignKey),
+            eq(mcpShopIdempotency.operation, "execute_character_shop_cart"),
+            eq(mcpShopIdempotency.idempotencyKey, input.idempotencyKey),
+          ),
+        );
+
+      if (prior) {
+        if (prior.expiresAt.getTime() > now.getTime()) {
+          if (prior.payloadHash !== payloadHash) {
+            throw new GmCampaignError(
+              "IDEMPOTENCY_CONFLICT: Chave de idempotência já utilizada com payload diferente.",
+              409,
+            );
+          }
+          await writeCopilotAuditLogTx(tx, {
+            correlationId: input.principal.correlationId,
+            userId: input.principal.userId,
+            clientId: input.principal.clientId,
+            campaignId: input.campaignId ?? null,
+            action: "mcp.write.execute_character_shop_cart",
+            origin: input.principal.origin,
+            resourceId: input.characterId,
+            outcome: "ok",
+          });
+          earlyReplay = {
+            replay: true,
+            payload: { ...prior.responseJson, idempotentReplay: true },
+          };
+          return;
+        }
+        await tx.delete(mcpShopIdempotency).where(eq(mcpShopIdempotency.id, prior.id));
+      }
+
+      // Tier 6: trava a cotação somente filtrada pelo principal/cliente/contexto/alvo (resposta uniforme)
+      const [quoteRow] = await tx
+        .select()
+        .from(mcpShopCartQuote)
+        .where(
+          and(
+            eq(mcpShopCartQuote.id, input.quoteId),
+            eq(mcpShopCartQuote.userId, input.principal.userId),
+            eq(mcpShopCartQuote.clientId, input.principal.clientId),
+            eq(mcpShopCartQuote.contextType, input.contextType),
+            eq(mcpShopCartQuote.characterId, input.characterId),
+            input.contextType === "gm_hero"
+              ? eq(mcpShopCartQuote.campaignId, input.campaignId!)
+              : isNull(mcpShopCartQuote.campaignId),
+          ),
+        )
+        .for("update");
+
+      if (!quoteRow) {
+        throw new McpAuthzError(
+          "Cotação indisponível para esta conexão e contexto.",
+          "GRANT_NOT_FOUND",
+          403,
+        );
+      }
+
+      if (quoteRow.previewHash !== input.previewHash) {
+        throw new McpDomainValidationError(
+          "PREVIEW_HASH_MISMATCH",
+          "previewHash não confere com a cotação armazenada no servidor.",
+        );
+      }
+
+      if (quoteRow.expectedRevision !== input.expectedRevision) {
+        throw new GmCampaignError(
+          `expectedRevision (${input.expectedRevision}) difere da revisão vinculada à cotação (${quoteRow.expectedRevision}).`,
+          409,
+        );
+      }
+
+      if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
+        const verifiedReceipt: Record<string, unknown> = {
+          ...quoteRow.executionReceiptJson,
+          idempotentReplay: true,
+          alreadyExecutedInWebUi:
+            quoteRow.executedByIdempotencyKey !== input.idempotencyKey,
+        };
+        await tx.insert(mcpShopIdempotency).values({
+          id: randomUUID(),
+          userId: input.principal.userId,
+          clientId: input.principal.clientId,
+          contextType: input.contextType,
+          characterId: input.characterId,
+          campaignKey,
+          operation: "execute_character_shop_cart",
+          idempotencyKey: input.idempotencyKey,
+          payloadHash,
+          quoteId: quoteRow.id,
+          responseJson: verifiedReceipt,
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + MCP_IDEMPOTENCY_TTL_MS),
+        });
+        earlyReplay = { replay: true, payload: verifiedReceipt };
+        return;
+      }
+
+      if (quoteRow.status === "rejected") {
+        throw new McpDomainValidationError(
+          "QUOTE_REJECTED",
+          "Esta cesta foi recusada ou cancelada pelo usuário e não pode ser executada.",
+        );
+      }
+
+      if (quoteRow.status === "stale") {
+        throw new GmCampaignError(
+          "Esta cotação tornou-se obsoleta (estado econômico, preço ou política alterados). Gere uma nova prévia e aprove novamente.",
+          409,
+        );
+      }
+
+      if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
+        lockedQuoteRow = quoteRow;
+        return;
+      }
+
+      if (
+        quoteRow.status !== "approved" ||
+        quoteRow.approvedByUserId !== input.principal.userId ||
+        !quoteRow.approvedAt
+      ) {
+        const urls = shopCartApprovalUrls(quoteRow.id);
+        throw new McpDomainValidationError(
+          "APPROVAL_REQUIRED",
+          `Aprovação verificável obrigatória: o usuário ainda não confirmou esta cesta no DVinte. Envie o link de aprovação ao usuário (1 clique para toda a cesta): ${urls.absoluteApprovalUrl}`,
+          {
+            quoteId: quoteRow.id,
+            previewHash: quoteRow.previewHash,
+            approvalStatus: quoteRow.status,
+            ...urls,
+            expiresAt: quoteRow.expiresAt.toISOString(),
+          },
+        );
+      }
+
+      lockedQuoteRow = quoteRow;
+    };
+
+    // Tiers 3 -> 4 -> 5 -> (Tier 6 via callback) -> Tier 7 (character / gm_hero)
     const globalGrant =
       input.contextType === "global"
         ? await requireAuthorizedGlobalCharacterGrantTx(
@@ -1766,6 +2086,7 @@ export async function executeMcpApprovedShopCart(input: {
             input.characterId,
             "character:shop:write",
             "write",
+            { beforeLoadTarget: lockQuoteAndCheckIdempotencyTier6 },
           )
         : null;
 
@@ -1778,136 +2099,15 @@ export async function executeMcpApprovedShopCart(input: {
             input.characterId,
             "campaign:shop:write",
             "write",
+            { beforeLoadTarget: lockQuoteAndCheckIdempotencyTier6 },
           )
         : null;
 
-    // 2. Serializa idempotência concorrente
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
-    const now = new Date();
-
-    const [prior] = await tx
-      .select()
-      .from(mcpShopIdempotency)
-      .where(
-        and(
-          eq(mcpShopIdempotency.userId, input.principal.userId),
-          eq(mcpShopIdempotency.clientId, input.principal.clientId),
-          eq(mcpShopIdempotency.contextType, input.contextType),
-          eq(mcpShopIdempotency.characterId, input.characterId),
-          eq(mcpShopIdempotency.campaignKey, campaignKey),
-          eq(mcpShopIdempotency.operation, "execute_character_shop_cart"),
-          eq(mcpShopIdempotency.idempotencyKey, input.idempotencyKey),
-        ),
-      );
-
-    if (prior) {
-      if (prior.expiresAt.getTime() > now.getTime()) {
-        if (prior.payloadHash !== payloadHash) {
-          throw new GmCampaignError(
-            "IDEMPOTENCY_CONFLICT: Chave de idempotência já utilizada com payload diferente.",
-            409,
-          );
-        }
-        await writeCopilotAuditLogTx(tx, {
-          correlationId: input.principal.correlationId,
-          userId: input.principal.userId,
-          clientId: input.principal.clientId,
-          campaignId: input.campaignId ?? null,
-          action: "mcp.write.execute_character_shop_cart",
-          origin: input.principal.origin,
-          resourceId: input.characterId,
-          outcome: "ok",
-        });
-        return {
-          replay: true,
-          payload: { ...prior.responseJson, idempotentReplay: true },
-        };
-      }
-      await tx.delete(mcpShopIdempotency).where(eq(mcpShopIdempotency.id, prior.id));
+    if (earlyReplay) {
+      return { kind: "done" as const, result: earlyReplay };
     }
 
-    // 3. Bloqueia e valida cotação/aprovação verificável
-    const [quoteRow] = await tx
-      .select()
-      .from(mcpShopCartQuote)
-      .where(eq(mcpShopCartQuote.id, input.quoteId))
-      .for("update");
-
-    if (!quoteRow) {
-      throw new McpDomainValidationError(
-        "QUOTE_NOT_FOUND",
-        "Cotação/prévia não encontrada. Gere uma nova prévia com preview_character_shop_cart.",
-      );
-    }
-
-    if (
-      quoteRow.userId !== input.principal.userId ||
-      quoteRow.clientId !== input.principal.clientId ||
-      quoteRow.contextType !== input.contextType ||
-      quoteRow.characterId !== input.characterId ||
-      (quoteRow.campaignId ?? null) !== (input.campaignId ?? null)
-    ) {
-      throw new McpAuthzError(
-        "Cotação não corresponde ao principal, cliente, contexto ou personagem informado.",
-        "GRANT_NOT_FOUND",
-        403,
-      );
-    }
-
-    if (quoteRow.previewHash !== input.previewHash) {
-      throw new McpDomainValidationError(
-        "PREVIEW_HASH_MISMATCH",
-        "previewHash não confere com a cotação armazenada no servidor.",
-      );
-    }
-
-    if (quoteRow.expectedRevision !== input.expectedRevision) {
-      throw new GmCampaignError(
-        `expectedRevision (${input.expectedRevision}) difere da revisão vinculada à cotação (${quoteRow.expectedRevision}).`,
-        409,
-      );
-    }
-
-    if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
-      // Se o usuário já clicou em "Aprovar e executar agora no DVinte", devolve o recibo verificado sem debitar de novo!
-      const verifiedReceipt: Record<string, unknown> = {
-        ...quoteRow.executionReceiptJson,
-        idempotentReplay: true,
-        alreadyExecutedInWebUi:
-          quoteRow.executedByIdempotencyKey !== input.idempotencyKey,
-      };
-      await tx.insert(mcpShopIdempotency).values({
-        id: randomUUID(),
-        userId: input.principal.userId,
-        clientId: input.principal.clientId,
-        contextType: input.contextType,
-        characterId: input.characterId,
-        campaignKey,
-        operation: "execute_character_shop_cart",
-        idempotencyKey: input.idempotencyKey,
-        payloadHash,
-        quoteId: quoteRow.id,
-        responseJson: verifiedReceipt,
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + MCP_IDEMPOTENCY_TTL_MS),
-      });
-      return { replay: true, payload: verifiedReceipt };
-    }
-
-    if (quoteRow.status === "rejected") {
-      throw new McpDomainValidationError(
-        "QUOTE_REJECTED",
-        "Esta cesta foi recusada ou cancelada pelo usuário e não pode ser executada.",
-      );
-    }
-
-    if (quoteRow.status === "stale") {
-      throw new GmCampaignError(
-        "Esta cotação tornou-se obsoleta (ficha, preço ou política alterados). Gere uma nova prévia.",
-        409,
-      );
-    }
-
+    const quoteRow = lockedQuoteRow!;
     if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
       if (quoteRow.status !== "expired") {
         await tx
@@ -1915,32 +2115,13 @@ export async function executeMcpApprovedShopCart(input: {
           .set({ status: "expired", updatedAt: now })
           .where(eq(mcpShopCartQuote.id, quoteRow.id));
       }
-      throw new McpDomainValidationError(
-        "QUOTE_EXPIRED",
-        "A cotação expirou. Gere uma nova prévia com preview_character_shop_cart.",
-      );
+      return {
+        kind: "expired" as const,
+        message: "A cotação expirou. Gere uma nova prévia com preview_character_shop_cart.",
+      };
     }
 
-    if (
-      quoteRow.status !== "approved" ||
-      quoteRow.approvedByUserId !== input.principal.userId ||
-      !quoteRow.approvedAt
-    ) {
-      const urls = shopCartApprovalUrls(quoteRow.id);
-      throw new McpDomainValidationError(
-        "APPROVAL_REQUIRED",
-        `Aprovação verificável obrigatória: o usuário ainda não confirmou esta cesta no DVinte. Envie o link de aprovação ao usuário (1 clique para toda a cesta): ${urls.absoluteApprovalUrl}`,
-        {
-          quoteId: quoteRow.id,
-          previewHash: quoteRow.previewHash,
-          approvalStatus: quoteRow.status,
-          ...urls,
-          expiresAt: quoteRow.expiresAt.toISOString(),
-        },
-      );
-    }
-
-    const receipt = await executeApprovedQuoteCoreTx(tx, {
+    const coreRes = await executeApprovedQuoteCoreTx(tx, {
       quoteRow,
       actingUserId: input.principal.userId,
       idempotencyKey: input.idempotencyKey,
@@ -1958,6 +2139,16 @@ export async function executeMcpApprovedShopCart(input: {
             },
     });
 
+    if (coreRes.kind === "stale") {
+      // Transação faz commit APENAS da transição status='stale' (zero alteração na ficha)
+      return {
+        kind: "stale" as const,
+        message: coreRes.message,
+        currentRevision: coreRes.currentRevision,
+      };
+    }
+
+    // Tier 8: persiste recibo de idempotência atomicamente com a execução
     await tx.insert(mcpShopIdempotency).values({
       id: randomUUID(),
       userId: input.principal.userId,
@@ -1969,13 +2160,24 @@ export async function executeMcpApprovedShopCart(input: {
       idempotencyKey: input.idempotencyKey,
       payloadHash,
       quoteId: quoteRow.id,
-      responseJson: receipt,
+      responseJson: coreRes.receipt,
       createdAt: now,
       expiresAt: new Date(now.getTime() + MCP_IDEMPOTENCY_TTL_MS),
     });
 
-    return { replay: false, payload: receipt };
+    return {
+      kind: "done" as const,
+      result: { replay: false, payload: coreRes.receipt },
+    };
   });
+
+  if (txOutcome.kind === "expired") {
+    throw new McpDomainValidationError("QUOTE_EXPIRED", txOutcome.message);
+  }
+  if (txOutcome.kind === "stale") {
+    throw new GmCampaignError(txOutcome.message, 409, txOutcome.currentRevision);
+  }
+  return txOutcome.result;
 }
 
 // =========================================================================
@@ -1994,6 +2196,7 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
   }
 
   const now = new Date();
+  const resource = getMcpResourceUrl();
   let effectiveStatus = quoteRow.status;
   if (
     (effectiveStatus === "pending_approval" || effectiveStatus === "approved") &&
@@ -2003,40 +2206,180 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
   }
 
   let liveStaleReason: string | null = null;
+  let shouldMarkStaleInDb = false;
   let campaignTitle: string | null = null;
   let activeState: ActiveStateCheckResult | null = null;
 
   if (effectiveStatus === "pending_approval" || effectiveStatus === "approved") {
     await db.transaction(async (tx) => {
+      // 1. Verifica se cliente, consentimento OAuth (com escopo vigente!) e grant continuam ativos
+      const requiredScope =
+        quoteRow.contextType === "global" ? "character:shop:write" : "campaign:shop:write";
+      const [clientRow] = await tx
+        .select({ disabled: oauthClient.disabled })
+        .from(oauthClient)
+        .where(eq(oauthClient.clientId, quoteRow.clientId));
+      const [consentRow] = await tx
+        .select({ scopes: oauthConsent.scopes })
+        .from(oauthConsent)
+        .where(
+          and(
+            eq(oauthConsent.userId, userId),
+            eq(oauthConsent.clientId, quoteRow.clientId),
+          ),
+        );
+
+      if (
+        !clientRow ||
+        clientRow.disabled ||
+        !consentRow ||
+        !(consentRow.scopes ?? []).includes(requiredScope)
+      ) {
+        liveStaleReason = `A conexão ou o consentimento OAuth para "${requiredScope}" foi revogado ou estreitado.`;
+        return;
+      }
+
       if (quoteRow.contextType === "global") {
+        const [grantRow] = await tx
+          .select({ scopes: mcpCharacterGrant.scopes, expiresAt: mcpCharacterGrant.expiresAt })
+          .from(mcpCharacterGrant)
+          .where(
+            and(
+              eq(mcpCharacterGrant.userId, userId),
+              eq(mcpCharacterGrant.clientId, quoteRow.clientId),
+              eq(mcpCharacterGrant.characterId, quoteRow.characterId),
+              eq(mcpCharacterGrant.resource, resource),
+              isNull(mcpCharacterGrant.revokedAt),
+            ),
+          )
+          .limit(1);
+        if (
+          !grantRow ||
+          grantRow.expiresAt.getTime() <= now.getTime() ||
+          !grantRow.scopes.includes("character:shop:write")
+        ) {
+          liveStaleReason =
+            "A autorização de escrita neste personagem global foi revogada ou expirou.";
+          return;
+        }
+
         const [c] = await tx
           .select()
           .from(character)
-          .where(and(eq(character.id, quoteRow.characterId), isNull(character.deletedAt)))
+          .where(
+            and(
+              eq(character.id, quoteRow.characterId),
+              eq(character.ownerId, userId),
+              isNull(character.deletedAt),
+            ),
+          )
           .limit(1);
-        if (!c || c.ownerId !== userId) {
+        if (!c || c.ownerId !== quoteRow.targetOwnerUserId) {
           liveStaleReason = "Personagem global não pertence mais à sua conta ou foi excluído.";
+          shouldMarkStaleInDb = true;
           return;
         }
-        if ((c.build.shopRevision ?? 0) !== quoteRow.expectedRevision) {
-          liveStaleReason = `A ficha foi alterada (revisão atual ${c.build.shopRevision ?? 0}, cotação era revisão ${quoteRow.expectedRevision}).`;
+
+        const currentBuild: CharacterBuild = { ...c.build, id: c.id, ownerId: c.ownerId };
+        const currentShopRev = currentBuild.shopRevision ?? 0;
+        const drift = validateQuoteAgainstCurrentBuild({
+          quoteRow,
+          currentBuild,
+          currentRevision: currentShopRev,
+          currentShopRevision: currentShopRev,
+          heroRevision: null,
+          policy: DEFAULT_SHOP_POLICY,
+          ownerMaxCartCp: null,
+        });
+        if (!drift.ok) {
+          liveStaleReason = drift.reason;
+          shouldMarkStaleInDb = drift.stale;
           return;
         }
+
         activeState = await checkActiveStateForShopTx(tx, {
           contextType: "global",
           characterId: c.id,
         });
       } else if (quoteRow.campaignId) {
+        const [grantRow] = await tx
+          .select({
+            scopes: mcpCampaignHeroGrant.scopes,
+            expiresAt: mcpCampaignHeroGrant.expiresAt,
+            accessMode: mcpCampaignHeroGrant.accessMode,
+          })
+          .from(mcpCampaignHeroGrant)
+          .where(
+            and(
+              eq(mcpCampaignHeroGrant.userId, userId),
+              eq(mcpCampaignHeroGrant.clientId, quoteRow.clientId),
+              eq(mcpCampaignHeroGrant.campaignId, quoteRow.campaignId),
+              eq(mcpCampaignHeroGrant.heroId, quoteRow.characterId),
+              eq(mcpCampaignHeroGrant.resource, resource),
+              isNull(mcpCampaignHeroGrant.revokedAt),
+            ),
+          )
+          .limit(1);
+
         const [camp] = await tx
           .select()
           .from(gmCampaign)
           .where(eq(gmCampaign.id, quoteRow.campaignId))
           .limit(1);
         campaignTitle = camp?.title ?? null;
+
+        if (
+          !grantRow ||
+          grantRow.expiresAt.getTime() <= now.getTime() ||
+          !grantRow.scopes.includes("campaign:shop:write")
+        ) {
+          liveStaleReason =
+            "A autorização de escrita neste herói de campanha foi revogada ou expirou.";
+          return;
+        }
         if (!camp || camp.status !== "active") {
           liveStaleReason = "Campanha arquivada ou não ativa.";
           return;
         }
+
+        const [member] = await tx
+          .select({ role: gmMember.role, status: gmMember.status })
+          .from(gmMember)
+          .where(
+            and(eq(gmMember.campaignId, camp.id), eq(gmMember.userId, userId)),
+          )
+          .limit(1);
+        if (!member || member.status !== "active") {
+          liveStaleReason = "Você não é membro ativo desta campanha.";
+          return;
+        }
+
+        let ownerMaxCartCp: number | null = null;
+        if (quoteRow.targetOwnerUserId !== userId) {
+          if (member.role !== "gm") {
+            liveStaleReason = "Papel de Mestre revogado nesta campanha.";
+            return;
+          }
+          const [perm] = await tx
+            .select()
+            .from(gmHeroShopPermission)
+            .where(
+              and(
+                eq(gmHeroShopPermission.campaignId, camp.id),
+                eq(gmHeroShopPermission.heroId, quoteRow.characterId),
+                eq(gmHeroShopPermission.ownerUserId, quoteRow.targetOwnerUserId),
+                isNull(gmHeroShopPermission.revokedAt),
+              ),
+            )
+            .limit(1);
+          if (!perm || perm.expiresAt.getTime() <= now.getTime() || !perm.allowWrite) {
+            liveStaleReason =
+              "Permissão explícita do jogador dono do herói foi revogada ou expirou.";
+            return;
+          }
+          ownerMaxCartCp = perm.maxCartGp != null ? perm.maxCartGp * 100 : null;
+        }
+
         const [hero] = await tx
           .select()
           .from(gmHero)
@@ -2044,31 +2387,39 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
             and(
               eq(gmHero.id, quoteRow.characterId),
               eq(gmHero.campaignId, quoteRow.campaignId),
+              eq(gmHero.ownerId, quoteRow.targetOwnerUserId),
               eq(gmHero.status, "active"),
               isNull(gmHero.archivedAt),
             ),
           )
           .limit(1);
         if (!hero) {
-          liveStaleReason = "Herói não encontrado ou arquivado na campanha.";
+          liveStaleReason = "Herói não encontrado, arquivado ou com dono alterado nesta campanha.";
+          shouldMarkStaleInDb = true;
           return;
         }
-        if (hero.ownerId !== quoteRow.targetOwnerUserId) {
-          liveStaleReason = "O dono do herói mudou desde a prévia.";
+
+        const currentBuild: CharacterBuild = {
+          ...hero.build,
+          id: hero.id,
+          ownerId: hero.ownerId,
+        };
+        const policy = shopPolicyFromCampaignSettings(camp.settings);
+        const drift = validateQuoteAgainstCurrentBuild({
+          quoteRow,
+          currentBuild,
+          currentRevision: hero.revision,
+          currentShopRevision: currentBuild.shopRevision ?? 0,
+          heroRevision: hero.revision,
+          policy,
+          ownerMaxCartCp,
+        });
+        if (!drift.ok) {
+          liveStaleReason = drift.reason;
+          shouldMarkStaleInDb = drift.stale;
           return;
         }
-        if (
-          hero.revision !== quoteRow.expectedRevision ||
-          (hero.build.shopRevision ?? 0) !== quoteRow.expectedShopRevision
-        ) {
-          liveStaleReason = `O herói foi alterado (revisão atual ${hero.revision}, cotação era revisão ${quoteRow.expectedRevision}).`;
-          return;
-        }
-        const livePolicyHash = hashShopPolicy(shopPolicyFromCampaignSettings(camp.settings));
-        if (livePolicyHash !== quoteRow.policySnapshotHash) {
-          liveStaleReason = "A política de loja da campanha mudou desde a prévia.";
-          return;
-        }
+
         activeState = await checkActiveStateForShopTx(tx, {
           contextType: "gm_hero",
           campaignId: camp.id,
@@ -2076,6 +2427,28 @@ export async function getShopCartQuoteForWebUser(userId: string, quoteId: string
         });
       }
     });
+
+    // Se houve drift de estado econômico, marca a cotação como stale no banco seguindo Tier 1 -> Tier 2 -> Tier 6
+    if (shouldMarkStaleInDb) {
+      effectiveStatus = "stale";
+      await db.transaction(async (tx) => {
+        await lockMcpPrincipalClientTx(tx, userId, quoteRow.clientId);
+        if (quoteRow.contextType === "global") {
+          await lockGlobalCharacterTx(tx, quoteRow.characterId);
+        } else if (quoteRow.campaignId) {
+          await lockGmCampaignEconomyTx(tx, quoteRow.campaignId);
+        }
+        await tx
+          .update(mcpShopCartQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(
+            and(
+              eq(mcpShopCartQuote.id, quoteRow.id),
+              inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+            ),
+          );
+      });
+    }
   } else if (quoteRow.campaignId) {
     const [camp] = await db
       .select({ title: gmCampaign.title })
@@ -2136,20 +2509,46 @@ export async function resolveShopCartQuoteAsWebUser(input: {
   const correlationId = randomUUID();
   const resource = getMcpResourceUrl();
 
-  return db.transaction(async (tx) => {
-    const [quoteRow] = await tx
-      .select()
+  const txOutcome = await db.transaction(async (tx) => {
+    // Leitura sem lock apenas para obter chaves imutáveis de roteamento (Tier 1 -> Tier 2)
+    const [peek] = await tx
+      .select({
+        id: mcpShopCartQuote.id,
+        clientId: mcpShopCartQuote.clientId,
+        contextType: mcpShopCartQuote.contextType,
+        characterId: mcpShopCartQuote.characterId,
+        campaignId: mcpShopCartQuote.campaignId,
+        targetOwnerUserId: mcpShopCartQuote.targetOwnerUserId,
+      })
       .from(mcpShopCartQuote)
       .where(
         and(eq(mcpShopCartQuote.id, input.quoteId), eq(mcpShopCartQuote.userId, input.userId)),
-      )
-      .for("update");
+      );
 
-    if (!quoteRow) {
+    if (!peek) {
       throw new GmCampaignError("Proposta de cesta não encontrada.", 404);
     }
 
+    // Ordem global unificada: Tier 1 (Auth) -> Tier 2 (Target)
+    await lockMcpPrincipalClientTx(tx, input.userId, peek.clientId);
+    if (peek.contextType === "global") {
+      await lockGlobalCharacterTx(tx, peek.characterId);
+    } else if (peek.campaignId) {
+      await lockGmCampaignEconomyTx(tx, peek.campaignId);
+    }
+
     if (input.action === "reject") {
+      // Tier 6: trava e recusa a cotação
+      const [quoteRow] = await tx
+        .select()
+        .from(mcpShopCartQuote)
+        .where(
+          and(eq(mcpShopCartQuote.id, input.quoteId), eq(mcpShopCartQuote.userId, input.userId)),
+        )
+        .for("update");
+      if (!quoteRow) {
+        throw new GmCampaignError("Proposta de cesta não encontrada.", 404);
+      }
       if (quoteRow.status === "executed") {
         throw new GmCampaignError("Esta cesta já foi executada e não pode ser recusada.", 409);
       }
@@ -2168,40 +2567,21 @@ export async function resolveShopCartQuoteAsWebUser(input: {
         outcome: "ok",
       });
       return {
-        ok: true as const,
-        quoteId: quoteRow.id,
-        status: "rejected",
-        rejectedAt: now.toISOString(),
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "rejected",
+          rejectedAt: now.toISOString(),
+        },
       };
     }
 
-    if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
-      return {
-        ok: true as const,
-        quoteId: quoteRow.id,
-        status: "executed",
-        receipt: quoteRow.executionReceiptJson,
-      };
-    }
-    if (quoteRow.status === "rejected" || quoteRow.status === "stale") {
-      throw new GmCampaignError(
-        "Esta proposta de cesta já foi encerrada ou ficou obsoleta. Peça uma nova prévia.",
-        409,
-      );
-    }
-    if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
-      await tx
-        .update(mcpShopCartQuote)
-        .set({ status: "expired", updatedAt: now })
-        .where(eq(mcpShopCartQuote.id, quoteRow.id));
-      throw new GmCampaignError("Esta proposta de cesta expirou. Peça uma nova prévia.", 409);
-    }
-
-    // Revalida que o cliente OAuth, o consentimento e o grant específico continuam ativos!
+    // Tier 3: valida cliente + consentimento OAuth (FOR SHARE) com escopo vigente
     const [clientRow] = await tx
       .select({ disabled: oauthClient.disabled })
       .from(oauthClient)
-      .where(eq(oauthClient.clientId, quoteRow.clientId));
+      .where(eq(oauthClient.clientId, peek.clientId));
     if (!clientRow || clientRow.disabled) {
       throw new GmCampaignError("Conexão do cliente MCP revogada ou desabilitada.", 403);
     }
@@ -2211,15 +2591,15 @@ export async function resolveShopCartQuoteAsWebUser(input: {
       .where(
         and(
           eq(oauthConsent.userId, input.userId),
-          eq(oauthConsent.clientId, quoteRow.clientId),
+          eq(oauthConsent.clientId, peek.clientId),
         ),
-      );
+      )
+      .for("share");
     if (!consentRow) {
       throw new GmCampaignError("Consentimento OAuth revogado.", 403);
     }
-
     const requiredScope =
-      quoteRow.contextType === "global" ? "character:shop:write" : "campaign:shop:write";
+      peek.contextType === "global" ? "character:shop:write" : "campaign:shop:write";
     if (!(consentRow.scopes ?? []).includes(requiredScope)) {
       throw new GmCampaignError(
         `O consentimento OAuth atual não inclui "${requiredScope}".`,
@@ -2227,20 +2607,19 @@ export async function resolveShopCartQuoteAsWebUser(input: {
       );
     }
 
-    let targetGlobal: typeof character.$inferSelect | null = null;
+    // Tier 4 (+ Tier 5 para gm_hero de jogador): valida grant e permissão ANTES de Tier 6/7
     let targetCamp: typeof gmCampaign.$inferSelect | null = null;
-    let targetHero: typeof gmHero.$inferSelect | null = null;
     let ownerMaxCartCp: number | null = null;
 
-    if (quoteRow.contextType === "global") {
+    if (peek.contextType === "global") {
       const [g] = await tx
         .select()
         .from(mcpCharacterGrant)
         .where(
           and(
             eq(mcpCharacterGrant.userId, input.userId),
-            eq(mcpCharacterGrant.clientId, quoteRow.clientId),
-            eq(mcpCharacterGrant.characterId, quoteRow.characterId),
+            eq(mcpCharacterGrant.clientId, peek.clientId),
+            eq(mcpCharacterGrant.characterId, peek.characterId),
             eq(mcpCharacterGrant.resource, resource),
             isNull(mcpCharacterGrant.revokedAt),
           ),
@@ -2256,17 +2635,8 @@ export async function resolveShopCartQuoteAsWebUser(input: {
           403,
         );
       }
-      const [c] = await tx
-        .select()
-        .from(character)
-        .where(and(eq(character.id, quoteRow.characterId), isNull(character.deletedAt)))
-        .for("update");
-      if (!c || c.ownerId !== input.userId) {
-        throw new GmCampaignError("Personagem global indisponível ou pertence a outra conta.", 403);
-      }
-      targetGlobal = c;
     } else {
-      if (!quoteRow.campaignId) {
+      if (!peek.campaignId) {
         throw new GmCampaignError("campaignId ausente na cotação de herói.", 400);
       }
       const [g] = await tx
@@ -2275,9 +2645,9 @@ export async function resolveShopCartQuoteAsWebUser(input: {
         .where(
           and(
             eq(mcpCampaignHeroGrant.userId, input.userId),
-            eq(mcpCampaignHeroGrant.clientId, quoteRow.clientId),
-            eq(mcpCampaignHeroGrant.campaignId, quoteRow.campaignId),
-            eq(mcpCampaignHeroGrant.heroId, quoteRow.characterId),
+            eq(mcpCampaignHeroGrant.clientId, peek.clientId),
+            eq(mcpCampaignHeroGrant.campaignId, peek.campaignId),
+            eq(mcpCampaignHeroGrant.heroId, peek.characterId),
             eq(mcpCampaignHeroGrant.resource, resource),
             isNull(mcpCampaignHeroGrant.revokedAt),
           ),
@@ -2296,7 +2666,7 @@ export async function resolveShopCartQuoteAsWebUser(input: {
       const [camp] = await tx
         .select()
         .from(gmCampaign)
-        .where(eq(gmCampaign.id, quoteRow.campaignId));
+        .where(eq(gmCampaign.id, peek.campaignId));
       if (!camp || camp.status !== "active") {
         throw new GmCampaignError("Campanha não ativa ou arquivada.", 403);
       }
@@ -2310,36 +2680,23 @@ export async function resolveShopCartQuoteAsWebUser(input: {
       if (!member || member.status !== "active") {
         throw new GmCampaignError("Você não é membro ativo desta campanha.", 403);
       }
-      const [hero] = await tx
-        .select()
-        .from(gmHero)
-        .where(
-          and(
-            eq(gmHero.id, quoteRow.characterId),
-            eq(gmHero.campaignId, camp.id),
-            eq(gmHero.status, "active"),
-            isNull(gmHero.archivedAt),
-          ),
-        )
-        .for("update");
-      if (!hero) {
-        throw new GmCampaignError("Herói não encontrado ou arquivado.", 404);
-      }
-      if (hero.ownerId !== input.userId) {
+      if (peek.targetOwnerUserId !== input.userId) {
         if (member.role !== "gm") {
           throw new GmCampaignError("Papel de Mestre revogado nesta campanha.", 403);
         }
+        // Tier 5: gm_hero_shop_permission
         const [perm] = await tx
           .select()
           .from(gmHeroShopPermission)
           .where(
             and(
               eq(gmHeroShopPermission.campaignId, camp.id),
-              eq(gmHeroShopPermission.heroId, hero.id),
-              eq(gmHeroShopPermission.ownerUserId, hero.ownerId),
+              eq(gmHeroShopPermission.heroId, peek.characterId),
+              eq(gmHeroShopPermission.ownerUserId, peek.targetOwnerUserId),
               isNull(gmHeroShopPermission.revokedAt),
             ),
           )
+          .orderBy(gmHeroShopPermission.id)
           .for("share");
         if (!perm || perm.expiresAt.getTime() <= now.getTime() || !perm.allowWrite) {
           throw new GmCampaignError(
@@ -2350,7 +2707,172 @@ export async function resolveShopCartQuoteAsWebUser(input: {
         ownerMaxCartCp = perm.maxCartGp != null ? perm.maxCartGp * 100 : null;
       }
       targetCamp = camp;
+    }
+
+    // Tier 6: trava a cotação em ordem unificada
+    const [quoteRow] = await tx
+      .select()
+      .from(mcpShopCartQuote)
+      .where(
+        and(eq(mcpShopCartQuote.id, input.quoteId), eq(mcpShopCartQuote.userId, input.userId)),
+      )
+      .for("update");
+    if (!quoteRow) {
+      throw new GmCampaignError("Proposta de cesta não encontrada.", 404);
+    }
+
+    if (quoteRow.status === "executed" && quoteRow.executionReceiptJson) {
+      return {
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "executed",
+          receipt: quoteRow.executionReceiptJson,
+        },
+      };
+    }
+    if (quoteRow.status === "rejected" || quoteRow.status === "stale") {
+      throw new GmCampaignError(
+        "Esta proposta de cesta já foi encerrada ou ficou obsoleta. Peça uma nova prévia.",
+        409,
+      );
+    }
+    if (quoteRow.expiresAt.getTime() <= now.getTime() || quoteRow.status === "expired") {
+      await tx
+        .update(mcpShopCartQuote)
+        .set({ status: "expired", updatedAt: now })
+        .where(eq(mcpShopCartQuote.id, quoteRow.id));
+      return {
+        kind: "stale" as const,
+        message: "Esta proposta de cesta expirou. Peça uma nova prévia.",
+      };
+    }
+
+    // Tier 7: trava personagem global ou gm_hero e revalida estado econômico INTEGRAL antes de aprovar OU executar
+    let targetGlobal: typeof character.$inferSelect | null = null;
+    let targetHero: typeof gmHero.$inferSelect | null = null;
+
+    if (quoteRow.contextType === "global") {
+      const [c] = await tx
+        .select()
+        .from(character)
+        .where(
+          and(
+            eq(character.id, quoteRow.characterId),
+            eq(character.ownerId, input.userId),
+            isNull(character.deletedAt),
+          ),
+        )
+        .for("update");
+      if (!c || c.ownerId !== quoteRow.targetOwnerUserId) {
+        throw new GmCampaignError("Personagem global indisponível ou pertence a outra conta.", 403);
+      }
+      targetGlobal = c;
+
+      const activeState = await checkActiveStateForShopTx(tx, {
+        contextType: "global",
+        characterId: c.id,
+      });
+      if (!activeState.canModifyNow) {
+        throw new GmCampaignError(
+          activeState.blockedReason ?? "Personagem em estado ativo; aguarde checkpoint seguro.",
+          409,
+        );
+      }
+
+      const currentBuild: CharacterBuild = { ...c.build, id: c.id, ownerId: c.ownerId };
+      const currentShopRev = currentBuild.shopRevision ?? 0;
+      const drift = validateQuoteAgainstCurrentBuild({
+        quoteRow,
+        currentBuild,
+        currentRevision: currentShopRev,
+        currentShopRevision: currentShopRev,
+        heroRevision: null,
+        policy: DEFAULT_SHOP_POLICY,
+        ownerMaxCartCp: null,
+      });
+      if (!drift.ok) {
+        if (drift.stale) {
+          await tx
+            .update(mcpShopCartQuote)
+            .set({ status: "stale", updatedAt: now })
+            .where(eq(mcpShopCartQuote.id, quoteRow.id));
+          return {
+            kind: "stale" as const,
+            message: drift.reason,
+            currentRevision: drift.currentRevision,
+          };
+        }
+        throw drift.domainError ?? new GmCampaignError(drift.reason, 400);
+      }
+    } else {
+      const [hero] = await tx
+        .select()
+        .from(gmHero)
+        .where(
+          and(
+            eq(gmHero.id, quoteRow.characterId),
+            eq(gmHero.campaignId, targetCamp!.id),
+            eq(gmHero.ownerId, quoteRow.targetOwnerUserId),
+            eq(gmHero.status, "active"),
+            isNull(gmHero.archivedAt),
+          ),
+        )
+        .for("update");
+      if (!hero) {
+        await tx
+          .update(mcpShopCartQuote)
+          .set({ status: "stale", updatedAt: now })
+          .where(eq(mcpShopCartQuote.id, quoteRow.id));
+        return {
+          kind: "stale" as const,
+          message: "Herói indisponível, arquivado ou com dono alterado. Gere uma nova prévia.",
+        };
+      }
       targetHero = hero;
+
+      const activeState = await checkActiveStateForShopTx(tx, {
+        contextType: "gm_hero",
+        campaignId: targetCamp!.id,
+        heroId: hero.id,
+      });
+      if (!activeState.canModifyNow) {
+        throw new GmCampaignError(
+          activeState.blockedReason ?? "Campanha com sessão/combate ativo; aguarde checkpoint seguro.",
+          409,
+        );
+      }
+
+      const currentBuild: CharacterBuild = {
+        ...hero.build,
+        id: hero.id,
+        ownerId: hero.ownerId,
+      };
+      const policy = shopPolicyFromCampaignSettings(targetCamp!.settings);
+      const drift = validateQuoteAgainstCurrentBuild({
+        quoteRow,
+        currentBuild,
+        currentRevision: hero.revision,
+        currentShopRevision: currentBuild.shopRevision ?? 0,
+        heroRevision: hero.revision,
+        policy,
+        ownerMaxCartCp,
+      });
+      if (!drift.ok) {
+        if (drift.stale) {
+          await tx
+            .update(mcpShopCartQuote)
+            .set({ status: "stale", updatedAt: now })
+            .where(eq(mcpShopCartQuote.id, quoteRow.id));
+          return {
+            kind: "stale" as const,
+            message: drift.reason,
+            currentRevision: drift.currentRevision,
+          };
+        }
+        throw drift.domainError ?? new GmCampaignError(drift.reason, 400);
+      }
     }
 
     // Marca aprovação verificável pelo usuário autenticado na sessão web!
@@ -2377,14 +2899,17 @@ export async function resolveShopCartQuoteAsWebUser(input: {
 
     if (input.action === "approve") {
       return {
-        ok: true as const,
-        quoteId: quoteRow.id,
-        status: "approved",
-        approvedAt: now.toISOString(),
+        kind: "done" as const,
+        response: {
+          ok: true as const,
+          quoteId: quoteRow.id,
+          status: "approved",
+          approvedAt: now.toISOString(),
+        },
       };
     }
 
-    // approve_and_execute: executa atomicamente na mesma transação!
+    // approve_and_execute: executa atomicamente na mesma transação sob os mesmos locks!
     const refreshedQuote: typeof mcpShopCartQuote.$inferSelect = {
       ...quoteRow,
       status: "approved",
@@ -2392,7 +2917,7 @@ export async function resolveShopCartQuoteAsWebUser(input: {
       approvedAt: now,
     };
 
-    const receipt = await executeApprovedQuoteCoreTx(tx, {
+    const coreRes = await executeApprovedQuoteCoreTx(tx, {
       quoteRow: refreshedQuote,
       actingUserId: input.userId,
       idempotencyKey: `web-approve:${quoteRow.id}`,
@@ -2406,14 +2931,30 @@ export async function resolveShopCartQuoteAsWebUser(input: {
           : { contextType: "gm_hero", campRow: targetCamp!, heroRow: targetHero! },
     });
 
+    if (coreRes.kind === "stale") {
+      return {
+        kind: "stale" as const,
+        message: coreRes.message,
+        currentRevision: coreRes.currentRevision,
+      };
+    }
+
     return {
-      ok: true as const,
-      quoteId: quoteRow.id,
-      status: "executed",
-      approvedAt: now.toISOString(),
-      receipt,
+      kind: "done" as const,
+      response: {
+        ok: true as const,
+        quoteId: quoteRow.id,
+        status: "executed",
+        approvedAt: now.toISOString(),
+        receipt: coreRes.receipt,
+      },
     };
   });
+
+  if (txOutcome.kind === "stale") {
+    throw new GmCampaignError(txOutcome.message, 409, txOutcome.currentRevision);
+  }
+  return txOutcome.response;
 }
 
 export function isItemCampaignArtifact(inst: InventoryItemInstance): boolean {

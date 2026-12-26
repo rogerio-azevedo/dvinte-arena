@@ -27,13 +27,17 @@ import {
   type McpCampaignHeroAccessMode,
 } from "@/lib/db/schema";
 import {
+  normalizeCampaignHeroShopScopes,
   normalizeCampaignTableScopes,
+  normalizeCharacterGlobalScopes,
+  normalizeGmCopilotScopes,
   parseSpaceDelimitedScopes,
   type CampaignHeroShopScope,
   type CharacterGlobalScope,
   type GmCopilotScope,
 } from "@/lib/game/gm-copilot/scopes";
 import { formatClassSummaryPt } from "@/lib/game/multiclass";
+import { lockMcpPrincipalClientTx } from "@/lib/server/economy-locks";
 import { GmCampaignError } from "@/lib/server/gm-campaign/errors";
 import {
   getMcpReadRateLimitPerMin,
@@ -276,10 +280,17 @@ export async function enforceServerlessRateLimit(
   }
 }
 
+export interface VerifiedPilotAccessContext {
+  userId: string;
+  email: string | null;
+  consentedScopes: Set<string>;
+}
+
 export async function verifyUserAndPilotAccessTx(
   tx: CopilotDbTx,
   principal: VerifiedMcpPrincipal,
-): Promise<void> {
+  options?: { lockShare?: boolean },
+): Promise<VerifiedPilotAccessContext> {
   if (!isMcpEnabled()) {
     throw new McpAuthzError("Servidor MCP indisponível.", "MCP_DISABLED", 503);
   }
@@ -310,8 +321,8 @@ export async function verifyUserAndPilotAccessTx(
     );
   }
 
-  const [consentRow] = await tx
-    .select({ id: oauthConsent.id })
+  const consentQuery = tx
+    .select({ id: oauthConsent.id, scopes: oauthConsent.scopes })
     .from(oauthConsent)
     .where(
       and(
@@ -319,6 +330,9 @@ export async function verifyUserAndPilotAccessTx(
         eq(oauthConsent.clientId, principal.clientId),
       ),
     );
+  const [consentRow] = options?.lockShare
+    ? await consentQuery.for("share")
+    : await consentQuery;
   if (!consentRow) {
     throw new McpAuthzError(
       "Consentimento OAuth revogado. Reautorize a conexão no DVinte.",
@@ -326,11 +340,17 @@ export async function verifyUserAndPilotAccessTx(
       401,
     );
   }
+
+  return {
+    userId: userRow.id,
+    email: userRow.email,
+    consentedScopes: new Set(consentRow.scopes ?? []),
+  };
 }
 
 export async function verifyUserAndPilotAccess(
   principal: VerifiedMcpPrincipal,
-): Promise<void> {
+): Promise<VerifiedPilotAccessContext> {
   if (!isMcpEnabled()) {
     throw new McpAuthzError("Servidor MCP indisponível.", "MCP_DISABLED", 503);
   }
@@ -362,7 +382,7 @@ export async function verifyUserAndPilotAccess(
   }
 
   const [consentRow] = await db
-    .select({ id: oauthConsent.id })
+    .select({ id: oauthConsent.id, scopes: oauthConsent.scopes })
     .from(oauthConsent)
     .where(
       and(
@@ -377,18 +397,24 @@ export async function verifyUserAndPilotAccess(
       401,
     );
   }
+
+  return {
+    userId: userRow.id,
+    email: userRow.email,
+    consentedScopes: new Set(consentRow.scopes ?? []),
+  };
 }
 
 /**
  * Valida acesso MCP para listar campanhas autorizadas (sem campaignId fixo).
- * Retorna apenas campanhas com grant ativo, não revogado, não expirado, com escopo e role GM vigente.
+ * Retorna apenas campanhas com grant ativo, não revogado, não expirado, com escopo (token ∩ consent ∩ grant) e role GM vigente.
  */
 export async function listAuthorizedCampaignsForPrincipal(
   principal: VerifiedMcpPrincipal,
   requiredScope: GmCopilotScope = "campaign:read",
 ): Promise<AuthorizedCampaignGrant[]> {
-  await verifyUserAndPilotAccess(principal);
-  if (!principal.tokenScopes.has(requiredScope)) {
+  const { consentedScopes } = await verifyUserAndPilotAccess(principal);
+  if (!principal.tokenScopes.has(requiredScope) || !consentedScopes.has(requiredScope)) {
     throw new McpAuthzError(
       `Escopo insuficiente: requer "${requiredScope}".`,
       "INSUFFICIENT_SCOPE",
@@ -434,7 +460,9 @@ export async function listAuthorizedCampaignsForPrincipal(
 
   return rows
     .filter((row) => {
-      const effective = row.scopes.filter((s) => principal.tokenScopes.has(s));
+      const effective = row.scopes.filter(
+        (s) => principal.tokenScopes.has(s) && consentedScopes.has(s),
+      );
       return effective.includes(requiredScope);
     })
     .map((row) => ({
@@ -443,7 +471,9 @@ export async function listAuthorizedCampaignsForPrincipal(
       campaignTitle: row.campaignTitle,
       campaignDescription: row.campaignDescription,
       campaignStatus: row.campaignStatus,
-      scopes: row.scopes.filter((s) => principal.tokenScopes.has(s)),
+      scopes: row.scopes.filter(
+        (s) => principal.tokenScopes.has(s) && consentedScopes.has(s),
+      ),
       expiresAt: row.expiresAt.toISOString(),
       lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
     }));
@@ -451,8 +481,8 @@ export async function listAuthorizedCampaignsForPrincipal(
 
 /**
  * Valida acesso MCP para uma campanha específica DENTRO da transação de leitura/escrita.
- * Garante serialização com revogação concorrente (FOR UPDATE em gm_copilot_grant + FOR SHARE em gm_member),
- * revalidação de consentimento OAuth, interseção de escopos (token ∩ grant) e rate limit atômico.
+ * Garante serialização com revogação concorrente (FOR SHARE em oauth_consent + FOR UPDATE em gm_copilot_grant + FOR SHARE em gm_member),
+ * revalidação de escopos vigentes no consentimento OAuth, interseção (token ∩ consent ∩ grant) e rate limit atômico.
  */
 export async function requireAuthorizedCampaignGrantTx(
   tx: CopilotDbTx,
@@ -461,11 +491,13 @@ export async function requireAuthorizedCampaignGrantTx(
   requiredScope: GmCopilotScope,
   kind: "read" | "write",
 ): Promise<AuthorizedCampaignGrant> {
-  await verifyUserAndPilotAccessTx(tx, principal);
+  const { consentedScopes } = await verifyUserAndPilotAccessTx(tx, principal, {
+    lockShare: kind === "write",
+  });
 
-  if (!principal.tokenScopes.has(requiredScope)) {
+  if (!principal.tokenScopes.has(requiredScope) || !consentedScopes.has(requiredScope)) {
     throw new McpAuthzError(
-      `Escopo insuficiente no token: requer "${requiredScope}".`,
+      `Escopo insuficiente no token ou consentimento OAuth: requer "${requiredScope}".`,
       "INSUFFICIENT_SCOPE",
       403,
       [requiredScope],
@@ -540,7 +572,9 @@ export async function requireAuthorizedCampaignGrantTx(
     );
   }
 
-  const effectiveScopes = grantRow.scopes.filter((s) => principal.tokenScopes.has(s));
+  const effectiveScopes = grantRow.scopes.filter(
+    (s) => principal.tokenScopes.has(s) && consentedScopes.has(s),
+  );
   if (!effectiveScopes.includes(requiredScope)) {
     throw new McpAuthzError(
       `A autorização desta campanha não inclui o escopo "${requiredScope}".`,
@@ -1215,6 +1249,7 @@ export async function saveUserCampaignGrants(input: {
   scopes: string[];
   ttlDays?: number;
   origin?: string | null;
+  requireActiveConsentScopes?: boolean;
 }): Promise<{ grants: Array<{ id: string; campaignId: string; scopes: GmCopilotScope[]; expiresAt: string }> }> {
   if (!isMcpEnabled()) {
     throw new GmCampaignError("Copiloto MCP está desligado neste ambiente.", 503);
@@ -1227,7 +1262,7 @@ export async function saveUserCampaignGrants(input: {
   if (normalizedScopes.length === 0) {
     throw new GmCampaignError("Selecione ao menos um escopo válido de campanha.", 400);
   }
-  const uniqueCampaignIds = Array.from(new Set(input.campaignIds));
+  const uniqueCampaignIds = Array.from(new Set(input.campaignIds)).sort();
   if (uniqueCampaignIds.length === 0) {
     throw new GmCampaignError("Selecione ao menos uma campanha para autorizar.", 400);
   }
@@ -1239,6 +1274,9 @@ export async function saveUserCampaignGrants(input: {
   const correlationId = randomUUID();
 
   return db.transaction(async (tx) => {
+    // Tier 1: serializa gestão de grants com consentimento/revogação/execução do mesmo cliente
+    await lockMcpPrincipalClientTx(tx, input.userId, input.clientId);
+
     const [clientRow] = await tx
       .select({
         clientId: oauthClient.clientId,
@@ -1250,6 +1288,33 @@ export async function saveUserCampaignGrants(input: {
 
     if (!clientRow || clientRow.disabled) {
       throw new GmCampaignError("Cliente OAuth não encontrado ou desabilitado.", 404);
+    }
+
+    if (input.requireActiveConsentScopes) {
+      const [consentRow] = await tx
+        .select({ scopes: oauthConsent.scopes })
+        .from(oauthConsent)
+        .where(
+          and(
+            eq(oauthConsent.userId, input.userId),
+            eq(oauthConsent.clientId, input.clientId),
+          ),
+        )
+        .for("share");
+      if (!consentRow) {
+        throw new GmCampaignError(
+          "Esta conexão OAuth não está ativa. Conecte novamente pelo assistente.",
+          409,
+        );
+      }
+      const consentedSet = new Set(consentRow.scopes ?? []);
+      const unconsented = normalizedScopes.filter((s) => !consentedSet.has(s));
+      if (unconsented.length > 0) {
+        throw new GmCampaignError(
+          `Novo escopo (${unconsented.join(", ")}) exige novo consentimento OAuth pelo assistente.`,
+          403,
+        );
+      }
     }
 
     const gmRows = await tx
@@ -1336,6 +1401,189 @@ export async function saveUserCampaignGrants(input: {
 }
 
 /**
+ * Sincroniza grants ativos e cotações abertas quando o usuário altera/estreita escopos
+ * no fluxo de consentimento OAuth (`POST /api/mesa/conexoes-ia/consent`).
+ *
+ * Garantias:
+ * - Sob Tier 1 (`lockMcpPrincipalClientTx`), nenhum grant antigo mantém escopo desmarcado;
+ * - Se um `oauth_consent` anterior existir e o usuário removeu algum escopo, o consentimento
+ *   no banco é estreitado imediatamente (monotônico para baixo) sem ampliar nada antes do OAuth2;
+ * - Cotações de loja abertas cujo escopo de escrita foi removido são imediatamente rejeitadas.
+ */
+export async function syncUserConsentScopesAndGrants(input: {
+  userId: string;
+  clientId: string;
+  acceptedCopilotScopes: readonly GmCopilotScope[];
+  finalOAuthScopes: readonly string[];
+  origin?: string | null;
+}): Promise<void> {
+  const now = new Date();
+  const resource = getMcpResourceUrl();
+  const correlationId = randomUUID();
+  const acceptedSet = new Set<GmCopilotScope>(normalizeGmCopilotScopes(input.acceptedCopilotScopes));
+  const finalOAuthSet = new Set(input.finalOAuthScopes);
+
+  await db.transaction(async (tx) => {
+    // Tier 1
+    await lockMcpPrincipalClientTx(tx, input.userId, input.clientId);
+
+    // Tier 3: estreita oauth_consent existente imediatamente caso algum escopo tenha sido removido
+    const [consentRow] = await tx
+      .select({ id: oauthConsent.id, scopes: oauthConsent.scopes })
+      .from(oauthConsent)
+      .where(
+        and(
+          eq(oauthConsent.userId, input.userId),
+          eq(oauthConsent.clientId, input.clientId),
+        ),
+      )
+      .for("update");
+    if (consentRow) {
+      const currentScopes = consentRow.scopes ?? [];
+      const narrowedConsent = currentScopes.filter((s) => finalOAuthSet.has(s));
+      if (narrowedConsent.length !== currentScopes.length) {
+        await tx
+          .update(oauthConsent)
+          .set({ scopes: narrowedConsent, updatedAt: now })
+          .where(eq(oauthConsent.id, consentRow.id));
+      }
+    }
+
+    // Tier 4: sincroniza todos os grants ativos (campanha, personagem global, herói de campanha)
+    const activeCampGrants = await tx
+      .select({ id: gmCopilotGrant.id, scopes: gmCopilotGrant.scopes })
+      .from(gmCopilotGrant)
+      .where(
+        and(
+          eq(gmCopilotGrant.userId, input.userId),
+          eq(gmCopilotGrant.clientId, input.clientId),
+          eq(gmCopilotGrant.resource, resource),
+          isNull(gmCopilotGrant.revokedAt),
+        ),
+      )
+      .orderBy(gmCopilotGrant.id)
+      .for("update");
+    for (const g of activeCampGrants) {
+      const narrowed = normalizeCampaignTableScopes(
+        g.scopes.filter((s) => acceptedSet.has(s)),
+      );
+      if (narrowed.length === 0) {
+        await tx
+          .update(gmCopilotGrant)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(eq(gmCopilotGrant.id, g.id));
+      } else if (narrowed.length !== g.scopes.length) {
+        await tx
+          .update(gmCopilotGrant)
+          .set({ scopes: narrowed, updatedAt: now })
+          .where(eq(gmCopilotGrant.id, g.id));
+      }
+    }
+
+    const activeCharGrants = await tx
+      .select({ id: mcpCharacterGrant.id, scopes: mcpCharacterGrant.scopes })
+      .from(mcpCharacterGrant)
+      .where(
+        and(
+          eq(mcpCharacterGrant.userId, input.userId),
+          eq(mcpCharacterGrant.clientId, input.clientId),
+          eq(mcpCharacterGrant.resource, resource),
+          isNull(mcpCharacterGrant.revokedAt),
+        ),
+      )
+      .orderBy(mcpCharacterGrant.id)
+      .for("update");
+    for (const g of activeCharGrants) {
+      const narrowed = normalizeCharacterGlobalScopes(
+        g.scopes.filter((s) => acceptedSet.has(s)),
+      );
+      if (narrowed.length === 0) {
+        await tx
+          .update(mcpCharacterGrant)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(eq(mcpCharacterGrant.id, g.id));
+      } else if (narrowed.length !== g.scopes.length) {
+        await tx
+          .update(mcpCharacterGrant)
+          .set({ scopes: narrowed, updatedAt: now })
+          .where(eq(mcpCharacterGrant.id, g.id));
+      }
+    }
+
+    const activeHeroGrants = await tx
+      .select({ id: mcpCampaignHeroGrant.id, scopes: mcpCampaignHeroGrant.scopes })
+      .from(mcpCampaignHeroGrant)
+      .where(
+        and(
+          eq(mcpCampaignHeroGrant.userId, input.userId),
+          eq(mcpCampaignHeroGrant.clientId, input.clientId),
+          eq(mcpCampaignHeroGrant.resource, resource),
+          isNull(mcpCampaignHeroGrant.revokedAt),
+        ),
+      )
+      .orderBy(mcpCampaignHeroGrant.id)
+      .for("update");
+    for (const g of activeHeroGrants) {
+      const narrowed = normalizeCampaignHeroShopScopes(
+        g.scopes.filter((s) => acceptedSet.has(s)),
+      );
+      if (narrowed.length === 0) {
+        await tx
+          .update(mcpCampaignHeroGrant)
+          .set({ revokedAt: now, updatedAt: now })
+          .where(eq(mcpCampaignHeroGrant.id, g.id));
+      } else if (narrowed.length !== g.scopes.length) {
+        await tx
+          .update(mcpCampaignHeroGrant)
+          .set({ scopes: narrowed, updatedAt: now })
+          .where(eq(mcpCampaignHeroGrant.id, g.id));
+      }
+    }
+
+    // Tier 6: cancela cotações abertas de contextos cujo escopo de escrita foi removido
+    if (!acceptedSet.has("character:shop:write")) {
+      await tx
+        .update(mcpShopCartQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpShopCartQuote.userId, input.userId),
+            eq(mcpShopCartQuote.clientId, input.clientId),
+            eq(mcpShopCartQuote.contextType, "global"),
+            inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+    }
+    if (!acceptedSet.has("campaign:shop:write")) {
+      await tx
+        .update(mcpShopCartQuote)
+        .set({ status: "rejected", rejectedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(mcpShopCartQuote.userId, input.userId),
+            eq(mcpShopCartQuote.clientId, input.clientId),
+            eq(mcpShopCartQuote.contextType, "gm_hero"),
+            inArray(mcpShopCartQuote.status, ["pending_approval", "approved"]),
+          ),
+        );
+    }
+
+    await tx.insert(gmCopilotAuditLog).values({
+      id: randomUUID(),
+      correlationId,
+      userId: input.userId,
+      clientId: input.clientId,
+      campaignId: null,
+      action: "consent.scopes_synced",
+      origin: sanitizeOriginForAudit(input.origin),
+      resourceId: input.clientId,
+      outcome: "ok",
+      errorCode: null,
+    });
+  });
+}
+
+/**
  * Revoga um único grant de campanha (efeito imediato mesmo para JWTs ainda não vencidos).
  */
 export async function revokeSingleCopilotGrant(
@@ -1347,6 +1595,17 @@ export async function revokeSingleCopilotGrant(
   const correlationId = randomUUID();
 
   return db.transaction(async (tx) => {
+    const [peek] = await tx
+      .select({ clientId: gmCopilotGrant.clientId })
+      .from(gmCopilotGrant)
+      .where(and(eq(gmCopilotGrant.id, grantId), eq(gmCopilotGrant.userId, userId)));
+    if (!peek) {
+      throw new GmCampaignError("Autorização não encontrada.", 404);
+    }
+
+    // Tier 1 antes de travar Tier 4
+    await lockMcpPrincipalClientTx(tx, userId, peek.clientId);
+
     const [existing] = await tx
       .select()
       .from(gmCopilotGrant)
@@ -1387,9 +1646,7 @@ export async function revokeSingleCopilotGrant(
 
 /**
  * Revoga completamente uma conexão OAuth de cliente para o usuário:
- * - Marca todos os gm_copilot_grant ativos como revogados
- * - Remove oauth_consent do usuário para este clientId
- * - Revoga todos os oauth_access_token e oauth_refresh_token do usuário para este clientId
+ * Segue a ordem unificada de locks: Tier 1 -> Tier 3 (oauth_consent) -> Tier 4 (grants) -> Tier 6 (quotes).
  */
 export async function revokeEntireCopilotClient(
   userId: string,
@@ -1400,6 +1657,17 @@ export async function revokeEntireCopilotClient(
   const correlationId = randomUUID();
 
   return db.transaction(async (tx) => {
+    // Tier 1
+    await lockMcpPrincipalClientTx(tx, userId, clientId);
+
+    // Tier 3: remove oauth_consent antes de grants/quotes
+    await tx
+      .delete(oauthConsent)
+      .where(
+        and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
+      );
+
+    // Tier 4: revoga todos os grants ativos
     await tx
       .update(gmCopilotGrant)
       .set({ revokedAt: now, updatedAt: now })
@@ -1435,6 +1703,7 @@ export async function revokeEntireCopilotClient(
       )
       .catch(() => {});
 
+    // Tier 6: rejeita todas as cotações abertas
     await tx
       .update(mcpShopCartQuote)
       .set({ status: "rejected", rejectedAt: now, updatedAt: now })
@@ -1446,12 +1715,6 @@ export async function revokeEntireCopilotClient(
         ),
       )
       .catch(() => {});
-
-    await tx
-      .delete(oauthConsent)
-      .where(
-        and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)),
-      );
 
     await tx
       .update(oauthAccessToken)
